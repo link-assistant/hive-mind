@@ -1,26 +1,26 @@
 import { performance } from 'node:perf_hooks';
 import { createHash } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { readBoundedFile } from '../lib/files.mjs';
 import { privateReport } from '../host-report.mjs';
 
-export function evaluateTrials(plans, { compare, trial, probe, rollback }) {
+export async function evaluateTrials(plans, { compare, trial, probe, rollback }) {
   const results = [];
   let best = null;
   for (const plan of plans) {
-    compare();
-    trial(plan);
+    await compare();
+    await trial(plan);
     let passed;
     const start = performance.now();
     let ms;
     try {
-      passed = probe();
+      passed = await probe();
       ms = Math.round(performance.now() - start);
     } finally {
-      rollback();
-      compare();
+      await rollback();
+      await compare();
     }
     const result = { candidate: plan.candidate, passed, ms };
     results.push(result);
@@ -30,9 +30,14 @@ export function evaluateTrials(plans, { compare, trial, probe, rollback }) {
 }
 
 function manager(args, input) {
-  const result = spawnSync('bash', [fileURLToPath(new URL('../cli.sh', import.meta.url)), ...args], { input, encoding: 'utf8', maxBuffer: 65536, ...(args[0] === 'proxy-test' ? { timeout: 180000, killSignal: 'SIGKILL' } : {}) });
-  if (result.status !== 0) throw new Error('Manager operation failed');
-  return result.stdout;
+  return new Promise((resolve, reject) => {
+    const child = execFile('bash', [fileURLToPath(new URL('../cli.sh', import.meta.url)), ...args], { encoding: 'utf8', maxBuffer: 65536, timeout: args[0] === 'proxy-test' ? 180000 : 30000, killSignal: 'SIGKILL' }, (error, stdout) => {
+      if (error) reject(new Error('Manager operation failed'));
+      else resolve(stdout);
+    });
+    child.stdin.on('error', () => reject(new Error('Manager input failed')));
+    child.stdin.end(input);
+  });
 }
 
 async function main() {
@@ -55,21 +60,22 @@ async function main() {
   if (!/^running=true$/m.test(snapshot.toString())) throw new Error();
   const proxy = [...(host ? ['--host', host] : []), 'deploy', ...(profile ? ['--profile', profile] : []), 'proxy', '--port', String(port), ...(proxyName ? ['--proxy-name', proxyName] : [])];
   const compare = () => manager([...proxy, 'compare', '-'], snapshot);
-  compare();
-  const plans = candidates.map(candidate => ({ candidate, plan: manager([...proxy, '--candidate', candidate, 'trial-plan']) }));
+  await compare();
+  const plans = [];
+  for (const candidate of candidates) plans.push({ candidate, plan: await manager([...proxy, '--candidate', candidate, 'trial-plan']) });
   const approval = 'sha256:' + createHash('sha256').update(raw).update(snapshot).update(JSON.stringify(plans)).digest('hex');
   if (values.apply === undefined) return console.log(JSON.stringify({ network, plans, approval }));
   if (values.apply !== approval) throw new Error();
-  const probe = () => {
+  const probe = async () => {
     try {
-      const result = JSON.parse(manager(['proxy-test', '--proxy-host', publicHost, '--proxy-port', String(port), '--session-file', sessionFile, '--credentials', credentials, '--secret-file', secretFile, '--media', '--roundtrip-photo']));
+      const result = JSON.parse(await manager(['proxy-test', '--proxy-host', publicHost, '--proxy-port', String(port), '--session-file', sessionFile, '--credentials', credentials, '--secret-file', secretFile, '--media', '--roundtrip-photo']));
       return Boolean(result.text && result.document && result.photo && result.cleaned);
     } catch {
       return false;
     }
   };
-  if (!probe()) throw new Error();
-  const report = evaluateTrials(plans, { compare, probe, trial: ({ candidate, plan }) => manager([...proxy, '--candidate', candidate, 'trial', '-'], plan), rollback: () => manager([...proxy, 'rollback']) });
+  if (!(await probe())) throw new Error();
+  const report = await evaluateTrials(plans, { compare, probe, trial: ({ candidate, plan }) => manager([...proxy, '--candidate', candidate, 'trial', '-'], plan), rollback: () => manager([...proxy, 'rollback']) });
   privateReport(reportDir, 'matrix', { network, approval, ...report });
   console.log(JSON.stringify(report));
   if (!report.best) process.exitCode = 1;

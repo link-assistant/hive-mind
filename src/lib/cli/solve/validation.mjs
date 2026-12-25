@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
@@ -156,7 +157,7 @@ export const showAttachLogsWarning = async (shouldAttachLogs, { interactive = pr
   // Give user time to abort if they realize this might be dangerous
   for (let i = 5; i > 0; i--) {
     process.stdout.write(`\r   Countdown: ${i} seconds remaining...`);
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    await interruptibleDelay(1000);
   }
   process.stdout.write('\r   Proceeding with log attachment enabled.                    \n');
   await log('');

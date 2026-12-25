@@ -183,6 +183,7 @@ maintenance_spec() {
     proxy-legacy) bin=hive-manager; module=hive-manager/proxy/legacy.mjs ;;
     audit-config) bin=hive-manager; module=hive-manager/audit-config.mjs ;;
     update-dependencies) bin=hive-manager; module=hive-manager/maintenance/update-dependencies.mjs ;;
+    task-control) bin=hive-manager; module=hive-manager/task/control.mjs ;;
     task-list) bin=hive-manager; module=hive-manager/task/list.mjs ;;
     task-report) bin=hive-manager; module=hive-manager/task/report.mjs ;;
     task-report-batch) bin=hive-manager; module=hive-manager/task/report-batch.mjs ;;
@@ -975,11 +976,12 @@ activate_candidate() {
 # from the container's /proc so the check needs no ps on either side.
 # Queued requests that have not started live only in the bot's memory.
 running_tasks_script='
-const { execFileSync } = require("node:child_process");
+(async () => {
+const run = require("node:util").promisify(require("node:child_process").execFile);
 const { readdirSync, readFileSync } = require("node:fs");
-const list = extra => JSON.parse(execFileSync("$", ["--list", ...extra, "--output-format", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024, timeout: 120000 }));
+const list = async extra => JSON.parse((await run("$", ["--list", ...extra, "--output-format", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024, timeout: 5000, killSignal: "SIGKILL" })).stdout);
 let data;
-try { data = list(["--running"]); } catch { data = list([]); }
+try { data = await list(["--running"]); } catch { data = await list([]); }
 const text = (value, size = 160) => String(value ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, size);
 for (const item of data?.executions ?? []) {
   if (item?.status !== "executing" && item?.paused !== true) continue;
@@ -992,6 +994,7 @@ for (const pid of readdirSync("/proc").filter(entry => /^[0-9]+$/.test(entry))) 
   try { argv = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").filter(Boolean); } catch { continue; }
   if (argv.slice(0, 3).some(word => commands.test(word.split("/").pop()))) console.log(`process ${pid}: ${text(argv.join(" "), 200)}`);
 }
+})().catch(() => { process.exitCode = 1; });
 '
 
 running_tasks() {
@@ -1067,10 +1070,13 @@ run_with_x_bot() {
   fi
   (
     unset TELEGRAM_BOT_TOKEN HIVE_MIND_CONFIGURATION_FILE
+    trap 'kill -TERM "$child" 2>/dev/null || true; exit 0' TERM HUP INT
     while true; do
-      hive-x-bot
+      hive-x-bot & child=$!
+      wait "$child" || true
       echo '[x-bot] Exited, restarting in 30 seconds' >&2
-      sleep 30
+      sleep 30 & child=$!
+      wait "$child" || exit 1
     done
   ) &
   unset X_ACCESS_TOKEN X_BOT_ENABLED
@@ -2481,7 +2487,7 @@ deploy() {
         preserve-layer) run_maintenance deploy-storage preserve "$socket" "$name" "$state_dir" "${@:2}" ;;
         cleanup-preserved) run_maintenance deploy-storage cleanup-preserved "$socket" "$name" "$state_dir" "${@:2}" ;;
       esac
-      case "${1-}" in report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|lifecycle|backup-container|cleanup-backed-up|cleanup|cleanup-dry-run) require docker; inside hive-manager tasks "$@" ;; esac
+      case "${1-}" in stop|status|report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|lifecycle|backup-container|cleanup-backed-up|cleanup|cleanup-dry-run) require docker; inside hive-manager tasks "$@" ;; esac
       local task_command=()
       task_args "$@"
       if (( ${#task_command[@]} )); then require docker; inside "${task_command[@]}"; fi ;;
@@ -2529,6 +2535,7 @@ main() {
     tasks)
       shift
       case "${1-}" in
+        status|stop) run_maintenance task-control "$@" ;;
         report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|lifecycle) run_maintenance "task-$1" "${@:2}" ;;
         cleanup|cleanup-dry-run)
           if [[ ${2-} == --help ]]; then

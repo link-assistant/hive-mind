@@ -1,3 +1,4 @@
+import { appendIssueLine } from '../../logging/work-session-formatting.mjs';
 import { t } from '../../i18n/i18n.mjs';
 
 function tr(key, params = {}, locale = null) {
@@ -10,12 +11,12 @@ function addLine(parts, key, params, locale) {
 
 // Every value is Markdown already: `requester` comes from buildUserMention and
 // callers pass `url`/`optionsRaw`/`lockedOptions` through escapeMarkdown.
-export function buildTelegramInfoBlock({ locale = null, requester = '', urlKind = 'url', url = '', optionsRaw = '', lockedOptions = '' } = {}) {
+export function buildTelegramInfoBlock({ locale = null, requester = '', urlKind = 'url', url = '', resolvedIssueUrl, optionsRaw = '', lockedOptions = '' } = {}) {
   const labelKey = urlKind === 'issue' ? 'telegram.info_issue_label' : urlKind === 'pullRequest' ? 'telegram.info_pull_request_label' : 'telegram.info_url_label';
   let infoBlock = `${tr('telegram.info_requested_by_label', {}, locale)}: ${requester}\n${tr(labelKey, {}, locale)}: ${url}`; // telegram-markdown-ok: mention and escaped URL from the caller
   if (optionsRaw) infoBlock += `\n\n${tr('telegram.info_options_label', {}, locale)}: ${optionsRaw}`; // telegram-markdown-ok: escaped by the caller
   if (lockedOptions) infoBlock += `${optionsRaw ? '\n' : '\n\n'}${tr('telegram.info_locked_options_label', {}, locale)}: ${lockedOptions}`; // telegram-markdown-ok: escaped by the caller
-  return infoBlock;
+  return urlKind === 'pullRequest' ? appendIssueLine(infoBlock, resolvedIssueUrl, { locale }) : infoBlock;
 }
 
 export function buildSolveQueuedMessage({ locale = null, tool = 'claude', position = 1, infoBlock = '', reason = '' } = {}) {

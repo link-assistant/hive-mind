@@ -1,3 +1,4 @@
+import { taskLinks } from '../lib/sessions/task-target.mjs';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -55,7 +56,7 @@ export async function claimPullRequest({ owner, repo, prNumber, directory = proc
 }
 
 export function sameTaskActive(info, others) {
-  const urls = record => [record.url, record.resolvedPullRequestUrl, record.urlContext?.normalized].filter(Boolean).map(url => url.toLowerCase().split(/[?#]/)[0].replace(/\/$/, ''));
+  const urls = record => taskLinks(record).map(url => url.toLowerCase().split(/[?#]/)[0].replace(/\/$/, ''));
   const targets = new Set(urls(info));
   return [...(typeof others === 'function' ? others() : others)].some(other => other !== info && !other.completionNotifiedAt && !other.retainedForResume && urls(other).some(url => targets.has(url)));
 }

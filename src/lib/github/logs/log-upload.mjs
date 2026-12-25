@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { currentHost, repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 import fs from 'node:fs/promises';
@@ -283,7 +284,7 @@ export const LOG_UPLOAD_PART_SIZE_BYTES = 25 * 1024 * 1024;
 export const LOG_UPLOAD_ATTEMPT_DEADLINE_MS = 45 * 60 * 1000;
 export const LOG_SANITIZE_DEADLINE_MS = 60 * 60 * 1000;
 
-const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const defaultSleep = interruptibleDelay;
 
 const formatDelay = ms => (ms >= 60_000 && ms % 60_000 === 0 ? `${ms / 60_000}m` : `${Math.round(ms / 1000)}s`);
 

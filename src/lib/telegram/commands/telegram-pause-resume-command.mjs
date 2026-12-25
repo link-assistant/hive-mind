@@ -6,6 +6,12 @@ import { getTelegramCommandArgumentsText } from '../messages/telegram-command-te
 import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
 import * as sessionMonitor from '../../sessions/monitor/index.mjs';
 
+function taskUrls(info, tr) {
+  const issue = info.resolvedIssueUrl || info.urlContext?.resolvedIssueUrl;
+  if (issue && info.url && issue !== info.url) return `\n${tr('telegram.info_issue_label')}: ${escapeMarkdown(issue)}\n${tr('telegram.info_pull_request_label')}: ${escapeMarkdown(info.url)}`;
+  return info.url ? `\n${escapeMarkdown(info.url)}` : '';
+}
+
 function stateLabel(state, tr) {
   if (state === 'paused') return tr('telegram.task_state_paused');
   if (state === 'running') return tr('telegram.task_state_running');
@@ -28,7 +34,7 @@ export function registerPauseResumeCommands(bot, options = {}) {
       const result = await monitor.getDockerTaskControlState(sessionName, { verbose: VERBOSE });
       if (!result.success || result.state === 'removed') continue;
       if ((command === 'pause' && result.state !== 'running') || (command === 'unpause' && result.state !== 'paused') || (command === 'resume' && !['exited', 'created'].includes(result.state))) continue;
-      lines.push(`${stateLabel(result.state, tr)} · ${escapeMarkdown(sessionName)}${sessionInfo.url ? `\n${escapeMarkdown(sessionInfo.url)}` : ''}`);
+      lines.push(`${stateLabel(result.state, tr)} · ${escapeMarkdown(sessionName)}${taskUrls(sessionInfo, tr)}`);
     }
     const heading = command === 'list' ? tr('telegram.task_control_list') : tr('telegram.task_control_usage', { command });
     await reply([heading, ...(lines.length ? lines : [tr('telegram.task_control_empty')])].join('\n\n'));
@@ -76,7 +82,7 @@ export function registerPauseResumeCommands(bot, options = {}) {
       if (command === 'resume' && isIntakePaused?.()) return await reply(getStoppedChatRejectMessage(ctx.chat.id, '/resume'));
       const result = await operations[command](sessionName, { requestedBy, reason, verbose: VERBOSE });
       if (!result.success) return await reply(tr('telegram.task_control_failed', { command, error: escapeMarkdown(result.error) }));
-      if (command === 'status') return await reply(`${stateLabel(result.state, tr)} · ${escapeMarkdown(sessionName)}${info.url ? `\n${escapeMarkdown(info.url)}` : ''}`);
+      if (command === 'status') return await reply(`${stateLabel(result.state, tr)} · ${escapeMarkdown(sessionName)}${taskUrls(info, tr)}`);
       const key = { pause: result.alreadyPaused ? 'already_paused' : 'paused', unpause: result.notPaused ? 'not_paused' : 'unpaused', resume: 'resumed' }[command];
       return await reply(tr(`telegram.task_control_${key}`, { session: escapeMarkdown(result.sessionId) }));
     } finally {

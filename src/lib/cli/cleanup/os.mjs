@@ -20,7 +20,7 @@ import { readHeadBranch } from '../../github/pulls/head-branch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { wrapRunnerWithTransientRetry } from '../../github/operation-retry.mjs';
 
@@ -29,31 +29,13 @@ import { correlateProcesses, parseStartCommandLogMetadata, redactProcessText } f
 import { buildSystemCleanupPlan, estimateSystemCleanupPlan, formatSystemCleanupEstimateLine, formatSystemCleanupTotalLine } from '../../resources/system-cleanup-estimates.mjs';
 import { getProtectedTaskContainerNames } from '../../sessions/store.mjs';
 
-/** Run a command, returning trimmed stdout or null on any failure. */
-function tryExec(cmd, args, options = {}) {
-  try {
-    return execFileSync(cmd, args, {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: options.timeout ?? 20000,
-      maxBuffer: 64 * 1024 * 1024,
-      ...options,
-    }).trim();
-  } catch {
-    return null;
-  }
-}
-
 // Issue #3552: the `gh` calls below are retried on transient GitHub faults.
 const execFileAsync = wrapRunnerWithTransientRetry(promisify(execFile));
 
-/**
- * Async {@link tryExec}, for the paths the Telegram bot reaches through
- * {@link getActiveTasks}: a 20 s `gh` call must not freeze its event loop (issue #3278).
- */
+/** Bound child processes and keep the event loop responsive during cleanup. */
 async function tryExecAsync(cmd, args, options = {}) {
   try {
-    const { stdout } = await execFileAsync(cmd, args, { encoding: 'utf8', timeout: options.timeout ?? 20000, maxBuffer: 64 * 1024 * 1024, ...options });
+    const { stdout } = await execFileAsync(cmd, args, { encoding: 'utf8', killSignal: 'SIGKILL', timeout: options.timeout ?? 20000, maxBuffer: 64 * 1024 * 1024, ...options });
     return stdout.trim();
   } catch {
     return null;
@@ -98,10 +80,10 @@ export function listTempEntries(tempRoot) {
  * fs.statSync fallback for plain files.
  *
  * @param {string} targetPath
- * @returns {number|null}
+ * @returns {Promise<number|null>}
  */
-export function getPathSize(targetPath) {
-  const out = tryExec('du', ['-sk', targetPath]);
+export async function getPathSize(targetPath) {
+  const out = await tryExecAsync('du', ['-sk', targetPath]);
   if (out) {
     const kb = parseInt(out.split(/\s+/)[0], 10);
     if (!Number.isNaN(kb)) return kb * 1024;
@@ -117,16 +99,16 @@ export function getPathSize(targetPath) {
  * Read the git branch, remotes and dirty state of a clone directory.
  *
  * @param {string} dir
- * @returns {{branch: string|null, remotes: Array<{owner, repo, url}>, dirty: boolean}|null}
+ * @returns {Promise<{branch: string|null, remotes: Array<{owner, repo, url}>, dirty: boolean}|null>}
  */
-export function readFolderGitInfo(dir) {
+export async function readFolderGitInfo(dir) {
   // Cheap check: is it a git work tree?
-  const isRepo = tryExec('git', ['-C', dir, 'rev-parse', '--is-inside-work-tree']);
+  const isRepo = await tryExecAsync('git', ['-C', dir, 'rev-parse', '--is-inside-work-tree']);
   if (isRepo !== 'true') return null;
 
-  const branch = tryExec('git', ['-C', dir, 'branch', '--show-current']) || null;
+  const branch = (await tryExecAsync('git', ['-C', dir, 'branch', '--show-current'])) || null;
 
-  const remotesRaw = tryExec('git', ['-C', dir, 'remote', '-v']) || '';
+  const remotesRaw = (await tryExecAsync('git', ['-C', dir, 'remote', '-v'])) || '';
   const remotes = [];
   const seen = new Set();
   for (const line of remotesRaw.split('\n')) {
@@ -143,18 +125,18 @@ export function readFolderGitInfo(dir) {
   }
 
   // Dirty if there are uncommitted changes OR commits not present on any remote.
-  const status = tryExec('git', ['-C', dir, 'status', '--porcelain']);
+  const status = await tryExecAsync('git', ['-C', dir, 'status', '--porcelain']);
   let dirty = Boolean(status && status.length > 0);
   if (!dirty && branch) {
     // Unpushed local commits: branch exists but has no upstream, or is ahead.
-    const upstream = tryExec('git', ['-C', dir, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}']);
+    const upstream = await tryExecAsync('git', ['-C', dir, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}']);
     if (!upstream) {
       // No upstream tracking: check whether the branch commit exists on a remote.
-      const head = tryExec('git', ['-C', dir, 'rev-parse', 'HEAD']);
-      const onRemote = head ? tryExec('git', ['-C', dir, 'branch', '-r', '--contains', head]) : null;
+      const head = await tryExecAsync('git', ['-C', dir, 'rev-parse', 'HEAD']);
+      const onRemote = head ? await tryExecAsync('git', ['-C', dir, 'branch', '-r', '--contains', head]) : null;
       dirty = !onRemote;
     } else {
-      const counts = tryExec('git', ['-C', dir, 'rev-list', '--left-right', '--count', `${upstream}...HEAD`]);
+      const counts = await tryExecAsync('git', ['-C', dir, 'rev-list', '--left-right', '--count', `${upstream}...HEAD`]);
       if (counts) {
         const ahead = parseInt(counts.split(/\s+/)[1] || '0', 10);
         dirty = ahead > 0;
@@ -303,10 +285,10 @@ export function listProcessRecords({ includeMetadata = true } = {}) {
 /**
  * Discover GNU screen sessions and their backing screen PIDs.
  *
- * @returns {Array<{screenPid: number, sessionName: string, displayName: string, attached: boolean, live: boolean}>}
+ * @returns {Promise<Array<{screenPid: number, sessionName: string, displayName: string, attached: boolean, live: boolean}>>}
  */
-export function listScreenSessions() {
-  const out = tryExec('screen', ['-ls']);
+export async function listScreenSessions() {
+  const out = await tryExecAsync('screen', ['-ls']);
   if (!out) return [];
   const sessions = [];
   for (const line of out.split('\n')) {
@@ -496,7 +478,7 @@ export async function collectProcessDebugSessions(options = {}) {
     mergeSession(sessions, metadata);
   }
 
-  for (const screenSession of listScreenSessions()) {
+  for (const screenSession of await listScreenSessions()) {
     mergeSession(sessions, {
       sessionId: screenSession.sessionName,
       sessionName: screenSession.sessionName,
@@ -680,19 +662,19 @@ export async function listActiveTaskRefsFromProc({ sameMountNamespace = false } 
  * documented building block (issue #1848 case study) and for callers that only
  * want live screen/tmux UUIDs without start-command.
  *
- * @returns {string[]}
+ * @returns {Promise<string[]>}
  */
-export function listLiveSessionIds() {
+export async function listLiveSessionIds() {
   const ids = new Set();
 
-  const screenOut = tryExec('screen', ['-ls']);
+  const screenOut = await tryExecAsync('screen', ['-ls']);
   if (screenOut) {
     for (const m of screenOut.matchAll(/^\s*\d+\.([0-9a-f-]{8,})\s/gim)) {
       ids.add(m[1]);
     }
   }
 
-  const tmuxOut = tryExec('tmux', ['ls', '-F', '#{session_name}']);
+  const tmuxOut = await tryExecAsync('tmux', ['ls', '-F', '#{session_name}']);
   if (tmuxOut) {
     for (const line of tmuxOut.split('\n')) {
       const name = line.trim();
@@ -882,11 +864,11 @@ export async function getActiveTasks(options = {}) {
  * Permanently remove a path (recursive, force). Returns true on success.
  *
  * @param {string} targetPath
- * @returns {boolean}
+ * @returns {Promise<boolean>}
  */
-export function removePath(targetPath) {
+export async function removePath(targetPath) {
   try {
-    fs.rmSync(targetPath, { recursive: true, force: true });
+    await fs.promises.rm(targetPath, { recursive: true, force: true });
     return true;
   } catch {
     return false;
@@ -898,14 +880,14 @@ export function removePath(targetPath) {
  * invalid names, missing docker, missing containers, or docker errors.
  *
  * @param {string} containerName
- * @returns {boolean}
+ * @returns {Promise<boolean>}
  */
 export async function removeDockerContainer(containerName) {
   if (!isDockerIsolationSessionName(containerName)) return false;
   if ((await getProtectedTaskContainerNames()).has(containerName)) return false;
-  const state = tryExec('docker', ['inspect', '--format', '{{.State.Paused}}', containerName], { timeout: 30000 });
+  const state = await tryExecAsync('docker', ['inspect', '--format', '{{.State.Paused}}', containerName], { timeout: 30000 });
   if (!state || state.trim() !== 'false') return false;
-  return tryExec('docker', ['rm', '--', containerName], { timeout: 180000, stdio: ['ignore', 'pipe', 'pipe'] }) !== null;
+  return (await tryExecAsync('docker', ['rm', '--', containerName], { timeout: 180000, stdio: ['ignore', 'pipe', 'pipe'] })) !== null;
 }
 
 /**
@@ -924,16 +906,16 @@ export async function removeDockerContainer(containerName) {
  * @returns {Promise<Array<{command: string, executed: boolean, ok: boolean|null, estimatedBytes?: number|null}>>}
  */
 export async function runSystemCleanup(options = {}) {
-  const { apt = false, journal = false, docker = false, npm = false, journalVacuumTime = '2weeks', dryRun = false, useSudo = false, logFn = () => {}, execFn = tryExec } = options;
+  const { apt = false, journal = false, docker = false, npm = false, journalVacuumTime = '2weeks', dryRun = false, useSudo = false, logFn = () => {}, execFn = tryExecAsync } = options;
   const protectedNames = docker ? await getProtectedTaskContainerNames() : new Set();
-  const containerNames = protectedNames.size ? execFn('docker', ['ps', '-a', '--format', '{{.Names}}']) : '';
+  const containerNames = protectedNames.size ? await execFn('docker', ['ps', '-a', '--format', '{{.Names}}']) : '';
   const protectedContainer = protectedNames.size > 0 && (containerNames == null || containerNames.split('\n').some(name => protectedNames.has(name)));
   if (protectedContainer) await logFn('   Docker system prune skipped to preserve retained task files.');
   const plan = buildSystemCleanupPlan({ apt, journal, docker: docker && !protectedContainer, npm, journalVacuumTime, useSudo });
   const results = [];
 
   if (dryRun) {
-    const estimates = estimateSystemCleanupPlan(plan, {
+    const estimates = await estimateSystemCleanupPlan(plan, {
       execFn,
       journalFiles: options.journalFiles,
       now: options.now || new Date(),
@@ -955,7 +937,7 @@ export async function runSystemCleanup(options = {}) {
   for (const item of plan) {
     const display = item.argv.join(' ');
     await logFn(`   running: ${display}`);
-    const out = execFn(item.argv[0], item.argv.slice(1), { timeout: 180000, stdio: ['ignore', 'pipe', 'pipe'] });
+    const out = await execFn(item.argv[0], item.argv.slice(1), { timeout: 180000, stdio: ['ignore', 'pipe', 'pipe'] });
     const ok = out !== null;
     await logFn(ok ? `   ✓ ${display}` : `   ✗ ${display} (failed or unavailable)`);
     results.push({ command: display, executed: true, ok });

@@ -20,6 +20,7 @@ import { issueUrlFor as hostingIssueUrl } from '../../git-hosting/context.mjs';
  *     revert, the development log); pushing work committed earlier counts;
  *   - the working tree (`git status --porcelain`, AI tool scratch and the
  *     development log excluded): an uncommitted edit counts;
+ *   - PR title, description and readiness across each AI turn;
  *   - comments the AI posted (a review answer is the work product of a
  *     comment-only session).
  *
@@ -45,9 +46,13 @@ import { issueUrlFor as hostingIssueUrl } from '../../git-hosting/context.mjs';
  * @module session-changes
  */
 
-import { existsSync, openSync, readSync, closeSync, statSync } from 'node:fs';
+import { fingerprint, openRunChanges, saveRunChanges } from '../../../recovery/run-changes.mjs';
+import { createHash } from 'node:crypto';
+import { constants, createReadStream } from 'node:fs';
+import { join } from 'node:path';
+import { lstat, open, readlink, stat } from 'node:fs/promises';
 
-import { isAiToolScratchPath, isSolverBookkeepingFile } from '../../agents/ai-tool-scratch.mjs';
+import { isAiToolScratchFile, isSolverBookkeepingFile } from '../../agents/ai-tool-scratch.mjs';
 import { draftPlannerStop, writeDraftSessionReceipt } from '../../formal-ai/draft-session.mjs';
 import { isFormalAiModel } from '../../formal-ai/model.mjs';
 import { ensurePullRequestIsReady, getInitialDraftState, markPullRequestLeftInDraft } from '../pulls/pr-draft-state.mjs';
@@ -103,11 +108,14 @@ export const extractFormalAiTerminalState = text => {
  */
 export const isFormalAiNonExecutedState = state => typeof state === 'string' && state.length > 0 && !/^executed/.test(state);
 
+let run = null;
+export const resumeRunEnvironment = () => (run ? { ...process.env, HIVE_MIND_SOLVE_RUN: run.id } : process.env);
 let baseline = null;
 let verdict = null;
 
 /** Forget the baseline and the verdict (tests; a new process starts clean anyway). */
 export const resetSessionChanges = () => {
+  run = null;
   baseline = null;
   verdict = null;
 };
@@ -118,6 +126,39 @@ const readText = async (run, command) => {
   return (result.stdout ?? '').toString();
 };
 
+// Porcelain v2 includes staged blob IDs. An unstaged or untracked file can
+// change without its status changing, so also stream those bytes into a digest.
+// Never follow symlinks, open a FIFO or include a filename in an error.
+async function workingTreeSnapshot(directory, text) {
+  if (!text) return '';
+  const snapshot = [];
+  const signal = AbortSignal.timeout(15000);
+  try {
+    for (const row of text.split('\0').filter(Boolean).sort()) {
+      signal.throwIfAborted();
+      const tracked = !row.startsWith('? ');
+      const entry = tracked && /^1 (\S{2}) (?:\S+ ){6}(.+)$/s.exec(row);
+      const path = tracked ? entry?.[2] : row.slice(2);
+      if (!path || path.includes('\ufffd') || path.split('/').includes('..')) throw new Error();
+      if (isAiToolScratchFile(path, { tracked }) || isBookkeepingPath(path)) continue;
+      snapshot.push(row);
+      if (tracked && ['.', 'D'].includes(entry[1][1])) continue;
+      const file = join(directory, path);
+      const info = await lstat(file);
+      if (info.isSymbolicLink()) snapshot.push(fingerprint(await readlink(file, { encoding: 'buffer' })));
+      else if (info.isFile()) {
+        const hash = createHash('sha256');
+        const flags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+        for await (const bytes of createReadStream(file, { flags, signal })) hash.update(bytes);
+        snapshot.push(hash.digest('hex'));
+      } else throw new Error();
+    }
+  } catch {
+    throw new Error('Working tree contents could not be measured');
+  }
+  return snapshot.length ? JSON.stringify(snapshot) : '';
+}
+
 const git = ({ $, tempDir }) => {
   const run = $({ cwd: tempDir, ...QUIET });
   return {
@@ -125,16 +166,15 @@ const git = ({ $, tempDir }) => {
     // `@{u}` does not exist before the first push; that is "no upstream", not an error.
     upstream: async () => {
       const result = await run`git rev-parse --verify -q @{u}`;
-      return result?.code === 0 ? (result.stdout ?? '').toString().trim() || null : null;
+      if (result?.code === 1 || /no upstream configured|no upstream branch/i.test(String(result?.stderr))) return null;
+      const sha = (await readText(result, 'git rev-parse upstream')).trim();
+      if (!sha) throw new Error('Empty upstream');
+      return sha;
     },
-    status: () =>
-      readText(run`git status --porcelain`, 'git status').then(text =>
-        text
-          .split('\n')
-          .filter(line => line.trim() && !isAiToolScratchPath(line) && !isBookkeepingPath(line.slice(3).trim()))
-          .sort()
-          .join('\n')
-      ),
+    status: async () => {
+      const text = await readText(run`git status --porcelain=v2 --no-renames --untracked-files=all -z`, 'git status');
+      return workingTreeSnapshot(tempDir, text);
+    },
     commits: async (from, to) => {
       const text = await readText(run`git log --format=%x1e%s --name-only ${`${from}..${to}`}`, 'git log');
       return text
@@ -148,27 +188,27 @@ const git = ({ $, tempDir }) => {
   };
 };
 
-const logSize = logFile => {
+const logSize = async logFile => {
   try {
-    return logFile && existsSync(logFile) ? statSync(logFile).size : 0;
+    return logFile ? (await stat(logFile)).size : 0;
   } catch {
     return 0;
   }
 };
 
 /** What this run wrote to its log since the baseline (its last {@link LOG_TAIL_BYTES}). */
-const readRunLog = () => {
+const readRunLog = async () => {
   if (!baseline?.logFile) return '';
   try {
-    const end = logSize(baseline.logFile);
+    const end = await logSize(baseline.logFile);
     const start = Math.max(baseline.logOffset, end - LOG_TAIL_BYTES);
     if (end <= start) return '';
     const buffer = Buffer.alloc(end - start);
-    const fd = openSync(baseline.logFile, 'r');
+    const fd = await open(baseline.logFile, 'r');
     try {
-      readSync(fd, buffer, 0, buffer.length, start);
+      await fd.read(buffer, 0, buffer.length, start);
     } finally {
-      closeSync(fd);
+      await fd.close();
     }
     return buffer.toString('utf8');
   } catch {
@@ -176,26 +216,59 @@ const readRunLog = () => {
   }
 };
 
-/**
- * Record where the run starts from. Only the first call of a run counts: the
- * question is whether the run, not its last session, changed anything.
- *
- * @returns {Promise<Object|null>} the baseline, or null when it cannot be read
- */
-export const captureSessionChangeBaseline = async ({ tempDir, $, log = noopLog, logFile = null, owner = null, repo = null, issueNumber = null, prNumber = null, model = null, now = new Date() } = {}) => {
-  if (baseline) return baseline;
-  if (!tempDir || typeof $ !== 'function') return null;
+async function readMetadata({ $, owner, repo, prNumber }) {
+  if (!prNumber) return null;
   try {
-    const repoGit = git({ $, tempDir });
-    baseline = { tempDir, $, owner, repo, issueNumber, prNumber, model, logFile, logOffset: logSize(logFile), startedAt: now, head: await repoGit.head(), upstream: await repoGit.upstream(), status: await repoGit.status() };
-    await log(`📌 Session change baseline: HEAD ${baseline.head.slice(0, 12)}, upstream ${baseline.upstream ? baseline.upstream.slice(0, 12) : 'none'}, ${baseline.status ? baseline.status.split('\n').length : 0} changed path(s)`, { verbose: true });
-    return baseline;
-  } catch (error) {
-    baseline = null;
-    await log(`⚠️  Session change baseline not recorded: ${error.message}`, { verbose: true });
-    return null;
+    const probe = wrapDollarWithGhRetry($)({ ...QUIET, signal: AbortSignal.timeout(15000) });
+    const json = await readText(probe`gh pr view ${prNumber} --repo ${owner}/${repo} --json title,body,isDraft`, 'gh pr view');
+    const { title, body, isDraft } = JSON.parse(json);
+    if (typeof title === 'string' && typeof body === 'string' && typeof isDraft === 'boolean') return fingerprint(JSON.stringify([title, body, isDraft]));
+  } catch {
+    // A partial or inaccessible PR cannot establish a no-op.
   }
+  return null;
+}
+
+// Each AI turn starts after solve puts the PR in draft. Resume processes
+// inherit the first git baseline and all completed segments' evidence.
+export const captureSessionChangeBaseline = async ({ tempDir, $, log = noopLog, logFile = null, owner = null, repo = null, issueNumber = null, prNumber = null, model = null, now = new Date(), trackRun = false, env } = {}) => {
+  if (baseline && !baseline.closed) return baseline;
+  if (!tempDir || typeof $ !== 'function') return null;
+  const context = { tempDir, $, owner, repo, issueNumber, prNumber, model, logFile, logOffset: await logSize(logFile), log };
+  if (trackRun) run ??= await openRunChanges({ ...context, env });
+  baseline = null;
+  try {
+    const repoGit = git(context);
+    const original = run?.state.original ?? { wasReady: getInitialDraftState(context)?.isDraft === false, startedAt: now.toISOString(), head: await repoGit.head(), upstream: await repoGit.upstream(), status: fingerprint(await repoGit.status()) };
+    if (!original.head || !original.status) throw new Error('Missing git baseline');
+    baseline = { ...context, ...original, startedAt: new Date(original.startedAt), metadata: await readMetadata(context) };
+    await log(`📌 Session change baseline: HEAD ${baseline.head.slice(0, 12)}, upstream ${baseline.upstream ? baseline.upstream.slice(0, 12) : 'none'}`, { verbose: true });
+    if (run) run.state.original = original;
+  } catch {
+    if (run) run.state.unknown = true;
+    await log('⚠️  Session change baseline could not be recorded', { verbose: true });
+  }
+  if (run) {
+    run.state.active = true;
+    await saveRunChanges(run, log);
+  }
+  return baseline;
 };
+
+export async function beginRestartChanges() {
+  if (run && baseline) await captureSessionChangeBaseline({ ...baseline, trackRun: true });
+}
+
+// Seal evidence before any solver-owned PR edits, readiness or log commits.
+export async function finishSessionChanges() {
+  if (!run || !baseline || baseline.closed) return;
+  const outcome = await evaluateSessionChanges(baseline);
+  if (outcome.progress) run.state.evidence = outcome.evidence;
+  if (!outcome.measured) run.state.unknown = true;
+  run.state.active = false;
+  await saveRunChanges(run, baseline.log);
+  baseline.closed = outcome;
+}
 
 /** Whether `from..to` contains a commit that is work. History rewritten past `from` counts as work. */
 const rangeHasWork = async (repoGit, from, to) => {
@@ -219,22 +292,31 @@ const describeLoops = () => {
  */
 export const evaluateSessionChanges = async ({ owner, repo, prNumber = null, issueNumber = null, $, log = noopLog } = {}) => {
   const unmeasured = { measured: false, progress: false, noChanges: false, evidence: null, reason: null, terminalState: null };
+  if (run?.state.evidence) return { ...unmeasured, measured: true, progress: true, evidence: run.state.evidence };
+  if (baseline?.closed) return run?.state.unknown && baseline.closed.measured ? { ...unmeasured, reason: 'run evidence could not be saved' } : baseline.closed;
   if (!baseline) return { ...unmeasured, reason: 'no session baseline was recorded' };
   const run$ = typeof $ === 'function' ? $ : baseline.$;
   let evidence = null;
   try {
     const repoGit = git({ $: run$, tempDir: baseline.tempDir });
-    const [head, upstream, status] = [await repoGit.head(), await repoGit.upstream(), await repoGit.status()];
+    const [head, upstream] = [await repoGit.head(), await repoGit.upstream()];
+    if (!head) throw new Error('Empty HEAD');
     if (await rangeHasWork(repoGit, baseline.head, head)) evidence = 'commit';
     else if (upstream && upstream !== baseline.upstream && (await rangeHasWork(repoGit, baseline.upstream || baseline.head, upstream))) evidence = 'push';
-    else if (status !== baseline.status) evidence = 'working_tree';
+    else if (fingerprint(await repoGit.status()) !== baseline.status) evidence = 'working_tree';
+    if (!evidence && baseline.prNumber && !baseline.closed) {
+      const current = await readMetadata(baseline);
+      if (!current || !baseline.metadata) return { ...unmeasured, reason: 'pull request metadata could not be read' };
+      if (current !== baseline.metadata) evidence = 'pr_metadata';
+    }
+    if (!evidence && run?.state.unknown) return { ...unmeasured, reason: 'a prior session could not be measured' };
   } catch (error) {
     await log(`⚠️  Could not measure what this run changed: ${error.message}`, { verbose: true });
     return { ...unmeasured, reason: `git could not be read (${error.message})` };
   }
   // #3215: only a Formal AI run reports a terminal state; a Claude or Codex
   // session that merely reads or prints `terminal_state` must not be blamed on it.
-  const terminalState = !evidence && isFormalAiModel(baseline.model) ? extractFormalAiTerminalState(readRunLog()) : null;
+  const terminalState = !evidence && isFormalAiModel(baseline.model) ? extractFormalAiTerminalState(await readRunLog()) : null;
   const finishedWithoutChanges = cause => ({ measured: true, progress: false, noChanges: true, evidence: null, reason: `${cause}${describeLoops()}`, terminalState });
   // #3330: Formal AI said it did not execute its plan, and git agrees; no comment
   // is needed (or readable: `/user` is forbidden for an installation token).
@@ -249,13 +331,13 @@ export const evaluateSessionChanges = async ({ owner, repo, prNumber = null, iss
     if (commented) evidence = 'comment';
   }
   if (evidence) return { measured: true, progress: true, noChanges: false, evidence, reason: null, terminalState: null };
-  return finishedWithoutChanges(terminalState ? `Formal AI produced no change (terminal state: ${terminalState})` : 'the session produced no change: no new commit, no file change and no comment');
+  return finishedWithoutChanges(terminalState ? `Formal AI produced no change (terminal state: ${terminalState})` : 'the session produced no change across commits, pushes, files, PR edits and comments');
 };
 
 /** #3330: the notice for a run whose effect could not be measured. */
 export const buildSessionEffectUnverifiedComment = ({ reason, keptDraft = true }) => [`⚠️ **${SESSION_EFFECT_UNVERIFIED_MARKER}**`, '', `What this run changed could not be measured: ${reason || 'unknown reason'}.`, '', keptDraft ? 'So it was not marked ready for review: "ready" would claim a verified solution draft.' : 'The pull request was ready for review before this run, so it keeps that state.', 'Check the session log and the branch for what the session did, then mark it ready yourself or rerun the solver.'].join('\n');
 
-export const buildFinishedWithoutChangesComment = ({ reason, keepsDraft = true }) => [`⚠️ **${FINISHED_WITHOUT_CHANGES_MARKER}**`, '', `This run made no commit, changed no file and posted no comment. Reason: ${reason}.`, '', keepsDraft ? 'Nothing new is here to review, so it was not marked ready for review.' : 'The pull request was ready for review before this run, so it keeps that state.', 'Check the session log for what the session did, then rerun the solver or continue manually.'].join('\n');
+export const buildFinishedWithoutChangesComment = ({ reason, keepsDraft = true }) => [`⚠️ **${FINISHED_WITHOUT_CHANGES_MARKER}**`, '', `This run made no commits, pushes, file changes, PR edits or comments. Reason: ${reason}.`, '', keepsDraft ? 'Nothing new is here to review, so it was not marked ready for review.' : 'The pull request was ready for review before this run, so it keeps that state.', 'Check the session log for what the session did, then rerun the solver or continue manually.'].join('\n');
 
 /**
  * Called by verifyResults() before the pull request would be marked ready.
@@ -275,7 +357,7 @@ export const buildFinishedWithoutChangesComment = ({ reason, keepsDraft = true }
 export const reportSessionWithoutChanges = async ({ owner, repo, prNumber, issueNumber = null, $, log = noopLog }) => {
   const outcome = await evaluateSessionChanges({ owner, repo, prNumber, issueNumber, $, log });
   if (process.env.HIVE_MIND_FORMAL_AI_DRAFT === '1' && baseline?.logFile) {
-    const runLog = isFormalAiModel(baseline.model) ? readRunLog() : '';
+    const runLog = isFormalAiModel(baseline.model) ? await readRunLog() : '';
     const target = hostingIssueUrl(owner || baseline.owner, repo || baseline.repo, issueNumber || baseline.issueNumber);
     const terminalState = outcome.terminalState ?? extractFormalAiTerminalState(runLog) ?? (outcome.noChanges ? draftPlannerStop(runLog, target) : null);
     try {
@@ -292,22 +374,34 @@ export const reportSessionWithoutChanges = async ({ owner, repo, prNumber, issue
     verdict = null;
     return { noChanges: false, unmeasured: false, reason: null, keepsDraft: false, exitCode: 0 };
   }
-  await log(`\n⚠️  Finished without changes: ${outcome.reason}`, { level: 'warning' });
-  const keepsDraft = getInitialDraftState({ owner, repo, prNumber })?.isDraft !== false;
+
+  const keepsDraft = !(run?.state.original?.wasReady ?? getInitialDraftState({ owner, repo, prNumber })?.isDraft === false);
   if (keepsDraft) markPullRequestLeftInDraft({ owner, repo, prNumber, reason: outcome.reason, kind: NO_SESSION_CHANGES_DRAFT_KIND });
+  verdict = { noChanges: true, reason: outcome.reason, owner, repo, prNumber, issueNumber, $, keepsDraft };
+  if (!run) {
+    await log(`\n⚠️  Finished without changes: ${outcome.reason}`, { level: 'warning' });
+    await publishNoChanges(verdict, log);
+  }
+  return { noChanges: true, unmeasured: false, reason: outcome.reason, keepsDraft, exitCode: getSolveNoChangesExitCode() };
+};
+
+async function publishNoChanges({ owner, repo, prNumber, reason, keepsDraft, $ }, log) {
+  if (run?.state.notified) return;
   try {
-    const { ok, stderr } = (await postTrackedComment({ $, owner, repo, targetNumber: prNumber, body: buildFinishedWithoutChangesComment({ reason: outcome.reason, keepsDraft }) })) || {};
+    const { ok, stderr } = (await postTrackedComment({ $, owner, repo, targetNumber: prNumber, body: buildFinishedWithoutChangesComment({ reason, keepsDraft }) })) || {};
+    if (ok && run) {
+      run.state.notified = true;
+      await saveRunChanges(run, log);
+    }
     if (!ok) await log(`  ⚠️  Could not post the finished-without-changes notice: ${stderr || 'unknown error'}`, { level: 'warning' });
   } catch (error) {
     await log(`  ⚠️  Could not post the finished-without-changes notice: ${error.message}`, { level: 'warning' });
   }
-  verdict = { noChanges: true, reason: outcome.reason, owner, repo, prNumber, issueNumber, $ };
-  return { noChanges: true, unmeasured: false, reason: outcome.reason, keepsDraft, exitCode: getSolveNoChangesExitCode() };
-};
+}
 
 const reportSessionEffectUnverified = async ({ owner, repo, prNumber, reason, $, log }) => {
   await log(`\n⚠️  Could not verify the session's effect (${reason || 'unknown reason'}); the pull request keeps its pre-run state instead of being marked ready`, { level: 'warning' });
-  const keptDraft = getInitialDraftState({ owner, repo, prNumber })?.isDraft !== false;
+  const keptDraft = !(run?.state.original?.wasReady ?? getInitialDraftState({ owner, repo, prNumber })?.isDraft === false);
   if (keptDraft) markPullRequestLeftInDraft({ owner, repo, prNumber, reason: `could not verify the session's effect: ${reason || 'unknown reason'}`, kind: SESSION_EFFECT_UNVERIFIED_DRAFT_KIND });
   else await ensurePullRequestIsReady({ owner, repo, prNumber, $, log, reason: 'restoring its pre-run state', force: true });
   try {
@@ -332,18 +426,26 @@ export const reevaluateRunWithoutChanges = async ({ log = noopLog } = {}) => {
   const $ = wrapDollarWithGhRetry(verdict.$);
   try {
     const view = await $(QUIET)`gh pr view ${prNumber} --repo ${owner}/${repo} --json state`;
-    if (view?.code === 0 && JSON.parse((view.stdout ?? '').toString() || '{}').state === 'MERGED') {
+    const state = view?.code === 0 && JSON.parse(view.stdout.toString()).state;
+    if (!['OPEN', 'CLOSED', 'MERGED'].includes(state)) throw new Error('Unknown PR state');
+    if (state === 'MERGED') {
       await log(`  ℹ️  PR #${prNumber} was merged during the run`, { verbose: true });
       verdict = null;
       return null;
     }
   } catch {
-    // An unreadable state is not "merged"; the measurement below decides.
+    await log('Could not verify final PR state. Skipping the no-changes verdict.', { level: 'warning' });
+    verdict = null;
+    return null;
   }
   const outcome = await evaluateSessionChanges({ owner, repo, prNumber, issueNumber, $, log });
   if (!outcome.noChanges) {
     verdict = null;
     return null;
+  }
+  if (run && !run.state.notified) {
+    await log(`\n⚠️  Finished without changes: ${outcome.reason}`, { level: 'warning' });
+    await publishNoChanges(verdict, log);
   }
   return { noChanges: true, reason: outcome.reason };
 };

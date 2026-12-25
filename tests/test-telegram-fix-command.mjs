@@ -94,7 +94,7 @@ function buildFixHarness(overrides = {}) {
       calls.replies.push(text);
       return { chat: { id: 100 }, message_id: 301 };
     },
-    executeAndUpdateMessage: async (ctx, message, commandName, args, infoBlock, isolation, tool, urlContext) => {
+    submitWork: async (ctx, message, commandName, args, infoBlock, isolation, tool, urlContext) => {
       calls.executed.push({ commandName, args, infoBlock, isolation, tool, urlContext });
     },
     ...overrides,
@@ -285,7 +285,7 @@ await test('registerFixCommand registers every fix command name with the bot', (
       registered.push(patterns);
     },
   };
-  const result = registerFixCommand(bot, { fixEnabled: true, addBreadcrumb: async () => {}, isOldMessage: () => false, isGroupChat: () => true, isTopicAuthorized: () => true, isChatStopped: () => false, safeReply: async () => {}, executeAndUpdateMessage: async () => {} });
+  const result = registerFixCommand(bot, { fixEnabled: true, addBreadcrumb: async () => {}, isOldMessage: () => false, isGroupChat: () => true, isTopicAuthorized: () => true, isChatStopped: () => false, safeReply: async () => {}, submitWork: async () => {} });
   assert.deepEqual(result.FIX_COMMAND_NAMES, FIX_COMMAND_NAMES);
   assert.equal(registered.length, 1);
   assert.equal(registered[0].length, FIX_COMMAND_NAMES.length);

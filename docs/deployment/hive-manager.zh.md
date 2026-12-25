@@ -329,7 +329,13 @@ hive-manager deploy --profile PROFILE tool-services --tools codex,claude --apply
 
 部署和主机包支持这些操作后，Control Center 调度器可切换依赖、全局工具和服务维护命令。切换前在预发环境对照 JSON 预览与现有运行手册，检查备份、保留范围和服务阻塞项。固定镜像的重新部署会恢复其中固定的依赖。[队列工作分类](../../tests/queue-work-accounting-4021.test.mjs) 在接纳任务时扣除空闲守护进程。
 
-`tasks status ID` 报告单次执行。`tasks report` 统计状态并以 JSON 列出近期失败、退出和内存证据。`tasks attach ID --read-only` 跟随活动任务，`tasks resume ID` 重启存储的执行，`tasks resume-all` 对账运行记录和监视进程。`tasks cleanup-dry-run [ID]` 预览过期记录或容器清理，`tasks cleanup [ID]` 执行清理。`tasks alias` 与 `tasks rename` 调整任务名称，`tasks upload-log ID` 启动脱敏上传。支持哪些参数取决于已安装的 [start-command](https://github.com/link-foundation/start)。
+在 `tasks status ID`、`tasks stop ID` 和 `tasks report --collect ID` 中可使用会话 UUID、执行 UUID、仓库 URL、议题 URL 或拉取请求 URL。URL 按 UUID 顺序选择所有匹配任务，只停止活动任务。可选 `--output-format json`、`text` 或 `links-notation`。JSON 对 URL 返回数组，对 UUID 返回单个对象。确认任务退出前请检查 `launchPending` 和 `stopPending`。
+
+对于 Docker，`tasks stop ID --stop-timeout 2` 会在两秒后强制终止。默认等待三秒，可用 `HIVE_MIND_STOP_TIMEOUT_SECONDS` 设置，最长十秒。使用 `--force` 立即终止。在 Telegram 中，`/stop URL` 停止任务，`/stop URL --force` 要求立即终止，单独使用 `/stop` 暂停在聊天中接收任务。
+
+等待中的 Codex 任务共用登录文件旁的登记表。登录变更、定期配额检查和重置时间都会触发访问验证。退出登录会删除共享凭据。如果存储的登录信息通过验证，但守护进程仍提示授权已撤销，请保留新凭据，执行 `codex app-server daemon restart`，重新打开客户端并验证访问权限。参见 [Codex #69820](https://github.com/openai/codex/issues/69820) 和 [#54184](https://github.com/openai/codex/issues/54184)。
+
+`tasks report` 统计状态并以 JSON 列出近期失败、退出和内存证据。`tasks attach ID --read-only` 跟随活动任务，`tasks resume ID` 重启存储的执行，`tasks resume-all` 对账运行记录和监视进程。`tasks cleanup-dry-run [ID]` 预览过期记录或容器清理，`tasks cleanup [ID]` 执行清理。`tasks alias` 与 `tasks rename` 调整任务名称，`tasks upload-log ID` 启动脱敏上传。支持哪些参数取决于已安装的 [start-command](https://github.com/link-foundation/start)。
 
 使用 `tasks list --limit NUMBER` 以所选格式显示最新记录。Hive Mind 镜像包含针对 Docker 后台任务的 start-command 补丁。使用 start-command 1.0.4 时，本地启动进程退出后，`tasks status`、`$ --status` 和 `$ --list` 会修复仍标记为启动中的记录。查询会核对 Docker 的执行和会话标签、容器身份及起止时间，然后在持有存储锁时保存退出码和时间戳，并清除 `launchPending`。如果启动进程仍在运行、Docker 无法确认容器已退出、记录发生变化或锁被占用，查询会保留原记录。
 

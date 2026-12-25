@@ -88,7 +88,10 @@ export const checkForAiCreatedComments = async ({ sessionStartTime, owner, repo,
   const probe = quietProbe($);
   let unreadable = false;
   const readList = async (result, what) => {
-    if (result.code === 0) return JSON.parse(result.stdout.toString().trim() || '[]');
+    if (result.code === 0) {
+      const entries = JSON.parse(result.stdout.toString().trim() || 'null');
+      if (Array.isArray(entries)) return entries;
+    }
     unreadable = true;
     await log(`⚠️  Could not read ${what} (exit code ${result.code})`, { verbose: true });
     return null;

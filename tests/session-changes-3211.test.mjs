@@ -33,12 +33,13 @@
  */
 
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, appendFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildFinishedWithoutChangesComment, captureSessionChangeBaseline, evaluateSessionChanges, EXIT_CODE_SOLVE_NO_CHANGES, extractFormalAiTerminalState, isSolverCommit, NO_SESSION_CHANGES_DRAFT_KIND, reevaluateRunWithoutChanges, reportSessionWithoutChanges, resetSessionChanges, SESSION_EFFECT_UNVERIFIED_DRAFT_KIND } from '../src/lib/github/comments/session-changes.mjs';
+import { beginRestartChanges, finishSessionChanges, resumeRunEnvironment, buildFinishedWithoutChangesComment, captureSessionChangeBaseline, evaluateSessionChanges, EXIT_CODE_SOLVE_NO_CHANGES, extractFormalAiTerminalState, isSolverCommit, NO_SESSION_CHANGES_DRAFT_KIND, reevaluateRunWithoutChanges, reportSessionWithoutChanges, resetSessionChanges, SESSION_EFFECT_UNVERIFIED_DRAFT_KIND } from '../src/lib/github/comments/session-changes.mjs';
 import { ensurePullRequestIsDraft, ensurePullRequestIsReady, getPullRequestLeftInDraft, markPullRequestCreatedByThisRun, resetWorkingSessionDrafts, restoreDeliberateDraftsAtRunEnd } from '../src/lib/github/pulls/pr-draft-state.mjs';
 import { createRepeatedToolCallBreaker, resetRepeatedToolCallState } from '../src/lib/agents/repeated-tool-call-breaker.mjs';
 import { buildDeliberateDraftFeedback } from '../src/lib/github/merge/auto-merge-guards.mjs';
@@ -64,9 +65,9 @@ const makeFakeShell = state => {
   const respond = (command, options) => {
     const ok = stdout => ({ code: 0, stdout, stderr: '' });
     if (state.gitBroken && command.startsWith('git ')) return { code: 128, stdout: '', stderr: 'fatal: not a git repository' };
-    if (command === 'git rev-parse HEAD') return ok(`${state.commits.at(-1).sha}\n`);
+    if (command === 'git rev-parse HEAD') return ok(state.emptyHead ? '' : `${state.commits.at(-1).sha}\n`);
     if (command.startsWith('git rev-parse --verify -q @{u}')) return state.upstream === null ? { code: 1, stdout: '', stderr: '' } : ok(`${state.commits[state.upstream].sha}\n`);
-    if (command.startsWith('git status --porcelain')) return ok(state.status);
+    if (command.startsWith('git status --porcelain')) return ok(state.realStatus ? execFileSync('git', command.split(' ').slice(1), { cwd: options.cwd, encoding: 'utf8' }) : state.status);
     if (command.startsWith('git log')) {
       const [from, to] = command.split(' ').at(-1).split('..');
       const toIndex = state.commits.findIndex(commit => commit.sha === to);
@@ -79,10 +80,11 @@ const makeFakeShell = state => {
       posted.push(JSON.parse(options.stdin).body);
       return ok(JSON.stringify({ id: 9000 + posted.length }));
     }
+    if (state.emptyComments && command.startsWith('gh api repos/')) return ok('');
     if (state.commentsBroken && command.startsWith('gh api repos/')) return { code: 1, stdout: '', stderr: 'HTTP 502' };
     if (command.startsWith('gh api') && command.includes('/reviews')) return ok(JSON.stringify(state.reviews || []));
     if (command.startsWith('gh api') && command.includes('/comments')) return ok(JSON.stringify(command.includes('/pulls/') ? [] : state.comments));
-    if (command.startsWith('gh pr view')) return ok(JSON.stringify({ isDraft: state.isDraft, state: state.prState || 'OPEN' }));
+    if (command.startsWith('gh pr view')) return ok(JSON.stringify({ title: state.title ?? 'Title', body: state.body ?? '', isDraft: state.isDraft, state: state.prState || 'OPEN' }));
     if (command.startsWith('gh pr ready')) {
       state.isDraft = command.includes('--undo');
       return ok('');
@@ -289,7 +291,8 @@ assert.equal(extractFormalAiTerminalState('"terminal_reason": "completed"'), nul
   // An uncommitted edit (solve auto-commits or restarts on it later).
   const state = reproductionRepo();
   const { $ } = await freshRun(state);
-  state.status = ' M Main.kt\n';
+  writeFileSync(join(tempDir, 'Main.kt'), 'new work');
+  state.status = '1 .M N... 100644 100644 100644 a a Main.kt\0';
   const outcome = await evaluateSessionChanges({ $, owner: OWNER, repo: REPO, prNumber: 2, issueNumber: 1, log });
   assert.equal(outcome.progress, true);
 }
@@ -298,7 +301,7 @@ assert.equal(extractFormalAiTerminalState('"terminal_reason": "completed"'), nul
   // Tool scratch and the dev log in the working tree are not progress.
   const state = reproductionRepo();
   const { $ } = await freshRun(state);
-  state.status = '?? .formal-ai/\n?? dev/log/issues/1/pulls/2/\n';
+  state.status = '? .formal-ai/cache\0? dev/log/issues/1/pulls/2/solve.log\0';
   const outcome = await evaluateSessionChanges({ $, owner: OWNER, repo: REPO, prNumber: 2, issueNumber: 1, log });
   assert.equal(outcome.noChanges, true);
 }
@@ -363,6 +366,8 @@ assert.equal(extractFormalAiTerminalState('"terminal_reason": "completed"'), nul
   const state = { ...reproductionRepo(), isDraft: false };
   const { $ } = await freshRun(state);
   await ensurePullRequestIsDraft({ owner: OWNER, repo: REPO, prNumber: 2, $, log });
+  resetSessionChanges();
+  await captureSessionChangeBaseline({ tempDir, $, owner: OWNER, repo: REPO, prNumber: 2, issueNumber: 1 });
   const reported = await reportSessionWithoutChanges({ owner: OWNER, repo: REPO, prNumber: 2, issueNumber: 1, $, log });
   assert.equal(reported.noChanges, true, 'it is still reported');
   assert.equal(reported.keepsDraft, false);
@@ -446,6 +451,89 @@ assert.ok(TOOL_GENERATED_COMMENT_MARKERS.includes(FINISHED_WITHOUT_CHANGES_MARKE
 
   const hive = readSrc('cli/hive.mjs');
   assert.match(hive, /EXIT_CODE_SOLVE_NO_CHANGES/, 'hive does not throw on a worker that finished without changes');
+}
+
+{
+  const state = reproductionRepo();
+  const { $ } = await freshRun(state);
+  state.status = '? private-missing-path\0';
+  const outcome = await evaluateSessionChanges({ $, log });
+  assert.equal(outcome.measured, false);
+  assert.equal(outcome.noChanges, false);
+  assert.doesNotMatch(logs.join('\n'), /private-missing-path/);
+}
+
+// Porcelain paths and status codes stay identical after an in-place edit.
+for (const staged of [false, true]) {
+  const state = reproductionRepo();
+  const { $ } = await freshRun(state);
+  resetSessionChanges();
+  const git = (...args) => execFileSync('git', args, { cwd: tempDir });
+  git('init', '-q');
+  state.realStatus = true;
+  const name = 'unfinished work.txt';
+  writeFileSync(join(tempDir, name), 'first draft');
+  if (staged) git('add', name);
+  const options = { tempDir, $, owner: OWNER, repo: REPO, prNumber: 2, log };
+  const initial = await captureSessionChangeBaseline(options);
+  assert.equal((await evaluateSessionChanges(options)).noChanges, true);
+  writeFileSync(join(tempDir, name), 'other draft');
+  if (staged) git('add', name);
+  assert.equal((await evaluateSessionChanges(options)).evidence, 'working_tree', 'edits to a previously dirty file count');
+  assert.match(initial.status, /^[a-f0-9]{64}$/, 'only the working tree digest is retained');
+}
+
+// A fresh module state simulates the child process started after a limit.
+for (const scenario of ['commit', 'commit and ready', 'body', 'title', 'ready', 'child commit', 'unreadable', 'empty HEAD', 'empty comments', 'missing field', 'unreadable final state', 'initially ready', 'no-op', 'restart']) {
+  const state = reproductionRepo();
+  const { $ } = await freshRun(state);
+  resetSessionChanges();
+  const options = { tempDir, $, owner: OWNER, repo: REPO, prNumber: 2, issueNumber: 1, log, trackRun: true };
+  const env = { HIVE_MIND_SOLVE_LOCKS: tempDir, HIVE_MIND_PARENT_SESSION_ID: 'parent' };
+  if (scenario === 'initially ready') {
+    state.isDraft = false;
+    await ensurePullRequestIsDraft(options);
+  }
+  const parent = await captureSessionChangeBaseline({ ...options, env });
+  if (scenario.startsWith('commit')) commit(state, '3c0b4666', 'Implement change', ['icon.css']);
+  if (scenario === 'unreadable') state.gitBroken = true;
+  state.emptyHead = scenario === 'empty HEAD';
+  state.emptyComments = scenario === 'empty comments';
+  if (scenario === 'missing field') delete state.isDraft;
+  await finishSessionChanges();
+  state.emptyHead = state.emptyComments = state.gitBroken = false;
+  state.title = 'Solver cleanup';
+  state.isDraft = true;
+  env.HIVE_MIND_SOLVE_RUN = resumeRunEnvironment().HIVE_MIND_SOLVE_RUN;
+  resetSessionChanges();
+  resetWorkingSessionDrafts();
+  const child = await captureSessionChangeBaseline({ ...options, env });
+  assert.equal(child.head, parent.head);
+  if (scenario === 'child commit') commit(state, 'child', 'New work', ['icon.css']);
+  if (scenario === 'body' || scenario === 'commit and ready') state.body = 'AI description';
+  if (scenario === 'title') state.title = 'AI title';
+  if (scenario === 'ready' || scenario === 'commit and ready') state.isDraft = false;
+  await finishSessionChanges();
+  state.body = 'Final solver cleanup';
+  const outcome = await reportSessionWithoutChanges(options);
+  if (scenario === 'restart') {
+    await beginRestartChanges();
+    state.title = 'Work by a later iteration';
+    await finishSessionChanges();
+  }
+  if (scenario === 'unreadable final state') state.prState = 'UNKNOWN';
+  if (scenario === 'initially ready') {
+    assert.equal(outcome.keepsDraft, false);
+    await ensurePullRequestIsReady(options);
+  }
+  const noop = ['no-op', 'initially ready'].includes(scenario);
+  const final = await reevaluateRunWithoutChanges({ log });
+  await reevaluateRunWithoutChanges({ log });
+  assert.equal(Boolean(final), noop, scenario);
+  assert.equal(outcome.unmeasured, ['unreadable', 'empty HEAD', 'empty comments', 'missing field'].includes(scenario), scenario);
+  assert.equal($.posted.filter(body => body.includes('Finished without changes')).length, noop ? 1 : 0, scenario);
+  if (scenario.endsWith('ready')) assert.equal(state.isDraft, false);
+  if (!noop && !['restart', 'unreadable final state'].includes(scenario)) assert.equal(outcome.exitCode, 0, scenario);
 }
 
 rmSync(tempDir, { recursive: true, force: true });

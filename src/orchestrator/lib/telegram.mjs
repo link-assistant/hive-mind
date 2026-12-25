@@ -1,3 +1,4 @@
+import { EXIT_CODE_SOLVE_NO_CHANGES } from '../../lib/cli/solve/exit-codes.mjs';
 import { escapeMarkdown } from '../../lib/telegram/messages/telegram-markdown.mjs';
 import { routing } from './options.mjs';
 import { connect, submit } from './client.mjs';
@@ -5,7 +6,7 @@ import { connect, submit } from './client.mjs';
 function remoteItem(item) {
   const startedAt = item.startedAt ? new Date(item.startedAt) : null;
   const createdAt = new Date(item.createdAt);
-  return { ...item, startedAt, createdAt, sessionName: item.id, status: item.status === 'running' ? 'starting' : item.status, getWaitTime: () => (startedAt || Date.now()) - createdAt, sessionOutcome: item.status === 'completed' ? { exitCode: item.exitCode, noChanges: item.exitCode === 2 } : null };
+  return { ...item, startedAt, createdAt, sessionName: item.id, status: item.status === 'running' ? 'starting' : item.status, getWaitTime: () => (startedAt || Date.now()) - createdAt, sessionOutcome: item.status === 'completed' ? { exitCode: item.exitCode, noChanges: item.exitCode === EXIT_CODE_SOLVE_NO_CHANGES } : null };
 }
 
 // A read-only snapshot for the existing localized renderers and dependency

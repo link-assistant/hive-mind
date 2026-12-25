@@ -60,6 +60,10 @@ const OTHER_UUID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 // ---------- extractStopTarget ----------------------------------------------
 console.log('\n--- extractStopTarget() ---');
 
+const generatedUrl = `https://github.com/owner/test-hello-world-${UUID}/issues/1`;
+assertEqual(extractStopTarget(`/stop ${generatedUrl}`, null), { kind: 'url', value: generatedUrl, source: 'argument' }, 'a UUID inside a repository name is part of the task URL');
+assertEqual(extractStopTarget('/stop', { text: generatedUrl }), { kind: 'url', value: generatedUrl, source: 'reply' }, 'a reply preserves the entire URL including a UUID');
+
 assertEqual(extractStopTarget(`/stop ${ISSUE_URL}`, null), { kind: 'url', value: ISSUE_URL, source: 'argument' }, 'detects issue URL passed as argument');
 
 assertEqual(extractStopTarget(`/stop ${PR_URL}`, null), { kind: 'url', value: PR_URL, source: 'argument' }, 'detects PR URL passed as argument');
@@ -80,7 +84,7 @@ assertEqual(extractStopTarget('/stop please', null), { kind: null, value: null, 
 
 assertEqual(extractStopTarget('/stop https://example.com/foo/bar', null), { kind: null, value: null, source: null }, 'non-GitHub URL returns null');
 
-assertEqual(extractStopTarget('/stop https://github.com/owner/repo', null), { kind: null, value: null, source: null }, 'GitHub URL that is not an issue/PR returns null');
+assertEqual(extractStopTarget('/stop https://github.com/owner/repo', null), { kind: 'url', value: 'https://github.com/owner/repo', source: 'argument' }, 'GitHub repository URL targets tasks and never pauses chat');
 
 // Multiple URLs in reply — first issue/PR URL wins.
 assertEqual(extractStopTarget('/stop', { text: `${PR_URL} and also ${ISSUE_URL}` }), { kind: 'url', value: PR_URL, source: 'reply' }, 'first issue/PR URL in reply wins');

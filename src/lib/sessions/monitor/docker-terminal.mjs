@@ -17,14 +17,14 @@
  * short deferral is enough for the authoritative value to appear. If it never
  * does (e.g. the watcher itself was killed), the reported status is accepted
  * once the grace period expires, preserving the previous behaviour: a real
- * failure is still reported, just a minute later.
+ * failure is still reported, after a short delay.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/2117
  * @see https://github.com/link-foundation/start/issues/150
  */
 
 /** How long an uncorroborated docker terminal failure stays provisional. */
-export const DOCKER_TERMINAL_FOOTER_GRACE_MS = 60 * 1000;
+export const DOCKER_TERMINAL_FOOTER_GRACE_MS = 5 * 1000;
 
 /** Session-snapshot field holding the first sighting of such a status. */
 export const DOCKER_TERMINAL_UNVERIFIED_FIRST_SEEN_FIELD = 'dockerTerminalUnverifiedFirstSeenAt';

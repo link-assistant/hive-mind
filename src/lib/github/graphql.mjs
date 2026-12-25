@@ -3,6 +3,7 @@
  * This module provides functions to fetch issues using GitHub's GraphQL API
  */
 
+import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
 import { execGhWithRetry } from './rate-limit.mjs'; // #1756: route gh exec through transient + rate-limit retry wrapper
 
 /**
@@ -56,7 +57,7 @@ async function fetchRepositoryIssuesWithPagination(owner, repoName, log, cleanEr
       await log(`      📄 Fetching issues page ${pageNum} from ${owner}/${repoName}...`, { verbose: true });
 
       // Add delay for rate limiting
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      await interruptibleDelay(1000);
 
       const { stdout } = await execGhWithRetry(graphqlCmd, {
         execOptions: { encoding: 'utf8', env: process.env },
@@ -170,7 +171,7 @@ export async function tryFetchIssuesWithGraphQL(owner, scope, log, cleanErrorMes
       await log(`   📄 Fetching repositories page ${repoPageNum} for ${owner}...`, { verbose: true });
 
       // Add delay for rate limiting
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      await interruptibleDelay(2000);
 
       const { stdout } = await execGhWithRetry(graphqlCmd, {
         execOptions: { encoding: 'utf8', env: process.env },

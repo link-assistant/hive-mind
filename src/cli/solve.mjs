@@ -161,11 +161,8 @@ if (!issueUrl) {
   await log('Run "solve.mjs --help" for more information', { level: 'error' });
   await safeExit(1, 'Missing required repository, issue or review URL');
 }
-// Issue #2212: repository mode. When a repository URL is given instead of an
-// issue/pull request URL, collect every open issue of that repository, create a
-// single combined issue that lists them as GitHub native sub-issues, and solve
-// that issue instead — so one pull request can close all of them at once.
-// Issue #3108: with exactly one open issue, that issue is solved directly.
+// Repository mode solves one open issue directly (#3108) or groups several
+// as native sub-issues of a combined issue for a single PR (#2212).
 // Never select or create an issue on the administrative merge path.
 if (argv.unsafeForcedAutoMerge !== true) {
   const { resolveRepositoryModeTarget } = await import('../lib/github/repositories/repository-mode.run.mjs');
@@ -249,6 +246,7 @@ if (!(await validateContinueOnlyOnFeedback(argv, isPrUrl, isIssueUrl))) {
 }
 // Validate model name EARLY - always runs regardless of --skip-tool-connection-check
 const tool = argv.tool || 'claude';
+if (!prepareOnly && tool === 'codex' && (argv.autoResumeOnLimitReset || argv.autoRestartOnLimitReset)) await (await import('../codex-state/limit-recovery.mjs')).restoreCodexWait(argv, log, safeExit);
 // Check before model discovery, CLI freshness and connection probes can launch a native tool.
 try {
   const { assertRouterTaskAuthentication } = await import('../lib/router/auth-guard.mjs');
@@ -262,12 +260,8 @@ try {
   const { isAgentConfigAutoRepairEnabled, runAgentConfigAudit } = await import('../lib/agents/config/audit.mjs');
   await runAgentConfigAudit({ tool, env: process.env, autoRepair: !prepareOnly && isAgentConfigAutoRepairEnabled({ argv }), requireClean: !prepareOnly, log, verbose: argv.verbose });
 }
-// Issue #2202 (R6): before we start driving the agentic CLI, make sure it is the
-// version the task needs — a stale binary is the usual reason a brand-new model
-// name is rejected. Best effort by design: `ensureAgenticCliFreshness` never
-// throws, and the updater underneath refuses to swap a binary while other tasks
-// are running. This run's own issue is excluded, because the idle gate detects
-// tasks by scanning process command lines and would otherwise find us.
+// Check CLI freshness before resolving newer model names (#2202). The
+// updater skips busy tools and excludes this issue from its process scan.
 if (!prepareOnly && argv.toolUpdate !== false) {
   const { describeFreshnessResult, ensureAgenticCliFreshness } = await import('../lib/agents/cli/agentic-cli-freshness.mjs');
   const freshness = await ensureAgenticCliFreshness({ tools: [tool], verbose: argv.verbose, log: message => log(message, { verbose: true }), ignoreTasks: [issueUrl] });
@@ -347,11 +341,14 @@ if (argv.autoCleanup === undefined) {
 const skipForkForPrivateUpstream = !isRepoPublic && !argv.fork && hasWriteAccess;
 // Issue #2175: resolve mode, fork and linked issue together.
 const solveMode = await import('../lib/cli/solve/mode.mjs');
+const { claimPullRequest } = await import('../recovery/ownership.mjs');
+// Issues and pulls share GitHub's number space. Serialize discovery and
+// publication too, when there is no pull number to lock yet.
+if (!prepareOnly && argv.autoContinue && isIssueUrl) await claimPullRequest({ owner, repo, prNumber: urlNumber });
 const resolvedMode = await solveMode.resolveSolveMode({ argv, owner, repo, urlNumber, issueUrl, isIssueUrl, isPrUrl, skipForkForPrivateUpstream, shouldAttachLogs, log, safeExit, githubLib, processAutoContinueForIssue, $, reportError, cleanErrorMessage });
 const { issueNumber, prBranch, mergeStateStatus, prState, forkOwner, forkRepoName, isContinueMode } = resolvedMode;
 // `prNumber` is reassigned below when auto-PR creation opens the pull request.
 let prNumber = resolvedMode.prNumber;
-const { claimPullRequest } = await import('../recovery/ownership.mjs');
 if (!prepareOnly && prNumber) await claimPullRequest({ owner, repo, prNumber });
 // Issues #1212, #1462: Store issueNumber globally for error handlers (attach failure logs to issue when no PR exists)
 global.issueNumber = issueNumber;
@@ -504,6 +501,8 @@ try {
     }
   }
   if (prNumber) cleanupContext.prNumber = prNumber;
+  const { branchPushRepository } = await import('../lib/git-hosting/push-repository.mjs');
+  argv.workRepository = argv.pullRequestHeadRepository || (await branchPushRepository({ $, tempDir, branchName })) || forkedRepo;
   // CRITICAL: Validate that we have a PR number when required This prevents continuing without a PR when one was supposed to be created
   if (!prepareOnly && (isContinueMode || argv.autoPullRequestCreation) && !prNumber) {
     await handleNoPrAvailableError({ isContinueMode, tempDir, issueNumber, issueUrl, owner, repo, log, formatAligned });
@@ -569,7 +568,7 @@ try {
   // Execute tool command with all prompts and settings
   let toolResult;
   if (!prepareOnly) {
-    await (await import('../lib/github/comments/session-changes.mjs')).captureSessionChangeBaseline({ tempDir, $, log, logFile: getLogFile(), owner, repo, issueNumber, prNumber, model: argv.model }); // #3211
+    await (await import('../lib/github/comments/session-changes.mjs')).captureSessionChangeBaseline({ tempDir, $, log, logFile: getLogFile(), owner, repo, issueNumber, prNumber, model: argv.model, trackRun: true }); // #3211
     beginWorkingSession(); // Issue #1823: defer a shutdown interrupt until the AI tool finishes its turn.
     (await import('../lib/cli/solve/progress.mjs')).emitSolveProgress({ phase: 'executing', since: new Date().toISOString() }); // Issue #4091
   }
@@ -677,6 +676,7 @@ try {
   }
   if (toolResult.preparedOnly) await safeExit(0, 'Command prepared', { skipPreExit: true });
   if (prepareOnly) await safeExit(1, formatToolExecutionFailure({ tool, toolResult }), { skipPreExit: true });
+  await (await import('../lib/github/comments/session-changes.mjs')).finishSessionChanges();
   toolResult = await classifySessionResult({ toolResult, argv, owner, repo, prNumber, $, log, tempDir });
   // Issue #2190: the router auth guard killed the CLI (the task used a credential other than its router token).
   // Not a tool failure to retry — a security stop, with its own exit code so the supervisor can tell it apart.

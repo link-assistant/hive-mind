@@ -126,7 +126,7 @@ function injectLanguageIfMissing(args, locale) {
 }
 
 export function registerFixCommand(bot, options) {
-  const { VERBOSE, fixEnabled, addBreadcrumb, isOldMessage, isForwardedOrReply, isGroupChat, isTopicAuthorized, buildAuthErrorMessage, isChatStopped, getStoppedChatRejectMessage, safeReply = defaultSafeReply, executeAndUpdateMessage, resolveLocale = null, solveOverrides = [], detachHandler = handler => handler } = options;
+  const { VERBOSE, fixEnabled, addBreadcrumb, isOldMessage, isForwardedOrReply, isGroupChat, isTopicAuthorized, buildAuthErrorMessage, isChatStopped, getStoppedChatRejectMessage, safeReply = defaultSafeReply, submitWork, resolveLocale = null, solveOverrides = [], detachHandler = handler => handler } = options;
 
   async function handleFixCommand(ctx) {
     const commandDisplay = '/fix';
@@ -218,7 +218,7 @@ export function registerFixCommand(bot, options) {
     const argsForExec = injectLanguageIfMissing(mergedArgs, fixLocale);
     if (await options.delegation?.delegate('fix', argsForExec, text => safeReply(ctx, text, { reply_to_message_id: ctx.message.message_id }))) return;
     const startingMessage = await safeReply(ctx, formatStartingWorkSessionMessage({ infoBlock }), { reply_to_message_id: ctx.message.message_id });
-    await executeAndUpdateMessage(ctx, startingMessage, 'fix', argsForExec, infoBlock, effectiveIsolation || null, getFixToolFromArgs(argsForExec), fixUrlContext);
+    await submitWork(ctx, startingMessage, 'fix', argsForExec, infoBlock, effectiveIsolation || null, getFixToolFromArgs(argsForExec), fixUrlContext);
   }
 
   bot.command(

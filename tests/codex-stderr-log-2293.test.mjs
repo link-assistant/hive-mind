@@ -56,8 +56,9 @@ test('an unwritable trace file is reported, never thrown, and the run still logs
 test('wiring: verbose Codex stderr is logged through the filter, the diagnostics parser still sees every line', () => {
   const codex = readFileSync(new URL('../src/lib/agents/tools/codex.mjs', import.meta.url), 'utf8');
   assert.match(codex, /createCodexStderrLog\(\{ tracePath: codexTracePathFor\(getLogFile\(\)\) \}\)/);
-  assert.match(codex, /if \(argv\.verbose\) for \(const line of codexStderrLog\.write\(rawError\)\) await log\(line, \{ stream: 'stderr' \}\);/);
+  assert.match(codex, /if \(argv\.verbose\) for \(const line of codexStderrLog\.write\(errorOutput\)\) await log\(line, \{ stream: 'stderr' \}\);/);
   assert.match(codex, /if \(argv\.verbose\) for \(const line of codexStderrLog\.end\(\)\) await log\(line, \{ stream: 'stderr' \}\);/);
   assert.doesNotMatch(codex, /await log\(rawError, \{ stream: 'stderr' \}\)/);
-  assert.match(codex, /const errorOutput = codexStderrLines\.write\(rawError\);/, 'the full stderr still reaches the diagnostics parser');
+  assert.match(codex, /const errorOutput = filterDiagnostic\(codexStderrLines\.write\(chunk\.data\.toString\(\)\), 'stderr'\);/, 'filter sensitive lines before logging or parsing');
+  assert.match(codex, /findCodexStderrError\(errorOutput, stderrError\)/, 'all sanitized stderr reaches the diagnostics parser');
 });

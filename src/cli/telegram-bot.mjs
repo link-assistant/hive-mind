@@ -339,14 +339,14 @@ async function validateGitHubUrl(args, options = {}) {
 }
 
 const recordLaunchFailure = failure => getSolveQueue({ verbose: VERBOSE }).recordLaunchFailure(failure);
-const executeWorkSession = buildExecuteAndUpdateMessage({ resolveIsolation, ISOLATION_BACKEND, isolationRunner, CONTAINER_RESOURCE_LIMITS, VERBOSE, executeStartScreen, trackSession, untrackSession, recordLaunchFailure, AUTO_WATCH_MESSAGE, startAutoTerminalWatchForSession, bot, formatExecutingWorkSessionMessage, formatStartingWorkSessionMessage });
+const launchAbortController = new AbortController();
+const executeWorkSession = buildExecuteAndUpdateMessage({ signal: launchAbortController.signal, resolveIsolation, ISOLATION_BACKEND, isolationRunner, CONTAINER_RESOURCE_LIMITS, VERBOSE, executeStartScreen, trackSession, untrackSession, recordLaunchFailure, AUTO_WATCH_MESSAGE, startAutoTerminalWatchForSession, bot, formatExecutingWorkSessionMessage, formatStartingWorkSessionMessage });
 let otherDirectLaunches = 0;
 async function executeAndUpdateMessage(ctx, startingMessage, command, ...args) {
   if (instanceState?.isIntakePaused()) {
     await safeEditMessageText(ctx.telegram, startingMessage.chat.id, startingMessage.message_id, undefined, getStoppedChatRejectMessage(ctx.chat.id, `/${command}`));
     return;
   }
-  if (command === 'solve') return executeWorkSession(ctx, startingMessage, command, ...args); // counted by the URL claim
   otherDirectLaunches++;
   try {
     return await executeWorkSession(ctx, startingMessage, command, ...args);
@@ -488,9 +488,9 @@ const { handleModelsCommand } = registerModelsCommand(bot, { ...sharedCommandOpt
 const { registerSubscribeCommands } = await import('../lib/telegram/subscribers.mjs'); // #1688
 registerSubscribeCommands(bot, sharedCommandOpts);
 const { registerTaskCommands } = await import('../lib/telegram/commands/telegram-task-command.mjs');
-const { handleTaskCommand, TASK_COMMAND_NAMES } = registerTaskCommands(bot, { ...sharedCommandOpts, taskEnabled, safeReply, executeAndUpdateMessage, resolveLocale: resolveLocaleFromTelegramCtx });
+const { handleTaskCommand, TASK_COMMAND_NAMES } = registerTaskCommands(bot, { ...sharedCommandOpts, delegation, taskEnabled, safeReply, submitWork, resolveLocale: resolveLocaleFromTelegramCtx });
 const { registerFixCommand } = await import('../lib/telegram/commands/telegram-fix-command.mjs');
-const { handleFixCommand, FIX_COMMAND_NAMES } = registerFixCommand(bot, { ...sharedCommandOpts, delegation, fixEnabled, safeReply, executeAndUpdateMessage, resolveLocale: resolveLocaleFromTelegramCtx, solveOverrides });
+const { handleFixCommand, FIX_COMMAND_NAMES } = registerFixCommand(bot, { ...sharedCommandOpts, delegation, fixEnabled, safeReply, submitWork, resolveLocale: resolveLocaleFromTelegramCtx, solveOverrides });
 const { registerOrganizeCommand } = await import('../lib/telegram/commands/telegram-organize-command.mjs');
 const { handleOrganizeCommand, ORGANIZE_COMMAND_NAMES } = registerOrganizeCommand(bot, {
   ...sharedCommandOpts,
@@ -505,9 +505,45 @@ const { handleAuthCommand } = registerAuthCommand(bot, { ...sharedCommandOpts, a
 function ensureQueueExecuteCallback(queue) {
   if (queue.executeCallback) return queue;
   const _t = (s, i) => trackSession(s, i, VERBOSE);
-  queue.executeCallback = createIsolationAwareQueueCallback(ISOLATION_BACKEND, isolationRunner, _t, createQueueExecuteCallback(executeStartScreen, _t), VERBOSE, CONTAINER_RESOURCE_LIMITS);
+  queue.executeCallback = createIsolationAwareQueueCallback(ISOLATION_BACKEND, isolationRunner, _t, createQueueExecuteCallback(executeStartScreen, _t), VERBOSE, CONTAINER_RESOURCE_LIMITS, untrackSession, {
+    signal: launchAbortController.signal,
+    onLaunching: (item, sessionName, info) => queue.updateItemMessage(item, formatStartingWorkSessionMessage({ sessionName, isolationBackend: info.isolationBackend, infoBlock: item.infoBlock, locale: item.locale })),
+    onLaunched: async (item, sessionId, sessionInfo) => {
+      if (AUTO_WATCH_MESSAGE && sessionInfo.command === 'solve' && item.ctx) {
+        try {
+          await startAutoTerminalWatchForSession({ bot, ctx: item.ctx, sessionId, sessionInfo, verbose: VERBOSE });
+        } catch {
+          console.warn('[telegram-bot] Unable to start terminal watch for ' + sessionId);
+        }
+      }
+    },
+  });
   return queue;
 }
+// /hive coordinates work and is the only direct admission exception.
+async function submitWork(ctx, message, command, args, infoBlock, perCommandIsolation, tool, urlContext) {
+  const queue = ensureQueueExecuteCallback(getSolveQueue({ verbose: VERBOSE }));
+  const url = urlContext.normalized;
+  const locale = resolveLocaleFromTelegramCtx(ctx);
+  const edit = text => safeEditMessageText(ctx.telegram, message.chat.id, message.message_id, undefined, text);
+  const release = launchingUrls.claim(url);
+  if (!release) return edit(`Already starting ${escapeMarkdown(url)}`);
+  try {
+    if (queue.findByUrl(url) || (await hasActiveSessionForUrlAsync(url, VERBOSE)).isActive) return edit(`Already queued or running ${escapeMarkdown(url)}`);
+    const check = await queue.canStartCommand({ tool, url, locale });
+    if (instanceState?.isIntakePaused()) return edit(getStoppedChatRejectMessage(ctx.chat.id, command));
+    if (check.rejected) return edit(escapeMarkdown(check.rejectReason || 'Rejected'));
+    const position = (queue.getStats().queuedByTool[tool] || 0) + 1;
+    await edit(buildSolveQueuedMessage({ locale, tool, position, infoBlock, reason: escapeMarkdown(check.reason || '') }));
+    if (instanceState?.isIntakePaused()) return edit(getStoppedChatRejectMessage(ctx.chat.id, command));
+    const item = queue.enqueue({ command, args, url, tool, perCommandIsolation, ctx, infoBlock, locale, urlContext, requester: buildUserMention({ user: ctx.from, parseMode: 'Markdown' }) });
+    item.messageInfo = { chatId: message.chat.id, messageId: message.message_id, messageThreadId: message.message_thread_id ?? ctx.message?.message_thread_id ?? null };
+    await instanceState?.tick();
+  } finally {
+    release();
+  }
+}
+
 async function handleSolveCommand(ctx) {
   const solveCommandName = getSolveCommandNameFromText(ctx.message?.text) || 'solve';
   const solveCommandDisplay = `/${solveCommandName}`;
@@ -737,6 +773,7 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
     requester,
     urlKind: validation.parsed?.type === 'pull' ? 'pullRequest' : validation.parsed?.type === 'repo' ? 'url' : 'issue', // #2212: a repository URL is neither an issue nor a pull request
     url: escapeMarkdown(normalizedUrl),
+    resolvedIssueUrl: entityCheck.resolvedIssueUrl,
     optionsRaw: userOptionsRaw ? escapeMarkdown(userOptionsRaw) : '',
     lockedOptions: solveOverrides.length > 0 ? escapeMarkdown(solveOverrides.join(' ')) : '',
   });
@@ -759,7 +796,6 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
   if (!releaseLaunchClaim) {
     return fail(t('telegram.url_status_active', { statusText: 'being processed', url: escapeMarkdown(normalizedUrl), status: 'starting' }, { locale: solveLocale }));
   }
-  let releaseStartReservation;
   try {
     // Issue #1567: Prevent concurrent sessions on the same PR/issue
     const activeSession = await hasActiveSessionForUrlAsync(normalizedUrl, VERBOSE);
@@ -768,19 +804,17 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
       return fail(t(messageKey, { url: escapeMarkdown(normalizedUrl), session: activeSession.sessionName }, { locale: solveLocale })); // telegram-markdown-ok: telegram.url_session_running shows the session name in a code span
     }
     if (instanceState?.isIntakePaused()) return fail(getStoppedChatRejectMessage(ctx.chat.id, 'Solve'));
-    const delegated = await delegation.delegate('solve', injectLanguageIfMissing(args, solveLocale), text => safeReply(ctx, text, { reply_to_message_id: ctx.message.message_id }), waitTargets.length ? { ids: waitTargets.map(target => target.item?.id), mode: waitPlan.mode } : null);
+    const delegated = await delegation.delegate('solve', injectLanguageIfMissing(args, solveLocale), text => safeReply(ctx, text + '\n\n' + infoBlock, { reply_to_message_id: ctx.message.message_id }), waitTargets.length ? { ids: waitTargets.map(target => target.item?.id), mode: waitPlan.mode } : null);
     if (delegated) return delegated;
     const queueStats = solveQueue.getStats();
-    const hasPendingQueueItems = queueStats.queued > 0;
-    const check = waitTargets.length > 0 ? {} : hasPendingQueueItems ? await solveQueue.canStartCommand({ tool: solveTool, locale: solveLocale, url: normalizedUrl }) : await solveQueue.reserveStartSlot({ tool: solveTool, locale: solveLocale, url: normalizedUrl }); // Skip Claude limits for agent (#1159)
-    releaseStartReservation = check.releaseStartReservation;
+    const check = waitTargets.length ? {} : await solveQueue.canStartCommand({ tool: solveTool, locale: solveLocale, url: normalizedUrl });
     // Handle rejection: threshold strategy is 'reject' — fail immediately (issue #1267)
     if (check.rejected) {
       return fail(t('telegram.solve_rejected', { infoBlock, reason: escapeMarkdown(check.rejectReason || 'Unknown') }, { locale: solveLocale }), SOLVE_REJECT_SCOPE.TARGET, `🚫 ${escapeMarkdown(check.rejectReason || 'Unknown')}`);
     }
 
     // Issue #1688: parsed URL context lets the completion message look up linked PRs.
-    const solveUrlContext = validation.parsed ? { owner: validation.parsed.owner, repo: validation.parsed.repo, number: validation.parsed.number, type: validation.parsed.type, normalized: normalizedUrl } : null;
+    const solveUrlContext = validation.parsed ? { owner: validation.parsed.owner, repo: validation.parsed.repo, number: validation.parsed.number, type: validation.parsed.type, normalized: normalizedUrl, provider: validation.parsed.provider, resolvedIssueUrl: entityCheck.resolvedIssueUrl } : null;
     const toolQueuedCount = queueStats.queuedByTool[solveTool] || 0; // tool-specific queue count (#1551)
     // Issue #378: propagate user's effective Telegram locale to the spawned solve session.
     const argsWithLocale = injectLanguageIfMissing(args, solveLocale);
@@ -789,27 +823,21 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
     let solveLimitsAtStart = null;
     if (solveShowLimits) ({ infoBlock, limitsAtStart: solveLimitsAtStart } = await captureStartSnapshotAndAppend({ infoBlock, tool: solveTool, verbose: VERBOSE, limitsLib, commandLabel: '/solve', locale: solveLocale }));
     if (instanceState?.isIntakePaused()) return fail(getStoppedChatRejectMessage(ctx.chat.id, 'Solve'));
-    if (waitTargets.length === 0 && check.canStart && check.startReserved) {
-      const startingMessage = await safeReply(ctx, formatStartingWorkSessionMessage({ infoBlock, locale: solveLocale }), { reply_to_message_id: ctx.message.message_id });
-      solveQueue.log(`Starting directly: ${normalizedUrl}`);
-      await executeAndUpdateMessage(ctx, startingMessage, 'solve', argsWithLocale, infoBlock, effectiveSolveIsolation, solveTool, solveUrlContext, { showLimits: solveShowLimits, limitsAtStart: solveLimitsAtStart, locale: solveLocale, commandAlias: solveCommandName });
-    } else {
-      ensureQueueExecuteCallback(solveQueue);
-      const itemOptions = { url: normalizedUrl, args: argsWithLocale, ctx, requester, infoBlock, commandAlias: solveCommandName, tool: solveTool, perCommandIsolation: effectiveSolveIsolation, urlContext: solveUrlContext, showLimits: solveShowLimits, limitsAtStart: solveLimitsAtStart, locale: solveLocale };
-      const waits = waitTargets.length > 0; // #4069: kept out of the tool queue until the awaited tasks are done
-      const queueItem = waits ? solveQueue.enqueueAfter({ ...itemOptions, waitingReason: waitPlan.waitingText }, { targets: waitTargets, mode: waitPlan.mode }) : solveQueue.enqueue(itemOptions);
-      const queueMessage = waits ? buildSolveWaitingForTasksMessage({ locale: solveLocale, infoBlock, waitingText: waitPlan.waitingText }) : buildSolveQueuedMessage({ locale: solveLocale, tool: solveTool, position: toolQueuedCount + 1, infoBlock, reason: check.reason ? escapeMarkdown(check.reason) : '' }); // tool-specific position (#1551)
-      const queuedMessage = await safeReply(ctx, queueMessage, { reply_to_message_id: ctx.message.message_id });
-      queueItem.messageInfo = {
-        chatId: queuedMessage.chat.id,
-        messageId: queuedMessage.message_id,
-        messageThreadId: queuedMessage.message_thread_id ?? ctx.message?.message_thread_id ?? null,
-      };
-      await instanceState?.tick();
-    }
+    ensureQueueExecuteCallback(solveQueue);
+    const itemOptions = { url: normalizedUrl, args: argsWithLocale, ctx, requester, infoBlock, commandAlias: solveCommandName, tool: solveTool, perCommandIsolation: effectiveSolveIsolation, urlContext: solveUrlContext, showLimits: solveShowLimits, limitsAtStart: solveLimitsAtStart, locale: solveLocale };
+    const waits = waitTargets.length > 0; // #4069: kept out of the tool queue until the awaited tasks are done
+    const queueMessage = waits ? buildSolveWaitingForTasksMessage({ locale: solveLocale, infoBlock, waitingText: waitPlan.waitingText }) : buildSolveQueuedMessage({ locale: solveLocale, tool: solveTool, position: toolQueuedCount + 1, infoBlock, reason: check.reason ? escapeMarkdown(check.reason) : '' }); // tool-specific position (#1551)
+    const queuedMessage = await safeReply(ctx, queueMessage, { reply_to_message_id: ctx.message.message_id });
+    if (instanceState?.isIntakePaused()) return fail(getStoppedChatRejectMessage(ctx.chat.id, 'Solve'));
+    const queueItem = waits ? solveQueue.enqueueAfter({ ...itemOptions, waitingReason: waitPlan.waitingText }, { targets: waitTargets, mode: waitPlan.mode }) : solveQueue.enqueue(itemOptions);
+    queueItem.messageInfo = {
+      chatId: queuedMessage.chat.id,
+      messageId: queuedMessage.message_id,
+      messageThreadId: queuedMessage.message_thread_id ?? ctx.message?.message_thread_id ?? null,
+    };
+    await instanceState?.tick();
     return { started: true };
   } finally {
-    releaseStartReservation?.();
     releaseLaunchClaim();
   }
 }
@@ -977,7 +1005,7 @@ const { registerStartStopCommands } = await import('../lib/telegram/commands/tel
 const { registerPauseResumeCommands } = await import('../lib/telegram/commands/telegram-pause-resume-command.mjs');
 const { registerLogCommand } = await import('../lib/telegram/commands/telegram-log-command.mjs');
 registerTopCommand(bot, sharedCommandOpts);
-const { handleStopCommand } = registerStartStopCommands(bot, { ...sharedCommandOpts, getSolveQueue, stopTrackedDockerSession, findRunningSessionByUrl: (url, verbose) => findStoppableSessionByUrl(url, verbose) });
+const { handleStopCommand } = registerStartStopCommands(bot, { ...sharedCommandOpts, signal: launchAbortController.signal, getSolveQueue, getActiveSessions, stopTrackedDockerSession, findRunningSessionByUrl: (url, verbose) => findStoppableSessionByUrl(url, verbose) });
 const taskControlHandlers = registerPauseResumeCommands(bot, { ...sharedCommandOpts, getSolveQueue, isIntakePaused: instanceState?.isIntakePaused, claimUrl: url => launchingUrls.claim(url.replace(/#.*$/, '').replace(/\/+$/, '').toLowerCase()) });
 await registerLogCommand(bot, sharedCommandOpts);
 await registerTerminalWatchCommand(bot, sharedCommandOpts);
@@ -1135,7 +1163,7 @@ if (VERBOSE) {
 // Launch bot with retry logic (issue #1240: handle 409 Conflict with exponential backoff)
 // The launcher handles deleteWebhook + bot.launch() with retry on transient errors.
 // Non-retryable errors (401 Unauthorized) cause immediate exit.
-const launchAbortController = new AbortController();
+(await import('../codex-state/shared.mjs')).watchOperatorAuth(launchAbortController.signal);
 let sessionMonitoringTimer = null;
 let formalAiMaintenance = null;
 let routerMaintenance = null;
@@ -1151,7 +1179,7 @@ function startSessionMonitoringOnce() {
   // Issue #2134: the monitor needs the isolation runner to start a recovery
   // working session when `--on-session-kill=resume` is in effect.
   // Issue #2801: it also applies and lifts the Docker task CPU penalty.
-  sessionMonitoringTimer = startSessionMonitoring(bot, VERBOSE, 30000, { isolationRunner, cpuPenalty: CONTAINER_CPU_PENALTY });
+  sessionMonitoringTimer = startSessionMonitoring(bot, VERBOSE, 30000, { signal: launchAbortController.signal, isolationRunner, cpuPenalty: CONTAINER_CPU_PENALTY });
 }
 // Issue #2146 (PR #2147 review): stop the Formal AI sidecar once no Formal AI
 // task holds a lease, then — while the host is idle — update its image (with a

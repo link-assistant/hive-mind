@@ -10,6 +10,7 @@
  * Telegram reply can show a separate "waiting for CI/CD" status.
  */
 
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import os from 'os';
 import path from 'path';
 import { promises as fs } from 'fs';
@@ -50,7 +51,7 @@ export function selectPendingRuns(runs, activeWorkflowIds = null) {
 }
 
 function defaultSleep(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
+  return interruptibleDelay(ms);
 }
 
 /**

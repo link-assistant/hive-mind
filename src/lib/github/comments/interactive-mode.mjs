@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { conversationPath } from '../../git-hosting/context.mjs';
 /**
  * Interactive Mode Library
@@ -39,6 +40,16 @@ import { buildCostInfoString } from '../cost-info.mjs';
 import { CONFIG, createCollapsible, createRawJsonSection, createRedactedRawJsonSection, escapeMarkdown, execFileAsync, formatCost, formatDuration, getToolIcon, isInteractiveModeSupported, safeJsonStringify, sanitizeUnicode, truncateMiddle, validateInteractiveModeConfig } from './interactive-mode.shared.mjs';
 import { createAntigravityEventHandler } from '../../interactive/antigravity-events.mjs';
 import { createCodexEventHandlers } from '../../interactive/codex-events.mjs';
+
+async function waitForComment(posted, ms) {
+  const controller = new AbortController();
+  try {
+    return await Promise.race([posted, interruptibleDelay(ms, { signal: controller.signal }).then(() => null)]);
+  } finally {
+    controller.abort();
+  }
+}
+
 import { createSystemLifecycleHandlers } from '../../interactive/system-events.mjs';
 // Issue #1843: turn base64 image tool-results into inline PR-comment images.
 import { createImageRenderer, extractImagePayload, isImageNode } from '../../interactive/image-render.mjs';
@@ -321,7 +332,7 @@ export const createInteractiveHandler = options => {
 
       if (timeSinceLastComment < CONFIG.MIN_COMMENT_INTERVAL) {
         // Wait until we can post
-        await new Promise(resolve => setTimeout(resolve, CONFIG.MIN_COMMENT_INTERVAL - timeSinceLastComment));
+        await interruptibleDelay(CONFIG.MIN_COMMENT_INTERVAL - timeSinceLastComment);
       }
 
       const queueItem = state.commentQueue.shift();
@@ -690,8 +701,7 @@ ${createRawJsonSection(data)}`;
             });
           }
           // Wait for the comment to be posted (with 30 second timeout)
-          const timeoutPromise = new Promise(resolve => setTimeout(() => resolve(null), 30000));
-          commentId = await Promise.race([commentIdPromise, timeoutPromise]);
+          commentId = await waitForComment(commentIdPromise, 30000);
 
           if (!commentId) {
             if (verbose) {
@@ -927,8 +937,7 @@ ${createRawJsonSection(data)}`;
         }
         commentId = pendingTask.commentId;
         if (!commentId) {
-          const timeoutPromise = new Promise(resolve => setTimeout(() => resolve(null), 15000));
-          commentId = await Promise.race([pendingTask.commentIdPromise, timeoutPromise]);
+          commentId = await waitForComment(pendingTask.commentIdPromise, 15000);
         }
       }
 
@@ -1005,8 +1014,7 @@ ${createRawJsonSection(pendingTask.allEvents.slice(-3))}`;
         }
         commentId = pendingTask.commentId;
         if (!commentId) {
-          const timeoutPromise = new Promise(resolve => setTimeout(() => resolve(null), 15000));
-          commentId = await Promise.race([pendingTask.commentIdPromise, timeoutPromise]);
+          commentId = await waitForComment(pendingTask.commentIdPromise, 15000);
         }
       }
 

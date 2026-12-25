@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { interruptibleDelay } from './lib/runtime/interruptible-sleep.mjs';
 import { describeExitCode } from './lib/agents/claude/runtime/process-exit.mjs';
 import * as fsModule from 'node:fs';
 import path from 'node:path';
@@ -517,7 +518,7 @@ export const safeJsonParse = (text, defaultValue = null) => {
  * @param {number} ms - Milliseconds to sleep
  * @returns {Promise<void>}
  */
-export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+export const sleep = interruptibleDelay;
 
 /**
  * Retry operations with exponential backoff

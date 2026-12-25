@@ -30,7 +30,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
 import { findCredentialResiduals, maskToken, sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
-import { sanitizeForPublication, sanitizeOutput } from '../src/lib/logging/sanitize/token-sanitization.mjs';
+import { detectSecretsWithSecretlint, sanitizeForPublication, sanitizeOutput } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 // Reading the machine's real tokens is neither needed nor wanted here; these
 // cases are about pattern layers, not about the known-token list.
@@ -44,6 +44,15 @@ const SYNTHETIC_GHO = `gho_${'A'.repeat(12)}SyntheticNotReal${'9'.repeat(8)}`;
 const SYNTHETIC_SHOPIFY = `shpat_synthetic${'0'.repeat(23)}`;
 
 const base64 = value => Buffer.from(value).toString('base64');
+
+{
+  // Secretlint 15.2 treats long repetitions as placeholders. The publication
+  // scanner must keep reporting them under their original vendor rule IDs.
+  const github = `ghp_${'A'.repeat(36)}`;
+  const findings = await detectSecretsWithSecretlint(`${github} ${SYNTHETIC_SHOPIFY}`, { required: true });
+  assert.ok(findings.some(hit => hit.token === github && hit.ruleId === '@secretlint/secretlint-rule-github'));
+  assert.ok(findings.some(hit => hit.token === SYNTHETIC_SHOPIFY && hit.ruleId === '@secretlint/secretlint-rule-shopify'));
+}
 
 {
   // The incident shape, end to end. GHCR's token endpoint echoes the PAT it was

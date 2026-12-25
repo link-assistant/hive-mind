@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { interruptibleDelay } from '../interruptible-sleep.mjs';
 import { isRetryableConnectionError } from '../../network/retry.mjs';
 import { createNetworkRetryWindow } from '../../network/retry-window.mjs';
 
@@ -352,7 +353,7 @@ const defaultImport = async (filePath, attempt) => {
   return import(`${pathToFileURL(filePath).href}?use-m-retry=${attempt}`);
 };
 
-const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const defaultSleep = interruptibleDelay;
 
 // Off by default so normal runs stay quiet; issue #2092 showed that when the
 // loader dies there is no trace of which specifier or attempt failed.

@@ -5,13 +5,8 @@ import { formatCost } from '../../github/cost-info.mjs';
 import { runAutonomousTask } from '../../cli/tasks/autonomous-task.mjs';
 import { buildGeolocationEnv, buildCodexGeolocationConfigArgs, withGeolocationPolicy } from '../../prompts/geolocation-policy.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
-// Codex CLI-related utility functions
-
-// Check if use is already defined (when imported from solve.mjs)
-// If not, fetch it (when running standalone)
-if (typeof globalThis.use === 'undefined') {
-  await ensureUseM();
-}
+// Standalone imports also need the launcher bootstrap.
+if (typeof globalThis.use === 'undefined') await ensureUseM();
 const { $: __rawDollar$ } = await use('command-stream');
 // Issue #2168: retry transient git network failures (push/fetch/pull) the same
 // way `gh` calls are retried, for every command run through this module's `$`.
@@ -22,6 +17,7 @@ const path = (await use('path')).default;
 const os = (await use('os')).default;
 // Import log from general lib
 import { getLogFile, log } from '../../../lib.mjs';
+import { revokedOAuth, filterAuthErrors, failRevokedLogin } from '../../../codex-state/daemon.mjs';
 import { codexTracePathFor, createCodexStderrLog } from '../codex/stderr-log.mjs'; // Issue #2293
 // Issues #1955 / #1990: run-health analysis lives in its own module to keep this
 // file under the max-lines budget. Re-exported below for backward compatibility.
@@ -495,7 +491,7 @@ export const validateCodexConnection = async (model = 'default', verbose = false
     if (testResult.code !== 0) {
       const stderr = testResult.stderr?.toString() || '';
       const stdout = testResult.stdout?.toString() || '';
-      // Check for authentication errors in both stderr and stdout
+      if (revokedOAuth(stderr) || revokedOAuth(stdout)) await failRevokedLogin(log);
       // Codex CLI may return auth errors in JSON format on stdout
       if (stderr.includes('auth') || stderr.includes('login') || stdout.includes('Not logged in') || stdout.includes('401 Unauthorized')) {
         const authError = new Error('Codex authentication failed - 401 Unauthorized');
@@ -891,6 +887,11 @@ const runTask = async (params, taskEnv) => {
       let lastMessage = '';
       let lastTextContent = ''; // Issue #1263: Track last text content for result summary
       let authError = false;
+      let revoked = false;
+      const filterDiagnostic = (text, source) =>
+        filterAuthErrors(text, source, () => {
+          revoked = true;
+        });
       const baseBranchCommandIntervention = createPullRequestBaseBranchCommandIntervention({
         expectedBaseBranch,
         prNumber,
@@ -938,12 +939,9 @@ const runTask = async (params, taskEnv) => {
 
       for await (const chunk of routerStream) {
         if (chunk.type === 'stdout') {
-          const raw = chunk.data.toString();
-          if (argv.verbose) {
-            await log(raw, { stream: 'stdout' });
-          }
-          lastMessage = raw;
-          const output = codexStdoutLines.write(raw);
+          const output = filterDiagnostic(codexStdoutLines.write(chunk.data.toString()), 'stdout');
+          if (argv.verbose && output) await log(output, { stream: 'stdout' });
+          if (output) lastMessage = output;
           await codexAttribution.observeText(output); // Issue #3279: before any commit the turn makes
           await toolCallLoopGuard.observeOutput(output);
           await codexTurnGuard.observeStdout(output);
@@ -980,9 +978,8 @@ const runTask = async (params, taskEnv) => {
           }
         }
         if (chunk.type === 'stderr') {
-          const rawError = chunk.data.toString();
-          if (argv.verbose) for (const line of codexStderrLog.write(rawError)) await log(line, { stream: 'stderr' });
-          const errorOutput = codexStderrLines.write(rawError);
+          const errorOutput = filterDiagnostic(codexStderrLines.write(chunk.data.toString()), 'stderr');
+          if (argv.verbose) for (const line of codexStderrLog.write(errorOutput)) await log(line, { stream: 'stderr' });
           stderrError = findCodexStderrError(errorOutput, stderrError);
           await codexTurnGuard.observeStderr(errorOutput);
           // Issue #2136: stderr is telemetry/tracing text, not the codex protocol.
@@ -998,8 +995,8 @@ const runTask = async (params, taskEnv) => {
       await log(`📈 Codex cgroup memory after execution: ${JSON.stringify(cgroupAfter)}`, { verbose: true });
       // Release any line that was still being assembled when the stream ended.
       for (const [source, remaining] of [
-        ['stdout', codexStdoutLines.flush()],
-        ['stderr', codexStderrLines.flush()],
+        ['stdout', filterDiagnostic(codexStdoutLines.flush(), 'stdout')],
+        ['stderr', filterDiagnostic(codexStderrLines.flush(), 'stderr')],
       ]) {
         if (!remaining.trim()) continue;
         if (source === 'stderr') stderrError = findCodexStderrError(remaining, stderrError);
@@ -1090,7 +1087,7 @@ const runTask = async (params, taskEnv) => {
         resultSummary: lastTextContent || null,
         ...outcome,
       });
-      // Check for authentication errors first - these should never be retried
+      if (revoked && (exitCode !== 0 || authError || codexJsonState.turnFailures.length)) await failRevokedLogin(log);
       if (authError) {
         // Issue #4053: a 401 can be a short provider incident; retry (session kept) before giving up.
         const authText = [...codexJsonState.turnFailures, ...codexJsonState.streamErrors].map(entry => entry.message).find(text => /401|unauthorized/i.test(text)) || '401 Unauthorized';

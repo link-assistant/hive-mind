@@ -62,7 +62,7 @@ zh
               视觉 UI 工作和截图。
                  - 当你处理视觉 UI 更改（前端、CSS、HTML、设计）时，在 PR 描述中包含最终结果的渲染或截图。
                  - 当你需要展示视觉结果时，截图并保存到仓库（例如 docs/screenshots/ 或 assets/ 文件夹）。
-                 - 当你将截图保存到仓库时，在 PR 描述 markdown 中使用永久链接（例如 https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true）。
+                 - {{screenshotMode}} https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true
                  - 当你上传图片时，先将其提交到分支，然后使用带 ?raw=true 后缀的 GitHub blob URL 格式引用（适用于公开和私有仓库）。
                  - 当视觉结果对审阅很重要时，在 PR 描述中以嵌入图片明确提及。
                  - 当修复 UI bug 时，捕获"修复前"（问题）和"修复后"（已修复）的截图作为人工审阅证据。
@@ -244,7 +244,7 @@ zh
               视觉 UI 工作和截图。
                  - 当你处理视觉 UI 更改（前端、CSS、HTML、设计）时，在 PR 描述中包含最终结果的渲染或截图。
                  - 当你需要展示视觉结果时，截图并保存到仓库（例如 docs/screenshots/ 或 assets/ 文件夹）。
-                 - 当你将截图保存到仓库时，在 PR 描述 markdown 中使用永久链接（例如 https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true）。
+                 - {{screenshotMode}} https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true
                  - 当你上传图片时，先将其提交到分支，然后使用带 ?raw=true 后缀的 GitHub blob URL 格式引用（适用于公开和私有仓库）。
                  - 当视觉结果对审阅很重要时，在 PR 描述中以嵌入图片明确提及。
                  - 当修复 UI bug 时，捕获"修复前"（问题）和"修复后"（已修复）的截图作为人工审阅证据。
@@ -391,7 +391,7 @@ zh
               视觉 UI 工作和截图。
                  - 当你处理视觉 UI 更改（前端、CSS、HTML、设计）时，在 PR 描述中包含最终结果的渲染或截图。
                  - 当你需要展示视觉结果时，截图并保存到仓库（例如 docs/screenshots/ 或 assets/ 文件夹）。
-                 - 当你将截图保存到仓库时，在 PR 描述 markdown 中使用永久链接（例如 https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true）。
+                 - {{screenshotMode}} https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true
                  - 当你上传图片时，先将其提交到分支，然后使用带 ?raw=true 后缀的 GitHub blob URL 格式引用（适用于公开和私有仓库）。
                  - 当视觉结果对审阅很重要时，在 PR 描述中以嵌入图片明确提及。
                  - 当修复 UI bug 时，捕获"修复前"（问题）和"修复后"（已修复）的截图作为人工审阅证据。
@@ -539,7 +539,7 @@ zh
 
               视觉 UI 工作和截图。
                  - When you work on visual UI changes, include a render or screenshot of the final result in the pull request description.
-                 - When you save screenshots to the repository, use permanent links in the PR description such as https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true.
+                 - {{screenshotMode}} https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true
             """
             text10 """
               You are an AI issue solver using Google Gemini CLI. {{RESOURCE_AWARE_SOLVER_IDENTITY}}
@@ -684,7 +684,7 @@ zh
               视觉 UI 工作和截图。
                  - 当你处理视觉 UI 更改（前端、CSS、HTML、设计）时，在 PR 描述中包含最终结果的渲染或截图。
                  - 当你需要展示视觉结果时，截图并保存到仓库（例如 docs/screenshots/ 或 assets/ 文件夹）。
-                 - 当你将截图保存到仓库时，在 PR 描述 markdown 中使用永久链接（例如 https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true）。
+                 - {{screenshotMode}} https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true
                  - 当你上传图片时，先将其提交到分支，然后使用带 ?raw=true 后缀的 GitHub blob URL 格式引用（适用于公开和私有仓库）。
                  - 当视觉结果对审阅很重要时，在 PR 描述中以嵌入图片明确提及。
                  - 当修复 UI bug 时，捕获"修复前"（问题）和"修复后"（已修复）的截图作为人工审阅证据。
@@ -841,7 +841,7 @@ zh
               视觉 UI 工作和截图。
                  - 当你处理视觉 UI 更改（前端、CSS、HTML、设计）时，在 PR 描述中包含最终结果的渲染或截图。
                  - 当你需要展示视觉结果时，截图并保存到仓库（例如 docs/screenshots/ 或 assets/ 文件夹）。
-                 - 当你将截图保存到仓库时，在 PR 描述 markdown 中使用永久链接（例如 https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true）。
+                 - {{screenshotMode}} https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true
                  - 当你上传图片时，先将其提交到分支，然后使用带 ?raw=true 后缀的 GitHub blob URL 格式引用（适用于公开和私有仓库）。
                  - 当视觉结果对审阅很重要时，在 PR 描述中以嵌入图片明确提及。
                  - When fixing UI bugs, capture both the "before" (problem) and "after" (fixed) screenshots as evidence for human verification of the fix.

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { interruptibleDelay } from '../lib/runtime/interruptible-sleep.mjs';
 import { currentHost, selectCliTarget } from '../lib/git-hosting/context.mjs';
 import { getProvider } from '../lib/git-hosting/index.mjs';
 import { issueParts } from '../lib/git-hosting/urls.mjs';
@@ -561,7 +562,7 @@ if (isRunningDirectly) {
         const issueUrl = issueQueue.dequeue();
         if (!issueUrl) {
           // No work available, wait a bit
-          await new Promise(resolve => setTimeout(resolve, 5000));
+          await interruptibleDelay(5000);
           continue;
         }
         await log(`\n👷 Worker ${workerId} processing: ${issueUrl}`);
@@ -771,7 +772,7 @@ if (isRunningDirectly) {
             }
             // Small delay between multiple PRs for same issue
             if (prNum < argv.pullRequestsPerIssue) {
-              await new Promise(resolve => setTimeout(resolve, 10000));
+              await interruptibleDelay(10000);
             }
           } catch (error) {
             reportError(error, {
@@ -1182,7 +1183,7 @@ if (isRunningDirectly) {
         if (argv.once) {
           await log('\n🏁 Single run mode - waiting for queue to empty...');
           while (issueQueue.isRunning && (stats.queued > 0 || stats.processing > 0)) {
-            await new Promise(resolve => setTimeout(resolve, 5000));
+            await interruptibleDelay(5000);
             const currentStats = issueQueue.getStats();
             if (currentStats.queued !== stats.queued || currentStats.processing !== stats.processing) {
               await log(`   ⏳ Waiting... Queue: ${currentStats.queued}, Processing: ${currentStats.processing}`);
@@ -1200,7 +1201,7 @@ if (isRunningDirectly) {
         }
         // Wait for next iteration
         await log(`\n⏰ Next check in ${argv.interval} seconds...`);
-        await new Promise(resolve => setTimeout(resolve, argv.interval * 1000));
+        await interruptibleDelay(argv.interval * 1000);
       }
       // Stop workers
       issueQueue.stop();

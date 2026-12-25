@@ -1,4 +1,5 @@
 import { pullUrlFor as hostingPullUrl } from '../../git-hosting/context.mjs';
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { promptText, localizePromptConstant } from '../../prompts/prompt-text.mjs';
 /** Bounded, observable in-process SIGKILL recovery (#2408, #2498). */
 import { captureAttemptLog, uploadAttemptLog } from '../../../recovery/attempt-log.mjs';
@@ -42,7 +43,7 @@ export function buildToolKillWarningComment({ tool = 'claude', sessionId = null,
  * done nothing is retried, and a scheduled attempt is recorded as cancelled;
  * `workDone: true` tells the caller to finish instead of reporting a failure.
  */
-export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv = {}, runIteration, env = process.env, $ = null, owner = null, repo = null, prNumber = null, log = async () => {}, postComment = postTrackedComment, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), random, now = Date.now, setIntervalFn = setInterval, clearIntervalFn = clearInterval, isWorkDone = null, tempDir = null, getLogFile = () => null, logStart = 0, attachLog = null } = {}) {
+export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv = {}, runIteration, env = process.env, $ = null, owner = null, repo = null, prNumber = null, log = async () => {}, postComment = postTrackedComment, sleep = interruptibleDelay, random, now = Date.now, setIntervalFn = setInterval, clearIntervalFn = clearInterval, isWorkDone = null, tempDir = null, getLogFile = () => null, logStart = 0, attachLog = null } = {}) {
   let result = toolResult;
   let used = attemptsUsed;
   let resumed = false;

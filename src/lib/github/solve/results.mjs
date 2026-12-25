@@ -26,7 +26,7 @@ const { log, getLogFile, formatAligned } = lib;
 
 // Import exit handler
 import { safeExit } from '../../runtime/exit-handler.mjs';
-import { reportSessionWithoutChanges } from '../comments/session-changes.mjs';
+import { reevaluateRunWithoutChanges, reportSessionWithoutChanges } from '../comments/session-changes.mjs';
 import { reportWorkflowPushRejection } from '../ci/workflow-push-rejection.mjs';
 import { getSolveNoChangesExitCode } from '../../cli/solve/exit-codes.mjs';
 // Import GitHub-related functions
@@ -894,7 +894,7 @@ Fixes ${issueRef}
         const shouldWaitForAutoMerge = argv.autoMerge || argv.autoRestartUntilMergeable;
         if (shouldWaitForAutoMerge) await log(describePostSessionMergeWait(argv));
         if (!argv.watch && !shouldRestart && !shouldAutoRestartForPlaceholder && !shouldWaitForAutoMerge) {
-          if (noChanges) await safeExit(getSolveNoChangesExitCode(), 'Finished without changes', { skipPreExit: true, warning: true });
+          if (noChanges && (await reevaluateRunWithoutChanges({ log }))) await safeExit(getSolveNoChangesExitCode(), 'Finished without changes', { skipPreExit: true, warning: true });
           await safeExit(0, 'Process completed successfully');
         }
         // Issue #1154: Return logUploadSuccess to prevent duplicate log uploads

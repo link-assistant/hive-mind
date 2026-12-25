@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { parseIssueBranchName } from './issue-branch.mjs';
 import { issueUrlFor as hostingIssueUrl } from '../git-hosting/context.mjs';
 import { currentHost } from '../git-hosting/context.mjs';
 import { parseCloudUrl } from '../git-hosting/hosts.mjs';
@@ -167,7 +168,7 @@ export function extractLinkedIssueNumber(prBody, owner = null, repo = null) {
 
 /** Issue number encoded in our `issue-<N>-<hash>` branch convention, or null. */
 export function extractBranchIssueNumber(branch) {
-  return branch?.match(/^issue-([1-9]\d*)-/)?.[1] || null;
+  return parseIssueBranchName(branch)?.issueNumber || null;
 }
 
 /** Issue/PR numbers the text mentions in a repository other than owner/repo ("Unblocks other/project#320"). */

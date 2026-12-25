@@ -1,6 +1,6 @@
 import { issueUrlFor as hostingIssueUrl } from '../git-hosting/context.mjs';
 import { withGeolocationPolicy } from './geolocation-policy.mjs';
-import { promptText, localizePromptConstant } from './prompt-text.mjs';
+import { screenshotParameters, promptText, localizePromptConstant } from './prompt-text.mjs';
 /**
  * Agent prompts module
  * Handles building prompts for Agent commands
@@ -102,10 +102,7 @@ export const buildUserPrompt = params => {
  * @returns {string} The formatted system prompt
  */
 export const buildSystemPrompt = params => {
-  const { owner, repo, issueNumber, prNumber, branchName, workspaceTmpDir, argv, modelSupportsVision, forkedRepo } = params;
-
-  // When in fork mode, screenshots are pushed to the fork, not the original repo
-  const screenshotRepoPath = argv?.fork && forkedRepo ? forkedRepo : `${owner}/${repo}`;
+  const { owner, repo, issueNumber, prNumber, branchName, workspaceTmpDir, argv, modelSupportsVision } = params;
 
   // Build workspace-specific instructions and examples
   let workspaceInstructions = '';
@@ -132,7 +129,7 @@ export const buildSystemPrompt = params => {
     branchName: String(branchName),
     value31: String(argv && argv.promptEnsureAllRequirementsAreMet ? promptText('prompt.system.templates.agent-prompts.buildSystemPrompt.text6') : ''),
     value35: String(argv && argv.promptPlaywrightMcp ? promptText('prompt.system.templates.agent-prompts.buildSystemPrompt.text7') : ''),
-    value36: String(modelSupportsVision ? promptText('prompt.system.templates.agent-prompts.buildSystemPrompt.text8', { screenshotRepoPath: String(screenshotRepoPath), branchName: String(branchName) }) : ''),
+    value36: String(modelSupportsVision ? promptText('prompt.system.templates.agent-prompts.buildSystemPrompt.text8', screenshotParameters(params)) : ''),
     ciExamples: String(ciExamples),
     value38: String(getArchitectureCareSubPrompt(argv)),
     value39: String(getUpdateAllDependenciesSubPrompt(argv)),

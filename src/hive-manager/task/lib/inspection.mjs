@@ -94,7 +94,7 @@ export async function attributeStops(tasks, sessions = []) {
   const tracked = new Map(sessions.filter(s => s.sessionInfo.executionUuid).map(s => [s.sessionInfo.executionUuid, s.sessionInfo]));
   for (const task of tasks) {
     const session = tracked.get(task.uuid);
-    if (session?.stopRequestedByUser) task.stopRequestedByUser = true;
+    if (session?.stopDeliveredAt) task.stopDeliveredAt = session.stopDeliveredAt;
     if (session?.previousExecutionUuids?.length) task.previousExecutionUuids ??= session.previousExecutionUuids;
     const attempts = taskAttempts(task);
     for (const attempt of attempts.values()) {
@@ -102,7 +102,7 @@ export async function attributeStops(tasks, sessions = []) {
       const { text } = await readSelectedAttempt(task, attempts, attempt, 128 * 1024);
       if (text && classifyTaskFailure(attempt, text) === 'operator-stop') {
         const source = attempt.number === latestAttempt(task) ? task : task.attemptHistory.find(a => a.number === attempt.number);
-        source.stopRequestedByUser = true;
+        source.stopConfirmed = true;
       }
     }
   }

@@ -182,7 +182,7 @@ test('Telegram applies the redirect after the no-work check and before queueing 
   // Issue #4069: the duplicate check also skips the tasks an /after command waits for.
   const queueCheck = source.indexOf('.findLaunchConflict(normalizedUrl, waitTargets)', redirect);
   const delegate = source.indexOf("delegation.delegate('solve', injectLanguageIfMissing(args,", redirect);
-  const launch = source.indexOf("executeAndUpdateMessage(ctx, startingMessage, 'solve'", redirect);
+  const launch = source.indexOf('solveQueue.enqueue(itemOptions)', redirect);
 
   assert.ok(preflight > 0, 'the repository preflight must be wired into /solve');
   assert.ok(redirect > preflight, 'the single-issue redirect must follow the preflight');

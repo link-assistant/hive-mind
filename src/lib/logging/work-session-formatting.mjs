@@ -167,6 +167,20 @@ export function appendPullRequestLine(infoBlock, pullRequestUrl, { locale = null
   return insertInfoBlockUrlLine(infoBlock, `${text(locale, 'telegram.info_pull_request_label', 'Pull request')}: ${escapeMarkdown(pullRequestUrl)}`, { locale });
 }
 
+/** Place the confirmed issue immediately before the PR, above options. */
+export function appendIssueLine(infoBlock, issueUrl, { locale = null } = {}) {
+  if (!infoBlock || issueUrl === undefined) return infoBlock || '';
+  const label = text(locale, 'telegram.info_issue_label', 'Issue');
+  const pull = text(locale, 'telegram.info_pull_request_label', 'Pull request');
+  const lines = infoBlock.split('\n').filter(line => ![label, 'Issue'].some(key => line.startsWith(key + ': ')));
+  if (!issueUrl) return lines.join('\n');
+  const issue = `${label}: ${escapeMarkdown(issueUrl)}`;
+  const index = lines.findIndex(line => [pull, 'Pull request'].some(key => line.startsWith(key + ': ')));
+  if (index < 0) return insertInfoBlockUrlLine(lines.join('\n'), issue, { locale });
+  lines.splice(index, 0, issue);
+  return lines.join('\n');
+}
+
 /**
  * Insert `line` right after the info block's last URL line (`Repository:`,
  * `Issue:`, `Pull request:`, `URL:`), so links stay together above the options.
@@ -322,6 +336,7 @@ export function formatSessionCompletionMessage({ sessionName, sessionInfo, statu
   // Issue #1688: When the agent created a PR for an issue-driven /solve, append
   //   a 'Pull request:' line so the completion message includes both Issue and PR links.
   if (pullRequestUrl) resolvedInfoBlock = appendPullRequestLine(resolvedInfoBlock, pullRequestUrl, { locale: messageLocale });
+  if (sessionInfo?.resolvedIssueUrl) resolvedInfoBlock = appendIssueLine(resolvedInfoBlock, sessionInfo.resolvedIssueUrl, { locale: messageLocale });
   const details = resolvedInfoBlock ? `\n\n${resolvedInfoBlock}` : '';
 
   // Issue #2301: the work keeps the id it was started with. A recovery session

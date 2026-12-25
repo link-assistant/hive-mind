@@ -10,6 +10,7 @@
  * See issue #1649.
  */
 
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { exec as execCallback } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -155,7 +156,7 @@ export const listDetachedSessions = async ({ exec = execAsync } = {}) => {
   });
 };
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const sleep = interruptibleDelay;
 
 const stripNonPrintable = text => text.replace(/[^\t\n\r\x20-\x7E]/g, '');
 

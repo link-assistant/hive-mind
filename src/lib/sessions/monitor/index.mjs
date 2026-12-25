@@ -48,6 +48,7 @@ import { detectFailedInPlaceStart } from '../kill/resume.start-failure.mjs';
 import { createSessionPullRequestUrlScanner, lookupSessionPullRequestUrl } from '../../github/pulls/session-own-pr.mjs';
 // Issue #2189: the handled latch + the memoized last-tool-session-id read that keep a completed session from replaying its whole completion pipeline on every poll.
 import { isCompletionHandled, markCompletionHandled, resolveCachedLastToolSessionId } from '../completion-state.mjs';
+import { scheduleMonitor } from './stop-watch.mjs';
 import { createSessionPauseControls, isSessionPaused } from '../pause.mjs';
 import { reportDockerPause } from '../../telegram/task-pause-display.mjs';
 import { createSessionRegistryQueries } from './queries.mjs';
@@ -161,6 +162,11 @@ export async function checkScreenSessionExists(sessionName) {
  */
 export function trackSession(sessionName, sessionInfo, verbose = false) {
   activeSessions.set(sessionName, sessionInfo);
+  if (sessionInfo.stopPending && !sessionInfo.launchPending) {
+    setImmediate(() => {
+      if (activeSessions.get(sessionName) === sessionInfo && sessionInfo.stopPending) void stopTrackedDockerSession(sessionName, sessionInfo.stopPending);
+    });
+  }
   const mode = sessionInfo.isolationBackend ? `isolation:${sessionInfo.isolationBackend}` : 'screen';
   if (verbose) {
     console.log(`[VERBOSE] Session ${sessionName} tracked in memory (mode: ${mode})`);
@@ -237,6 +243,7 @@ export function markSessionStopRequested(sessionId, { requestedBy = null, verbos
     if (verbose) console.log(`[VERBOSE] markSessionStopRequested: no tracked session found for ${sessionId}`);
     return false;
   }
+  target.stopDeliveredAt = new Date().toISOString();
   target.stopRequestedByUser = true;
   if (requestedBy) target.stopRequestedBy = requestedBy;
   const key = target.sessionId || sessionId;
@@ -355,7 +362,6 @@ function completeSession(sessionName, exitCode = 0, verbose = false, status = nu
   if (verbose && !sessionInfo?.retainedForResume) {
     console.log(`[VERBOSE] Session ${sessionName} removed from tracking (exit: ${exitCode}${status ? `, status: ${status}` : ''})`);
   }
-  // Issue #1927: drop from the durable snapshot (and append a `complete` audit event recording how it ended) so a later restart does not try to resume it.
   if (sessionStore && isPersistableSession(sessionInfo)) {
     try {
       if (sessionInfo.retainedForResume) persistSessionSnapshot(sessionName, sessionInfo);
@@ -375,6 +381,7 @@ function completeSession(sessionName, exitCode = 0, verbose = false, status = nu
     command: sessionInfo?.command || null,
     rootSessionName: sessionInfo?.rootSessionName || null,
     killRecoveryOfSession: sessionInfo?.killRecoveryOfSession || null,
+    resolvedIssueUrl: sessionInfo?.resolvedIssueUrl,
     supersededBy: sessionInfo?.killRecoverySessionId || null,
   });
 }
@@ -586,7 +593,7 @@ function isNonIsolationSessionActive(sessionName, sessionInfo, verbose = false) 
 }
 async function getIsolationSessionState(sessionName, sessionInfo, options = {}) {
   const persistSnapshot = () => persistSessionSnapshot(sessionName, sessionInfo);
-  const rawState = await getIsolationSessionStateImpl(sessionName, sessionInfo, { ...options, runnerProvider: getIsolationRunner, persistSnapshot });
+  const rawState = await getIsolationSessionStateImpl(sessionName, sessionInfo, { ...options, runnerProvider: options.runnerProvider || getIsolationRunner, persistSnapshot });
   const state = reclassifyUnobservedDockerExit(sessionName, sessionInfo, rawState, { verbose: options.verbose === true });
   return reconcileLaunchObservation(sessionName, sessionInfo, state, { verbose: options.verbose, persistSnapshot });
 }
@@ -673,7 +680,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     }
     return;
   }
-  const probeOptions = { verbose, reconcilePause: true, statusProvider: options.statusProvider, exitFromLog: options.exitFromLog, backendAlive: options.backendAlive, sessionRunning: options.sessionRunning };
+  const probeOptions = { verbose, runnerProvider: options.isolationRunner?.isExecutingSessionStatus ? () => options.isolationRunner : getIsolationRunner, reconcilePause: true, statusProvider: options.statusProvider, exitFromLog: options.exitFromLog, backendAlive: options.backendAlive, sessionRunning: options.sessionRunning };
   if (isCompletionHandled(sessionInfo)) {
     // Issue #3209: a latch without an exit code may predate the execution itself; a session found running is un-latched so its real end gets reported.
     if (hasUnknownExitLatch(sessionInfo) && (await getIsolationSessionState(sessionName, sessionInfo, probeOptions)).running) {
@@ -697,6 +704,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     // when the status record is unavailable. Terminal $ statuses are
     // authoritative so completed screen sessions do not stay blocked.
     const state = await getIsolationSessionState(sessionName, sessionInfo, probeOptions);
+    if (dockerControlsInFlight.has(sessionName)) return;
     stillRunning = state.running;
     launchUnobserved = state.launchUnobserved === true;
     exitCode = state.exitCode;
@@ -762,7 +770,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   if (stillRunning) await reportRecoveryLifecycle({ bot, sessionName, sessionInfo, statusResult, options, verbose, lookupPullRequest: () => resolvePullRequestUrlForSession(sessionInfo, { verbose, lookupLinkedPullRequest: options.lookupLinkedPullRequest, statusResult, readFile: options.readFile }), persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent });
   if (stillRunning && sessionInfo?.command === 'fix' && !sessionInfo.recoveryLifecycle) await (options.reportFixProgress || reportFixProgress)({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
   if (stillRunning && sessionInfo?.command === 'solve' && !sessionInfo.recoveryLifecycle) await (options.reportSolveProgress || reportSolveProgress)({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
-  if (stillRunning || sessionInfo.killRecoveryResumed) await (options.reportLivePullRequestLink || reportLivePullRequestLink)({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
+  if (stillRunning || sessionInfo.killRecoveryResumed || sessionInfo.urlContext?.type === 'pull') await (options.reportLivePullRequestLink || reportLivePullRequestLink)({ completed: !stillRunning, lookupIssue: options.lookupIssue, bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
   if (stillRunning && sessionInfo.isolationBackend) {
     // Issue #2303: log markers can be an hour stale when the disk fills, and the removed container frees it again — only a live sample shows it.
     const hostDisk = await observeHostDiskForSession(sessionInfo, { statusResult, statfs: options.hostDiskProvider, verbose });
@@ -1161,7 +1169,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
  * @see https://github.com/link-assistant/hive-mind/issues/1905
  */
 async function resolvePullRequestUrlForSession(sessionInfo, { verbose = false, lookupLinkedPullRequest = null, statusResult = null, readFile = fs.readFile } = {}) {
-  // Issue #3469: `/fix` starts on a repository URL; its issue is the one it created.
+  if (sessionInfo.urlContext?.type === 'pull') return sessionInfo.urlContext.normalized || sessionInfo.url || null;
   const ctx = getSessionIssueContext(sessionInfo);
   if (!ctx) return null;
   // Issue #2189: a completion that has to be retried must not re-run the linked-PR
@@ -1211,7 +1219,7 @@ export function startSessionMonitoring(bot, verbose = false, intervalMs = 30000,
       console.error(`[session-monitor] Session monitoring tick failed: ${error.message}`);
     });
   };
-  const timer = setInterval(runMonitor, intervalMs);
+  const timer = scheduleMonitor(runMonitor, intervalMs, { sessions: activeSessions, getRunner: () => options.isolationRunner || getIsolationRunner(), stop: stopTrackedDockerSession, check: checkStoppedSession, busy: dockerControlsInFlight, signal: options.signal });
   runMonitor();
   const storage = sessionStore ? `durable+in-memory (${sessionStore.snapshotPath})` : 'in-memory';
   console.log(`📊 Session monitoring started (checking every ${intervalMs / 1000} seconds, storage: ${storage})`);

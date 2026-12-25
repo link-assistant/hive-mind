@@ -1,4 +1,5 @@
 /** Lifecycle of tracked Docker tasks controlled from Telegram. */
+import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitization-core.mjs';
 import { stat } from 'node:fs/promises';
 import { stripVTControlCharacters } from 'node:util';
 import { readLastSessionIdFromLog, stripResumeFlag } from './resume.mjs';
@@ -52,7 +53,10 @@ export function reconcileDockerPause(info, state, metadata = {}, now = () => new
   if (!isSessionPaused(info)) return false;
   // A frozen task that exits cannot do more work. Preserve its files and
   // require an explicit resume rather than automatically launching a solve.
-  if (state !== 'running') info.stopRequestedByUser = true;
+  if (['removed', 'exited', 'dead'].includes(state)) {
+    info.pausedTaskExited = true;
+    info.stopRequestedByUser = true;
+  }
   for (const key of ['paused', 'pausedAt', 'pausedBy', 'pauseReason', 'pauseAlertedAt']) delete info[key];
   return true;
 }
@@ -64,7 +68,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
   async function withDockerTask(identifier, options, operation, { allowDuringMonitor = false } = {}) {
     const entry = findSession(identifier);
     if (!entry) return fail('No tracked task found for this session.');
-    if (entry.sessionInfo.isolationBackend !== 'docker') return fail('This command requires Docker isolation. Screen and tmux tasks can be stopped with /stop.');
+    if (entry.sessionInfo.isolationBackend !== 'docker' && !(allowDuringMonitor && entry.sessionInfo.isolationBackend)) return fail('This command requires Docker isolation. Screen and tmux tasks can be stopped with /stop.');
     const { sessionName } = entry;
     const monitorBusy = sessionsInFlight.has(sessionName) && (!allowDuringMonitor || entry.sessionInfo.explicitResumePending);
     if (controlsInFlight.has(sessionName) || monitorBusy) return fail('This task is being monitored or controlled. Try again shortly.');
@@ -132,61 +136,81 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
       async (entry, runner) => {
         const { sessionName, sessionInfo: info } = entry;
         const warnings = new Set();
-        const current = await inspect(entry, runner, options.verbose, { readOnly: true }).catch(error => {
-          warnings.add(`Could not verify Docker state before stop: ${error.message}`);
-          return { container: info.dockerContainerName || info.sessionId || sessionName, identifier: info.executionUuid || identifier };
-        });
-        const persistStopState = async (...args) => {
+        const save = async () => {
           if (activeSessions.get(sessionName) !== info) return;
           try {
-            await persist(...args);
+            await persist(sessionName, info);
           } catch (error) {
             warnings.add(error.message);
           }
         };
-        // Preserve the existing stop control even if the retention bookkeeping
-        // is unavailable. CPU and memory relief can be time-sensitive.
-        const previous = [info.stopRequestedByUser, info.stopRequestedBy];
-        info.stopRequestedByUser = true;
-        info.stopRequestedBy = options.requestedBy || null;
-        await persistStopState(sessionName, info);
+        const intent = { requestedBy: options.requestedBy || null, force: Boolean(options.force), timeoutSeconds: options.timeoutSeconds };
+        info.stopPending = intent;
+        delete info.stopRequestedByUser;
+        delete info.stopRequestedBy;
+        delete info.stopDeliveredAt;
+        await save();
+        const identity = { sessionName, executionUuid: info.executionUuid || null, url: sanitizeCredentialText(info.url || ''), launchPending: Boolean(info.launchPending) };
+        logEvent('session_stop_requested', { ...identity, requestedBy: intent.requestedBy });
+        if (info.launchPending && !info.executionUuid && !options.deliver) return { success: true, pending: true };
+        const container = info.dockerContainerName || info.sessionId || sessionName;
         let marked = false;
-        try {
-          if (info.command === 'solve' && (isLive(current.state) || isIndeterminateDockerState(current.state))) {
-            await runner.markDockerTaskForStop(current.container);
+        const docker = info.isolationBackend === 'docker';
+        if (docker && info.command === 'solve' && !intent.force) {
+          try {
+            await runner.markDockerTaskForStop(container);
             marked = true;
+          } catch (error) {
+            warnings.add(`Could not confirm workspace retention: ${error.message}`);
           }
-        } catch (error) {
-          warnings.add(`Could not confirm workspace retention: ${error.message}`);
         }
-        logEvent('session_stop_requested', { sessionName, requestedBy: info.stopRequestedBy });
-        // start thaws a frozen container before delivering SIGTERM.
-        const result = await runner.stopIsolatedSession(current.identifier, options.verbose);
+        let result;
         try {
-          const after = await inspect(entry, runner, options.verbose, { readOnly: true });
-          await reconcileObservedState(entry, after, persistStopState);
-          if (!result.success && isLive(after.state)) {
-            [info.stopRequestedByUser, info.stopRequestedBy] = previous;
-            await persistStopState(sessionName, info);
-            if (marked) await runner.cancelDockerTaskStop?.(current.container);
-          }
+          result = await runner.stopIsolatedSession(info.executionUuid || container, options.verbose, { force: intent.force, timeoutSeconds: intent.timeoutSeconds, signal: options.signal, backend: info.isolationBackend });
         } catch (error) {
-          warnings.add(`Could not verify Docker state after stop: ${error.message}`);
+          result = fail(error.message);
         }
+        if (!result.success && info.launchPending && /No execution found|no such container|not running/i.test(result.error)) return { success: true, pending: true };
+        delete info.stopPending;
+        if (result.success) {
+          info.stopDeliveredAt = new Date().toISOString();
+          info.stopRequestedByUser = true;
+          info.stopRequestedBy = intent.requestedBy;
+          logEvent('session_stop_delivered', identity);
+        } else {
+          result.error = sanitizeCredentialText(result.error || 'Stop failed');
+          logEvent('session_stop_failed', { ...identity, error: result.error });
+        }
+        await save();
+        if (!result.success && marked) {
+          try {
+            await runner.cancelDockerTaskStop?.(container);
+          } catch (error) {
+            warnings.add(error.message);
+          }
+        }
+        if (docker)
+          try {
+            const after = await inspect(entry, runner, options.verbose, { readOnly: true });
+            if (result.success && ['exited', 'dead', 'removed'].includes(after.state)) result = { ...result, exited: true };
+            if (result.success || isLive(after.state)) await reconcileObservedState(entry, after, save);
+          } catch (error) {
+            warnings.add(`Could not verify Docker state after stop: ${error.message}`);
+          }
         if (result.success && afterStop) {
-          let remaining = 35;
+          let remaining = 30;
           const check = async () => {
-            if (activeSessions.get(sessionName) !== info || info.completionNotifiedAt || info.retainedForResume) return;
+            if (options.signal?.aborted || activeSessions.get(sessionName) !== info || info.completionNotifiedAt || info.retainedForResume) return;
             try {
               await afterStop(sessionName);
             } catch (error) {
-              console.warn('Post-stop check failed:', error.message);
+              console.warn('Post-stop check failed:', sanitizeCredentialText(error.message));
             }
-            if (--remaining > 0 && !info.completionNotifiedAt) setTimeout(check, 2000).unref();
+            if (--remaining > 0 && !info.completionNotifiedAt) setTimeout(check, 500).unref();
           };
           setTimeout(check, 100).unref();
         }
-        return warnings.size ? { ...result, warning: [...warnings].join('\n') } : result;
+        return warnings.size ? { ...result, warning: sanitizeCredentialText([...warnings].join('\n')) } : result;
       },
       { allowDuringMonitor: true }
     );
@@ -196,7 +220,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
     const { sessionName, sessionInfo: info } = entry;
     const next = result.containerName || result.sessionId || sessionName;
     const updated = { ...info, args, sessionId: next, executionUuid: result.executionUuid || info.executionUuid, startTime: new Date(), rootSessionName: info.rootSessionName || sessionName, rootStartTime: info.rootStartTime || info.startTime };
-    for (const key of [...COMPLETION_STATE_FIELDS, 'retainedForResume', 'explicitResumePending', 'stopRequestedByUser', 'stopRequestedBy', 'lastKnownStatus', 'lastKnownExitCode', 'oomEventObservedAt', 'containerResourceLimitExceeded', 'dockerBackendGoneFirstSeenAt', 'containerFilesystemLastBytes', 'containerFilesystemLastObservedAt', 'pauseCardState', 'pauseState', 'pauseRequestedBy', 'killRecoverySessionId', 'killRecoveryContainerName', 'recoveryLifecycle', 'launchPending', 'launchedAt', 'containerSeenAt', 'statusQueryErrorCount']) delete updated[key];
+    for (const key of [...COMPLETION_STATE_FIELDS, 'retainedForResume', 'explicitResumePending', 'stopPending', 'stopDeliveredAt', 'pausedTaskExited', 'stopRequestedByUser', 'stopRequestedBy', 'lastKnownStatus', 'lastKnownExitCode', 'oomEventObservedAt', 'containerResourceLimitExceeded', 'dockerBackendGoneFirstSeenAt', 'containerFilesystemLastBytes', 'containerFilesystemLastObservedAt', 'pauseCardState', 'pauseState', 'pauseRequestedBy', 'killRecoverySessionId', 'killRecoveryContainerName', 'recoveryLifecycle', 'launchPending', 'launchedAt', 'containerSeenAt', 'statusQueryErrorCount']) delete updated[key];
     updated.dockerContainerName = next;
     updated.containerName = next;
     updated.containerFilesystemInheritedBytes = result.containerFilesystemInheritedBytes ?? info.containerFilesystemInheritedBytes;

@@ -12,13 +12,14 @@
  */
 import { getLimitCache } from '../../limits/index.mjs';
 export { formatDuration, getRunningAgentProcesses, getRunningClaudeProcesses, getRunningCodexProcesses, getRunningGeminiProcesses, getRunningProcesses, getRunningQwenProcesses } from './queue.helpers.mjs';
-import { hostingQueues, collectExecutingItems, formatDuration, formatQueueToolSection, formatWaitingReason, getRunningAgentProcesses, getRunningClaudeProcesses, getRunningCodexProcesses, getRunningGeminiProcesses, getRunningProcesses, getRunningQwenProcesses, getRunningSessionItems, groupQueueItemsByTool, hydrateFailedQueueItems, normalizeQueueUrl, partitionQueueHistory, reportDequeueDecision } from './queue.helpers.mjs';
+import { linkedIssue, hostingQueues, collectExecutingItems, formatDuration, formatQueueToolSection, formatWaitingReason, getRunningAgentProcesses, getRunningClaudeProcesses, getRunningCodexProcesses, getRunningGeminiProcesses, getRunningProcesses, getRunningQwenProcesses, getRunningSessionItems, groupQueueItemsByTool, hydrateFailedQueueItems, normalizeQueueUrl, partitionQueueHistory, reportDequeueDecision } from './queue.helpers.mjs';
 import { readLaunchFailedEvents } from '../../sessions/store.mjs';
 export { QUEUE_CONFIG, THRESHOLD_STRATEGIES } from '../../queue/config.mjs';
 import { QUEUE_CONFIG } from '../../queue/config.mjs';
 import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
 import { reserveStartSlotForQueue } from '../../queue/start-reservation.mjs';
 import { getQueueWorkSnapshot, readToolProcessSnapshot } from '../../queue/work.mjs';
+import { formatLaunchedFixMessage } from '../../cli/fix/progress.mjs';
 import { classifySessionOutcome, formatExecutingWorkSessionMessage, formatFailedLaunchMessage, formatStartingWorkSessionMessage } from '../../logging/work-session-formatting.mjs';
 import { canonicalizeGitHubUrl as canonicalizeQueueUrl } from '../../github/urls/url-parser.mjs';
 import { t } from '../../i18n/i18n.mjs';
@@ -74,6 +75,7 @@ class SolveQueueItem {
     this.ctx = options.ctx;
     this.requester = options.requester;
     this.infoBlock = options.infoBlock;
+    this.command = ['task', 'fix'].includes(options.command) ? options.command : 'solve';
     this.commandAlias = options.commandAlias || null; // #2109: retain Telegram spelling for resume guidance
     this.tool = options.tool || 'claude';
     // Issue #1983: preserve per-command isolation through queued execution.
@@ -104,10 +106,6 @@ class SolveQueueItem {
     this.lastRenderedPosition = null;
     this.lastRenderedReason = null;
   }
-  /**
-   * Update status to waiting with reason
-   * @param {string} reason - Waiting reason
-   */
   setWaiting(reason) {
     this.status = QueueItemStatus.WAITING;
     this.waitingReason = reason;
@@ -530,6 +528,7 @@ export class SolveQueue {
         pending.push({
           id: item.id,
           url: item.url,
+          ...linkedIssue(item),
           requester: item.requester,
           waitTime: item.getWaitTime(),
           createdAt: item.createdAt,
@@ -541,7 +540,7 @@ export class SolveQueue {
     }
     // Issue #4069: items that wait for other tasks are pending too.
     for (const item of this.dependencies.list()) {
-      pending.push({ id: item.id, url: item.url, requester: item.requester, waitTime: item.getWaitTime(), createdAt: item.createdAt, status: item.status, waitingReason: item.waitingReason, tool: item.tool, waitingForTasks: true });
+      pending.push({ id: item.id, url: item.url, ...linkedIssue(item), requester: item.requester, waitTime: item.getWaitTime(), createdAt: item.createdAt, status: item.status, waitingReason: item.waitingReason, tool: item.tool, waitingForTasks: true });
     }
     // Sort by createdAt to show oldest first (global order)
     pending.sort((a, b) => a.createdAt - b.createdAt);
@@ -550,6 +549,7 @@ export class SolveQueue {
       processing: Array.from(this.processing.values()).map(item => ({
         id: item.id,
         url: item.url,
+        ...linkedIssue(item),
         requester: item.requester,
         startedAt: item.startedAt,
         status: item.status,
@@ -945,7 +945,7 @@ export class SolveQueue {
    * @param {string|null} [event.supersededBy] - Recovery session that continues this work.
    * @returns {SolveQueueItem|null} The updated item, or null when none matched.
    */
-  recordSessionCompletion({ sessionName = null, rootSessionName = null, url = null, tool = null, command = null, exitCode = null, status = null, supersededBy = null, killRecoveryOfSession = null } = {}) {
+  recordSessionCompletion({ resolvedIssueUrl, sessionName = null, rootSessionName = null, url = null, tool = null, command = null, exitCode = null, status = null, supersededBy = null, killRecoveryOfSession = null } = {}) {
     const describe = `session ${sessionName}${rootSessionName && rootSessionName !== sessionName ? ` (root ${rootSessionName})` : ''} exit=${exitCode ?? 'null'} status=${status || 'null'}`;
     // Issue #4069: tasks waiting for this one move on once the outcome is recorded below.
     this.dependencies.handleSessionCompletion({ sessionName, rootSessionName, killRecoveryOfSession, exitCode, status, command, supersededBy });
@@ -970,6 +970,8 @@ export class SolveQueue {
       this.log(`Session completion for ${describe} matches no launched queue item (expected for a session started directly, without queueing)`);
       return null;
     }
+    if (item.urlContext && resolvedIssueUrl !== undefined) item.urlContext.resolvedIssueUrl = resolvedIssueUrl;
+    if (item.sessionOutcome) return item; // One terminal outcome per root, including replayed completion events.
     const outcome = classifySessionOutcome({ exitCode, status, command });
     const { killed, signal, noChanges } = outcome;
     // Issue #3215: a solve that finished without changes (#3211) did not fail.
@@ -1039,19 +1041,15 @@ export class SolveQueue {
               if (result.warning) {
                 await safeEditMessageText(item.ctx.telegram, chatId, messageId, undefined, `⚠️ ${escapeMarkdown(result.warning)}\n\n${item.infoBlock}`, buildQueueItemTelegramOptions(item, this.verbose));
               } else if (result.success) {
-                const response = formatExecutingWorkSessionMessage({
-                  sessionName,
-                  isolationBackend: result.isolationBackend,
-                  infoBlock: item.infoBlock,
-                  locale: item.locale,
-                });
+                const sessionInfo = { executionUuid: result.executionUuid || null, isolationBackend: result.isolationBackend || null, infoBlock: item.infoBlock };
+                const response = item.command === 'fix' ? formatLaunchedFixMessage({ sessionName, sessionInfo, locale: item.locale }) : formatExecutingWorkSessionMessage({ sessionName, ...sessionInfo, locale: item.locale });
                 await safeEditMessageText(item.ctx.telegram, chatId, messageId, undefined, response, buildQueueItemTelegramOptions(item, this.verbose));
               } else {
                 // Issue #2154: a queued /solve that fails to launch reports the
                 // same way as a direct one — with its session UUID and a note
                 // that nothing was started, instead of a bare error dump.
                 const response = formatFailedLaunchMessage({
-                  commandName: 'solve',
+                  commandName: item.command || 'solve',
                   sessionName: sessionName === 'unknown' ? null : sessionName,
                   isolationBackend: result.isolationBackend || null,
                   infoBlock: item.infoBlock,
@@ -1237,7 +1235,7 @@ export class SolveQueue {
       totals.failed += failed.length;
       // Skip tools with nothing to show in any list.
       if (pending === 0 && executing.length === 0 && paused.length === 0 && completed.length === 0 && failed.length === 0) continue;
-      const pendingItems = toolQueue.map(item => ({ url: item.url, waitMs: item.getWaitTime(), waitingReason: item.waitingReason }));
+      const pendingItems = toolQueue.map(item => ({ url: item.url, ...linkedIssue(item), waitMs: item.getWaitTime(), waitingReason: item.waitingReason }));
       message += formatQueueToolSection({ tool, executing, paused, pendingItems, completed, failed, labels, max, locale });
     }
     message += this.formatWaitingForTasksSection({ locale }); // #4069: tasks that wait for other tasks
@@ -1284,7 +1282,7 @@ export function resetSolveQueue() {
  */
 export function createQueueExecuteCallback(executeStartScreen, trackSessionFn) {
   return async item => {
-    const result = await executeStartScreen('solve', item.args);
+    const result = await executeStartScreen(item.command || 'solve', item.args);
     if (trackSessionFn && result.success) {
       const match = result.output && (result.output.match(/session:\s*(\S+)/i) || result.output.match(/screen -R\s+(\S+)/));
       const session = match ? match[1] : null;
@@ -1295,13 +1293,14 @@ export function createQueueExecuteCallback(executeStartScreen, trackSessionFn) {
           messageThreadId: item.messageInfo?.messageThreadId ?? item.ctx?.message?.message_thread_id ?? null,
           startTime: new Date(),
           url: item.url,
-          command: 'solve',
+          command: item.command || 'solve',
           commandAlias: item.commandAlias || null,
           tool: item.tool || 'claude',
           infoBlock: item.infoBlock,
           args: Array.isArray(item.args) ? [...item.args] : undefined,
           // #1688: propagate URL context and requester to completion.
           urlContext: item.urlContext || null,
+          ...linkedIssue(item),
           requesterUserId: item.requesterUserId ?? null,
           // #594: carry the start-of-task limits snapshot to completion.
           showLimits: item.showLimits === true,

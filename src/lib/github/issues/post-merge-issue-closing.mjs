@@ -1,4 +1,5 @@
 import { getProvider } from '../../git-hosting/index.mjs';
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 import { reopenEvents } from '../../git-hosting/hierarchy.mjs';
 /**
@@ -116,7 +117,7 @@ export async function fetchMergedPullRequestSnapshot({ owner, repo, prNumber, is
   return { ...snapshot, issues: split.required, deferred: split.deferred, reasons: split.reasons, foreignBlocked: foreign.blocked };
 }
 
-const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const defaultSleep = interruptibleDelay;
 
 /** Read an issue's state ('open' or 'closed') and its state reason. Anything else throws. */
 async function readIssueState(issue, run) {

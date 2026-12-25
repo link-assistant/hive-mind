@@ -159,12 +159,11 @@ await test('concurrent direct start reservations still allow only one immediate 
   queue.stop();
 });
 
-await test('telegram direct solve path uses reserved startup slots', async () => {
+await test('telegram solve always uses the queue consumer for startup reservations', async () => {
   const source = readFileSync(resolve('src/cli/telegram-bot.mjs'), 'utf8');
-
-  assertTrue(/reserveStartSlot\(\{\s*tool:\s*solveTool,\s*locale:\s*solveLocale,\s*url:\s*normalizedUrl\s*\}\)/.test(source), 'telegram direct solve path should reserve the startup slot before immediate execution');
-  assertTrue(/check\.canStart\s*&&\s*check\.startReserved/.test(source), 'telegram direct solve path should launch immediately only after a successful reservation');
-  assertTrue(!/check\.canStart\s*&&\s*toolQueuedCount\s*===\s*0/.test(source), 'telegram direct solve path should not bypass pacing based only on an empty tool queue');
+  assertTrue(source.includes('solveQueue.enqueue(itemOptions)'), 'solve should enqueue even when idle');
+  assertTrue(!source.includes("executeAndUpdateMessage(ctx, startingMessage, 'solve'"), 'solve must not bypass the consumer');
+  assertTrue(!source.includes('solveQueue.reserveStartSlot('), 'only the consumer should reserve a slot');
 });
 
 await test('findStartableItems returns only one task across tool queues', async () => {

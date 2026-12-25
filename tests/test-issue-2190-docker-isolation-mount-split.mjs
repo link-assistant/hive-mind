@@ -104,6 +104,7 @@ assertEqual(Object.isFrozen(DOCKER_ISOLATION_TOOL_MOUNTS) && Object.isFrozen(DOC
 
 console.log('\n--- Router suppression still covers the split entries (issue #2164) ---');
 
+host.add(`${HOME}/.codex/.hive-mind-router-limits`);
 for (const tool of ['claude', 'codex']) {
   const suppressed = getRouterSuppressedCredentialPaths({ tool });
   const routed = mountPairs(await getDockerIsolationAuthMounts({ tool, homeDir: HOME, env: {}, existsSync, useRouter: true }));
@@ -120,7 +121,7 @@ assertEqual(
   false,
   'codex: Router tasks have no auth authority mount'
 );
-for (const name of ['sessions', 'archived_sessions', 'thread-writer-locks', 'rollout-migrations']) {
+for (const name of ['sessions', 'archived_sessions', 'thread-writer-locks', 'rollout-migrations', '.hive-mind-router-limits']) {
   assertEqual(
     routedCodex.some(mount => mount.source === `${HOME}/.codex/${name}`),
     true,

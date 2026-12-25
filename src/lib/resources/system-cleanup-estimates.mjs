@@ -113,10 +113,10 @@ function commandDisplay(argv) {
   return argv.join(' ');
 }
 
-function measurePathBytes(targetPath, execFn) {
-  const exact = parseDuBytes(execFn('du', ['-sb', targetPath]));
+async function measurePathBytes(targetPath, execFn) {
+  const exact = parseDuBytes(await execFn('du', ['-sb', targetPath]));
   if (exact != null) return exact;
-  const kib = parseDuBytes(execFn('du', ['-sk', targetPath]), 1024);
+  const kib = parseDuBytes(await execFn('du', ['-sk', targetPath]), 1024);
   if (kib != null) return kib;
   try {
     return fs.statSync(targetPath).size;
@@ -172,8 +172,8 @@ function listJournalFiles(roots = JOURNAL_ROOTS) {
   return files;
 }
 
-function estimateJournalBytes({ execFn, journalVacuumTime, journalFiles, now }) {
-  const currentBytes = parseJournalDiskUsageBytes(execFn('journalctl', ['--disk-usage']));
+async function estimateJournalBytes({ execFn, journalVacuumTime, journalFiles, now }) {
+  const currentBytes = parseJournalDiskUsageBytes(await execFn('journalctl', ['--disk-usage']));
   const durationMs = parseDurationMs(journalVacuumTime);
   const files = journalFiles ?? listJournalFiles();
   if (!durationMs) {
@@ -194,38 +194,38 @@ function estimateJournalBytes({ execFn, journalVacuumTime, journalFiles, now }) 
   return { estimatedBytes, detail };
 }
 
-function estimateDockerBytes(execFn) {
-  const parsed = parseDockerSystemDf(execFn('docker', ['system', 'df']));
+async function estimateDockerBytes(execFn) {
+  const parsed = parseDockerSystemDf(await execFn('docker', ['system', 'df']));
   if (parsed.items.length === 0) return { estimatedBytes: null, detail: 'docker system df unavailable' };
   const nonZero = parsed.items.filter(item => item.reclaimableBytes > 0);
   const detail = nonZero.length === 0 ? 'docker system df reclaimable: 0B' : `docker system df reclaimable: ${nonZero.map(item => `${item.type} ${formatBytes(item.reclaimableBytes)}`).join(', ')}`;
   return { estimatedBytes: parsed.totalReclaimableBytes, detail };
 }
 
-export function estimateSystemCleanupCommand(item, options = {}) {
+export async function estimateSystemCleanupCommand(item, options = {}) {
   const execFn = options.execFn || (() => null);
   const command = commandDisplay(item.argv);
 
   if (item.action === 'apt-clean') {
-    return { ...item, command, estimatedBytes: measurePathBytes(APT_ARCHIVES_PATH, execFn), detail: APT_ARCHIVES_PATH };
+    return { ...item, command, estimatedBytes: await measurePathBytes(APT_ARCHIVES_PATH, execFn), detail: APT_ARCHIVES_PATH };
   }
   if (item.action === 'apt-autoclean') {
     return { ...item, command, estimatedBytes: 0, detail: 'already covered by apt-get clean' };
   }
   if (item.action === 'apt-autoremove') {
-    const estimatedBytes = parseAptAutoremoveFreedBytes(execFn('apt-get', ['-s', 'autoremove']));
+    const estimatedBytes = parseAptAutoremoveFreedBytes(await execFn('apt-get', ['-s', 'autoremove']));
     return { ...item, command, estimatedBytes, detail: estimatedBytes == null ? 'apt-get -s autoremove unavailable' : 'apt-get -s autoremove' };
   }
   if (item.action === 'journal-vacuum') {
-    return { ...item, command, ...estimateJournalBytes({ ...options, journalVacuumTime: item.journalVacuumTime }) };
+    return { ...item, command, ...(await estimateJournalBytes({ ...options, journalVacuumTime: item.journalVacuumTime })) };
   }
   if (item.action === 'docker-prune') {
-    return { ...item, command, ...estimateDockerBytes(execFn) };
+    return { ...item, command, ...(await estimateDockerBytes(execFn)) };
   }
   if (item.action === 'npm-cache-clean') {
-    const cachePath = execFn('npm', ['config', 'get', 'cache']);
+    const cachePath = await execFn('npm', ['config', 'get', 'cache']);
     const trimmedPath = cachePath ? cachePath.trim() : '';
-    const estimatedBytes = trimmedPath ? measurePathBytes(trimmedPath, execFn) : null;
+    const estimatedBytes = trimmedPath ? await measurePathBytes(trimmedPath, execFn) : null;
     return {
       ...item,
       command,
@@ -236,8 +236,10 @@ export function estimateSystemCleanupCommand(item, options = {}) {
   return { ...item, command, estimatedBytes: null, detail: 'estimate unavailable' };
 }
 
-export function estimateSystemCleanupPlan(plan, options = {}) {
-  return plan.map(item => estimateSystemCleanupCommand(item, options));
+export async function estimateSystemCleanupPlan(plan, options = {}) {
+  const estimates = [];
+  for (const item of plan) estimates.push(await estimateSystemCleanupCommand(item, options));
+  return estimates;
 }
 
 export function formatSystemCleanupEstimateLine(item) {

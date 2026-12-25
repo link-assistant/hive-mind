@@ -22,6 +22,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2160
  */
 
+import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
 import fsPromises from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -47,7 +48,7 @@ export const DEFAULT_TMP_ROOT = '/tmp';
 /** A workspace whose contents changed this recently is never reclaimed. */
 export const DEFAULT_MIN_IDLE_MS = 5 * 60 * 1000;
 
-const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const defaultSleep = interruptibleDelay;
 
 const defaultRemove = async targetPath => fsPromises.rm(targetPath, { recursive: true, force: true });
 

@@ -39,7 +39,7 @@ async function resolveIssue({ branches, prs, markers }) {
       return { code: 0, stdout: branches.join('\n'), stderr: '' };
     }
     if (command.includes(`linked:issue-${issueNumber}`)) return json([]);
-    if (command.includes(`head:issue-${issueNumber}-`)) return json(prs);
+    if (command.includes('--state open')) return json(prs);
     const markerProbe = command.match(/\/contents\/(CLAUDE\.md|\.gitkeep)\?ref=(.+)$/);
     if (markerProbe) {
       const [, marker, branch] = markerProbe;
@@ -60,22 +60,22 @@ async function resolveIssue({ branches, prs, markers }) {
   return { result, branchLookups };
 }
 
-test('a young placeholder PR cannot be resumed through its branch', { timeout: 5000 }, async () => {
+test('a young placeholder PR is reused without creating a duplicate', { timeout: 5000 }, async () => {
   const { result, branchLookups } = await resolveIssue({ branches: [activeBranch], prs: [activePr], markers: { [activeBranch]: '.gitkeep' } });
 
-  assert.deepEqual(result, { isContinueMode: false, issueNumber });
+  assert.deepEqual(result, { isContinueMode: true, prNumber: activePr.number, prBranch: activeBranch, issueNumber });
   assert.deepEqual(branchLookups, []);
 });
 
-test('the fallback reuses a leftover branch after excluding every active PR head', { timeout: 5000 }, async () => {
+test('multiple open PRs take precedence over leftover branches in number order', { timeout: 5000 }, async () => {
   const { result, branchLookups } = await resolveIssue({
     branches: [otherActiveBranch, activeBranch, leftoverBranch],
     prs: [activePr, { ...activePr, number: 1582, headRefName: otherActiveBranch }],
     markers: { [activeBranch]: '.gitkeep', [otherActiveBranch]: 'CLAUDE.md' },
   });
 
-  assert.deepEqual(result, { isContinueMode: true, prNumber: null, prBranch: leftoverBranch, issueNumber });
-  assert.deepEqual(branchLookups, [leftoverBranch]);
+  assert.deepEqual(result, { isContinueMode: true, prNumber: activePr.number, prBranch: activeBranch, issueNumber });
+  assert.deepEqual(branchLookups, []);
 });
 
 test('the PR search can still resume an older placeholder PR', { timeout: 5000 }, async () => {

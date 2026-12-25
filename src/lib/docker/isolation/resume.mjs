@@ -25,6 +25,7 @@
  * @see https://github.com/link-foundation/start/issues/162
  */
 
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { describeChildExit } from '../../runtime/child-exit.mjs';
 import { findStartCommandBinary, getCommandStreamDollar, START_COMMAND_MISSING_ERROR } from '../../cli/start-command-cli.mjs';
 import { execFile } from 'node:child_process';
@@ -40,7 +41,7 @@ export const RESUME_STARTUP_WINDOW_MS = 10000;
  * to normal completion monitoring. An unavailable probe never authorizes a
  * second launch: the accepted replacement may still be running.
  */
-export async function checkResumedDockerStartup(containerName, { verbose = false, waitMs = RESUME_STARTUP_WINDOW_MS, pollMs = 250, run = execFileAsync, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), now = Date.now } = {}) {
+export async function checkResumedDockerStartup(containerName, { verbose = false, waitMs = RESUME_STARTUP_WINDOW_MS, pollMs = 250, run = execFileAsync, sleep = interruptibleDelay, now = Date.now } = {}) {
   const deadline = now() + waitMs;
   try {
     while (true) {

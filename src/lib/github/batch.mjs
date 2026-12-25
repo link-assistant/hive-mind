@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
 import { currentHost } from '../git-hosting/context.mjs';
 import { getProvider } from '../git-hosting/index.mjs';
 import { ensureUseM } from '../runtime/modules/use-m-bootstrap.mjs';
@@ -148,7 +149,7 @@ export async function batchCheckPullRequestsForIssues(owner, repo, issueNumbers,
         // Add small delay between batches to respect rate limits
         if (i > 0) {
           await log('   ⏰ Waiting 2 seconds before next batch...', { verbose: true });
-          await new Promise(resolve => setTimeout(resolve, timeouts.githubRepoDelay));
+          await interruptibleDelay(timeouts.githubRepoDelay);
         }
 
         // Execute GraphQL query (#1756: route through execGhWithRetry for transient 5xx + rate-limit)
@@ -309,7 +310,7 @@ export async function batchCheckArchivedRepositories(repositories) {
         // Add small delay between batches to respect rate limits
         if (i > 0) {
           await log('   ⏰ Waiting 2 seconds before next batch...', { verbose: true });
-          await new Promise(resolve => setTimeout(resolve, timeouts.githubRepoDelay));
+          await interruptibleDelay(timeouts.githubRepoDelay);
         }
 
         // Execute GraphQL query (#1756: route through execGhWithRetry for transient 5xx + rate-limit)

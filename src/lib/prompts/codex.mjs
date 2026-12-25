@@ -1,6 +1,6 @@
 import { issueUrlFor as hostingIssueUrl } from '../git-hosting/context.mjs';
 import { withGeolocationPolicy } from './geolocation-policy.mjs';
-import { promptText, localizePromptConstant } from './prompt-text.mjs';
+import { screenshotParameters, promptText, localizePromptConstant } from './prompt-text.mjs';
 /**
  * Codex prompts module
  * Handles building prompts for Codex CLI commands
@@ -103,10 +103,7 @@ export const buildUserPrompt = params => {
  * @returns {string} The formatted system prompt
  */
 export const buildSystemPrompt = params => {
-  const { owner, repo, issueNumber, prNumber, branchName, workspaceTmpDir, argv, modelSupportsVision, forkedRepo } = params;
-
-  // When in fork mode, screenshots are pushed to the fork, not the original repo
-  const screenshotRepoPath = argv?.fork && forkedRepo ? forkedRepo : `${owner}/${repo}`;
+  const { owner, repo, issueNumber, prNumber, branchName, workspaceTmpDir, argv, modelSupportsVision } = params;
 
   // Build workspace-specific instructions and examples
   let workspaceInstructions = '';
@@ -139,7 +136,7 @@ export const buildSystemPrompt = params => {
     value40: String(argv && argv.promptPlaywrightMcp ? promptText('prompt.system.templates.codex-prompts.buildSystemPrompt.text11') : ''),
     value41: String(argv && argv.promptPlanSubAgent ? promptText('prompt.system.templates.codex-prompts.buildSystemPrompt.text12') : ''),
     value42: String(argv && argv.promptSubagentsViaAgentCommander && argv.agentCommanderInstalled ? promptText('prompt.system.templates.codex-prompts.buildSystemPrompt.text13') : ''),
-    value43: String(modelSupportsVision ? promptText('prompt.system.templates.codex-prompts.buildSystemPrompt.text14', { screenshotRepoPath: String(screenshotRepoPath), branchName: String(branchName) }) : ''),
+    value43: String(modelSupportsVision ? promptText('prompt.system.templates.codex-prompts.buildSystemPrompt.text14', screenshotParameters(params)) : ''),
     ciExamples: String(ciExamples),
     value45: String(getArchitectureCareSubPrompt(argv)),
     value46: String(getUpdateAllDependenciesSubPrompt(argv)),

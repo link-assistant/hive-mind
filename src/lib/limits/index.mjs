@@ -102,6 +102,10 @@ export async function readCodexAuth(authPath = resolveLimitsCredentialPaths().co
   try {
     const canonical = selectedCodexAuthHome();
     if (canonical && authPath !== join(canonical, 'auth.json')) throw new Error('Canonical Codex authentication storage is unavailable or unsafe.');
+    if (!canonical && process.env.HIVE_MIND_PARENT_SESSION_ID && authPath === join(homedir(), '.codex', '.hive-mind-auth', 'auth.json')) {
+      const root = join(homedir(), '.codex', '.hive-mind-auth');
+      return await readCanonicalCodexAuth(root, { configurationHome: root });
+    }
     if (!canonical && authPath === join(operatorAuthDirectory(), 'auth.json')) return await readOperatorCodexAuth();
     const auth = canonical ? await readCanonicalCodexAuth(canonical, { configurationHome: process.env.CODEX_HOME ?? join(homedir(), '.codex'), expectedIdentity: process.env.HIVE_MIND_CODEX_AUTH_IDENTITY }) : JSON.parse(await readFile(authPath, 'utf-8'));
     if (verbose) {
@@ -602,7 +606,7 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
  * @param {string|null} baseUrl - Optional backend base URL override
  * @returns {Object} Object with success boolean, and either usage data or error message
  */
-export async function getCodexUsageLimits(verbose = false, authPath = resolveLimitsCredentialPaths().codex, baseUrl = null) {
+export async function getCodexUsageLimits(verbose = false, authPath = resolveLimitsCredentialPaths().codex, baseUrl = null, signal = null) {
   const routed = await getSelectedRouterLimits('codex', { verbose });
   if (routed) return routed;
   let checkAuthentication;
@@ -666,7 +670,7 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
       {
         method: 'GET',
         headers: requestHeaders,
-        signal: AbortSignal.timeout(30000),
+        signal: signal || AbortSignal.timeout(30000),
       },
       { retryRateLimit: false, canRetry: checkAuthentication }
     );

@@ -1,7 +1,11 @@
 #!/usr/bin/env node
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { retryFreshClone } from '../../git/fresh-clone.mjs';
 import { commandOutput, isTransientNetworkError } from '../../runtime/errors/transient-errors.mjs';
-import { execSyncWithRetry } from '../operation-retry.mjs';
+import { sanitizeForPublication, writeSanitizedPublicationFile } from '../../logging/sanitize/token-sanitization.mjs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { wrapRunnerWithTransientRetry } from '../operation-retry.mjs';
 import { wrapDollarWithGhRetry } from '../rate-limit.mjs';
 import { helloWorldIssue, helloWorldReadme } from '../automation/fixtures/hello-world-task.mjs';
 // Use use-m to dynamically import modules for cross-runtime compatibility.
@@ -16,6 +20,8 @@ import { ensureAuthenticatedGitTransport } from '../repositories/git-auth-transp
 // container can build and run.
 import { listTaskImageLanguages, pickTaskImageLanguage, TASK_IMAGE_BASE } from '../../cli/tasks/image-languages.mjs';
 
+const run = wrapRunnerWithTransientRetry(promisify(execFile));
+const createOnce = wrapRunnerWithTransientRetry(promisify(execFile), { maxAttempts: 1 });
 const use = await ensureUseM();
 
 // Use command-stream for consistent $ behavior across runtimes
@@ -185,10 +191,10 @@ try {
       await $`cd ${tempDir} && git remote add origin https://github.com/${githubUser}/${repoName}.git`;
     }
 
-    // Use execSync to avoid command-stream issues with git push
-    // command-stream seems to interfere with git push authentication
+    // Keep push output on both streams without blocking the event loop.
     try {
-      const pushOutput = execSyncWithRetry('git push -u origin main 2>&1', { cwd: tempDir, encoding: 'utf8' });
+      const { stdout, stderr } = await run('git', ['push', '-u', 'origin', 'main'], { cwd: tempDir, encoding: 'utf8', timeout: 30000, killSignal: 'SIGKILL' });
+      const pushOutput = stdout + stderr;
       console.log('Push output:', pushOutput);
 
       // Check if push actually did anything
@@ -204,7 +210,7 @@ try {
     }
 
     // Wait a moment for GitHub to process the push
-    await new Promise(resolve => setTimeout(resolve, 2000));
+    await interruptibleDelay(2000);
 
     // Verify the push succeeded by checking if repo is non-empty
     process.stdout.write('Verifying repository is non-empty... ');
@@ -215,7 +221,7 @@ try {
     // Retry once if still showing as empty (GitHub might need a moment)
     if (isEmpty === 'true') {
       console.log('waiting for GitHub to update...');
-      await new Promise(resolve => setTimeout(resolve, 3000));
+      await interruptibleDelay(3000);
       verifyResult = await $({ signal: AbortSignal.timeout(180_000) })`gh repo view ${githubUser}/${repoName} --json isEmpty --jq .isEmpty`;
       if (verifyResult.code !== 0) throw new Error(commandOutput(verifyResult));
       isEmpty = verifyResult.stdout.toString().trim();
@@ -296,32 +302,16 @@ try {
   try {
     // Write issue body to a temp file to avoid shell escaping issues
     const fs = (await import('fs')).promises;
-    const issueBodyFile = `/tmp/issue-body-${Date.now()}.md`;
-    await fs.writeFile(issueBodyFile, issueBody);
+    const issueBodyFile = `/tmp/issue-body-${crypto.randomUUID()}.md`;
+    const safeTitle = await sanitizeForPublication(issueTitle);
+    await writeSanitizedPublicationFile(issueBodyFile, issueBody);
 
-    // IMPORTANT: Workaround for command-stream quoting issue
-    // Problem: command-stream adds extra single quotes around interpolated strings
-    // When we use: await $({ signal: AbortSignal.timeout(180_000) })`gh issue create --title "${issueTitle}"`
-    // The title becomes: 'Implement Hello World in X' (with single quotes included!)
-    //
-    // This is a known issue with command-stream library (see command-stream-issues/issue-09-auto-quoting.mjs)
-    // The library appears to "over-escape" by adding its own single quotes around the interpolated value
-    // when it detects double quotes in the template literal.
-    //
-    // WORKAROUND: Use Node.js native child_process.execSync instead of command-stream
-    // This gives us direct control over the command string without unexpected quote additions
-
-    // Using execSync to avoid command-stream's automatic quote addition
-    const command = `gh issue create --repo ${repoUrl} --title "${issueTitle}" --body-file ${issueBodyFile}`;
-    // A lost reply can mean the issue already exists. Never duplicate it.
-    const output = execSyncWithRetry(command, { encoding: 'utf8', cwd: '/tmp' }, { maxAttempts: 1 });
-    createIssueResult = { stdout: Buffer.from(output) };
-
-    // Note: If GitHub CLI had a --title-file option (like --body-file), we would use that instead
-    // to completely avoid shell escaping issues
-
-    // Clean up temp file
-    await fs.unlink(issueBodyFile);
+    // Pass the title literally. An ambiguous create response cannot be replayed.
+    try {
+      createIssueResult = await createOnce('gh', ['issue', 'create', '--repo', repoUrl, '--title', safeTitle, '--body-file', issueBodyFile], { cwd: '/tmp', timeout: 30000, killSignal: 'SIGKILL' });
+    } finally {
+      await fs.unlink(issueBodyFile);
+    }
 
     // Extract issue URL from the output
     const issueOutput = createIssueResult.stdout.toString().trim();

@@ -8,6 +8,42 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1574
  */
 
+// Backoffs and retries must never interpret interruption as a successful
+// delay. Share one listener per handled signal across concurrent tasks.
+// Leave default signal termination intact in standalone CLI processes.
+const delays = new Set();
+function cancelDelays() {
+  for (const cancel of delays) cancel();
+}
+
+export function interruptibleDelay(ms, { signal } = {}) {
+  return new Promise((resolve, reject) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
+      delays.delete(cancel);
+      if (!delays.size) {
+        process.off('SIGINT', cancelDelays);
+        process.off('SIGTERM', cancelDelays);
+      }
+    };
+    const cancel = () => {
+      finish();
+      reject(new globalThis.DOMException('Shutdown interrupted wait', 'AbortError'));
+    };
+    const timer = setTimeout(() => {
+      finish();
+      resolve();
+    }, ms);
+    if (shutdownState || signal?.aborted) return cancel();
+    signal?.addEventListener('abort', cancel, { once: true });
+    if (!delays.size) {
+      for (const signal of ['SIGINT', 'SIGTERM']) if (process.listenerCount(signal)) process.on(signal, cancelDelays);
+    }
+    delays.add(cancel);
+  });
+}
+
 /**
  * Issue #4048: process-wide "shutdown in progress" flag.
  *
@@ -25,6 +61,7 @@ let shutdownState = null;
 
 export const markShutdownInProgress = (reason = 'signal') => {
   if (!shutdownState) shutdownState = { reason, at: Date.now() };
+  cancelDelays();
   return shutdownState;
 };
 

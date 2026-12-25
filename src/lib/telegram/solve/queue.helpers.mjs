@@ -35,7 +35,8 @@ export function* hostingQueues(queues) {
  * @param {string} url - The issue/PR URL.
  * @returns {string} A Markdown link or escaped bare URL safe for `parse_mode: 'Markdown'`.
  */
-export function formatQueueItemLink(url) {
+export function formatQueueItemLink(url, issue = null) {
+  if (issue && issue !== url) return formatQueueItemLink(issue) + ' · ' + formatQueueItemLink(url);
   if (!url || typeof url !== 'string') return String(url ?? '');
   const cloud = parseCloudUrl(url);
   if (cloud?.valid && cloud.repo) return `[${cloud.hostname}/${cloud.owner}/${cloud.repo}${cloud.number ? '#' + cloud.number : ''}](${cloud.canonical})`;
@@ -85,7 +86,7 @@ export function formatQueueHistorySection({ items, emoji, label, max, locale, wi
   for (const item of [...items].reverse().slice(0, max)) {
     // Issue #3215: a solve that finished without changes is listed as done, but not as a success.
     const noChanges = item.sessionOutcome?.noChanges === true;
-    section += `${indent}  ${noChanges ? '⚠️' : emoji} ${formatQueueItemLink(item.url)}`;
+    section += `${indent}  ${noChanges ? '⚠️' : emoji} ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl)}`;
     if (withError && item.sessionName) section += ` (\`${item.sessionName.replace(/[\r\n`]/g, '')}\`)`;
     if (withError && item.error) section += ` — ${escapeTopLevelMarkdown(item.error)}`;
     else if (noChanges) section += ` — ${escapeTopLevelMarkdown(lt('queue_no_changes', {}, { locale }))}`;
@@ -138,6 +139,7 @@ export function collectExecutingItems({ processingItems = [], sessionItems = [],
     const key = normalizeQueueUrl(item.url) || item.id;
     byKey.set(key, {
       url: item.url,
+      ...linkedIssue(item),
       queueStatus: item.status || null,
       waitMs: typeof item.getWaitTime === 'function' ? item.getWaitTime() : 0,
     });
@@ -156,6 +158,7 @@ export function collectExecutingItems({ processingItems = [], sessionItems = [],
       url: session.url || `${tool} (${session.pid ? `PID ${session.pid}` : session.sessionName})`,
       // Tracked sessions report a backend status (e.g. 'executing'); fall back to
       // the generic "processing" label rendered by formatQueueProcessingItems.
+      ...linkedIssue(session),
       queueStatus: null,
       waitMs: startMs && !Number.isNaN(startMs) ? Math.max(0, now - startMs) : 0,
       ...(session.status === 'paused' ? { paused: true } : {}),
@@ -194,7 +197,7 @@ export function formatQueueExecutingItems({ items, max = Infinity, locale, label
   for (const item of items.slice(0, max)) {
     // Issue #2408: `🔁 N` marks work that was automatically recovered N times.
     const recovered = item.recoveries > 0 ? `, 🔁 ${item.recoveries}` : '';
-    out += `${itemIndent}• ${formatQueueItemLink(item.url)} (${item.paused ? '⏸' : '▶️'} ${formatDuration(item.waitMs, { locale })}${recovered})\n`;
+    out += `${itemIndent}• ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl)} (${item.paused ? '⏸' : '▶️'} ${formatDuration(item.waitMs, { locale })}${recovered})\n`;
   }
   if (items.length > max) {
     out += `${itemIndent}  ... ${lt('queue_and_more', { count: items.length - max }, { locale })}\n`;
@@ -291,7 +294,7 @@ export function partitionQueueHistory({ completed = [], failed = [], executing =
     if (!outcome && executingKeys.has(normalizeQueueUrl(item.url))) {
       executingHidden.push(item);
     } else if (outcome?.failed) {
-      failedAfterLaunch.push({ url: item.url, tool: item.tool, createdAt: item.createdAt, startedAt: item.startedAt, sessionOutcome: outcome, error: formatQueueSessionFailure(outcome, locale) });
+      failedAfterLaunch.push({ url: item.url, urlContext: item.urlContext, tool: item.tool, createdAt: item.createdAt, startedAt: item.startedAt, sessionOutcome: outcome, error: formatQueueSessionFailure(outcome, locale) });
     } else {
       done.push(item);
     }
@@ -364,7 +367,7 @@ export function formatQueuePendingItems({ items, max = Infinity, locale, label }
   const itemIndent = label ? '    ' : '  ';
   let out = label ? `  *${label}* (${items.length}):\n` : '';
   for (const item of items.slice(0, max)) {
-    out += `${itemIndent}• ${formatQueueItemLink(item.url)} (⏳ ${formatDuration(item.waitMs, { locale })})\n`;
+    out += `${itemIndent}• ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl)} (⏳ ${formatDuration(item.waitMs, { locale })})\n`;
   }
   if (items.length > max) {
     out += `${itemIndent}  ... ${lt('queue_and_more', { count: items.length - max }, { locale })}\n`;
@@ -662,4 +665,9 @@ export function hydrateFailedQueueItems({ queue, events, SolveQueueItemClass }) 
   while (queue.failed.length > 100) queue.failed.shift();
   if (added > 0 && typeof queue.reconcileDependencies === 'function') queue.reconcileDependencies();
   return added;
+}
+
+export function linkedIssue(item) {
+  const resolvedIssueUrl = item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl;
+  return resolvedIssueUrl ? { resolvedIssueUrl } : {};
 }

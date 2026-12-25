@@ -27,6 +27,7 @@
  * `npm install` (helm-release).
  */
 
+import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
 import { routeRunner } from '../git-hosting/routing.mjs';
 import { createNetworkRetryWindow } from '../network/retry-window.mjs';
 import { setTimeout as sleepUntil } from 'node:timers/promises';
@@ -203,7 +204,7 @@ export const classifyGitHubCommand = (command, args) => {
  */
 export const isFailedCommandResult = value => Boolean(value) && typeof value === 'object' && typeof value.code === 'number' && value.code !== 0 && ('stdout' in value || 'stderr' in value);
 
-const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const defaultSleep = interruptibleDelay;
 
 const defaultLog = (message, { level } = {}) => {
   if (level === 'verbose') return;

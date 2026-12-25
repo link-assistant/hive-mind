@@ -3,7 +3,14 @@ import { hasMainOom } from '../../../recovery/oom.mjs';
 import { historyFailure } from '../../../codex-state/failure.mjs';
 import { readExitMarkers } from '../../runtime/child-exit.mjs';
 
-export const stoppedAttempt = attempt => Boolean(attempt?.stopRequestedByUser || attempt?.options?.stopRequestedAt || attempt?.stopRequestedAt || attempt?.status === 'stopped' || /^stopped by (?:user|operator)/i.test(attempt?.exitReason || ''));
+const isLive = attempt => ['executing', 'running', 'launching', 'paused', 'queued', 'pending'].includes(attempt?.status);
+export function stoppedAttempt(attempt) {
+  if (!attempt || isLive(attempt) || hasMainOom(attempt)) return false;
+  // A cgroup flag can describe an earlier child. A confirmed interrupt in
+  // this attempt's own log takes precedence unless the main process OOMed.
+  if (attempt.oomKilled && !attempt.stopConfirmed) return false;
+  return attempt.status === 'stopped' || /^stopped by (?:user|operator|request)/i.test(attempt.exitReason || '') || Boolean((attempt.stopConfirmed || attempt.stopDeliveredAt) && [130, 137, 143].includes(attempt.exitCode));
+}
 export const memoryFailure = attempt => !stoppedAttempt(attempt) && (attempt?.oomKilled === true || attempt?.memoryExhausted === true || attempt?.exitEvidence?.mainOom === true || attempt?.options?.exitEvidence?.mainOom === true || attempt?.cgroupMemory?.oomKills > 0 || /^memory-exhaustion\b/.test(attempt?.exitReason || ''));
 
 const solverLogPrefix = /^\[\d{4}-\d{2}-\d{2}T[\d:.]+Z\] \[(?:INFO|ERROR|WARNING|WARN)\] /;
@@ -95,6 +102,7 @@ function solveFailureSignature(text) {
 
 /** Classify a bounded log excerpt from a single completed attempt. */
 export function classifyTaskFailure(attempt, text = '') {
+  if (isLive(attempt)) return undefined;
   if (stoppedAttempt(attempt)) return 'operator-stop';
   const launch = launchSignature(attempt);
   if (launch) return launch;

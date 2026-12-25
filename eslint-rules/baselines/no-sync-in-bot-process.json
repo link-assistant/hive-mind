@@ -4,7 +4,7 @@
     "reason": "runAgentConfigAudit runs only from solve.mjs and hive.mjs at task start; the bot reaches this module through imports but never calls it from a handler."
   },
   "src/lib/cli/cleanup/os.mjs": {
-    "count": 17,
+    "count": 15,
     "reason": "Filesystem sweeps of the hive-cleanup CLI command; the bot only uses the async getActiveTasks/listSessionTasks helpers of this module."
   },
   "src/lib/docker/container-resource-limits.mjs": {

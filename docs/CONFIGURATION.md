@@ -60,9 +60,11 @@ Set `HIVE_MIND_DEADLINE_AT_MS` to an absolute Unix timestamp in milliseconds whe
 
 ### 2. Auto-Continue Settings
 
-| Environment Variable                | Default | Description                                     |
-| ----------------------------------- | ------- | ----------------------------------------------- |
-| `HIVE_MIND_AUTO_CONTINUE_AGE_HOURS` | 24      | Minimum age of PRs before auto-continue (hours) |
+| Environment Variable                | Default | Description                                          |
+| ----------------------------------- | ------- | ---------------------------------------------------- |
+| `HIVE_MIND_AUTO_CONTINUE_AGE_HOURS` | 24      | Legacy setting. Open PRs remain eligible at any age. |
+
+By default, `--auto-continue` reuses the lowest-numbered open PR linked by a closing keyword or a matching branch (`issue-N` or `issue-N-<code>`). Drafts and placeholder files do not change this choice. Incomplete discovery blocks creation. Use `--no-auto-continue` for manual branch selection.
 
 ### 2.2. Limit Reset Settings
 
@@ -558,7 +560,9 @@ Issue #2192: a git credential helper is only consulted after the server answers 
 
 ### 19. solve Exit Codes
 
-Issue #3211: `solve` exits 5 when a run finished without changes (no commit, file change or comment by this run). Before that such a run exited 0.
+Across all resumes and restarts, `solve` exits 5 only for a verified absence of work (#3211, #4439). A commit, push, working tree change, AI comment or AI edit to the PR title, body or draft state counts. The solver excludes its own cleanup and readiness changes. Missing evidence leaves the result unverified.
+
+Telegram groups the linked issue and PR above the options. Screenshot links use the repository hosting the head branch. Automatic repair requires a 404 for the original and a confirmed replacement.
 
 | Environment Variable                   | Default | Description                                                                                                                                                                       |
 | -------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -864,9 +868,6 @@ export HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=120
 # Reduce GitHub API delay for faster operations
 export HIVE_MIND_GITHUB_API_DELAY_MS=2000
 
-# Increase auto-continue threshold to 48 hours
-export HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=48
-
 # Use custom temporary directory
 export HIVE_MIND_TEMP_DIR=/var/tmp/hive-mind
 
@@ -885,9 +886,6 @@ HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=120 HIVE_MIND_RETRY_BASE_DELAY_MS=10000 hive ht
 
 # Run with increased limits
 HIVE_MIND_GITHUB_FILE_MAX_SIZE=52428800 HIVE_MIND_MIN_DISK_SPACE_MB=20480 solve https://github.com/owner/repo/issues/123
-
-# Run with custom auto-continue settings (--auto-continue is enabled by default)
-HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=12 solve https://github.com/owner/repo/issues/456
 ```
 
 ### Configuration File (Optional)
@@ -898,7 +896,6 @@ You can create a `.env` file in your project root:
 # .env file
 HIVE_MIND_CLAUDE_TIMEOUT_SECONDS=90
 HIVE_MIND_GITHUB_API_DELAY_MS=3000
-HIVE_MIND_AUTO_CONTINUE_AGE_HOURS=36
 HIVE_MIND_TEMP_DIR=/opt/hive-mind/tmp
 HIVE_MIND_SENTRY_DSN=your-custom-sentry-dsn
 ```

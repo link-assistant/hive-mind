@@ -2,13 +2,14 @@
 import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
+import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { prepareStorageDirectory } from '../lib/runtime/storage-directory.mjs';
 import { withSharedAuthRefreshLock } from '../lib/auth/shared-auth-refresh-lock.mjs';
 
 export const CODEX_AUTH_FILES = ['auth.json', 'auth.lock'];
 const routerAuthSuffixes = ['router-transaction.lock', 'router-rollback', 'router-commit'];
-const allowedAuthEntry = name => [...CODEX_AUTH_FILES, 'auth.json.lock', ...routerAuthSuffixes.map(suffix => `auth.json.${suffix}`)].includes(name) || /^\.auth-[a-zA-Z0-9]+$/u.test(name) || /^\.auth\.json(?:\.router-(?:rollback|commit))?\.\d+\.[a-f0-9-]+\.tmp$/u.test(name);
+const allowedAuthEntry = name => [...CODEX_AUTH_FILES, 'auth.json.lock', 'limit-waiters.json', 'limit-waiters.lock', ...routerAuthSuffixes.map(suffix => `auth.json.${suffix}`)].includes(name) || /^\.auth-[a-zA-Z0-9]+$/u.test(name) || /^\.auth\.json(?:\.router-(?:rollback|commit))?\.\d+\.[a-f0-9-]+\.tmp$/u.test(name);
 const authError = () => new Error('Shared Codex authentication has an unexpected file, link, or permission. Check the persisted .codex/.hive-mind-auth directory.');
 const inspect = file =>
   fs.lstat(file).catch(error => {
@@ -96,6 +97,13 @@ export async function prepareCodexOperatorAuth(home, directory) {
       await checkAuthority(directory);
       const target = path.join(directory, 'auth.json');
       const current = await inspect(auth);
+      // A missing or replaced operator link invalidates the old authority.
+      // Never reconstruct the link from a surviving task mount after logout.
+      const linked = current?.isSymbolicLink() && path.resolve(home, await fs.readlink(auth)) === target;
+      if (!linked && (await inspect(target))) {
+        await assertCurrent();
+        await fs.unlink(target);
+      }
       let legacySourcePath = null;
       if (current?.isSymbolicLink()) {
         const rawTarget = await fs.readlink(auth);
@@ -136,9 +144,7 @@ export async function prepareCodexOperatorAuth(home, directory) {
           await fs.rm(stage, { force: true });
           await fs.rm(stagedLink, { force: true });
         }
-      } else if (await inspect(target)) {
-        await linkAuthFile(home, directory, 'auth.json');
-      } else if (current?.isSymbolicLink()) {
+      } else if (current?.isSymbolicLink() && !(await inspect(target))) {
         const rawTarget = await fs.readlink(auth);
         if (path.resolve(home, rawTarget) !== target && !isLegacyCodexAuthSymlink(home, rawTarget, 'auth.json')) throw authError();
         // An unauthenticated operator can use an API key or log in later.
@@ -178,4 +184,46 @@ export async function linkCodexTaskAudit(codexHome, auditRoot) {
     await fs.symlink(target, path.join(codexHome, name));
   }
   return audit;
+}
+
+// Only the operator's process can observe removal of the outer symlink. Tasks
+// see the canonical directory alone and must never infer logout from HOME.
+export async function reconcileOperatorAuth({ env = process.env, home = homedir(), initialize = false } = {}) {
+  if (env.HIVE_MIND_PARENT_SESSION_ID || env.CODEX_AUTH_HOME || isRoutedCodex(env)) return;
+  const directory = codexStatePaths(home).auth;
+  const codexHome = env.HIVE_MIND_PARENT_CODEX_HOME || env.CODEX_HOME || path.join(home, '.codex');
+  if (!initialize && !(await inspect(directory))) return;
+  const link = path.join(codexHome, 'auth.json');
+  const current = await inspect(link);
+  const target = path.join(directory, 'auth.json');
+  if (current?.isSymbolicLink() && path.resolve(codexHome, await fs.readlink(link)) === target && (await inspect(target))) return;
+  if (!current && !(await inspect(target)) && !initialize) return;
+  await prepareCodexOperatorAuth(codexHome, directory);
+}
+
+export function watchOperatorAuth(signal) {
+  const env = process.env;
+  if (env.HIVE_MIND_PARENT_SESSION_ID || env.CODEX_AUTH_HOME || isRoutedCodex(env)) return;
+  const probe = import('./daemon.mjs').then(({ daemonProbe }) => daemonProbe(env.HIVE_MIND_PARENT_CODEX_HOME || env.CODEX_HOME || path.join(homedir(), '.codex')));
+  let busy = false;
+  let warned = false;
+  const tick = async () => {
+    if (busy || signal.aborted) return;
+    busy = true;
+    try {
+      await reconcileOperatorAuth();
+      // Daemon diagnostics must never delay logout reconciliation.
+      void probe.then(check => check()).catch(() => {});
+      warned = false;
+    } catch {
+      if (!warned) console.warn('[codex] Operator authentication change could not be reconciled. Check shared storage permissions.');
+      warned = true;
+    } finally {
+      busy = false;
+    }
+  };
+  const timer = setInterval(tick, 2000);
+  timer.unref();
+  signal.addEventListener('abort', () => clearInterval(timer), { once: true });
+  void tick();
 }

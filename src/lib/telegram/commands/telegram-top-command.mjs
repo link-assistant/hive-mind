@@ -14,6 +14,7 @@
  * @experimental This feature is marked as experimental
  */
 
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { promisify } from 'util';
 import { exec as execCallback } from 'child_process';
 import { safeReply, safeEditMessageText } from '../messages/telegram-safe-reply.mjs';
@@ -164,13 +165,13 @@ export function registerTopCommand(bot, options) {
     if (!sessionExists) {
       try {
         // Start top in a screen session with batch mode, outputting to a file
-        // -b: batch mode, -d 2: 2 second delay between updates, -n: number of iterations (unlimited)
-        await exec(`screen -dmS ${screenName} bash -c 'while true; do top -b -n 1 > ${outputFile}; sleep 2; done'`);
+        // Bound orphan monitors even if the bot disappears before teardown.
+        await exec(`screen -dmS ${screenName} bash -c 'trap "exit 0" TERM INT HUP; for ((i=0;i<43200;i++)); do timeout 5 top -b -n 1 > ${outputFile}; sleep 2; done'`, { timeout: 5000 });
         if (VERBOSE) {
           console.log(`[VERBOSE] Created screen session: ${screenName}`);
         }
         // Give top a moment to start and produce first output
-        await new Promise(resolve => setTimeout(resolve, 1500));
+        await interruptibleDelay(1500);
       } catch (error) {
         console.error('[ERROR] Failed to create screen session:', error);
         await ctx.reply('❌ Failed to start top command.', { reply_to_message_id: ctx.message.message_id });

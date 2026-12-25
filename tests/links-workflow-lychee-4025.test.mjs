@@ -130,7 +130,9 @@ check('zero links checked fails the step (replaces lychee-action failIfEmpty)', 
 });
 
 check('the lychee cache survives between runs and caches only successes', () => {
-  assert.match(workflow, /uses: actions\/cache@v\d+\n {8}with:\n {10}path: \.lycheecache\n {10}key: lychee-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}\n {10}restore-keys: lychee-\n/);
+  assert.match(workflow, /id: link-cache\n +run: echo "day=\$\(date -u \+%F\)" >> "\$GITHUB_OUTPUT"/);
+  const prefix = 'lychee-${{ steps.link-cache.outputs.day }}-';
+  assert.ok(workflow.includes(`key: ${prefix}\${{ github.run_id }}-\${{ github.run_attempt }}\n          restore-keys: ${prefix}\n`));
   assert.match(stepScript, /--cache \\\n\s+--max-cache-age 1d \\\n\s+--cache-exclude-status '400\.\.' \\/);
 });
 

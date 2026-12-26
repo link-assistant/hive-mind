@@ -44,3 +44,44 @@ for (const success of [true, false])
     assert.equal(q.completed.length, Number(success));
     assert.equal(q.failed.length, Number(!success));
   });
+
+test('cancelling during backoff invalidates even a stale dispatcher reference', async () => {
+  let attempts = 0;
+  const q = new SolveQueue({
+    autoStart: false,
+    executeCallback: async () => {
+      attempts++;
+      return { success: false, error: 'Interrupted copy', preparation: preparationFailure('git-config', { code: 'EIO' }, true) };
+    },
+  });
+  q.enqueue({ url: 'https://github.com/a/b', args: [], tool: 'codex' });
+  const item = q.queues.codex.shift();
+  item.setStarting();
+  await q.executeItem(item);
+  assert.equal(q.cancel(item.id), true);
+  item.nextAttemptAt = 0;
+  await q.executeItem(item);
+  assert.equal(attempts, 1);
+});
+
+test('a missing release blocks the task, a failed configuration never attempts release', async () => {
+  const { finalizeDockerContainerStartGate } = await import('../src/lib/docker/isolation/index.mjs');
+  for (const startupError of ['copy error', null]) {
+    const calls = [];
+    const result = await finalizeDockerContainerStartGate('test', {
+      startupError,
+      requireRelease: true,
+      releaseGate: async () => {
+        calls.push('release');
+        return false;
+      },
+      removeContainer: async () => {
+        calls.push('remove');
+        return { success: true };
+      },
+    });
+    assert.deepEqual(calls, startupError ? ['remove'] : ['release', 'remove']);
+    assert.equal(result.removed, true);
+    assert.equal(result.released, false);
+  }
+});

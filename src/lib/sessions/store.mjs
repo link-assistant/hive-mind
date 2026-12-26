@@ -446,7 +446,7 @@ export function createSessionStore(options = {}) {
       updateSnapshot(sessions => sessionName in sessions && delete sessions[sessionName]);
       // Issue #2154: carry the reason (when the caller knows it) so the durable
       // event log says why a session ended, not just that it did.
-      appendEvent('complete', sessionName, { status: meta.status ?? null, exitCode: meta.exitCode ?? null, reason: meta.reason ?? null });
+      appendEvent('complete', sessionName, { status: meta.status ?? null, exitCode: meta.exitCode ?? null, reason: meta.reason ?? null, ...(meta.executionUuid && { executionUuid: meta.executionUuid }) });
       log('debug', `Removed session ${sessionName} from snapshot`, meta);
     },
 
@@ -537,7 +537,7 @@ export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImp
         ts: removed ? (info?.completionNotifiedAt ?? null) : (entry.ts ?? null),
         status: removed ? (info?.completionStatus ?? 'unknown') : entry.status,
         exitCode: exitCode ?? null,
-        ...(info?.executionUuid && { executionUuid: info.executionUuid }),
+        ...((entry.executionUuid || info?.executionUuid) && { executionUuid: entry.executionUuid || info.executionUuid }),
         ...(removed && { cleanupAt: entry.ts, cleanup: rawReason }),
         reason: removed ? 'Attempt evidence unavailable' : rawReason ? sanitizeCredentialText(rawReason) : null,
         tool: typeof info?.tool === 'string' ? info.tool : null,

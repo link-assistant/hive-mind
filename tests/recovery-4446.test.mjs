@@ -72,3 +72,9 @@ test('bot restart keeps an existing detached watcher with a matching task log', 
   assert.equal(isFollowed({ ...task, logPath: '/other' }, watchers), false);
   assert.equal(isFollowed(task, new Map()), false);
 });
+
+test('wrapper exit and execution UUID survive the pre-launch journal join', async () => {
+  const record = { type: 'complete', sessionName: 'wrapper', status: 'launch-failed', exitCode: 124, executionUuid: 'attempt', reason: 'Stage gate (ETIMEDOUT)' };
+  const [row] = await readLaunchFailedEvents({ fsImpl: { promises: { readFile: async () => JSON.stringify(record) } } });
+  assert.deepEqual([row.status, row.executionUuid, row.exitCode, row.reason], ['launch-failed', 'attempt', 124, record.reason]);
+});

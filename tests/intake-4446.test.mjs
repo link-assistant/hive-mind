@@ -235,7 +235,13 @@ test('out of order edits, uncertain launches and stale replies do not recreate w
   r.reserve('q');
   const repeat = update(7, '/codex private');
   store.capture(10, [repeat]);
-  assert.equal(store.begin(10, repeat).claim(), false);
+  const duplicate = store.begin(10, repeat);
+  assert.equal(duplicate.claim(), false);
+  assert.equal(duplicate.duplicate(), 'launching');
+  r.launch('known');
+  const later = update(8, '/codex private');
+  store.capture(10, [later]);
+  assert.equal(store.begin(10, later).claim(), true);
   r.sendLater('sendMessage', { text: 'latest' }, 0);
   r.retryReply({ text: 'old' }, 60000);
   r.reply({ text: 'old' });

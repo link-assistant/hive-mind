@@ -186,14 +186,18 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
     if (!row) return null;
     if (!run("UPDATE receipts SET state='routing',attempts=attempts+1,next=? WHERE bot=? AND id=? AND attempts=? AND state IN ('pending','routing') AND next<=?", now() + 60000, ...key, row.attempts, now()).changes) return false;
     const finish = (state, reason) => run("UPDATE receipts SET state=?,reason=?,body=NULL WHERE bot=? AND id=? AND state='routing' AND attempts=?", state, reason, ...key, row.attempts + 1);
+    let duplicateReason;
     const claim = () =>
       transaction(() => {
         const lease = get();
         if (lease?.state !== 'routing' || lease.attempts !== row.attempts + 1) return false;
         const scope = [bot, row.chat, row.topic, row.sender, row.intent];
-        const uncertain = db.prepare("SELECT 1 FROM receipts WHERE bot=? AND chat=? AND topic=? AND sender=? AND intent=? AND id<>? AND abs(received-?)<=600000 AND state IN ('claimed','launching','ambiguous') LIMIT 1").get(...scope, row.id, row.received);
+        const uncertain = db.prepare("SELECT state FROM receipts WHERE bot=? AND chat=? AND topic=? AND sender=? AND intent=? AND id<>? AND abs(received-?)<=600000 AND state IN ('claimed','launching','ambiguous') LIMIT 1").get(...scope, row.id, row.received);
         if (uncertain) {
-          finish('ambiguous', 'resend during unconfirmed launch');
+          // The original receipt owns reconciliation. This refused resend
+          // must not suppress a later request once the original resolves.
+          duplicateReason = uncertain.state;
+          finish('duplicate', 'resend during unconfirmed launch');
           return false;
         }
         // Match only still-unresolved identical intent in a short resend window.
@@ -208,6 +212,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       queueId: row.queue,
       replay: row.attempts > 0 || messageOf(update).date < startedAt || row.received < startedAt * 1000,
       claim,
+      duplicate: () => duplicateReason,
       reject: reason => finish('rejected', reason),
       defer: (after = 0) => run("UPDATE receipts SET state='pending',reason='membership unknown',next=? WHERE bot=? AND id=? AND state='routing' AND attempts=?", now() + Math.max(after, retryDelay(row.attempts)), ...key, row.attempts + 1).changes,
       notice: () => db.prepare('SELECT message FROM notices WHERE bot=? AND id=?').get(...key)?.message,
@@ -332,6 +337,16 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt }
     let notice = receipt.notice();
     ctx.intake = {
       ...receipt,
+      acknowledgeDuplicate: async () => {
+        const state = receipt.duplicate();
+        if (!state || !allowed(ctx)) return;
+        const text = state === 'ambiguous' ? 'Previous command outcome unknown. Check /queue before retrying.' : state === 'launching' && /https?:\/\//i.test(m.text) ? 'This URL is being processed. Check /queue for progress.' : 'This command is already being processed.';
+        try {
+          await ctx.telegram.callApi('sendMessage', { chat_id: m.chat.id, message_thread_id: m.message_thread_id, reply_to_message_id: m.message_id, text });
+        } catch (error) {
+          console.warn('[intake] Duplicate notice unavailable', error.response?.error_code || 'network');
+        }
+      },
       defer: async after => {
         if (!receipt.defer(after) || !receipt.retried || notice || !allowed(ctx) || after > 0) return;
         try {

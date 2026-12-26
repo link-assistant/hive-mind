@@ -155,7 +155,7 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
     const command = discovery?.identityCommand(text)?.command;
     const humanWho = command === 'who' && !message.from?.is_bot;
     const dispatch = () => {
-      if (ctx.intake && !ctx.intake.claim()) return;
+      if (ctx.intake && !ctx.intake.claim()) return ctx.intake.acknowledgeDuplicate?.();
       return humanWho ? discovery.reply(ctx) : next();
     };
     if (!isGroupChat(ctx)) return addressedElsewhere ? ctx.intake?.reject('other bot') : dispatch();

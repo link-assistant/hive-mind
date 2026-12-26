@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { nativeCodexFlags, reasoningFlags, tierFlags } from '../codex/cli-flags.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { buildGeolocationEnv, buildCodexGeolocationConfigArgs, withGeolocationPolicy } from '../../prompts/geolocation-policy.mjs';
@@ -103,9 +104,7 @@ const buildCodexToolOptions = (argv = {}) => {
   const options = {};
   const { reasoningEffort, rolloutTokenBudget } = argv.codexReasoningSettings ?? resolveCodexReasoningEffort(argv);
   recordThinking(argv, reasoningEffort);
-  const reasoningArgs = [];
-  if (reasoningEffort) reasoningArgs.push('-c', `model_reasoning_effort=${reasoningEffort}`);
-  reasoningArgs.push('-c', 'model_reasoning_summary=auto');
+  const reasoningArgs = reasoningFlags(argv.nativeFlags, reasoningEffort);
   // Issue #2027: pair GPT-5.6 Sol's multi-agent `ultra` effort with a rollout token budget cap.
   if (rolloutTokenBudget) {
     reasoningArgs.push('-c', `rollout_token_budget=${rolloutTokenBudget}`);
@@ -123,7 +122,7 @@ const buildCodexToolOptions = (argv = {}) => {
   }
   const { serviceTierArgs, contextWindowArgs, subSessionSizeArgs, capped } = buildCodexPricingTierConfigArgs({ tier, parsedSubSessionSize });
   argv._compaction = { window: tier.longContext ? null : tier.shortContextTokens, limit: subSessionSizeArgs.at(-1)?.split('=')[1], capped };
-  appendExtraArgs(options, [...serviceTierArgs, ...contextWindowArgs]);
+  appendExtraArgs(options, [...tierFlags(argv.nativeFlags, serviceTierArgs), ...contextWindowArgs]);
   appendExtraArgs(options, buildCodexEssentialFeatureConfigArgs()); // Issue #2406: native goals stay on
   appendExtraArgs(options, buildCodexMemoryDisableConfigArgs(isAgentMemoryDisabled(argv))); // Issue #2178
   appendExtraArgs(options, buildCodexAuxiliaryDisableConfigArgs(isAuxiliaryModelCallsDisabled(argv))); // Issue #2236
@@ -402,7 +401,7 @@ export const executeWithAgentCommander = async params => {
   const promptBuilderParams = { ...promptParams, tempDir, workspaceTmpDir, argv };
   const prompt = prompts.buildUserPrompt(promptBuilderParams);
   const systemPrompt = prompts.buildSystemPrompt(promptBuilderParams);
-  const resolvedArgv = tool === 'codex' ? { ...argv, codexReasoningSettings: await resolveRuntimeCodexReasoningEffort(argv, { log }) } : argv;
+  const resolvedArgv = tool === 'codex' ? { ...argv, nativeFlags: await nativeCodexFlags(argv.codexPath), codexReasoningSettings: await resolveRuntimeCodexReasoningEffort(argv, { log }) } : argv;
   const controllerOptions = buildAgentCommanderControllerOptions({ tool, tempDir, prompt, systemPrompt, argv: resolvedArgv });
 
   if (resolvedArgv._compaction) argv._compaction = resolvedArgv._compaction;

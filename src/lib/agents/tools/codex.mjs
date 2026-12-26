@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { supportsCodexFlags, nativeCodexFlags, reasoningFlags, tierFlags } from '../codex/cli-flags.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { recordThinking } from '../effective-thinking.mjs';
@@ -466,8 +467,8 @@ export const validateCodexConnection = async (model = 'default', verbose = false
   const mappedModel = await resolveCodexConnectionModel(model, { useRouter, codexProvider, log });
   if (!mappedModel) return false;
   const { reasoningEffort, rolloutTokenBudget } = await resolveRuntimeCodexReasoningEffort({ model: mappedModel, codexPath: 'codex', useRouter, _codexProvider: codexProvider }, { log });
-  const reasoningArgs = reasoningEffort ? ['-c', `model_reasoning_effort=${reasoningEffort}`] : [];
-  if (rolloutTokenBudget) reasoningArgs.push('-c', `rollout_token_budget=${rolloutTokenBudget}`);
+  let native = false;
+
   try {
     await log('🔍 Validating Codex CLI connection...');
     // Check if Codex CLI is installed and get version
@@ -476,6 +477,7 @@ export const validateCodexConnection = async (model = 'default', verbose = false
       const versionResult = await runConnection`timeout ${Math.floor(timeouts.codexCli / 1000)} codex --version`;
       if (versionResult.code === 0) {
         const version = versionResult.stdout?.toString().trim();
+        native = supportsCodexFlags(version);
         await log(`📦 Codex CLI version: ${version}`);
       }
     } catch (versionError) {
@@ -488,6 +490,8 @@ export const validateCodexConnection = async (model = 'default', verbose = false
     checkRouter(connectionEnv);
     const geolocationArgs = buildCodexGeolocationConfigArgs();
     const runValidation = createRouterConnectionRunner({ $, tool: 'codex', useRouter, log, env: () => connectionEnv });
+    const reasoningArgs = reasoningFlags(native, reasoningEffort, false);
+    if (rolloutTokenBudget) reasoningArgs.push('-c', `rollout_token_budget=${rolloutTokenBudget}`);
     const testResult = await runValidation`printf "echo hi" | timeout ${Math.floor(timeouts.codexCli / 1000)} codex exec --model ${mappedModel} --json --skip-git-repo-check ${reasoningArgs} ${geolocationArgs} --dangerously-bypass-approvals-and-sandbox`;
     if (testResult.code !== 0) {
       const stderr = testResult.stderr?.toString() || '';
@@ -755,6 +759,7 @@ const runTask = async (params, taskEnv) => {
     }
 
     // Build codex command arguments once so the logged command matches the executed command.
+    const nativeFlags = await nativeCodexFlags(codexPath, codexEnv);
     let codexArgs = 'exec';
     if (isResumeMode) {
       await log(`🔄 Resuming from session: ${argv.resume}`);
@@ -769,8 +774,8 @@ const runTask = async (params, taskEnv) => {
     for (const arg of codexPlaywrightMcpDisableConfigArgs) {
       codexArgs += ` ${shellQuote(arg)}`;
     }
-    codexArgs += ` --json --skip-git-repo-check -o ${shellQuote(lastMessageFile)} -c ${shellQuote('model_reasoning_summary=auto')}`;
-    if (reasoningEffort) codexArgs += ` -c ${shellQuote(`model_reasoning_effort=${reasoningEffort}`)}`;
+    codexArgs += ` --json --skip-git-repo-check -o ${shellQuote(lastMessageFile)}`;
+    for (const arg of reasoningFlags(nativeFlags, reasoningEffort)) codexArgs += ' ' + shellQuote(arg);
     // Issue #2027: pair GPT-5.6 Sol's multi-agent `ultra` effort with a rollout token budget cap so it stays predictable and does not run away on cost.
     if (rolloutTokenBudget) codexArgs += ` -c ${shellQuote(`rollout_token_budget=${rolloutTokenBudget}`)}`;
     codexArgs += ' --dangerously-bypass-approvals-and-sandbox';
@@ -794,7 +799,10 @@ const runTask = async (params, taskEnv) => {
     }
     const { serviceTierArgs, contextWindowArgs: disable1mArgs, subSessionSizeArgs, capped: subSessionSizeCapped } = buildCodexPricingTierConfigArgs({ tier: codexPricingTier, parsedSubSessionSize, contextWindow: codexContextWindowTokens });
     argv._compaction = { window: codexPricingTier.longContext ? codexContextWindowTokens : codexPricingTier.shortContextTokens, limit: subSessionSizeArgs.at(-1)?.split('=')[1], capped: subSessionSizeCapped };
-    for (const arg of [...serviceTierArgs, ...disable1mArgs, ...subSessionSizeArgs]) {
+    // --service-tier belongs to exec, before the resume subcommand.
+    const tierArgs = tierFlags(nativeFlags, serviceTierArgs);
+    if (nativeFlags) codexArgs = 'exec ' + tierArgs.map(arg => shellQuote(arg)).join(' ') + codexArgs.slice(4);
+    for (const arg of [...(nativeFlags ? [] : tierArgs), ...disable1mArgs, ...subSessionSizeArgs]) {
       codexArgs += ` ${shellQuote(arg)}`;
     }
     await log(`💰 Pricing tier: ${describePricingTier(codexPricingTier)}${subSessionSizeCapped ? ' — --sub-session-size capped to stay below the long-context price' : ''}`, { verbose: !subSessionSizeCapped });

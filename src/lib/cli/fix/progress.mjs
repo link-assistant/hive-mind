@@ -39,7 +39,7 @@ export function fixProgressLogLine(event) {
 export function parseFixProgressEvent(logText) {
   const lines = String(logText || '').split('\n');
   for (let i = lines.length - 1; i >= 0; i--) {
-    const match = /^(?:\[[^\]]*\] )*\[HIVE-MIND FIX\] (\{.*\})\r?$/.exec(lines[i]);
+    const match = /^(?:\[[^\]]*\] )*[ \t]*\[HIVE-MIND FIX\] (\{.*\})\r?$/.exec(lines[i]);
     if (!match) continue;
     try {
       const event = JSON.parse(match[1]);
@@ -85,6 +85,16 @@ export function formatFixProgressStatus(event, { locale = null } = {}) {
   if (event.phase === 'dependabot-wait') return text(locale, 'telegram.fix.dependabot_wait', '⏳ Waiting for Dependabot · PR #{{number}} ({{reason}}) · {{merged}}/{{total}} · {{remaining}} · ↻ {{next}} · ⏱ {{deadline}}', params);
   if (event.phase === 'dependency-scan') return text(locale, 'telegram.fix.dependency_scan', '🔍 Scanning dependencies');
   if (event.phase === 'issue-creation') return text(locale, 'telegram.fix.issue_creation', '📝 Preparing issue');
+  if (event.outstanding?.length && ['waiting-for-ci', 'solving'].includes(event.phase)) {
+    return (
+      formatFixProgressStatus({ ...event, outstanding: null }, { locale }) +
+      ' · Dependabot ' +
+      event.outstanding
+        .filter(Number.isSafeInteger)
+        .map(number => '#' + number)
+        .join(', ')
+    );
+  }
   if (event.phase === 'waiting-for-ci') {
     if (!event.branch) return text(locale, 'telegram.fix.waiting_for_ci_default_branch', '⏳ Waiting for CI/CD on the default branch to finish...');
     return text(locale, 'telegram.fix.waiting_for_ci', '⏳ Waiting for CI/CD on {{branch}} branch to finish...', { branch: codeSpan(event.branch) });

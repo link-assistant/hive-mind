@@ -13,7 +13,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { buildDependabotPullRequestsSection, isMergeConflictError, mergeDependabotPullRequests, summarizeDependabotPullRequests } from '../src/lib/github/fix/dependabot-merge.mjs';
+import { parseFixProgressEvent, fixProgressLogLine, formatFixProgressStatus } from '../src/lib/cli/fix/progress.mjs';
+import { reconcileDependabot, buildDependabotPullRequestsSection, isMergeConflictError, mergeDependabotPullRequests, summarizeDependabotPullRequests } from '../src/lib/github/fix/dependabot-merge.mjs';
 import { checkSupersededByBase, collectDependencies, compareVersions, evaluateSupersession, parseDependencyLine, parseRequirement, parseUnifiedDiff, requirementSatisfies } from '../src/lib/github/fix/dependabot-superseded.mjs';
 
 const raw = new URL('../docs/case-studies/issue-3863/raw/', import.meta.url);
@@ -301,4 +302,22 @@ test('11 of 12 merged, PR 333 recreated after 207 seconds with new version and p
   );
   assert.equal(result.pullRequests.find(pr => pr.number === 333).title, 'Bump to v2');
   assert.equal(events.at(-1).merged, 12);
+});
+
+test('late handoff checks refresh the issue inventory once and never bypass failed required checks', async () => {
+  const entry = { number: 333, baseRefName: 'main', headRefOid: 'old', requestedHead: 'old', outcome: 'recreate-requested' };
+  const result = { enabled: true, pullRequests: [entry], method: 'squash' };
+  let conclusion = 'FAILURE';
+  const gh = fakeGh({ prs: [entry], view: () => ({ title: 'Bump to 2', baseRefName: 'main', headRefOid: 'late', isDraft: false, mergeStateStatus: 'CLEAN', mergeable: 'MERGEABLE', statusCheckRollup: [{ name: 'required', status: 'COMPLETED', conclusion }] }), merge: () => ({ code: 0 }) });
+  const check = () => reconcileDependabot({ repository, result, run: gh.run });
+  await check();
+  assert.equal(gh.named('merge').length, 0);
+  conclusion = 'SUCCESS';
+  assert.equal(await check(), true);
+  assert.equal(await check(), false);
+  assert.equal(gh.named('merge').length, 1);
+  assert.equal(entry.title, 'Bump to 2');
+  assert.equal(gh.named('comment').length, 0);
+  const log = '   ' + fixProgressLogLine({ phase: 'waiting-for-ci', outstanding: [333] });
+  assert.match(formatFixProgressStatus(parseFixProgressEvent(log)), /Dependabot #333/);
 });

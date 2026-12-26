@@ -466,6 +466,55 @@ async function handleBlockedMerge({ repository, entry, error, run, say, verbose,
 const WAITING_OUTCOMES = new Set(['recreate-requested', 'rebase-requested', 'waiting-for-checks']);
 
 /** What a merge attempt saw; the next one is only worth making once it changes. */
+export const outstandingDependabot = result => result?.pullRequests?.filter(pr => WAITING_OUTCOMES.has(pr.outcome)) || [];
+
+// Boundary checks never request another recreate, change the branch policy,
+// or act on the previous head's check results.
+export async function reconcileDependabot({ repository, result, run = runCommand, signal, log = () => {} }) {
+  if (!result?.enabled || result.dryRun) return false;
+  let changed = false;
+  for (const entry of outstandingDependabot(result)) {
+    signal?.throwIfAborted();
+    const state = await readPullRequestState(repository, entry.number, run);
+    if (!state) continue;
+    if (state.state === 'MERGED' || state.state === 'CLOSED') {
+      entry.outcome = state.state === 'MERGED' ? 'merged' : 'closed-by-dependabot';
+      entry.error = null;
+      changed = true;
+      continue;
+    }
+    if (state.state !== 'OPEN' || !state.headRefOid || !state.baseRefName || state.baseRefName !== entry.baseRefName || state.isDraft !== false) continue;
+    if (entry.requestedHead === state.headRefOid) continue;
+    if (entry.headRefOid !== state.headRefOid) {
+      entry.recreated = entry.outcome === 'recreate-requested' || entry.recreated;
+      entry.rebased = entry.outcome === 'rebase-requested' || entry.rebased;
+      entry.headRefOid = state.headRefOid;
+      entry.outcome = 'waiting-for-checks';
+      changed = true;
+    }
+    applyState(entry, state);
+    if (state.mergeStateStatus !== 'CLEAN' || state.mergeable !== 'MERGEABLE' || !Array.isArray(state.statusCheckRollup) || entry.checks.pending.length || entry.checks.failing.length) continue;
+    const signature = entry.headRefOid + ':' + checkSignature(entry);
+    if (entry.lastBoundaryAttempt === signature) continue;
+    signal?.throwIfAborted();
+    if (await closeIfSuperseded({ repository, entry, run, dryRun: false, say: log, verbose: false })) {
+      changed = true;
+      continue;
+    }
+    signal?.throwIfAborted();
+    entry.lastBoundaryAttempt = signature;
+    const merged = await run('gh', buildMergeArgs({ repository, pullRequest: entry, method: result.method }));
+    if (merged.code === 0) {
+      entry.outcome = 'merged';
+      entry.error = null;
+      changed = true;
+    }
+  }
+  const pending = outstandingDependabot(result);
+  if (pending.length) log('Dependabot updates still pending ' + pending.map(pr => '#' + pr.number).join(', ') + '. Check these before completing the task.');
+  return changed;
+}
+
 function checkSignature(entry) {
   return `${entry.mergeStateStatus}:${entry.checks.total}:${entry.checks.pending.length}:${entry.checks.failing.length}`;
 }
@@ -476,7 +525,7 @@ function checkSignature(entry) {
  * then merge each one as soon as it can be merged. Dependabot may instead
  * close a pull request whose update is no longer needed. A pull request whose
  * head Dependabot has not replaced within `recreateTimeoutMs` of the request
- * is given up; everything else is given up after `timeoutMs`.
+ * moves to slower polling until the overall deadline.
  */
 async function awaitPendingPullRequests({ progress, signal, repository, entries, method, run, sleep, now, timeoutMs, recreateTimeoutMs, pollMs, checksPollMs, say, verbose, rulesFor }) {
   const waiting = new Set(entries);
@@ -503,6 +552,7 @@ async function awaitPendingPullRequests({ progress, signal, repository, entries,
         say(`   ${state.state === 'MERGED' ? '✅' : '🗑️ '} #${entry.number} ${state.state === 'MERGED' ? 'was merged' : 'was closed by Dependabot'} while waiting`);
         continue;
       }
+      if (state.baseRefName && entry.baseRefName && state.baseRefName !== entry.baseRefName) continue;
       applyState(entry, state);
       if (state.headRefOid && state.headRefOid !== entry.headRefOid) {
         if (entry.outcome === 'recreate-requested') entry.recreated = true;

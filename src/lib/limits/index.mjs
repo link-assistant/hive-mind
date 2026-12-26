@@ -10,7 +10,9 @@ import { resolveClaudeAuthorityCredentialsPath } from '../agents/claude/auth/aut
 import { assertAdmittedClaudeAuth, CLAUDE_AUTH_IDENTITY, selectedClaudeAuthHome } from '../agents/claude/canonical-auth.mjs';
 import { operatorAuthDirectory, readCanonicalCodexAuth, readOperatorCodexAuth, resolveCodexLimitsAuthPath, unavailableCodexStorage, selectedCodexAuthHome } from '../agents/codex/canonical-auth.mjs';
 import { selectedDisk, selectedMetric } from '../resources/resource-scope.mjs';
-import { readFile } from 'node:fs/promises';
+import { retryStorageRead } from '../agents/codex/operator-storage.mjs';
+import { constants } from 'node:fs';
+import { readFile, open } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -98,7 +100,23 @@ export function mapCodexRateLimitWindows(rateLimit) {
   };
 }
 
-export async function readCodexAuth(authPath = resolveLimitsCredentialPaths().codex, verbose = false) {
+// Standalone installations can have a regular operator file before the
+// first worker launch. Never follow a link swapped in after resolution.
+async function readLocalCodexFile(file) {
+  const fd = await open(file, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
+  try {
+    const stat = await fd.stat();
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size > 1024 * 1024) throw new Error('Unsafe Codex storage');
+    const buffer = Buffer.alloc(stat.size + 1);
+    const { bytesRead } = await fd.read(buffer);
+    if (bytesRead !== stat.size) throw Object.assign(new Error('Storage changed'), { code: 'ESTALE' });
+    return JSON.parse(buffer.toString('utf8', 0, bytesRead));
+  } finally {
+    await fd.close();
+  }
+}
+
+export async function readCodexAuth(authPath = resolveLimitsCredentialPaths().codex, verbose = false, strict = false) {
   try {
     authPath = await resolveCodexLimitsAuthPath(authPath);
     const canonical = selectedCodexAuthHome();
@@ -108,7 +126,7 @@ export async function readCodexAuth(authPath = resolveLimitsCredentialPaths().co
       return await readCanonicalCodexAuth(root, { configurationHome: root });
     }
     if (!canonical && authPath === join(operatorAuthDirectory(), 'auth.json')) return await readOperatorCodexAuth();
-    const auth = canonical ? await readCanonicalCodexAuth(canonical, { configurationHome: process.env.CODEX_HOME ?? join(homedir(), '.codex'), expectedIdentity: process.env.HIVE_MIND_CODEX_AUTH_IDENTITY }) : JSON.parse(await readFile(authPath, 'utf-8'));
+    const auth = canonical ? await readCanonicalCodexAuth(canonical, { configurationHome: process.env.CODEX_HOME ?? join(homedir(), '.codex'), expectedIdentity: process.env.HIVE_MIND_CODEX_AUTH_IDENTITY }) : await retryStorageRead(() => readLocalCodexFile(authPath));
     if (verbose) {
       console.log('[VERBOSE] /limits Codex auth loaded from', canonical ? 'canonical' : 'default');
     }
@@ -118,6 +136,7 @@ export async function readCodexAuth(authPath = resolveLimitsCredentialPaths().co
     if (verbose) {
       console.error('[VERBOSE] /limits failed to read Codex auth:', error.name);
     }
+    if (strict) throw error;
     return null;
   }
 }
@@ -616,7 +635,12 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
   try {
     authPath = await resolveCodexLimitsAuthPath(authPath);
     const authenticationUnchanged = await captureLimitsAuthentication(authPath, codexLimitsAuthAdmission(authPath, verbose));
-    const auth = await readCodexAuth(authPath, verbose);
+    let auth;
+    try {
+      auth = await readCodexAuth(authPath, verbose, true);
+    } catch (error) {
+      return { ...unavailableCodexStorage(error), failureKind: 'auth', storage: true };
+    }
     if (!auth) {
       return {
         success: false,

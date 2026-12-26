@@ -217,3 +217,26 @@ test('operator-managed Codex auth restores Telegram usage bars and rechecks the 
   assert.equal((await getCachedCodexLimits()).success, false);
   assert.equal(fetcher.mock.callCount(), 2);
 });
+
+test('operator storage retries temporary readlink failure and rejects a changed link before use', { timeout: 5000 }, async t => {
+  const f = await fixture(t);
+  delete process.env.CODEX_AUTH_HOME;
+  delete process.env.HIVE_MIND_CODEX_AUTH_IDENTITY;
+  const link = path.join(f.configuration, 'auth.json');
+  await fs.rename(f.canonical, path.join(f.configuration, '.hive-mind-auth'));
+  await fs.symlink('.hive-mind-auth/auth.json', link);
+  const read = fs.readlink;
+  const mock = t.mock.method(fs, 'readlink');
+  mock.mock.mockImplementationOnce(async () => {
+    throw Object.assign(new Error('unreadable'), { code: 'EINVAL' });
+  });
+  assert.ok(await readCodexAuth(link));
+  assert.ok(mock.mock.callCount() > 1);
+  mock.mock.mockImplementationOnce(async file => {
+    const target = await read(file);
+    await fs.unlink(file);
+    await fs.symlink(f.protectedAuth, file);
+    return target;
+  });
+  assert.equal(await readCodexAuth(link), null);
+});

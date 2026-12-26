@@ -211,7 +211,7 @@ export async function getCodexSubscriptionInfo({ verbose = false, authPath = res
   const routed = await getSelectedRouterLimits('codex', { verbose });
   if (routed) return routed;
   try {
-    const auth = await readCodexAuth(authPath, verbose);
+    const auth = await readCodexAuth(authPath, verbose, true);
     if (!auth) {
       return {
         success: false,
@@ -234,6 +234,7 @@ export async function getCodexSubscriptionInfo({ verbose = false, authPath = res
     if (!claims) {
       return {
         success: false,
+        failureKind: 'metadata',
         error: 'Could not decode Codex subscription claims from id_token.',
       };
     }
@@ -250,7 +251,7 @@ export async function getCodexSubscriptionInfo({ verbose = false, authPath = res
     };
   } catch (error) {
     if (verbose) console.error('[VERBOSE] /limits Codex subscription error:', error.name);
-    return { success: false, error: 'Failed to get Codex subscription info. Check the stored authentication format.' };
+    return unavailableCodexStorage(error);
   }
 }
 

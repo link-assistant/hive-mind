@@ -133,7 +133,7 @@ export async function getCachedUsageLimits({ key, fetchLimits, credentialsPath, 
     if (version === null) return result.success ? changedLimitsAuthentication() : result;
     if (result.success) {
       cache.set(key, { result, credentialsVersion: version }, usageTtlMs);
-    } else if (result.failureKind === 'rate_limited' || result.failureKind === 'auth') {
+    } else if (result.failureKind === 'rate_limited' || (result.failureKind === 'auth' && !result.storage)) {
       const ttlMs = Math.max(usageTtlMs, result.retryAfterMs || 0);
       cache.set(`${key}-failure`, { result, credentialsVersion: version, until: Date.now() + ttlMs }, ttlMs);
       if (verbose) console.log(`[VERBOSE] /limits-cache: Cached ${provider} ${result.failureKind} failure for ${Math.round(ttlMs / 60000)} minutes${result.failureKind === 'auth' ? ' or until the credentials file changes' : ''}`);

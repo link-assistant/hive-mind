@@ -70,6 +70,10 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
  CREATE TABLE IF NOT EXISTS checkpoints(bot INTEGER PRIMARY KEY,high INTEGER,at INTEGER);
  CREATE TABLE IF NOT EXISTS edits(bot INTEGER,chat INTEGER,msg INTEGER,received INTEGER,PRIMARY KEY(bot,chat,msg));
  CREATE TABLE IF NOT EXISTS processed(bot INTEGER,chat INTEGER,topic INTEGER,msg INTEGER,PRIMARY KEY(bot,chat,topic));
+ CREATE TABLE IF NOT EXISTS retries(bot INTEGER,id INTEGER,details TEXT,PRIMARY KEY(bot,id));
+ CREATE TRIGGER IF NOT EXISTS discard_retry AFTER DELETE ON receipts BEGIN
+ DELETE FROM retries WHERE bot=old.bot AND id=old.id;
+ END;
  CREATE TABLE IF NOT EXISTS notices(bot INTEGER,id INTEGER,message INTEGER,PRIMARY KEY(bot,id));
  CREATE TABLE IF NOT EXISTS outgoing(bot INTEGER,id INTEGER,method TEXT,payload TEXT,next INTEGER,attempts INTEGER DEFAULT 0,PRIMARY KEY(bot,id));`);
   const run = (sql, ...args) => db.prepare(sql).run(...args);
@@ -144,19 +148,28 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
         if (row.state === 'launching') {
           if (row.session && Object.values(tasks).some(task => task.sessionName === row.session && task.source === 'session' && task.executionUuid)) outcome(bot, row.id).launch(row.session);
           else run("UPDATE receipts SET state='ambiguous',reason='verify launch before retry' WHERE bot=? AND id=?", bot, row.id);
-        } else if (!Object.hasOwn(tasks, row.queue)) {
+        } else if (!Object.hasOwn(tasks, row.queue) || tasks[row.queue]?.status === 'starting') {
           run("UPDATE receipts SET state=?,reason='missing queue snapshot',next=0 WHERE bot=? AND id=?", row.recoverable ? 'pending' : 'ambiguous', bot, row.id);
         }
       }
     });
   }
   function outcome(bot, id) {
+    const saved = db.prepare('SELECT details FROM retries WHERE bot=? AND id=?').get(bot, id);
     return {
+      retry: saved && JSON.parse(saved.details),
       finish: state => run('UPDATE receipts SET state=?,reason=NULL,body=NULL WHERE bot=? AND id=?', state, bot, id),
       queue: queue => run("UPDATE receipts SET state='queued',reason=NULL,queue=? WHERE bot=? AND id=? AND state IN ('claimed','handled','queued')", queue, bot, id),
       reserve: queue => Boolean(run("UPDATE receipts SET state='launching',reason='verifying launch' WHERE bot=? AND id=? AND queue=? AND state='queued'", bot, id, queue).changes),
       identify: session => run("UPDATE receipts SET session=? WHERE bot=? AND id=? AND state='launching'", session, bot, id),
-      backoff: () => run("UPDATE receipts SET state='queued',session=NULL,reason='preparation retry',body=NULL WHERE bot=? AND id=? AND state='launching'", bot, id),
+      // Commit the budget before another consumer may reserve this receipt.
+      // The instance snapshot can still show "starting" when the process exits.
+      backoff: ({ launchHistory, waitingReason, nextAttemptAt }) =>
+        transaction(() => {
+          if (!run("UPDATE receipts SET state='queued',session=NULL,reason='preparation retry' WHERE bot=? AND id=? AND state='launching'", bot, id).changes) return false;
+          run('INSERT OR REPLACE INTO retries VALUES(?,?,?)', bot, id, JSON.stringify({ launchHistory, waitingReason, nextAttemptAt }));
+          return true;
+        }),
       launch: session => run("UPDATE receipts SET state='launched',reason=NULL,body=NULL,session=? WHERE bot=? AND id=?", session, bot, id),
     };
   }

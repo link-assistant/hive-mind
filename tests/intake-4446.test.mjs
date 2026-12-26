@@ -311,3 +311,33 @@ test('outgoing batch pauses across restart after Telegram flood control', async 
   assert.equal(sent, 3);
   assert.equal(store.health().outgoing, 0);
 });
+
+test('a verified retry survives an interrupted snapshot without resetting its budget', async t => {
+  const dir = directory(t);
+  let store = await openIntake(dir);
+  const u = update(310);
+  store.capture(10, [u]);
+  const r = store.begin(10, u);
+  assert.ok(r.claim());
+  r.queue('q');
+  assert.ok(r.reserve('q'));
+  const retry = { launchHistory: ['copy (EIO)'], waitingReason: 'Retry 1/5', nextAttemptAt: Date.now() + 60000 };
+  r.backoff(retry);
+  store.close();
+  store = await openIntake(dir);
+  assert.deepEqual(store.restore(10, 'q').retry, retry);
+  store.reconcile(10, { q: { source: 'queue', status: 'starting' } });
+  const [replay] = store.due(10);
+  const recovered = store.begin(10, replay);
+  assert.equal(recovered.queueId, 'q');
+  assert.deepEqual(recovered.retry, retry);
+  assert.ok(recovered.claim());
+  const { SolveQueue } = await import('../src/lib/telegram/solve/queue.mjs');
+  const q = new SolveQueue({ autoStart: false });
+  const item = q.enqueue({ url: 'https://github.com/a/b', args: [], ctx: { intake: recovered } });
+  assert.deepEqual(item.launchHistory, retry.launchHistory);
+  assert.equal(item.nextAttemptAt, retry.nextAttemptAt);
+  assert.equal(item.waitingReason, retry.waitingReason);
+  assert.deepEqual(await q.findStartableItems(), []);
+  store.close();
+});

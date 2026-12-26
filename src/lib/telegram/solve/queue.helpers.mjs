@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { isFormalAiTask } from '../../formal-ai/sidecar.mjs';
 import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
 
 import { processesForTool, readToolProcessSnapshot } from '../../queue/work.mjs';
@@ -11,12 +12,14 @@ export function* hostingQueues(queues) {
   for (const [tool, items] of Object.entries(queues)) {
     const groups = new Map();
     for (const item of items) {
-      const host = parseCloudUrl(item.url)?.provider ?? 'github';
+      const provider = parseCloudUrl(item.url)?.provider ?? 'github';
+      // A delayed retry has no current admission decision. Local inference
+      // must never share a hosted provider's quota rejection.
+      const host = item.nextAttemptAt > Date.now() ? 'backoff' : provider + (isFormalAiTask({ args: item.args }) ? '-local' : '');
       if (!groups.has(host)) groups.set(host, []);
       groups.get(host).push(item);
     }
-    if (groups.size === 1) yield [tool, items];
-    else for (const group of groups.values()) yield [tool, group];
+    for (const [key, group] of groups) yield [tool, groups.size === 1 ? items : group, key === 'backoff'];
   }
 }
 

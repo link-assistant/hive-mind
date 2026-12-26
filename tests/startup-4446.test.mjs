@@ -85,3 +85,26 @@ test('a missing release blocks the task, a failed configuration never attempts r
     assert.equal(result.released, false);
   }
 });
+
+test('backoff and local inference do not block or reject independent work on the same host', async () => {
+  const q = new SolveQueue({ autoStart: false });
+  const add = (id, args = []) => q.enqueue({ url: 'https://github.com/a/b/issues/' + id, args, tool: 'codex' });
+  const deferred = add(1);
+  deferred.nextAttemptAt = Date.now() + 60000;
+  deferred.setWaiting('Retry 1/5');
+  const hosted = add(2);
+  const local = add(3, ['--model', 'formalai/formal-ai']);
+  q.canStartCommand = async ({ args }) => (args.length ? { canStart: true } : { rejected: true, rejectReason: 'hosted quota' });
+  const candidates = await q.findStartableItems();
+  assert.deepEqual(
+    candidates.map(x => x.item.id),
+    [local.id]
+  );
+  assert.deepEqual(
+    q.failed.map(x => x.id),
+    [hosted.id]
+  );
+  await q.updateAllWaitingItems();
+  assert.equal(deferred.waitingReason, 'Retry 1/5');
+  assert.ok(q.queues.codex.includes(deferred));
+});

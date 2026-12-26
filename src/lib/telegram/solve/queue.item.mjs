@@ -34,6 +34,12 @@ export class SolveQueueItem {
     this.startedAt = null;
     this.status = QueueItemStatus.QUEUED;
     this.waitingReason = null;
+    const retry = options.ctx?.intake?.retry;
+    if (retry) {
+      this.launchHistory = retry.launchHistory;
+      this.nextAttemptAt = retry.nextAttemptAt;
+      this.setWaiting(retry.waitingReason);
+    }
     this.error = null;
     this.result = null;
     this.sessionName = null;

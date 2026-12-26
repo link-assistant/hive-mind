@@ -344,8 +344,8 @@ export class SolveQueue {
     const startableItems = [];
     // Record the decision for each tool and hosting provider (#2051).
     const headDiagnostics = [];
-    for (const [tool, toolQueue] of hostingQueues(this.queues)) {
-      if (toolQueue[0].nextAttemptAt > Date.now()) continue;
+    for (const [tool, toolQueue, delayed] of hostingQueues(this.queues)) {
+      if (delayed) continue;
       // Check each host's oldest item for this tool.
       const check = await this.canStartCommand({ tool, args: toolQueue[0].args, url: toolQueue[0].url, locale: toolQueue[0].locale || null });
       // Reject items that share these thresholds immediately (#1555).
@@ -812,10 +812,10 @@ export class SolveQueue {
    */
   async updateAllWaitingItems() {
     const rateLimitedChats = new Set();
-    for (const [tool, toolQueue] of hostingQueues(this.queues)) {
+    for (const [tool, toolQueue, delayed] of hostingQueues(this.queues)) {
       // Apply rejection only to tasks checked against the same quotas.
       // See: https://github.com/link-assistant/hive-mind/issues/1555
-      const toolCheck = await this.canStartCommand({ tool, args: toolQueue[0].args, url: toolQueue[0].url, locale: toolQueue[0].locale || null });
+      const toolCheck = delayed ? {} : await this.canStartCommand({ tool, args: toolQueue[0].args, url: toolQueue[0].url, locale: toolQueue[0].locale || null });
       if (toolCheck.rejected) {
         await this.rejectAllItemsInQueue(tool, toolQueue, toolCheck.rejectReason);
         continue;
@@ -823,7 +823,7 @@ export class SolveQueue {
       for (let i = 0; i < toolQueue.length; i++) {
         const item = toolQueue[i];
         if (item.status === QueueItemStatus.QUEUED || item.status === QueueItemStatus.WAITING) {
-          const itemCheck = item.locale === (toolQueue[0]?.locale || null) ? toolCheck : await this.canStartCommand({ tool, args: item.args, url: item.url, locale: item.locale });
+          const itemCheck = delayed || item.locale === (toolQueue[0]?.locale || null) ? toolCheck : await this.canStartCommand({ tool, args: item.args, url: item.url, locale: item.locale });
           const waitReason = item.nextAttemptAt > Date.now() ? item.waitingReason : itemCheck.reason || lt('queue_waiting_in_queue', {}, { locale: item.locale });
           item.setWaiting(waitReason);
           const position = this.getToolQueue(tool).indexOf(item) + 1;
@@ -966,10 +966,16 @@ export class SolveQueue {
               item.sessionName = null;
               item.nextAttemptAt = Date.now() + 15000 * 2 ** (history.length - 1);
               item.setWaiting(`${history.at(-1)}. Retry ${history.length}/5 at ${new Date(item.nextAttemptAt).toISOString()}`);
+              if (item.ctx?.intake?.backoff?.(item) === false) return;
               this.processing.delete(item.id);
               this.getToolQueue(item.tool).unshift(item);
-              await this.publishRetry?.();
-              item.ctx?.intake?.backoff?.();
+              try {
+                await this.publishRetry?.();
+              } catch (error) {
+                // A verified retry already has a durable receipt. Avoid recording
+                // a second terminal outcome while it remains in the queue.
+                this.log(`Retry snapshot unavailable (${error.name})`);
+              }
               await this.updateItemMessage(item, `⏳ ${item.waitingReason}\n\n${item.infoBlock}`);
               return;
             }

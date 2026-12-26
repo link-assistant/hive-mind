@@ -232,7 +232,7 @@ export async function restoreQueuedTasks({ tasks = {}, queue, telegram, isUrlAct
     } else {
       item = queue.enqueue(options);
     }
-    if (task.nextAttemptAt) {
+    if (task.nextAttemptAt && !receipt?.retry) {
       item.nextAttemptAt = Number(task.nextAttemptAt);
       item.launchHistory = task.launchHistory;
       item.setWaiting(task.waitingReason);

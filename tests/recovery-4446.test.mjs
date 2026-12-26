@@ -41,3 +41,17 @@ test('short confirmed success and duplicate retry lines', () => {
   assert.equal(evidence.possibleFalseSuccess, false);
   assert.equal(evidence.providerRetries, 1);
 });
+
+import { auditSegment, auditAttempts } from '../src/hive-manager/task/lib/incident-audit.mjs';
+test('bounded audit separates warnings and missing evidence from execution outcomes', async () => {
+  const log = auditSegment({ available: true, bounded: true, text: 'playwright failed SECRET\nplaywright failed SECRET\nmessage is not modified\nresponses_retry: retrying response stream' }, 'worker');
+  assert.deepEqual(log.observations, { tools: 1, expectedSkip: 1, transportRetry: 1 });
+  assert.equal(log.repeated, 1);
+  assert.doesNotMatch(JSON.stringify(log), /SECRET/);
+  const { attempts } = await auditAttempts([{ uuid: 'execution', options: { sessionName: 'session' }, attemptHistory: [{ number: 1, exitCode: 1 }], exitCode: 0 }], '/nonexistent');
+  assert.deepEqual(
+    attempts.map(a => a.outcome),
+    ['failed then recovered', 'succeeded']
+  );
+  assert.equal(attempts[0].coverage, 'missing or unreadable');
+});

@@ -1,3 +1,4 @@
+import { auditAttempts } from './lib/incident-audit.mjs';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { execFile } from 'node:child_process';
@@ -8,11 +9,16 @@ import { inspectQuotaWaits, requestQuotaRecheck } from '../../codex-state/limit-
 import { intakeHealth } from '../../lib/telegram/state/intake.mjs';
 import { resolveBotStateDir, readLaunchFailedEvents } from '../../lib/sessions/store.mjs';
 
-export async function taskHealth({ identifier, recheck } = {}) {
+export async function taskHealth({ identifier, recheck, audit } = {}) {
   const snapshot = await createBotStateStore({ log: () => {} }).read();
   const { tasks, instance, intake } = snapshot.state;
   const age = time => (Number.isFinite(Date.parse(time)) ? Date.now() - Date.parse(time) : null);
-  const probes = JSON.parse(instance.health || 'null');
+  let probes;
+  try {
+    probes = JSON.parse(instance.health || 'null');
+  } catch {
+    probes = null;
+  }
   const stale = !instance.heartbeatAt || age(instance.heartbeatAt) > 2 * Number(instance.heartbeatMs || 60000);
   const quota = await inspectQuotaWaits().catch(() => ({ error: 'unreadable' }));
   const records = await readExecutionStore({ allowMissing: true }).catch(() => null);
@@ -69,13 +75,13 @@ export async function taskHealth({ identifier, recheck } = {}) {
   }
   const queued = rows.filter(row => row.preview);
   const receipts = intakeHealth(resolveBotStateDir());
-  return { receipts, source: snapshot.source, consistent: snapshot.consistent, coverageErrors: snapshot.errors.length, intake: intake.state, heartbeatAgeMs: age(instance.heartbeatAt), degraded: Boolean(receipts.pending || receipts.outgoing || receipts.coverage) || stale || !probes || probes.pending.some(p => p.ageMs > 120000) || !docker || !records, probes, quota, queued: queued.length, oldestWaitMs: queued.reduce((n, row) => Math.max(n, row.ageMs || 0), 0), rows };
+  return { ...(audit && { audit: await auditAttempts(records) }), receipts, source: snapshot.source, consistent: snapshot.consistent, coverageErrors: snapshot.errors.length, intake: intake.state, heartbeatAgeMs: age(instance.heartbeatAt), degraded: Boolean(receipts.pending || receipts.outgoing || receipts.coverage) || stale || !probes || probes.pending?.some(p => p.ageMs > 120000) || !docker || !records, probes, quota, queued: queued.length, oldestWaitMs: queued.reduce((n, row) => Math.max(n, row.ageMs || 0), 0), rows };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const { values } = parseArgs({ options: { help: { type: 'boolean' }, recheck: { type: 'string' } } });
-    if (values.help) console.log('Usage: hive-manager tasks health [--recheck SESSION_UUID]');
+    const { values } = parseArgs({ options: { audit: { type: 'boolean' }, help: { type: 'boolean' }, recheck: { type: 'string' } } });
+    if (values.help) console.log('Usage: hive-manager tasks health [--audit] [--recheck SESSION_UUID]');
     else console.log(JSON.stringify(await taskHealth(values), null, 2));
   } catch (error) {
     console.error('Task health unavailable:', error.message);

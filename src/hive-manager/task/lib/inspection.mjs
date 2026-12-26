@@ -76,7 +76,7 @@ export function taskAttempts(task) {
   return attempts;
 }
 
-function readSelectedAttempt(task, attempts, attempt, maxBytes) {
+export function readSelectedAttempt(task, attempts, attempt, maxBytes) {
   const next = attempts.get(attempt.number + 1);
   const offset = (value, fallback) => (Number.isSafeInteger(value) && value >= 0 ? value : fallback);
   const start = offset(attempt.logOffset, attempt.number === 1 ? 0 : null);

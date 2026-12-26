@@ -93,3 +93,19 @@ test('unconfirmed GitHub delivery survives restart without masking a wait or for
   assert.equal(task.githubDelivery.state, 'unconfirmed');
   assert.equal(task.githubDelivery.deliveredAt, stamp(3000));
 });
+
+import { createCiProgressReporter, parseFixProgressEvent, formatFixProgressStatus } from '../src/lib/cli/fix/progress.mjs';
+
+test('CI polls retain outstanding Dependabot numbers separately from pending workflows', () => {
+  const messages = [];
+  const report = createCiProgressReporter({ issueUrl: 'https://github.com/a/b/issues/4', branch: 'main', timeoutMs: 1800000, outstanding: [333], log: line => messages.push(line) });
+  const pending = [{ name: 'lint', status: 'queued' }];
+  report({ pending, waitedMs: 0 });
+  report({ pending, waitedMs: 30000 });
+  assert.equal(messages.length, 3);
+  const event = parseFixProgressEvent(messages.join('\n'));
+  assert.deepEqual(event.pending, pending);
+  assert.deepEqual(event.outstanding, [333]);
+  assert.match(formatFixProgressStatus(event), /#333/);
+  assert.deepEqual(sessionToTask('id', { fixProgress: { event } }).outstanding, [333]);
+});

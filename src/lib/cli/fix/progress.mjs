@@ -35,6 +35,17 @@ export function fixProgressLogLine(event) {
   return `${FIX_PROGRESS_MARKER} ${JSON.stringify({ ...event, at: event.at || new Date().toISOString() })}`;
 }
 
+// CI workflows and Dependabot PR numbers are two independent lists.
+export function createCiProgressReporter({ issueUrl, branch, timeoutMs, outstanding, log }) {
+  let lastPendingKey = null;
+  return ({ pending, waitedMs }) => {
+    const pendingKey = pending.map(item => `${item.name}:${item.status}`).join(', ');
+    if (pendingKey !== lastPendingKey) log(`   CI/CD still running: ${pendingKey}`);
+    lastPendingKey = pendingKey;
+    log(fixProgressLogLine({ phase: 'waiting-for-ci', outstanding, issueUrl, branch, pending, waitedMs, timeoutMs }));
+  };
+}
+
 /** The latest valid `/fix` progress event in `logText`, or `null`. */
 export function parseFixProgressEvent(logText) {
   const lines = String(logText || '').split('\n');
@@ -154,8 +165,14 @@ export async function reportFixProgress({ bot, sessionName, sessionInfo, statusR
       return null;
     }
     if ([state.event, sessionInfo.solveProgress?.event, sessionInfo.solveProgress?.pending].some(previous => Date.parse(event.at) < Date.parse(previous?.at))) return null;
-    const key = JSON.stringify([event.phase, event.issueUrl || null, event.merged, event.total, event.number, event.reason, event.remaining, Math.floor(event.nextCheck / 60000)]);
-    if (key === state.key) return null;
+    const key = JSON.stringify([event.phase, event.issueUrl || null, event.merged, event.total, event.number, event.reason, event.remaining, event.outstanding, Math.floor(event.nextCheck / 60000)]);
+    if (key === state.key) {
+      if (state.pending || Date.parse(event.at) > Date.parse(state.event?.at)) {
+        sessionInfo.fixProgress = { ...state, pending: undefined, event };
+        persist();
+      }
+      return null;
+    }
     const locale = sessionInfo.locale || null;
     // Issue #3505: the issue link goes into the info block with the first
     // marker that names it, under `Repository:`, and stays there unchanged

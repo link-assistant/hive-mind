@@ -770,11 +770,20 @@ zh
           issues "ℹ️ *无需执行任何操作*\n\n`{{repository}}` 没有开放的议题。未启动工作会话。"
     fix
       waiting_for_ci "⏳ 正在等待 {{branch}} 分支上的 CI/CD 完成..."
+      dependabot_discovery "🔍 正在查找 Dependabot PR"
+      dependabot_merge "🔀 正在合并 Dependabot PR · {{merged}}/{{total}}"
+      dependabot_wait "⏳ 正在等待 Dependabot · PR #{{number}} ({{reason}}) · {{merged}}/{{total}} · {{remaining}} · ↻ {{next}} · ⏱ {{deadline}}"
+      dependency_scan "🔍 正在扫描依赖项"
+      issue_creation "📝 正在准备议题"
       waiting_for_ci_default_branch "⏳ 正在等待默认分支上的 CI/CD 完成..."
       issue_label "Issue"
     solve_progress
       watching "⏳ 正在监控"
       elapsed "⏳ 已监控 {{minutes}} 分 {{seconds}} 秒"
+      waiting_limits "⏳ 正在等待额度重置{{detail}}"
+      verifying "⏳ 正在等待验证访问权限{{detail}}"
+      resuming "🔄 正在恢复{{detail}}"
+      sleeping "⏳ 等待重试{{detail}}"
       uploading_log "📎 正在上传会话日志..."
     work
       session

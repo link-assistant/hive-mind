@@ -770,11 +770,20 @@ hi
           issues "ℹ️ *कुछ करने की आवश्यकता नहीं*\n\n`{{repository}}` में कोई open issue नहीं है। कोई work session शुरू नहीं किया गया।"
     fix
       waiting_for_ci "⏳ {{branch}} ब्रांच पर CI/CD पूरा होने की प्रतीक्षा..."
+      dependabot_discovery "🔍 Dependabot PR खोज रहे हैं"
+      dependabot_merge "🔀 Dependabot PR मर्ज कर रहे हैं · {{merged}}/{{total}}"
+      dependabot_wait "⏳ Dependabot की प्रतीक्षा · PR #{{number}} ({{reason}}) · {{merged}}/{{total}} · {{remaining}} · ↻ {{next}} · ⏱ {{deadline}}"
+      dependency_scan "🔍 निर्भरताएँ जाँच रहे हैं"
+      issue_creation "📝 इश्यू तैयार कर रहे हैं"
       waiting_for_ci_default_branch "⏳ डिफ़ॉल्ट ब्रांच पर CI/CD पूरा होने की प्रतीक्षा..."
       issue_label "Issue"
     solve_progress
       watching "⏳ निगरानी जारी है"
       elapsed "⏳ {{minutes}} मिनट {{seconds}} सेकंड से निगरानी जारी है"
+      waiting_limits "⏳ उपयोग सीमा रीसेट होने की प्रतीक्षा{{detail}}"
+      verifying "⏳ पहुँच की पुष्टि की प्रतीक्षा{{detail}}"
+      resuming "🔄 फिर से शुरू कर रहे हैं{{detail}}"
+      sleeping "⏳ पुनः प्रयास की प्रतीक्षा{{detail}}"
       uploading_log "📎 सत्र लॉग अपलोड हो रहा है..."
     work
       session

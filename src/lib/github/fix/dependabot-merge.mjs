@@ -255,7 +255,7 @@ const defaultSleep = interruptibleDelay;
 /** Re-read the state of one pull request; null when `gh` fails. */
 export async function readPullRequestState(repository, number, run) {
   try {
-    const output = await commandOutput(run, 'gh', ['pr', 'view', String(number), '--repo', repository.fullName, '--json', 'state,mergeable,mergeStateStatus,headRefOid,statusCheckRollup']);
+    const output = await commandOutput(run, 'gh', ['pr', 'view', String(number), '--repo', repository.fullName, '--json', 'state,title,baseRefName,isDraft,mergeable,mergeStateStatus,headRefOid,statusCheckRollup']);
     return output ? JSON.parse(output) : null;
   } catch {
     return null;
@@ -265,6 +265,9 @@ export async function readPullRequestState(repository, number, run) {
 /** Copy a fresh `readPullRequestState` answer onto a pull request entry. */
 function applyState(entry, state) {
   if (!state) return;
+  if (state.title) entry.title = state.title;
+  if (state.baseRefName) entry.baseRefName = state.baseRefName;
+  if (typeof state.isDraft === 'boolean') entry.isDraft = state.isDraft;
   if (state.mergeable) entry.mergeable = state.mergeable;
   if (state.mergeStateStatus) entry.mergeStateStatus = state.mergeStateStatus;
   if (Array.isArray(state.statusCheckRollup)) entry.checks = summarizeChecks(state.statusCheckRollup);
@@ -339,7 +342,7 @@ async function mergeOnce({ repository, pullRequest, method, run, say, verbose })
   let attempt = await run('gh', buildMergeArgs({ repository, pullRequest, method }));
   let error = attempt.code === 0 ? null : outputOf(attempt) || `gh exited with code ${attempt.code}`;
   if (verbose && error) say(`   [VERBOSE] gh pr merge #${pullRequest.number} failed: ${error}`);
-  if (!error || !shouldRetryWithAdmin(error)) return { error: error && compactError(error), admin: false };
+  if (!error || pullRequest.recreated || pullRequest.rebased || !shouldRetryWithAdmin(error)) return { error: error && compactError(error), admin: false };
   attempt = await run('gh', buildMergeArgs({ repository, pullRequest, method, admin: true }));
   if (attempt.code === 0) return { error: null, admin: true };
   const adminError = outputOf(attempt);
@@ -475,18 +478,24 @@ function checkSignature(entry) {
  * head Dependabot has not replaced within `recreateTimeoutMs` of the request
  * is given up; everything else is given up after `timeoutMs`.
  */
-async function awaitPendingPullRequests({ repository, entries, method, run, sleep, now, timeoutMs, recreateTimeoutMs, pollMs, checksPollMs, say, verbose, rulesFor }) {
+async function awaitPendingPullRequests({ progress, signal, repository, entries, method, run, sleep, now, timeoutMs, recreateTimeoutMs, pollMs, checksPollMs, say, verbose, rulesFor }) {
   const waiting = new Set(entries);
   const deadline = now() + timeoutMs;
   const awaitingHead = entry => (entry.outcome === 'recreate-requested' || entry.outcome === 'rebase-requested') && entry.headRefOid === entry.requestedHead;
   if (waiting.size > 0) say(`⏳ Waiting up to ${Math.round(timeoutMs / 1000)}s for ${waiting.size} Dependabot pull request(s) to be recreated, rebased or checked...`);
   while (waiting.size > 0 && now() < deadline) {
-    const interval = [...waiting].some(awaitingHead) ? pollMs : Math.max(pollMs, checksPollMs);
-    await sleep(Math.min(interval, Math.max(0, deadline - now())));
+    const interval = [...waiting].some(entry => awaitingHead(entry) && !entry.escalated) ? pollMs : Math.max(pollMs, checksPollMs);
+    const entryToShow = waiting.values().next().value;
+    const nextCheck = Math.min(deadline, now() + interval);
+    progress('dependabot-wait', { number: entryToShow.number, reason: entryToShow.outcome, remaining: waiting.size, nextCheck, deadline });
+    signal?.throwIfAborted();
+    await sleep(Math.max(0, nextCheck - now()));
+    signal?.throwIfAborted();
     for (const entry of [...waiting]) {
       const state = await readPullRequestState(repository, entry.number, run);
       if (verbose) say(`   [VERBOSE] #${entry.number} while waiting (${entry.outcome}): ${state ? `${state.state}, ${state.mergeable}, ${state.mergeStateStatus || 'UNKNOWN'}, head ${String(state.headRefOid || '').slice(0, 7)}` : 'state unavailable'}`);
       if (!state) continue;
+      signal?.throwIfAborted();
       if (state.state === 'MERGED' || state.state === 'CLOSED') {
         entry.outcome = state.state === 'MERGED' ? 'merged' : 'closed-by-dependabot';
         entry.error = null;
@@ -503,13 +512,21 @@ async function awaitPendingPullRequests({ repository, entries, method, run, slee
         entry.attemptedWith = null;
       }
       if (awaitingHead(entry)) {
-        if (now() - entry.requestedAt >= recreateTimeoutMs) {
-          waiting.delete(entry);
-          say(`   ⏳ #${entry.number} was not ${entry.outcome === 'recreate-requested' ? 'recreated' : 'rebased'} by Dependabot within ${Math.round(recreateTimeoutMs / 1000)}s; it stays open and is listed in the issue`);
+        if (!entry.escalated && now() - entry.requestedAt >= recreateTimeoutMs) {
+          entry.escalated = true;
+          say(`   ⏳ #${entry.number} was not ${entry.outcome === 'recreate-requested' ? 'recreated' : 'rebased'} by Dependabot within ${Math.round(recreateTimeoutMs / 1000)}s. Continuing to check until the overall deadline.`);
         }
         continue;
       }
-      if (state.mergeable === 'UNKNOWN') continue;
+      if (!state.headRefOid || entry.isDraft || state.mergeable === 'UNKNOWN') continue;
+      if (entry.recreated || entry.rebased) {
+        if (!Array.isArray(state.statusCheckRollup) || entry.checks.pending.length || entry.checks.failing.length || state.mergeStateStatus !== 'CLEAN' || state.mergeable !== 'MERGEABLE') continue;
+        if (await closeIfSuperseded({ repository, entry, run, dryRun: false, say, verbose })) {
+          waiting.delete(entry);
+          continue;
+        }
+        signal?.throwIfAborted();
+      }
       if (state.mergeable === 'CONFLICTING') {
         entry.outcome = 'failed';
         entry.error = `conflicts with the base branch after Dependabot ${entry.recreated ? 'recreated' : 'rebased'} it`;
@@ -567,7 +584,7 @@ async function awaitPendingPullRequests({ repository, entries, method, run, slee
  * `planned-recreate`), `admin`, `error`, `rules` (the branch rules that
  * blocked a merge) and `supersession`.
  */
-export async function mergeDependabotPullRequests({ repository, run = runCommand, warn = message => console.warn(message), log = null, dryRun = false, verbose = false, sleep = defaultSleep, now = Date.now, recreateTimeoutMs = DEPENDABOT_RECREATE_TIMEOUT_MS, recreatePollMs = DEPENDABOT_RECREATE_POLL_MS, waitTimeoutMs = DEPENDABOT_WAIT_TIMEOUT_MS, checksPollMs = DEPENDABOT_CHECKS_POLL_MS } = {}) {
+export async function mergeDependabotPullRequests({ onProgress, signal, repository, run = runCommand, warn = message => console.warn(message), log = null, dryRun = false, verbose = false, sleep = defaultSleep, now = Date.now, recreateTimeoutMs = DEPENDABOT_RECREATE_TIMEOUT_MS, recreatePollMs = DEPENDABOT_RECREATE_POLL_MS, waitTimeoutMs = DEPENDABOT_WAIT_TIMEOUT_MS, checksPollMs = DEPENDABOT_CHECKS_POLL_MS } = {}) {
   const say = typeof log === 'function' ? log : () => {};
   const result = { enabled: true, dryRun: Boolean(dryRun), method: null, listingError: null, pullRequests: [] };
 
@@ -585,6 +602,7 @@ export async function mergeDependabotPullRequests({ repository, run = runCommand
     return result;
   }
 
+  const progress = (phase, extra = {}) => onProgress?.({ phase, total: pullRequests.length, merged: result.pullRequests.filter(pr => pr.outcome === 'merged').length, ...extra });
   result.method = chooseMergeMethod(await getMergeSettings(repository, run, warn));
   say(`🤖 ${dryRun ? 'Would merge' : 'Merging'} ${pullRequests.length} open Dependabot pull request(s) without waiting for CI/CD (--${result.method}; pass --no-merge-dependabot-prs to skip)...`);
 
@@ -596,6 +614,8 @@ export async function mergeDependabotPullRequests({ repository, run = runCommand
   };
 
   for (const pullRequest of pullRequests) {
+    signal?.throwIfAborted();
+    progress('dependabot-merge');
     const entry = { ...pullRequest, outcome: 'planned', admin: false, error: null };
     result.pullRequests.push(entry);
     const ciNote = `${pullRequest.checks.failing.length} failing, ${pullRequest.checks.pending.length} pending of ${pullRequest.checks.total} check(s)`;
@@ -637,9 +657,10 @@ export async function mergeDependabotPullRequests({ repository, run = runCommand
   // A zero `recreateTimeoutMs` means Dependabot is not waited for at all.
   const pending = result.pullRequests.filter(entry => WAITING_OUTCOMES.has(entry.outcome) && (entry.outcome === 'waiting-for-checks' || recreateTimeoutMs > 0));
   if (!dryRun && pending.length > 0 && waitTimeoutMs > 0) {
-    await awaitPendingPullRequests({ repository, entries: pending, method: result.method, run, sleep, now, timeoutMs: waitTimeoutMs, recreateTimeoutMs, pollMs: recreatePollMs, checksPollMs, say, verbose, rulesFor });
+    await awaitPendingPullRequests({ progress, signal, repository, entries: pending, method: result.method, run, sleep, now, timeoutMs: waitTimeoutMs, recreateTimeoutMs, pollMs: recreatePollMs, checksPollMs, say, verbose, rulesFor });
   }
 
+  progress('dependabot-merge');
   if (!dryRun) {
     const count = outcome => result.pullRequests.filter(entry => entry.outcome === outcome).length;
     const closed = count('closed') + count('closed-by-dependabot');

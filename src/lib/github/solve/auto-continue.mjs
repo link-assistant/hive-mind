@@ -122,6 +122,8 @@ export const autoContinueWhenLimitResets = async (issueUrl, sessionId, argv, sho
     // See: https://github.com/link-assistant/hive-mind/issues/1152
     const formattedResetTime = formatResetTimeWithRelative(resetTime, timezone);
 
+    const { emitSolveProgress } = await import('../../cli/solve/progress.mjs');
+    emitSolveProgress({ phase: watchAccess ? 'verifying' : 'waiting-limits', provider: argv.tool, since: new Date().toISOString(), resetAt: new Date(Date.now() + baseWaitMs).toISOString(), reason: 'usage-limit' });
     if (watchAccess) {
       await log(`⏰ Waiting for verified Codex access. Reset check scheduled for ${formattedResetTime}.`);
       const { waitForCodexAccess } = await import('../../../codex-state/limit-recovery.mjs');
@@ -154,6 +156,7 @@ export const autoContinueWhenLimitResets = async (issueUrl, sessionId, argv, sho
     // Issue #4048: never resume a session while the interrupt handler is shutting down.
     await parkIfShuttingDown(log, reason => `🛑 ${reason} received — not resuming the session`);
 
+    emitSolveProgress({ phase: 'resuming', provider: argv.tool, reason: watchAccess ? 'verified-access' : 'reset-timer' });
     const actionType = isRestart ? 'Restarting' : 'Resuming';
     await log(watchAccess ? `✅ Codex access verified. ${actionType} session...` : `\n✅ Limit reset time reached (+ ${bufferMinutes} min buffer + ${jitterSeconds}s jitter)! ${actionType} session...`);
     await log(`   Current time: ${new Date().toLocaleTimeString()}`);

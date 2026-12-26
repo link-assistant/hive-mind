@@ -78,7 +78,8 @@ test('(c) before any marker the reply is left alone; after an AI restart it goes
   assert.equal(await report('AI output only', T0), null, 'no marker yet: the AI runs, the reply already says Executing');
   await report(solveProgressLogLine(watchEvent()), T0);
   await report('AI output after the restart, no marker in the tail', T0 + MINUTE);
-  await report('more AI output', T0 + 2 * MINUTE);
+  assert.equal(edits.length, 1);
+  await report(solveProgressLogLine({ phase: 'executing' }), T0 + 2 * MINUTE);
   assert.equal(edits.length, 2);
   assert.match(edits[0], /Monitoring for 0m 0s/);
   assert.match(edits[1], /⏳ Executing\.\.\./);
@@ -288,4 +289,25 @@ test('(g) the watch loop runs with timestamps on, restores them and always finis
 
   // AI restarts inside the loop print their own output without timestamps.
   assert.match(src('lib/github/solve/restart-shared.mjs'), /lib\.setConsoleTimestamps\?\.\(false\);\n\s*emitSolveProgress\(\{ phase: 'executing'/);
+});
+
+test('nested solve verification survives rollover, failed delivery and a stale upload', async () => {
+  const sessionInfo = { command: 'fix', messageId: 1, chatId: 2, logPath: 'worker' };
+  let delivered = 0;
+  const report = tail =>
+    reportSolveProgress({
+      sessionInfo,
+      bot: { telegram: {} },
+      readTail: async () => tail,
+      editMessage: async () => {
+        if (!delivered++) throw new Error('429');
+      },
+    });
+  await report(solveProgressLogLine({ phase: 'verifying', provider: 'codex', at: '2026-01-02T00:00:00Z' }));
+  await report('');
+  assert.match(sessionInfo.solveProgress.header, /verified access/);
+  await report(solveProgressLogLine({ phase: 'uploading-log', at: '2026-01-01T00:00:00Z' }));
+  assert.equal(delivered, 2);
+  await report(solveProgressLogLine({ phase: 'resuming', at: '2026-01-02T00:00:10Z' }));
+  assert.equal(sessionInfo.solveProgress.phase, 'resuming');
 });

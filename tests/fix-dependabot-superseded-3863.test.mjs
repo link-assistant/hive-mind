@@ -198,7 +198,7 @@ test('a conflicting pull request that is not superseded is recreated by Dependab
   const gh = fakeGh({
     prs,
     base: behind,
-    view: (number, calls) => (calls.some(call => call[2] === 'comment') ? { mergeable: 'MERGEABLE', headRefOid: 'recreated17' } : { mergeable: 'CONFLICTING' }),
+    view: (number, calls) => (calls.some(call => call[2] === 'comment') ? { mergeable: 'MERGEABLE', headRefOid: 'recreated17', mergeStateStatus: 'CLEAN', statusCheckRollup: [] } : { mergeable: 'CONFLICTING' }),
     merge: () => ({ code: 0, stdout: '', stderr: '' }),
   });
   let clock = 0;
@@ -234,6 +234,7 @@ test('the wait for Dependabot is bounded; unfinished recreations stay listed in 
     },
     now: () => clock,
     recreateTimeoutMs: 60000,
+    waitTimeoutMs: 60000,
     recreatePollMs: 15000,
   });
   assert.equal(result.pullRequests[0].outcome, 'recreate-requested');
@@ -260,4 +261,44 @@ test('--dry-run plans the closes and recreations without touching any pull reque
   for (const action of ['merge', 'close', 'comment']) assert.equal(gh.named(action).length, 0, action);
   assert.match(buildDependabotPullRequestsSection(result), /\(dry run\)[\s\S]*would be closed as superseded/);
   assert.match(summarizeDependabotPullRequests(result), /0 of 5 open pull request\(s\) would be merged, 5 would be closed as superseded/);
+});
+
+test('11 of 12 merged, PR 333 recreated after 207 seconds with new version and pending checks', async () => {
+  const [base] = await incidentPullRequests('MERGEABLE');
+  const prs = Array.from({ length: 12 }, (_, i) => ({ ...base, number: 322 + i, mergeable: i === 11 ? 'CONFLICTING' : 'MERGEABLE', headRefOid: 'old' + i }));
+  let time = 0;
+  const events = [];
+  const gh = fakeGh({
+    prs,
+    base: {},
+    view: () => (time < 207000 ? { mergeable: 'CONFLICTING' } : { title: 'Bump to v2', mergeable: 'MERGEABLE', mergeStateStatus: time < 234000 ? 'BLOCKED' : 'CLEAN', headRefOid: 'new333', statusCheckRollup: time < 234000 ? [{ status: 'IN_PROGRESS' }] : [{ status: 'COMPLETED', conclusion: 'SUCCESS' }] }),
+    merge: args => {
+      if (args[2] === '333') assert.ok(time >= 234000);
+      return { code: 0 };
+    },
+  });
+  const result = await mergeDependabotPullRequests({
+    repository,
+    run: gh.run,
+    now: () => time,
+    sleep: async ms => {
+      time += ms;
+    },
+    onProgress: event => events.push(event),
+    recreateTimeoutMs: 180000,
+    recreatePollMs: 15000,
+    checksPollMs: 27000,
+    waitTimeoutMs: 1800000,
+  });
+  assert.ok(events.some(e => e.merged === 11 && e.total === 12 && e.nextCheck === 207000 && e.deadline === 1800000));
+  assert.equal(gh.named('comment').length, 1);
+  assert.deepEqual(
+    gh
+      .named('merge')
+      .filter(args => args[3] === '333')
+      .map(args => args.at(-1)),
+    ['new333']
+  );
+  assert.equal(result.pullRequests.find(pr => pr.number === 333).title, 'Bump to v2');
+  assert.equal(events.at(-1).merged, 12);
 });

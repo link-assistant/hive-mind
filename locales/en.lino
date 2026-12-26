@@ -770,11 +770,20 @@ en
           issues "ℹ️ *Nothing to do*\n\n`{{repository}}` has no open issues. No work session was started."
     fix
       waiting_for_ci "⏳ Waiting for CI/CD on {{branch}} branch to finish..."
+      dependabot_discovery "🔍 Finding Dependabot PRs"
+      dependabot_merge "🔀 Merging Dependabot PRs · {{merged}}/{{total}}"
+      dependabot_wait "⏳ Waiting for Dependabot · PR #{{number}} ({{reason}}) · {{merged}}/{{total}} · {{remaining}} · ↻ {{next}} · ⏱ {{deadline}}"
+      dependency_scan "🔍 Scanning dependencies"
+      issue_creation "📝 Preparing issue"
       waiting_for_ci_default_branch "⏳ Waiting for CI/CD on the default branch to finish..."
       issue_label "Issue"
     solve_progress
       watching "⏳ Monitoring"
       elapsed "⏳ Monitoring for {{minutes}}m {{seconds}}s"
+      waiting_limits "⏳ Waiting for usage limits{{detail}}"
+      verifying "⏳ Waiting for verified access{{detail}}"
+      resuming "🔄 Resuming{{detail}}"
+      sleeping "⏳ Waiting before retry{{detail}}"
       uploading_log "📎 Uploading the session log..."
     work
       session

@@ -38,7 +38,7 @@ export const SOLVE_PROGRESS_MARKER = '[HIVE-MIND SOLVE]';
  *  - `watch`: the AI finished; the pull request is monitored until mergeable;
  *  - `finished`: monitoring ended with a decision (`decision`, `reason`).
  */
-export const SOLVE_PROGRESS_PHASES = Object.freeze(['executing', 'uploading-log', 'watch', 'finished']);
+export const SOLVE_PROGRESS_PHASES = Object.freeze(['waiting-limits', 'verifying', 'resuming', 'sleeping', 'executing', 'uploading-log', 'watch', 'finished']);
 
 /** Bytes of log tail inspected per monitor tick. A watch check prints a few KB. */
 export const SOLVE_PROGRESS_TAIL_BYTES = 65536;
@@ -95,6 +95,16 @@ export function parseSolveProgressEvent(logText) {
 /** The single-line reply header for a `/solve` progress event. @telegram-markdown */
 export function formatSolveProgressStatus(event, { locale = null, now = Date.now() } = {}) {
   if (!event) return null;
+  const params = {
+    detail: [event.provider === 'codex' ? 'Codex' : null, Number.isFinite(Date.parse(event.resetAt)) ? new Date(event.resetAt).toISOString() : null]
+      .filter(Boolean)
+      .map(v => ' · ' + v)
+      .join(''),
+  };
+  if (event.phase === 'waiting-limits') return text(locale, 'telegram.solve_progress.waiting_limits', '⏳ Waiting for usage limits{{detail}}', params);
+  if (event.phase === 'verifying') return text(locale, 'telegram.solve_progress.verifying', '⏳ Waiting for verified access{{detail}}', params);
+  if (event.phase === 'resuming') return text(locale, 'telegram.solve_progress.resuming', '🔄 Resuming{{detail}}', params);
+  if (event.phase === 'sleeping') return text(locale, 'telegram.solve_progress.sleeping', '⏳ Waiting before retry{{detail}}', params);
   if (event.phase === 'uploading-log') return text(locale, 'telegram.solve_progress.uploading_log', '📎 Uploading the session log...');
   if (event.phase !== 'watch') return text(locale, 'telegram.work_session_executing', '⏳ Executing...');
   const since = new Date(event.since ?? NaN).getTime();
@@ -111,7 +121,7 @@ export function formatSolveProgressMessage({ event, sessionName, sessionInfo = {
 }
 
 /** Identity of what the reply shows, without the ticking clocks; plus a refresh bucket. */
-const progressKey = (event, now) => JSON.stringify([event.phase, event.since || null, event.phase === 'watch' ? Math.floor(now / SOLVE_PROGRESS_REFRESH_MS) : null]);
+const progressKey = (event, now) => JSON.stringify([event.phase, event.resetAt, event.reason, event.provider, event.since || null, event.phase === 'watch' ? Math.floor(now / SOLVE_PROGRESS_REFRESH_MS) : null]);
 
 /**
  * Mirror the latest `/solve` progress marker into the Telegram reply.
@@ -123,15 +133,12 @@ const progressKey = (event, now) => JSON.stringify([event.phase, event.since || 
  */
 export async function reportSolveProgress({ bot, sessionName, sessionInfo, statusResult = null, verbose = false, readTail = readLogTailText, persist = () => {}, now = Date.now(), editMessage = safeEditMessageText } = {}) {
   try {
-    if (!sessionInfo || sessionInfo.command !== 'solve' || sessionInfo.recoveryLifecycle) return null;
+    if (!sessionInfo || !['solve', 'fix'].includes(sessionInfo.command) || sessionInfo.recoveryLifecycle) return null;
     const state = sessionInfo.solveProgress || {};
     const logPath = statusResult?.logPath || sessionInfo.logPath || null;
     if (!logPath) return null;
-    let event = parseSolveProgressEvent(await readTail(logPath, { maxBytes: SOLVE_PROGRESS_TAIL_BYTES }));
-    if (!event) {
-      if (!state.phase || state.phase === 'executing') return null;
-      event = { phase: 'executing' };
-    }
+    const event = parseSolveProgressEvent(await readTail(logPath, { maxBytes: SOLVE_PROGRESS_TAIL_BYTES })) || state.pending;
+    if (!event || Date.parse(event.at) < Date.parse(state.event?.at)) return null;
     if (event.phase === 'finished') return null; // the completion message follows
     const key = progressKey(event, now);
     if (key === state.key) return null;
@@ -146,9 +153,13 @@ export async function reportSolveProgress({ bot, sessionName, sessionInfo, statu
       if (/message is not modified/i.test(error?.message || '')) delivered = true;
       else console.warn(`[solve-progress] Telegram update failed for ${sessionName}: ${error?.message || error}`);
     }
+    if (!delivered) {
+      sessionInfo.solveProgress = { ...state, pending: event };
+      persist();
+    }
     if (delivered) {
       // The live PR link redraws the reply with this header (session-live-pr-link).
-      sessionInfo.solveProgress = { phase: event.phase, key, event, header: formatSolveProgressStatus(event, { locale, now }) };
+      sessionInfo.solveProgress = { phase: event.phase, key, event, deliveredAt: new Date(now).toISOString(), header: formatSolveProgressStatus(event, { locale, now }) };
       if (verbose) console.log(`[VERBOSE] [solve-progress] ${sessionName}: ${event.phase}${event.blocker ? ` (${event.blocker})` : ''}`);
       persist();
     }

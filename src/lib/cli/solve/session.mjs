@@ -43,7 +43,7 @@ export const SESSION_TYPES = {
  * @param {string} [runtimeLine] - Optional runtime provenance line
  * @returns {Object} - { emoji, header, description }
  */
-export function getSessionCommentContent(sessionType, timestamp, runtimeLine = '') {
+export function getSessionCommentContent(sessionType, timestamp, runtimeLine = '', verified = false) {
   const isoTime = timestamp.toISOString();
   const runtime = runtimeLine ? `\n\n${runtimeLine}` : '';
   const wait = 'Please wait for it to finish before giving feedback.';
@@ -52,9 +52,9 @@ export function getSessionCommentContent(sessionType, timestamp, runtimeLine = '
     case SESSION_TYPES.RESUME:
       return { emoji: '🔄', header: AI_WORK_SESSION_RESUMED_MARKER, description: `Resumed at ${isoTime} with \`--resume\` (previous context kept). ${wait}${runtime}` };
     case SESSION_TYPES.AUTO_RESUME:
-      return { emoji: '⏰', header: AUTO_RESUME_ON_LIMIT_RESET_MARKER, description: `Resumed at ${isoTime} after the usage limit reset (previous context kept). ${wait}${runtime}` };
+      return { emoji: '⏰', header: verified ? 'Auto Resume (verified access)' : AUTO_RESUME_ON_LIMIT_RESET_MARKER, description: `Resumed at ${isoTime} ${verified ? 'after Codex access was verified' : 'after the usage limit reset'} (previous context kept). ${wait}${runtime}` };
     case SESSION_TYPES.AUTO_RESTART:
-      return { emoji: '🔄', header: AUTO_RESTART_ON_LIMIT_RESET_MARKER, description: `Restarted at ${isoTime} after the usage limit reset (fresh context). ${wait}${runtime}` };
+      return { emoji: '🔄', header: verified ? 'Auto Restart (verified access)' : AUTO_RESTART_ON_LIMIT_RESET_MARKER, description: `Restarted at ${isoTime} ${verified ? 'after Codex access was verified' : 'after the usage limit reset'} (fresh context). ${wait}${runtime}` };
     case SESSION_TYPES.NEW:
     default:
       return { emoji: '🤖', header: AI_WORK_SESSION_STARTED_MARKER, description: `Started at ${isoTime}. ${wait}${runtime}` };
@@ -98,7 +98,7 @@ export async function postWorkSessionStartComment({ owner, repo, prNumber, $, lo
     } catch {
       runtimeLine = '';
     }
-    const { emoji, header, description } = getSessionCommentContent(sessionType, timestamp, runtimeLine);
+    const { emoji, header, description } = getSessionCommentContent(sessionType, timestamp, runtimeLine, argv?.tool === 'codex');
     const startComment = `${emoji} **${header}**\n\n${description}`;
     const { ok, commentId, stderr } = await postTrackedComment({ $, owner, repo, targetNumber: prNumber, body: startComment });
     if (ok) {

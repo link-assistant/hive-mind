@@ -770,11 +770,20 @@ ru
           issues "ℹ️ *Нечего выполнять*\n\nВ `{{repository}}` нет открытых задач. Рабочий сеанс не запускался."
     fix
       waiting_for_ci "⏳ Ожидание завершения CI/CD в ветке {{branch}}..."
+      dependabot_discovery "🔍 Поиск PR Dependabot"
+      dependabot_merge "🔀 Слияние PR Dependabot · {{merged}}/{{total}}"
+      dependabot_wait "⏳ Ожидание Dependabot · PR #{{number}} ({{reason}}) · {{merged}}/{{total}} · {{remaining}} · ↻ {{next}} · ⏱ {{deadline}}"
+      dependency_scan "🔍 Проверка зависимостей"
+      issue_creation "📝 Подготовка задачи"
       waiting_for_ci_default_branch "⏳ Ожидание завершения CI/CD в ветке по умолчанию..."
       issue_label "Задача"
     solve_progress
       watching "⏳ Отслеживание"
       elapsed "⏳ Отслеживание {{minutes}} мин {{seconds}} с"
+      waiting_limits "⏳ Ожидание сброса лимитов{{detail}}"
+      verifying "⏳ Ожидание подтверждения доступа{{detail}}"
+      resuming "🔄 Возобновление{{detail}}"
+      sleeping "⏳ Ожидание повтора{{detail}}"
       uploading_log "📎 Загрузка журнала сессии..."
     work
       session

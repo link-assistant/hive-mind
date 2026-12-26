@@ -240,14 +240,14 @@ export async function postKillRecoveryNotice({ pullRequestUrl, commentUrl = null
     const result = await withTarget(pullRequestUrl, () => publishRecoveryNotice({ runCommand, canEdit, comment, target, pullRequestUrl, bodyFile }));
     if (result?.code === 0) {
       const url = String(result.stdout?.toString() || '').trim() || null;
-      if (verbose) console.log(`[VERBOSE] Posted killed-session notice to ${pullRequestUrl}${url ? ` (${url})` : ''}`);
+      if (verbose) console.log(`[VERBOSE] Posted session outcome notice to ${pullRequestUrl}${url ? ` (${url})` : ''}`);
       return { posted: true, url, error: null };
     }
     const error = String(commandOutput(result) || describeChildExit({ command: 'gh pr comment', code: result?.code, signal: result?.signal })).trim();
-    if (verbose) console.log(`[VERBOSE] Failed to post killed-session notice: ${error}`);
+    if (verbose) console.log(`[VERBOSE] Failed to post session outcome notice: ${error}`);
     return { posted: false, url: null, error };
   } catch (error) {
-    if (verbose) console.log(`[VERBOSE] Failed to post killed-session notice: ${error?.message || error}`);
+    if (verbose) console.log(`[VERBOSE] Failed to post session outcome notice: ${error?.message || error}`);
     return { posted: false, url: null, error: error?.message || String(error) };
   } finally {
     await unlink(bodyFile);
@@ -271,7 +271,11 @@ export async function postKillRecoveryNotice({ pullRequestUrl, commentUrl = null
  * @param {boolean} [options.verbose]
  * @returns {Promise<{uploaded: boolean, skipped: string|null}>}
  */
-export async function attachIntermediateSessionLog({ attachLogs, logPath, pullRequestUrl, attachLog, attachOptions = {}, customTitle = '📎 Intermediate working-session log (killed session)', verbose = false }) {
+export async function attachIntermediateSessionLog({ attachLogs, completed = false, logPath, pullRequestUrl, attachLog, attachOptions = {}, customTitle = '📎 Intermediate working-session log (killed session)', verbose = false }) {
+  if (completed && attachLogs) {
+    if (verbose) console.log('[VERBOSE] Skipping duplicate intermediate log upload for a completed session with --attach-logs enabled');
+    return { uploaded: false, skipped: 'completed-session' };
+  }
   if (!attachLogs) {
     if (verbose) console.log('[VERBOSE] Skipping intermediate log upload: --attach-logs is disabled');
     return { uploaded: false, skipped: 'attach-logs-disabled' };

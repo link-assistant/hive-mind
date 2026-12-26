@@ -262,7 +262,8 @@ export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, s
   // own final log under `--attach-logs`; a second copy titled "killed session"
   // duplicated it and called a finished run killed.
   const upload = await attachIntermediateSessionLog({
-    attachLogs: attachLogs && !recovered,
+    attachLogs,
+    completed: recovered,
     logPath,
     pullRequestUrl,
     attachLog: typeof attachLog === 'function' ? options => uploadAttemptLog(range, options, attachLog) : null,

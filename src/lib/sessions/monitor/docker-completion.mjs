@@ -28,7 +28,7 @@ function isSuccessfulTaskCompletion({ exitCode = null, status = null, command = 
   return exitCode === null && (normalizedStatus === 'executed' || normalizedStatus === 'completed');
 }
 function formatDockerTaskContainerKeptSection({ containerName, keepPolicy }) {
-  return ['*Docker container kept*', `Container: \`${containerName}\``, `Policy: \`HIVE_MIND_KEEP_TASK_CONTAINER=${keepPolicy}\``, `Inspect: \`docker start -ai ${containerName}\``, `Shell: \`docker exec -it ${containerName} sh\``, `Remove when done: \`docker rm -f ${containerName}\``].join('\n');
+  return ['*Docker container kept*', `Container: \`${containerName}\``, `Policy: \`HIVE_MIND_KEEP_TASK_CONTAINER=${keepPolicy}\``, `Inspect: \`docker inspect --format '{{.State.Status}}' ${containerName}\``, `Preserve before cleanup: \`hive-manager tasks backup-container ${containerName} --output backup-${containerName}\``].join('\n');
 }
 export function buildDockerTaskContainerCompletionAction({ sessionName, sessionInfo, exitCode = null, status = null, env = process.env, verbose = false, containerRemoved = false, dockerState = null } = {}) {
   if (sessionInfo?.isolationBackend !== 'docker' || isSessionPaused(sessionInfo)) {
@@ -40,7 +40,9 @@ export function buildDockerTaskContainerCompletionAction({ sessionName, sessionI
   }
   const keepPolicy = resolveDockerTaskContainerKeepPolicy({ env, verbose });
   const successful = isSuccessfulTaskCompletion({ exitCode, status, command: sessionInfo.command });
-  const shouldKeep = sessionInfo.stopRequestedByUser || keepPolicy === 'always' || (keepPolicy === 'on-failure' && !successful);
+  // Policy alone cannot establish that interrupted edits and local commits
+  // are safe to delete. The manager verifies the stopped task backup.
+  const shouldKeep = sessionInfo.stopRequestedByUser || keepPolicy === 'always' || !successful;
   const resumeAvailable = shouldKeep && !containerRemoved && isStoppedDockerState(dockerState) && (Boolean(sessionInfo.stopRequestedByUser) || !successful);
   // Issue #2889: the snapshot images of the container's resume chain go with it.
   const snapshotImages = [...new Set([...snapshotImagesForContainer(containerName), ...(Array.isArray(sessionInfo.killRecoverySnapshotImages) ? sessionInfo.killRecoverySnapshotImages : [])])];

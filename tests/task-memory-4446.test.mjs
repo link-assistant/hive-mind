@@ -58,3 +58,18 @@ test('host pressure defers recovery without shrinking a ceiling and a failed flo
   for (let kills = 2; kills <= 7; kills++) requested = afterOom(requested, { event: String(kills), kills, container: 'task' });
   assert.match(recoveryAdmission({ ...limits, requested }, { availableBytes: 1000 }).reason, /floor/);
 });
+import { recoveryVolumes, volumeHealth } from '../src/lib/docker/recovery-volumes.mjs';
+test('report inode, byte and quota exhaustion per volume without paths', async () => {
+  const full = await recoveryVolumes({ logPath: '/private/task.log', probe: async () => ({ files: 50, ffree: 0, bavail: 1000000, bsize: 4096 }) });
+  assert.deepEqual(
+    full.map(v => v.reason),
+    ['inodes', 'inodes', 'inodes']
+  );
+  assert.doesNotMatch(JSON.stringify(full), /private/);
+  for (const code of ['ENOSPC', 'EDQUOT', 'EIO', 'EROFS']) {
+    const result = await volumeHealth('/private', 0, async () => {
+      throw Object.assign(new Error('sensitive'), { code });
+    });
+    assert.deepEqual(result, { reason: code });
+  }
+});

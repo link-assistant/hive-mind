@@ -153,6 +153,14 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
       return fail('stopped-by-user');
     };
     if (sessionInfo?.stopRequestedByUser) return stopped();
+    if (backend === 'docker' && runner.checkDockerDiskSpace) {
+      const { recoveryVolumes } = await import('../../docker/recovery-volumes.mjs');
+      const blocked = (await recoveryVolumes(sessionInfo)).filter(v => v.reason);
+      if (blocked.length) {
+        await notify({ phase: 'failed', attempt: plan.attempt, reason: 'Recovery blocked by ' + blocked.map(v => v.volume + ' ' + v.reason).join(', ') });
+        return fail('recovery-volume-unavailable');
+      }
+    }
     if (sessionInfo.containerResourceLimits?.requested?.memoryPolicy?.attempt) {
       const { checkRecoveryMemory } = await import('../../docker/task-memory.mjs');
       const admission = await checkRecoveryMemory(sessionInfo.containerResourceLimits);
@@ -188,6 +196,10 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
 
     if (!inPlace.resumed) {
       if (sessionInfo.stopRequestedByUser) return stopped();
+      if (inPlace.unverifiedDisk) {
+        await notify({ phase: 'failed', attempt: plan.attempt, reason: inPlace.error });
+        return fail('disk-unverified');
+      }
       if (inPlace.error) await notify({ phase: 'launching', attempt: plan.attempt, reason: `${inPlace.error} Starting a fresh isolated session.` });
       // Issue #2888: a new container resumes only a tool session it can reach.
       const fresh = await resolveFreshCommand({ sessionName, sessionInfo, command: plan.command, runner, verbose });

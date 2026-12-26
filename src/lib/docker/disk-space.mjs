@@ -27,9 +27,9 @@ const DOCKER_CLI_TIMEOUT_MS = 120_000;
  * @param {boolean} [verbose] - Enable verbose logging
  * @returns {Promise<{availableGiB: number, dataRoot: string}|null>}
  */
-export async function checkDockerDiskSpace(verbose = false, { getDollar = getCommandStreamDollar, snapshot = inContainer ? readHostSnapshot : null } = {}) {
+export async function checkDockerDiskSpace(verbose = false, { requireRoot = false, getDollar = getCommandStreamDollar, snapshot = inContainer ? readHostSnapshot : null } = {}) {
   async function fallback() {
-    if (!snapshot) return null;
+    if (requireRoot || !snapshot) return null;
     try {
       const disk = await snapshot('disk');
       return { availableGiB: disk.availableBytes / 2 ** 30, dataRoot: 'host state volume (Docker data root unavailable)' };
@@ -44,7 +44,9 @@ export async function checkDockerDiskSpace(verbose = false, { getDollar = getCom
       const info = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker info --format ${'{{.DockerRootDir}}'}`;
       const root = (info.stdout?.toString() || '').trim();
       if (root) dataRoot = root;
+      else if (requireRoot) return null;
     } catch {
+      if (requireRoot) return null;
       // Daemon unreachable: fall back to the conventional data root. If df then
       // fails on it, try the host snapshot below.
     }
@@ -57,6 +59,11 @@ export async function checkDockerDiskSpace(verbose = false, { getDollar = getCom
       // this container) from an unexpected df format.
       if (verbose) console.log(`[VERBOSE] isolation-runner: could not parse df output for Docker disk space (data root '${dataRoot}', df exit ${df.code ?? 'unknown'}, stdout ${JSON.stringify((df.stdout?.toString() || '').trim().split('\n').at(-1) || '')}, stderr ${JSON.stringify((df.stderr?.toString() || '').trim())})`);
       return fallback();
+    }
+    if (requireRoot) {
+      const { volumeHealth } = await import('./recovery-volumes.mjs');
+      const health = await volumeHealth(dataRoot);
+      if (health.reason) return { availableGiB: health.reason === 'unknown' ? null : 0, reason: health.reason, dataRoot };
     }
     const availableGiB = availableKb / (1024 * 1024);
     if (verbose) console.log(`[VERBOSE] isolation-runner: Docker data root '${dataRoot}' has ${availableGiB.toFixed(1)} GiB free`);

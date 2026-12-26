@@ -86,10 +86,11 @@ test('a snapshot waits for disk and proceeds once space appears', async () => {
   assert.equal(runner.state.resumed.length, 1);
 });
 
-test('unmeasured free space keeps the previous behaviour; an unmeasured layer must still leave the reserve', async () => {
+test('unmeasured free space blocks the snapshot; an unmeasured layer must still leave the reserve', async () => {
   const runner = fakeRunner();
-  const result = await resumeKilledSessionInPlace({ sessionName: 'x', sessionInfo: info('x'), plan, runner, snapshotGuard: { queue: createSnapshotQueue() } });
-  assert.equal(result.resumed, true);
+  const result = await resumeKilledSessionInPlace({ sessionName: 'x', sessionInfo: info('x'), plan, runner, snapshotGuard: { queue: createSnapshotQueue(), waitMs: 0 } });
+  assert.equal(result.resumed, false);
+  assert.equal(result.unverifiedDisk, true);
   assert.equal(evaluateSnapshotDiskHeadroom({ writableBytes: 5 * GIB, availableBytes: null }).ok, true);
   // Issue #2889: 1 byte free used to pass because the layer size was unknown.
   const nearlyFull = evaluateSnapshotDiskHeadroom({ writableBytes: null, availableBytes: 1 });

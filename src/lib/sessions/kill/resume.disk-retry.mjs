@@ -58,7 +58,7 @@ export function requiredDiskBytes(sessionInfo) {
  */
 export async function measureRecoveryFreeBytes({ sessionInfo, runner, verbose = false, getFreeMB = getFreeDiskSpaceMB }) {
   if (sessionInfo?.isolationBackend === 'docker' && typeof runner?.checkDockerDiskSpace === 'function') {
-    const disk = await Promise.resolve(runner.checkDockerDiskSpace(verbose)).catch(() => null);
+    const disk = await Promise.resolve(runner.checkDockerDiskSpace(verbose, { requireRoot: true })).catch(() => null);
     if (Number.isFinite(disk?.availableGiB)) return disk.availableGiB * 1024 * MB;
   }
   if (sessionInfo?.isolationBackend === 'docker') return null;

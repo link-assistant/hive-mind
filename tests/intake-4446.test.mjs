@@ -51,14 +51,15 @@ for (const resend of [false, true])
         intake.queue('id');
       });
     }
-    await receive(update(100), true);
+    const command = '/fix —update-all-dependencies https://github.com/link-foundation/rust-ai-driven-development-pipeline-template —auto-merge';
+    await receive(update(100, command), true);
     assert.equal(store.health().pending, 1);
     store.close();
-    time += 10000;
+    time += 25 * 60000;
     store = await openIntake(dir, options);
-    if (resend) await receive(update(101));
+    if (resend) await receive(update(101, command));
     for (const u of store.due(10)) await receive(u);
-    await receive(update(100));
+    await receive(update(100, command));
     assert.deepEqual(dispatches, [33]);
     assert.equal(store.health().pending, 0);
     assert.equal(statSync(join(dir, 'telegram-intake.sqlite')).mode & 0o777, 0o600);
@@ -346,4 +347,101 @@ test('a verified retry survives an interrupted snapshot without resetting its bu
   assert.equal(item.waitingReason, retry.waitingReason);
   assert.deepEqual(await q.findStartableItems(), []);
   store.close();
+});
+
+test('an addressed resend resolves the bare pending card in the same topic after restart', async t => {
+  const dir = directory(t);
+  const botInfo = { id: 10, username: 'OwnBot' };
+  const original = update(30, '/fix —update-all-dependencies test/repo —auto-merge');
+  const time = Date.now() - 25 * 60000;
+  original.message.date = Math.floor(time / 1000);
+  const store = await openIntake(dir, { now: () => time });
+  const peer = update(31, '/fix@PeerBot —update-all-dependencies test/repo —auto-merge');
+  const different = update(32, '/fix —update-all-dependencies test/repo');
+  store.capture(10, [original, peer, different], botInfo.username);
+  const first = store.begin(10, original);
+  first.defer(0, { chat_id: 1, message_thread_id: 33, text: 'Pending' });
+  await store.deliver(10, async () => ({ message_id: 400 }));
+  assert.equal(first.notice(), 400);
+  store.close();
+
+  const sent = [];
+  let middleware;
+  const bot = {
+    botInfo,
+    use: fn => {
+      middleware = fn;
+    },
+    handleUpdate() {},
+    telegram: { callApi: async () => [] },
+  };
+  await installIntake(bot, { dir, startedAt: original.message.date, allowed: () => true });
+  const resend = update(33, '/fix@OWNbot https://github.com/test/repo --update-all-dependencies --auto-merge');
+  resend.message.date = Math.floor(Date.now() / 1000);
+  const ctx = { botInfo, update: resend, telegram: { callApi: async (method, payload) => sent.push({ method, payload }) } };
+  await middleware(ctx, async () => {
+    assert.ok(ctx.intake.claim());
+    ctx.intake.queue('one');
+    await ctx.telegram.callApi('sendMessage', { chat_id: 1, message_thread_id: 33, text: 'Queued' });
+  });
+  assert.deepEqual(sent, [{ method: 'editMessageText', payload: { chat_id: 1, message_id: 400, text: 'Queued' } }]);
+  const restarted = await openIntake(dir);
+  t.after(() => restarted.close());
+  assert.deepEqual(
+    restarted
+      .due(10)
+      .map(u => u.update_id)
+      .sort(),
+    [31, 32]
+  );
+});
+
+test('a failed pending notice survives restart and cannot outlive its routing decision', async t => {
+  const dir = directory(t);
+  const botInfo = { id: 10 };
+  const u = update(50, '/solve test/repo/issues/4');
+  const first = await openIntake(dir, { now: () => Date.now() - 10000 });
+  first.capture(10, [u]);
+  first.begin(10, u).defer();
+  first.close();
+  let middleware;
+  const bot = {
+    botInfo,
+    use: fn => {
+      middleware = fn;
+    },
+    handleUpdate() {},
+    telegram: { callApi: async () => [] },
+  };
+  await installIntake(bot, { dir, startedAt: 90, allowed: () => true });
+  const ctx = {
+    botInfo,
+    update: u,
+    telegram: {
+      callApi: async () => {
+        throw new Error('offline');
+      },
+    },
+  };
+  await middleware(ctx, () => ctx.intake.defer());
+  assert.equal(intakeHealth(dir).outgoing, 1);
+  let time = Date.now() + 10000;
+  const restarted = await openIntake(dir, { now: () => time });
+  t.after(() => restarted.close());
+  let attempts = 0;
+  await restarted.deliver(10, async (method, payload) => {
+    attempts++;
+    assert.equal(method, 'sendMessage');
+    assert.equal(payload.message_thread_id, 33);
+    throw Object.assign(new Error('busy'), { response: { error_code: 429, parameters: { retry_after: 45 } } });
+  });
+  assert.equal(attempts, 1);
+  assert.equal(restarted.health().outgoing, 1);
+  const resend = update(51, u.message.text);
+  restarted.capture(10, [resend]);
+  assert.ok(restarted.begin(10, resend).claim());
+  time += 50000;
+  await restarted.deliver(10, async () => attempts++);
+  assert.equal(attempts, 1);
+  assert.equal(restarted.health().outgoing, 0);
 });

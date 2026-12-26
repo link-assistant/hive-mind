@@ -1,4 +1,3 @@
-/* eslint-disable no-await-in-loop -- read one bounded log segment at a time */
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { resolveBotLogDir } from '../../../lib/telegram/state/logger.mjs';

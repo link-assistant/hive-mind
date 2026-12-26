@@ -78,7 +78,9 @@ export function queueItemToTask(item, { dependency = null, tracker = null } = {}
 }
 
 /** Durable form of a tracked work session (screen or isolated). */
+import { currentProgress } from '../../sessions/current-progress.mjs';
 export function sessionToTask(sessionName, info = {}) {
+  const progress = currentProgress(info);
   return {
     source: 'session',
     status: info.explicitResumePending ? 'resuming' : info.pausedAt ? 'paused' : 'running',
@@ -91,13 +93,16 @@ export function sessionToTask(sessionName, info = {}) {
     sessionName,
     executionUuid: info.executionUuid,
     stopPending: info.stopPending || info.stopRequestedByUser ? 'yes' : undefined,
-    phase: info.solveProgress?.phase || info.fixProgress?.phase,
-    phaseAt: info.solveProgress?.event?.at || info.fixProgress?.event?.at,
+    phase: progress.phase,
+    phaseAt: progress.at,
+    waitSince: progress.since,
+    resetAt: progress.resetAt,
+    nextCheck: progress.nextCheck,
     recoveryAttempts: info.killRecoveryAttempts,
     memoryBytes: info.containerResourceLimits?.memoryBytes,
     capacityBytes: info.containerResourceLimits?.capacityBytes,
     memoryPolicy: info.containerResourceLimits?.requested?.memoryPolicy || (info.containerResourceLimits?.memoryBytes ? { source: 'explicit' } : undefined),
-    deliveredAt: info.solveProgress?.deliveredAt,
+    deliveredAt: progress.deliveredAt,
     sessionId: info.sessionId || undefined,
     requesterUserId: info.requesterUserId ?? undefined,
     chatId: info.chatId ?? undefined,

@@ -160,6 +160,7 @@ export function collectExecutingItems({ processingItems = [], sessionItems = [],
       // the generic "processing" label rendered by formatQueueProcessingItems.
       ...linkedIssue(session),
       queueStatus: null,
+      ...(session.progress?.phase && { progress: session.progress }),
       waitMs: startMs && !Number.isNaN(startMs) ? Math.max(0, now - startMs) : 0,
       ...(session.status === 'paused' ? { paused: true } : {}),
       recoveries: Number.isFinite(session.recoveries) ? session.recoveries : 0,
@@ -197,7 +198,7 @@ export function formatQueueExecutingItems({ items, max = Infinity, locale, label
   for (const item of items.slice(0, max)) {
     // Issue #2408: `🔁 N` marks work that was automatically recovered N times.
     const recovered = item.recoveries > 0 ? `, 🔁 ${item.recoveries}` : '';
-    out += `${itemIndent}• ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl)} (${item.paused ? '⏸' : '▶️'} ${formatDuration(item.waitMs, { locale })}${recovered})\n`;
+    out += `${itemIndent}• ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl)} (${item.paused ? '⏸' : item.progress?.header || (item.progress?.waiting ? '⏳' : '▶️')} ${formatDuration(item.waitMs, { locale })}${recovered})\n`;
   }
   if (items.length > max) {
     out += `${itemIndent}  ... ${lt('queue_and_more', { count: items.length - max }, { locale })}\n`;
@@ -324,7 +325,8 @@ export function formatQueueToolSection({ tool, executing, paused = [], pendingIt
   let block = `*${tool}*\n`;
 
   // Processing list.
-  block += formatQueueExecutingItems({ items: executing, locale, label: labels.processing });
+  block += formatQueueExecutingItems({ items: executing.filter(item => !item.progress?.waiting), locale, label: labels.processing });
+  block += formatQueueExecutingItems({ items: executing.filter(item => item.progress?.waiting), locale, label: labels.waiting || '⏳' });
   block += formatQueueExecutingItems({ items: paused, locale, label: labels.paused });
 
   // Pending list + the shared waiting reason once (when all items agree on it).

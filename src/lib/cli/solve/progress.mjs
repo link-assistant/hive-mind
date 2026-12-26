@@ -138,7 +138,7 @@ export async function reportSolveProgress({ bot, sessionName, sessionInfo, statu
     const logPath = statusResult?.logPath || sessionInfo.logPath || null;
     if (!logPath) return null;
     const event = parseSolveProgressEvent(await readTail(logPath, { maxBytes: SOLVE_PROGRESS_TAIL_BYTES })) || state.pending;
-    if (!event || Date.parse(event.at) < Date.parse(state.event?.at)) return null;
+    if (!event || sessionInfo.completionStatus || [state.pending, state.event, sessionInfo.fixProgress?.event].some(previous => Date.parse(event.at) < Date.parse(previous?.at))) return null;
     if (event.phase === 'finished') return null; // the completion message follows
     const key = progressKey(event, now);
     if (key === state.key) return null;

@@ -168,7 +168,7 @@ export async function reportFixProgress({ bot, sessionName, sessionInfo, statusR
       sessionInfo.infoBlock = infoBlock;
       // Issue #3469: the issue URL and last event let the monitor resolve the
       // session's PR and redraw this status when the PR link is added.
-      sessionInfo.fixProgress = { phase: event.phase, key, issueUrl: event.issueUrl || null, event, done: event.phase === 'solving' };
+      sessionInfo.fixProgress = { phase: event.phase, header: formatFixProgressStatus(event, { locale }), deliveredAt: new Date().toISOString(), key, issueUrl: event.issueUrl || null, event, done: event.phase === 'solving' };
       if (verbose) console.log(`[VERBOSE] [fix-progress] ${sessionName}: ${event.phase}${event.issueUrl ? ` ${event.issueUrl}` : ''}`);
       persist();
     }

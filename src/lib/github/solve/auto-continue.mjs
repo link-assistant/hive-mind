@@ -123,7 +123,7 @@ export const autoContinueWhenLimitResets = async (issueUrl, sessionId, argv, sho
     const formattedResetTime = formatResetTimeWithRelative(resetTime, timezone);
 
     const { emitSolveProgress } = await import('../../cli/solve/progress.mjs');
-    emitSolveProgress({ phase: watchAccess ? 'verifying' : 'waiting-limits', provider: argv.tool, since: new Date().toISOString(), resetAt: new Date(Date.now() + baseWaitMs).toISOString(), reason: 'usage-limit' });
+    emitSolveProgress({ phase: watchAccess ? 'verifying' : 'waiting-limits', provider: argv.tool, since: new Date().toISOString(), resetAt: new Date(Date.now() + baseWaitMs).toISOString(), nextCheck: new Date(Date.now() + (watchAccess ? Math.min(60000, baseWaitMs) : baseWaitMs + bufferMs + jitterMs)).toISOString(), reason: 'usage-limit' });
     if (watchAccess) {
       await log(`⏰ Waiting for verified Codex access. Reset check scheduled for ${formattedResetTime}.`);
       const { waitForCodexAccess } = await import('../../../codex-state/limit-recovery.mjs');

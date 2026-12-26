@@ -22,6 +22,7 @@ export function currentProgress(info = {}) {
     header: states.find(state => event && state.pending === event && event.phase === phase)?.pendingHeader || states.find(state => state.event === event && state.phase === phase)?.header,
     deliveredAt: states
       .map(state => state.deliveredAt)
+      .concat(info.livePullRequest?.deliveredAt)
       .filter(Boolean)
       .sort()
       .at(-1),

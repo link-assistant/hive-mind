@@ -109,3 +109,40 @@ test('CI polls retain outstanding Dependabot numbers separately from pending wor
   assert.match(formatFixProgressStatus(event), /#333/);
   assert.deepEqual(sessionToTask('id', { fixProgress: { event } }).outstanding, [333]);
 });
+
+import { reportLivePullRequestLink } from '../src/lib/sessions/live-pr-link.mjs';
+test('a failed link redraw follows the newest worker phase after restart and respects flood control', async () => {
+  let now = Date.now();
+  const edits = [];
+  const url = 'https://github.com/a/b/issues/3';
+  let info = { command: 'solve', urlContext: { type: 'pull', normalized: 'https://github.com/a/b/pull/4' }, chatId: 2, messageId: 5, infoBlock: 'Pull request: https://github.com/a/b/pull/4' };
+  const report = () =>
+    reportLivePullRequestLink({
+      sessionInfo: info,
+      sessionName: 's',
+      bot: { telegram: {} },
+      now,
+      lookupIssue: async () => url,
+      editMessage: async (_, chat, msg, inline, text) => {
+        assert.equal(chat, 2);
+        assert.equal(msg, 5);
+        edits.push(text);
+        if (edits.length === 1) throw Object.assign(new Error('429'), { response: { error_code: 429, parameters: { retry_after: 120 } } });
+        throw new Error('400 message is not modified');
+      },
+    });
+  await report();
+  info = deserializeSessionInfo(serializeSessionInfo(info));
+  info.solveProgress = { phase: 'verifying', event: { phase: 'verifying', at: new Date(now).toISOString() }, header: 'Verifying access' };
+  now += 61000;
+  await report();
+  assert.equal(edits.length, 1);
+  now += 60000;
+  await report();
+  assert.equal(edits.length, 2);
+  assert.match(edits[1], /Verifying access/);
+  assert.ok(edits[1].includes(url));
+  assert.equal(currentProgress(info).deliveredAt, new Date(now).toISOString());
+  await report();
+  assert.equal(edits.length, 2);
+});

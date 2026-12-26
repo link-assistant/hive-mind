@@ -104,3 +104,63 @@ test('repeated probe failures count one outage and expose recovery', () => {
   assert.equal(sample.lastSuccess, 100);
   assert.doesNotMatch(JSON.stringify(sample), /SECRET/);
 });
+
+import { createBotStateStore } from '../src/lib/telegram/state/state-store.mjs';
+import { snapshotTasks, restoreQueuedTasks } from '../src/lib/telegram/state/instance-state.mjs';
+import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
+import { openIntake } from '../src/lib/telegram/state/intake.mjs';
+
+test('two bot restarts edit all 14 original cards and skip a cancellation and a launched worker even with a stale snapshot', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'restore-4446-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const state = createBotStateStore({ dir, env: { HIVE_MIND_CLINK: 'off' }, log: () => {} });
+  let receipts = await openIntake(dir);
+  t.after(() => receipts.close());
+  const edits = [];
+  const telegram = { restoreReceipt: id => receipts.restore(10, id), reconcileReceipts: tasks => receipts.reconcile(10, tasks), editMessageText: async (chat, message) => edits.push([chat, message]) };
+  const original = new SolveQueue({ autoStart: false });
+  for (let i = 0; i < 14; i++) {
+    const url = 'https://github.com/org/r' + i + (i < 5 ? '/issues/7' : '');
+    const command = i < 5 ? 'solve' : 'fix';
+    const message = { chat: { id: -100 }, message_thread_id: 17 + i, from: { id: 3 }, message_id: i + 1, text: '/' + command + ' --tool codex ' + url, date: 100 };
+    const update = { update_id: 100 + i, message };
+    receipts.capture(10, [update]);
+    const intake = receipts.begin(10, update);
+    assert.ok(intake.claim());
+    const item = original.enqueue({ id: 'task-' + i, command, tool: 'codex', url, args: ['--tool', 'codex', url], ctx: { telegram, message, chat: message.chat, from: message.from, intake } });
+    item.messageInfo = { chatId: -100, messageId: 200 + i, messageThreadId: 17 + i };
+  }
+  await state.update(draft => {
+    draft.tasks = snapshotTasks({ queue: original });
+  });
+  const restore = async () => {
+    receipts.close();
+    receipts = await openIntake(dir);
+    const queue = new SolveQueue({ autoStart: false });
+    queue.canStartCommand = async () => ({ canStart: false, reason: 'Quota unavailable' });
+    const { restored } = await restoreQueuedTasks({ tasks: (await state.read()).state.tasks, queue, telegram });
+    return { queue, restored };
+  };
+  const { queue, restored } = await restore();
+  assert.equal(restored.length, 14);
+  for (const item of restored) {
+    const prior = original.queues.codex.find(candidate => candidate.id === item.id);
+    assert.deepEqual(item.args, prior.args);
+    assert.deepEqual(item.messageInfo, prior.messageInfo);
+    assert.equal(item.command, prior.command);
+  }
+  await queue.updateAllWaitingItems();
+  assert.deepEqual(
+    edits,
+    original.queues.codex.map(item => [-100, item.messageInfo.messageId])
+  );
+  assert.ok(queue.cancel(restored[0].id));
+  const launched = restored[1];
+  assert.ok(launched.ctx.intake.reserve(launched.id));
+  launched.ctx.intake.launch('started');
+  const again = await restore();
+  assert.deepEqual(
+    again.restored.map(item => item.id),
+    restored.slice(2).map(item => item.id)
+  );
+});

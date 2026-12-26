@@ -557,4 +557,10 @@ export default {
   wrapRunnerWithGitHubRetry,
 };
 
-export const queryRateLimit = () => execGhWithRetry('gh api rate_limit', { label: 'gh api rate_limit', maxAttempts: 1 });
+let rateQuery;
+export const queryRateLimit = () => {
+  rateQuery ??= execGhWithRetry('gh api rate_limit', { label: 'gh api rate_limit', maxAttempts: 1, networkMaxAttempts: 1, execOptions: { timeout: 60_000, signal: AbortSignal.timeout(60_000) } }).finally(() => {
+    rateQuery = null;
+  });
+  return rateQuery;
+};

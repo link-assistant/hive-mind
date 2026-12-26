@@ -3,6 +3,7 @@
  * preflight and the kill-recovery snapshot guards. Split out of
  * lib/docker/isolation/index.mjs (issue #3469), which re-exports it.
  */
+import { probeCommand } from '../runtime/probe-deadline.mjs';
 import { readHostSnapshot } from '../resources/resource-scope.mjs';
 import { inContainer } from '../resources/resource-probes.mjs';
 import { getCommandStreamDollar } from '../cli/start-command-cli.mjs';
@@ -40,7 +41,7 @@ export async function checkDockerDiskSpace(verbose = false, { getDollar = getCom
     let dataRoot = '/var/lib/docker';
     try {
       const $ = await getDollar();
-      const info = await $({ mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker info --format ${'{{.DockerRootDir}}'}`;
+      const info = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker info --format ${'{{.DockerRootDir}}'}`;
       const root = (info.stdout?.toString() || '').trim();
       if (root) dataRoot = root;
     } catch {
@@ -48,7 +49,7 @@ export async function checkDockerDiskSpace(verbose = false, { getDollar = getCom
       // fails on it, try the host snapshot below.
     }
     const $ = await getDollar();
-    const df = await $({ mirror: false })`df -Pk ${dataRoot}`;
+    const df = await probeCommand($, { mirror: false })`df -Pk ${dataRoot}`;
     const availableKb = parseDfAvailableKb(df.stdout?.toString());
     if (availableKb === null) {
       // Issue #3469: the bot log said only "could not parse df output", which

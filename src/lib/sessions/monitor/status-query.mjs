@@ -24,6 +24,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2303
  */
 
+import { probeCommand } from '../../runtime/probe-deadline.mjs';
 import { getCommandStreamDollar } from '../../cli/start-command-cli.mjs';
 import { classifyExitStatus } from '../status.mjs';
 import { isDockerIsolation } from './stale-executing.mjs';
@@ -71,7 +72,7 @@ export async function inspectDockerContainerState(containerName, verbose = false
   try {
     const $ = await getCommandStreamDollar();
     // Issue #3278: the session monitor runs in the bot process; a hung docker daemon must not stall it.
-    const result = await $({ mirror: false, signal: AbortSignal.timeout(DOCKER_INSPECT_TIMEOUT_MS) })`docker inspect -f ${'{{json .State}}'} ${containerName}`;
+    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_INSPECT_TIMEOUT_MS) })`docker inspect -f ${'{{json .State}}'} ${containerName}`;
     const stderr = result.stderr?.toString() || '';
     if (result.code !== 0) return /No such (object|container)/i.test(stderr) ? { exists: false } : null;
     return parseDockerContainerState(result.stdout?.toString());

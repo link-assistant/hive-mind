@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { probeCommand } from '../runtime/probe-deadline.mjs';
 import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
 import { repositoryUrl as hostingRepositoryUrl, pullUrlFor as hostingPullUrl, issueUrlFor as hostingIssueUrl } from '../git-hosting/context.mjs';
 import { currentHost } from '../git-hosting/context.mjs';
@@ -1139,7 +1140,7 @@ export const batchCheckPullRequestsForIssues = batchCheckPRs;
  */
 export async function ghPrView({ prNumber, owner, repo, signal = AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS), jsonFields = 'headRefName,body,number,mergeStateStatus,state,headRepositoryOwner' }) {
   try {
-    const prResult = await $({ ...QUIET_PROBE, signal })`gh pr view ${prNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
+    const prResult = await probeCommand($, { ...QUIET_PROBE, signal })`gh pr view ${prNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
     const stdout = prResult.stdout.toString();
     const stderr = prResult.stderr?.toString() ? prResult.stderr.toString() : '';
     const code = prResult.code || 0;
@@ -1179,7 +1180,7 @@ export async function ghPrView({ prNumber, owner, repo, signal = AbortSignal.tim
  */
 export async function ghIssueView({ issueNumber, owner, repo, jsonFields = 'number,title' }) {
   try {
-    const issueResult = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh issue view ${issueNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
+    const issueResult = await probeCommand($, { ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh issue view ${issueNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
     const stdout = issueResult.stdout.toString();
     const stderr = issueResult.stderr?.toString() ? issueResult.stderr.toString() : '';
     const code = issueResult.code || 0;
@@ -1252,7 +1253,7 @@ export async function handlePRNotFoundError({ prNumber, owner, repo, argv, shoul
 export async function detectRepositoryVisibility(owner, repo) {
   try {
     // Issue #1536: retry on transient network errors
-    const visibilityResult = await ghCmdRetry(() => $({ ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh api repos/${owner}/${repo} --jq .visibility`, { retryTruncatedReply: true, label: `visibility ${owner}/${repo}` });
+    const visibilityResult = await ghCmdRetry(() => probeCommand($, { ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh api repos/${owner}/${repo} --jq .visibility`, { retryTruncatedReply: true, label: `visibility ${owner}/${repo}` });
     if (visibilityResult.code === 0) {
       const visibility = visibilityResult.stdout.toString().trim();
       const isPublic = visibility === 'public';

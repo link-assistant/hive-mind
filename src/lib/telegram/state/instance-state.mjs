@@ -20,6 +20,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/4143
  */
 
+import { probeHealth } from '../../runtime/probe-deadline.mjs';
 import { randomUUID } from 'node:crypto';
 
 import { cloneState, createBotStateStore } from './state-store.mjs';
@@ -259,7 +260,7 @@ export function createBotInstanceState({ store, env = process.env, verbose = fal
         }
       }
       snapshot = collect();
-      draft.instance = { ...instance, heartbeatAt: at, updatedAt: at, launching: snapshot.launching || undefined, stoppedAt: final ? at : undefined };
+      draft.instance = { ...instance, health: JSON.stringify(probeHealth()), heartbeatAt: at, updatedAt: at, launching: snapshot.launching || undefined, stoppedAt: final ? at : undefined };
       draft.tasks = snapshot.tasks;
       draft.subscribers = snapshot.subscribers;
       draft.stoppedChats = snapshot.stoppedChats;

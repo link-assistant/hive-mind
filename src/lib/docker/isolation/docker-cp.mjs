@@ -9,6 +9,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2888
  */
 
+import { probeCommand } from '../../runtime/probe-deadline.mjs';
 import { getCommandStreamDollar } from '../../cli/start-command-cli.mjs';
 
 // Issue #3278: kill recovery runs in the bot process, so a hung `docker cp` must not hold it forever.
@@ -23,7 +24,7 @@ export async function copyFromDockerContainer(containerName, sourcePath, destina
   if (!containerName || !sourcePath || !destinationPath) return { success: false, output: '', error: 'missing container name, source or destination' };
   try {
     const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false, signal: AbortSignal.timeout(DOCKER_CP_TIMEOUT_MS) })`docker cp ${`${containerName}:${sourcePath}`} ${destinationPath}`;
+    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CP_TIMEOUT_MS) })`docker cp ${`${containerName}:${sourcePath}`} ${destinationPath}`;
     if (verbose) console.log(`[VERBOSE] isolation-runner: docker cp '${containerName}:${sourcePath}' '${destinationPath}' succeeded`);
     return { success: true, output: result.stdout?.toString() || result.stderr?.toString() || '', error: null };
   } catch (error) {

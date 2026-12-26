@@ -10,6 +10,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2189
  */
 
+import { probeCommand } from '../runtime/probe-deadline.mjs';
 import { ensureUseM } from '../runtime/modules/use-m-bootstrap.mjs';
 
 /** The message every wrapper reports when `$` is not installed. */
@@ -51,7 +52,7 @@ export async function getCommandStreamDollar() {
 export async function findStartCommandBinary() {
   try {
     const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false })`which $`;
+    const result = await probeCommand($, { mirror: false })`which $`;
     const resolved = result.stdout?.toString().trim() || '';
     return resolved || null;
   } catch {

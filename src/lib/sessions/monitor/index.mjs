@@ -1,3 +1,4 @@
+import { observeWork, boundedProbe } from '../../runtime/probe-deadline.mjs';
 import { cloudItems } from '../../git-hosting/hosts.mjs';
 /**
  * Session monitoring for Telegram bot
@@ -563,7 +564,8 @@ export function enforceContainerDiskLimitForSession(sessionName, sessionInfo, ob
   });
 }
 async function refreshDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose = false, sizeProvider = null } = {}) {
-  const bytes = await getDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose, sizeProvider });
+  const bytes = await boundedProbe('layer size', () => getDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose, sizeProvider }), AbortSignal.timeout(5500)).catch(() => null);
+  if (activeSessions.get(sessionName) !== sessionInfo) return null;
   if (!Number.isFinite(bytes)) return null;
   sessionInfo.containerFilesystemLastBytes = bytes;
   sessionInfo.containerFilesystemLastObservedAt = new Date().toISOString();
@@ -633,9 +635,11 @@ export async function monitorSessions(bot, verbose = false, options = {}) {
       continue;
     }
     sessionsInFlight.add(entry.sessionName);
+    const finish = observeWork('monitor');
     try {
       await monitorTrackedSession(bot, entry, verbose, options);
     } finally {
+      finish();
       sessionsInFlight.delete(entry.sessionName);
     }
   }
@@ -704,7 +708,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     // when the status record is unavailable. Terminal $ statuses are
     // authoritative so completed screen sessions do not stay blocked.
     const state = await getIsolationSessionState(sessionName, sessionInfo, probeOptions);
-    if (dockerControlsInFlight.has(sessionName)) return;
+    if (activeSessions.get(sessionName) !== sessionInfo || dockerControlsInFlight.has(sessionName)) return;
     stillRunning = state.running;
     launchUnobserved = state.launchUnobserved === true;
     exitCode = state.exitCode;
@@ -776,7 +780,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     const hostDisk = await observeHostDiskForSession(sessionInfo, { statusResult, statfs: options.hostDiskProvider, verbose });
     if (hostDisk?.significant) persistSessionSnapshot(sessionName, sessionInfo);
   }
-  if (shouldRefreshDockerFilesystemSize(sessionInfo, { stillRunning })) {
+  if (stillRunning && shouldRefreshDockerFilesystemSize(sessionInfo, { stillRunning })) {
     observedContainerFilesystemBytes = await refreshDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, {
       verbose,
       sizeProvider: options.dockerContainerSizeProvider,
@@ -793,6 +797,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     // status before the next monitor tick builds the completion report.
     if (enforcement?.stopped) return;
   }
+  if (activeSessions.get(sessionName) !== sessionInfo) return;
   if (!stillRunning) {
     console.log(`Session ${sessionName} has finished. Sending notification to chat ${sessionInfo.chatId}`);
     try {

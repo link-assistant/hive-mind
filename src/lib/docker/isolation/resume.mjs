@@ -274,7 +274,7 @@ export async function resumeIsolatedSession(identifier, { command = null, verbos
       raw = await execFileAsync(binPath, args, { env });
     } else {
       const $ = await getCommandStreamDollar();
-      raw = command ? await $({ mirror: false })`${binPath} --resume ${identifier} --output-format json -- ${command}` : await $({ mirror: false })`${binPath} --resume ${identifier} --output-format json`;
+      raw = command ? await $({ mirror: false, stdin: 'ignore', interactive: false })`${binPath} --resume ${identifier} --output-format json -- ${command}` : await $({ mirror: false, stdin: 'ignore', interactive: false })`${binPath} --resume ${identifier} --output-format json`;
     }
     const { ok, stdout, message, unsupported } = interpretStartCommandResult(raw);
     if (!ok) {
@@ -320,7 +320,7 @@ export async function resumeAllIsolationSessions({ verbose = false } = {}) {
 
   try {
     const $ = await getCommandStreamDollar();
-    const raw = await $({ mirror: false })`${binPath} --resume-all --output-format json`;
+    const raw = await $({ mirror: false, stdin: 'ignore', interactive: false })`${binPath} --resume-all --output-format json`;
     const { ok, stdout, message, unsupported } = interpretStartCommandResult(raw);
     if (!ok) {
       if (verbose) console.log(`[VERBOSE] isolation-runner: $ --resume-all refused${unsupported ? ' (verb not supported by this $ build)' : ''}: ${message}`);

@@ -1,3 +1,4 @@
+import { boundedProbe } from '../../runtime/probe-deadline.mjs';
 import { pendingLaunchStop, clearLaunchStop } from '../stop-request.mjs';
 
 // Poll one Docker inventory, independent of the slow per-task diagnostics,
@@ -39,7 +40,7 @@ export function createStopWatch({ sessions, getRunner, stop, check, busy, onErro
       const entries = [...sessions].filter(([, info]) => info.isolationBackend && !info.retainedForResume && !info.completionNotifiedAt);
       if (!entries.length) return;
       const runner = await getRunner();
-      const names = entries.some(([, info]) => info.isolationBackend === 'docker') ? await Promise.resolve(runner.listRunningDockerNames?.()).catch(onError) : null;
+      const names = entries.some(([, info]) => info.isolationBackend === 'docker') ? await boundedProbe('stop inventory', () => runner.listRunningDockerNames?.(), AbortSignal.timeout(5500)).catch(onError) : null;
       const live = names && new Set(names);
       // Release the scan guard after inventory. A slow stop must not delay
       // checking other tasks on the next tick. visit guards individual tasks.

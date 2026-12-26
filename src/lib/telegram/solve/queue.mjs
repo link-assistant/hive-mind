@@ -10,6 +10,7 @@
  *
  * @see https://github.com/link-assistant/hive-mind/issues/1041
  */
+import { observeWork } from '../../runtime/probe-deadline.mjs';
 import { getLimitCache } from '../../limits/index.mjs';
 export { formatDuration, getRunningAgentProcesses, getRunningClaudeProcesses, getRunningCodexProcesses, getRunningGeminiProcesses, getRunningProcesses, getRunningQwenProcesses } from './queue.helpers.mjs';
 import { linkedIssue, hostingQueues, collectExecutingItems, formatDuration, formatQueueToolSection, formatWaitingReason, getRunningAgentProcesses, getRunningClaudeProcesses, getRunningCodexProcesses, getRunningGeminiProcesses, getRunningProcesses, getRunningQwenProcesses, getRunningSessionItems, groupQueueItemsByTool, hydrateFailedQueueItems, normalizeQueueUrl, partitionQueueHistory, reportDequeueDecision } from './queue.helpers.mjs';
@@ -824,50 +825,59 @@ export class SolveQueue {
   async runConsumer() {
     this.log('Consumer started with separate tool queues');
     while (this.isRunning) {
-      // Check if all queues are empty
-      if (this.getTotalQueueLength() === 0 || this.isIntakePausedFn?.()) {
-        await this.sleep(QUEUE_CONFIG.CONSUMER_POLL_INTERVAL_MS);
-        continue;
-      }
-      const startableItems = await this.findStartableItems();
-      if (startableItems.length === 0) {
-        // No items can start - update all queued items with their tool-specific waiting reasons
-        await this.updateAllWaitingItems();
-        this.log(`Throttled: no items can start from any tool queue`);
-        await this.sleep(QUEUE_CONFIG.CONSUMER_POLL_INTERVAL_MS);
-        continue;
-      }
-      let started = false;
-      for (const startable of startableItems) {
-        const { tool } = startable;
-        const toolQueue = this.getToolQueue(tool);
-        const candidate = startable.item;
-        if (!toolQueue.includes(candidate)) continue;
-        // Share the direct-start lock: selection can race another admission
-        // while process/session discovery is awaiting I/O.
-        const reservation = await this.reserveStartSlot({ tool, locale: candidate.locale, url: candidate.url });
-        if (!reservation.startReserved) continue;
-        if (this.isIntakePausedFn?.() || !this.isRunning || !toolQueue.includes(candidate)) {
-          reservation.releaseStartReservation();
+      const finish = observeWork('consumer');
+      try {
+        // Check if all queues are empty
+        if (this.getTotalQueueLength() === 0 || this.isIntakePausedFn?.()) {
+          await this.sleep(QUEUE_CONFIG.CONSUMER_POLL_INTERVAL_MS);
           continue;
         }
-        const [item] = toolQueue.splice(toolQueue.indexOf(candidate), 1);
-        started = true;
-        // Update status to Starting
-        item.setStarting();
-        this.processing.set(item.id, item);
-        reservation.releaseStartReservation();
-        this.stats.totalStarted++;
-        await this.updateItemMessage(item, formatStartingWorkSessionMessage({ infoBlock: item.infoBlock, locale: item.locale }));
-        this.log(`Starting: ${item.toString()} from ${tool} queue`);
-        // Execute in background
-        this.executeItem(item).catch(error => {
-          console.error(`[solve_queue] Execution error for ${item.id}:`, error);
-        });
+        const startableItems = await this.findStartableItems();
+        if (startableItems.length === 0) {
+          // No items can start - update all queued items with their tool-specific waiting reasons
+          await this.updateAllWaitingItems();
+          this.log(`Throttled: no items can start from any tool queue`);
+          await this.sleep(QUEUE_CONFIG.CONSUMER_POLL_INTERVAL_MS);
+          continue;
+        }
+        let started = false;
+        for (const startable of startableItems) {
+          const { tool } = startable;
+          const toolQueue = this.getToolQueue(tool);
+          const candidate = startable.item;
+          if (!toolQueue.includes(candidate)) continue;
+          // Share the direct-start lock: selection can race another admission
+          // while process/session discovery is awaiting I/O.
+          const reservation = await this.reserveStartSlot({ tool, locale: candidate.locale, url: candidate.url });
+          if (!reservation.startReserved) continue;
+          if (this.isIntakePausedFn?.() || !this.isRunning || !toolQueue.includes(candidate)) {
+            reservation.releaseStartReservation();
+            continue;
+          }
+          const [item] = toolQueue.splice(toolQueue.indexOf(candidate), 1);
+          started = true;
+          // Update status to Starting
+          item.setStarting();
+          this.processing.set(item.id, item);
+          reservation.releaseStartReservation();
+          this.stats.totalStarted++;
+          await this.updateItemMessage(item, formatStartingWorkSessionMessage({ infoBlock: item.infoBlock, locale: item.locale }));
+          this.log(`Starting: ${item.toString()} from ${tool} queue`);
+          // Execute in background
+          this.executeItem(item).catch(error => {
+            console.error(`[solve_queue] Execution error for ${item.id}:`, error);
+          });
+        }
+        // A cancellation, drain or competing reservation can invalidate the
+        // whole selection. Yield to timers and I/O before checking it again.
+        if (!started && this.isRunning) await this.sleep(QUEUE_CONFIG.CONSUMER_POLL_INTERVAL_MS);
+      } catch (error) {
+        finish('error');
+        this.log(`Admission unavailable (${error.name}), retrying next tick`);
+        await this.sleep(QUEUE_CONFIG.CONSUMER_POLL_INTERVAL_MS);
+      } finally {
+        finish();
       }
-      // A cancellation, drain or competing reservation can invalidate the
-      // whole selection. Yield to timers and I/O before checking it again.
-      if (!started && this.isRunning) await this.sleep(QUEUE_CONFIG.CONSUMER_POLL_INTERVAL_MS);
     }
     this.log('Consumer stopped');
     this.consumerTask = null;

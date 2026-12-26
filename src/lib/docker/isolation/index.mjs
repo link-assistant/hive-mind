@@ -11,6 +11,7 @@
  * @see https://github.com/link-foundation/start
  * @see https://github.com/link-assistant/hive-mind/issues/380
  */
+import { probeCommand } from '../../runtime/probe-deadline.mjs';
 import crypto from 'crypto';
 import { routerHostingGrant, routerHostingEnv } from '../../router/hosting.mjs';
 import { parseUrl } from '../../git-hosting/urls.mjs';
@@ -702,7 +703,7 @@ export async function querySessionStatus(sessionId, verbose = false) {
   }
   try {
     const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false, signal: AbortSignal.timeout(4000) })`${binPath} --status ${sessionId} --output-format json`;
+    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(4000) })`${binPath} --status ${sessionId} --output-format json`;
     const stdout = result.stdout?.toString().trim() || '';
     if (verbose) {
       console.log(`[VERBOSE] isolation-runner: Status query result: ${stdout.substring(0, 300)}`);
@@ -736,7 +737,7 @@ export async function listIsolationSessions(verbose = false) {
   }
   try {
     const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false, signal: AbortSignal.timeout(8000) })`${binPath} --list --output-format json`;
+    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(8000) })`${binPath} --list --output-format json`;
     const stdout = result.stdout?.toString().trim() || '';
     const sessions = parseSessionListOutput(stdout);
     if (verbose) console.log(`[VERBOSE] isolation-runner: $ --list returned ${sessions.length} session(s)`);
@@ -773,7 +774,7 @@ export async function stopIsolatedSession(sessionId, verbose = false, { force = 
     const $ = await getCommandStreamDollar();
     const grace = force ? 0 : stopGraceSeconds(timeoutSeconds);
     const deadline = AbortSignal.timeout((grace + 4) * 1000);
-    const run = $({ mirror: false, signal: signal ? AbortSignal.any([signal, deadline]) : deadline });
+    const run = probeCommand($, { mirror: false, signal: signal ? AbortSignal.any([signal, deadline]) : deadline });
     const plainStop = () => (force ? run`${binPath} --terminate ${sessionId}` : run`${binPath} --stop ${sessionId}`);
     let result = backend && backend !== 'docker' ? await plainStop() : await run`${binPath} --stop ${sessionId} --stop-timeout ${grace}`;
     if (!backend && result.code && /--stop-timeout is only supported/.test(String(result.stderr))) result = await plainStop();
@@ -827,7 +828,7 @@ export async function stopIsolatedSession(sessionId, verbose = false, { force = 
 export async function checkScreenSessionRunning(sessionName, verbose = false) {
   try {
     const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false, signal: AbortSignal.timeout(3000) })`screen -ls`;
+    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(3000) })`screen -ls`;
     const output = result.stdout?.toString() || '';
     const exists = output.includes(sessionName);
     if (verbose) {
@@ -856,13 +857,13 @@ export async function checkScreenSessionRunning(sessionName, verbose = false) {
  */
 export async function listRunningDockerNames() {
   const $ = await getCommandStreamDollar();
-  const result = await $({ mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker ps --format ${'{{.Names}}'}`;
+  const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker ps --format ${'{{.Names}}'}`;
   return result.code === 0 ? result.stdout.toString().trim().split(/\s+/).filter(Boolean) : null;
 }
 export async function checkDockerContainerRunning(containerName, verbose = false) {
   try {
     const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker inspect -f ${'{{.State.Running}}'} ${containerName}`;
+    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker inspect -f ${'{{.State.Running}}'} ${containerName}`;
     const running = (result.stdout?.toString() || '').trim() === 'true';
     if (verbose) {
       console.log(`[VERBOSE] isolation-runner: docker inspect for '${containerName}': ${running ? 'running' : 'not running'}`);
@@ -891,7 +892,7 @@ export async function checkDockerContainerExists(containerName, verbose = false)
   if (!containerName) return false;
   try {
     const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker inspect -f ${'{{.State.Status}}'} ${containerName}`;
+    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker inspect -f ${'{{.State.Status}}'} ${containerName}`;
     const code = Number.isFinite(result.code) ? result.code : 0;
     const state = (result.stdout?.toString() || '').trim();
     const exists = code === 0 && state !== '';
@@ -925,7 +926,7 @@ export async function getDockerContainerWritableLayerSize(containerName, verbose
   if (!containerName) return null;
   try {
     const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker inspect --size -f ${'{{.SizeRw}}'} ${containerName}`;
+    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker inspect --size -f ${'{{.SizeRw}}'} ${containerName}`;
     const bytes = parseDockerContainerWritableLayerSizeOutput(result.stdout?.toString() || '');
     if (verbose) {
       const label = bytes === null ? 'unknown' : `${bytes} bytes`;
@@ -956,7 +957,7 @@ export async function releaseDockerContainerStartGate(containerName, verbose = f
   for (let attempt = 1; attempt <= 5; attempt++) {
     try {
       const $ = await getCommandStreamDollar();
-      const result = await $({ mirror: false, signal: AbortSignal.timeout(1500) })`docker exec ${containerName} sh -c ${releaseCommand}`;
+      const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(1500) })`docker exec ${containerName} sh -c ${releaseCommand}`;
       if (result.code) throw new Error('Docker refused to release the start gate');
       if (verbose) {
         console.log(`[VERBOSE] isolation-runner: released docker start gate for '${containerName}'`);
@@ -1041,7 +1042,7 @@ export async function finalizeDockerContainerStartGate(containerName, { resource
 export async function checkTmuxSessionRunning(sessionName, verbose = false) {
   try {
     const $ = await getCommandStreamDollar();
-    await $({ mirror: false, signal: AbortSignal.timeout(3000) })`tmux has-session -t ${sessionName}`;
+    await probeCommand($, { mirror: false, signal: AbortSignal.timeout(3000) })`tmux has-session -t ${sessionName}`;
     if (verbose) console.log(`[VERBOSE] isolation-runner: tmux has-session '${sessionName}': running`);
     return true;
   } catch {
@@ -1083,7 +1084,7 @@ export async function checkBackendSessionAlive(sessionId, backend, verbose = fal
 export async function checkDockerImagePresent(image, verbose = false) {
   try {
     const $ = await getCommandStreamDollar();
-    await $({ mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker image inspect ${image}`;
+    await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker image inspect ${image}`;
     if (verbose) console.log(`[VERBOSE] isolation-runner: docker image inspect '${image}': present`);
     return true;
   } catch {
@@ -1110,7 +1111,7 @@ export async function checkDockerImagePresent(image, verbose = false) {
 export async function checkDockerStorageDriver(verbose = false) {
   try {
     const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker info --format ${'{{.Driver}}'}`;
+    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker info --format ${'{{.Driver}}'}`;
     const driver = (result.stdout?.toString() || '').trim().toLowerCase() || null;
     if (verbose) console.log(`[VERBOSE] isolation-runner: docker storage driver: ${driver || '(unknown)'}`);
     return driver;

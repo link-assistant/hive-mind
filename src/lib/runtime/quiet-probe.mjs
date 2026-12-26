@@ -27,7 +27,7 @@
  *
  *   const result = await $(QUIET_PROBE)`gh api user --jq .login`;
  */
-export const QUIET_PROBE = Object.freeze({ mirror: false, capture: true });
+export const QUIET_PROBE = Object.freeze({ mirror: false, capture: true, stdin: 'ignore', interactive: false });
 
 const quietProbeCache = new WeakMap();
 

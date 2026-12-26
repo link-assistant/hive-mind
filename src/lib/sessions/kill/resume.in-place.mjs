@@ -221,7 +221,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
     if (!applied?.success) return { ...miss('limits-unverified'), error: 'Cannot apply the recovery memory policy.' };
     sessionInfo.containerResourceLimits = applied.resolved;
     const { guardedResume } = await import('../../docker/task-memory.mjs');
-    command = guardedResume(command, applied.resolved.memoryBytes);
+    command = guardedResume(command, applied.resolved.memoryBytes, applied.resolved.capacityBytes);
   }
   const resume = () => {
     // A stop may arrive while waiting for the snapshot guard. An explicit

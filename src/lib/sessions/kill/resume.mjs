@@ -153,6 +153,15 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
       return fail('stopped-by-user');
     };
     if (sessionInfo?.stopRequestedByUser) return stopped();
+    if (sessionInfo.containerResourceLimits?.requested?.memoryPolicy?.attempt) {
+      const { checkRecoveryMemory } = await import('../../docker/task-memory.mjs');
+      const admission = await checkRecoveryMemory(sessionInfo.containerResourceLimits);
+      sessionInfo.recoveryMemory = admission;
+      if (!admission.ok) {
+        await notify({ phase: 'failed', attempt: plan.attempt, reason: admission.reason });
+        return fail('memory-headroom');
+      }
+    }
     await notify({ phase: 'launching', attempt: plan.attempt });
     // Preferred path: re-enter the container the work already happened in.
     const recoveryStartedAt = new Date().toISOString();

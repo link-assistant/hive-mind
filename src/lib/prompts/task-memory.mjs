@@ -9,7 +9,10 @@ export function withTaskMemory(prompt, snapshot, managed = Boolean(process.env.H
   const { limitBytes, currentBytes } = snapshot === undefined ? readCgroupMemory() || {} : snapshot || {};
   const known = Number.isFinite(limitBytes) && limitBytes > 0;
   const remaining = known && Number.isFinite(currentBytes) ? Math.max(0, limitBytes - currentBytes) : null;
-  const instruction = `${prefix}${gib(known ? limitBytes : null)}, shared with all subprocesses. Current headroom ${gib(remaining)}. Run builds serially and tests in small batches.`;
+  const percent = Number(process.env.HIVE_TASK_PERCENT);
+  const capacity = Number(process.env.HIVE_TASK_CAPACITY) || (known && percent > 0 ? Math.round((limitBytes * 100) / percent) : null);
+  const ratio = known && capacity >= limitBytes ? ' (' + ((100 * limitBytes) / capacity).toFixed(1) + '% of ' + gib(capacity) + ')' : '';
+  const instruction = `${prefix}${gib(known ? limitBytes : null)}${ratio}, shared with all subprocesses. Current headroom ${gib(remaining)}. Run builds serially and tests in small batches.`;
   return [
     instruction,
     ...String(prompt || '')

@@ -80,7 +80,31 @@ export async function verifiedLimit(container, expected, read = dockerRead) {
   return value;
 }
 
-export function guardedResume(command, limit) {
+export function guardedResume(command, limit, capacity) {
   if (!Number.isSafeInteger(limit) || limit <= 0) throw new Error('Missing resume RAM limit');
-  return `limit=$( ${readLimit} ) && [ "$limit" -le ${limit} ] && [ "$limit" -gt ${Math.max(0, limit - 65536)} ] || exit 125; export CARGO_BUILD_JOBS=1 CMAKE_BUILD_PARALLEL_LEVEL=1; ${command}`;
+  return `limit=$( ${readLimit} ) && [ "$limit" -le ${limit} ] && [ "$limit" -gt ${Math.max(0, limit - 65536)} ] || exit 125; export CARGO_BUILD_JOBS=1 CMAKE_BUILD_PARALLEL_LEVEL=1 HIVE_TASK_CAPACITY=${Number.isSafeInteger(capacity) ? capacity : ''}; ${command}`;
+}
+
+// Capacity determines a ceiling. Current free memory only affects admission.
+// Keep a reserve for the host and ask a serial recovery to fit a smaller
+// working set. Once a task has failed at its floor, require operator action.
+export function recoveryAdmission(limits, { availableBytes, peakBytes, hostBytes } = {}) {
+  const policy = limits?.requested?.memoryPolicy;
+  if (!policy?.attempt) return { ok: true };
+  const capacity = limits.capacityBytes;
+  const automaticFloor = policy.initial - (policy.attempt - 1) * policy.step <= policy.floor;
+  const nextLimit = Math.floor((capacity * parseFloat(limits.requested.memory)) / 100);
+  const reserve = Math.ceil((hostBytes || capacity) * 0.1);
+  const needed = Math.ceil(Math.min(peakBytes || nextLimit, nextLimit) / 2);
+  const sample = { availableBytes, reserve, needed, peakBytes, nextLimit };
+  if (automaticFloor) return { ...sample, ok: false, reason: 'Previous recovery exhausted the automatic RAM floor. Reduce the workload or configure a larger limit before resuming.' };
+  if (!Number.isFinite(availableBytes) || !Number.isFinite(needed) || needed <= 0) return { ...sample, ok: false, reason: 'Recovery deferred until host memory headroom can be verified.' };
+  if (availableBytes - reserve < needed) return { ...sample, ok: false, reason: 'Insufficient host memory for a serial recovery. Free memory before resuming.' };
+  return { ...sample, ok: true };
+}
+
+export async function checkRecoveryMemory(limits) {
+  const memory = await readFile('/proc/meminfo', 'utf8').catch(() => '');
+  const read = field => Number(new RegExp('^' + field + ':\\s+(\\d+)', 'm').exec(memory)?.[1]) * 1024;
+  return recoveryAdmission(limits, { availableBytes: read('MemAvailable'), hostBytes: read('MemTotal'), peakBytes: limits?.lastPeakBytes });
 }

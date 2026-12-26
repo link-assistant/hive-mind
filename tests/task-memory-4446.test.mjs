@@ -46,3 +46,15 @@ test('missing Docker disk data cannot be replaced by free temporary storage', as
   assert.equal(free, null);
   assert.equal((await waitForSnapshotDiskHeadroom({ measure: async () => ({ availableBytes: free }), requireKnown: true, waitMs: 0 })).ok, false);
 });
+
+import { recoveryAdmission } from '../src/lib/docker/task-memory.mjs';
+test('host pressure defers recovery without shrinking a ceiling and a failed floor stops the chain', () => {
+  let requested = afterOom(managedMemory({}, {}), { event: '1', kills: 1, container: 'task' });
+  const limits = { requested, capacityBytes: 1000 };
+  assert.equal(recoveryAdmission(limits, { availableBytes: 300 }).ok, false);
+  assert.equal(recoveryAdmission(limits, {}).ok, false);
+  assert.equal(recoveryAdmission(limits, { availableBytes: 700 }).ok, true);
+  assert.equal(limits.requested.memoryPolicy.attempt, 1);
+  for (let kills = 2; kills <= 7; kills++) requested = afterOom(requested, { event: String(kills), kills, container: 'task' });
+  assert.match(recoveryAdmission({ ...limits, requested }, { availableBytes: 1000 }).reason, /floor/);
+});

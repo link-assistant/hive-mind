@@ -1,3 +1,4 @@
+import { hasMainOom } from '../../../recovery/oom.mjs';
 import { observeWork, boundedProbe } from '../../runtime/probe-deadline.mjs';
 import { cloudItems } from '../../git-hosting/hosts.mjs';
 /**
@@ -988,10 +989,11 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       const canRecover = !sessionInfo.stopRequestedByUser && !killReport.stopped;
       const shouldAttemptKillRecovery = canRecover && (killReport.killed || killReport.oomEventOnly) && !killReport.deliberateStop && !sessionInfo?.containerResourceLimitExceeded;
       const limits = sessionInfo.containerResourceLimits;
-      if (shouldAttemptKillRecovery && limits?.requested?.memoryPolicy && (killReport.oomEventOnly || statusResult?.exitEvidence?.mainOom || statusResult?.cgroupMemory?.oomKills > 0)) {
-        const next = afterOom(limits.requested, { container: sessionInfo.dockerContainerName || sessionName, kills: statusResult?.cgroupMemory?.oomKills, main: statusResult?.exitEvidence?.mainOom === true, event: [sessionName, sessionInfo.killRecoveryAttempts || 0].join('/') });
+      if (shouldAttemptKillRecovery && limits?.requested?.memoryPolicy && (killReport.oomEventOnly || hasMainOom(statusResult) || statusResult?.cgroupMemory?.oomKills > 0)) {
+        const next = afterOom(limits.requested, { container: sessionInfo.dockerContainerName || sessionName, kills: statusResult?.cgroupMemory?.oomKills, main: hasMainOom(statusResult), event: [sessionName, sessionInfo.killRecoveryAttempts || 0].join('/') });
         if (next !== limits.requested) {
           limits.requested = next;
+          limits.lastPeakBytes = statusResult?.cgroupMemory?.peakBytes;
           persistSessionSnapshot(sessionName, sessionInfo);
         }
       }

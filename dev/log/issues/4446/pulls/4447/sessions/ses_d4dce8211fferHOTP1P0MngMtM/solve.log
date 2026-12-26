@@ -15297,3 +15297,51 @@ remote:
 [2026-12-26T11:55:45.726Z] [INFO]    Solve resume mode:   "/home/box/.nvm/versions/node/v26.15.1/bin/node" "/home/box/.bun/bin/solve" "https://github.com/link-assistant/hive-mind/issues/4446" --resume "ses_d4dce8211fferHOTP1P0MngMtM" --tool "agent" --model "formal-ai" --working-directory "/tmp/gh-issue-solver-1798285870115"
 [2026-12-26T11:55:45.726Z] [INFO] 
 [2026-12-26T11:55:45.728Z] [INFO] 🔍 Development log finalize: issue #4446, PR #4447, branch issue-4446-236eb1ef5dd8, session ses_d4dce8211fferHOTP1P0MngMtM, log slice from byte 0
+[2026-12-26T11:56:04.023Z] [INFO] 🧾 Development log artifacts written to dev/log/issues/4446/pulls/4447/sessions/ses_d4dce8211fferHOTP1P0MngMtM (log bytes 0-4056717)
+[2026-12-26T11:56:04.024Z] [INFO] 🧾 Development log artifacts written to ./dev/log/issues/4446/pulls/4447
+[2026-12-26T11:56:04.144Z] [STDOUT] [issue-4446-236eb1ef5dd8 52fe646da] Add development log for issue #4446 PR #4447
+ 2 files changed, 15319 insertions(+)
+ create mode 100644 dev/log/issues/4446/pulls/4447/sessions/ses_d4dce8211fferHOTP1P0MngMtM/metadata.json
+ create mode 100644 dev/log/issues/4446/pulls/4447/sessions/ses_d4dce8211fferHOTP1P0MngMtM/solve.log
+[2026-12-26T11:56:04.145Z] [INFO] ✅ Development log committed
+[2026-12-26T11:56:06.235Z] [STDOUT] To https://github.com/link-assistant/hive-mind.git
+   eee307c3a..52fe646da  issue-4446-236eb1ef5dd8 -> issue-4446-236eb1ef5dd8
+[2026-12-26T11:56:06.239Z] [INFO] ✅ Development log pushed
+[2026-12-26T11:56:06.242Z] [INFO] 🔍 Checking if AI created any comments during session (--auto-attach-solution-summary)...
+[2026-12-26T11:56:06.726Z] [INFO] 🔎 /user is not readable with this token; using its GraphQL identity 'github-actions[bot]'
+[2026-12-26T11:56:06.727Z] [INFO] 🔎 Checking comments by 'github-actions[bot]' after session start 2026-12-26T11:51:52.996Z (PR #4447, issue #4446)
+[2026-12-26T11:56:07.097Z] [INFO]    📨 PR conversation comments after session start by 'github-actions[bot]' (excluding tool-generated): 0
+[2026-12-26T11:56:07.425Z] [INFO]    📝 PR review (inline) comments after session start by 'github-actions[bot]': 0
+[2026-12-26T11:56:07.783Z] [INFO]    📝 PR reviews after session start by 'github-actions[bot]': 0
+[2026-12-26T11:56:08.067Z] [INFO]    📨 Issue comments after session start by 'github-actions[bot]' (excluding tool-generated): 0
+[2026-12-26T11:56:08.068Z] [INFO] 📝 No AI comments detected, attaching working session summary...
+[2026-12-26T11:56:09.375Z] [INFO] ✅ Working session summary attached to pr #4447 (id=8092348522)
+[2026-12-26T11:56:09.377Z] [INFO] 
+[2026-12-26T11:56:09.377Z] [INFO] 🔍 Searching for created pull requests or comments...
+[2026-12-26T11:56:09.677Z] [INFO]   ℹ️  Integration token cannot read the authenticated user; matching comments written by the app
+[2026-12-26T11:56:09.678Z] [INFO] 
+[2026-12-26T11:56:09.678Z] [INFO] 🔍 Checking for pull requests from branch issue-4446-236eb1ef5dd8...
+[2026-12-26T11:56:10.070Z] [INFO]   ✅ Found pull request #4447: "[WIP] Solve queue stalls with 14 pending: timed-out TTY subprocesses strand consumer, monitors and stop watcher, hive-manager recovery misses 9 requests"
+[2026-12-26T11:56:11.317Z] [INFO]   📝 Removing [WIP] prefix from PR title...
+[2026-12-26T11:56:12.794Z] [INFO]   ✅ Updated PR title to: "Solve queue stalls with 14 pending: timed-out TTY subprocesses strand consumer, monitors and stop watcher, hive-manager recovery misses 9 requests"
+[2026-12-26T11:56:12.796Z] [INFO]   📝 Updating PR description to remove placeholder text...
+[2026-12-26T11:56:13.585Z] [WARNING]   ⚠️  PR #4447 has an empty diff - the description will say so instead of claiming changes
+[2026-12-26T11:56:13.880Z] [STDERR] [use-m] use('fs') joined an in-flight load (alias fs-v-latest)
+[2026-12-26T11:56:15.317Z] [INFO]   ✅ Updated PR description with solution summary
+[2026-12-26T11:56:16.527Z] [INFO] 
+[2026-12-26T11:56:16.527Z] [INFO] 📎 Uploading solution draft log to Pull Request...
+[2026-12-26T11:56:16.531Z] [STDOUT] [HIVE-MIND SOLVE] {"phase":"uploading-log","since":"2026-12-26T11:56:16.531Z","at":"2026-12-26T11:56:16.531Z"}
+[2026-12-26T11:56:16.532Z] [STDERR] [use-m] use('fs') joined an in-flight load (alias fs-v-latest)
+[2026-12-26T11:56:16.575Z] [INFO] 📈 Resource usage (log upload start, 4MB log):
+[2026-12-26T11:56:16.575Z] [INFO]    CPU load: 0.91 1.28 0.89 (4 CPUs)
+[2026-12-26T11:56:16.575Z] [INFO]    Memory: 14.0 GB available / 15.3 GB total (1.3 GB used)
+[2026-12-26T11:56:16.575Z] [INFO]    Process RSS: 210 MB, V8 heap: 71 MB used of 4.1 GB limit (1.7%)
+[2026-12-26T11:56:16.575Z] [INFO]    Disk (/): 75.5 GB available / 144.3 GB total (47.6% used)
+[2026-12-26T11:56:16.575Z] [INFO]    Agent snapshot stores (/home/box/.local/share/link-assistant-agent): 1 store(s), 2 MB
+[2026-12-26T11:56:16.575Z] [INFO]    Container memory (cgroup v2): 3.1 GB used of no limit of its own, peak 3.6 GB; processes killed by the OOM killer so far: 0
+[2026-12-26T11:56:16.575Z] [INFO] 📈 [RESOURCES] phase=log_upload_start ts=2026-12-26T11%3A56%3A16.539Z load1=0.91 load5=1.28 load15=0.89 cpuCount=4 memTotalBytes=16464277504 memAvailableBytes=15063543808 memUsedBytes=1400733696 processRssBytes=220491776 processHeapUsedBytes=74711472 processHeapTotalBytes=80109568 processExternalBytes=14117802 processHeapLimitBytes=4395630592 processHeapUsedPercent=1.6996758584757798 diskPath=%2F diskTotalBytes=154894188544 diskAvailableBytes=81075499008 diskUsedBytes=73801912320 diskUsedPercent=47.646663192296245 mem=14.0%20GB%20available%20%2F%2015.3%20GB%20total heap=71%20MB%20used%20of%204.1%20GB%20limit%20(1.7%25) disk=75.5%20GB%20available%20%2F%20144.3%20GB%20total agentStatePath=%2Fhome%2Fbox%2F.local%2Fshare%2Flink-assistant-agent agentStoreCount=1 agentStoreBytes=1634986 cgroupVersion=2 cgroupMemLimitBytes=null cgroupMemCurrentBytes=3350392832 cgroupMemPeakBytes=3888611328 cgroupOomEvents=0 cgroupOomKills=0
+[2026-12-26T11:56:16.743Z] [INFO]   🤖 Model info fetched for comment
+[2026-12-26T11:56:16.751Z] [INFO]   ⏭️  Log is 4MB — skipping inline comment construction, the log goes straight to gh-upload-log
+[2026-12-26T11:56:16.752Z] [INFO]   📁 Log file too large for inline comment (4MB), using gh-upload-log
+[2026-12-26T11:56:16.757Z] [INFO]   📎 Uploading log using gh-upload-log...
+[2026-12-26T11:56:17.132Z] [INFO]   🔍 Repository visibility: public, log upload will be public

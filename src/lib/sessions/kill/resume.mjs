@@ -280,7 +280,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
 
     if (verbose) {
       const how = inPlace.resumed ? `resumed in place (${inPlace.mode || 'unknown mode'})` : `started fresh (in-place resume skipped: ${inPlace.reason})`;
-      console.log(`[VERBOSE] Session ${sessionName} was killed; recovery session ${newSessionId} ${how} (attempt ${plan.attempt}/${plan.maxAttempts}): ${launchCommand.display}`);
+      console.log(`[VERBOSE] Session ${sessionName} ended; recovery session ${newSessionId} ${how} (attempt ${plan.attempt}/${plan.maxAttempts}): ${launchCommand.display}`);
     }
     await notify({ phase: 'launching', stage: 'accepted', reason: recoveryNote, attempt: plan.attempt, nextSession: newSessionId, executionUuid });
     return { resumed: true, reason: inPlace.resumed ? inPlace.reason : 'started', sessionId: newSessionId, executionUuid, display: launchCommand.display, inPlace: inPlace.resumed, delayMs, freshResume };

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { recordThinking } from '../effective-thinking.mjs';
 import { formatCost } from '../../github/cost-info.mjs';
@@ -737,7 +738,8 @@ const runTask = async (params, taskEnv) => {
     const promptForAttempt = [prompt, baseBranchInterventionPrompt, codexContinuationPrompt].filter(Boolean).join('\n\n') + (baseBranchInterventionPrompt || codexContinuationPrompt ? '\n' : '');
     const cgroupBefore = getCgroupMemory();
     await log(`📈 Codex cgroup memory before execution: ${JSON.stringify(cgroupBefore)}`, { verbose: true });
-    const combinedPrompt = [systemPrompt, promptForAttempt, buildCodexMemoryBudgetPrompt(cgroupBefore)].filter(Boolean).join('\n\n');
+    const memoryAwareSystem = process.env.HIVE_MIND_PARENT_SESSION_ID ? withTaskMemory(systemPrompt, cgroupBefore) : [systemPrompt, buildCodexMemoryBudgetPrompt(cgroupBefore)].filter(Boolean).join('\n\n');
+    const combinedPrompt = [memoryAwareSystem, promptForAttempt].filter(Boolean).join('\n\n');
     // Write the combined prompt to a file for stdin redirection
     // Use OS temporary directory instead of repository workspace to avoid polluting the repo
     const promptFile = path.join(os.tmpdir(), `codex_prompt_${Date.now()}_${process.pid}.txt`);

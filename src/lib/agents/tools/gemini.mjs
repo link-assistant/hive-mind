@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { runAutonomousTask } from '../../cli/tasks/autonomous-task.mjs';
 import { buildGeolocationEnv, withGeolocationPolicy } from '../../prompts/geolocation-policy.mjs';
@@ -421,7 +422,7 @@ export const executeGeminiCommand = async params => runAutonomousTask('gemini', 
 
 const runTask = async (params, taskEnv) => {
   const { tempDir, workspaceTmpDir, branchName, prompt, systemPrompt: originalSystemPrompt, argv, log, formatAligned, getResourceSnapshot, forkedRepo, feedbackLines, geminiPath, $, waitForRetryDelay = waitWithCountdown } = params;
-  const systemPrompt = withGeolocationPolicy(originalSystemPrompt, argv);
+  const systemPrompt = withTaskMemory(withGeolocationPolicy(originalSystemPrompt, argv));
   const initialStorage = await admitNativeGeminiStorage({ command: geminiPath, useRouter: argv?.useRouter, expected: params[nativeStorageAdmission] });
   const recheckStorage = () => admitNativeGeminiStorage({ command: geminiPath, useRouter: argv?.useRouter, expected: initialStorage });
 

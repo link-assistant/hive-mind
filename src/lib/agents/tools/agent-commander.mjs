@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { buildGeolocationEnv, buildCodexGeolocationConfigArgs, withGeolocationPolicy } from '../../prompts/geolocation-policy.mjs';
 import { formatCost } from '../../github/cost-info.mjs';
@@ -191,7 +192,7 @@ export const buildAgentCommanderControllerOptions = ({ tool, tempDir, prompt, sy
   tool,
   workingDirectory: tempDir,
   prompt,
-  systemPrompt: withGeolocationPolicy(systemPrompt, argv),
+  systemPrompt: withTaskMemory(withGeolocationPolicy(systemPrompt, argv)),
   model: resolveAgentCommanderModel(tool, argv.model, argv),
   json: tool !== 'agent',
   resume: argv.resume,

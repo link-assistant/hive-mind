@@ -95,12 +95,13 @@ export async function measureSnapshotDisk({ sessionInfo, containerName, runner, 
  * Re-measure until the snapshot fits or the wait runs out.
  * @returns {Promise<{ok: boolean, waitedMs: number, evaluation: Object}>}
  */
-export async function waitForSnapshotDiskHeadroom({ measure, onWaiting = async () => {}, sleep = interruptibleDelay, now = Date.now, waitMs = SNAPSHOT_DISK_WAIT_MS, pollMs = SNAPSHOT_DISK_POLL_MS } = {}) {
+export async function waitForSnapshotDiskHeadroom({ requireKnown = false, cancelled = () => false, measure, onWaiting = async () => {}, sleep = interruptibleDelay, now = Date.now, waitMs = SNAPSHOT_DISK_WAIT_MS, pollMs = SNAPSHOT_DISK_POLL_MS } = {}) {
   const startedAt = now();
   for (;;) {
     const evaluation = evaluateSnapshotDiskHeadroom((await measure()) || {});
     const waitedMs = now() - startedAt;
-    if (evaluation.ok) return { ok: true, waitedMs, evaluation };
+    if (cancelled()) return { ok: false, waitedMs, evaluation };
+    if (evaluation.ok && (!requireKnown || evaluation.known)) return { ok: true, waitedMs, evaluation };
     if (waitedMs >= waitMs) return { ok: false, waitedMs, evaluation };
     await onWaiting(evaluation);
     await sleep(Math.max(1, Math.min(pollMs, waitMs - waitedMs)));

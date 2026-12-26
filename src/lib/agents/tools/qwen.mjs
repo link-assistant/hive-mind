@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { runAutonomousTask } from '../../cli/tasks/autonomous-task.mjs';
 import { buildGeolocationEnv, withGeolocationPolicy } from '../../prompts/geolocation-policy.mjs';
@@ -509,7 +510,7 @@ export const executeQwenCommand = async params => runAutonomousTask('qwen', para
 
 const runTask = async (params, taskEnv) => {
   const { tempDir, branchName, prompt, systemPrompt: originalSystemPrompt, argv, log, formatAligned = (_icon, label, value = '') => `${label} ${value}`.trim(), getResourceSnapshot = async () => ({ memory: '\nunknown', load: 'unknown' }), forkedRepo, feedbackLines, qwenPath = 'qwen', $: dollar = $, waitForRetryDelay = waitWithCountdown } = params;
-  const systemPrompt = withGeolocationPolicy(originalSystemPrompt, argv);
+  const systemPrompt = withTaskMemory(withGeolocationPolicy(originalSystemPrompt, argv));
 
   let retryCount = 0;
   // Issue #2169: retries are bounded by a wall-clock budget (12 h by default, configurable via

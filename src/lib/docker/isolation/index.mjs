@@ -35,6 +35,7 @@ import { buildTaskImageProvenanceEnv, refreshTaskImage } from '../../cli/tasks/i
 import { buildRouterGitConfigEntries, buildRouterTaskEnv, hasUseRouterFlag, isRouterEnabled, resolveRouterGitHubRouting, resolveRouterTaskRoute } from '../../router/isolation.mjs';
 import { acquireRouterForTask, attachRouterTaskContainer, registerFormalAiWithRouter, releaseRouterForTask, watchRouterTaskContainer } from '../../router/task-isolation.mjs';
 import { buildGitConfigEnv, GIT_PUSH_GUARD_CONTAINER_DIR, GIT_PUSH_GUARD_ESCAPE_ENV, hasForcePushOptIn, installGitPushGuard } from '../../git/push-guard.mjs';
+import { managedMemory } from '../task-memory.mjs';
 import { applyDockerContainerResourceLimits, hasContainerResourceLimits, normalizeContainerResourceLimits } from '../container-resource-limits.mjs';
 export { getDockerIsolationImage, resolveDockerIsolationImageTag } from '../../cli/hive/mind-image.mjs';
 // Re-export the shared status predicates so existing callers that reach them via the isolation-runner module (e.g. session-monitor's `runner.isExecutingSessionStatus`) keep working. The canonical definitions live in lib/sessions/status.mjs so the killed/terminated/oom vocabulary stays consistent everywhere (issue #1927).
@@ -204,6 +205,7 @@ export async function prepareDockerIsolationStart(command, args, options) {
   // Force the inner shell so start-command does not probe the image to detect one (see DOCKER_ISOLATION_SHELL).
   startArgs.push('--shell', DOCKER_ISOLATION_SHELL);
   // The image already sets HOME=/home/box and WORKDIR /home/box; pass HOME explicitly anyway so the credential mounts under /home/box resolve even if a future image forgets to. start-command has no --workdir flag, so the working directory comes from the image's WORKDIR.
+  if (options.containerResourceLimits?.memoryPolicy) startArgs.push('-e', 'CARGO_BUILD_JOBS=1', '-e', 'CMAKE_BUILD_PARALLEL_LEVEL=1');
   startArgs.push('-e', `HOME=${DOCKER_CONTAINER_HOME}`, '-e', `HIVE_MIND_PARENT_SESSION_ID=${sessionId || ''}`, '-e', `HIVE_MIND_IMAGE_VARIANT=${resolveImageVariant(image, env)}`);
   for (const name of ['HIVE_MIND_AGENTIC_CLI_AUTO_UPDATE', 'HIVE_MIND_AGENTIC_CLI_UPDATE_ONLY', 'HIVE_MIND_AGENTIC_CLI_UPDATE_EXCLUDE', 'HIVE_MIND_NETWORK_RETRY_BUDGET_MS', 'HIVE_MIND_NETWORK_RETRY_MAX_DELAY_MS', 'HIVE_MIND_NETWORK_DEBUG', 'HIVE_MIND_DEADLINE_AT_MS']) {
     if (env[name] !== undefined) startArgs.push('-e', `${name}=${env[name]}`);
@@ -427,7 +429,7 @@ export async function executeWithIsolation(command, args, options = {}) {
   let containerResourceLimits;
   let containerResourceLimitsConfigured;
   try {
-    containerResourceLimits = normalizeContainerResourceLimits(options.containerResourceLimits);
+    containerResourceLimits = normalizeContainerResourceLimits(backend === 'docker' ? managedMemory(options.containerResourceLimits, options.env || process.env) : options.containerResourceLimits);
     containerResourceLimitsConfigured = hasContainerResourceLimits(containerResourceLimits);
   } catch (error) {
     return failLaunch(`Invalid container resource limit: ${error?.message || error}`);
@@ -500,6 +502,7 @@ export async function executeWithIsolation(command, args, options = {}) {
     backend === 'docker'
       ? {
           ...options,
+          containerResourceLimits,
           env: await resolveFormalAiIsolationEnv(taskEnv),
         }
       : options;

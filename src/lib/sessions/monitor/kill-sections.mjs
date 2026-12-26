@@ -181,7 +181,7 @@ export async function buildKillCompletionSections({ sessionName, sessionInfo, st
     }
     if (!survived) sections.push(`Detected at: ${detectedAt}`);
     if (!survived && observedAt) sections.push(`Earlier container OOM event first observed by the bot at ${observedAt}.`);
-    if (oomEventOnly) sections.push(`⚠️ A container OOM event affected a child process. The work process continued and later failed with exit code ${exitCode}.`);
+    if (oomEventOnly) sections.push(`⚠️ The container recorded an OOM event. The victim is unknown. The solver wrapper later reported exit code ${exitCode}.`);
     if (deliberateStop && killed) sections.push(`ℹ️ solve had already stopped on its own ("${deliberateStop.line}") before the process was killed, so it is not restarted automatically.`);
     else if (deliberateStop) sections.push(`ℹ️ The work did not fail because of it: solve stopped on its own ("${deliberateStop.line}"), so it is not restarted automatically.`);
     // Issue #2498: the diagnostics must not then call the OOM event the "Cause".
@@ -254,7 +254,7 @@ export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, s
   // launch. Never substitute a successor's live log in that case.
   const logPath = attemptLog === undefined ? sessionInfo?.logPath : attemptLog?.path;
   const range = attemptLog === undefined && attachLogs && !recovered ? await captureAttemptLog(logPath, sessionLogStartBytes(sessionInfo)) : attemptLog;
-  const cause = oomEventOnly ? 'earlier child OOM' : diagnosis?.cause === KILL_CAUSE_OUT_OF_MEMORY ? 'out of memory (OOM)' : diagnosis?.summary || 'working session killed';
+  const cause = oomEventOnly ? 'earlier container OOM (victim unknown)' : diagnosis?.cause === KILL_CAUSE_OUT_OF_MEMORY ? 'out of memory (OOM)' : diagnosis?.summary || 'working session killed';
   const outcome = resumed ? '⚠️' : '❌';
   const action = resumed ? 'restarted' + (attempt ? ' (recovery ' + attempt + '/' + maxAttempts + ')' : '') : 'stopped';
 

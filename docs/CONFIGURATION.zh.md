@@ -327,7 +327,7 @@ Hive Mind 默认将 `CLAUDE_CODE_PROMPT_CACHE_TTL`（主对话）和 `CLAUDE_COD
 | `TELEGRAM_SOLVE_RESPECT_BLOCKERS`               | false    | 实验性：solve 命令遵守 GitHub 阻塞项和未关闭的子 issue，等同于 `--respect-blockers` |
 | `TELEGRAM_BATCH_RESPECT_BLOCKERS`               | true     | 包含多个链接的 solve 命令先启动未被阻塞的 issue，其余的在其阻塞项之后排队           |
 | `TELEGRAM_CONTAINER_CPU`                        | （无）   | Docker 任务 CPU 限制：固定核心数（`1.5`）或宿主机百分比（`50%`）                    |
-| `TELEGRAM_CONTAINER_MEMORY`                     | 25%      | Docker 任务内存限制：容量（`2GiB`）或宿主机百分比（`25%`）                          |
+| `TELEGRAM_CONTAINER_MEMORY`                     | 61.8034% | Docker 任务内存限制：容量（`2GiB`）或宿主机百分比（`25%`）                          |
 | `TELEGRAM_CONTAINER_DISK`                       | （无）   | Docker 任务可写层限制：容量（`20GB`）或可用磁盘百分比（`10%`）                      |
 | `TELEGRAM_CONTAINER_CPU_PENALTY`                | `true`   | 限流长时间占满全部 CPU 的 Docker 任务（issue #2801）；`false` 关闭                  |
 | `TELEGRAM_CONTAINER_CPU_PENALTY_CPUS`           | `2`      | 被惩罚的 Docker 任务的 CPU 上限                                                     |

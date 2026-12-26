@@ -215,7 +215,14 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
       if (verbose) console.log(`[VERBOSE] Reusing retained workspace ${workspace}`);
     }
   }
-  const command = replacement ? `exec ${buildShellCommand(replacement.binary || sessionInfo?.command || 'solve', replacement.args)}` : null;
+  let command = replacement ? `exec ${buildShellCommand(replacement.binary || sessionInfo?.command || 'solve', replacement.args)}` : null;
+  if (command && sessionInfo.containerResourceLimits?.requested?.memoryPolicy && runner.applyDockerContainerResourceLimits) {
+    const applied = await runner.applyDockerContainerResourceLimits(decision.containerName, sessionInfo.containerResourceLimits.requested, { stopped: true });
+    if (!applied?.success) return { ...miss('limits-unverified'), error: 'Cannot apply the recovery memory policy.' };
+    sessionInfo.containerResourceLimits = applied.resolved;
+    const { guardedResume } = await import('../../docker/task-memory.mjs');
+    command = guardedResume(command, applied.resolved.memoryBytes);
+  }
   const resume = () => {
     // A stop may arrive while waiting for the snapshot guard. An explicit
     // operator resume intentionally re-enters a stopped retained container.

@@ -1,0 +1,86 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+export const DEFAULT_MEMORY_PERCENT = (Math.sqrt(5) - 1) * 50;
+
+export function managedMemory(input = {}, env = process.env) {
+  const override = input?.memory || env.TELEGRAM_CONTAINER_MEMORY;
+  if (override) return { ...input, memory: override };
+  const initial = Number(env.TELEGRAM_CONTAINER_MEMORY_INITIAL_PERCENT || DEFAULT_MEMORY_PERCENT);
+  const floor = Number(env.TELEGRAM_CONTAINER_MEMORY_FLOOR_PERCENT || 50);
+  const step = Number(env.TELEGRAM_CONTAINER_MEMORY_STEP_PERCENT || 2);
+  const adaptive = env.TELEGRAM_CONTAINER_MEMORY_ADAPTIVE || 'true';
+  if (!(initial <= 100 && initial >= floor && floor >= 50 && step > 0 && step <= 50 && /^(?:true|false|1|0)$/i.test(adaptive))) throw new Error('Invalid automatic Docker memory policy');
+  return { ...input, memory: initial + '%', memoryPolicy: { initial, floor, step, adaptive: /^(?:1|true)$/i.test(adaptive), attempt: 0, source: 'automatic' } };
+}
+
+// Count a counter advance once. A repeated sticky Docker flag or exit 137
+// without new evidence must never change another generation's budget.
+export function afterOom(requested, { container, kills, main = false, event } = {}) {
+  const policy = requested?.memoryPolicy;
+  if (!policy?.adaptive || !container || !event || policy.event === event) return requested;
+  const counter = Number.isSafeInteger(kills) && kills > 0 ? kills : 0;
+  const previous = policy.container === container ? policy.kills || 0 : 0;
+  if (!main && counter <= previous) return requested;
+  const attempt = policy.attempt + 1;
+  const percent = Math.max(policy.floor, policy.initial - attempt * policy.step);
+  return { ...requested, memory: percent + '%', memoryPolicy: { ...policy, container, kills: counter, event, attempt, reason: main ? 'main process OOM' : 'cgroup OOM kill' } };
+}
+
+export function effectiveMemory(...bounds) {
+  const finite = bounds.filter(n => Number.isSafeInteger(n) && n > 0);
+  if (!finite.length) throw new Error('Docker memory capacity unavailable');
+  return Math.min(...finite);
+}
+
+async function dockerRead(args) {
+  const { stdout } = await promisify(execFile)('docker', args, { timeout: 10000, maxBuffer: 16384 });
+  return stdout.trim();
+}
+
+// Only trust a host cgroup path that belongs to this Docker container.
+// Skip the leaf itself (it may still carry the previous task limit).
+export function ancestorLimits(pid, id, read = path => readFileSync(path, 'utf8')) {
+  const limits = [];
+  if (!/^\d+$/.test(pid) || !/^\w{64}$/.test(id)) return limits;
+  try {
+    for (const line of read('/proc/' + pid + '/cgroup').split('\n')) {
+      const [, controllers, path] = line.split(':');
+      if (!path?.includes(id) || path.includes('..') || (controllers && !controllers.split(',').includes('memory'))) continue;
+      let parent = dirname(path);
+      while (parent !== '/') {
+        const file = controllers ? 'memory.limit_in_bytes' : 'memory.max';
+        try {
+          limits.push(Number(read(join('/sys/fs/cgroup', controllers ? 'memory' : '', parent, file))));
+        } catch {
+          /* no memory controller here */
+        }
+        parent = dirname(parent);
+      }
+    }
+  } catch {
+    /* Docker VM or a different PID namespace */
+  }
+  return limits;
+}
+
+export async function runtimeMemory(container, host, read = dockerRead) {
+  const engine = Number(await read(['info', '--format', '{{.MemTotal}}']));
+  if (!Number.isSafeInteger(engine) || engine <= 0) throw new Error('Docker engine memory capacity unavailable');
+  const [pid, id] = (await read(['inspect', '--format', '{{.State.Pid}} {{.Id}}', container])).split(' ');
+  return effectiveMemory(host, engine, ...ancestorLimits(pid, id));
+}
+
+export const readLimit = 'cat /sys/fs/cgroup/memory.max 2>/dev/null || cat /sys/fs/cgroup/memory/memory.limit_in_bytes';
+export async function verifiedLimit(container, expected, read = dockerRead) {
+  const value = Number(await read(['exec', container, 'sh', '-c', readLimit]));
+  if (!Number.isSafeInteger(value) || value <= 0 || value > expected || expected - value >= 65536) throw new Error('Docker cgroup RAM limit could not be verified');
+  return value;
+}
+
+export function guardedResume(command, limit) {
+  if (!Number.isSafeInteger(limit) || limit <= 0) throw new Error('Missing resume RAM limit');
+  return `limit=$( ${readLimit} ) && [ "$limit" -le ${limit} ] && [ "$limit" -gt ${Math.max(0, limit - 65536)} ] || exit 125; export CARGO_BUILD_JOBS=1 CMAKE_BUILD_PARALLEL_LEVEL=1; ${command}`;
+}

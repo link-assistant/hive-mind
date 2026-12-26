@@ -22,6 +22,7 @@ import { cloudItems } from '../../git-hosting/hosts.mjs';
  */
 import { sessionLogStartBytes } from '../recovery-footer.mjs';
 import { reportRecoveryLifecycle, recoveryLifecycleCallback } from '../recovery-lifecycle.mjs';
+import { afterOom } from '../../docker/task-memory.mjs';
 import { reportFixProgress } from '../../cli/fix/progress.mjs'; // Issue #3326: show /fix's "waiting for CI/CD" phase.
 import { reportSolveProgress } from '../../cli/solve/progress.mjs'; // Issue #4091: show /solve's watch phase.
 import { getSessionIssueContext, reportLivePullRequestLink } from '../live-pr-link.mjs'; // Issue #3469: PR link while running.
@@ -986,6 +987,14 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       let killRecovery = { resumed: false, sessionId: null, attempt: 0, maxAttempts: 0 };
       const canRecover = !sessionInfo.stopRequestedByUser && !killReport.stopped;
       const shouldAttemptKillRecovery = canRecover && (killReport.killed || killReport.oomEventOnly) && !killReport.deliberateStop && !sessionInfo?.containerResourceLimitExceeded;
+      const limits = sessionInfo.containerResourceLimits;
+      if (shouldAttemptKillRecovery && limits?.requested?.memoryPolicy && (killReport.oomEventOnly || statusResult?.exitEvidence?.mainOom || statusResult?.cgroupMemory?.oomKills > 0)) {
+        const next = afterOom(limits.requested, { container: sessionInfo.dockerContainerName || sessionName, kills: statusResult?.cgroupMemory?.oomKills, main: statusResult?.exitEvidence?.mainOom === true, event: [sessionName, sessionInfo.killRecoveryAttempts || 0].join('/') });
+        if (next !== limits.requested) {
+          limits.requested = next;
+          persistSessionSnapshot(sessionName, sessionInfo);
+        }
+      }
       if (killReport.killed || killReport.oomEventOnly) {
         // Issue #2408: one durable line per kill/OOM decision, so "why was this
         // (not) restarted?" can be answered from the session log afterwards.

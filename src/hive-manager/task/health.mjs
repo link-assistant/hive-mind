@@ -43,6 +43,9 @@ export async function taskHealth({ identifier, recheck } = {}) {
     nextAttempt: task.nextAttemptAt,
     recovery: task.recoveryAttempts,
     memoryBytes: task.memoryBytes,
+    capacityBytes: task.capacityBytes,
+    memoryPolicy: task.memoryPolicy,
+    telegramDeliveredAt: task.deliveredAt,
     container: task.isolation === 'docker' && task.sessionName ? (docker ? docker.get(task.sessionName) || 'absent' : 'unknown') : undefined,
     preview: task.source === 'queue' ? (['queued', 'waiting', 'waiting-for-tasks'].includes(task.status) && task.url && Array.isArray(task.args) ? 'restore candidate' : 'reconcile first') : undefined,
   }));

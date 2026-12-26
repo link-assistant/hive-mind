@@ -781,6 +781,7 @@ en
       watching "⏳ Monitoring"
       elapsed "⏳ Monitoring for {{minutes}}m {{seconds}}s"
       waiting_limits "⏳ Waiting for usage limits{{detail}}"
+      unknown "❔ Task status unknown"
       verifying "⏳ Waiting for verified access{{detail}}"
       resuming "🔄 Resuming{{detail}}"
       sleeping "⏳ Waiting before retry{{detail}}"

@@ -4,13 +4,22 @@ export function currentProgress(info = {}) {
   const states = [info.solveProgress, info.fixProgress].filter(Boolean);
   const events = states.flatMap(state => [state.pending, state.event]).filter(Boolean);
   const event = events.sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))[0];
-  const phase = info.completionStatus || (info.pausedAt ? 'paused' : info.recoveryLifecycle ? 'recovering' : event?.phase || states[0]?.phase);
+  const phase = info.completionStatus || (info.paused || info.pausedAt ? 'paused' : info.recoveryLifecycle ? 'recovering' : event?.phase || states[0]?.phase);
   const waiting = ['waiting-limits', 'verifying', 'sleeping', 'dependabot-wait', 'waiting-for-ci'].includes(phase);
   return {
     phase,
     waiting,
     at: event?.at,
-    header: states.find(state => state.event === event && state.phase === phase)?.header,
+    reason: event?.reason,
+    provider: event?.provider,
+    lastSuccessfulProbe: event?.lastSuccessfulProbe,
+    timezone: event?.timezone,
+    outstanding: event?.outstanding,
+    remaining: event?.remaining,
+    merged: event?.merged,
+    total: event?.total,
+    deadline: event?.deadline,
+    header: states.find(state => event && state.pending === event && event.phase === phase)?.pendingHeader || states.find(state => state.event === event && state.phase === phase)?.header,
     deliveredAt: states
       .map(state => state.deliveredAt)
       .filter(Boolean)

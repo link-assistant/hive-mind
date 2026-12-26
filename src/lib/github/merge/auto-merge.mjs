@@ -937,7 +937,7 @@ const runWatchLoop = async (params, watch) => {
             emitSolveProgress({ phase: verifyAccess ? 'verifying' : 'waiting-limits', provider: argv.tool, since: new Date(waitingSince).toISOString(), reason: 'usage-limit', resetAt: resetTime ? new Date(waitingSince + baseWaitMs).toISOString() : undefined, nextCheck: new Date(verifyAccess ? Math.min(resumeAt, waitingSince + 60000) : resumeAt).toISOString() });
             if (verifyAccess) {
               const { waitForCodexAccess } = await import('../../../codex-state/limit-recovery.mjs');
-              const decision = await waitForCodexAccess({ sessionId: toolResult.sessionId, iteration: Number(argv.autoResumeIteration || 0) + limitResumeCount, waitMs: baseWaitMs, log });
+              const decision = await waitForCodexAccess({ sessionId: toolResult.sessionId, iteration: Number(argv.autoResumeIteration || 0) + limitResumeCount, waitMs: baseWaitMs, resetKnown: Boolean(resetTime), log });
               if (decision !== 'resume') return { success: false, reason: 'usage_limit_' + decision, latestSessionId, latestAnthropicCost };
             } else await interruptibleSleep(Math.max(0, resumeAt - waitingSince));
             if (argv.tool === 'antigravity') watchProgress.excludeWait(Math.max(0, Date.now() - waitingSince));

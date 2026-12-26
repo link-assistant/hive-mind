@@ -38,7 +38,7 @@ export const SOLVE_PROGRESS_MARKER = '[HIVE-MIND SOLVE]';
  *  - `watch`: the AI finished; the pull request is monitored until mergeable;
  *  - `finished`: monitoring ended with a decision (`decision`, `reason`).
  */
-export const SOLVE_PROGRESS_PHASES = Object.freeze(['waiting-limits', 'verifying', 'resuming', 'sleeping', 'executing', 'uploading-log', 'watch', 'finished']);
+export const SOLVE_PROGRESS_PHASES = Object.freeze(['unknown', 'waiting-limits', 'verifying', 'resuming', 'sleeping', 'executing', 'uploading-log', 'watch', 'finished']);
 
 /** Bytes of log tail inspected per monitor tick. A watch check prints a few KB. */
 export const SOLVE_PROGRESS_TAIL_BYTES = 65536;
@@ -96,11 +96,12 @@ export function parseSolveProgressEvent(logText) {
 export function formatSolveProgressStatus(event, { locale = null, now = Date.now() } = {}) {
   if (!event) return null;
   const params = {
-    detail: [event.provider === 'codex' ? 'Codex' : null, Number.isFinite(Date.parse(event.resetAt)) ? new Date(event.resetAt).toISOString() : null]
+    detail: [{ codex: 'Codex', claude: 'Claude', gemini: 'Gemini', opencode: 'OpenCode', agent: 'Agent', qwen: 'Qwen', antigravity: 'Antigravity' }[event.provider] || null, Number.isFinite(Date.parse(event.resetAt)) ? new Date(event.resetAt).toISOString() : null]
       .filter(Boolean)
       .map(v => ' · ' + v)
       .join(''),
   };
+  if (event.phase === 'unknown') return text(locale, 'telegram.solve_progress.unknown', '❔ Task status unknown');
   if (event.phase === 'waiting-limits') return text(locale, 'telegram.solve_progress.waiting_limits', '⏳ Waiting for usage limits{{detail}}', params);
   if (event.phase === 'verifying') return text(locale, 'telegram.solve_progress.verifying', '⏳ Waiting for verified access{{detail}}', params);
   if (event.phase === 'resuming') return text(locale, 'telegram.solve_progress.resuming', '🔄 Resuming{{detail}}', params);
@@ -137,11 +138,24 @@ export async function reportSolveProgress({ bot, sessionName, sessionInfo, statu
     const state = sessionInfo.solveProgress || {};
     const logPath = statusResult?.logPath || sessionInfo.logPath || null;
     if (!logPath) return null;
-    const event = parseSolveProgressEvent(await readTail(logPath, { maxBytes: SOLVE_PROGRESS_TAIL_BYTES })) || state.pending;
+    const tail = parseSolveProgressEvent(await readTail(logPath, { maxBytes: SOLVE_PROGRESS_TAIL_BYTES }));
+    let event = state.pending && (!tail || Date.parse(tail.at) <= Date.parse(state.pending.at)) ? state.pending : tail;
+    const evidence = event || state.event;
+    // A stale upload cannot describe an indefinite quiet period. An explicit
+    // wait survives rollover until its probe is overdue or the worker resumes.
+    if (evidence && ((evidence.phase === 'uploading-log' && now - Date.parse(evidence.at) > 2 * SOLVE_PROGRESS_REFRESH_MS) || (['verifying', 'waiting-limits', 'sleeping'].includes(evidence.phase) && now - Date.parse(evidence.nextCheck) > 2 * SOLVE_PROGRESS_REFRESH_MS))) {
+      event = { phase: 'unknown', at: evidence.at, reason: 'stale' };
+    }
     if (!event || sessionInfo.completionStatus || [state.pending, state.event, sessionInfo.fixProgress?.event].some(previous => Date.parse(event.at) < Date.parse(previous?.at))) return null;
     if (event.phase === 'finished') return null; // the completion message follows
     const key = progressKey(event, now);
-    if (key === state.key) return null;
+    if (key === state.key) {
+      if (state.pending || Date.parse(event.at) > Date.parse(state.event?.at)) {
+        sessionInfo.solveProgress = { ...state, pending: undefined, event };
+        persist();
+      }
+      return null;
+    }
     const locale = sessionInfo.locale || null;
     const message = formatSolveProgressMessage({ event, sessionName, sessionInfo, locale, now });
     if (!message || !bot?.telegram || !sessionInfo.messageId) return null;
@@ -154,7 +168,7 @@ export async function reportSolveProgress({ bot, sessionName, sessionInfo, statu
       else console.warn(`[solve-progress] Telegram update failed for ${sessionName}: ${error?.message || error}`);
     }
     if (!delivered) {
-      sessionInfo.solveProgress = { ...state, pending: event };
+      sessionInfo.solveProgress = { ...state, pending: event, pendingHeader: formatSolveProgressStatus(event, { locale, now }) };
       persist();
     }
     if (delivered) {

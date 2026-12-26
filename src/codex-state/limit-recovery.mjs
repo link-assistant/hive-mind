@@ -85,7 +85,7 @@ function needsCheck(state, marker, now) {
   return state.changed || state.marker !== marker || ((state.leaseUntil || 0) <= now && (state.lease || now >= state.nextCheck || Object.values(state.tasks).some(task => !task.claimed && task.deadline > state.checkedAt && task.deadline <= now)));
 }
 
-export async function registerWait(directory, id, deadline, now = Date.now()) {
+export async function registerWait(directory, id, deadline, now = Date.now(), resetAt = deadline) {
   if (!/^[a-f0-9-]{36}\.\d+$/i.test(id) || !Number.isFinite(deadline)) throw new Error('Invalid Codex wait registration');
   await update(directory, async state => {
     for (const [key, task] of Object.entries(state.tasks)) if ((task.claimed || task.deadline) + 7 * 86400000 < now) delete state.tasks[key];
@@ -93,7 +93,7 @@ export async function registerWait(directory, id, deadline, now = Date.now()) {
     state.nextCheck ??= now + recheckMs;
     state.checkedAt ??= now - 1;
     if (!state.tasks[id] && deadline <= now) state.changed = true;
-    state.tasks[id] ??= { deadline };
+    state.tasks[id] ??= { deadline, since: now, resetAt };
   });
 }
 
@@ -144,6 +144,7 @@ export async function checkWait(directory, id, { verify = freshUsage, now = Date
     }
     state.sample = { verified, category: verified ? 'usable' : response?.success ? 'quota' : ['auth', 'storage', 'temporary', 'rate_limited'].includes(response?.failureKind) ? response.failureKind : 'unknown', windows: ['currentSession', 'allModels'].map(name => response?.usage?.[name]?.percentage).map(value => (Number.isFinite(value) ? value : null)) };
     state.checkedAt = now();
+    if (response?.success) state.lastSuccessfulProbe = state.checkedAt;
     state.nextCheck = now() + recheckMs;
     state.generation++;
     const pending = Object.keys(state.tasks)
@@ -159,7 +160,7 @@ export async function checkWait(directory, id, { verify = freshUsage, now = Date
   return event?.verified ? checkWait(directory, id, { verify, now, log }) : 'waiting';
 }
 
-export async function waitForCodexAccess({ sessionId, iteration, waitMs, log, restore = false, onRestore, env = process.env, directory = recoveryDirectory(env), sleep = interruptibleSleep, verify }) {
+export async function waitForCodexAccess({ sessionId, iteration, waitMs, log, resetKnown = true, restore = false, onRestore, env = process.env, directory = recoveryDirectory(env), sleep = interruptibleSleep, verify }) {
   const session = [env.HIVE_MIND_PARENT_SESSION_ID?.replace(/(?:-resume-\d+)+$/, ''), sessionId].find(value => uuid.test(value));
   if (restore && !session) return 'none';
   let id = (session || randomUUID()) + '.' + iteration;
@@ -180,11 +181,25 @@ export async function waitForCodexAccess({ sessionId, iteration, waitMs, log, re
   const operator = !env.HIVE_MIND_PARENT_SESSION_ID && !env.CODEX_AUTH_HOME && !isRoutedCodex(env);
   if (operator) await reconcileOperatorAuth({ initialize: true });
   if (isRoutedCodex(env) && !env.HIVE_MIND_PARENT_SESSION_ID) await (await import('../lib/runtime/storage-directory.mjs')).prepareStorageDirectory(directory);
-  if (!restore) await registerWait(directory, id, Date.now() + waitMs);
+  if (!restore) await registerWait(directory, id, Date.now() + waitMs, Date.now(), resetKnown ? Date.now() + waitMs : null);
+  let lastCheck;
+  const { emitSolveProgress } = await import('../lib/cli/solve/progress.mjs');
   for (;;) {
     if (operator) await reconcileOperatorAuth();
     const decision = await checkWait(directory, id, { verify, log });
-    if (decision !== 'waiting') return decision;
+    if (decision !== 'waiting') {
+      if (restore && decision === 'resume') emitSolveProgress({ phase: 'resuming', provider: 'codex', reason: 'verified-access' });
+      return decision;
+    }
+    // Each waiter reports the elected verifier's result, even when the
+    // process that performed the check belongs to a different task.
+    const state = await readState(directory);
+    const wait = state.tasks[id];
+    if (wait && !wait.claimed && lastCheck !== state.checkedAt) {
+      lastCheck = state.checkedAt;
+      const iso = ms => (Number.isFinite(ms) ? new Date(ms).toISOString() : undefined);
+      emitSolveProgress({ phase: 'verifying', provider: 'codex', reason: state.sample?.category || 'usage-limit', since: iso(wait.since), resetAt: iso(wait.resetAt), nextCheck: iso(state.nextCheck), lastSuccessfulProbe: iso(state.lastSuccessfulProbe), timezone: 'UTC' });
+    }
     if ((await sleep(pollMs)).interrupted) return 'interrupted';
   }
 }

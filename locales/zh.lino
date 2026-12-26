@@ -781,6 +781,7 @@ zh
       watching "⏳ 正在监控"
       elapsed "⏳ 已监控 {{minutes}} 分 {{seconds}} 秒"
       waiting_limits "⏳ 正在等待额度重置{{detail}}"
+      unknown "❔ 任务状态未知"
       verifying "⏳ 正在等待验证访问权限{{detail}}"
       resuming "🔄 正在恢复{{detail}}"
       sleeping "⏳ 等待重试{{detail}}"

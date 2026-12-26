@@ -781,6 +781,7 @@ hi
       watching "⏳ निगरानी जारी है"
       elapsed "⏳ {{minutes}} मिनट {{seconds}} सेकंड से निगरानी जारी है"
       waiting_limits "⏳ उपयोग सीमा रीसेट होने की प्रतीक्षा{{detail}}"
+      unknown "❔ कार्य की स्थिति अज्ञात है"
       verifying "⏳ पहुँच की पुष्टि की प्रतीक्षा{{detail}}"
       resuming "🔄 फिर से शुरू कर रहे हैं{{detail}}"
       sleeping "⏳ पुनः प्रयास की प्रतीक्षा{{detail}}"

@@ -13,3 +13,53 @@ test('nested wait survives a pending edit and remains separate from executing ca
   assert.doesNotMatch(text, /Executing/);
   assert.equal(currentProgress({ ...info, completionStatus: 'failed' }).phase, 'failed');
 });
+
+import { serializeSessionInfo, deserializeSessionInfo } from '../src/lib/sessions/store.mjs';
+import { solveProgressLogLine, reportSolveProgress } from '../src/lib/cli/solve/progress.mjs';
+import { sessionToTask } from '../src/lib/telegram/state/instance-state.mjs';
+import { buildUsageLimitSummary } from '../src/lib/github/index.mjs';
+
+test('nested solve waits survive Telegram 429, restart, an old upload and log rollover', async () => {
+  const now = Date.parse('2026-01-01T00:00:00Z');
+  const at = delta => new Date(now + delta).toISOString();
+  let sessionInfo = { command: 'fix', chatId: 4, messageId: 5, logPath: 'unused', fixProgress: { event: { phase: 'solving', at: at(-5000) } } };
+  const edits = [];
+  const report = (tail, delta = 0) =>
+    reportSolveProgress({
+      sessionInfo,
+      bot: { telegram: {} },
+      now: now + delta,
+      readTail: async () => tail,
+      editMessage: async (_, chat, msg, inline, text) => {
+        assert.equal(chat, 4);
+        assert.equal(msg, 5);
+        edits.push(text);
+        if (edits.length === 2) throw new Error('429');
+      },
+    });
+  const upload = solveProgressLogLine({ phase: 'uploading-log', at: at(-4000) });
+  await report(upload);
+  const wait = { phase: 'verifying', provider: 'codex', since: at(0), at: at(0), nextCheck: at(60000) };
+  await report(solveProgressLogLine(wait));
+  sessionInfo = deserializeSessionInfo(serializeSessionInfo(sessionInfo));
+  await report(upload, 100);
+  await report('', 200);
+  assert.equal(edits.length, 3);
+  assert.match(edits.at(-1), /verified access/);
+  assert.equal(sessionToTask('id', sessionInfo).phase, 'verifying');
+  await report(solveProgressLogLine({ ...wait, at: at(60000), nextCheck: at(120000) }), 60000);
+  assert.equal(edits.length, 3);
+  assert.equal(sessionToTask('id', sessionInfo).nextCheck, at(120000));
+  await report('', 800000);
+  assert.match(edits.at(-1), /unknown/);
+  await report(solveProgressLogLine({ phase: 'resuming', at: at(810000), reason: 'verified-access' }), 810000);
+  assert.equal(currentProgress(sessionInfo).phase, 'resuming');
+  await report(upload, 810000);
+  assert.equal(currentProgress(sessionInfo).phase, 'resuming');
+});
+test('Codex notices protect session identity and distinguish early verification from nominal reset', () => {
+  const notice = buildUsageLimitSummary({ toolName: 'Codex', sessionId: 'private-id', autoResumeMode: 'restart', isAutoResumeEnabled: true });
+  assert.match(notice, /verified Codex access/);
+  assert.match(notice, /fresh context/);
+  assert.doesNotMatch(notice, /private-id|session stopped/);
+});

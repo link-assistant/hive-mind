@@ -377,6 +377,11 @@ const getLogUploadTerminalStatus = ({ errorMessage, errorDuringExecution, isUsag
  * heading.
  */
 export const buildUsageLimitSummary = ({ toolName, limitResetTime, sessionId, resumeCommand, isAutoResumeEnabled, autoResumeMode }) => {
+  if (isAutoResumeEnabled && /codex/i.test(toolName)) {
+    const action = autoResumeMode === 'restart' ? 'restart with fresh context' : 'resume with the previous context';
+    const estimate = limitResetTime ? formatResetTimeWithRelative(limitResetTime, global.limitTimezone || null) : null;
+    return '## ⏳ ' + USAGE_LIMIT_REACHED_MARKER + '\n\nWaiting for verified Codex access. The task will ' + action + ' once a fresh quota check succeeds.' + (estimate ? ' Reset estimate ' + estimate + '.' : ' Reset time unknown.');
+  }
   let summary = `## ⏳ ${USAGE_LIMIT_REACHED_MARKER}\n\nThe ${toolName} usage limit was reached, so this session stopped.`;
   const details = [];
   // Shows "in 14m (Feb 6, 3:00 PM UTC)" instead of just "4:00 PM" (issue #1236)
@@ -531,7 +536,7 @@ export async function attachLogToGitHub(options) {
   // Issue #4091: the size this upload covers (an interrupt uploads only what came after it), and a phase marker for the Telegram status.
   const coveredBytes = options?.logFile ? await statLogSize(options.logFile) : null;
   const progress = getLastSolveProgress();
-  if (progress && progress.phase !== 'finished') emitSolveProgress({ phase: 'uploading-log', since: new Date().toISOString() });
+  if (progress && !['waiting-limits', 'verifying', 'finished'].includes(progress.phase)) emitSolveProgress({ phase: 'uploading-log', since: new Date().toISOString() });
   const attached = await attachLogToGitHubOnce(withLatestLogUsage(options), outcome);
   if (attached === true && coveredBytes != null) noteUploadedLogSize(options.logFile, coveredBytes);
   lastLogAttachOutcome = { attached: attached === true, failureCommentPosted: Boolean(options?.errorMessage) && !options?.isUsageLimit && (attached === true || outcome.uploadFailureCommentPosted) };
@@ -581,7 +586,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
   } = options;
   // Issue #4091: a pull request that is still monitored afterwards is not told the working session ended.
   const monitoringContinues = targetType === 'pr' && !errorMessage && !isUsageLimit && (options.monitoringContinues ?? monitoringFollowsSession());
-  const sessionEndFooter = buildSessionEndFooter({ monitoringContinues });
+  const sessionEndFooter = isUsageLimit && isAutoResumeEnabled ? '' : buildSessionEndFooter({ monitoringContinues });
   const targetName = targetType === 'pr' ? 'Pull Request' : 'Issue';
   let uploadPhaseEntered = false;
   // Issue #2301: every path that leaves the pull request without the log says so there, instead of posting nothing.

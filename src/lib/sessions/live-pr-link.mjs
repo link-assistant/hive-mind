@@ -1,3 +1,4 @@
+import { currentProgress } from './current-progress.mjs';
 import { cloudItems } from '../git-hosting/hosts.mjs';
 /**
  * Show a work session's pull request link in its Telegram status message as
@@ -85,8 +86,9 @@ export function formatLivePullRequestMessage({ sessionName, sessionInfo }) {
   const locale = sessionInfo.locale || null;
   // Issue #3505: /fix keeps its own status line (its issue line is already in
   // the info block, under the repository).
-  if (sessionInfo.command === 'fix' && !sessionInfo.solveProgress?.header) return formatLaunchedFixMessage({ sessionName, sessionInfo, locale });
-  return formatExecutingWorkSessionMessage({ sessionName, executionUuid: sessionInfo.executionUuid || null, isolationBackend: sessionInfo.isolationBackend || null, infoBlock: sessionInfo.infoBlock || '', locale, header: sessionInfo.solveProgress?.header || null }); // Issue #4091: keep /solve's phase header.
+  const header = currentProgress(sessionInfo).header || sessionInfo.solveProgress?.header;
+  if (sessionInfo.command === 'fix' && !header) return formatLaunchedFixMessage({ sessionName, sessionInfo, locale });
+  return formatExecutingWorkSessionMessage({ sessionName, executionUuid: sessionInfo.executionUuid || null, isolationBackend: sessionInfo.isolationBackend || null, infoBlock: sessionInfo.infoBlock || '', locale, header: header || null }); // Issue #4091: keep /solve's phase header.
 }
 
 /**

@@ -143,7 +143,9 @@ export async function reportFixProgress({ bot, sessionName, sessionInfo, statusR
     if (state.done) return null;
     const logPath = statusResult?.logPath || sessionInfo.logPath || null;
     if (!logPath) return null;
-    const event = parseFixProgressEvent(await readTail(logPath, { maxBytes: FIX_PROGRESS_TAIL_BYTES })) || state.pending;
+    if (sessionInfo.completionStatus) return null;
+    const tail = parseFixProgressEvent(await readTail(logPath, { maxBytes: FIX_PROGRESS_TAIL_BYTES }));
+    const event = state.pending && (!tail || Date.parse(tail.at) <= Date.parse(state.pending.at)) ? state.pending : tail;
     if (!event) {
       if (state.phase === 'solving') {
         state.done = true;
@@ -151,7 +153,7 @@ export async function reportFixProgress({ bot, sessionName, sessionInfo, statusR
       }
       return null;
     }
-    if (Date.parse(event.at) < Date.parse(state.event?.at)) return null;
+    if ([state.event, sessionInfo.solveProgress?.event, sessionInfo.solveProgress?.pending].some(previous => Date.parse(event.at) < Date.parse(previous?.at))) return null;
     const key = JSON.stringify([event.phase, event.issueUrl || null, event.merged, event.total, event.number, event.reason, event.remaining, Math.floor(event.nextCheck / 60000)]);
     if (key === state.key) return null;
     const locale = sessionInfo.locale || null;
@@ -170,7 +172,7 @@ export async function reportFixProgress({ bot, sessionName, sessionInfo, statusR
       else console.warn(`[fix-progress] Telegram update failed for ${sessionName}: ${error?.message || error}`);
     }
     if (!delivered) {
-      sessionInfo.fixProgress = { ...state, pending: event };
+      sessionInfo.fixProgress = { ...state, pending: event, pendingHeader: formatFixProgressStatus(event, { locale }) };
       persist();
     }
     if (delivered) {

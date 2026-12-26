@@ -25,6 +25,7 @@
  * @see https://github.com/link-foundation/start/issues/162
  */
 
+import { probeCommand } from '../../runtime/probe-deadline.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { describeChildExit } from '../../runtime/child-exit.mjs';
 import { findStartCommandBinary, getCommandStreamDollar, START_COMMAND_MISSING_ERROR } from '../../cli/start-command-cli.mjs';
@@ -320,7 +321,15 @@ export async function resumeAllIsolationSessions({ verbose = false } = {}) {
 
   try {
     const $ = await getCommandStreamDollar();
-    const raw = await $({ mirror: false, stdin: 'ignore', interactive: false })`${binPath} --resume-all --output-format json`;
+    let raw;
+    try {
+      const helper = fileURLToPath(new URL('./resume-watchers.mjs', import.meta.url));
+      const { stdout } = await promisify(execFile)(process.execPath, [helper, binPath], { timeout: 60000 });
+      raw = { code: 0, stdout };
+    } catch (error) {
+      if (error.code !== 78) throw error;
+      raw = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(60000) })`${binPath} --resume-all --output-format json`;
+    }
     const { ok, stdout, message, unsupported } = interpretStartCommandResult(raw);
     if (!ok) {
       if (verbose) console.log(`[VERBOSE] isolation-runner: $ --resume-all refused${unsupported ? ' (verb not supported by this $ build)' : ''}: ${message}`);

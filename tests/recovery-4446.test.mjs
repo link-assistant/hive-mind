@@ -55,3 +55,20 @@ test('bounded audit separates warnings and missing evidence from execution outco
   );
   assert.equal(attempts[0].coverage, 'missing or unreadable');
 });
+
+import { activeFollowers, isFollowed } from '../src/lib/docker/isolation/resume-watchers.mjs';
+import { mkdir, symlink } from 'node:fs/promises';
+test('bot restart keeps an existing detached watcher with a matching task log', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'watcher-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const pid = join(dir, '234');
+  await mkdir(join(pid, 'fd'), { recursive: true });
+  await writeFile(join(pid, 'comm'), 'docker\n');
+  await writeFile(join(pid, 'cmdline'), ['docker', 'logs', '-f', 'session', ''].join('\0'));
+  await symlink('/logs/execution.log', join(pid, 'fd/1'));
+  const watchers = await activeFollowers(dir);
+  const task = { options: { isolated: 'docker', sessionName: 'session' }, logPath: '/logs/execution.log' };
+  assert.equal(isFollowed(task, watchers), true);
+  assert.equal(isFollowed({ ...task, logPath: '/other' }, watchers), false);
+  assert.equal(isFollowed(task, new Map()), false);
+});

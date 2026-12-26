@@ -55,6 +55,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
  CREATE TABLE IF NOT EXISTS clues(bot INTEGER,id INTEGER,reason TEXT,PRIMARY KEY(bot,id));
  CREATE TABLE IF NOT EXISTS checkpoints(bot INTEGER PRIMARY KEY,high INTEGER,at INTEGER);
  CREATE TABLE IF NOT EXISTS processed(bot INTEGER,chat INTEGER,topic INTEGER,msg INTEGER,PRIMARY KEY(bot,chat,topic));
+ CREATE TABLE IF NOT EXISTS notices(bot INTEGER,id INTEGER,message INTEGER,PRIMARY KEY(bot,id));
  CREATE TABLE IF NOT EXISTS outgoing(bot INTEGER,id INTEGER,method TEXT,payload TEXT,next INTEGER,attempts INTEGER DEFAULT 0,PRIMARY KEY(bot,id));`);
   const run = (sql, ...args) => db.prepare(sql).run(...args);
   function transaction(fn) {
@@ -72,6 +73,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
     if (!updates.length) return;
     if (!Number.isSafeInteger(bot)) throw new Error('Missing Telegram receiver identity');
     transaction(() => {
+      const checkpoint = db.prepare('SELECT at FROM checkpoints WHERE bot=?').get(bot);
       for (const update of updates) {
         if (!Number.isSafeInteger(update.update_id)) throw new Error('Invalid Telegram update ID');
         const m = messageOf(update);
@@ -79,7 +81,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
         if (update.edited_message && m?.chat) run("UPDATE receipts SET state='cancelled',reason='edited',body=NULL WHERE bot=? AND chat=? AND msg=? AND state IN ('pending','routing')", bot, m.chat.id, m.message_id);
         if (!prefix || m.from?.is_bot || !m.chat || !m.from) continue;
         const revision = m.edit_date || 0;
-        const ignored = Boolean(update.edited_message || m.forward_origin || m.forward_from || m.forward_date || m.is_automatic_forward || m.date < startedAt);
+        const ignored = Boolean(update.edited_message || m.forward_origin || m.forward_from || m.forward_date || m.is_automatic_forward || (m.date < startedAt && (!checkpoint || m.date * 1000 < Math.floor(checkpoint.at / 1000) * 1000 || now() - m.date * 1000 > 86400000)));
         const intent = createHash('sha256')
           .update([prefix.command, prefix.botMention || '', m.text.slice(prefix.length).normalize('NFC').trim(), m.reply_to_message?.message_id || 0].join('\0'))
           .digest('hex');
@@ -106,6 +108,19 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       run('INSERT INTO checkpoints VALUES(?,?,?) ON CONFLICT(bot) DO UPDATE SET high=max(high,excluded.high),at=excluded.at', bot, Math.max(...updates.map(u => u.update_id)), now());
     });
   }
+  function outcome(bot, id) {
+    return {
+      finish: state => run('UPDATE receipts SET state=?,reason=NULL,body=NULL WHERE bot=? AND id=?', state, bot, id),
+      queue: queue => run("UPDATE receipts SET state='queued',reason=NULL,queue=? WHERE bot=? AND id=? AND state IN ('claimed','handled','queued')", queue, bot, id),
+      launch: session => run("UPDATE receipts SET state='launched',reason=NULL,session=? WHERE bot=? AND id=?", session, bot, id),
+    };
+  }
+  function restore(bot, queue) {
+    const row = db.prepare('SELECT id,state FROM receipts WHERE bot=? AND queue=?').get(bot, queue);
+    if (!row) return null;
+    if (row.state !== 'queued') return false;
+    return outcome(bot, row.id);
+  }
   function begin(bot, update) {
     const key = [bot, update.update_id];
     const get = () => db.prepare('SELECT * FROM receipts WHERE bot=? AND id=?').get(...key);
@@ -125,13 +140,14 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
         return true;
       });
     return {
-      replay: row.attempts > 0 || row.received < startedAt * 1000,
+      ...outcome(...key),
+      replay: row.attempts > 0 || messageOf(update).date < startedAt || row.received < startedAt * 1000,
       claim,
       reject: reason => finish('rejected', reason),
-      defer: () => run("UPDATE receipts SET state='pending',reason='membership unknown',next=? WHERE bot=? AND id=? AND state='routing'", now() + retryDelay(row.attempts), ...key),
-      finish: state => run('UPDATE receipts SET state=?,reason=NULL,body=NULL WHERE bot=? AND id=?', state, ...key),
-      queue: id => run("UPDATE receipts SET state='queued',reason=NULL,queue=? WHERE bot=? AND id=?", id, ...key),
-      launch: id => run("UPDATE receipts SET state='launched',reason=NULL,session=? WHERE bot=? AND id=?", id, ...key),
+      defer: (after = 0) => run("UPDATE receipts SET state='pending',reason='membership unknown',next=? WHERE bot=? AND id=? AND state='routing'", now() + Math.max(after, retryDelay(row.attempts)), ...key).changes,
+      notice: () => db.prepare('SELECT message FROM notices WHERE bot=? AND id=?').get(...key)?.message,
+      notified: message => run('INSERT OR REPLACE INTO notices VALUES(?,?,?)', ...key, message),
+      retried: row.attempts > 0,
       reply: () => run("UPDATE receipts SET delivery='delivered',state=CASE WHEN state='claimed' THEN 'handled' ELSE state END,reason=CASE WHEN state='claimed' THEN NULL ELSE reason END WHERE bot=? AND id=?", ...key),
       sendLater: (method, payload, delay) =>
         transaction(() => {
@@ -143,6 +159,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
   function due(bot) {
     run("UPDATE receipts SET state='ambiguous',reason='verify handler outcome' WHERE bot=? AND state='claimed' AND next<=?", bot, now());
     run("UPDATE receipts SET state='expired',reason='revalidate manually',body=NULL WHERE bot=? AND state IN ('pending','routing') AND (received<? OR (body IS NULL AND next<=?))", bot, now() - 86400000, now() - 60000);
+    run("DELETE FROM notices WHERE bot=? AND NOT EXISTS(SELECT 1 FROM receipts r WHERE r.bot=notices.bot AND r.id=notices.id AND r.state IN ('pending','routing','claimed'))", bot);
     run("DELETE FROM receipts WHERE rowid IN (SELECT rowid FROM receipts WHERE bot=? AND received<? AND state IN ('handled','duplicate','rejected','cancelled','launched') LIMIT 50)", bot, now() - 7 * 86400000);
     return db
       .prepare("SELECT body FROM receipts WHERE bot=? AND state IN ('pending','routing') AND next<=? AND body IS NOT NULL ORDER BY received LIMIT 5")
@@ -159,21 +176,22 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       } catch (error) {
         if (!/message is not modified/i.test(error?.message || '')) {
           const delay = Math.max(retryDelay(row.attempts), 1000 * (error?.response?.parameters?.retry_after || 0));
-          run('UPDATE outgoing SET next=?,attempts=attempts+1 WHERE bot=? AND id=?', now() + delay, bot, row.id);
+          run('UPDATE outgoing SET next=?,attempts=attempts+1 WHERE bot=? AND id=? AND payload=?', now() + delay, bot, row.id, row.payload);
           continue;
         }
       }
       transaction(() => {
-        run('DELETE FROM outgoing WHERE bot=? AND id=?', bot, row.id);
+        if (!run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=?', bot, row.id, row.payload).changes) return;
         run("UPDATE receipts SET delivery='delivered' WHERE bot=? AND id=?", bot, row.id);
       });
     }
   }
-  return { capture, begin, due, deliver, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
+  return { capture, begin, due, deliver, restore, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
 }
 
 export async function installIntake(bot, { dir, startedAt, allowed, logReceipt }) {
   const store = await openIntake(dir, { startedAt });
+  bot.telegram.restoreReceipt = queue => store.restore(bot.botInfo.id, queue);
   const call = bot.telegram.callApi.bind(bot.telegram);
   bot.telegram.callApi = async (method, ...args) => {
     const result = await call(method, ...args);
@@ -211,10 +229,40 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt }
       receipt.reject('policy');
       return;
     }
-    ctx.intake = receipt;
     const api = ctx.telegram.callApi.bind(ctx.telegram);
+    let notice = receipt.notice();
+    ctx.intake = {
+      ...receipt,
+      defer: async after => {
+        if (!receipt.defer(after) || !receipt.retried || notice || !allowed(ctx) || after > 0) return;
+        try {
+          const result = await api('sendMessage', { chat_id: m.chat.id, message_thread_id: m.message_thread_id, reply_to_message_id: m.message_id, text: 'Command pending. Retrying bot membership checks.' });
+          if (result?.message_id) receipt.notified(result.message_id);
+        } catch (error) {
+          console.warn('[intake] Pending notice unavailable', error.response?.error_code || 'network');
+        }
+      },
+      reject: async reason => {
+        receipt.reject(reason);
+        if (!notice || !allowed(ctx)) return;
+        const payload = { chat_id: m.chat.id, message_id: notice, text: 'Command not dispatched. Multiple bots are present.' };
+        try {
+          await api('editMessageText', payload);
+        } catch (error) {
+          receipt.sendLater('editMessageText', payload, 1000 * (error.response?.parameters?.retry_after || 5));
+        }
+      },
+    };
     ctx.telegram.callApi = async (method, payload, ...args) => {
       if (!['sendMessage', 'editMessageText'].includes(method) || payload?.chat_id !== m.chat.id) return api(method, payload, ...args);
+      if (notice && method === 'sendMessage' && (payload.message_thread_id || 0) === (m.message_thread_id || 0)) {
+        payload = { ...payload, message_id: notice };
+        delete payload.message_thread_id;
+        delete payload.reply_to_message_id;
+        delete payload.reply_parameters;
+        method = 'editMessageText';
+        notice = null;
+      }
       try {
         const result = await api(method, payload, ...args);
         receipt.reply();

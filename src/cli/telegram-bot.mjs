@@ -1267,7 +1267,7 @@ launchBotWithRetry(
   bot,
   {
     allowedUpdates: TELEGRAM_ROUTING_UPDATES,
-    dropPendingUpdates: true, // Drop pending updates sent before bot started
+    dropPendingUpdates: false, // Checkpoint and revalidate retained updates on reconnect.
   },
   {
     verbose: VERBOSE,

@@ -127,3 +127,45 @@ test('rotated logs only reconcile confirmed Telegram receipts, never run quoted 
   assert.equal(store.due(10).length, 2);
   store.close();
 });
+
+test('reconnect retains downtime commands and reconciles resolved queue receipts before restore', async t => {
+  const dir = directory(t);
+  let time = 99000;
+  const options = { now: () => time };
+  let store = await openIntake(dir, options);
+  store.capture(10, [{ update_id: 5 }]);
+  store.close();
+  time = 110000;
+  store = await openIntake(dir, { ...options, startedAt: 110 });
+  const u = update(6, '/codex');
+  store.capture(10, [u]);
+  const receipt = store.begin(10, u);
+  assert.ok(receipt.replay);
+  assert.ok(receipt.claim());
+  receipt.queue('task');
+  store.close();
+  store = await openIntake(dir, options);
+  store.restore(10, 'task').launch('session');
+  assert.equal(store.restore(10, 'task'), false);
+  assert.equal(store.restore(11, 'task'), null);
+  store.close();
+});
+
+test('failed delivery cannot discard a newer queued status and routing honors retry_after', async t => {
+  let time = 100000;
+  const store = await openIntake(directory(t), { now: () => time });
+  const u = update(8, '/limits');
+  store.capture(10, [u]);
+  store.begin(10, u).defer(50000);
+  time += 40000;
+  assert.deepEqual(store.due(10), []);
+  time += 10000;
+  const receipt = store.begin(10, u);
+  receipt.claim();
+  receipt.sendLater('sendMessage', { text: 'old' }, 0);
+  await store.deliver(10, async () => receipt.sendLater('sendMessage', { text: 'latest' }, 0));
+  const sent = [];
+  await store.deliver(10, async (method, payload) => sent.push(payload.text));
+  assert.deepEqual(sent, ['latest']);
+  store.close();
+});

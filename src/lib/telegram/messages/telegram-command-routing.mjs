@@ -130,7 +130,7 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
         if (peerPresent) return 'addressed';
         // A failed read is not evidence that this bot is alone.
         if (uncertain) log(`Could not verify membership in chat ${chatId}`);
-        if (uncertain || memberCount.status === 'rejected') return 'unknown';
+        if (uncertain || memberCount.status === 'rejected') return { unknown: true, after: 1000 * Math.max(...[admins, memberCount, ...members].map(item => Number(item.reason?.response?.parameters?.retry_after) || 0)) };
         const accountedFor = new Set([selfId, ...adminList.map(({ user }) => user?.id)].filter(Number.isSafeInteger)).size;
         return memberCount.value === accountedFor ? 'solo' : 'discover';
       })
@@ -201,7 +201,7 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
     if (command && message.from?.is_bot) return discovery.reply(ctx);
     if (!bareCommand) return dispatch();
     const membership = await requiresAddress(ctx, chatId, selfId);
-    if (membership === 'unknown') return ctx.intake?.defer();
+    if (membership === 'unknown' || membership?.unknown) return ctx.intake?.defer(membership.after);
     if (membership === 'addressed') return ctx.intake?.reject('peer present');
     const pending = discovery?.waitForDiscovery(ctx, knowsPeer, membership === 'discover');
     if (!pending) return dispatch();

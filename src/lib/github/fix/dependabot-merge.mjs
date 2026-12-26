@@ -396,7 +396,7 @@ async function askDependabot({ repository, entry, run, command, now }) {
   const query = '.[] | select(.viewerDidAuthor and .body == "' + DEPENDABOT_COMMAND + '") | .createdAt';
   const history = await run('gh', ['pr', 'view', String(entry.number), '--repo', repository.fullName, '--json', 'comments', '--jq', '.comments | ' + query]);
   if (history.code !== 0) return 'Unable to verify prior Dependabot requests';
-  const requested = String(history.stdout || '')
+  const requested = (history.stdout?.toString() || '')
     .trim()
     .split('\n')
     .map(value => Date.parse(value))

@@ -20,3 +20,22 @@ export function observeDelivery(info, text, persist, now) {
   }
   if (changed) persist();
 }
+
+// The solve, fix and PR-link reporters all edit the same Telegram card.
+export function rememberFloodWait(info, error, now) {
+  const seconds = Number(error.response?.parameters?.retry_after);
+  if (Number.isFinite(seconds) && seconds > 0) info.telegramRetryAt = Math.max(info.telegramRetryAt || 0, now + seconds * 1000);
+}
+
+export async function deliverProgress(info, now, edit) {
+  if (info.telegramRetryAt > now) return false;
+  try {
+    await edit();
+    return true;
+  } catch (error) {
+    if (/message is not modified/i.test(error?.message || '')) return true;
+    rememberFloodWait(info, error, now);
+    console.warn('[progress] Telegram edit failed', error.response?.error_code || 'transport');
+    return false;
+  }
+}

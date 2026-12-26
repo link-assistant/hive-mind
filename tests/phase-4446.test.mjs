@@ -183,3 +183,46 @@ test('in-process tool recovery records backoff before starting another execution
   assert.equal(Date.parse(events[0].nextCheck) - Date.parse(events[0].since), 75000);
   assert.doesNotMatch(JSON.stringify(events), /private/);
 });
+
+test('missing log has a bounded grace period and a delayed worker marker replaces it', async () => {
+  const start = Date.parse('2026-12-25T12:00:00Z');
+  for (const command of ['fix', 'solve']) {
+    let sessionInfo = { command, chatId: 4, messageId: 5, logPath: 'missing', startTime: new Date(start) };
+    const edits = [];
+    const tick = (delta, tail = '') => reportSolveProgress({ bot: { telegram: {} }, sessionInfo, now: start + delta, readTail: async () => tail, editMessage: async (...args) => edits.push(args[4]) });
+    await tick(1000);
+    assert.match(edits[0], /Awaiting log/);
+    sessionInfo = deserializeSessionInfo(serializeSessionInfo(sessionInfo));
+    await tick(5000);
+    await tick(120000);
+    assert.equal(edits.length, 2);
+    assert.equal(sessionToTask('s', sessionInfo).phase, 'unknown');
+    await tick(130000, solveProgressLogLine({ phase: 'verifying', at: new Date(start + 2000).toISOString() }));
+    assert.equal(currentProgress(sessionInfo).phase, 'verifying');
+  }
+});
+
+test('progress honors Telegram retry_after across restart and coalesces newer status', async () => {
+  const start = Date.now();
+  let sessionInfo = { command: 'solve', chatId: 4, messageId: 5, logPath: 'unused' };
+  const edits = [];
+  const tick = (delta, phase) =>
+    reportSolveProgress({
+      bot: { telegram: {} },
+      sessionInfo,
+      now: start + delta,
+      readTail: async () => (phase ? solveProgressLogLine({ phase, at: new Date(start + delta).toISOString() }) : ''),
+      editMessage: async (...args) => {
+        edits.push(args[4]);
+        if (edits.length === 1) throw Object.assign(new Error('slow down'), { response: { error_code: 429, parameters: { retry_after: 100 } } });
+      },
+    });
+  await tick(0, 'uploading-log');
+  sessionInfo = deserializeSessionInfo(serializeSessionInfo(sessionInfo));
+  await tick(30000, 'verifying');
+  assert.equal(edits.length, 1);
+  assert.equal(currentProgress(sessionInfo).phase, 'verifying');
+  await tick(100000);
+  assert.equal(edits.length, 2);
+  assert.match(edits[1], /verified access/);
+});

@@ -12,6 +12,7 @@
  *
  * Kept free of GitHub/network imports so the Telegram bot can load it cheaply.
  */
+import { deliverProgress } from '../../sessions/delivery.mjs';
 import { readLogTailText } from '../../logging/bounded-read.mjs';
 import { safeEditMessageText } from '../../telegram/messages/telegram-safe-reply.mjs';
 import { formatExecutingWorkSessionMessage, insertInfoBlockUrlLine } from '../../logging/work-session-formatting.mjs';
@@ -114,7 +115,8 @@ export function formatFixProgressStatus(event, { locale = null } = {}) {
     return text(locale, 'telegram.fix.waiting_for_ci', '⏳ Waiting for CI/CD on {{branch}} branch to finish...', { branch: codeSpan(event.branch) });
   }
   if (event.phase === 'solving') return text(locale, 'telegram.work_session_executing', '⏳ Executing...');
-  // `issue-created` and `ci-finished`: the task itself has not started yet.
+  if (event.phase === 'issue-created') return text(locale, 'telegram.fix.issue_created', '📝 Issue created');
+  if (event.phase === 'ci-finished') return text(locale, 'telegram.fix.preparing_solver', '🔄 Preparing solver');
   return text(locale, 'telegram.work_session_starting', '🔄 Starting...');
 }
 
@@ -140,7 +142,7 @@ export function formatFixProgressMessage({ event, sessionName, sessionInfo = {},
  * @telegram-markdown
  */
 export function formatLaunchedFixMessage({ sessionName, sessionInfo = {}, locale = null }) {
-  return formatFixProgressMessage({ event: sessionInfo.fixProgress?.event || { phase: 'issue-created' }, sessionName, sessionInfo, locale });
+  return formatFixProgressMessage({ event: sessionInfo.fixProgress?.pending || sessionInfo.fixProgress?.event || { phase: 'starting' }, sessionName, sessionInfo, locale });
 }
 
 /**
@@ -154,6 +156,7 @@ export async function reportFixProgress({ bot, sessionName, sessionInfo, statusR
   try {
     if (!sessionInfo || sessionInfo.command !== 'fix') return null;
     const state = sessionInfo.fixProgress || {};
+    const now = Date.now();
     if (state.done) return null;
     const logPath = statusResult?.logPath || sessionInfo.logPath || null;
     if (!logPath) return null;
@@ -183,14 +186,7 @@ export async function reportFixProgress({ bot, sessionName, sessionInfo, statusR
     const infoBlock = addFixIssueToInfoBlock(sessionInfo.infoBlock, event.issueUrl, { locale });
     const message = formatFixProgressMessage({ event, sessionName, sessionInfo: { ...sessionInfo, infoBlock }, locale });
     if (!message || !bot?.telegram || !sessionInfo.messageId) return null;
-    let delivered = false;
-    try {
-      await safeEditMessageText(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, { locale, verbose });
-      delivered = true;
-    } catch (error) {
-      if (/message is not modified/i.test(error?.message || '')) delivered = true;
-      else console.warn(`[fix-progress] Telegram update failed for ${sessionName}: ${error?.message || error}`);
-    }
+    const delivered = await deliverProgress(sessionInfo, now, () => safeEditMessageText(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, { locale, verbose }));
     if (!delivered) {
       sessionInfo.fixProgress = { ...state, pending: event, pendingHeader: formatFixProgressStatus(event, { locale }) };
       persist();

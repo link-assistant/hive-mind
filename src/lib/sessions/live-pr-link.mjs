@@ -1,3 +1,4 @@
+import { rememberFloodWait } from './delivery.mjs';
 import { currentProgress } from './current-progress.mjs';
 import { cloudItems } from '../git-hosting/hosts.mjs';
 /**
@@ -111,12 +112,14 @@ export async function reportLivePullRequestLink({ lookupIssue = lookupPullReques
       // Save the delivery intent separately from the log cursor. On retry,
       // render the current wait or execution header, never a saved message.
       const link = (sessionInfo.livePullRequest ??= {});
-      link.pending = { url, next: now };
+      link.pending = { url, next: Math.max(now, sessionInfo.telegramRetryAt || 0) };
       persist();
+      if (link.pending.next > now) return null;
       try {
         await editMessage(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, formatLivePullRequestMessage({ sessionName, sessionInfo }), { locale: sessionInfo.locale || null, verbose });
       } catch (error) {
         if (!/message is not modified/i.test(error?.message || '')) {
+          rememberFloodWait(sessionInfo, error, now);
           const code = error.response?.error_code;
           if (code >= 400 && code < 500 && code !== 429) delete link.pending;
           else link.pending.next = now + 1000 * Math.max(30, Number(error.response?.parameters?.retry_after) || 0);

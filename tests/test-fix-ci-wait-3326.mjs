@@ -227,8 +227,8 @@ await test('formatFixProgressStatus shows a separate, simple waiting-for-CI/CD s
   // Issue #3505: one line, no pending run list, no timer, no issue line.
   assert.equal(waiting, '⏳ Waiting for CI/CD on `main` branch to finish...');
   assert.equal(formatFixProgressStatus({ phase: 'waiting-for-ci', pending: [] }), '⏳ Waiting for CI/CD on the default branch to finish...');
-  assert.equal(formatFixProgressStatus({ phase: 'issue-created', branch: 'main', issueUrl: 'https://github.com/owner/repo/issues/3' }), '🔄 Starting...');
-  for (const outcome of ['finished', 'timeout', 'idle', 'unknown']) assert.equal(formatFixProgressStatus({ phase: 'ci-finished', branch: 'main', outcome, waitedMs: 120_000, timeoutMs: 1_800_000 }), '🔄 Starting...');
+  assert.equal(formatFixProgressStatus({ phase: 'issue-created', branch: 'main', issueUrl: 'https://github.com/owner/repo/issues/3' }), '📝 Issue created');
+  for (const outcome of ['finished', 'timeout', 'idle', 'unknown']) assert.equal(formatFixProgressStatus({ phase: 'ci-finished', branch: 'main', outcome, waitedMs: 120_000, timeoutMs: 1_800_000 }), '🔄 Preparing solver');
   for (const ciOutcome of ['finished', 'timeout', 'idle', 'unknown', 'skipped']) assert.equal(formatFixProgressStatus({ phase: 'solving', branch: 'main', ciOutcome, waitedMs: 63_000, issueUrl: 'https://github.com/owner/repo/issues/3' }), '⏳ Executing...', `no permanent CI/CD line after ${ciOutcome}`);
   assert.equal(formatFixProgressStatus(null), null);
 });
@@ -247,7 +247,7 @@ await test('formatExecutingWorkSessionMessage accepts a custom status header', (
   const custom = formatExecutingWorkSessionMessage({ sessionName: 's1', infoBlock: 'Repo: x', header: '⏳ Waiting for CI/CD' });
   assert.match(custom, /^⏳ Waiting for CI\/CD/);
   assert.equal(custom.replace('⏳ Waiting for CI/CD', '⏳ Executing...'), plain);
-  assert.equal(formatFixProgressMessage({ event: { phase: 'issue-created' }, sessionName: 's1', sessionInfo: { infoBlock: 'Repo: x' } }), formatExecutingWorkSessionMessage({ sessionName: 's1', infoBlock: 'Repo: x', header: '🔄 Starting...' }));
+  assert.equal(formatFixProgressMessage({ event: { phase: 'issue-created' }, sessionName: 's1', sessionInfo: { infoBlock: 'Repo: x' } }), formatExecutingWorkSessionMessage({ sessionName: 's1', infoBlock: 'Repo: x', header: '📝 Issue created' }));
 });
 
 function createMockBot() {

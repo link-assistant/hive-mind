@@ -19,7 +19,7 @@
  *
  * Kept free of GitHub/network imports so the Telegram bot can load it cheaply.
  */
-import { observeDelivery } from '../../sessions/delivery.mjs';
+import { deliverProgress, observeDelivery } from '../../sessions/delivery.mjs';
 import { readLogTailText } from '../../logging/bounded-read.mjs';
 import { safeEditMessageText } from '../../telegram/messages/telegram-safe-reply.mjs';
 import { formatExecutingWorkSessionMessage } from '../../logging/work-session-formatting.mjs';
@@ -39,7 +39,7 @@ export const SOLVE_PROGRESS_MARKER = '[HIVE-MIND SOLVE]';
  *  - `watch`: the AI finished; the pull request is monitored until mergeable;
  *  - `finished`: monitoring ended with a decision (`decision`, `reason`).
  */
-export const SOLVE_PROGRESS_PHASES = Object.freeze(['unknown', 'waiting-limits', 'verifying', 'resuming', 'sleeping', 'executing', 'uploading-log', 'watch', 'finished']);
+export const SOLVE_PROGRESS_PHASES = Object.freeze(['unknown', 'awaiting-log', 'waiting-limits', 'verifying', 'resuming', 'sleeping', 'executing', 'uploading-log', 'watch', 'finished']);
 
 /** Bytes of log tail inspected per monitor tick. A watch check prints a few KB. */
 export const SOLVE_PROGRESS_TAIL_BYTES = 65536;
@@ -105,6 +105,7 @@ export function formatSolveProgressStatus(event, { locale = null, now = Date.now
       .map(v => ' · ' + v)
       .join(''),
   };
+  if (event.phase === 'awaiting-log') return text(locale, 'telegram.solve_progress.awaiting_log', '⏳ Awaiting log');
   if (event.phase === 'unknown') return text(locale, 'telegram.solve_progress.unknown', '❔ Task status unknown');
   if (event.phase === 'waiting-limits') return text(locale, 'telegram.solve_progress.waiting_limits', '⏳ Waiting for usage limits{{detail}}', params);
   if (event.phase === 'verifying') return text(locale, 'telegram.solve_progress.verifying', '⏳ Waiting for verified access{{detail}}', params);
@@ -141,8 +142,7 @@ export async function reportSolveProgress({ bot, sessionName, sessionInfo, statu
     if (!sessionInfo || !['solve', 'fix'].includes(sessionInfo.command) || sessionInfo.recoveryLifecycle) return null;
     const state = sessionInfo.solveProgress || {};
     const logPath = statusResult?.logPath || sessionInfo.logPath || null;
-    if (!logPath) return null;
-    const text = await readTail(logPath, { maxBytes: SOLVE_PROGRESS_TAIL_BYTES });
+    const text = logPath ? await readTail(logPath, { maxBytes: SOLVE_PROGRESS_TAIL_BYTES }) : '';
     observeDelivery(sessionInfo, text, persist, now);
     const tail = parseSolveProgressEvent(text);
     if (tail?.phase === 'executing' && Number.isFinite(Date.parse(tail.at)) && !(Date.parse(tail.at) <= Date.parse(sessionInfo.lastExecutionAt))) {
@@ -150,13 +150,20 @@ export async function reportSolveProgress({ bot, sessionName, sessionInfo, statu
       persist();
     }
     let event = state.pending && (!tail || Date.parse(tail.at) <= Date.parse(state.pending.at)) ? state.pending : tail;
+    // Start the grace period at launch, so a bot restart cannot reset it.
+    // Timestamp the placeholder at launch to let late log records replace it.
+    const launch = new Date(sessionInfo.launchedAt || sessionInfo.startTime).getTime();
+    const initial = !state.event || state.event.reason === 'missing-log';
+    if (!tail && initial && (!text || state.event || state.pending?.reason === 'missing-log') && !sessionInfo.fixProgress && Number.isFinite(launch) && (!state.pending || state.pending.reason === 'missing-log')) {
+      event = { phase: !text && now - launch < 90000 ? 'awaiting-log' : 'unknown', at: new Date(launch).toISOString(), reason: 'missing-log' };
+    }
     const evidence = event || state.event;
     // A stale upload cannot describe an indefinite quiet period. An explicit
     // wait survives rollover until its probe is overdue or the worker resumes.
     if (evidence && ((evidence.phase === 'uploading-log' && now - Date.parse(evidence.at) > 2 * SOLVE_PROGRESS_REFRESH_MS) || (['verifying', 'waiting-limits', 'sleeping'].includes(evidence.phase) && now - Date.parse(evidence.nextCheck) > 2 * SOLVE_PROGRESS_REFRESH_MS))) {
       event = { phase: 'unknown', at: evidence.at, reason: 'stale' };
     }
-    if (!event || sessionInfo.completionStatus || [state.pending, state.event, sessionInfo.fixProgress?.event].some(previous => Date.parse(event.at) < Date.parse(previous?.at))) return null;
+    if (!event || sessionInfo.completionStatus || [state.pending, state.event, sessionInfo.fixProgress?.event, sessionInfo.fixProgress?.pending].some(previous => Date.parse(event.at) < Date.parse(previous?.at))) return null;
     if (event.phase === 'finished') return null; // the completion message follows
     const key = progressKey(event, now);
     if (key === state.key) {
@@ -169,14 +176,7 @@ export async function reportSolveProgress({ bot, sessionName, sessionInfo, statu
     const locale = sessionInfo.locale || null;
     const message = formatSolveProgressMessage({ event, sessionName, sessionInfo, locale, now });
     if (!message || !bot?.telegram || !sessionInfo.messageId) return null;
-    let delivered = false;
-    try {
-      await editMessage(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, { locale, verbose });
-      delivered = true;
-    } catch (error) {
-      if (/message is not modified/i.test(error?.message || '')) delivered = true;
-      else console.warn(`[solve-progress] Telegram update failed for ${sessionName}: ${error?.message || error}`);
-    }
+    const delivered = await deliverProgress(sessionInfo, now, () => editMessage(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, { locale, verbose }));
     if (!delivered) {
       sessionInfo.solveProgress = { ...state, pending: event, pendingHeader: formatSolveProgressStatus(event, { locale, now }) };
       persist();

@@ -76,7 +76,8 @@ export { inspectDockerTaskLaunch, pruneStoppedContainerCaches, removeReplacedRes
 export { parseExecutionResumeAllOutput, parseExecutionResumeOutput, RESUME_ALL_ACTIONS, RESUME_MODES } from './resume.mjs';
 // Valid isolation backends
 const VALID_ISOLATION_BACKENDS = ['screen', 'tmux', 'docker'];
-import { codexTaskStorage, cleanupPreparedDockerHostPaths, DOCKER_CONTAINER_HOME, getDockerIsolationAuthMounts, pathExists, prepareDockerIsolationHostPaths } from './mounts.mjs';
+import { cleanupFailedLaunch } from './launch-cleanup.mjs';
+import { codexTaskStorage, DOCKER_CONTAINER_HOME, getDockerIsolationAuthMounts, pathExists, prepareDockerIsolationHostPaths } from './mounts.mjs';
 import { copyDockerGitConfig, planDockerGitConfig, resolveHostGitIdentityPaths } from './git-config.mjs';
 import { dockerForkRoot, writerMayBeAlive, finishFailedLaunchCodexFork } from './failed-launch-cleanup.mjs';
 import { copyDockerProjectedFile, planToolProviderProjection, ToolProviderProjectionError } from '../../agents/tools/runtime/provider-projection.mjs';
@@ -510,8 +511,9 @@ export async function executeWithIsolation(command, args, options = {}) {
         }
       : options;
   let preparedHostPaths = null;
-  const reconciled = async () => {
-    if (router || sidecar || options.signal?.aborted || options.stopPending?.()) return false;
+  const resources = { router, sidecar, sessionId, env: hostEnv, verbose };
+  const reconciled = async cleaned => {
+    if (!cleaned || options.signal?.aborted || options.stopPending?.()) return false;
     try {
       return !(await dockerForkRoot({ homeDir: options.homeDir, sessionId })) && !(await writerMayBeAlive(sessionId, { listRunningDockerNames }));
     } catch {
@@ -536,22 +538,21 @@ export async function executeWithIsolation(command, args, options = {}) {
       }
       for (const diagnostic of authDiagnostics) console.warn(`[WARN] isolation-runner: ${diagnostic}`);
     } catch (error) {
-      await preparedHostPaths?.discardUnlaunchedFork?.();
-      await releaseRouterForTask({ router, sessionId, env: hostEnv, verbose });
-      await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });
+      const cleaned = await cleanupFailedLaunch({ ...resources, prepared: preparedHostPaths });
       // Authority errors name paths and the operator action, never credential contents.
-      return failLaunch(error?.name === 'ClaudeAuthAuthorityError' ? error.message : 'Shared tool storage preparation failed. Verify persisted authentication/history backing and Docker support for selected native storage before retrying.', { preparation: preparationFailure(preparedHostPaths ? 'solve-lock' : error?.preparationStage || 'storage', error, await reconciled()) });
+      return failLaunch(error?.name === 'ClaudeAuthAuthorityError' ? error.message : 'Shared tool storage preparation failed. Verify persisted authentication/history backing and Docker support for selected native storage before retrying.', { preparation: preparationFailure(preparedHostPaths ? 'solve-lock' : error?.preparationStage || 'storage', error, await reconciled(cleaned)) });
     }
   }
   let dockerStart;
   let startCommandArgs;
+  let leasesReleased = false;
   const failStartedLaunch = async (error, extra = {}) => {
     if (preparedHostPaths?.discardUnlaunchedFork) {
       await finishFailedLaunchCodexFork({ homeDir: options.homeDir, sessionId, verbose, removeContainer: removeDockerContainer, runner: { listRunningDockerNames } }).catch(cause => console.error('[codex-sqlite] Failed launch fork retained:', cause.message));
     }
     extra.executionUuid = parseStartCommandExecutionUuid(extra.output || '');
     if (setupFailure) {
-      extra.preparation = preparationFailure(setupFailure.stage, setupFailure.error, Boolean(removed && (await reconciled())));
+      extra.preparation = preparationFailure(setupFailure.stage, setupFailure.error, Boolean(removed && (await reconciled(leasesReleased))));
       if (Number.isInteger(wrapperExit)) {
         extra.exitCode = wrapperExit;
         error += ' Wrapper exit ' + wrapperExit + '.';
@@ -567,13 +568,12 @@ export async function executeWithIsolation(command, args, options = {}) {
       startCommandArgs = await buildStartCommandArgs(command, args, { ...effectiveOptions, sessionId });
     }
   } catch (error) {
-    await preparedHostPaths?.discardUnlaunchedFork?.();
-    await cleanupPreparedDockerHostPaths(preparedHostPaths?.created);
-    await releaseRouterForTask({ router, sessionId, env: hostEnv, verbose });
-    await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });
-    if (error instanceof ToolProviderProjectionError) return failLaunch(`Task provider preparation failed. ${error.message}`);
+    const cleaned = await cleanupFailedLaunch({ ...resources, prepared: preparedHostPaths });
+    const provider = error instanceof ToolProviderProjectionError;
+    const extra = backend === 'docker' ? { preparation: preparationFailure(provider ? 'provider-projection' : 'mounts', error, await reconciled(cleaned)) } : {};
+    if (provider) return failLaunch(`Task provider preparation failed. ${error.message}`, extra);
     const detail = error instanceof DockerMountBackingError ? error.message : 'Verify persisted source mounts before retrying.';
-    return failLaunch(`Task mount preparation failed. ${detail}`);
+    return failLaunch(`Task mount preparation failed. ${detail}`, extra);
   }
   if (verbose) {
     console.log(`[VERBOSE] isolation-runner: launching ${backend} session ${sessionId}`);
@@ -699,21 +699,13 @@ export async function executeWithIsolation(command, args, options = {}) {
       }
     }
   }
-  if (router && (!result.success || gitConfigError || resourceLimitError || formalAiAttachError || routerAttachError)) {
-    // Fail closed for the same reason the acquire does: a task that cannot
-    // reach the router must not be left running with no route to a model.
-    await releaseRouterForTask({ router, sessionId, env: hostEnv, verbose });
+  if (!result.success || gitConfigError || resourceLimitError || formalAiAttachError || routerAttachError) {
+    leasesReleased = await cleanupFailedLaunch(resources);
   }
-  if (sidecar && (!result.success || gitConfigError || resourceLimitError || formalAiAttachError)) {
-    // Fail closed: without the internal network the task cannot reach Formal
-    // AI, and issue #2146 forbids falling back to another model.
-    await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });
-    if (formalAiAttachError) {
-      return failStartedLaunch(`Formal AI task container could not be attached to the internal Formal AI network, so the task was stopped instead of falling back to another model (issue #2146): ${formalAiAttachError}`, { output: result.output });
-    }
+  if (formalAiAttachError) {
+    return failStartedLaunch(`Formal AI task container could not be attached to the internal Formal AI network, so the task was stopped instead of falling back to another model (issue #2146): ${formalAiAttachError}`, { output: result.output });
   }
   if (routerAttachError) {
-    if (sidecar) await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });
     return failStartedLaunch(`The task container could not be joined to the router (internal network, CA trust or api.github.com interception), so it was stopped rather than run without a route to any model (issue #2164): ${routerAttachError}`, { output: result.output });
   }
   if (gitConfigError) {

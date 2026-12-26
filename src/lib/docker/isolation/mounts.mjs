@@ -155,6 +155,19 @@ export async function getDockerIsolationAuthMounts({ tool = 'claude', hosting = 
   }
   return mounts;
 }
+// Never remove populated shared directories. A concurrent task may already use them.
+export async function cleanupPreparedDockerHostPaths(created = [], fsImpl = fs) {
+  let clean = true;
+  for (const dir of [...created].reverse()) {
+    try {
+      await fsImpl.promises.rmdir(dir);
+    } catch (error) {
+      if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error?.code)) clean = false;
+    }
+  }
+  return clean;
+}
+
 /**
  * Create the host-side session directories a Docker-isolated task mounts and
  * report a missing credential file, so a first run on a fresh host does not
@@ -165,12 +178,6 @@ export async function getDockerIsolationAuthMounts({ tool = 'claude', hosting = 
  *
  * @returns {Promise<{ created: string[], missingAuth: string[] }>}
  */
-export async function cleanupPreparedDockerHostPaths(created = [], fsImpl = fs) {
-  for (const dir of [...created].reverse()) {
-    await fsImpl.promises.rmdir(dir).catch(() => {});
-  }
-}
-
 export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir = os.homedir(), env = process.env, fsImpl = fs, useRouter = false, sessionId } = {}) {
   const created = [];
   const missingAuth = [];
@@ -247,8 +254,11 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
     }
     return { created, missingAuth, ...(discardUnlaunchedFork ? { discardUnlaunchedFork } : {}), ...(brokenAuth.length ? { brokenAuth } : {}), ...(nativeAuth ? { nativeAuthIdentity: nativeAuth.identity } : {}) };
   } catch (error) {
-    await cleanupPreparedDockerHostPaths(created, fsImpl);
-    if (error instanceof Error) error.preparationStage = stage;
+    const cleaned = await cleanupPreparedDockerHostPaths(created, fsImpl);
+    if (error instanceof Error) {
+      error.preparationStage = stage;
+      if (!cleaned) error.cleanupFailed = true;
+    }
     throw error;
   }
 }

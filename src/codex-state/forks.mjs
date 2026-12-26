@@ -52,7 +52,11 @@ export async function prepareTaskDatabases({ sqlite, sessionId, env = process.en
         if (options.verbose) warn(`[codex-sqlite] ${sessionId} snapshot ${name} ${(await fs.stat(original)).size} bytes`);
       }
     } catch (error) {
-      await fs.rm(root, { recursive: true, force: true });
+      try {
+        await fs.rm(root, { recursive: true, force: true });
+      } catch {
+        if (error instanceof Error) error.cleanupFailed = true;
+      }
       throw error;
     }
   });

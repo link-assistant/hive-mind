@@ -164,3 +164,77 @@ test('retry only confirmed contention and alias churn, never arbitrary invalid s
   assert.equal(preparationFailure('operator-auth', { code: 'EINVAL', syscall: 'readlink' }, false).retryable, false);
   assert.equal(preparationFailure('history', { code: 'EINVAL', syscall: 'readlink' }, true).retryable, false);
 });
+
+test('an unconfirmed directory cleanup blocks retries but still visits the other directories', async () => {
+  const { cleanupPreparedDockerHostPaths } = await import('../src/lib/docker/isolation/mounts.mjs');
+  const visited = [];
+  const fs = {
+    promises: {
+      async rmdir(dir) {
+        visited.push(dir);
+        if (dir !== 'empty') throw Object.assign(new Error(), { code: dir });
+      },
+    },
+  };
+  assert.equal(await cleanupPreparedDockerHostPaths(['empty', 'ENOENT', 'ENOTEMPTY'], fs), true);
+  assert.equal(await cleanupPreparedDockerHostPaths(['empty', 'EIO'], fs), false);
+  assert.deepEqual(visited, ['ENOTEMPTY', 'ENOENT', 'empty', 'EIO', 'empty']);
+});
+
+test('failed fork disposal still releases both sidecars and preserves the original failure', async () => {
+  const { cleanupFailedLaunch } = await import('../src/lib/docker/isolation/launch-cleanup.mjs');
+  const calls = [];
+  const resources = {
+    router: { tokenId: 'one' },
+    sidecar: {},
+    sessionId: 's',
+    releaseRouter: async ({ expectedTokenId }) => {
+      calls.push(expectedTokenId);
+      return { revoked: true };
+    },
+    releaseFormal: async () => {
+      calls.push('formal');
+      return { leaseCount: 1 };
+    },
+  };
+  const cleaned = await cleanupFailedLaunch({
+    ...resources,
+    prepared: {
+      async discardUnlaunchedFork() {
+        throw new Error('private');
+      },
+    },
+  });
+  assert.deepEqual(calls, ['one', 'formal']);
+  assert.deepEqual(preparationFailure('solve-lock', { code: 'EBUSY' }, cleaned), { stage: 'solve-lock', code: 'EBUSY', cleanup: 'unconfirmed', retryable: false });
+  assert.equal(await cleanupFailedLaunch(resources), true);
+  assert.equal(await cleanupFailedLaunch({ ...resources, releaseRouter: async () => ({ revoked: false }) }), false);
+  assert.equal(await cleanupFailedLaunch({ ...resources, releaseFormal: async () => null }), false);
+});
+
+test('incomplete SQLite fork cleanup preserves the copy error and blocks retry', async t => {
+  const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-4446-copy-'));
+  const { sqlite } = codexStatePaths(homeDir);
+  const { root, work } = forkPaths(sqlite, 'attempt');
+  const copy = fs.copyFile;
+  const remove = fs.rm;
+  t.after(() => remove(homeDir, { recursive: true, force: true }));
+  await fs.mkdir(sqlite, { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(path.join(sqlite, 'thread_history_1.sqlite'));
+  db.exec('CREATE TABLE history(id INTEGER)');
+  db.close();
+  t.mock.method(fs, 'copyFile', async (from, to, ...args) => {
+    if (path.dirname(to) === work) throw Object.assign(new Error('copy failed'), { code: 'EBUSY' });
+    return copy(from, to, ...args);
+  });
+  t.mock.method(fs, 'rm', async (target, opts) => {
+    if (target === root) throw Object.assign(new Error('remove failed'), { code: 'EPERM' });
+    return remove(target, opts);
+  });
+  await assert.rejects(prepareDockerIsolationHostPaths({ tool: 'codex', homeDir, sessionId: 'attempt', env: {} }), error => {
+    assert.equal(error.code, 'EBUSY');
+    assert.equal(error.cleanupFailed, true);
+    assert.deepEqual(preparationFailure(error.preparationStage, error, true), { stage: 'sqlite-fork', code: 'EBUSY', retryable: false, cleanup: 'unconfirmed' });
+    return true;
+  });
+});

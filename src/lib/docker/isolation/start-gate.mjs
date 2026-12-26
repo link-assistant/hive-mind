@@ -33,7 +33,8 @@ export function startupClock({ now = () => performance.now(), trace = () => {} }
 // BUSY and LOCKED indicate contention. A damaged or full store needs repair.
 const sqliteCodes = { 5: 'SQLITE_BUSY', 6: 'SQLITE_LOCKED', 8: 'SQLITE_READONLY', 10: 'SQLITE_IOERR', 11: 'SQLITE_CORRUPT', 13: 'SQLITE_FULL', 14: 'SQLITE_CANTOPEN', 26: 'SQLITE_NOTADB' };
 
-export function preparationFailure(stage, error, cleaned) {
+export function preparationFailure(stage, error, reconciled) {
+  const cleaned = Boolean(reconciled && !error?.cleanupFailed);
   const code = error?.name === 'AbortError' ? 'ETIMEDOUT' : error?.cause?.code || error?.code;
   const sqlite = stage === 'sqlite-fork' && error?.code === 'ERR_SQLITE_ERROR' && Number.isInteger(error.errcode) && error.errcode > 0 ? sqliteCodes[error.errcode & 255] : undefined;
   const safe = sqlite ?? (/^(?:E(?:AGAIN|BUSY|IO|STALE|TIMEDOUT|ACCES|PERM|NOENT|NOSPC|DQUOT|INVAL|LOOP|NOTDIR|ROFS|EXIST)|DOCKER_EXIT_\d+)$/u.test(code) ? code : 'UNKNOWN');

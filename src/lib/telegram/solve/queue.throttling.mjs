@@ -260,7 +260,14 @@ export async function checkApiLimits(queue, hasRunningToolProcess = false, toolP
     }
   } else if (applyCodexLimits) {
     const codexResult = await getCachedCodexLimits(queue.verbose);
-    if (codexResult.success) {
+    if (!codexResult.success) {
+      queue.recordThrottle('codex_unverified');
+      reasons.push('Codex quota unknown. Retrying verification' + (queue.lastCodexBlocker ? ' · last blocked at ' + queue.lastCodexBlocker : ''));
+    } else if (codexResult.raw?.rate_limit?.allowed === false || codexResult.raw?.rate_limit?.limit_reached) {
+      reasons.push('Codex access unavailable. Waiting for usable quota.');
+      queue.lastCodexBlocker = new Date().toISOString();
+    } else {
+      const before = reasons.length;
       const sessionPercent = codexResult.usage.currentSession?.percentage ?? null;
       const weeklyPercent = codexResult.usage.allModels?.percentage ?? null;
       if (sessionPercent !== null) {
@@ -301,6 +308,7 @@ export async function checkApiLimits(queue, hasRunningToolProcess = false, toolP
           }
         }
       }
+      queue.lastCodexBlocker = reasons.length > before || rejected ? new Date().toISOString() : null;
     }
   } else if (tool === 'antigravity') {
     const antigravity = await (options.getAntigravityLimits ?? getCachedAntigravityLimits)(queue.verbose);

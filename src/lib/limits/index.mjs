@@ -8,7 +8,7 @@ import { fetchJsonWithRetry } from '../network/retry.mjs';
 import { resolveClaudeCredentialDirectory } from '../agents/claude/paths.mjs';
 import { resolveClaudeAuthorityCredentialsPath } from '../agents/claude/auth/authority.mjs';
 import { assertAdmittedClaudeAuth, CLAUDE_AUTH_IDENTITY, selectedClaudeAuthHome } from '../agents/claude/canonical-auth.mjs';
-import { operatorAuthDirectory, readCanonicalCodexAuth, readOperatorCodexAuth, resolveCodexLimitsAuthPath, selectedCodexAuthHome } from '../agents/codex/canonical-auth.mjs';
+import { operatorAuthDirectory, readCanonicalCodexAuth, readOperatorCodexAuth, resolveCodexLimitsAuthPath, unavailableCodexStorage, selectedCodexAuthHome } from '../agents/codex/canonical-auth.mjs';
 import { selectedDisk, selectedMetric } from '../resources/resource-scope.mjs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -100,6 +100,7 @@ export function mapCodexRateLimitWindows(rateLimit) {
 
 export async function readCodexAuth(authPath = resolveLimitsCredentialPaths().codex, verbose = false) {
   try {
+    authPath = await resolveCodexLimitsAuthPath(authPath);
     const canonical = selectedCodexAuthHome();
     if (canonical && authPath !== join(canonical, 'auth.json')) throw new Error('Canonical Codex authentication storage is unavailable or unsafe.');
     if (!canonical && process.env.HIVE_MIND_PARENT_SESSION_ID && authPath === join(homedir(), '.codex', '.hive-mind-auth', 'auth.json')) {
@@ -109,7 +110,7 @@ export async function readCodexAuth(authPath = resolveLimitsCredentialPaths().co
     if (!canonical && authPath === join(operatorAuthDirectory(), 'auth.json')) return await readOperatorCodexAuth();
     const auth = canonical ? await readCanonicalCodexAuth(canonical, { configurationHome: process.env.CODEX_HOME ?? join(homedir(), '.codex'), expectedIdentity: process.env.HIVE_MIND_CODEX_AUTH_IDENTITY }) : JSON.parse(await readFile(authPath, 'utf-8'));
     if (verbose) {
-      console.log('[VERBOSE] /limits Codex auth loaded from:', authPath);
+      console.log('[VERBOSE] /limits Codex auth loaded from', canonical ? 'canonical' : 'default');
     }
 
     return auth;
@@ -1043,7 +1044,11 @@ export async function getCachedClaudeLimits(verbose = false, { credentialsPath, 
 export async function getCachedCodexLimits(verbose = false, { authPath = resolveLimitsCredentialPaths().codex, fetchLimits = () => getCodexUsageLimits(verbose, authPath) } = {}) {
   const routed = await getSelectedRouterLimits('codex', { verbose });
   if (routed) return routed;
-  authPath = await resolveCodexLimitsAuthPath(authPath);
+  try {
+    authPath = await resolveCodexLimitsAuthPath(authPath);
+  } catch (error) {
+    return unavailableCodexStorage(error);
+  }
   return getCachedUsageLimits({ key: 'codex', fetchLimits, credentialsPath: authPath, verbose, cache: getLimitCache(), ttlMs: CACHE_TTL.USAGE_API, validateCredentials: codexLimitsAuthAdmission(authPath, verbose) });
 }
 

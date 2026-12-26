@@ -100,3 +100,16 @@ test('the real fetchers classify their failures', async () => {
   assert.equal((await getClaudeUsageLimits(false, join(dir, 'missing.json'))).failureKind, 'auth');
   assert.equal((await getCodexUsageLimits(false, join(dir, 'missing.json'))).failureKind, 'auth');
 });
+
+test('two unavailable credential versions cannot authorize reuse of a failure (#4446)', async () => {
+  const { getCachedUsageLimits } = await import('../src/lib/limits/usage-limits-cache.mjs');
+  const cache = new Map();
+  let calls = 0;
+  const read = file => getCachedUsageLimits({ cache, key: 'codex', credentialsPath: file, ttlMs: 780000, fetchLimits: async () => (++calls === 1 ? { success: false, failureKind: 'auth' } : { success: true }) });
+  const missing = join(dir, 'missing');
+  assert.equal((await read(missing)).success, false);
+  assert.equal((await read(missing)).success, false);
+  assert.equal((await read(credentialsPath)).success, true);
+  assert.equal((await read(missing)).success, false);
+  assert.equal(calls, 4);
+});

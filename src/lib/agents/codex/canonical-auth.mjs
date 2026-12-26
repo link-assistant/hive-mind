@@ -1,6 +1,7 @@
 /** Read the selected native credential authority without private-home fallback. */
 import path from 'node:path';
-import { readlink } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+import { lstat, readlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { absoluteCanonicalStoragePath, readCanonicalAuthFile } from '../../auth/canonical-auth-file.mjs';
 
@@ -30,8 +31,24 @@ export const operatorAuthDirectory = () => path.join(operatorHome(), '.hive-mind
 
 export async function resolveCodexLimitsAuthPath(authPath) {
   if (selectedCodexAuthHome() || authPath !== path.join(operatorHome(), 'auth.json')) return authPath;
-  const target = await readlink(authPath).catch(() => null);
-  return target === '.hive-mind-auth/auth.json' ? path.join(operatorAuthDirectory(), 'auth.json') : authPath;
+  return resolveOperatorLink(authPath);
+}
+
+async function resolveOperatorLink(authPath, retries = 2) {
+  try {
+    const before = await lstat(authPath);
+    if (before.isFile()) return authPath;
+    if (!before.isSymbolicLink() || (await readlink(authPath)) !== '.hive-mind-auth/auth.json') throw refused();
+    return path.join(operatorAuthDirectory(), 'auth.json');
+  } catch (error) {
+    if (!['EINVAL', 'EIO', 'ESTALE', 'ENOENT', 'EBUSY', 'EAGAIN'].includes(error.code)) throw error;
+    if (!retries) {
+      if (error.code === 'ENOENT') return authPath;
+      throw error;
+    }
+    await delay(25 * (3 - retries));
+    return resolveOperatorLink(authPath, retries - 1);
+  }
 }
 
 export async function readOperatorCodexAuth() {
@@ -40,3 +57,10 @@ export async function readOperatorCodexAuth() {
   if ((await resolveCodexLimitsAuthPath(link)) !== path.join(root, 'auth.json')) throw refused();
   return readCanonicalCodexAuth(root, { configurationHome: root });
 }
+
+export const unavailableCodexStorage = error => ({
+  success: false,
+  failureKind: 'storage',
+  cause: ['EINVAL', 'EIO', 'ESTALE', 'EBUSY', 'EAGAIN'].includes(error.code) ? 'transient' : 'unsafe',
+  error: 'Codex storage unavailable. Waiting for a validated source.',
+});

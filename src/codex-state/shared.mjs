@@ -210,13 +210,16 @@ export function watchOperatorAuth(signal) {
   const tick = async () => {
     if (busy || signal.aborted) return;
     busy = true;
+    const start = performance.now();
     try {
       await reconcileOperatorAuth();
       // Daemon diagnostics must never delay logout reconciliation.
       void probe.then(check => check()).catch(() => {});
+      if (warned) console.info('[codex] Operator authentication reconciliation recovered');
       warned = false;
-    } catch {
-      if (!warned) console.warn('[codex] Operator authentication change could not be reconciled. Check shared storage permissions.');
+    } catch (error) {
+      const code = /^E[A-Z]{2,15}$/.test(error.code) ? error.code : 'unavailable';
+      if (!warned) console.warn(`[codex] Operator authentication change could not be reconciled. stage=reconcile code=${code} durationMs=${Math.round(performance.now() - start)}`);
       warned = true;
     } finally {
       busy = false;

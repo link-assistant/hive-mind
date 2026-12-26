@@ -148,6 +148,12 @@ For `tasks backup-container` and `tasks cleanup-backed-up`, first identify an ex
 
 Failed tasks require preservation even with `HIVE_MIND_KEEP_TASK_CONTAINER=never`. The manager runs Git in a disposable offline container against the private export. Each detected solve, review or repository-mode checkout produces a numbered Git bundle. The ref `refs/hive-mind/backup/CONTAINER_ID` records outstanding work with the original local HEAD and the staged tree as its two parents. Clean checkouts retain HEAD without an extra commit. The manager verifies the bundle in an empty repository. Missing checkouts, interrupted writes and failed verification block removal. Older exports remain readable but require a new verified backup for cleanup. Keep the private directory on a persistent volume and back up mounts separately. The `--reported` path also creates a verified backup in the current directory before removal.
 
+When the launcher is absent from the host PATH, use the installed CLI inside the deployment container. Replace ROOT_CONTAINER and UUID with the deployment name and session or execution identifier. The audit reads bounded log tails. A missing log or an unconfirmed delivery leaves the outcome uncertain.
+
+```bash
+docker exec ROOT_CONTAINER hive-manager tasks health --audit
+docker exec ROOT_CONTAINER hive-manager tasks lifecycle UUID
+```
 
 ```bash
 task=FAILED_TASK_CONTAINER

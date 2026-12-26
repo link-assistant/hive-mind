@@ -156,6 +156,15 @@ restore="$HOME/.hive-mind-restored"
 
 对于 `tasks backup-container` 和 `tasks cleanup-backed-up`，先找出已退出且退出码非零的任务。将 Docker 标签与 `'$' --status UUID --output-format json` 中的执行 ID 和会话核对。较旧的无标签容器要把准确的 Docker ID、会话和退出码与当前记录或保存的尝试记录对照。绑定挂载和卷单独备份。
 
+即使设置了 `HIVE_MIND_KEEP_TASK_CONTAINER=never`，也必须先保存失败任务的工作。管理器在断网的临时容器中对私有导出文件运行 Git，为找到的每个工作区生成编号的 Git 包。`refs/hive-mind/backup/CONTAINER_ID` 指向保存未完成工作的提交，其两个父提交分别保留原本的本地 HEAD 和暂存树。干净的工作区直接保留 HEAD。管理器在空仓库中验证每个包。找不到工作区、写入中断或验证失败时会阻止删除。旧导出仍可读取，但清理前需要重新备份并验证。请将私有目录放在持久卷上并单独备份挂载点。`--reported` 也会在删除前在当前目录创建并验证备份。
+
+如果主机 PATH 中没有启动器，请使用部署容器内的 CLI。将 ROOT_CONTAINER 和 UUID 替换为容器名和会话或执行标识符。审计只读取日志末尾的有限内容。缺少日志或投递未经确认时，结果仍不确定。
+
+```bash
+docker exec ROOT_CONTAINER hive-manager tasks health --audit
+docker exec ROOT_CONTAINER hive-manager tasks lifecycle UUID
+```
+
 ```bash
 task=FAILED_TASK_CONTAINER
 backup="$PWD/failed-task-backup"

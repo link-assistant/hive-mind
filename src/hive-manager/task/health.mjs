@@ -5,7 +5,8 @@ import { promisify } from 'node:util';
 import { createBotStateStore } from '../../lib/telegram/state/state-store.mjs';
 import { readExecutionStore } from './lib/read-execution-store.mjs';
 import { inspectQuotaWaits, requestQuotaRecheck } from '../../codex-state/limit-recovery.mjs';
-import { readLaunchFailedEvents } from '../../lib/sessions/store.mjs';
+import { intakeHealth } from '../../lib/telegram/state/intake.mjs';
+import { resolveBotStateDir, readLaunchFailedEvents } from '../../lib/sessions/store.mjs';
 
 export async function taskHealth({ identifier, recheck } = {}) {
   const snapshot = await createBotStateStore({ log: () => {} }).read();
@@ -38,8 +39,8 @@ export async function taskHealth({ identifier, recheck } = {}) {
     tracked: task.messageId != null,
     tool: task.tool,
     command: task.command,
-    retries: task.launchRetries,
-    nextAttempt: task.nextAttempt,
+    retries: task.launchHistory?.length,
+    nextAttempt: task.nextAttemptAt,
     recovery: task.recoveryAttempts,
     memoryBytes: task.memoryBytes,
     container: task.isolation === 'docker' && task.sessionName ? (docker ? docker.get(task.sessionName) || 'absent' : 'unknown') : undefined,
@@ -64,7 +65,8 @@ export async function taskHealth({ identifier, recheck } = {}) {
     return { requested: await requestQuotaRecheck(recheck) };
   }
   const queued = rows.filter(row => row.preview);
-  return { source: snapshot.source, consistent: snapshot.consistent, coverageErrors: snapshot.errors.length, intake: intake.state, heartbeatAgeMs: age(instance.heartbeatAt), degraded: stale || !probes || probes.pending.some(p => p.ageMs > 120000) || !docker || !records, probes, quota, queued: queued.length, oldestWaitMs: queued.reduce((n, row) => Math.max(n, row.ageMs || 0), 0), rows };
+  const receipts = intakeHealth(resolveBotStateDir());
+  return { receipts, source: snapshot.source, consistent: snapshot.consistent, coverageErrors: snapshot.errors.length, intake: intake.state, heartbeatAgeMs: age(instance.heartbeatAt), degraded: Boolean(receipts.pending || receipts.outgoing || receipts.coverage) || stale || !probes || probes.pending.some(p => p.ageMs > 120000) || !docker || !records, probes, quota, queued: queued.length, oldestWaitMs: queued.reduce((n, row) => Math.max(n, row.ageMs || 0), 0), rows };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

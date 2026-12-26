@@ -238,6 +238,7 @@ export class SolveQueue {
    */
   enqueueAfter(options, { targets, mode }) {
     const item = new SolveQueueItem(options);
+    item.ctx?.intake?.queue(item.id);
     item.setWaiting(options.waitingReason || null);
     item.dependencyMode = mode;
     this.dependencies.add(item, { targets, mode });
@@ -299,6 +300,7 @@ export class SolveQueue {
    */
   enqueue(options) {
     const item = new SolveQueueItem(options);
+    item.ctx?.intake?.queue(item.id);
     const toolQueue = this.getToolQueue(item.tool);
     toolQueue.push(item);
     this.stats.totalEnqueued++;
@@ -1060,6 +1062,7 @@ export class SolveQueue {
         } else {
           // Update to Started status (terminal - forgets message tracking)
           item.setStarted(sessionName);
+          item.ctx?.intake?.launch(sessionName);
           this.stats.totalCompleted++;
         }
         // Final message update using saved messageInfo

@@ -108,7 +108,7 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
     const lookup = async (method, payload) => withTelegramRequestPriority(TELEGRAM_PRIORITY_LOW, () => ctx.telegram.callApi(method, { chat_id: chatId, ...payload }, { signal }));
     const result = Promise.allSettled([lookup('getChatAdministrators', { return_bots: true }), discovery && !ids.length ? lookup('getChatMemberCount') : null, ...ids.map(id => lookup('getChatMember', { user_id: id }))])
       .then(async ([admins, memberCount, ...members]) => {
-        if (known !== knownPeers.get(chatId)) return 'addressed'; // Membership changed while the lookup was in flight.
+        if (known !== knownPeers.get(chatId)) return 'unknown'; // Membership changed while the lookup was in flight.
         const adminList = admins.status === 'fulfilled' && Array.isArray(admins.value) ? admins.value : null;
         const otherAdmins = (adminList ?? []).map(({ user }) => user).filter(user => user?.is_bot && user.id !== selfId);
         const peerAdmins = otherAdmins.filter(isPeer);
@@ -130,7 +130,7 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
         if (peerPresent) return 'addressed';
         // A failed read is not evidence that this bot is alone.
         if (uncertain) log(`Could not verify membership in chat ${chatId}`);
-        if (uncertain) return 'addressed';
+        if (uncertain || memberCount.status === 'rejected') return 'unknown';
         const accountedFor = new Set([selfId, ...adminList.map(({ user }) => user?.id)].filter(Number.isSafeInteger)).size;
         return memberCount.value === accountedFor ? 'solo' : 'discover';
       })
@@ -154,8 +154,11 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
     const addressedElsewhere = mention && mention.toLowerCase() !== ctx.me?.toLowerCase();
     const command = discovery?.identityCommand(text)?.command;
     const humanWho = command === 'who' && !message.from?.is_bot;
-    const dispatch = () => (humanWho ? discovery.reply(ctx) : next());
-    if (!isGroupChat(ctx)) return addressedElsewhere ? undefined : dispatch();
+    const dispatch = () => {
+      if (ctx.intake && !ctx.intake.claim()) return;
+      return humanWho ? discovery.reply(ctx) : next();
+    };
+    if (!isGroupChat(ctx)) return addressedElsewhere ? ctx.intake?.reject('other bot') : dispatch();
 
     const member = ctx.update?.chat_member?.new_chat_member;
     const joined = message?.new_chat_members ?? (member && isMember(member) ? [member.user] : []);
@@ -167,7 +170,7 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
     const confirmed = discovery?.identifyReply(ctx);
     if (confirmed) authors.push(confirmed);
     const bareCommand = !mention && (prefix || hasCommandEntity);
-    if (!membershipUpdate && !authors.length && !bareCommand && !(discovery && visible.length)) return addressedElsewhere ? undefined : dispatch();
+    if (!membershipUpdate && !authors.length && !bareCommand && !(discovery && visible.length)) return addressedElsewhere ? ctx.intake?.reject('other bot') : dispatch();
 
     const chatId = ctx.chat.id;
     if (!knownPeers) {
@@ -192,24 +195,25 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
       discovery.waitForDiscovery(ctx, knowsPeer, membership === 'discover');
     }
 
-    if (addressedElsewhere) return;
+    if (addressedElsewhere) return ctx.intake?.reject('other bot');
     // A peer identity probe has its own small response and cannot reach the
     // human /version handler or the bare-command gate that it is discovering.
     if (command && message.from?.is_bot) return discovery.reply(ctx);
     if (!bareCommand) return dispatch();
     const membership = await requiresAddress(ctx, chatId, selfId);
-    if (membership === 'addressed') return;
+    if (membership === 'unknown') return ctx.intake?.defer();
+    if (membership === 'addressed') return ctx.intake?.reject('peer present');
     const pending = discovery?.waitForDiscovery(ctx, knowsPeer, membership === 'discover');
     if (!pending) return dispatch();
     // A later Telegram polling batch can contain the identity reply. Holding
     // this update open would prevent Telegraf from reading that batch.
     void runInBackground(
       async () => {
-        if (!(await pending) || knownPeers.get(chatId)?.size) return;
+        if (!(await pending) || knownPeers.get(chatId)?.size) return ctx.intake?.defer();
         // A reply or a new peer's probe can expose another candidate during
         // the first round. Give the live probes one bounded round to finish.
         const followUp = discovery.waitForDiscovery(ctx, knowsPeer, false);
-        if (followUp && !(await followUp)) return;
+        if (followUp && !(await followUp)) return ctx.intake?.defer();
         if (!knownPeers.get(chatId)?.size) await dispatch();
       },
       { label: 'Telegram command discovery', onError: onError && (error => onError(error, ctx)) }

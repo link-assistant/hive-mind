@@ -276,6 +276,7 @@ const launchingUrls = createKeyClaims(); // /solve URLs between the duplicate ch
 installTelegramContextSafety(bot, { verbose: VERBOSE });
 // Track bot startup time (Unix seconds to match Telegram's message.date format)
 const BOT_START_TIME = Math.floor(Date.now() / 1000);
+const startIntake = config.dryRun ? null : (await import('../lib/telegram/state/intake.mjs')).installIntake(bot, { dir: resolveBotStateDir(), startedAt: BOT_START_TIME, allowed: isTopicAuthorized });
 installTelegramCommandRouting(bot, { stateDir: resolveBotStateDir(), configuredPeers: telegramPeerBots, verbose: VERBOSE, identity: { getVersion, startedAt: BOT_START_TIME }, onError: handleUpdateError });
 
 // Issue #1927: durable, timestamped bot log + durable session store. The logger
@@ -310,6 +311,7 @@ function buildAuthErrorMessage(ctx) {
 }
 
 function isOldMessage(ctx) {
+  if (ctx.intake?.replay) return false;
   return _isOldMessage(ctx, BOT_START_TIME, { verbose: VERBOSE });
 }
 async function executeStartScreen(command, args) {
@@ -1248,6 +1250,7 @@ async function onBotLaunched() {
   const restore = tasks => stateLib.restoreQueuedTasks({ tasks, queue: ensureQueueExecuteCallback(queue), telegram: bot.telegram, isUrlActive: url => hasActiveSessionForUrlAsync(url, VERBOSE), log: message => console.log(`[bot-state] ${message}`) });
   await instanceState?.start({ queue: delegation.remoteOnly ? null : queue, getActiveSessions, getSubscribers: subscribersLib.getSubscribers, restoreSubscribers: subscribersLib.restoreSubscribers, onSubscribersChanged: subscribersLib.onSubscribersChanged, getStoppedChats: chatStopModule.getStoppedChats, restoreStoppedChats: chatStopModule.restoreStoppedChats, onStoppedChatsChanged: chatStopModule.onStoppedChatsChanged, getLaunchingCount: () => launchingUrls.size + otherDirectLaunches, restore: delegation.remoteOnly ? null : restore });
   if (isShuttingDown) return;
+  startIntake?.(launchAbortController.signal);
   startSessionMonitoringOnce();
   startFormalAiMaintenanceOnce();
   startRouterMaintenanceOnce();

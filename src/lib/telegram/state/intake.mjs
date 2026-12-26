@@ -1,0 +1,242 @@
+/** Persist routing decisions before Telegraf advances its polling offset.
+ * Only unclaimed commands may be replayed. A crash after a claim needs
+ * reconciliation with the queue or detached worker, never a blind replay.
+ */
+import { DatabaseSync } from 'node:sqlite';
+import { closeSync, constants, fstatSync, mkdirSync, openSync } from 'node:fs';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
+
+const fileName = 'telegram-intake.sqlite';
+const retryDelay = attempt => Math.round(Math.min(300000, 3000 * 2 ** Math.min(7, attempt)) * (1 + Math.random() / 4));
+const messageOf = update => update.message || update.edited_message;
+
+function report(db, now) {
+  const unresolved = "state IN ('pending','routing','claimed','ambiguous','expired')";
+  const stats = db.prepare(`SELECT count(*) pending,min(received) oldest FROM receipts WHERE ${unresolved}`).get();
+  const preview = db.prepare(`SELECT rowid receipt,state,reason,attempts,queue,session,delivery,received,next FROM receipts WHERE ${unresolved} ORDER BY received LIMIT 40`).all();
+  const recent = db.prepare('SELECT rowid receipt,state,reason,queue,session,delivery FROM receipts ORDER BY received DESC LIMIT 20').all();
+  return { pending: stats.pending, oldestMs: stats.oldest ? now - stats.oldest : 0, preview, recent, checkpoints: db.prepare('SELECT high,at FROM checkpoints').all(), outgoing: db.prepare('SELECT count(*) n FROM outgoing').get().n };
+}
+
+export function intakeHealth(dir) {
+  let db;
+  try {
+    db = new DatabaseSync(join(dir, fileName), { readOnly: true });
+    return report(db, Date.now());
+  } catch {
+    return { coverage: 'unavailable' };
+  } finally {
+    db?.close();
+  }
+}
+
+export function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = join(dir, fileName);
+  const fd = openSync(file, constants.O_RDWR | constants.O_NOFOLLOW | constants.O_CREAT, 0o600);
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.nlink !== 1 || stat.mode & 0o077 || (process.getuid && stat.uid !== process.getuid())) throw new Error('Unsafe Telegram receipt store');
+  } finally {
+    closeSync(fd);
+  }
+  const db = new DatabaseSync(file);
+  db.exec(`PRAGMA busy_timeout=2000; PRAGMA synchronous=FULL;
+ CREATE TABLE IF NOT EXISTS receipts(bot INTEGER,id INTEGER,chat INTEGER,topic INTEGER,sender INTEGER,msg INTEGER,revision INTEGER,received INTEGER,intent TEXT,body TEXT,state TEXT,reason TEXT,attempts INTEGER DEFAULT 0,next INTEGER DEFAULT 0,queue TEXT,session TEXT,delivery TEXT,PRIMARY KEY(bot,id));
+ CREATE INDEX IF NOT EXISTS due ON receipts(bot,state,next);
+ CREATE INDEX IF NOT EXISTS intent ON receipts(bot,chat,topic,sender,intent);
+ CREATE UNIQUE INDEX IF NOT EXISTS original ON receipts(bot,chat,msg,revision);
+ CREATE TABLE IF NOT EXISTS checkpoints(bot INTEGER PRIMARY KEY,high INTEGER,at INTEGER);
+ CREATE TABLE IF NOT EXISTS processed(bot INTEGER,chat INTEGER,topic INTEGER,msg INTEGER,PRIMARY KEY(bot,chat,topic));
+ CREATE TABLE IF NOT EXISTS outgoing(bot INTEGER,id INTEGER,method TEXT,payload TEXT,next INTEGER,attempts INTEGER DEFAULT 0,PRIMARY KEY(bot,id));`);
+  const run = (sql, ...args) => db.prepare(sql).run(...args);
+  function transaction(fn) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = fn();
+      db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+  function capture(bot, updates) {
+    if (!updates.length) return;
+    if (!Number.isSafeInteger(bot)) throw new Error('Missing Telegram receiver identity');
+    transaction(() => {
+      for (const update of updates) {
+        if (!Number.isSafeInteger(update.update_id)) throw new Error('Invalid Telegram update ID');
+        const m = messageOf(update);
+        const prefix = parseTelegramCommandPrefix(m?.text);
+        if (!prefix || m.from?.is_bot || !m.chat || !m.from) continue;
+        const revision = m.edit_date || 0;
+        const ignored = Boolean(update.edited_message || m.forward_origin || m.forward_from || m.forward_date || m.is_automatic_forward || m.date < startedAt);
+        const intent = createHash('sha256')
+          .update([prefix.command, prefix.botMention || '', m.text.slice(prefix.length).normalize('NFC').trim(), m.reply_to_message?.message_id || 0].join('\0'))
+          .digest('hex');
+        // Never retain authentication material for replay.
+        const sensitive = prefix.command === 'auth';
+        const inserted = run(
+          `INSERT OR IGNORE INTO receipts(bot,id,chat,topic,sender,msg,revision,received,intent,body,state,reason)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+          bot,
+          update.update_id,
+          m.chat.id,
+          m.message_thread_id || 0,
+          m.from.id,
+          m.message_id,
+          revision,
+          now(),
+          intent,
+          ignored || sensitive ? null : JSON.stringify(update),
+          ignored ? 'rejected' : 'pending',
+          ignored ? 'edited, forwarded or old' : null
+        );
+        if (!inserted.changes) continue;
+        if (update.edited_message) run("UPDATE receipts SET state='cancelled',reason='edited',body=NULL WHERE bot=? AND chat=? AND msg=? AND state IN ('pending','routing')", bot, m.chat.id, m.message_id);
+      }
+      run('INSERT INTO checkpoints VALUES(?,?,?) ON CONFLICT(bot) DO UPDATE SET high=max(high,excluded.high),at=excluded.at', bot, Math.max(...updates.map(u => u.update_id)), now());
+    });
+  }
+  function begin(bot, update) {
+    const key = [bot, update.update_id];
+    const get = () => db.prepare('SELECT * FROM receipts WHERE bot=? AND id=?').get(...key);
+    const row = get();
+    if (!row) return null;
+    if (!run("UPDATE receipts SET state='routing',attempts=attempts+1,next=? WHERE bot=? AND id=? AND state IN ('pending','routing') AND next<=?", now() + 60000, ...key, now()).changes) return false;
+    const finish = (state, reason) => run("UPDATE receipts SET state=?,reason=?,body=NULL WHERE bot=? AND id=? AND state='routing'", state, reason, ...key);
+    const claim = () =>
+      transaction(() => {
+        if (get().state !== 'routing') return false;
+        const scope = [bot, row.chat, row.topic, row.sender, row.intent];
+        // Match only still-unresolved identical intent in a short resend window.
+        // Subsequent commands after a successful dispatch are independent.
+        run("UPDATE receipts SET state='duplicate',reason='resolved by resend',body=NULL WHERE bot=? AND chat=? AND topic=? AND sender=? AND intent=? AND id<>? AND abs(received-?)<=600000 AND state IN ('pending','routing')", ...scope, row.id, row.received);
+        run("UPDATE receipts SET state='claimed',reason='awaiting handler outcome',body=NULL,next=? WHERE bot=? AND id=?", now() + 120000, ...key);
+        run('INSERT INTO processed VALUES(?,?,?,?) ON CONFLICT(bot,chat,topic) DO UPDATE SET msg=max(msg,excluded.msg)', bot, row.chat, row.topic, row.msg);
+        return true;
+      });
+    return {
+      replay: row.attempts > 0 || row.received < startedAt * 1000,
+      claim,
+      reject: reason => finish('rejected', reason),
+      defer: () => run("UPDATE receipts SET state='pending',reason='membership unknown',next=? WHERE bot=? AND id=? AND state='routing'", now() + retryDelay(row.attempts), ...key),
+      queue: id => run("UPDATE receipts SET state='queued',reason=NULL,queue=? WHERE bot=? AND id=?", id, ...key),
+      launch: id => run("UPDATE receipts SET state='launched',reason=NULL,session=? WHERE bot=? AND id=?", id, ...key),
+      reply: () => run("UPDATE receipts SET delivery='delivered',state=CASE WHEN state='claimed' THEN 'handled' ELSE state END,reason=CASE WHEN state='claimed' THEN NULL ELSE reason END WHERE bot=? AND id=?", ...key),
+      sendLater: (method, payload, delay) =>
+        transaction(() => {
+          run("UPDATE receipts SET delivery='pending' WHERE bot=? AND id=?", ...key);
+          run('INSERT OR REPLACE INTO outgoing VALUES(?,?,?,?,?,0)', ...key, method, JSON.stringify(payload), now() + delay);
+        }),
+    };
+  }
+  function due(bot) {
+    run("UPDATE receipts SET state='ambiguous',reason='verify handler outcome' WHERE bot=? AND state='claimed' AND next<=?", bot, now());
+    run("UPDATE receipts SET state='expired',reason='revalidate manually',body=NULL WHERE bot=? AND state IN ('pending','routing') AND (received<? OR (body IS NULL AND next<=?))", bot, now() - 86400000, now() - 60000);
+    run("DELETE FROM receipts WHERE rowid IN (SELECT rowid FROM receipts WHERE bot=? AND received<? AND state IN ('handled','duplicate','rejected','cancelled','launched') LIMIT 50)", bot, now() - 7 * 86400000);
+    return db
+      .prepare("SELECT body FROM receipts WHERE bot=? AND state IN ('pending','routing') AND next<=? AND body IS NOT NULL ORDER BY received LIMIT 5")
+      .all(bot, now())
+      .map(row => JSON.parse(row.body));
+  }
+  async function deliver(bot, send) {
+    const rows = db.prepare('SELECT * FROM outgoing WHERE bot=? AND next<=? ORDER BY next LIMIT 5').all(bot, now());
+    for (const row of rows) {
+      if (!run('UPDATE outgoing SET next=? WHERE bot=? AND id=? AND next=?', now() + 60000, bot, row.id, row.next).changes) continue;
+      try {
+        await send(row.method, JSON.parse(row.payload));
+      } catch (error) {
+        if (!/message is not modified/i.test(error?.message || '')) {
+          const delay = Math.max(retryDelay(row.attempts), 1000 * (error?.response?.parameters?.retry_after || 0));
+          run('UPDATE outgoing SET next=?,attempts=attempts+1 WHERE bot=? AND id=?', now() + delay, bot, row.id);
+          continue;
+        }
+      }
+      transaction(() => {
+        run('DELETE FROM outgoing WHERE bot=? AND id=?', bot, row.id);
+        run("UPDATE receipts SET delivery='delivered' WHERE bot=? AND id=?", bot, row.id);
+      });
+    }
+  }
+  return { capture, begin, due, deliver, health: () => report(db, now()), close: () => db.close() };
+}
+
+export function installIntake(bot, { dir, startedAt, allowed }) {
+  const store = openIntake(dir, { startedAt });
+  const call = bot.telegram.callApi.bind(bot.telegram);
+  bot.telegram.callApi = async (method, ...args) => {
+    const result = await call(method, ...args);
+    if (method === 'getUpdates') store.capture(bot.botInfo.id, result);
+    return result;
+  };
+  // Telegraf ends the HTTP response even on middleware errors.
+  const handle = bot.handleUpdate.bind(bot);
+  bot.handleUpdate = async (update, response) => {
+    if (response) {
+      try {
+        store.capture(bot.botInfo.id, [update]);
+      } catch {
+        response.statusCode = 503;
+        response.end();
+        return;
+      }
+    }
+    return handle(update, response);
+  };
+  bot.use(async (ctx, next) => {
+    const m = messageOf(ctx.update);
+    if (!parseTelegramCommandPrefix(m?.text) || m.from?.is_bot || !m.from) return next();
+    const botId = ctx.botInfo.id;
+    let receipt = store.begin(botId, ctx.update);
+    if (receipt === null) {
+      store.capture(botId, [ctx.update]);
+      receipt = store.begin(botId, ctx.update);
+    }
+    if (!receipt) return;
+    if (receipt.replay && !allowed(ctx)) {
+      receipt.reject('policy');
+      return;
+    }
+    ctx.intake = receipt;
+    const api = ctx.telegram.callApi.bind(ctx.telegram);
+    ctx.telegram.callApi = async (method, payload, ...args) => {
+      if (!['sendMessage', 'editMessageText'].includes(method) || payload?.chat_id !== m.chat.id) return api(method, payload, ...args);
+      try {
+        const result = await api(method, payload, ...args);
+        receipt.reply();
+        return result;
+      } catch (error) {
+        const after = error?.response?.parameters?.retry_after;
+        if (after && !/^\/auth\b/i.test(m.text)) receipt.sendLater(method, payload, after * 1000);
+        throw error;
+      }
+    };
+    return next();
+  });
+  return signal => {
+    let running = false;
+    const tick = async () => {
+      if (running || signal.aborted || !bot.botInfo) return;
+      running = true;
+      try {
+        for (const update of store.due(bot.botInfo.id)) {
+          if (signal.aborted) break;
+          await bot.handleUpdate(update);
+        }
+        await store.deliver(bot.botInfo.id, call);
+      } catch (error) {
+        console.error('[intake] Reconciliation failed', error.code || error.name);
+      } finally {
+        running = false;
+      }
+    };
+    void tick();
+    const timer = setInterval(tick, 5000);
+    timer.unref();
+    signal.addEventListener('abort', () => clearInterval(timer), { once: true });
+  };
+}

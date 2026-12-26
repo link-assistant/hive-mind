@@ -614,7 +614,7 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
       try {
         const result = await originalCallApi.call(this, method, payload, ...rest);
         tracker.recordSuccess(pending);
-        if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} accepted; windows: ${formatWindows(pending.counts)}`);
+        if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} accepted${attempt ? ` after ${attempt} retries` : ''}; windows: ${formatWindows(pending.counts)}`);
         return result;
       } catch (error) {
         const observed = tracker.recordError(error, pending);
@@ -627,7 +627,7 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
           if (retry && priority !== TELEGRAM_PRIORITY_LOW && !signal?.aborted) {
             tracker.retriedRequests++;
             if (!transport) budget.remainingMs -= delay;
-            if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} retry in ${delay}ms`);
+            if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} retry in ${delay}ms (attempt ${attempt + 1}, ${transport ? 'transport' : 'server'})`);
             if (sleep === defaultSleep && signal?.addEventListener) await abortableSleep(delay, undefined, { signal });
             else await sleep(delay);
             throwIfAborted(signal);

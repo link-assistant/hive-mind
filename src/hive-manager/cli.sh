@@ -462,6 +462,7 @@ task_checkpoint() {
       git init --bare -q verify
       cd verify
       git bundle verify ../task.bundle >/dev/null 2>&1
+      # github-retry-ok: offline verification reads only the local bundle in this sandbox.
       git fetch -q --update-head-ok ../task.bundle "+refs/*:refs/*" HEAD
       git cat-file -e "$head^{commit}"
       git fsck --connectivity-only >/dev/null

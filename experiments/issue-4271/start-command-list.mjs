@@ -27,6 +27,8 @@ try {
   };
   const require = createRequire(cli);
   const { ExecutionStore, ExecutionRecord, ExecutionStatus } = require('../lib/execution-store.js');
+  const { failLaunchedPersistence, retryLaunch } = require('../lib/launch-persistence.js');
+  const journaled = typeof retryLaunch === 'function';
   const store = new ExecutionStore({ appFolder: path.join(fixture, '.start-command'), useLinks: false });
   const list = format => execFileSync(process.execPath, [cli, '--list', ...format], { env, encoding: 'utf8' });
 
@@ -76,11 +78,14 @@ try {
     try {
       assert.match(queryStatus(store, observations[0].uuid, 'json').output, /removed/);
       assert.equal(writes, 0);
+      if (journaled) assert.equal(store.get(observations[0].uuid).containerState, 'removed');
     } finally {
       busy.release();
     }
     assert.ok(listExecutions(store, 'json').success);
-    assert.equal(writes, 1);
+    // 1.1.0 appends observations without touching executions.lock. The
+    // next writer folds them into the canonical execution records.
+    assert.equal(writes, journaled ? 0 : 1);
     for (const record of observations) assert.equal(store.get(record.uuid).containerState, 'removed');
 
     LockManager.prototype.acquire = function (...args) {
@@ -93,9 +98,12 @@ try {
       return true;
     };
     const launched = new ExecutionRecord({ options: { isolated: 'docker', isolationMode: 'detached', launchPending: false } });
-    store.save(launched);
+    if (journaled) retryLaunch(() => store.save(launched));
+    else store.save(launched);
     assert.equal(attempts, 2);
     assert.ok(mirrored);
+    assert.equal(writes, journaled ? 1 : 2);
+    for (const record of observations) assert.equal(store.get(record.uuid).containerState, 'removed');
     assert.equal(store.get(launched.uuid).options.launchPending, false);
   } finally {
     store.useLinks = false;
@@ -105,7 +113,7 @@ try {
     if (oldDocker === undefined) delete process.env.START_DOCKER_BIN;
     else process.env.START_DOCKER_BIN = oldDocker;
   }
-  console.log('Docker observations coalesce, skip busy stores and allow a transient launch retry.');
+  console.log('Docker observations avoid busy stores and allow a transient launch retry.');
 
   const { enrichDetachedStatus } = require('../lib/status-formatter.js');
   const oom = new ExecutionRecord({
@@ -150,13 +158,13 @@ try {
     startTime: '2026-12-23T13:58:17.603Z',
     options: { isolated: 'docker', isolationMode: 'detached', sessionName: session, launchPending: true, launchOwner: { hostname: os.hostname(), pid: 2147483647 } },
   });
-  const { failLaunchedPersistence } = require('../lib/launch-persistence.js');
   store.save(stale);
   const failed = store.get(stale.uuid);
   await fs.writeFile(docker, '#!/bin/sh\necho "Error: No such container" >&2\nexit 1\n');
   const failure = new Error('Failed to acquire lock for database write');
   const warning = failLaunchedPersistence(
     {
+      appFolder: store.appFolder,
       lockFilePath: store.lockFilePath,
       save: () => {
         throw failure;
@@ -171,6 +179,9 @@ try {
   assert.equal(store.get(stale.uuid).status, 'executed');
   assert.equal(store.get(stale.uuid).options.launchPending, false);
 
+  // Reusing a terminal attempt for a new reservation must not overwrite
+  // its exit evidence. Start each independent check with a clean store.
+  assert.ok(store.delete(stale.uuid));
   const state = { Status: 'exited', Running: false, ExitCode: 137, StartedAt: started, FinishedAt: finished };
   await fs.writeFile(
     docker,
@@ -199,6 +210,7 @@ esac
       assert.equal(record.endTime, finished);
       assert.equal(record.containerStartedAt, started);
     }
+    assert.ok(store.delete(stale.uuid));
   }
   stale.options.launchOwner.pid = process.pid;
   store.save(stale);

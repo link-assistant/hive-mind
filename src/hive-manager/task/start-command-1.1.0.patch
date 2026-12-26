@@ -1,0 +1,28 @@
+--- a/src/lib/status-formatter.js
++++ b/src/lib/status-formatter.js
+@@ -42,4 +42,6 @@
+ } from './status-probe.js';
+ import { hasActiveLaunch } from './launch-owner.js';
++import { LockManager } from './execution-store.js';
++import { reconcilePendingLaunch } from './pending-launch.mjs';
+ import { readState } from './cpu-penalty-monitor.js';
+ import {
+@@ -246,2 +248,5 @@
+ function probeDetachedSession(record, probe) {
++  // Only reconcilePendingLaunch can verify the labels and owner of a
++  // pending Docker reservation. Never fall back to inspecting by name.
++  if (record.options?.launchPending && isDetachedDockerRecord(record)) return null;
+   const dockerState = isDetachedDockerRecord(record)
+@@ -869,5 +874,5 @@
+     return { success: false, error: 'Execution tracking is disabled.' };
+   }
+-  const record = store.get(identifier);
++  const record = reconcilePendingLaunch(store, store.get(identifier), { LockManager, hasActiveLaunch });
+   if (!record) {
+     return {
+@@ -918,4 +923,4 @@
+   try {
+-    const all = store.getAll();
++    const all = store.getAll().map(record => reconcilePendingLaunch(store, record, { LockManager, hasActiveLaunch }));
+     // One docker inspect for every listed container (issue #243).
+     const prepared = withDockerInspectBatch(all, dockerProbe(), () =>

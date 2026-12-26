@@ -18,6 +18,8 @@ function report(db, now) {
   const stats = db.prepare(`SELECT count(*) pending,min(received) oldest FROM receipts WHERE ${unresolved}`).get();
   const preview = db.prepare(`SELECT rowid receipt,state,reason,attempts,queue,session,delivery,received,next FROM receipts WHERE ${unresolved} ORDER BY received LIMIT 40`).all();
   const recent = db.prepare('SELECT rowid receipt,state,reason,queue,session,delivery FROM receipts ORDER BY received DESC LIMIT 20').all();
+  const trace = db.prepare('SELECT state,delivery,at FROM transitions WHERE receipt=? ORDER BY rowid DESC LIMIT 20');
+  for (const row of [...preview, ...recent]) row.trace = trace.all(row.receipt).reverse();
   const gaps = db.prepare('SELECT reason,count(*) AS count FROM clues GROUP BY reason').all();
   const lag = db.prepare('SELECT count(*) AS topics, max(msg) AS lastProcessed FROM processed').get();
   return { gaps, topics: lag.topics, lastProcessed: lag.lastProcessed, pending: stats.pending, oldestMs: stats.oldest ? now - stats.oldest : 0, preview, recent, checkpoints: db.prepare('SELECT high,at,max(0,? - at) ageMs FROM checkpoints').all(now), outgoing: db.prepare('SELECT count(*) n FROM outgoing').get().n };
@@ -51,6 +53,18 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
  CREATE INDEX IF NOT EXISTS due ON receipts(bot,state,next);
  CREATE INDEX IF NOT EXISTS intent ON receipts(bot,chat,topic,sender,intent);
  CREATE UNIQUE INDEX IF NOT EXISTS original ON receipts(bot,chat,msg,revision);
+ CREATE TABLE IF NOT EXISTS transitions(receipt INTEGER,state TEXT,delivery TEXT,at INTEGER);
+ CREATE INDEX IF NOT EXISTS by_receipt ON transitions(receipt);
+ CREATE TRIGGER IF NOT EXISTS received AFTER INSERT ON receipts BEGIN
+ INSERT INTO transitions VALUES(new.rowid,new.state,new.delivery,new.received);
+ END;
+ CREATE TRIGGER IF NOT EXISTS changed AFTER UPDATE ON receipts WHEN new.state<>old.state OR new.delivery IS NOT old.delivery BEGIN
+ INSERT INTO transitions VALUES(new.rowid,new.state,new.delivery,unixepoch()*1000);
+ DELETE FROM transitions WHERE receipt=new.rowid AND rowid NOT IN (SELECT rowid FROM transitions WHERE receipt=new.rowid ORDER BY rowid DESC LIMIT 20);
+ END;
+ CREATE TRIGGER IF NOT EXISTS forgotten AFTER DELETE ON receipts BEGIN
+ DELETE FROM transitions WHERE receipt=old.rowid;
+ END;
  CREATE TABLE IF NOT EXISTS scans(bot INTEGER,file TEXT,position INTEGER,stamp REAL,PRIMARY KEY(bot,file));
  CREATE TABLE IF NOT EXISTS clues(bot INTEGER,id INTEGER,reason TEXT,PRIMARY KEY(bot,id));
  CREATE TABLE IF NOT EXISTS checkpoints(bot INTEGER PRIMARY KEY,high INTEGER,at INTEGER);
@@ -81,7 +95,8 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
         if (update.edited_message && m?.chat) run("UPDATE receipts SET state='cancelled',reason='edited',body=NULL WHERE bot=? AND chat=? AND msg=? AND state IN ('pending','routing')", bot, m.chat.id, m.message_id);
         if (!prefix || m.from?.is_bot || !m.chat || !m.from) continue;
         const revision = m.edit_date || 0;
-        const ignored = Boolean(update.edited_message || m.forward_origin || m.forward_from || m.forward_date || m.is_automatic_forward || (m.date < startedAt && (!checkpoint || m.date * 1000 < Math.floor(checkpoint.at / 1000) * 1000 || now() - m.date * 1000 > 86400000)));
+        const edited = db.prepare('SELECT 1 FROM receipts WHERE bot=? AND chat=? AND msg=? AND revision>0').get(bot, m.chat.id, m.message_id);
+        const ignored = Boolean(edited || update.edited_message || m.forward_origin || m.forward_from || m.forward_date || m.is_automatic_forward || (m.date < startedAt && (!checkpoint || m.date * 1000 < Math.floor(checkpoint.at / 1000) * 1000 || now() - m.date * 1000 > 86400000)));
         const intent = createHash('sha256')
           .update([prefix.command, prefix.botMention || '', m.text.slice(prefix.length).normalize('NFC').trim(), m.reply_to_message?.message_id || 0].join('\0'))
           .digest('hex');
@@ -150,6 +165,11 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
         const lease = get();
         if (lease.state !== 'routing' || lease.attempts !== row.attempts + 1) return false;
         const scope = [bot, row.chat, row.topic, row.sender, row.intent];
+        const uncertain = db.prepare("SELECT 1 FROM receipts WHERE bot=? AND chat=? AND topic=? AND sender=? AND intent=? AND id<>? AND abs(received-?)<=600000 AND state IN ('launching','ambiguous') LIMIT 1").get(...scope, row.id, row.received);
+        if (uncertain) {
+          finish('ambiguous', 'resend during unconfirmed launch');
+          return false;
+        }
         // Match only still-unresolved identical intent in a short resend window.
         // Subsequent commands after a successful dispatch are independent.
         run("UPDATE receipts SET state='duplicate',reason='resolved by resend',body=NULL WHERE bot=? AND chat=? AND topic=? AND sender=? AND intent=? AND id<>? AND abs(received-?)<=600000 AND state IN ('pending','routing')", ...scope, row.id, row.received);
@@ -169,7 +189,10 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       retried: row.attempts > 0,
       reply: (payload, message) =>
         transaction(() => {
-          if (payload) run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=?', ...key, JSON.stringify(payload));
+          if (payload) {
+            run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=?', ...key, JSON.stringify(payload));
+            if (db.prepare('SELECT 1 FROM outgoing WHERE bot=? AND id=?').get(...key)) return;
+          }
           if (message) run('INSERT OR REPLACE INTO notices VALUES(?,?,?)', ...key, message);
           run("UPDATE receipts SET delivery='delivered',state=CASE WHEN state='claimed' THEN 'handled' ELSE state END,reason=CASE WHEN state='claimed' THEN NULL ELSE reason END WHERE bot=? AND id=?", ...key);
         }),
@@ -177,6 +200,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
         transaction(() => {
           if (run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=?', ...key, JSON.stringify(payload)).changes) run("UPDATE receipts SET delivery='failed' WHERE bot=? AND id=?", ...key);
         }),
+      retryReply: (payload, delay) => run('UPDATE outgoing SET next=? WHERE bot=? AND id=? AND payload=?', now() + delay, ...key, JSON.stringify(payload)),
       sendLater: (method, payload, delay) =>
         transaction(() => {
           run("UPDATE receipts SET delivery='pending' WHERE bot=? AND id=?", ...key);
@@ -198,11 +222,19 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
     const rows = db.prepare('SELECT * FROM outgoing WHERE bot=? AND next<=? ORDER BY next LIMIT 5').all(bot, now());
     for (const row of rows) {
       if (!run('UPDATE outgoing SET next=? WHERE bot=? AND id=? AND next=?', now() + 60000, bot, row.id, row.next).changes) continue;
+      let result;
       try {
         // eslint-disable-next-line no-await-in-loop -- serialize Telegram writes under the shared rate limit
-        await send(row.method, JSON.parse(row.payload));
+        result = await send(row.method, JSON.parse(row.payload));
       } catch (error) {
         if (!/message is not modified/i.test(error?.message || '')) {
+          const code = error?.response?.error_code;
+          if ((code >= 400 && code < 500 && code !== 429) || row.attempts >= 20) {
+            transaction(() => {
+              if (run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=?', bot, row.id, row.payload).changes) run("UPDATE receipts SET delivery='failed' WHERE bot=? AND id=?", bot, row.id);
+            });
+            continue;
+          }
           const delay = Math.max(retryDelay(row.attempts), 1000 * (error?.response?.parameters?.retry_after || 0));
           run('UPDATE outgoing SET next=?,attempts=attempts+1 WHERE bot=? AND id=? AND payload=?', now() + delay, bot, row.id, row.payload);
           continue;
@@ -210,7 +242,8 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       }
       transaction(() => {
         if (!run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=?', bot, row.id, row.payload).changes) return;
-        run("UPDATE receipts SET delivery='delivered' WHERE bot=? AND id=?", bot, row.id);
+        if (row.method === 'sendMessage' && result?.message_id) run('INSERT OR REPLACE INTO notices VALUES(?,?,?)', bot, row.id, result.message_id);
+        run("UPDATE receipts SET delivery='delivered',state=CASE WHEN state='claimed' THEN 'handled' ELSE state END WHERE bot=? AND id=?", bot, row.id);
       });
     }
   }
@@ -225,7 +258,12 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt }
   bot.telegram.callApi = async (method, ...args) => {
     const result = await call(method, ...args);
     if (method === 'getUpdates') {
-      store.capture(bot.botInfo.id, result);
+      try {
+        store.capture(bot.botInfo.id, result);
+      } catch (error) {
+        console.error('[intake] Poll receipt persistence failed. Offset withheld.', error.code || error.name);
+        throw error;
+      }
       for (const update of result) if (parseTelegramCommandPrefix(messageOf(update)?.text)) logReceipt?.(bot.botInfo.id, update.update_id);
     }
     return result;
@@ -237,6 +275,7 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt }
       try {
         store.capture(bot.botInfo.id, [update]);
       } catch {
+        console.error('[intake] Webhook receipt persistence failed. Delivery rejected.');
         response.statusCode = 503;
         response.end();
         return;
@@ -302,7 +341,7 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt }
         const after = error?.response?.parameters?.retry_after;
         const code = error?.response?.error_code;
         if (/message is not modified/i.test(error.message || '')) receipt.reply(payload);
-        else if ((after || code >= 500 || !code) && durable) receipt.sendLater(method, payload, after * 1000 || retryDelay(0));
+        else if ((after || code >= 500 || !code) && durable) receipt.retryReply(payload, after * 1000 || retryDelay(0));
         else if (durable) receipt.failedReply(payload);
         throw error;
       }

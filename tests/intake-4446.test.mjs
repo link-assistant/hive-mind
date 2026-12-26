@@ -221,3 +221,33 @@ test('a timed out membership probe cannot claim after lease takeover', async t =
   assert.equal(store.health().recent[0].state, 'launched');
   store.close();
 });
+
+test('out of order edits, uncertain launches and stale replies do not recreate work', async t => {
+  const store = await openIntake(directory(t));
+  const original = update(4, '/solve private');
+  store.capture(10, [{ update_id: 5, edited_message: { ...original.message, edit_date: 101 } }, original]);
+  assert.equal(store.begin(10, original), false);
+  const command = update(6, '/codex private');
+  store.capture(10, [command]);
+  const r = store.begin(10, command);
+  r.claim();
+  r.queue('q');
+  r.reserve('q');
+  const repeat = update(7, '/codex private');
+  store.capture(10, [repeat]);
+  assert.equal(store.begin(10, repeat).claim(), false);
+  r.sendLater('sendMessage', { text: 'latest' }, 0);
+  r.retryReply({ text: 'old' }, 60000);
+  r.reply({ text: 'old' });
+  assert.equal(store.health().outgoing, 1);
+  await store.deliver(10, async () => {
+    throw Object.assign(new Error('forbidden'), { response: { error_code: 403 } });
+  });
+  const health = store.health();
+  assert.equal(health.outgoing, 0);
+  const trace = health.recent.find(row => row.queue === 'q').trace;
+  assert.equal(trace.at(-1).delivery, 'failed');
+  assert.ok(trace.some(step => step.state === 'launching'));
+  assert.doesNotMatch(JSON.stringify(health), /private|latest/);
+  store.close();
+});

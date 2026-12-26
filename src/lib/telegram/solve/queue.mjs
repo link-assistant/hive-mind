@@ -968,7 +968,12 @@ export class SolveQueue {
         } else {
           // Update to Started status (terminal - forgets message tracking)
           item.setStarted(sessionName);
-          item.ctx?.intake?.launch(sessionName);
+          try {
+            item.ctx?.intake?.launch(sessionName);
+          } catch (error) {
+            // The launch claim remains reserved. Never classify a running worker as failed.
+            console.error('[intake] Launch receipt could not be updated. Reconcile before retry.', error.code || error.name);
+          }
           this.stats.totalCompleted++;
         }
         // Final message update using saved messageInfo

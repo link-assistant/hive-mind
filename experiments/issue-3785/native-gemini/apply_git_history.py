@@ -62,7 +62,7 @@ replace('''  get shadowGitRepository() {
     const repoDir''')
 source = 'import { withNativeGeminiGitHistory, nativeGeminiGitEnvironment, assertNativeGeminiGitOperation } from "./hive-gemini-git-history.mjs";\n' + source[:start] + after + source[end:]
 lock = here.parents[2] / 'src/lib/auth/shared-auth-refresh-lock.mjs'
-if hashlib.sha256(lock.read_bytes()).hexdigest() != '6271784aa3773fc3a54056bf1ce8fd7b1f2da3a813e01537c47bcbc6d674c568':
+if hashlib.sha256(lock.read_bytes()).hexdigest() != '10f8550203e4cdd9c047b206a529b3121f54cc65a8a6919427e0f0658e57189c':
     raise SystemExit('Refusing a different experimental kernel lock primitive.')
 if '--check' in sys.argv[2:]:
     print('Pinned native Gemini Git history stage applies; no files changed.')

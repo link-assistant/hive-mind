@@ -20,6 +20,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/4143
  */
 
+import { resourceHealth } from '../../resources/health.mjs';
 import { sampleHealth } from '../../limits/sample-health.mjs';
 import { probeHealth } from '../../runtime/probe-deadline.mjs';
 import { randomUUID } from 'node:crypto';
@@ -84,7 +85,7 @@ export function sessionToTask(sessionName, info = {}) {
   const progress = currentProgress(info);
   return {
     source: 'session',
-    status: info.explicitResumePending ? 'resuming' : info.pausedAt || info.paused ? 'paused' : 'running',
+    status: info.explicitResumePending ? 'resuming' : info.completionStatus || (info.pausedAt || info.paused ? 'paused' : 'running'),
     url: info.url || undefined,
     resolvedIssueUrl: info.resolvedIssueUrl || undefined,
     tool: info.tool || undefined,
@@ -297,7 +298,7 @@ export function createBotInstanceState({ store, env = process.env, verbose = fal
         }
       }
       snapshot = collect();
-      draft.instance = { ...instance, health: JSON.stringify({ ...probeHealth(), providers: sampleHealth() }), heartbeatAt: at, updatedAt: at, launching: snapshot.launching || undefined, stoppedAt: final ? at : undefined };
+      draft.instance = { ...instance, health: JSON.stringify({ ...probeHealth(), providers: sampleHealth(), resources: resourceHealth() }), heartbeatAt: at, updatedAt: at, launching: snapshot.launching || undefined, stoppedAt: final ? at : undefined };
       draft.tasks = snapshot.tasks;
       draft.subscribers = snapshot.subscribers;
       draft.stoppedChats = snapshot.stoppedChats;

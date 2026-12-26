@@ -78,3 +78,29 @@ test('wrapper exit and execution UUID survive the pre-launch journal join', asyn
   const [row] = await readLaunchFailedEvents({ fsImpl: { promises: { readFile: async () => JSON.stringify(record) } } });
   assert.deepEqual([row.status, row.executionUuid, row.exitCode, row.reason], ['launch-failed', 'attempt', 124, record.reason]);
 });
+
+import { joinHistory } from '../src/hive-manager/task/health.mjs';
+import { joinBot } from '../src/hive-manager/task/lib/incident-audit.mjs';
+import { recordResource, resourceHealth } from '../src/lib/resources/health.mjs';
+test('journal metadata joins execution without publishing raw paths or replacing exit', () => {
+  const [row] = joinHistory([{ execution: 'e1', exitCode: 0 }], [{ executionUuid: 'e1', exitCode: 124, reason: 'SECRET Stage gate (ETIMEDOUT), cleanup verified, retryable true.' }]);
+  assert.equal(row.exitCode, 0);
+  assert.equal(row.history[0].exitCode, 124);
+  assert.equal(row.history[0].stage, 'gate');
+  assert.doesNotMatch(JSON.stringify(row), /SECRET/);
+});
+test('bot observations join only unambiguous attempts', () => {
+  const attempts = [1, 2].map(attempt => ({ attempt, execution: 'uuid' }));
+  joinBot({ available: true, text: 'uuid attempt 2 sendMessage failed SECRET\nuuid attempt 2 sendMessage failed SECRET\nuuid sendMessage failed\nuuid attempt 2 getUpdates accepted after 2 retries' }, attempts);
+  assert.equal(attempts[0].bot, undefined);
+  assert.deepEqual(attempts[1].bot[0].observations, { delivery: 1, recovered: 1 });
+  assert.doesNotMatch(JSON.stringify(attempts), /SECRET/);
+});
+test('repeated probe failures count one outage and expose recovery', () => {
+  for (const error of [new Error('SECRET'), new Error('SECRET'), null]) recordResource('host', 'df /SECRET', error, false, 100);
+  const sample = resourceHealth().find(r => r.scope === 'host' && r.kind === 'filesystem');
+  assert.equal(sample.failures, 2);
+  assert.equal(sample.incidents, 1);
+  assert.equal(sample.lastSuccess, 100);
+  assert.doesNotMatch(JSON.stringify(sample), /SECRET/);
+});

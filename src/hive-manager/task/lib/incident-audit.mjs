@@ -8,6 +8,8 @@ import { readAttemptEvidence } from './evidence.mjs';
 // cannot change the outcome of an execution or establish a dependency defect.
 const categories = {
   expectedSkip: /message is not modified|stopped chat|already connected|expected shutdown/i,
+  recovered: /accepted after \d+ retries|probe recovered|auth reconciliation recovered/i,
+  awaitingLog: /awaiting log|(?:footer|live pr link).*ENOENT/i,
   transportRetry: /getUpdates retry|responses_retry:|retrying response stream/i,
   delivery: /sendMessage failed|editMessageText failed|delivery failed/i,
   provider: /subscription.*401|no usable windows|auth reconciliation|quota.*unavailable/i,
@@ -40,6 +42,32 @@ export function auditSegment({ available, bounded, text = '' }, source) {
   return { source, coverage: bounded ? 'partial' : 'complete segment', observations: counts, repeated };
 }
 
+// Never attribute an unqualified follower line to an arbitrary attempt.
+export function joinBot(segment, attempts) {
+  const index = new Map();
+  for (const attempt of attempts) {
+    for (const key of [attempt.execution, attempt.session].filter(Boolean)) {
+      if (!index.has(key)) index.set(key, new Set());
+      index.get(key).add(attempt);
+    }
+  }
+  const groups = new Map();
+  for (const line of (segment.text || '').split('\n')) {
+    const tokens = line.match(/[a-zA-Z0-9_-]+/g) || [];
+    const matches = tokens.map(token => index.get(token)).filter(Boolean);
+    if (!matches.length) continue;
+    const number = /\battempt[ =:#]+(\d+)\b(?!\/)/i.exec(line)?.[1];
+    const candidates = [...matches[0]].filter(a => matches.every(set => set.has(a)) && (!number || Number(number) === a.attempt));
+    if (candidates.length !== 1) continue;
+    const target = candidates[0];
+    if (!groups.has(target)) groups.set(target, new Set());
+    groups.get(target).add(line);
+  }
+  for (const [target, lines] of groups) {
+    const audit = auditSegment({ ...segment, text: [...lines].join('\n') }, 'bot');
+    (target.bot ??= []).push(audit);
+  }
+}
 export async function auditAttempts(records, dir = resolveBotLogDir()) {
   const attempts = [];
   for (const task of records || []) {
@@ -56,6 +84,10 @@ export async function auditAttempts(records, dir = resolveBotLogDir()) {
     .sort()
     .reverse();
   const bot = [];
-  for (const name of names.slice(0, 8)) bot.push(auditSegment(await readAttemptEvidence(join(dir, name), 0, Infinity, 512 * 1024), 'bot'));
+  for (const name of names.slice(0, 8)) {
+    const segment = await readAttemptEvidence(join(dir, name), 0, Infinity, 512 * 1024);
+    joinBot(segment, attempts);
+    bot.push(auditSegment(segment, 'bot'));
+  }
   return { attempts, bot, coverage: { executionStore: records ? 'available' : 'unknown', botLogs: names.length, unreadLogs: names.length - bot.length, maxBytesPerSegment: 512 * 1024 } };
 }

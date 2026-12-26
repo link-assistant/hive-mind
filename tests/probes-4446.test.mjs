@@ -13,12 +13,15 @@ test('four abandoned observations settle independently and ignore late results',
   assert.deepEqual(probeHealth().pending, []);
 });
 for (const tty of [true, false]) {
-  test(`real noninteractive probes settle and restore stdin (PTY=${tty})`, { skip: process.platform !== 'linux', timeout: 10000 }, () => {
-    const file = 'experiments/issue-4446/tty.mjs';
-    const result = tty ? spawnSync('script', ['-qec', `node ${file}`, '/dev/null']) : spawnSync(process.execPath, [file]);
-    assert.equal(result.status, 0, String(result.stdout) + result.stderr);
-    assert.match(String(result.stdout), new RegExp(`settled ${tty}`));
-  });
+  for (const direct of [false, true]) {
+    const target = direct ? 'installed command-stream' : 'noninteractive probe';
+    test(`${target} settles and restores stdin (PTY=${tty})`, { skip: process.platform !== 'linux', timeout: 10000 }, () => {
+      const args = ['experiments/issue-4446/tty.mjs', ...(direct ? ['--upstream'] : [])];
+      const result = tty ? spawnSync('script', ['-qec', 'node ' + args.join(' '), '/dev/null']) : spawnSync(process.execPath, args);
+      assert.equal(result.status, 0, String(result.stdout) + result.stderr);
+      assert.match(String(result.stdout), new RegExp(`settled ${tty}`));
+    });
+  }
 }
 
 import { createStopWatch } from '../src/lib/sessions/monitor/stop-watch.mjs';

@@ -255,7 +255,7 @@ const defaultSleep = interruptibleDelay;
 /** Re-read the state of one pull request; null when `gh` fails. */
 export async function readPullRequestState(repository, number, run) {
   try {
-    const output = await commandOutput(run, 'gh', ['pr', 'view', String(number), '--repo', repository.fullName, '--json', 'state,title,baseRefName,isDraft,mergeable,mergeStateStatus,headRefOid,statusCheckRollup']);
+    const output = await commandOutput(run, 'gh', ['pr', 'view', String(number), '--repo', repository.fullName, '--json', 'state,title,author,headRefName,baseRefName,isDraft,mergeable,mergeStateStatus,headRefOid,statusCheckRollup']);
     return output ? JSON.parse(output) : null;
   } catch {
     return null;
@@ -391,10 +391,30 @@ async function closeIfSuperseded({ repository, entry, run, dryRun, say, verbose 
 async function askDependabot({ repository, entry, run, command, now }) {
   // Only the two fixed Dependabot commands are ever posted.
   const DEPENDABOT_COMMAND = command === DEPENDABOT_REBASE_COMMAND ? DEPENDABOT_REBASE_COMMAND : DEPENDABOT_RECREATE_COMMAND;
-  const commented = await run('gh', ['pr', 'comment', String(entry.number), '--repo', repository.fullName, '--body', DEPENDABOT_COMMAND]);
-  if (commented.code !== 0) return compactError(outputOf(commented)) || `gh exited with code ${commented.code}`;
+  // A restarted worker can recover an existing request for this head.
+  // Only retain timestamps of exact commands posted by this GitHub identity.
+  const query = '.[] | select(.viewerDidAuthor and .body == "' + DEPENDABOT_COMMAND + '") | .createdAt';
+  const history = await run('gh', ['pr', 'view', String(entry.number), '--repo', repository.fullName, '--json', 'comments', '--jq', '.comments | ' + query]);
+  if (history.code !== 0) return 'Unable to verify prior Dependabot requests';
+  const requested = String(history.stdout || '')
+    .trim()
+    .split('\n')
+    .map(value => Date.parse(value))
+    .filter(Number.isFinite)
+    .at(-1);
+  let previous = false;
+  if (requested && entry.headRefOid) {
+    const commit = await run('gh', ['api', `repos/${repository.fullName}/commits/${entry.headRefOid}`, '--jq', '.commit.committer.date']);
+    if (commit.code !== 0) return 'Unable to verify Dependabot head date';
+    const date = Date.parse(String(commit.stdout).trim());
+    previous = Number.isFinite(date) && requested >= date;
+  }
+  if (!previous) {
+    const commented = await run('gh', ['pr', 'comment', String(entry.number), '--repo', repository.fullName, '--body', DEPENDABOT_COMMAND]);
+    if (commented.code !== 0) return compactError(outputOf(commented)) || `gh exited with code ${commented.code}`;
+  }
   entry.requestedHead = entry.headRefOid;
-  entry.requestedAt = now();
+  entry.requestedAt = previous ? Math.min(requested, now()) : now();
   entry.requestedCommand = DEPENDABOT_COMMAND;
   return null;
 }
@@ -468,6 +488,27 @@ const WAITING_OUTCOMES = new Set(['recreate-requested', 'rebase-requested', 'wai
 /** What a merge attempt saw; the next one is only worth making once it changes. */
 export const outstandingDependabot = result => result?.pullRequests?.filter(pr => WAITING_OUTCOMES.has(pr.outcome)) || [];
 
+// Dependabot can close one PR and open another. Follow only an unambiguous
+// update on the same base and branch, excluding already tracked candidates.
+async function readPendingState(repository, entry, run, tracked) {
+  const state = await readPullRequestState(repository, entry.number, run);
+  if (state?.state !== 'CLOSED' || !entry.headRefName || !entry.baseRefName) return state;
+  const list = await listOpenDependabotPullRequests(repository, run).catch(() => null);
+  if (!list) return null;
+  const matches = list.filter(pr => pr.number > entry.number && pr.baseRefName === entry.baseRefName && pr.headRefName === entry.headRefName && !tracked.some(row => row.number === pr.number));
+  if (matches.length === 0) return state;
+  if (matches.length !== 1) return null;
+  const replacement = matches[0];
+  const fresh = await readPullRequestState(repository, replacement.number, run);
+  if (!fresh || fresh.state !== 'OPEN' || fresh.headRefName !== entry.headRefName || fresh.baseRefName !== entry.baseRefName || !isDependabotAuthor(fresh.author) || !fresh.headRefOid || fresh.headRefOid === entry.headRefOid) return null;
+  entry.replaces = entry.number;
+  entry.number = replacement.number;
+  entry.url = replacement.url;
+  entry.recreated = true;
+  entry.attemptedWith = null;
+  return fresh;
+}
+
 // Boundary checks never request another recreate, change the branch policy,
 // or act on the previous head's check results.
 export async function reconcileDependabot({ repository, result, run = runCommand, signal, log = () => {} }) {
@@ -475,7 +516,7 @@ export async function reconcileDependabot({ repository, result, run = runCommand
   let changed = false;
   for (const entry of outstandingDependabot(result)) {
     signal?.throwIfAborted();
-    const state = await readPullRequestState(repository, entry.number, run);
+    const state = await readPendingState(repository, entry, run, result.pullRequests);
     if (!state) continue;
     if (state.state === 'MERGED' || state.state === 'CLOSED') {
       entry.outcome = state.state === 'MERGED' ? 'merged' : 'closed-by-dependabot';
@@ -483,7 +524,7 @@ export async function reconcileDependabot({ repository, result, run = runCommand
       changed = true;
       continue;
     }
-    if (state.state !== 'OPEN' || !state.headRefOid || !state.baseRefName || state.baseRefName !== entry.baseRefName || state.isDraft !== false) continue;
+    if (state.state !== 'OPEN' || (state.author && !isDependabotAuthor(state.author)) || (state.headRefName && entry.headRefName && state.headRefName !== entry.headRefName) || !state.headRefOid || !state.baseRefName || state.baseRefName !== entry.baseRefName || state.isDraft !== false) continue;
     if (entry.requestedHead === state.headRefOid) continue;
     if (entry.headRefOid !== state.headRefOid) {
       entry.recreated = entry.outcome === 'recreate-requested' || entry.recreated;
@@ -529,7 +570,7 @@ function checkSignature(entry) {
  */
 async function awaitPendingPullRequests({ progress, signal, repository, entries, method, run, sleep, now, timeoutMs, recreateTimeoutMs, pollMs, checksPollMs, say, verbose, rulesFor }) {
   const waiting = new Set(entries);
-  const deadline = now() + timeoutMs;
+  const deadline = Math.min(now(), ...entries.map(entry => entry.requestedAt ?? now())) + timeoutMs;
   const awaitingHead = entry => (entry.outcome === 'recreate-requested' || entry.outcome === 'rebase-requested') && entry.headRefOid === entry.requestedHead;
   if (waiting.size > 0) say(`⏳ Waiting up to ${Math.round(timeoutMs / 1000)}s for ${waiting.size} Dependabot pull request(s) to be recreated, rebased or checked...`);
   while (waiting.size > 0 && now() < deadline) {
@@ -541,7 +582,7 @@ async function awaitPendingPullRequests({ progress, signal, repository, entries,
     await sleep(Math.max(0, nextCheck - now()));
     signal?.throwIfAborted();
     for (const entry of [...waiting]) {
-      const state = await readPullRequestState(repository, entry.number, run);
+      const state = await readPendingState(repository, entry, run, entries);
       if (verbose) say(`   [VERBOSE] #${entry.number} while waiting (${entry.outcome}): ${state ? `${state.state}, ${state.mergeable}, ${state.mergeStateStatus || 'UNKNOWN'}, head ${String(state.headRefOid || '').slice(0, 7)}` : 'state unavailable'}`);
       if (!state) continue;
       signal?.throwIfAborted();
@@ -552,7 +593,7 @@ async function awaitPendingPullRequests({ progress, signal, repository, entries,
         say(`   ${state.state === 'MERGED' ? '✅' : '🗑️ '} #${entry.number} ${state.state === 'MERGED' ? 'was merged' : 'was closed by Dependabot'} while waiting`);
         continue;
       }
-      if (state.baseRefName && entry.baseRefName && state.baseRefName !== entry.baseRefName) continue;
+      if (state.state !== 'OPEN' || (state.author && !isDependabotAuthor(state.author)) || (state.headRefName && entry.headRefName && state.headRefName !== entry.headRefName) || (state.baseRefName && entry.baseRefName && state.baseRefName !== entry.baseRefName)) continue;
       applyState(entry, state);
       if (state.headRefOid && state.headRefOid !== entry.headRefOid) {
         if (entry.outcome === 'recreate-requested') entry.recreated = true;

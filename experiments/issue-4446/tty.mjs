@@ -24,4 +24,4 @@ if (process.argv.includes('--upstream')) {
 assert.equal(process.stdin.listenerCount('data'), baseline);
 assert.equal(process.stdin.isRaw, raw);
 clearTimeout(timer);
-console.log('settled', Boolean(process.stdin.isTTY));
+console.log('settled ' + Boolean(process.stdin.isTTY));

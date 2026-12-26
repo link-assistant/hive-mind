@@ -31,14 +31,8 @@ import { SolveDependencyTracker } from './dependencies.mjs';
 import { installSolveQueueDependencyMethods } from './queue.dependencies.mjs';
 // Issue #2175: throttling decisions live in their own module to keep this file under the 1350-line warning threshold.
 import { checkApiLimits as checkApiLimitsImpl, checkSystemResources as checkSystemResourcesImpl, getLocale } from './queue.throttling.mjs';
-export const QueueItemStatus = {
-  QUEUED: 'queued',
-  WAITING: 'waiting',
-  STARTING: 'starting',
-  STARTED: 'started',
-  FAILED: 'failed',
-  CANCELLED: 'cancelled',
-};
+import { QueueItemStatus, SolveQueueItem } from './queue.item.mjs';
+export { QueueItemStatus };
 // Issue #4069: loaded on the first waiting task; `isSessionActive` must be synchronous.
 let sessionMonitorModule = null;
 function loadSessionMonitorModule() {
@@ -64,101 +58,6 @@ function buildQueueItemTelegramOptions(item, verbose) {
   const messageThreadId = item.messageInfo?.messageThreadId ?? item.ctx?.message?.message_thread_id ?? null;
   if (messageThreadId !== null) options.message_thread_id = messageThreadId;
   return options;
-}
-/**
- * Queue item representing a /solve command request
- */
-class SolveQueueItem {
-  constructor(options) {
-    this.id = options.id || options.ctx?.intake?.queueId || `solve-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`; // #4143: restored items keep their id
-    this.url = options.url;
-    this.args = options.args;
-    this.ctx = options.ctx;
-    this.requester = options.requester;
-    this.infoBlock = options.infoBlock;
-    this.command = ['task', 'fix'].includes(options.command) ? options.command : 'solve';
-    this.commandAlias = options.commandAlias || null; // #2109: retain Telegram spelling for resume guidance
-    this.tool = options.tool || 'claude';
-    // Issue #1983: preserve per-command isolation through queued execution.
-    this.perCommandIsolation = options.perCommandIsolation || null;
-    // Issue #1688: keep parsed URL context (owner/repo/number/type) so completion   notifications can look up linked PRs for issue URLs.
-    this.urlContext = options.urlContext || null;
-    // Issue #1688: requester user ID for /subscribe duplicate-suppression.
-    this.requesterUserId = options.ctx?.from?.id ?? null;
-    // Issue #594: --show-limits virtual option (hive-telegram-bot only).
-    this.showLimits = options.showLimits === true;
-    this.limitsAtStart = options.limitsAtStart || null;
-    this.locale = options.locale || null;
-    this.createdAt = options.createdAt ? new Date(options.createdAt) : new Date();
-    this.startedAt = null;
-    this.status = QueueItemStatus.QUEUED;
-    this.waitingReason = null;
-    this.error = null;
-    this.result = null;
-    this.sessionName = null;
-    // Issue #2823: how the detached session ended (set by recordSessionCompletion). STARTED only means the launch succeeded.
-    this.sessionOutcome = null;
-    // Message tracking - forget after STARTED
-    this.messageInfo = null; // { chatId, messageId, messageThreadId }
-    // Track when we last updated the Telegram message See: https://github.com/link-assistant/hive-mind/issues/1078
-    this.lastMessageUpdateTime = null;
-    // Issue #2571: what the Telegram message shows now, to skip edits that would not change it.
-    this.lastRenderedText = null;
-    this.lastRenderedPosition = null;
-    this.lastRenderedReason = null;
-  }
-  setWaiting(reason) {
-    this.status = QueueItemStatus.WAITING;
-    this.waitingReason = reason;
-  }
-  /**
-   * Update status to starting
-   */
-  setStarting() {
-    this.status = QueueItemStatus.STARTING;
-    this.startedAt = new Date();
-    this.waitingReason = null;
-  }
-  /**
-   * Update status to started and clear message tracking
-   * @param {string} sessionName - Session name for debugging
-   */
-  setStarted(sessionName) {
-    this.status = QueueItemStatus.STARTED;
-    this.sessionName = sessionName;
-    // Terminal status - forget message tracking
-    this.messageInfo = null;
-  }
-  /**
-   * Mark item as failed
-   * @param {Error|string} error - Error that occurred
-   */
-  setFailed(error) {
-    this.ctx?.intake?.finish?.('failed');
-    this.status = QueueItemStatus.FAILED;
-    this.error = error instanceof Error ? error.message : error;
-  }
-  /**
-   * Mark item as cancelled
-   */
-  setCancelled() {
-    this.ctx?.intake?.finish?.('cancelled');
-    this.status = QueueItemStatus.CANCELLED;
-  }
-  /**
-   * Get wait time in queue (ms)
-   */
-  getWaitTime() {
-    const endTime = this.startedAt || new Date();
-    return endTime - this.createdAt;
-  }
-  /**
-   * Format for display
-   * @returns {string}
-   */
-  toString() {
-    return `[${this.id}] ${this.url} (${this.status})`;
-  }
 }
 /**
  * Solve Queue - Producer/Consumer queue for /solve commands
@@ -447,7 +346,7 @@ export class SolveQueue {
     for (const [tool, toolQueue] of hostingQueues(this.queues)) {
       if (toolQueue[0].nextAttemptAt > Date.now()) continue;
       // Check each host's oldest item for this tool.
-      const check = await this.canStartCommand({ tool, url: toolQueue[0].url, locale: toolQueue[0].locale || null });
+      const check = await this.canStartCommand({ tool, args: toolQueue[0].args, url: toolQueue[0].url, locale: toolQueue[0].locale || null });
       // Reject items that share these thresholds immediately (#1555).
       if (check.rejected) {
         await this.rejectAllItemsInQueue(tool, toolQueue, check.rejectReason);
@@ -663,7 +562,7 @@ export class SolveQueue {
     // See: https://github.com/link-assistant/hive-mind/issues/1253 (strategies)
     const hasRunningToolProcess = (externalProcessing.byTool[tool] || 0) > 0;
     const toolProcessingCount = externalProcessing.byTool[tool] || 0;
-    const limitCheck = await this.checkApiLimits(hasRunningToolProcess, toolProcessingCount, tool, { locale, url: options.url, totalToolProcessing: toolProcessingCount });
+    const limitCheck = await this.checkApiLimits(hasRunningToolProcess, toolProcessingCount, tool, { locale, args: options.args, url: options.url, totalToolProcessing: toolProcessingCount });
     if (limitCheck.rejected) {
       rejected = true;
       rejectReason = limitCheck.rejectReason;
@@ -853,7 +752,7 @@ export class SolveQueue {
           if (!toolQueue.includes(candidate)) continue;
           // Share the direct-start lock: selection can race another admission
           // while process/session discovery is awaiting I/O.
-          const reservation = await this.reserveStartSlot({ tool, locale: candidate.locale, url: candidate.url });
+          const reservation = await this.reserveStartSlot({ tool, args: candidate.args, locale: candidate.locale, url: candidate.url });
           if (!reservation.startReserved) continue;
           if (this.isIntakePausedFn?.() || !this.isRunning || !toolQueue.includes(candidate)) {
             reservation.releaseStartReservation();
@@ -901,7 +800,7 @@ export class SolveQueue {
     for (const [tool, toolQueue] of hostingQueues(this.queues)) {
       // Apply rejection only to tasks checked against the same quotas.
       // See: https://github.com/link-assistant/hive-mind/issues/1555
-      const toolCheck = await this.canStartCommand({ tool, url: toolQueue[0].url, locale: toolQueue[0].locale || null });
+      const toolCheck = await this.canStartCommand({ tool, args: toolQueue[0].args, url: toolQueue[0].url, locale: toolQueue[0].locale || null });
       if (toolCheck.rejected) {
         await this.rejectAllItemsInQueue(tool, toolQueue, toolCheck.rejectReason);
         continue;
@@ -909,7 +808,7 @@ export class SolveQueue {
       for (let i = 0; i < toolQueue.length; i++) {
         const item = toolQueue[i];
         if (item.status === QueueItemStatus.QUEUED || item.status === QueueItemStatus.WAITING) {
-          const itemCheck = item.locale === (toolQueue[0]?.locale || null) ? toolCheck : await this.canStartCommand({ tool, url: item.url, locale: item.locale });
+          const itemCheck = item.locale === (toolQueue[0]?.locale || null) ? toolCheck : await this.canStartCommand({ tool, args: item.args, url: item.url, locale: item.locale });
           const waitReason = item.nextAttemptAt > Date.now() ? item.waitingReason : itemCheck.reason || lt('queue_waiting_in_queue', {}, { locale: item.locale });
           item.setWaiting(waitReason);
           const position = this.getToolQueue(tool).indexOf(item) + 1;

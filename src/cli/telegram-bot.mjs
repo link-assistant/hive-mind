@@ -533,7 +533,7 @@ async function submitWork(ctx, message, command, args, infoBlock, perCommandIsol
   if (!release) return edit(`Already starting ${escapeMarkdown(url)}`);
   try {
     if (queue.findByUrl(url) || (await hasActiveSessionForUrlAsync(url, VERBOSE)).isActive) return edit(`Already queued or running ${escapeMarkdown(url)}`);
-    const check = await queue.canStartCommand({ tool, url, locale });
+    const check = await queue.canStartCommand({ tool, args, url, locale });
     if (instanceState?.isIntakePaused()) return edit(getStoppedChatRejectMessage(ctx.chat.id, command));
     if (check.rejected) return edit(escapeMarkdown(check.rejectReason || 'Rejected'));
     const position = (queue.getStats().queuedByTool[tool] || 0) + 1;
@@ -810,7 +810,7 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
     const delegated = await delegation.delegate('solve', injectLanguageIfMissing(args, solveLocale), text => safeReply(ctx, text + '\n\n' + infoBlock, { reply_to_message_id: ctx.message.message_id }), waitTargets.length ? { ids: waitTargets.map(target => target.item?.id), mode: waitPlan.mode } : null);
     if (delegated) return delegated;
     const queueStats = solveQueue.getStats();
-    const check = waitTargets.length ? {} : await solveQueue.canStartCommand({ tool: solveTool, locale: solveLocale, url: normalizedUrl });
+    const check = waitTargets.length ? {} : await solveQueue.canStartCommand({ tool: solveTool, args, locale: solveLocale, url: normalizedUrl });
     // Handle rejection: threshold strategy is 'reject' — fail immediately (issue #1267)
     if (check.rejected) {
       return fail(t('telegram.solve_rejected', { infoBlock, reason: escapeMarkdown(check.rejectReason || 'Unknown') }, { locale: solveLocale }), SOLVE_REJECT_SCOPE.TARGET, `🚫 ${escapeMarkdown(check.rejectReason || 'Unknown')}`);

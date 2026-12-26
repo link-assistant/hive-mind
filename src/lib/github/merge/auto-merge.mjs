@@ -107,11 +107,7 @@ const { createReviewGate, resolveReviewGateOptions } = await import('./auto-merg
 const { buildReadyCiLine, createReadyCommentState, postReadyStatusComment, resetReadyCommentState } = await import('./auto-merge-ready-comment.mjs');
 const shouldDeleteBranchAfterMerge = argv => argv.autoDeleteBranchOnMerge || argv.deleteBranchAfterMerge || false;
 
-/**
- * Main function: Watch and restart until PR becomes mergeable
- * This implements --auto-restart-until-mergeable functionality
- */
-// Issue #4091: timestamped watch-loop lines and machine-readable progress.
+/** Watch and restart until mergeable with timestamped progress (#4091). */
 export const watchUntilMergeable = params => runWatchWithProgress({ params, run: runWatchLoop, lib });
 const runWatchLoop = async (params, watch) => {
   const { issueUrl, owner, repo, issueNumber, prNumber, prBranch, branchName, tempDir, argv } = params;

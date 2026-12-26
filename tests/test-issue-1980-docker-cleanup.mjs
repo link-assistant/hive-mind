@@ -197,7 +197,7 @@ test('findStartCommandBinary suppresses command-stream stdout mirroring', () => 
   // creating a cycle); lib/docker/isolation/index.mjs re-exports it. The guarantee
   // being pinned is unchanged: the probe must not mirror `which $` to stdout.
   const source = readFileSync(new URL('../src/lib/cli/start-command-cli.mjs', import.meta.url), 'utf8');
-  assert.match(source, /await\s+\$\(\{\s*mirror:\s*false\s*\}\)`which \$`/);
+  assert.match(source, /await\s+probeCommand\(\$,\s*\{\s*mirror:\s*false\s*\}\)`which \$`/);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

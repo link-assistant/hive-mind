@@ -16,6 +16,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2175
  */
 
+import { isFormalAiTask } from '../../formal-ai/sidecar.mjs';
 import { quotaUsable } from '../../../codex-state/limit-recovery.mjs';
 import { getProvider } from '../../git-hosting/index.mjs';
 import { hosts, parseCloudUrl } from '../../git-hosting/hosts.mjs';
@@ -200,8 +201,9 @@ export async function checkApiLimits(queue, hasRunningToolProcess = false, toolP
   // Other tools (like 'agent', 'gemini', and 'qwen') use different rate limiting backends and are not
   // affected by Claude API limits (5-hour session, weekly limits)
   // See: https://github.com/link-assistant/hive-mind/issues/1159
-  const applyClaudeLimits = tool === 'claude';
-  const applyCodexLimits = tool === 'codex';
+  const localModel = isFormalAiTask({ args: options.args });
+  const applyClaudeLimits = tool === 'claude' && !localModel;
+  const applyCodexLimits = tool === 'codex' && !localModel;
   // Queue callers provide the deduplicated count. Retain positional arguments
   // for other callers that supply independent queue/process observations.
   const totalToolProcessing = options?.totalToolProcessing ?? toolProcessingCount + (hasRunningToolProcess ? 1 : 0);

@@ -118,7 +118,7 @@ assert(unreadable.lastToolSessionId === undefined, 'a read error is not cached, 
 
 const now = Date.now();
 assert(shouldRefreshDockerFilesystemSize({ isolationBackend: 'screen' }, { stillRunning: true, now }) === false, 'only docker sessions have a writable layer to measure');
-assert(shouldRefreshDockerFilesystemSize({ isolationBackend: 'docker' }, { stillRunning: false, now }) === true, 'a finished docker session is always measured once more');
+assert(shouldRefreshDockerFilesystemSize({ isolationBackend: 'docker' }, { stillRunning: false, now }) === false, 'a finished docker session reuses the last sample');
 assert(shouldRefreshDockerFilesystemSize({ isolationBackend: 'docker' }, { stillRunning: true, now }) === true, 'a running docker session never measured before is measured now');
 const justMeasured = { isolationBackend: 'docker', containerFilesystemLastObservedAt: new Date(now - 1000).toISOString() };
 assert(shouldRefreshDockerFilesystemSize(justMeasured, { stillRunning: true, now }) === false, 'a 27 GB writable layer is not re-walked on every 30 s poll');

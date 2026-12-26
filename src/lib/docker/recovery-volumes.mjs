@@ -21,3 +21,34 @@ export async function recoveryVolumes({ logPath, probe } = {}) {
   const paths = { state: resolveBotStateDir(), logs: resolveBotLogDir(), ...(logPath && { execution: dirname(logPath) }) };
   return Promise.all(Object.entries(paths).map(async ([volume, path]) => ({ volume, ...(await volumeHealth(path, 1024 * 1024, probe)) })));
 }
+
+// State, logs and Docker can be on different filesystems. A writable layer
+// snapshot has its own larger guard after this common recovery admission.
+export async function waitForRecoveryVolumes({ sessionInfo, runner, attempt, notify, minimumBytes, verbose, probe, now = Date.now, sleep, waitMs = 30 * 60000, pollMs = 60000 }) {
+  const { waitForSnapshotDiskHeadroom } = await import('../sessions/kill-recovery-snapshot-guard.mjs');
+  let blocked = [];
+  const check = await waitForSnapshotDiskHeadroom({
+    now,
+    sleep,
+    waitMs,
+    pollMs,
+    requireKnown: true,
+    cancelled: () => sessionInfo.stopRequestedByUser,
+    measure: async () => {
+      const volumes = await recoveryVolumes({ logPath: sessionInfo.logPath, probe });
+      const docker = await Promise.resolve()
+        .then(() => runner.checkDockerDiskSpace(verbose, { requireRoot: true }))
+        .catch(() => null);
+      const bytes = Number.isFinite(docker?.availableGiB) ? docker.availableGiB * 2 ** 30 : null;
+      volumes.push({ volume: 'docker', bytes, reason: docker?.reason || (bytes === null ? 'unknown' : bytes < minimumBytes ? 'reserve' : null) });
+      blocked = volumes.filter(v => v.reason);
+      sessionInfo.recoveryVolumes = volumes;
+      return { writableBytes: 0, reserveBytes: minimumBytes, availableBytes: blocked.length ? null : bytes };
+    },
+    onWaiting: async () => {
+      const next = new Date(now() + pollMs).toISOString();
+      await notify({ phase: 'waiting', attempt, reason: 'Recovery blocked by ' + blocked.map(v => v.volume + ' ' + v.reason).join(', ') + '. Next check ' + next + '.', nextCheck: next });
+    },
+  });
+  return { ok: check.ok, blocked };
+}

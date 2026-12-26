@@ -75,6 +75,8 @@ export async function taskHealth({ identifier, recheck, audit } = {}) {
     capacityBytes: task.capacityBytes,
     memoryPolicy: task.memoryPolicy,
     telegramDeliveredAt: task.deliveredAt,
+    recoveryVolumes: task.recoveryVolumes,
+    recoveryMemory: task.recoveryMemory,
     githubDelivery: task.githubDelivery,
     lastExecutionAgeMs: age(task.lastExecutionAt),
     container: task.isolation === 'docker' && task.sessionName ? (docker ? docker.get(task.sessionName) || 'absent' : 'unknown') : undefined,

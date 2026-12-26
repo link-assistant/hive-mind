@@ -126,6 +126,8 @@ const PERSISTABLE_FIELDS = [
   'resolvedPullRequestUrl',
   'fixProgress',
   'solveProgress',
+  'recoveryVolumes',
+  'recoveryMemory',
   'githubDelivery',
   'lastExecutionAt',
   'livePullRequest',

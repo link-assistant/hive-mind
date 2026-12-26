@@ -114,6 +114,8 @@ export function sessionToTask(sessionName, info = {}) {
     capacityBytes: info.containerResourceLimits?.capacityBytes,
     memoryPolicy: info.containerResourceLimits?.requested?.memoryPolicy || (info.containerResourceLimits?.memoryBytes ? { source: 'explicit' } : undefined),
     deliveredAt: progress.deliveredAt,
+    recoveryVolumes: info.recoveryVolumes,
+    recoveryMemory: info.recoveryMemory,
     githubDelivery: info.githubDelivery,
     lastExecutionAt: info.lastExecutionAt,
     sessionId: info.sessionId || undefined,

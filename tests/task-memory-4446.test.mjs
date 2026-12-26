@@ -73,3 +73,33 @@ test('report inode, byte and quota exhaustion per volume without paths', async (
     assert.deepEqual(result, { reason: code });
   }
 });
+
+import { waitForRecoveryVolumes } from '../src/lib/docker/recovery-volumes.mjs';
+test('recovery waits for every blocking filesystem and respects cancellation before launch', async () => {
+  for (const stop of [false, true]) {
+    let time = 0;
+    const events = [],
+      sessionInfo = { logPath: '/private/task.log' };
+    const result = await waitForRecoveryVolumes({
+      sessionInfo,
+      runner: {
+        checkDockerDiskSpace: async (_, options) => {
+          assert.equal(options.requireRoot, true);
+          return time ? { availableGiB: 2 } : null;
+        },
+      },
+      minimumBytes: 2 ** 30,
+      now: () => time,
+      sleep: async ms => {
+        time += ms;
+        sessionInfo.stopRequestedByUser = stop;
+      },
+      notify: async e => events.push(e),
+      probe: async () => ({ bsize: 4096, bavail: 1000, files: 8, ffree: time ? 8 : 0 }),
+    });
+    assert.equal(result.ok, !stop);
+    assert.equal(events.length, 1);
+    assert.match(events[0].reason, /state inodes, logs inodes, execution inodes, docker unknown.*Next check/);
+    assert.doesNotMatch(events[0].reason, /private/);
+  }
+});

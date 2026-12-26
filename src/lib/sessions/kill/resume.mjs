@@ -29,7 +29,7 @@ import { argvFromSessionArgs } from '../monitor/kill-sections.mjs';
 import { formatKillResumeSection } from './diagnostics.mjs';
 import { resumeKilledSessionInPlace } from './resume.in-place.mjs';
 import { FRESH_RESUME_OUTCOMES, resolveFreshRecoveryCommand } from './resume.fresh-session.mjs';
-import { isDiskRefusedRecovery, relaunchDiskRefusedRecovery } from './resume.disk-retry.mjs';
+import { isDiskRefusedRecovery, relaunchDiskRefusedRecovery, requiredDiskBytes } from './resume.disk-retry.mjs';
 import { detectFailedInPlaceStart, relaunchFailedInPlaceStart } from './resume.start-failure.mjs';
 
 /** Field recording how many automatic recovery sessions this session produced. */
@@ -154,9 +154,10 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
     };
     if (sessionInfo?.stopRequestedByUser) return stopped();
     if (backend === 'docker' && runner.checkDockerDiskSpace) {
-      const { recoveryVolumes } = await import('../../docker/recovery-volumes.mjs');
-      const blocked = (await recoveryVolumes(sessionInfo)).filter(v => v.reason);
-      if (blocked.length) {
+      const { waitForRecoveryVolumes } = await import('../../docker/recovery-volumes.mjs');
+      const { ok, blocked } = await waitForRecoveryVolumes({ ...snapshotGuard, sessionInfo, runner, attempt: plan.attempt, notify, minimumBytes: requiredDiskBytes(sessionInfo), verbose });
+      if (sessionInfo.stopRequestedByUser) return stopped();
+      if (!ok) {
         await notify({ phase: 'failed', attempt: plan.attempt, reason: 'Recovery blocked by ' + blocked.map(v => v.volume + ' ' + v.reason).join(', ') });
         return fail('recovery-volume-unavailable');
       }

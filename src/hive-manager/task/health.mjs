@@ -1,0 +1,79 @@
+import { parseArgs } from 'node:util';
+import { pathToFileURL } from 'node:url';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { createBotStateStore } from '../../lib/telegram/state/state-store.mjs';
+import { readExecutionStore } from './lib/read-execution-store.mjs';
+import { inspectQuotaWaits, requestQuotaRecheck } from '../../codex-state/limit-recovery.mjs';
+import { readLaunchFailedEvents } from '../../lib/sessions/store.mjs';
+
+export async function taskHealth({ identifier, recheck } = {}) {
+  const snapshot = await createBotStateStore({ log: () => {} }).read();
+  const { tasks, instance, intake } = snapshot.state;
+  const age = time => (Number.isFinite(Date.parse(time)) ? Date.now() - Date.parse(time) : null);
+  const probes = JSON.parse(instance.health || 'null');
+  const stale = !instance.heartbeatAt || age(instance.heartbeatAt) > 2 * Number(instance.heartbeatMs || 60000);
+  const quota = await inspectQuotaWaits().catch(() => ({ error: 'unreadable' }));
+  const records = await readExecutionStore({ allowMissing: true }).catch(() => null);
+  const docker = await promisify(execFile)('docker', ['ps', '-a', '--format', '{{.Names}} {{.State}}'], { timeout: 5000 })
+    .then(
+      ({ stdout }) =>
+        new Map(
+          stdout
+            .trim()
+            .split('\n')
+            .map(line => line.split(' '))
+        )
+    )
+    .catch(() => null);
+  const rows = Object.entries(tasks).map(([id, task]) => ({
+    id,
+    session: task.sessionName,
+    execution: task.executionUuid,
+    status: task.status,
+    phase: task.phase,
+    phaseAgeMs: age(task.phaseAt),
+    ageMs: age(task.createdAt || task.startedAt),
+    stop: !!task.stopPending,
+    tracked: task.messageId != null,
+    tool: task.tool,
+    command: task.command,
+    retries: task.launchRetries,
+    nextAttempt: task.nextAttempt,
+    recovery: task.recoveryAttempts,
+    memoryBytes: task.memoryBytes,
+    container: task.isolation === 'docker' && task.sessionName ? (docker ? docker.get(task.sessionName) || 'absent' : 'unknown') : undefined,
+    preview: task.source === 'queue' ? (['queued', 'waiting', 'waiting-for-tasks'].includes(task.status) && task.url && Array.isArray(task.args) ? 'restore candidate' : 'reconcile first') : undefined,
+  }));
+  const history = await readLaunchFailedEvents();
+  for (const record of records || []) {
+    const row = rows.find(t => t.execution === record.uuid);
+    const fields = { execution: record.uuid, executionStatus: record.status, exitCode: record.exitCode };
+    if (row) Object.assign(row, fields);
+    else rows.push({ ...fields, session: record.options?.sessionName, source: 'execution' });
+  }
+  for (const event of history) if (!rows.some(t => event.executionUuid && t.execution === event.executionUuid)) rows.push({ session: event.sessionName, execution: event.executionUuid, status: event.status, exitCode: event.exitCode, cleanup: event.cleanup, source: 'journal' });
+  if (identifier) {
+    const matches = rows.filter(t => [t.id, t.session, t.execution].includes(identifier));
+    if (!matches.length) throw new Error('No matching retained task evidence');
+    return matches;
+  }
+  if (recheck) {
+    const row = rows.find(t => t.session === recheck && t.id);
+    if (!row || stale || row.status !== 'running' || row.stop || row.container !== 'running' || !quota.pending?.includes(recheck)) throw new Error('No confirmed live quota wait eligible for recheck');
+    return { requested: await requestQuotaRecheck(recheck) };
+  }
+  const queued = rows.filter(row => row.preview);
+  return { source: snapshot.source, consistent: snapshot.consistent, coverageErrors: snapshot.errors.length, intake: intake.state, heartbeatAgeMs: age(instance.heartbeatAt), degraded: stale || !probes || probes.pending.some(p => p.ageMs > 120000) || !docker || !records, probes, quota, queued: queued.length, oldestWaitMs: queued.reduce((n, row) => Math.max(n, row.ageMs || 0), 0), rows };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    const { values } = parseArgs({ options: { help: { type: 'boolean' }, recheck: { type: 'string' } } });
+    if (values.help) console.log('Usage: hive-manager tasks health [--recheck SESSION_UUID]');
+    else console.log(JSON.stringify(await taskHealth(values), null, 2));
+  } catch (error) {
+    console.error('Task health unavailable:', error.message);
+    process.exitCode = 1;
+  }
+}

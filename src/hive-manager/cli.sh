@@ -192,6 +192,7 @@ maintenance_spec() {
     task-recover-failed) bin=hive-manager; module=hive-manager/task/recover-failed.mjs ;;
     task-recover-queue) bin=hive-manager; module=hive-manager/task/recover-queue.mjs ;;
     task-repair-records) bin=hive-manager; module=hive-manager/task/repair-records.mjs ;;
+    task-health) bin=hive-manager; module=hive-manager/task/health.mjs ;;
     task-lifecycle) bin=hive-manager; module=hive-manager/task/lifecycle.mjs ;;
     close-linked-issues) bin=close-linked-issues; module=close-linked-issues.mjs ;;
     *) return 1 ;;
@@ -375,7 +376,7 @@ task_args() {
   local action=${1-}
   if [[ ! $action || $action == --help || $action == -h ]]; then
     printf 'Usage: hive-manager tasks ACTION [ARGS]\n\n'
-    printf 'Inspect: list, status, attach, report, report-batch, lifecycle, check-browser, check-uploads, recover-queue\n'
+    printf 'Inspect: list, status, attach, report, report-batch, health, lifecycle, check-browser, check-uploads, recover-queue\n'
     printf 'Manage: resume, resume-all, recover-failed, repair-records, stop, terminate, pause, unpause, alias, rename\n'
     printf 'Maintain: cleanup-dry-run, cleanup, backup-container, cleanup-backed-up, upload-log\n'
     return
@@ -2487,7 +2488,7 @@ deploy() {
         preserve-layer) run_maintenance deploy-storage preserve "$socket" "$name" "$state_dir" "${@:2}" ;;
         cleanup-preserved) run_maintenance deploy-storage cleanup-preserved "$socket" "$name" "$state_dir" "${@:2}" ;;
       esac
-      case "${1-}" in stop|status|report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|lifecycle|backup-container|cleanup-backed-up|cleanup|cleanup-dry-run) require docker; inside hive-manager tasks "$@" ;; esac
+      case "${1-}" in stop|status|report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|health|lifecycle|backup-container|cleanup-backed-up|cleanup|cleanup-dry-run) require docker; inside hive-manager tasks "$@" ;; esac
       local task_command=()
       task_args "$@"
       if (( ${#task_command[@]} )); then require docker; inside "${task_command[@]}"; fi ;;
@@ -2536,7 +2537,7 @@ main() {
       shift
       case "${1-}" in
         status|stop) run_maintenance task-control "$@" ;;
-        report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|lifecycle) run_maintenance "task-$1" "${@:2}" ;;
+        report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|health|lifecycle) run_maintenance "task-$1" "${@:2}" ;;
         cleanup|cleanup-dry-run)
           if [[ ${2-} == --help ]]; then
             printf 'For a reported failed task, preview removal without backup with hive-manager tasks cleanup UUID --reported\n'

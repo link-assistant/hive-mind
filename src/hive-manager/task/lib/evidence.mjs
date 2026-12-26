@@ -63,6 +63,8 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
     if (turns || child) delete launch.taskNeverStarted;
   }
   const noChanges = output.some(line => /^(?:\S+Z\s+)?\s*(?:💬 Posted:\s*)?No changes were produced\b/.test(line));
+  const confirmed = text.split('\n').some(line => /^(?:\[[^\]]+\] )*\[HIVE-MIND SOLVE\] /.test(line) && /"decision"\s*:\s*"success"/.test(line) && /"reason"\s*:\s*"(?:auto-merged|mergeable)"/.test(line));
+  const providerRetries = new Set(output.filter(line => line.includes('responses_retry: retrying response stream'))).size;
   const retries = output.filter(line => /Retry \d+ in .{1,240}\((?:session preserved|resume requested)\b/.test(line)).length;
   const reconnects = output.filter(line => line.includes('Reconnecting... waiting for network')).length;
   // Codex echoes each command on completion. Count one invocation, including
@@ -74,5 +76,5 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
   const repeatedCommands = repeatedCount(commands, /"(?:command|cmd)"\s*:\s*("(?:[^"\\\n]|\\.){1,500}"|\[[^\n]{1,500}?\])/g, 20);
   const repeatedToolCalls = repeatedCount(text, /"type"\s*:\s*"mcp_tool_call"[^\n]{0,200}?("server"\s*:\s*"[^"\n]{1,100}"[^\n]{0,100}?"tool"\s*:\s*"[^"\n]{1,200}"[^\n]{0,100}?"arguments"\s*:\s*\{[^{}\n]{0,300}\})/g, 20);
   const repeatedMessages = repeatedCount(text, /"type"\s*:\s*"(?:agent_message|text)"[^\n]{0,200}?"text"\s*:\s*"((?:[^"\\\n]|\\.){1,300})"/g, 10);
-  return { available, bounded, signature, ...launch, ...(child && { child }), ...(hasCodexUpdateFailure(text) && { codexUpdateFailed: true }), turns, noChanges, possibleFalseSuccess: attempt.exitCode === 0 && (noChanges || (turns >= 1 && turns <= 2)), retries, reconnects, repeatedCommands, repeatedToolCalls, repeatedMessages };
+  return { available, bounded, signature, ...launch, ...(child && { child }), ...(hasCodexUpdateFailure(text) && { codexUpdateFailed: true }), turns, noChanges, ...(providerRetries && { providerRetries }), ...(confirmed && { confirmedSuccess: true }), possibleFalseSuccess: attempt.exitCode === 0 && !confirmed && (noChanges || (turns >= 1 && turns <= 2)), retries, reconnects, repeatedCommands, repeatedToolCalls, repeatedMessages };
 }

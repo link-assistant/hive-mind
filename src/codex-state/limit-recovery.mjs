@@ -102,17 +102,21 @@ export async function checkWait(directory, id, { verify = freshUsage, now = Date
   const task = snapshot.tasks[id];
   if (!task || task.claimed) return 'duplicate';
   const marker = await generation(directory);
-  if (task.ready == null && !needsCheck(snapshot, marker, now())) return 'waiting';
+  if (!task.recheck && task.ready == null && !needsCheck(snapshot, marker, now())) return 'waiting';
   const lease = randomUUID();
   const decision = await update(directory, state => {
     const current = state.tasks[id];
     if (!current || current.claimed) return 'duplicate';
-    if (needsCheck(state, marker, now())) {
+    const targeted = current.recheck && !needsCheck(state, marker, now());
+    if (targeted && state.leaseUntil > now()) return 'waiting';
+    if (targeted || needsCheck(state, marker, now())) {
+      delete current.recheck;
+      state.target = targeted ? id : null;
       state.lease = lease;
       state.leaseUntil = now() + 10000;
       state.marker = marker;
       state.changed = false;
-      for (const entry of Object.values(state.tasks)) delete entry.ready;
+      if (!targeted) for (const entry of Object.values(state.tasks)) delete entry.ready;
       return 'verify';
     }
     if (current.ready != null && now() >= current.ready) {
@@ -122,9 +126,11 @@ export async function checkWait(directory, id, { verify = freshUsage, now = Date
     return 'waiting';
   });
   if (decision !== 'verify') return decision;
+  let response;
   let verified = false;
   try {
-    verified = quotaUsable(await verify(directory));
+    response = await verify(directory);
+    verified = quotaUsable(response);
   } catch {
     /* No provider payload crosses this boundary. */
   }
@@ -136,11 +142,12 @@ export async function checkWait(directory, id, { verify = freshUsage, now = Date
       state.changed = true;
       return null;
     }
+    state.sample = { verified, category: verified ? 'usable' : response?.success ? 'quota' : ['auth', 'storage', 'temporary', 'rate_limited'].includes(response?.failureKind) ? response.failureKind : 'unknown', windows: ['currentSession', 'allModels'].map(name => response?.usage?.[name]?.percentage).map(value => (Number.isFinite(value) ? value : null)) };
     state.checkedAt = now();
     state.nextCheck = now() + recheckMs;
     state.generation++;
     const pending = Object.keys(state.tasks)
-      .filter(key => !state.tasks[key].claimed)
+      .filter(key => !state.tasks[key].claimed && (!state.target || key === state.target))
       .sort();
     if (verified)
       pending.forEach((key, index) => {
@@ -197,4 +204,24 @@ export async function restoreCodexWait(argv, log, safeExit) {
   });
   if (decision === 'resume') argv.autoResumeIteration = iteration + 1;
   else if (decision !== 'none') await safeExit(decision === 'duplicate' ? 0 : 130, 'Codex wait cancelled or already claimed');
+}
+
+// A manager must never consume a worker's one-shot resume claim.
+export async function inspectQuotaWaits(directory = recoveryDirectory()) {
+  const { generation, checkedAt, nextCheck, tasks, sample } = await readState(directory);
+  const rows = Object.entries(tasks).filter(([key]) => uuid.test(key.split('.')[0]));
+  return { source: isRoutedCodex(process.env) ? 'router' : process.env.CODEX_AUTH_HOME ? 'selected' : 'shared', generation, checkAgeMs: checkedAt ? Date.now() - checkedAt : null, nextCheck, sample, pending: rows.filter(([, task]) => !task.claimed).map(([key]) => key.split('.')[0]), claimed: rows.filter(([, task]) => task.claimed).length };
+}
+
+export async function requestQuotaRecheck(session, directory = recoveryDirectory()) {
+  if (!uuid.test(session)) throw new Error('Expected a session UUID');
+  return update(directory, state => {
+    const key = Object.keys(state.tasks)
+      .filter(key => key.startsWith(session + '.'))
+      .sort((a, b) => Number(b.split('.')[1]) - Number(a.split('.')[1]))[0];
+    const task = state.tasks[key];
+    if (!task || task.claimed || task.ready != null || task.recheck) return false;
+    task.recheck = true;
+    return true;
+  });
 }

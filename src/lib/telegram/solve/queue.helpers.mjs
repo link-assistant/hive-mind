@@ -654,7 +654,9 @@ export function hydrateFailedQueueItems({ queue, events, SolveQueueItemClass }) 
     if (!event?.sessionName || existingSessions.has(event.sessionName)) continue;
     const item = new SolveQueueItemClass({ url: event.url || event.sessionName, tool: event.tool || 'claude' });
     item.sessionName = event.sessionName;
-    item.setFailed(event.reason || 'launch-failed');
+    item.historical = true;
+    item.setFailed(event.reason?.includes('LAUNCH_PERSISTENCE_FAILED') ? 'Launch record write failed after container start' : event.reason || 'launch-failed');
+    if (Number.isInteger(event.exitCode)) item.sessionOutcome = { failed: true, exitCode: event.exitCode, status: event.status, sessionName: event.sessionName, finishedAt: event.ts ? new Date(event.ts) : null };
     const finishedAt = event.ts ? Date.parse(event.ts) : NaN;
     if (Number.isFinite(finishedAt)) item.completedAt = finishedAt;
     queue.failed.push(item);

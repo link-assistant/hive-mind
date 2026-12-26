@@ -25,5 +25,7 @@ export function launchSignature(attempt) {
   if (persistenceWarning(attempt.exitReason)) return 'launch-persistence-failed';
   if (attempt.status !== 'launch-failed') return;
   const reason = String(attempt.exitReason ?? '');
+  if (/Shared tool storage preparation|stage=(?:storage|solve-lock)/i.test(reason)) return 'storage-preparation';
+  if (/global Git config|start gate/i.test(reason)) return 'startup-gate';
   return /Docker mount backing/i.test(reason) ? 'docker-mount-backing' : /router/i.test(reason) ? 'router-sidecar-launch' : 'launch-failed';
 }

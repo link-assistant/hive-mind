@@ -1,3 +1,4 @@
+import { emitSolveProgress } from './progress.mjs';
 import { pullUrlFor as hostingPullUrl } from '../../git-hosting/context.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { promptText, localizePromptConstant } from '../../prompts/prompt-text.mjs';
@@ -102,6 +103,7 @@ export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv =
     await announce(buildToolKillWarningComment({ tool: argv.tool, sessionId, attempt: used, maxAttempts, delayMs }));
     await log(recoveryLogLine({ kind: 'tool', phase: 'waiting', attempt: used, startedAt, delayMs, at: startedAt, ...(commentId ? { commentUrl: `${hostingPullUrl(owner, repo, prNumber)}#issuecomment-${commentId}` } : {}) }));
     if (delayMs > 0) {
+      emitSolveProgress({ phase: 'sleeping', provider: argv.tool, reason: 'recovery-backoff', since: startedAt, nextCheck: new Date(Date.parse(startedAt) + delayMs).toISOString() });
       await log(`   ⏳ Waiting ${Math.round(delayMs / 1000)}s before resuming to spread recovery launches.`);
       await sleep(delayMs);
     }
@@ -127,12 +129,14 @@ export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv =
         logStart = (await captureAttemptLog(interrupted.path))?.end ?? interrupted.end;
       }
       restart = `⚠️ Working session restarted automatically after SIGKILL (exit 137, recovery ${used}/${maxAttempts}).`;
+      emitSolveProgress({ phase: 'resuming', provider: argv.tool, reason: 'tool-recovery' });
       await record('launching');
       timer = setIntervalFn(() => {
         // Serialize slow publications; do not leave rejected timer promises.
         heartbeat = heartbeat.then(() => record('running')).catch(error => log(`Recovery heartbeat failed: ${error?.message || error}`));
       }, RECOVERY_HEARTBEAT_MS);
       timer?.unref?.();
+      emitSolveProgress({ phase: 'executing', provider: argv.tool, since: new Date(now()).toISOString() });
       result = await runIteration({ argv: sessionId ? { ...argv, resume: sessionId } : argv, feedbackLines: [localizePromptConstant(TOOL_KILL_RESUME_FEEDBACK)] });
       resumed = true;
     } catch (error) {

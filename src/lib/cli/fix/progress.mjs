@@ -48,18 +48,21 @@ export function createCiProgressReporter({ issueUrl, branch, timeoutMs, outstand
 
 /** The latest valid `/fix` progress event in `logText`, or `null`. */
 export function parseFixProgressEvent(logText) {
+  // Two detached followers may flush older events after newer ones.
+  let latest = null;
   const lines = String(logText || '').split('\n');
   for (let i = lines.length - 1; i >= 0; i--) {
     const match = /^(?:\[[^\]]*\] )*[ \t]*\[HIVE-MIND FIX\] (\{.*\})\r?$/.exec(lines[i]);
     if (!match) continue;
     try {
       const event = JSON.parse(match[1]);
-      if (event && FIX_PROGRESS_PHASES.includes(event.phase)) return event;
+      if (!event || !FIX_PROGRESS_PHASES.includes(event.phase)) continue;
+      if (!latest || (Date.parse(event.at) || 0) > (Date.parse(latest.at) || 0)) latest = event;
     } catch {
       // Tool output may quote or truncate markers.
     }
   }
-  return null;
+  return latest;
 }
 
 export function formatDurationShort(ms) {

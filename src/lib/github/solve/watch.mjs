@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { emitSolveProgress } from '../../cli/solve/progress.mjs';
 import { preserveFailedIteration } from '../../git/critical-error-commit.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
@@ -145,6 +146,7 @@ export const watchForFeedback = async params => {
   await log('Press Ctrl+C to stop watching manually');
   await log('');
 
+  const watchSince = new Date().toISOString();
   let iteration = 0;
   // Issue #2119: mirrors the shared budget counter so every label in this loop
   // reports the run-wide iteration number, not a per-subsystem one.
@@ -160,6 +162,7 @@ export const watchForFeedback = async params => {
     await parkIfShuttingDown(log, reason => formatAligned('🛑', 'Monitoring stopped:', `${reason} received — waiting for the interrupt handler to finish`, 2));
     iteration++;
     const currentTime = new Date();
+    emitSolveProgress({ phase: 'watch', check: iteration, since: watchSince, blocker: 'checking' });
 
     const terminalState = await checkGitHubTerminalState({
       argv,
@@ -816,6 +819,10 @@ export const watchForFeedback = async params => {
       const actualWaitMs = actualWaitSeconds * 1000;
       await log(formatAligned('⏱️', 'Next check in:', `${actualWaitSeconds} seconds...`, 2));
       await log(''); // Blank line for readability
+      const now = Date.now();
+      const nextCheck = new Date(now + actualWaitMs).toISOString();
+      if (consecutiveApiErrors > 0) emitSolveProgress({ phase: 'sleeping', provider: argv.tool, reason: 'api-backoff', since: new Date(now).toISOString(), nextCheck });
+      else emitSolveProgress({ phase: 'watch', check: iteration, since: watchSince, blocker: 'feedback', nextCheck });
       await interruptibleSleep(actualWaitMs);
     } else if (isTemporaryWatch && !firstIterationInTemporaryMode) {
       // In auto-restart mode, check immediately without waiting

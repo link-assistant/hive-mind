@@ -536,7 +536,7 @@ export async function attachLogToGitHub(options) {
   // Issue #4091: the size this upload covers (an interrupt uploads only what came after it), and a phase marker for the Telegram status.
   const coveredBytes = options?.logFile ? await statLogSize(options.logFile) : null;
   const progress = getLastSolveProgress();
-  if (progress && !['waiting-limits', 'verifying', 'finished'].includes(progress.phase)) emitSolveProgress({ phase: 'uploading-log', since: new Date().toISOString() });
+  if (progress && !['waiting-limits', 'verifying', 'sleeping', 'finished'].includes(progress.phase)) emitSolveProgress({ phase: 'uploading-log', since: new Date().toISOString() });
   const attached = await attachLogToGitHubOnce(withLatestLogUsage(options), outcome);
   if (attached === true && coveredBytes != null) noteUploadedLogSize(options.logFile, coveredBytes);
   lastLogAttachOutcome = { attached: attached === true, failureCommentPosted: Boolean(options?.errorMessage) && !options?.isUsageLimit && (attached === true || outcome.uploadFailureCommentPosted) };

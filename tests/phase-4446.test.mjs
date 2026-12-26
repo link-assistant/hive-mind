@@ -146,3 +146,40 @@ test('a failed link redraw follows the newest worker phase after restart and res
   await report();
   assert.equal(edits.length, 2);
 });
+
+import { getLastSolveProgress, parseSolveProgressEvent, resetSolveProgressForTests } from '../src/lib/cli/solve/progress.mjs';
+import { resumeAfterToolKill } from '../src/lib/cli/solve/tool-kill-resume.mjs';
+test('delayed watcher output within one log tail cannot hide a more recent wait', () => {
+  const newer = { phase: 'verifying', at: '2026-12-26T14:00:00.000Z' };
+  const older = { phase: 'uploading-log', at: '2026-12-26T13:59:00.000Z' };
+  assert.deepEqual(parseSolveProgressEvent([newer, older].map(solveProgressLogLine).join('\n')), newer);
+  const events = [
+    { ...newer, phase: 'waiting-for-ci' },
+    { ...older, phase: 'solving' },
+  ];
+  assert.deepEqual(parseFixProgressEvent(events.map(e => '[HIVE-MIND FIX] ' + JSON.stringify(e)).join('\n')), events[0]);
+});
+
+test('in-process tool recovery records backoff before starting another execution', async t => {
+  resetSolveProgressForTests();
+  t.after(resetSolveProgressForTests);
+  const events = [];
+  const result = await resumeAfterToolKill({
+    toolResult: { success: false, sessionId: 'private', errorInfo: { exitCode: 137 } },
+    argv: { tool: 'claude' },
+    env: {},
+    random: () => 0.75,
+    sleep: async () => events.push(getLastSolveProgress()),
+    runIteration: async () => {
+      events.push(getLastSolveProgress());
+      return { success: true };
+    },
+  });
+  assert.ok(result.resumed);
+  assert.deepEqual(
+    events.map(e => e?.phase),
+    ['sleeping', 'executing']
+  );
+  assert.equal(Date.parse(events[0].nextCheck) - Date.parse(events[0].since), 75000);
+  assert.doesNotMatch(JSON.stringify(events), /private/);
+});

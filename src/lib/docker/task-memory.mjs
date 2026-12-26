@@ -53,7 +53,6 @@ export async function ancestorLimits(pid, id, read = path => readFile(path, 'utf
       while (parent !== '/') {
         const file = controllers ? 'memory.limit_in_bytes' : 'memory.max';
         try {
-          // eslint-disable-next-line no-await-in-loop -- walk only the verified ancestor chain
           limits.push(Number(await read(join('/sys/fs/cgroup', controllers ? 'memory' : '', parent, file))));
         } catch {
           /* no memory controller here */

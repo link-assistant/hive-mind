@@ -17,7 +17,7 @@ for (const resend of [false, true])
     const dir = directory(t);
     let time = 100000;
     const options = { now: () => time };
-    let store = openIntake(dir, options);
+    let store = await openIntake(dir, options);
     let route;
     installTelegramCommandRouting(
       {
@@ -55,7 +55,7 @@ for (const resend of [false, true])
     assert.equal(store.health().pending, 1);
     store.close();
     time += 10000;
-    store = openIntake(dir, options);
+    store = await openIntake(dir, options);
     if (resend) await receive(update(101));
     for (const u of store.due(10)) await receive(u);
     await receive(update(100));
@@ -69,7 +69,7 @@ test('batch persists before getUpdates returns and failed storage prevents confi
   const dir = directory(t);
   const batch = [update(6, '/codex'), update(2, '/limits'), update(4, '/solve')];
   const bot = { botInfo: { id: 10 }, use() {}, handleUpdate() {}, telegram: { callApi: async () => batch } };
-  installIntake(bot, { dir, startedAt: 90, allowed: () => true });
+  await installIntake(bot, { dir, startedAt: 90, allowed: () => true });
   await bot.telegram.callApi('getUpdates');
   const health = intakeHealth(dir);
   assert.equal(health.pending, 3);
@@ -84,7 +84,7 @@ test('batch persists before getUpdates returns and failed storage prevents confi
 test('atomic claims and rate-limited outgoing delivery remain independent', async t => {
   const dir = directory(t);
   let time = 100000;
-  const store = openIntake(dir, { now: () => time });
+  const store = await openIntake(dir, { now: () => time });
   const u = update(1);
   store.capture(10, [u]);
   const r = store.begin(10, u);

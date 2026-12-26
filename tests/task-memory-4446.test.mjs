@@ -28,7 +28,7 @@ test('automatic task caps survive serialization and count only distinct confirme
 });
 test('Docker capacity respects a resized engine and ancestor cap, ignoring task leaf', async () => {
   const id = 'a'.repeat(64);
-  const bounds = ancestorLimits(1, id, file => (file === '/proc/1/cgroup' ? '0::/parent/' + id : file === '/sys/fs/cgroup/parent/memory.max' ? '400' : '100'));
+  const bounds = await ancestorLimits(1, id, file => (file === '/proc/1/cgroup' ? '0::/parent/' + id : file === '/sys/fs/cgroup/parent/memory.max' ? '400' : '100'));
   assert.equal(effectiveMemory(1000, 800, ...bounds), 400);
   for (const engine of [1024, 512]) assert.equal(await runtimeMemory('c', 2048, async args => (args[0] === 'info' ? engine : '0 ' + id)), engine);
   await assert.rejects(verifiedLimit('c', 2048, async () => 'max'));

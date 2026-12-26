@@ -1,3 +1,4 @@
+import { performance } from 'node:perf_hooks';
 import { shellQuote } from '../../runtime/shell-command.mjs';
 import { CONTAINER_LEGACY_GIT_CONFIG } from './git-config.mjs';
 

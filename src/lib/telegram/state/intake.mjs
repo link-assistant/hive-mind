@@ -3,7 +3,7 @@
  * reconciliation with the queue or detached worker, never a blind replay.
  */
 import { DatabaseSync } from 'node:sqlite';
-import { closeSync, constants, fstatSync, mkdirSync, openSync } from 'node:fs';
+import { constants, mkdir, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
@@ -32,15 +32,15 @@ export function intakeHealth(dir) {
   }
 }
 
-export function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
+export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
+  await mkdir(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, fileName);
-  const fd = openSync(file, constants.O_RDWR | constants.O_NOFOLLOW | constants.O_CREAT, 0o600);
+  const fd = await open(file, constants.O_RDWR | constants.O_NOFOLLOW | constants.O_CREAT, 0o600);
   try {
-    const stat = fstatSync(fd);
+    const stat = await fd.stat();
     if (!stat.isFile() || stat.nlink !== 1 || stat.mode & 0o077 || (process.getuid && stat.uid !== process.getuid())) throw new Error('Unsafe Telegram receipt store');
   } finally {
-    closeSync(fd);
+    await fd.close();
   }
   const db = new DatabaseSync(file);
   db.exec(`PRAGMA busy_timeout=2000; PRAGMA synchronous=FULL;
@@ -148,6 +148,7 @@ export function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
     for (const row of rows) {
       if (!run('UPDATE outgoing SET next=? WHERE bot=? AND id=? AND next=?', now() + 60000, bot, row.id, row.next).changes) continue;
       try {
+        // eslint-disable-next-line no-await-in-loop -- serialize Telegram writes under the shared rate limit
         await send(row.method, JSON.parse(row.payload));
       } catch (error) {
         if (!/message is not modified/i.test(error?.message || '')) {
@@ -165,8 +166,8 @@ export function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
   return { capture, begin, due, deliver, health: () => report(db, now()), close: () => db.close() };
 }
 
-export function installIntake(bot, { dir, startedAt, allowed }) {
-  const store = openIntake(dir, { startedAt });
+export async function installIntake(bot, { dir, startedAt, allowed }) {
+  const store = await openIntake(dir, { startedAt });
   const call = bot.telegram.callApi.bind(bot.telegram);
   bot.telegram.callApi = async (method, ...args) => {
     const result = await call(method, ...args);
@@ -225,6 +226,7 @@ export function installIntake(bot, { dir, startedAt, allowed }) {
       try {
         for (const update of store.due(bot.botInfo.id)) {
           if (signal.aborted) break;
+          // eslint-disable-next-line no-await-in-loop -- preserve command order within each replay batch
           await bot.handleUpdate(update);
         }
         await store.deliver(bot.botInfo.id, call);

@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 export const DEFAULT_MEMORY_PERCENT = (Math.sqrt(5) - 1) * 50;
@@ -42,18 +42,19 @@ async function dockerRead(args) {
 
 // Only trust a host cgroup path that belongs to this Docker container.
 // Skip the leaf itself (it may still carry the previous task limit).
-export function ancestorLimits(pid, id, read = path => readFileSync(path, 'utf8')) {
+export async function ancestorLimits(pid, id, read = path => readFile(path, 'utf8')) {
   const limits = [];
   if (!/^\d+$/.test(pid) || !/^\w{64}$/.test(id)) return limits;
   try {
-    for (const line of read('/proc/' + pid + '/cgroup').split('\n')) {
+    for (const line of (await read('/proc/' + pid + '/cgroup')).split('\n')) {
       const [, controllers, path] = line.split(':');
-      if (!path?.includes(id) || path.includes('..') || (controllers && !controllers.split(',').includes('memory'))) continue;
+      if (!path?.startsWith('/') || !path.includes(id) || path.includes('..') || (controllers && !controllers.split(',').includes('memory'))) continue;
       let parent = dirname(path);
       while (parent !== '/') {
         const file = controllers ? 'memory.limit_in_bytes' : 'memory.max';
         try {
-          limits.push(Number(read(join('/sys/fs/cgroup', controllers ? 'memory' : '', parent, file))));
+          // eslint-disable-next-line no-await-in-loop -- walk only the verified ancestor chain
+          limits.push(Number(await read(join('/sys/fs/cgroup', controllers ? 'memory' : '', parent, file))));
         } catch {
           /* no memory controller here */
         }
@@ -70,7 +71,7 @@ export async function runtimeMemory(container, host, read = dockerRead) {
   const engine = Number(await read(['info', '--format', '{{.MemTotal}}']));
   if (!Number.isSafeInteger(engine) || engine <= 0) throw new Error('Docker engine memory capacity unavailable');
   const [pid, id] = (await read(['inspect', '--format', '{{.State.Pid}} {{.Id}}', container])).split(' ');
-  return effectiveMemory(host, engine, ...ancestorLimits(pid, id));
+  return effectiveMemory(host, engine, ...(await ancestorLimits(pid, id)));
 }
 
 export const readLimit = 'cat /sys/fs/cgroup/memory.max 2>/dev/null || cat /sys/fs/cgroup/memory/memory.limit_in_bytes';

@@ -132,17 +132,18 @@ const progressKey = (event, now) => JSON.stringify([event.phase, event.resetAt, 
 /**
  * Mirror the latest `/solve` progress marker into the Telegram reply.
  *
- * Best effort: never throws and never changes the task. Before the first
- * marker the reply is left alone (`⏳ Executing...`). When the markers left the
- * log tail (the AI is printing again after a restart), the reply goes back to
- * `⏳ Executing...` once.
+ * A known log may appear shortly after launch. Missing status evidence
+ * must never supply a new execution marker or overwrite a current wait.
  */
 export async function reportSolveProgress({ bot, sessionName, sessionInfo, statusResult = null, verbose = false, readTail = readLogTailText, persist = () => {}, now = Date.now(), editMessage = safeEditMessageText } = {}) {
   try {
     if (!sessionInfo || !['solve', 'fix'].includes(sessionInfo.command) || sessionInfo.recoveryLifecycle) return null;
     const state = sessionInfo.solveProgress || {};
     const logPath = statusResult?.logPath || sessionInfo.logPath || null;
-    const text = logPath ? await readTail(logPath, { maxBytes: SOLVE_PROGRESS_TAIL_BYTES }) : '';
+    // An unavailable status probe may supply no path at all. In that case
+    // we have no evidence about log availability and leave the card alone.
+    if (!logPath) return null;
+    const text = await readTail(logPath, { maxBytes: SOLVE_PROGRESS_TAIL_BYTES });
     observeDelivery(sessionInfo, text, persist, now);
     const tail = parseSolveProgressEvent(text);
     if (tail?.phase === 'executing' && Number.isFinite(Date.parse(tail.at)) && !(Date.parse(tail.at) <= Date.parse(sessionInfo.lastExecutionAt))) {

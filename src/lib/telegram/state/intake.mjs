@@ -22,7 +22,7 @@ function report(db, now) {
   for (const row of [...preview, ...recent]) row.trace = trace.all(row.receipt).reverse();
   const gaps = db.prepare('SELECT reason,count(*) AS count FROM clues GROUP BY reason').all();
   const lag = db.prepare('SELECT count(*) AS topics, max(msg) AS lastProcessed FROM processed').get();
-  return { gaps, topics: lag.topics, lastProcessed: lag.lastProcessed, pending: stats.pending, oldestMs: stats.oldest ? now - stats.oldest : 0, preview, recent, checkpoints: db.prepare('SELECT high,at,max(0,? - at) ageMs FROM checkpoints').all(now), outgoing: db.prepare('SELECT count(*) n FROM outgoing').get().n };
+  return { gaps, topics: lag.topics, lastProcessed: lag.lastProcessed, pending: stats.pending, oldestMs: stats.oldest ? now - stats.oldest : 0, preview, recent, checkpoints: db.prepare("SELECT high,at,max(0,? - at) ageMs,(SELECT count(*) FROM receipts r WHERE r.bot=c.bot AND r.id<=c.high AND r.state IN ('pending','routing','claimed','launching','ambiguous','expired')) unresolvedThroughCheckpoint FROM checkpoints c").all(now), outgoing: db.prepare('SELECT count(*) n FROM outgoing').get().n };
 }
 
 export function intakeHealth(dir) {
@@ -68,6 +68,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
  CREATE TABLE IF NOT EXISTS scans(bot INTEGER,file TEXT,position INTEGER,stamp REAL,PRIMARY KEY(bot,file));
  CREATE TABLE IF NOT EXISTS clues(bot INTEGER,id INTEGER,reason TEXT,PRIMARY KEY(bot,id));
  CREATE TABLE IF NOT EXISTS checkpoints(bot INTEGER PRIMARY KEY,high INTEGER,at INTEGER);
+ CREATE TABLE IF NOT EXISTS edits(bot INTEGER,chat INTEGER,msg INTEGER,received INTEGER,PRIMARY KEY(bot,chat,msg));
  CREATE TABLE IF NOT EXISTS processed(bot INTEGER,chat INTEGER,topic INTEGER,msg INTEGER,PRIMARY KEY(bot,chat,topic));
  CREATE TABLE IF NOT EXISTS notices(bot INTEGER,id INTEGER,message INTEGER,PRIMARY KEY(bot,id));
  CREATE TABLE IF NOT EXISTS outgoing(bot INTEGER,id INTEGER,method TEXT,payload TEXT,next INTEGER,attempts INTEGER DEFAULT 0,PRIMARY KEY(bot,id));`);
@@ -83,20 +84,32 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       throw error;
     }
   }
+  // Compare all pages from a reconnect to the same pre-start boundary.
+  // Advancing the high-water mark must not age out subsequent pages.
+  const prior = new Map(
+    db
+      .prepare('SELECT bot,at FROM checkpoints')
+      .all()
+      .map(row => [row.bot, row.at])
+  );
   function capture(bot, updates) {
     if (!updates.length) return;
     if (!Number.isSafeInteger(bot)) throw new Error('Missing Telegram receiver identity');
     transaction(() => {
-      const checkpoint = db.prepare('SELECT at FROM checkpoints WHERE bot=?').get(bot);
+      const checkpoint = prior.get(bot);
       for (const update of updates) {
         if (!Number.isSafeInteger(update.update_id)) throw new Error('Invalid Telegram update ID');
         const m = messageOf(update);
         const prefix = parseTelegramCommandPrefix(m?.text);
-        if (update.edited_message && m?.chat) run("UPDATE receipts SET state='cancelled',reason='edited',body=NULL WHERE bot=? AND chat=? AND msg=? AND state IN ('pending','routing')", bot, m.chat.id, m.message_id);
+        if (update.edited_message && m?.chat) {
+          // Even an edit removing the command can arrive first.
+          run('INSERT OR REPLACE INTO edits VALUES(?,?,?,?)', bot, m.chat.id, m.message_id, now());
+          run("UPDATE receipts SET state='cancelled',reason='edited',body=NULL WHERE bot=? AND chat=? AND msg=? AND state IN ('pending','routing','queued','claimed')", bot, m.chat.id, m.message_id);
+        }
         if (!prefix || m.from?.is_bot || !m.chat || !m.from) continue;
         const revision = m.edit_date || 0;
-        const edited = db.prepare('SELECT 1 FROM receipts WHERE bot=? AND chat=? AND msg=? AND revision>0').get(bot, m.chat.id, m.message_id);
-        const ignored = Boolean(edited || update.edited_message || m.forward_origin || m.forward_from || m.forward_date || m.is_automatic_forward || (m.date < startedAt && (!checkpoint || m.date * 1000 < Math.floor(checkpoint.at / 1000) * 1000 || now() - m.date * 1000 > 86400000)));
+        const edited = db.prepare('SELECT 1 FROM edits WHERE bot=? AND chat=? AND msg=?').get(bot, m.chat.id, m.message_id);
+        const ignored = Boolean(edited || update.edited_message || m.forward_origin || m.forward_from || m.forward_date || m.is_automatic_forward || (m.date < startedAt && (!checkpoint || m.date * 1000 < Math.floor(checkpoint / 1000) * 1000 || now() - m.date * 1000 > 86400000)));
         const intent = createHash('sha256')
           .update([prefix.command, prefix.botMention || '', m.text.slice(prefix.length).normalize('NFC').trim(), m.reply_to_message?.message_id || 0].join('\0'))
           .digest('hex');
@@ -158,14 +171,14 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
     const get = () => db.prepare('SELECT * FROM receipts WHERE bot=? AND id=?').get(...key);
     const row = get();
     if (!row) return null;
-    if (!run("UPDATE receipts SET state='routing',attempts=attempts+1,next=? WHERE bot=? AND id=? AND state IN ('pending','routing') AND next<=?", now() + 60000, ...key, now()).changes) return false;
+    if (!run("UPDATE receipts SET state='routing',attempts=attempts+1,next=? WHERE bot=? AND id=? AND attempts=? AND state IN ('pending','routing') AND next<=?", now() + 60000, ...key, row.attempts, now()).changes) return false;
     const finish = (state, reason) => run("UPDATE receipts SET state=?,reason=?,body=NULL WHERE bot=? AND id=? AND state='routing' AND attempts=?", state, reason, ...key, row.attempts + 1);
     const claim = () =>
       transaction(() => {
         const lease = get();
-        if (lease.state !== 'routing' || lease.attempts !== row.attempts + 1) return false;
+        if (lease?.state !== 'routing' || lease.attempts !== row.attempts + 1) return false;
         const scope = [bot, row.chat, row.topic, row.sender, row.intent];
-        const uncertain = db.prepare("SELECT 1 FROM receipts WHERE bot=? AND chat=? AND topic=? AND sender=? AND intent=? AND id<>? AND abs(received-?)<=600000 AND state IN ('launching','ambiguous') LIMIT 1").get(...scope, row.id, row.received);
+        const uncertain = db.prepare("SELECT 1 FROM receipts WHERE bot=? AND chat=? AND topic=? AND sender=? AND intent=? AND id<>? AND abs(received-?)<=600000 AND state IN ('claimed','launching','ambiguous') LIMIT 1").get(...scope, row.id, row.received);
         if (uncertain) {
           finish('ambiguous', 'resend during unconfirmed launch');
           return false;
@@ -211,6 +224,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
   function due(bot) {
     run("UPDATE receipts SET state='ambiguous',reason='verify handler outcome' WHERE bot=? AND state='claimed' AND next<=?", bot, now());
     run("UPDATE receipts SET state='expired',reason='revalidate manually',body=NULL WHERE bot=? AND state IN ('pending','routing') AND (received<? OR (body IS NULL AND next<=?))", bot, now() - 86400000, now() - 60000);
+    run('DELETE FROM edits WHERE rowid IN (SELECT rowid FROM edits WHERE bot=? AND received<? LIMIT 50)', bot, now() - 2 * 86400000);
     run("DELETE FROM notices WHERE bot=? AND NOT EXISTS(SELECT 1 FROM receipts r WHERE r.bot=notices.bot AND r.id=notices.id AND r.state IN ('pending','routing','claimed','queued'))", bot);
     run("DELETE FROM receipts WHERE rowid IN (SELECT rowid FROM receipts WHERE bot=? AND received<? AND state IN ('handled','duplicate','rejected','cancelled','launched','failed') AND NOT EXISTS(SELECT 1 FROM outgoing o WHERE o.bot=receipts.bot AND o.id=receipts.id) LIMIT 50)", bot, now() - 7 * 86400000);
     return db
@@ -221,7 +235,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
   async function deliver(bot, send) {
     const rows = db.prepare('SELECT * FROM outgoing WHERE bot=? AND next<=? ORDER BY next LIMIT 5').all(bot, now());
     for (const row of rows) {
-      if (!run('UPDATE outgoing SET next=? WHERE bot=? AND id=? AND next=?', now() + 60000, bot, row.id, row.next).changes) continue;
+      if (!run('UPDATE outgoing SET next=? WHERE bot=? AND id=? AND next=? AND payload=?', now() + 60000, bot, row.id, row.next, row.payload).changes) continue;
       let result;
       try {
         // eslint-disable-next-line no-await-in-loop -- serialize Telegram writes under the shared rate limit
@@ -237,6 +251,10 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
           }
           const delay = Math.max(retryDelay(row.attempts), 1000 * (error?.response?.parameters?.retry_after || 0));
           run('UPDATE outgoing SET next=?,attempts=attempts+1 WHERE bot=? AND id=? AND payload=?', now() + delay, bot, row.id, row.payload);
+          if (code === 429) {
+            run('UPDATE outgoing SET next=max(next,?) WHERE bot=?', now() + delay, bot);
+            break;
+          }
           continue;
         }
       }

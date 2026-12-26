@@ -251,3 +251,63 @@ test('out of order edits, uncertain launches and stale replies do not recreate w
   assert.doesNotMatch(JSON.stringify(health), /private|latest/);
   store.close();
 });
+
+test('downtime replay spans separate batches and a plain edit suppresses an older command', async t => {
+  const dir = directory(t);
+  let store = await openIntake(dir, { now: () => 99000 });
+  store.capture(10, [{ update_id: 4 }]);
+  store.close();
+  store = await openIntake(dir, { startedAt: 110, now: () => 110000 });
+  t.after(() => store.close());
+  store.capture(10, [update(5, '/limits')]);
+  store.capture(10, [update(6, '/codex')]);
+  assert.deepEqual(
+    store
+      .due(10)
+      .map(u => u.update_id)
+      .sort(),
+    [5, 6]
+  );
+  const original = update(7, '/solve');
+  store.capture(10, [{ update_id: 8, edited_message: { ...original.message, text: 'withdrawn', edit_date: 109 } }]);
+  store.capture(10, [original]);
+  assert.equal(store.begin(10, original), false);
+  const queued = update(9);
+  store.capture(10, [queued]);
+  const receipt = store.begin(10, queued);
+  receipt.claim();
+  receipt.queue('q');
+  store.capture(10, [{ update_id: 10, edited_message: { ...queued.message, text: 'withdrawn', edit_date: 110 } }]);
+  assert.equal(receipt.reserve('q'), false);
+});
+
+test('outgoing batch pauses across restart after Telegram flood control', async t => {
+  const dir = directory(t);
+  let time = 100000;
+  const now = () => time;
+  let store = await openIntake(dir, { now });
+  const updates = [update(1, '/limits'), update(2, '/queue')];
+  store.capture(10, updates);
+  assert.equal(store.health().checkpoints[0].unresolvedThroughCheckpoint, 2);
+  for (const entry of updates) {
+    const receipt = store.begin(10, entry);
+    receipt.claim();
+    receipt.sendLater('sendMessage', { text: 'delivery' }, 0);
+  }
+  let sent = 0;
+  await store.deliver(10, async () => {
+    sent++;
+    throw Object.assign(new Error(), { response: { error_code: 429, parameters: { retry_after: 45 } } });
+  });
+  assert.equal(sent, 1);
+  store.close();
+  store = await openIntake(dir, { now });
+  t.after(() => store.close());
+  time += 44000;
+  await store.deliver(10, async () => sent++);
+  assert.equal(sent, 1);
+  time += 1000;
+  await store.deliver(10, async () => sent++);
+  assert.equal(sent, 3);
+  assert.equal(store.health().outgoing, 0);
+});

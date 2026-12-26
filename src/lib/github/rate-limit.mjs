@@ -501,7 +501,7 @@ export const wrapDollarWithGhRetry = (dollar, options = {}) => {
       })();
     }
     const run = () => runTemplate(dollar, strings, ...values);
-    return ghWithRateLimitRetry(operation.readOnly && options.signal ? () => boundedProbe('gh read', run, options.signal) : run, {
+    return ghWithRateLimitRetry(operation.readOnly && options.signal ? () => boundedProbe('GitHub read', run, options.signal) : run, {
       label: `$gh (${preview.trim().split(/\s+/).slice(0, 3).join(' ')})`,
       retryTruncatedReply: operation.readOnly,
       ...options,

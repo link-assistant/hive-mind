@@ -188,6 +188,7 @@ test('end to end: status query keeps failing, container gone, kill reported and 
   const options = {
     dockerContainerSizeProvider: async () => 1e9,
     hostDiskProvider: async () => ({ bavail: 120, blocks: 192, bsize: 1e9 }),
+    lookupIssue: async () => undefined,
     lookupLinkedPullRequest: async () => 'https://github.com/link-foundation/meta-language/pull/196',
     lookupPullRequestState: async () => ({ merged: false, mergedAt: null }),
     env: { HIVE_MIND_SESSION_KILL_RESUME_DELAY: '0' },

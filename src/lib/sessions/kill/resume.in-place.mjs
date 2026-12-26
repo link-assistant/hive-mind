@@ -199,6 +199,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   // fall back to a full relaunch, which is what the caller does anyway — but
   // through the path that also re-acquires leases.
   const exists = await runner.checkDockerContainerExists(decision.containerName, verbose);
+  if (exists == null) return { ...miss('container-unverified'), error: 'Could not verify the previous container. Check Docker before retrying.' };
   if (!exists) return miss(IN_PLACE_SKIP_REASONS.CONTAINER_GONE);
 
   // Match the launch path's exec form and quote each argv element. A display

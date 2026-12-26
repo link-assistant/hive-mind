@@ -197,9 +197,9 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
 
     if (!inPlace.resumed) {
       if (sessionInfo.stopRequestedByUser) return stopped();
-      if (inPlace.unverifiedDisk) {
+      if (inPlace.unverifiedDisk || inPlace.reason === 'container-unverified') {
         await notify({ phase: 'failed', attempt: plan.attempt, reason: inPlace.error });
-        return fail('disk-unverified');
+        return fail(inPlace.unverifiedDisk ? 'disk-unverified' : inPlace.reason);
       }
       if (inPlace.error) await notify({ phase: 'launching', attempt: plan.attempt, reason: `${inPlace.error} Starting a fresh isolated session.` });
       // Issue #2888: a new container resumes only a tool session it can reach.

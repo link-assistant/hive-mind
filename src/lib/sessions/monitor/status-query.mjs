@@ -53,7 +53,7 @@ export function parseDockerContainerState(output) {
   } catch {
     return null;
   }
-  if (!state || typeof state !== 'object') return null;
+  if (typeof state?.Running !== 'boolean') return null;
   const running = state.Running === true;
   const finishedAt = typeof state.FinishedAt === 'string' && state.FinishedAt && !DOCKER_ZERO_TIME.test(state.FinishedAt) ? state.FinishedAt : null;
   // A running container, or one docker never saw finish, carries the zero ExitCode — no result.
@@ -151,7 +151,14 @@ export async function resolveStatusQueryFailure(sessionName, sessionInfo, error,
   const failure = `the session status could not be read ${count} times in a row (${error})`;
   if (docker) {
     const inspect = runner?.inspectDockerContainerState || inspectDockerContainerState;
-    const state = await inspect(sessionId, verbose).catch(() => null);
+    // The control API returns a state name. Read the full state for
+    // stopped containers so that a successful exit is not lost.
+    let state = await inspect(sessionId, verbose).catch(() => null);
+    if (typeof state === 'string') {
+      if (state === 'removed') state = { exists: false };
+      else if (['running', 'paused', 'restarting'].includes(state)) state = { running: true };
+      else state = await inspectDockerContainerState(sessionId, verbose);
+    }
     if (state?.running) {
       if (verbose) console.log(`[VERBOSE] Session ${sessionName}: ${failure}, but docker reports the container running; keeping it tracked (issue #2303)`);
       return { running: true, exitCode: null, status: null, statusResult: null, statusQueryError: error };
@@ -185,6 +192,7 @@ export async function resolveStatusQueryFailure(sessionName, sessionInfo, error,
     console.log(`Session ${sessionName}: ${reason}; reporting it as killed (issue #2303)`);
     return terminal(null, 'killed', { ...base, statusQueryFailure: reason });
   }
+  if (docker) return { running: true, exitCode: null, status: null, statusResult: null, statusQueryError: error, unverifiedRunning: true };
   console.error(`[session-monitor] Session ${sessionName}: ${failure}, and its backend cannot be checked; its outcome is unknown`);
   return { running: false, exitCode: null, status: null, statusResult: base, statusQueryError: error };
 }

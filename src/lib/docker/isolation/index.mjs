@@ -1282,6 +1282,7 @@ export async function isSessionRunning(sessionId, options = {}) {
       // cross-check the live container before declaring the session finished.
       if (backend === 'docker' && isUnknownDockerExitCode(result.exitCode)) {
         const containerRunning = await checkDockerContainerRunning(sessionId, verbose);
+        if (containerRunning == null) return null;
         if (containerRunning) {
           if (verbose) {
             console.log(`[VERBOSE] isolation-runner: $ --status reports '${result.status}' (exitCode ${result.exitCode}) for docker session '${sessionId}', but docker inspect shows the container is still running — treating as active (issue #1939)`);

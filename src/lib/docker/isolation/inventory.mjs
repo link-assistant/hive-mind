@@ -1,71 +1,25 @@
+import { inspectDockerContainerState } from '../container-control.mjs';
 import { getCommandStreamDollar } from '../../cli/start-command-cli.mjs';
 import { probeCommand } from '../../runtime/probe-deadline.mjs';
 const DOCKER_CLI_TIMEOUT_MS = 5000;
-/**
- * Check whether the Docker container backing a native `$ --isolated docker`
- * session is still running.
- *
- * start-command names the container after the `--session` value, so the
- * (possibly nested) Docker daemon can be queried directly. This is the
- * native-Docker analogue of the `screen -ls` fallback: it is consulted only
- * when `$ --status` has no usable record. The bot runs inside a Docker-in-
- * Docker container, so `docker` here talks to the same nested daemon that
- * start-command launched the task container on. See issue #1914.
- *
- * @param {string} containerName - Container name (the session UUID)
- * @param {boolean} [verbose] - Enable verbose logging
- * @returns {Promise<boolean>} True if the container exists and is running
- */
 export async function listRunningDockerNames() {
   const $ = await getCommandStreamDollar();
   const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker ps --format ${'{{.Names}}'}`;
   return result.code === 0 ? result.stdout.toString().trim().split(/\s+/).filter(Boolean) : null;
 }
+// Unknown liveness must not count as evidence of an exit. A paused
+// container is still owned by its current execution.
 export async function checkDockerContainerRunning(containerName, verbose = false) {
-  try {
-    const $ = await getCommandStreamDollar();
-    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker inspect -f ${'{{.State.Running}}'} ${containerName}`;
-    const running = (result.stdout?.toString() || '').trim() === 'true';
-    if (verbose) {
-      console.log(`[VERBOSE] isolation-runner: docker inspect for '${containerName}': ${running ? 'running' : 'not running'}`);
-    }
-    return running;
-  } catch {
-    // `docker inspect` exits non-zero when no such container exists.
-    return false;
-  }
+  const state = await inspectDockerContainerState(containerName, verbose);
+  if (['running', 'paused', 'restarting'].includes(state)) return true;
+  return ['exited', 'dead', 'removed'].includes(state) ? false : null;
 }
-/**
- * Check whether the Docker container backing a session still exists at all —
- * running or stopped.
- *
- * Issue #2189 requirement R2: a killed session should be re-entered rather than
- * restarted from scratch, and `$ --resume` can only do that while the container
- * is still there. `checkDockerContainerRunning` answers a different question (a
- * stopped container is "not running" but is exactly the one worth resuming), so
- * the state is read instead of the running flag.
- *
- * @param {string} containerName - Container name (the session UUID)
- * @param {boolean} [verbose] - Enable verbose logging
- * @returns {Promise<boolean>} True when `docker inspect` finds the container
- */
+
 export async function checkDockerContainerExists(containerName, verbose = false) {
-  if (!containerName) return false;
-  try {
-    const $ = await getCommandStreamDollar();
-    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker inspect -f ${'{{.State.Status}}'} ${containerName}`;
-    const code = Number.isFinite(result.code) ? result.code : 0;
-    const state = (result.stdout?.toString() || '').trim();
-    const exists = code === 0 && state !== '';
-    if (verbose) {
-      console.log(`[VERBOSE] isolation-runner: docker inspect state for '${containerName}': ${exists ? state : 'no such container'}`);
-    }
-    return exists;
-  } catch {
-    // `docker inspect` exits non-zero when no such container exists.
-    return false;
-  }
+  const state = await inspectDockerContainerState(containerName, verbose);
+  return state == null ? null : state !== 'removed';
 }
+
 export function parseDockerContainerWritableLayerSizeOutput(output) {
   const text = String(output || '').trim();
   if (!text) return null;

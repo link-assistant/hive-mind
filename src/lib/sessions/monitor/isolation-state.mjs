@@ -132,6 +132,7 @@ export async function getIsolationSessionState(sessionName, sessionInfo, options
               alive = null;
             }
           }
+          if (probe && alive == null && !isStoppedDockerState(statusResult.dockerState)) return { running: true, exitCode: null, status: null, statusResult, deferred: true, unverifiedRunning: true };
           if (alive === true) {
             if (verbose) {
               console.log(`[VERBOSE] Session ${sessionName} reported terminal '${statusResult.status}' with exit ${exitCode}, but its docker backend is still alive; keeping the session tracked (issue #2134)`);
@@ -153,6 +154,7 @@ export async function getIsolationSessionState(sessionName, sessionInfo, options
       backend: sessionInfo.isolationBackend,
       verbose,
     });
+    if (running == null && sessionInfo.isolationBackend === 'docker') return { running: true, exitCode: null, status: null, statusResult, deferred: true, unverifiedRunning: true };
     if (!running) {
       // Issue #1927: the `$ --status` record is unavailable (e.g. garbage-
       // collected while the bot was down) and the backend reports not-running.

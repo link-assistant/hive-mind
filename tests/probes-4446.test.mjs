@@ -61,3 +61,18 @@ test('deadline-bound gh queries never borrow stdin and stop waiting on lost chil
   assert.equal(bound.stdin, 'ignore');
   assert.equal(bound.interactive, false);
 });
+
+import { resolveStatusQueryFailure } from '../src/lib/sessions/monitor/status-query.mjs';
+import { resolveOomKilledState } from '../src/lib/sessions/monitor/oom.mjs';
+test('unavailable Docker evidence does not authorize completion or replacement', async () => {
+  const info = { isolationBackend: 'docker', statusQueryErrorCount: 4 };
+  const runner = { inspectDockerContainerState: async () => null, checkBackendSessionAlive: async () => null };
+  const unknown = await resolveStatusQueryFailure('demo', info, 'timeout', { runner });
+  assert.equal(unknown.unverifiedRunning, true);
+  const sticky = await resolveOomKilledState('demo', info, { status: 'executing', oomKilled: true }, { runner });
+  assert.equal(sticky.running, true);
+  assert.equal(sticky.unverifiedRunning, true);
+  runner.inspectDockerContainerState = async () => 'removed';
+  const gone = await resolveStatusQueryFailure('demo', info, 'timeout', { runner });
+  assert.equal(gone.statusResult.containerRemoved, true);
+});

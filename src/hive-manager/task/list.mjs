@@ -36,15 +36,18 @@ async function launchFailedTasks({ sessionStoreDir, fsImpl } = {}) {
 function appendJsonFailures(output, failures) {
   const data = JSON.parse(output);
   if (!Array.isArray(data.executions)) throw new Error('Invalid start-command task list');
-  const existing = new Map(data.executions.map(row => [row.uuid, row]));
+  const existing = new Map(data.executions.filter(row => row.uuid).map(row => [row.uuid, row]));
   for (const record of failures) {
     const match = existing.get(record.uuid);
     if (record.status === 'launch-failed') data.executions.push(record);
     else if (match) {
       if (record.cleanup) Object.assign(match, { cleanup: record.cleanup, cleanupAt: record.cleanupAt });
-    } else existing.set(record.uuid, record);
+    } else {
+      data.executions.push(record);
+      existing.set(record.uuid, record);
+    }
   }
-  const executions = mergeLaunchFailures([...existing.values(), ...data.executions.filter(row => row.status === 'launch-failed' && !existing.has(row.uuid))]);
+  const executions = mergeLaunchFailures(data.executions);
   return { ...data, executions, count: executions.length };
 }
 

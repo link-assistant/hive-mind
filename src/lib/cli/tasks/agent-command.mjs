@@ -1,3 +1,4 @@
+import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { buildGeolocationEnv, buildCodexGeolocationConfigArgs, withGeolocationPolicy } from '../../prompts/geolocation-policy.mjs';
 import path from 'path';
 import { constants as fsConstants, promises as fs } from 'fs';
@@ -52,7 +53,7 @@ export async function resolveStartAgentCommand(options = {}) {
 
 export function buildStartAgentArgs(options) {
   const { tool, workingDirectory, prompt, systemPrompt, model, isolation, screenName, verbose } = options;
-  const args = ['--tool', tool, '--working-directory', workingDirectory, '--prompt', prompt, '--system-prompt', withGeolocationPolicy(systemPrompt, options), '--model', model, '--isolation', isolation, '--read-only'];
+  const args = ['--tool', tool, '--working-directory', workingDirectory, '--prompt', prompt, '--system-prompt', withTaskMemory(withGeolocationPolicy(systemPrompt, options)), '--model', model, '--isolation', isolation, '--read-only'];
 
   if (isolation === 'screen' && screenName) {
     args.push('--screen-name', screenName);

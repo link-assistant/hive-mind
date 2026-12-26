@@ -1,3 +1,4 @@
+import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { playwrightMcpOptions } from '../../playwright/mcp-options.mjs';
 import { recordThinking } from '../effective-thinking.mjs';
 import { runAutonomousTask } from '../../cli/tasks/autonomous-task.mjs';
@@ -420,7 +421,7 @@ const runTask = async (params, taskEnv) => {
       await deployPlaywrightSkill({ tempDir, argv, log, $: params.$ });
     }
     const { buildUserPrompt, buildSystemPrompt } = await import('../../prompts/codex.mjs');
-    const combinedPrompt = [buildSystemPrompt(params), buildUserPrompt({ ...params, promptTool: tool })].join('\n\n');
+    const combinedPrompt = [withTaskMemory(buildSystemPrompt(params)), buildUserPrompt({ ...params, promptTool: tool })].join('\n\n');
     const capability = await readAntigravityCapabilities(antigravityPath);
     const playwrightSettings = {};
     await prepareAntigravityPlaywright({ capability, argv, cwd: tempDir, settings: playwrightSettings, makeWorkspace });

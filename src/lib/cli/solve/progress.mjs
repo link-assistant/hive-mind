@@ -19,6 +19,7 @@
  *
  * Kept free of GitHub/network imports so the Telegram bot can load it cheaply.
  */
+import { observeDelivery } from '../../sessions/delivery.mjs';
 import { readLogTailText } from '../../logging/bounded-read.mjs';
 import { safeEditMessageText } from '../../telegram/messages/telegram-safe-reply.mjs';
 import { formatExecutingWorkSessionMessage } from '../../logging/work-session-formatting.mjs';
@@ -138,7 +139,13 @@ export async function reportSolveProgress({ bot, sessionName, sessionInfo, statu
     const state = sessionInfo.solveProgress || {};
     const logPath = statusResult?.logPath || sessionInfo.logPath || null;
     if (!logPath) return null;
-    const tail = parseSolveProgressEvent(await readTail(logPath, { maxBytes: SOLVE_PROGRESS_TAIL_BYTES }));
+    const text = await readTail(logPath, { maxBytes: SOLVE_PROGRESS_TAIL_BYTES });
+    observeDelivery(sessionInfo, text, persist, now);
+    const tail = parseSolveProgressEvent(text);
+    if (tail?.phase === 'executing' && Number.isFinite(Date.parse(tail.at)) && !(Date.parse(tail.at) <= Date.parse(sessionInfo.lastExecutionAt))) {
+      sessionInfo.lastExecutionAt = tail.at;
+      persist();
+    }
     let event = state.pending && (!tail || Date.parse(tail.at) <= Date.parse(state.pending.at)) ? state.pending : tail;
     const evidence = event || state.event;
     // A stale upload cannot describe an indefinite quiet period. An explicit

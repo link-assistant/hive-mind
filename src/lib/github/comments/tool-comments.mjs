@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { reportGitHubDelivery } from '../../sessions/delivery.mjs';
 import { conversationPath } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
@@ -444,7 +445,16 @@ const findPostedComment = async ({ $, apiPath, body, since }) => {
  * @param {string} options.body
  * @returns {Promise<{ok: boolean, commentId: string|null, stderr?: string}>}
  */
-export const postTrackedComment = async ({ $, owner, repo, targetNumber, targetType = 'pull', body, commentId: existingCommentId = null, sanitizationOptions: _sanitizationOptions }) => {
+export const postTrackedComment = async options => {
+  let posted;
+  try {
+    posted = await sendTrackedComment(options);
+    return posted;
+  } finally {
+    if (process.env.HIVE_MIND_PARENT_SESSION_ID) reportGitHubDelivery(posted?.ok);
+  }
+};
+const sendTrackedComment = async ({ $, owner, repo, targetNumber, targetType = 'pull', body, commentId: existingCommentId = null, sanitizationOptions: _sanitizationOptions }) => {
   if (!$) {
     throw new Error('postTrackedComment requires a command-stream $ helper');
   }

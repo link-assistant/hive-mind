@@ -63,3 +63,33 @@ test('Codex notices protect session identity and distinguish early verification 
   assert.match(notice, /fresh context/);
   assert.doesNotMatch(notice, /private-id|session stopped/);
 });
+
+import { reportGitHubDelivery } from '../src/lib/sessions/delivery.mjs';
+test('unconfirmed GitHub delivery survives restart without masking a wait or forgetting last success', async () => {
+  const now = Date.now();
+  const lines = [];
+  const info = { command: 'solve', chatId: 1, messageId: 2, logPath: 'unused' };
+  const report = () =>
+    reportSolveProgress({
+      sessionInfo: info,
+      bot: { telegram: {} },
+      now,
+      readTail: async () => lines.join('\n'),
+      editMessage: async () => {
+        throw new Error('400 message is not modified');
+      },
+    });
+  const stamp = n => new Date(now - n).toISOString();
+  lines.push(solveProgressLogLine({ phase: 'executing', at: stamp(4000) }));
+  await report();
+  reportGitHubDelivery(true, line => lines.push(line), now - 3000);
+  lines.push(solveProgressLogLine({ phase: 'verifying', at: stamp(2000) }));
+  reportGitHubDelivery(false, line => lines.push(line), now - 1000);
+  await report();
+  const task = sessionToTask('s', deserializeSessionInfo(serializeSessionInfo(info)));
+  assert.equal(task.phase, 'verifying');
+  assert.equal(task.lastExecutionAt, stamp(4000));
+  assert.equal(task.deliveredAt, stamp(0));
+  assert.equal(task.githubDelivery.state, 'unconfirmed');
+  assert.equal(task.githubDelivery.deliveredAt, stamp(3000));
+});

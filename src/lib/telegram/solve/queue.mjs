@@ -134,6 +134,7 @@ class SolveQueueItem {
    * @param {Error|string} error - Error that occurred
    */
   setFailed(error) {
+    this.ctx?.intake?.finish?.('failed');
     this.status = QueueItemStatus.FAILED;
     this.error = error instanceof Error ? error.message : error;
   }
@@ -141,6 +142,7 @@ class SolveQueueItem {
    * Mark item as cancelled
    */
   setCancelled() {
+    this.ctx?.intake?.finish?.('cancelled');
     this.status = QueueItemStatus.CANCELLED;
   }
   /**

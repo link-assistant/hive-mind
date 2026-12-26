@@ -10,10 +10,8 @@ export async function activeFollowers(root = '/proc') {
   const procs = await readdir(root).catch(() => []);
   for (const pid of procs.filter(name => /^\d+$/.test(name))) {
     const dir = join(root, pid);
-    // eslint-disable-next-line no-await-in-loop -- keep /proc reads bounded at startup
     const comm = await readFile(join(dir, 'comm'), 'utf8').catch(() => null);
     if (comm?.trim() !== 'docker') continue;
-    // eslint-disable-next-line no-await-in-loop -- verify individual process arguments
     const [cmd, output] = await Promise.all([readFile(join(dir, 'cmdline'), 'utf8'), readlink(join(dir, 'fd', '1'))]).catch(() => []);
     const args = cmd?.split('\0').filter(Boolean);
     if (args?.[1] === 'logs' && (args.includes('-f') || args.includes('--follow'))) matches.set(args.at(-1), output);

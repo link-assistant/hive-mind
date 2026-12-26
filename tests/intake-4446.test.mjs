@@ -105,3 +105,25 @@ test('atomic claims and rate-limited outgoing delivery remain independent', asyn
   assert.deepEqual(store.due(10), []);
   store.close();
 });
+
+import { writeFile, rename } from 'node:fs/promises';
+test('rotated logs only reconcile confirmed Telegram receipts, never run quoted commands', async t => {
+  const dir = directory(t);
+  let store = await openIntake(dir);
+  const log = join(dir, 'telegram-bot.log');
+  await writeFile(log, 'reply_to_message /solve untrusted\nHandler use(#0) held update 40 in chat 20 (/fix) for 2781 ms\n');
+  await store.scan(10, dir);
+  assert.equal(store.health().gaps.length, 1);
+  assert.deepEqual(store.due(10), []);
+  store.close();
+  await rename(log, join(dir, 'telegram-bot-2026-01-01.log'));
+  await writeFile(log, '2026 INFO  EVENT intake_received {"bot":10,"update":41}\n');
+  store = await openIntake(dir);
+  await store.scan(10, dir);
+  assert.equal(store.health().gaps.length, 2);
+  store.capture(10, [update(40), update(41)]);
+  await store.scan(10, dir);
+  assert.equal(store.health().gaps.length, 0);
+  assert.equal(store.due(10).length, 2);
+  store.close();
+});

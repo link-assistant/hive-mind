@@ -2,6 +2,7 @@
  * Only unclaimed commands may be replayed. A crash after a claim needs
  * reconciliation with the queue or detached worker, never a blind replay.
  */
+import { scanIntakeLog } from './intake-log.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { constants, mkdir, open } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -17,7 +18,9 @@ function report(db, now) {
   const stats = db.prepare(`SELECT count(*) pending,min(received) oldest FROM receipts WHERE ${unresolved}`).get();
   const preview = db.prepare(`SELECT rowid receipt,state,reason,attempts,queue,session,delivery,received,next FROM receipts WHERE ${unresolved} ORDER BY received LIMIT 40`).all();
   const recent = db.prepare('SELECT rowid receipt,state,reason,queue,session,delivery FROM receipts ORDER BY received DESC LIMIT 20').all();
-  return { pending: stats.pending, oldestMs: stats.oldest ? now - stats.oldest : 0, preview, recent, checkpoints: db.prepare('SELECT high,at FROM checkpoints').all(), outgoing: db.prepare('SELECT count(*) n FROM outgoing').get().n };
+  const gaps = db.prepare('SELECT reason,count(*) AS count FROM clues GROUP BY reason').all();
+  const lag = db.prepare('SELECT count(*) AS topics, max(msg) AS lastProcessed FROM processed').get();
+  return { gaps, topics: lag.topics, lastProcessed: lag.lastProcessed, pending: stats.pending, oldestMs: stats.oldest ? now - stats.oldest : 0, preview, recent, checkpoints: db.prepare('SELECT high,at,max(0,? - at) ageMs FROM checkpoints').all(now), outgoing: db.prepare('SELECT count(*) n FROM outgoing').get().n };
 }
 
 export function intakeHealth(dir) {
@@ -48,6 +51,8 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
  CREATE INDEX IF NOT EXISTS due ON receipts(bot,state,next);
  CREATE INDEX IF NOT EXISTS intent ON receipts(bot,chat,topic,sender,intent);
  CREATE UNIQUE INDEX IF NOT EXISTS original ON receipts(bot,chat,msg,revision);
+ CREATE TABLE IF NOT EXISTS scans(bot INTEGER,file TEXT,position INTEGER,stamp REAL,PRIMARY KEY(bot,file));
+ CREATE TABLE IF NOT EXISTS clues(bot INTEGER,id INTEGER,reason TEXT,PRIMARY KEY(bot,id));
  CREATE TABLE IF NOT EXISTS checkpoints(bot INTEGER PRIMARY KEY,high INTEGER,at INTEGER);
  CREATE TABLE IF NOT EXISTS processed(bot INTEGER,chat INTEGER,topic INTEGER,msg INTEGER,PRIMARY KEY(bot,chat,topic));
  CREATE TABLE IF NOT EXISTS outgoing(bot INTEGER,id INTEGER,method TEXT,payload TEXT,next INTEGER,attempts INTEGER DEFAULT 0,PRIMARY KEY(bot,id));`);
@@ -71,6 +76,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
         if (!Number.isSafeInteger(update.update_id)) throw new Error('Invalid Telegram update ID');
         const m = messageOf(update);
         const prefix = parseTelegramCommandPrefix(m?.text);
+        if (update.edited_message && m?.chat) run("UPDATE receipts SET state='cancelled',reason='edited',body=NULL WHERE bot=? AND chat=? AND msg=? AND state IN ('pending','routing')", bot, m.chat.id, m.message_id);
         if (!prefix || m.from?.is_bot || !m.chat || !m.from) continue;
         const revision = m.edit_date || 0;
         const ignored = Boolean(update.edited_message || m.forward_origin || m.forward_from || m.forward_date || m.is_automatic_forward || m.date < startedAt);
@@ -96,7 +102,6 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
           ignored ? 'edited, forwarded or old' : null
         );
         if (!inserted.changes) continue;
-        if (update.edited_message) run("UPDATE receipts SET state='cancelled',reason='edited',body=NULL WHERE bot=? AND chat=? AND msg=? AND state IN ('pending','routing')", bot, m.chat.id, m.message_id);
       }
       run('INSERT INTO checkpoints VALUES(?,?,?) ON CONFLICT(bot) DO UPDATE SET high=max(high,excluded.high),at=excluded.at', bot, Math.max(...updates.map(u => u.update_id)), now());
     });
@@ -124,6 +129,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       claim,
       reject: reason => finish('rejected', reason),
       defer: () => run("UPDATE receipts SET state='pending',reason='membership unknown',next=? WHERE bot=? AND id=? AND state='routing'", now() + retryDelay(row.attempts), ...key),
+      finish: state => run('UPDATE receipts SET state=?,reason=NULL,body=NULL WHERE bot=? AND id=?', state, ...key),
       queue: id => run("UPDATE receipts SET state='queued',reason=NULL,queue=? WHERE bot=? AND id=?", id, ...key),
       launch: id => run("UPDATE receipts SET state='launched',reason=NULL,session=? WHERE bot=? AND id=?", id, ...key),
       reply: () => run("UPDATE receipts SET delivery='delivered',state=CASE WHEN state='claimed' THEN 'handled' ELSE state END,reason=CASE WHEN state='claimed' THEN NULL ELSE reason END WHERE bot=? AND id=?", ...key),
@@ -163,15 +169,18 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       });
     }
   }
-  return { capture, begin, due, deliver, health: () => report(db, now()), close: () => db.close() };
+  return { capture, begin, due, deliver, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
 }
 
-export async function installIntake(bot, { dir, startedAt, allowed }) {
+export async function installIntake(bot, { dir, startedAt, allowed, logReceipt }) {
   const store = await openIntake(dir, { startedAt });
   const call = bot.telegram.callApi.bind(bot.telegram);
   bot.telegram.callApi = async (method, ...args) => {
     const result = await call(method, ...args);
-    if (method === 'getUpdates') store.capture(bot.botInfo.id, result);
+    if (method === 'getUpdates') {
+      store.capture(bot.botInfo.id, result);
+      for (const update of result) if (parseTelegramCommandPrefix(messageOf(update)?.text)) logReceipt?.(bot.botInfo.id, update.update_id);
+    }
     return result;
   };
   // Telegraf ends the HTTP response even on middleware errors.
@@ -212,7 +221,9 @@ export async function installIntake(bot, { dir, startedAt, allowed }) {
         return result;
       } catch (error) {
         const after = error?.response?.parameters?.retry_after;
-        if (after && !/^\/auth\b/i.test(m.text)) receipt.sendLater(method, payload, after * 1000);
+        const code = error?.response?.error_code;
+        if (/message is not modified/i.test(error.message || '')) receipt.reply();
+        else if ((after || code >= 500 || !code) && parseTelegramCommandPrefix(m.text)?.command !== 'auth') receipt.sendLater(method, payload, after * 1000 || retryDelay(0));
         throw error;
       }
     };
@@ -220,6 +231,7 @@ export async function installIntake(bot, { dir, startedAt, allowed }) {
   });
   return signal => {
     let running = false;
+    let nextScan = 0;
     const tick = async () => {
       if (running || signal.aborted || !bot.botInfo) return;
       running = true;
@@ -230,6 +242,12 @@ export async function installIntake(bot, { dir, startedAt, allowed }) {
           await bot.handleUpdate(update);
         }
         await store.deliver(bot.botInfo.id, call);
+        if (Date.now() >= nextScan) {
+          nextScan = Date.now() + 30000;
+          await store.scan(bot.botInfo.id);
+          const health = store.health();
+          if (health.oldestMs > 300000 || health.gaps.length) console.warn('[intake] Aging or unaccounted updates', health.pending, health.gaps.length);
+        }
       } catch (error) {
         console.error('[intake] Reconciliation failed', error.code || error.name);
       } finally {

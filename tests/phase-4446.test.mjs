@@ -141,7 +141,10 @@ test('a failed link redraw follows the newest worker phase after restart and res
   await report();
   assert.equal(edits.length, 2);
   assert.match(edits[1], /Verifying access/);
-  assert.ok(edits[1].includes(url));
+  assert.deepEqual(
+    edits[1].split('\n').filter(line => line.startsWith('Issue: ')),
+    ['Issue: ' + url]
+  );
   assert.equal(currentProgress(info).deliveredAt, new Date(now).toISOString());
   await report();
   assert.equal(edits.length, 2);

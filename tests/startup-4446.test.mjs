@@ -108,3 +108,59 @@ test('backoff and local inference do not block or reject independent work on the
   assert.equal(deferred.waitingReason, 'Retry 1/5');
   assert.ok(q.queues.codex.includes(deferred));
 });
+
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { prepareDockerIsolationHostPaths } from '../src/lib/docker/isolation/mounts.mjs';
+import { codexStatePaths } from '../src/codex-state/shared.mjs';
+import { forkPaths } from '../src/codex-state/forks.mjs';
+import { joinHistory } from '../src/hive-manager/task/health.mjs';
+
+test('an exclusive SQLite writer blocks Codex preparation without losing history or the retry reason', { timeout: 15000 }, async t => {
+  const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-4446-history-'));
+  t.after(() => fs.rm(homeDir, { recursive: true, force: true }));
+  const options = { homeDir, tool: 'codex', sessionId: 'attempt', env: {} };
+  const { sqlite } = codexStatePaths(homeDir);
+  const { root, work } = forkPaths(sqlite, options.sessionId);
+  await fs.mkdir(sqlite, { recursive: true, mode: 0o700 });
+  const file = 'thread_history_1.sqlite';
+  const writer = new DatabaseSync(path.join(sqlite, file));
+  try {
+    writer.exec('CREATE TABLE history(id INTEGER); INSERT INTO history VALUES(7); BEGIN EXCLUSIVE');
+    await assert.rejects(prepareDockerIsolationHostPaths(options), error => {
+      assert.equal(error.preparationStage, 'sqlite-fork');
+      assert.equal(error.errcode, 5);
+      const failure = preparationFailure(error.preparationStage, error, true);
+      assert.deepEqual(failure, { stage: 'sqlite-fork', code: 'SQLITE_BUSY', retryable: true, cleanup: 'verified' });
+      assert.equal(preparationFailure(error.preparationStage, error, false).retryable, false);
+      const [row] = joinHistory([], [{ sessionName: 'attempt', reason: `Stage ${failure.stage} (${failure.code}), cleanup verified, retryable true.` }]);
+      assert.equal(row.code, 'SQLITE_BUSY');
+      assert.equal(row.retryable, 'true');
+      return true;
+    });
+    await assert.rejects(fs.stat(root), { code: 'ENOENT' });
+    assert.equal(writer.prepare('SELECT id FROM history').get().id, 7);
+  } finally {
+    writer.close();
+  }
+  const prepared = await prepareDockerIsolationHostPaths(options);
+  const copy = new DatabaseSync(path.join(work, file), { readOnly: true });
+  try {
+    assert.equal(copy.prepare('SELECT id FROM history').get().id, 7);
+  } finally {
+    copy.close();
+    await prepared.discardUnlaunchedFork();
+  }
+  await assert.rejects(fs.stat(root), { code: 'ENOENT' });
+});
+
+test('retry only confirmed contention and alias churn, never arbitrary invalid storage', () => {
+  assert.equal(preparationFailure('sqlite-fork', { code: 'ERR_SQLITE_ERROR', errcode: 262 }, true).code, 'SQLITE_LOCKED');
+  for (const errcode of [8, 11, 13, 14, 26]) assert.equal(preparationFailure('sqlite-fork', { code: 'ERR_SQLITE_ERROR', errcode }, true).retryable, false);
+  assert.equal(preparationFailure('operator-auth', { code: 'EINVAL', syscall: 'readlink' }, true).retryable, true);
+  assert.equal(preparationFailure('operator-auth', { code: 'EINVAL', syscall: 'open' }, true).retryable, false);
+  assert.equal(preparationFailure('operator-auth', { code: 'EINVAL', syscall: 'readlink' }, false).retryable, false);
+  assert.equal(preparationFailure('history', { code: 'EINVAL', syscall: 'readlink' }, true).retryable, false);
+});

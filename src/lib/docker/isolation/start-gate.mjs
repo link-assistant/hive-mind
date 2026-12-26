@@ -29,9 +29,17 @@ export function startupClock({ now = () => performance.now(), trace = () => {} }
   };
 }
 
+// Node keeps SQLite's primary result in the low byte of the extended code.
+// BUSY and LOCKED indicate contention. A damaged or full store needs repair.
+const sqliteCodes = { 5: 'SQLITE_BUSY', 6: 'SQLITE_LOCKED', 8: 'SQLITE_READONLY', 10: 'SQLITE_IOERR', 11: 'SQLITE_CORRUPT', 13: 'SQLITE_FULL', 14: 'SQLITE_CANTOPEN', 26: 'SQLITE_NOTADB' };
+
 export function preparationFailure(stage, error, cleaned) {
   const code = error?.name === 'AbortError' ? 'ETIMEDOUT' : error?.cause?.code || error?.code;
-  const safe = /^(?:E(?:AGAIN|BUSY|IO|STALE|TIMEDOUT|ACCES|PERM|NOENT|NOSPC|DQUOT|INVAL|LOOP|NOTDIR|ROFS|EXIST)|DOCKER_EXIT_\d+)$/u.test(code) ? code : 'UNKNOWN';
-  const retryable = cleaned && ['EAGAIN', 'EBUSY', 'EIO', 'ESTALE', 'ETIMEDOUT'].includes(safe);
+  const sqlite = stage === 'sqlite-fork' && error?.code === 'ERR_SQLITE_ERROR' && Number.isInteger(error.errcode) && error.errcode > 0 ? sqliteCodes[error.errcode & 255] : undefined;
+  const safe = sqlite ?? (/^(?:E(?:AGAIN|BUSY|IO|STALE|TIMEDOUT|ACCES|PERM|NOENT|NOSPC|DQUOT|INVAL|LOOP|NOTDIR|ROFS|EXIST)|DOCKER_EXIT_\d+)$/u.test(code) ? code : 'UNKNOWN');
+  // A link can become a regular file between lstat and readlink during login.
+  // Re-run full validation. Never retry a generic EINVAL or an unsafe target.
+  const changedLink = stage === 'operator-auth' && error?.syscall === 'readlink' && safe === 'EINVAL';
+  const retryable = cleaned && (changedLink || ['EAGAIN', 'EBUSY', 'EIO', 'ESTALE', 'ETIMEDOUT', 'SQLITE_BUSY', 'SQLITE_LOCKED'].includes(safe));
   return { stage, code: safe, retryable, cleanup: cleaned ? 'verified' : 'unconfirmed' };
 }

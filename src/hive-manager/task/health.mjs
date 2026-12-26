@@ -13,7 +13,7 @@ import { resolveBotStateDir, readLaunchFailedEvents } from '../../lib/sessions/s
 export function joinHistory(rows, history) {
   for (const event of history) {
     const existing = rows.find(t => event.executionUuid && t.execution === event.executionUuid && (!t.session || t.session === event.sessionName));
-    const match = /Stage ([a-z-]+) \((E[A-Z]+|DOCKER_EXIT_\d+|UNKNOWN)\)(?:, cleanup (verified|unconfirmed), retryable (true|false))?/.exec(event.reason || '');
+    const match = /Stage ([a-z-]+) \((E[A-Z]+|SQLITE_(?:BUSY|LOCKED|READONLY|IOERR|CORRUPT|FULL|CANTOPEN|NOTADB)|DOCKER_EXIT_\d+|UNKNOWN)\)(?:, cleanup (verified|unconfirmed), retryable (true|false))?/.exec(event.reason || '');
     const entry = { status: event.status, exitCode: event.exitCode, at: event.ts, cleanup: event.cleanup || match?.[3], cleanupAt: event.cleanupAt, stage: match?.[1], code: match?.[2], retryable: match?.[4] };
     if (existing) (existing.history ??= []).push(entry);
     else rows.push({ session: event.sessionName, execution: event.executionUuid, ...entry, source: 'journal', history: [entry] });

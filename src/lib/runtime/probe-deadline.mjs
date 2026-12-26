@@ -3,16 +3,16 @@
 const active = new Map();
 const last = new Map();
 
-export function observeWork(operation) {
+export function observeWork(operation, session) {
   const token = Symbol();
-  active.set(token, { operation, since: Date.now() });
+  active.set(token, { operation, session, since: Date.now() });
   return (outcome = 'settled') => {
     if (active.delete(token)) last.set(operation, { at: Date.now(), outcome });
   };
 }
 
 export function probeHealth(now = Date.now()) {
-  return { pending: [...active.values()].map(({ operation, since }) => ({ operation, ageMs: now - since })), last: Object.fromEntries(last) };
+  return { pending: [...active.values()].map(({ operation, session, since }) => ({ operation, session, ageMs: now - since })), last: Object.fromEntries(last) };
 }
 
 export async function boundedProbe(operation, run, signal) {

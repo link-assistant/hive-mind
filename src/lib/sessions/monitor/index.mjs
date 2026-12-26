@@ -204,7 +204,7 @@ function isPersistableSession(sessionInfo) {
   return Boolean(sessionInfo?.isolationBackend && sessionInfo?.sessionId);
 }
 function persistSessionSnapshot(sessionName, sessionInfo) {
-  if (!sessionStore || !isPersistableSession(sessionInfo)) return;
+  if (!sessionStore || activeSessions.get(sessionName) !== sessionInfo || !isPersistableSession(sessionInfo)) return;
   try {
     sessionStore.persist(sessionName, sessionInfo);
   } catch {
@@ -633,11 +633,11 @@ export async function monitorSessions(bot, verbose = false, options = {}) {
     // log and posted a notice, and the later copies — finding the recovery
     // budget already spent — overwrote "recovering" with "❌ failed".
     if (sessionsInFlight.has(entry.sessionName) || dockerControlsInFlight.has(entry.sessionName)) {
-      if (verbose) console.log(`[VERBOSE] Session ${entry.sessionName} is still being handled by an earlier monitor tick; skipping it this tick (issue #2408)`);
+      // Monitor age is reported by the heartbeat. Overlap alone is expected.
       continue;
     }
     sessionsInFlight.add(entry.sessionName);
-    const finish = observeWork('monitor');
+    const finish = observeWork('monitor', entry.sessionName);
     try {
       await monitorTrackedSession(bot, entry, verbose, options);
     } finally {

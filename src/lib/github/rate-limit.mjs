@@ -22,6 +22,7 @@ import { promisify } from 'node:util';
 import { exec as execCb } from 'node:child_process';
 
 import { limitReset, retryLimits, networkAttemptLimit } from '../runtime/errors/retry-config.mjs';
+import { boundedProbe } from '../runtime/probe-deadline.mjs';
 import { runShell, runTemplate } from '../git-hosting/routing.mjs';
 import { GITHUB_RETRY_WRAPPED, classifyGitHubCommand, isGitHubRetryWrapped, retryGitHubOperation, wrapRunnerWithTransientRetry } from './operation-retry.mjs';
 import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitization-core.mjs';
@@ -477,7 +478,7 @@ export const wrapDollarWithGhRetry = (dollar, options = {}) => {
     // a plain object here is unambiguous.
     if (strings && !Array.isArray(strings) && typeof strings === 'object') {
       // A stub `$` (tests) may return something else; it is passed through as before.
-      const bound = dollar(strings);
+      const bound = dollar(strings.signal && strings.stdin === undefined && !strings.interactive ? { ...strings, stdin: 'ignore', interactive: false } : strings);
       return typeof bound === 'function' ? wrapDollarWithGhRetry(bound, { ...options, signal: strings.signal ?? options.signal }) : bound;
     }
     // Reconstruct the literal command for inspection (sufficient — leading
@@ -499,7 +500,8 @@ export const wrapDollarWithGhRetry = (dollar, options = {}) => {
         return gitCmdRetry(() => dollar(strings, ...values), { label: `$git (${operation.subcommand})`, ...options });
       })();
     }
-    return ghWithRateLimitRetry(() => runTemplate(dollar, strings, ...values), {
+    const run = () => runTemplate(dollar, strings, ...values);
+    return ghWithRateLimitRetry(operation.readOnly && options.signal ? () => boundedProbe('gh read', run, options.signal) : run, {
       label: `$gh (${preview.trim().split(/\s+/).slice(0, 3).join(' ')})`,
       retryTruncatedReply: operation.readOnly,
       ...options,

@@ -20,3 +20,44 @@ for (const tty of [true, false]) {
     assert.match(String(result.stdout), new RegExp(`settled ${tty}`));
   });
 }
+
+import { createStopWatch } from '../src/lib/sessions/monitor/stop-watch.mjs';
+import { wrapDollarWithGhRetry } from '../src/lib/github/rate-limit.mjs';
+test('blocked Docker inventory cannot strand pending stops or retain a stale scan guard', async () => {
+  const sessions = new Map([['session-4446', { isolationBackend: 'docker', stopPending: { force: true } }]]);
+  const stopped = [],
+    errors = [];
+  const watch = createStopWatch({
+    sessions,
+    busy: new Set(),
+    getRunner: async () => ({ listRunningDockerNames: () => new Promise(() => {}) }),
+    stop: async name => {
+      stopped.push(name);
+      return {};
+    },
+    onError: error => errors.push(error.name),
+    inventoryTimeoutMs: 10,
+  });
+  const keep = setInterval(() => {}, 100);
+  try {
+    await Promise.all([watch(), watch()]);
+    assert.deepEqual(errors, ['TimeoutError']);
+    assert.deepEqual(stopped, ['session-4446']);
+    assert.deepEqual(probeHealth().pending, []);
+  } finally {
+    clearInterval(keep);
+  }
+});
+test('deadline-bound gh queries never borrow stdin and stop waiting on lost child completion', async () => {
+  let bound;
+  const tag = wrapDollarWithGhRetry(options => {
+    bound = options;
+    return () => new Promise(() => {});
+  });
+  const controller = new AbortController();
+  const request = tag({ signal: controller.signal })`gh api user`;
+  setImmediate(() => controller.abort());
+  await assert.rejects(request, { name: 'AbortError' });
+  assert.equal(bound.stdin, 'ignore');
+  assert.equal(bound.interactive, false);
+});

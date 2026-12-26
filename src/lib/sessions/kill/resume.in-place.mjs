@@ -217,12 +217,19 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
     }
   }
   let command = replacement ? `exec ${buildShellCommand(replacement.binary || sessionInfo?.command || 'solve', replacement.args)}` : null;
-  if (command && sessionInfo.containerResourceLimits?.requested?.memoryPolicy && runner.applyDockerContainerResourceLimits) {
+  // Recalculate percentage policies even on a retained container. Docker
+  // keeps a fixed cap across stop/start, but the replacement still has to
+  // verify the cap from its own cgroup before executing any task code.
+  if (command && sessionInfo.containerResourceLimits?.requested?.memory?.endsWith('%')) {
+    if (!runner.applyDockerContainerResourceLimits) return { ...miss('limits-unverified'), error: 'Cannot reapply the recovery memory policy.' };
     const applied = await runner.applyDockerContainerResourceLimits(decision.containerName, sessionInfo.containerResourceLimits.requested, { stopped: true });
-    if (!applied?.success) return { ...miss('limits-unverified'), error: 'Cannot apply the recovery memory policy.' };
+    if (!applied?.success || !applied.resolved?.memoryBytes) return { ...miss('limits-unverified'), error: 'Cannot apply the recovery memory policy.' };
     sessionInfo.containerResourceLimits = applied.resolved;
+  }
+  if (command && sessionInfo.containerResourceLimits?.memoryBytes) {
+    const { memoryBytes, capacityBytes, requested } = sessionInfo.containerResourceLimits;
     const { guardedResume } = await import('../../docker/task-memory.mjs');
-    command = guardedResume(command, applied.resolved.memoryBytes, applied.resolved.capacityBytes);
+    command = guardedResume(command, memoryBytes, capacityBytes, Boolean(requested?.memoryPolicy));
   }
   const resume = () => {
     // A stop may arrive while waiting for the snapshot guard. An explicit

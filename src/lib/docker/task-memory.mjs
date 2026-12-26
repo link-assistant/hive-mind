@@ -80,9 +80,10 @@ export async function verifiedLimit(container, expected, read = dockerRead) {
   return value;
 }
 
-export function guardedResume(command, limit, capacity) {
+export function guardedResume(command, limit, capacity, automatic = true) {
   if (!Number.isSafeInteger(limit) || limit <= 0) throw new Error('Missing resume RAM limit');
-  return `limit=$( ${readLimit} ) && [ "$limit" -le ${limit} ] && [ "$limit" -gt ${Math.max(0, limit - 65536)} ] || exit 125; export CARGO_BUILD_JOBS=1 CMAKE_BUILD_PARALLEL_LEVEL=1 HIVE_TASK_CAPACITY=${Number.isSafeInteger(capacity) ? capacity : ''}; ${command}`;
+  const serial = automatic ? 'CARGO_BUILD_JOBS=1 CMAKE_BUILD_PARALLEL_LEVEL=1 ' : '';
+  return `limit=$( ${readLimit} ) && [ "$limit" -le ${limit} ] && [ "$limit" -gt ${Math.max(0, limit - 65536)} ] || exit 125; export ${serial}HIVE_TASK_CAPACITY=${Number.isSafeInteger(capacity) ? capacity : ''}; ${command}`;
 }
 
 // Capacity determines a ceiling. Current free memory only affects admission.

@@ -1,13 +1,15 @@
+import { boundedProbe, observeWork } from '../../runtime/probe-deadline.mjs';
 import { pendingLaunchStop, clearLaunchStop } from '../stop-request.mjs';
 
 // Poll one Docker inventory, independent of the slow per-task diagnostics,
 // log uploads and recovery runs in the regular monitor.
-export function createStopWatch({ sessions, getRunner, stop, check, busy, onError, signal }) {
+export function createStopWatch({ sessions, getRunner, stop, check, busy, onError, signal, inventoryTimeoutMs = 5500 }) {
   const running = new Set();
   let scanning = false;
   async function visit(name, info, live, runner) {
     if (busy.has(name) || running.has(name) || info.retainedForResume || info.completionNotifiedAt) return;
     running.add(name);
+    const finished = observeWork('stop visit', name);
     try {
       const session = info.sessionId || name;
       const request = await pendingLaunchStop(session);
@@ -29,22 +31,30 @@ export function createStopWatch({ sessions, getRunner, stop, check, busy, onErro
       }
       if (!info.launchPending && info.isolationBackend === 'docker' && live && !live.has(container)) await check(name);
     } finally {
+      finished();
       running.delete(name);
     }
   }
   return async () => {
     if (scanning || signal?.aborted) return;
     scanning = true;
+    const finished = observeWork('stop scan');
     try {
       const entries = [...sessions].filter(([, info]) => info.isolationBackend && !info.retainedForResume && !info.completionNotifiedAt);
       if (!entries.length) return;
       const runner = await getRunner();
-      const names = entries.some(([, info]) => info.isolationBackend === 'docker') ? await Promise.resolve(runner.listRunningDockerNames?.()).catch(onError) : null;
+      const names = entries.some(([, info]) => info.isolationBackend === 'docker')
+        ? await boundedProbe('stop inventory', () => runner.listRunningDockerNames?.(), AbortSignal.timeout(inventoryTimeoutMs)).catch(error => {
+            onError(error);
+            return null;
+          })
+        : null;
       const live = names && new Set(names);
       // Release the scan guard after inventory. A slow stop must not delay
       // checking other tasks on the next tick. visit guards individual tasks.
       return Promise.all(entries.map(([name, info]) => visit(name, info, live, runner).catch(onError)));
     } finally {
+      finished();
       scanning = false;
     }
   };

@@ -463,6 +463,23 @@ async function createOrReuseTaskIssueForTarget({ repository, title, body, issueT
   const existing = await findOpenIssueWithTitle({ repository, title: await sanitizeForPublication(title), run });
   if (!existing) return createTaskIssue({ repository, title, body, issueType, labels, run, log, verbose });
 
+  return refreshTaskIssue({ repository, existing, body, run, log });
+}
+
+export async function refreshTaskIssue({ repository, existing, body, previousBody, run = runCommand, log }) {
+  if (previousBody !== undefined) {
+    const current = await run('gh', ['issue', 'view', String(existing.number), '--repo', repository.fullName, '--json', 'state,body']);
+    let record;
+    try {
+      if (current.code === 0) record = JSON.parse(current.stdout);
+    } catch {
+      /* Never overwrite unverifiable edits. */
+    }
+    if (record?.state !== 'OPEN' || record.body?.trim() !== (await sanitizeForPublication(previousBody)).trim()) {
+      await log?.('Issue changed or is unavailable. Keeping the existing body.');
+      return { ...existing, refreshed: false };
+    }
+  }
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-mind-task-issue-'));
   const bodyFile = path.join(tempDir, 'body.md');
   try {

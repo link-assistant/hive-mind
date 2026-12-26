@@ -225,3 +225,17 @@ for (const { name, tool, auth, plan, fiveHour, monthlyUsd, threshold } of [
     assert.equal(request.mock.callCount(), 3, 'Admission reused the three usage samples');
   });
 }
+
+test('unverified Codex admission preserves the dated blocker until a usable weekly meter returns', async () => {
+  const admit = async result => {
+    resetLimitCache();
+    await getCachedCodexLimits(false, { fetchLimits: async () => result });
+    getLimitCache().set('github', { success: true, githubRateLimit: { usedPercentage: 0 } });
+    return checkApiLimits(queue, false, 0, 'codex', english);
+  };
+  const weekly = { success: true, usage: { allModels: { percentage: 5 } } };
+  assert.equal((await admit({ ...weekly, additionalRateLimits: [{ limitReached: true }] })).ok, false);
+  assert.match((await admit({ success: false, failureKind: 'auth' })).reasons.join(' '), /last blocked at/);
+  assert.equal((await admit({ success: true, usage: {} })).ok, false);
+  assert.equal((await admit(weekly)).ok, true);
+});

@@ -16,6 +16,8 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2175
  */
 
+import { isFormalAiTask } from '../../formal-ai/sidecar.mjs';
+import { quotaUsable } from '../../../codex-state/limit-recovery.mjs';
 import { getProvider } from '../../git-hosting/index.mjs';
 import { hosts, parseCloudUrl } from '../../git-hosting/hosts.mjs';
 import { getLimitCache, CACHE_TTL, getCachedAntigravityLimits, getCachedClaudeLimits, getCachedCodexLimits, getCachedGitHubLimits, getCachedMemoryInfo, getCachedCpuInfo, getCachedDiskInfo } from '../../limits/index.mjs';
@@ -199,8 +201,9 @@ export async function checkApiLimits(queue, hasRunningToolProcess = false, toolP
   // Other tools (like 'agent', 'gemini', and 'qwen') use different rate limiting backends and are not
   // affected by Claude API limits (5-hour session, weekly limits)
   // See: https://github.com/link-assistant/hive-mind/issues/1159
-  const applyClaudeLimits = tool === 'claude';
-  const applyCodexLimits = tool === 'codex';
+  const localModel = isFormalAiTask({ args: options.args });
+  const applyClaudeLimits = tool === 'claude' && !localModel;
+  const applyCodexLimits = tool === 'codex' && !localModel;
   // Queue callers provide the deduplicated count. Retain positional arguments
   // for other callers that supply independent queue/process observations.
   const totalToolProcessing = options?.totalToolProcessing ?? toolProcessingCount + (hasRunningToolProcess ? 1 : 0);
@@ -260,7 +263,14 @@ export async function checkApiLimits(queue, hasRunningToolProcess = false, toolP
     }
   } else if (applyCodexLimits) {
     const codexResult = await getCachedCodexLimits(queue.verbose);
-    if (codexResult.success) {
+    if (!codexResult.success || !codexResult.usage) {
+      queue.recordThrottle('codex_unverified');
+      reasons.push('Codex quota unknown. Retrying verification' + (queue.lastCodexBlocker ? ' · last blocked at ' + queue.lastCodexBlocker : ''));
+    } else if (!quotaUsable(codexResult)) {
+      reasons.push('Codex access unavailable. Waiting for usable quota.');
+      queue.lastCodexBlocker = new Date().toISOString();
+    } else {
+      const before = reasons.length;
       const sessionPercent = codexResult.usage.currentSession?.percentage ?? null;
       const weeklyPercent = codexResult.usage.allModels?.percentage ?? null;
       if (sessionPercent !== null) {
@@ -301,6 +311,7 @@ export async function checkApiLimits(queue, hasRunningToolProcess = false, toolP
           }
         }
       }
+      queue.lastCodexBlocker = reasons.length > before || rejected ? new Date().toISOString() : null;
     }
   } else if (tool === 'antigravity') {
     const antigravity = await (options.getAntigravityLimits ?? getCachedAntigravityLimits)(queue.verbose);

@@ -29,7 +29,7 @@ import { argvFromSessionArgs } from '../monitor/kill-sections.mjs';
 import { formatKillResumeSection } from './diagnostics.mjs';
 import { resumeKilledSessionInPlace } from './resume.in-place.mjs';
 import { FRESH_RESUME_OUTCOMES, resolveFreshRecoveryCommand } from './resume.fresh-session.mjs';
-import { isDiskRefusedRecovery, relaunchDiskRefusedRecovery } from './resume.disk-retry.mjs';
+import { isDiskRefusedRecovery, relaunchDiskRefusedRecovery, requiredDiskBytes } from './resume.disk-retry.mjs';
 import { detectFailedInPlaceStart, relaunchFailedInPlaceStart } from './resume.start-failure.mjs';
 
 /** Field recording how many automatic recovery sessions this session produced. */
@@ -153,6 +153,24 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
       return fail('stopped-by-user');
     };
     if (sessionInfo?.stopRequestedByUser) return stopped();
+    if (backend === 'docker' && runner.checkDockerDiskSpace) {
+      const { waitForRecoveryVolumes } = await import('../../docker/recovery-volumes.mjs');
+      const { ok, blocked } = await waitForRecoveryVolumes({ ...snapshotGuard, sessionInfo, runner, attempt: plan.attempt, notify, minimumBytes: requiredDiskBytes(sessionInfo), verbose });
+      if (sessionInfo.stopRequestedByUser) return stopped();
+      if (!ok) {
+        await notify({ phase: 'failed', attempt: plan.attempt, reason: 'Recovery blocked by ' + blocked.map(v => v.volume + ' ' + v.reason).join(', ') });
+        return fail('recovery-volume-unavailable');
+      }
+    }
+    if (sessionInfo.containerResourceLimits?.requested?.memoryPolicy?.attempt) {
+      const { checkRecoveryMemory } = await import('../../docker/task-memory.mjs');
+      const admission = await checkRecoveryMemory(sessionInfo.containerResourceLimits);
+      sessionInfo.recoveryMemory = admission;
+      if (!admission.ok) {
+        await notify({ phase: 'failed', attempt: plan.attempt, reason: admission.reason });
+        return fail('memory-headroom');
+      }
+    }
     await notify({ phase: 'launching', attempt: plan.attempt });
     // Preferred path: re-enter the container the work already happened in.
     const recoveryStartedAt = new Date().toISOString();
@@ -179,6 +197,10 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
 
     if (!inPlace.resumed) {
       if (sessionInfo.stopRequestedByUser) return stopped();
+      if (inPlace.unverifiedDisk || inPlace.reason === 'container-unverified') {
+        await notify({ phase: 'failed', attempt: plan.attempt, reason: inPlace.error });
+        return fail(inPlace.unverifiedDisk ? 'disk-unverified' : inPlace.reason);
+      }
       if (inPlace.error) await notify({ phase: 'launching', attempt: plan.attempt, reason: `${inPlace.error} Starting a fresh isolated session.` });
       // Issue #2888: a new container resumes only a tool session it can reach.
       const fresh = await resolveFreshCommand({ sessionName, sessionInfo, command: plan.command, runner, verbose });
@@ -280,7 +302,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
 
     if (verbose) {
       const how = inPlace.resumed ? `resumed in place (${inPlace.mode || 'unknown mode'})` : `started fresh (in-place resume skipped: ${inPlace.reason})`;
-      console.log(`[VERBOSE] Session ${sessionName} was killed; recovery session ${newSessionId} ${how} (attempt ${plan.attempt}/${plan.maxAttempts}): ${launchCommand.display}`);
+      console.log(`[VERBOSE] Session ${sessionName} ended; recovery session ${newSessionId} ${how} (attempt ${plan.attempt}/${plan.maxAttempts}): ${launchCommand.display}`);
     }
     await notify({ phase: 'launching', stage: 'accepted', reason: recoveryNote, attempt: plan.attempt, nextSession: newSessionId, executionUuid });
     return { resumed: true, reason: inPlace.resumed ? inPlace.reason : 'started', sessionId: newSessionId, executionUuid, display: launchCommand.display, inPlace: inPlace.resumed, delayMs, freshResume };

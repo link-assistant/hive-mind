@@ -16,7 +16,7 @@ pins = {
     'hive-gemini-git-objects.mjs': '22bb570da1e211791e3bc6a6eeefe46635fd63ba6df4cc87320978b8de45bd9f',
     'hive-gemini-history.mjs': '586d39370a4344a1aaa46c81894f2c6239253a91cb84e3871288c2093c328e99',
     'hive-gemini-publication.mjs': '2e55f93d5075a6c9cc9d5b3c7e71f243accc8f72e955e038d0341cb8fed0bc00',
-    'hive-gemini-git-lock.mjs': '6271784aa3773fc3a54056bf1ce8fd7b1f2da3a813e01537c47bcbc6d674c568',
+    'hive-gemini-git-lock.mjs': '10f8550203e4cdd9c047b206a529b3121f54cc65a8a6919427e0f0658e57189c',
 }
 for name, expected in pins.items():
     if hashlib.sha256((bundle / name).read_bytes()).hexdigest() != expected:

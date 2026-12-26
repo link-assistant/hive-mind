@@ -12,6 +12,7 @@
  *
  * Kept free of GitHub/network imports so the Telegram bot can load it cheaply.
  */
+import { deliverProgress } from '../../sessions/delivery.mjs';
 import { readLogTailText } from '../../logging/bounded-read.mjs';
 import { safeEditMessageText } from '../../telegram/messages/telegram-safe-reply.mjs';
 import { formatExecutingWorkSessionMessage, insertInfoBlockUrlLine } from '../../logging/work-session-formatting.mjs';
@@ -26,7 +27,7 @@ function text(locale, key, fallback, params = {}) {
 export const FIX_PROGRESS_MARKER = '[HIVE-MIND FIX]';
 
 /** Phases in the order `fix.mjs` goes through them. */
-export const FIX_PROGRESS_PHASES = Object.freeze(['issue-created', 'waiting-for-ci', 'ci-finished', 'solving']);
+export const FIX_PROGRESS_PHASES = Object.freeze(['dependabot-discovery', 'dependabot-merge', 'dependabot-wait', 'dependency-scan', 'issue-creation', 'issue-created', 'waiting-for-ci', 'ci-finished', 'solving']);
 
 /** Bytes of log tail inspected per monitor tick; markers are short and recent. */
 export const FIX_PROGRESS_TAIL_BYTES = 32768;
@@ -35,20 +36,34 @@ export function fixProgressLogLine(event) {
   return `${FIX_PROGRESS_MARKER} ${JSON.stringify({ ...event, at: event.at || new Date().toISOString() })}`;
 }
 
+// CI workflows and Dependabot PR numbers are two independent lists.
+export function createCiProgressReporter({ issueUrl, branch, timeoutMs, outstanding, log }) {
+  let lastPendingKey = null;
+  return ({ pending, waitedMs }) => {
+    const pendingKey = pending.map(item => `${item.name}:${item.status}`).join(', ');
+    if (pendingKey !== lastPendingKey) log(`   CI/CD still running: ${pendingKey}`);
+    lastPendingKey = pendingKey;
+    log(fixProgressLogLine({ phase: 'waiting-for-ci', outstanding, issueUrl, branch, pending, waitedMs, timeoutMs }));
+  };
+}
+
 /** The latest valid `/fix` progress event in `logText`, or `null`. */
 export function parseFixProgressEvent(logText) {
+  // Two detached followers may flush older events after newer ones.
+  let latest = null;
   const lines = String(logText || '').split('\n');
   for (let i = lines.length - 1; i >= 0; i--) {
-    const match = /^(?:\[[^\]]*\] )*\[HIVE-MIND FIX\] (\{.*\})\r?$/.exec(lines[i]);
+    const match = /^(?:\[[^\]]*\] )*[ \t]*\[HIVE-MIND FIX\] (\{.*\})\r?$/.exec(lines[i]);
     if (!match) continue;
     try {
       const event = JSON.parse(match[1]);
-      if (event && FIX_PROGRESS_PHASES.includes(event.phase)) return event;
+      if (!event || !FIX_PROGRESS_PHASES.includes(event.phase)) continue;
+      if (!latest || (Date.parse(event.at) || 0) > (Date.parse(latest.at) || 0)) latest = event;
     } catch {
       // Tool output may quote or truncate markers.
     }
   }
-  return null;
+  return latest;
 }
 
 export function formatDurationShort(ms) {
@@ -78,12 +93,30 @@ function codeSpan(value) {
  */
 export function formatFixProgressStatus(event, { locale = null } = {}) {
   if (!event) return null;
+  const utc = value => (Number.isFinite(value) ? new Date(value).toISOString().slice(11, 19) + ' UTC' : '?');
+  const params = { ...event, next: utc(event.nextCheck), deadline: utc(event.deadline) };
+  if (event.phase === 'dependabot-discovery') return text(locale, 'telegram.fix.dependabot_discovery', '🔍 Finding Dependabot PRs');
+  if (event.phase === 'dependabot-merge') return text(locale, 'telegram.fix.dependabot_merge', '🔀 Merging Dependabot PRs · {{merged}}/{{total}}', params);
+  if (event.phase === 'dependabot-wait') return text(locale, 'telegram.fix.dependabot_wait', '⏳ Waiting for Dependabot · PR #{{number}} ({{reason}}) · {{merged}}/{{total}} · {{remaining}} · ↻ {{next}} · ⏱ {{deadline}}', params);
+  if (event.phase === 'dependency-scan') return text(locale, 'telegram.fix.dependency_scan', '🔍 Scanning dependencies');
+  if (event.phase === 'issue-creation') return text(locale, 'telegram.fix.issue_creation', '📝 Preparing issue');
+  if (event.outstanding?.length && ['waiting-for-ci', 'solving'].includes(event.phase)) {
+    return (
+      formatFixProgressStatus({ ...event, outstanding: null }, { locale }) +
+      ' · Dependabot ' +
+      event.outstanding
+        .filter(Number.isSafeInteger)
+        .map(number => '#' + number)
+        .join(', ')
+    );
+  }
   if (event.phase === 'waiting-for-ci') {
     if (!event.branch) return text(locale, 'telegram.fix.waiting_for_ci_default_branch', '⏳ Waiting for CI/CD on the default branch to finish...');
     return text(locale, 'telegram.fix.waiting_for_ci', '⏳ Waiting for CI/CD on {{branch}} branch to finish...', { branch: codeSpan(event.branch) });
   }
   if (event.phase === 'solving') return text(locale, 'telegram.work_session_executing', '⏳ Executing...');
-  // `issue-created` and `ci-finished`: the task itself has not started yet.
+  if (event.phase === 'issue-created') return text(locale, 'telegram.fix.issue_created', '📝 Issue created');
+  if (event.phase === 'ci-finished') return text(locale, 'telegram.fix.preparing_solver', '🔄 Preparing solver');
   return text(locale, 'telegram.work_session_starting', '🔄 Starting...');
 }
 
@@ -109,7 +142,7 @@ export function formatFixProgressMessage({ event, sessionName, sessionInfo = {},
  * @telegram-markdown
  */
 export function formatLaunchedFixMessage({ sessionName, sessionInfo = {}, locale = null }) {
-  return formatFixProgressMessage({ event: sessionInfo.fixProgress?.event || { phase: 'issue-created' }, sessionName, sessionInfo, locale });
+  return formatFixProgressMessage({ event: sessionInfo.fixProgress?.pending || sessionInfo.fixProgress?.event || { phase: 'starting' }, sessionName, sessionInfo, locale });
 }
 
 /**
@@ -123,28 +156,29 @@ export async function reportFixProgress({ bot, sessionName, sessionInfo, statusR
   try {
     if (!sessionInfo || sessionInfo.command !== 'fix') return null;
     const state = sessionInfo.fixProgress || {};
+    const now = Date.now();
     if (state.done) return null;
     const logPath = statusResult?.logPath || sessionInfo.logPath || null;
     if (!logPath) return null;
-    let event = parseFixProgressEvent(await readTail(logPath, { maxBytes: FIX_PROGRESS_TAIL_BYTES }));
+    if (sessionInfo.completionStatus) return null;
+    const tail = parseFixProgressEvent(await readTail(logPath, { maxBytes: FIX_PROGRESS_TAIL_BYTES }));
+    const event = state.pending && (!tail || Date.parse(tail.at) <= Date.parse(state.pending.at)) ? state.pending : tail;
     if (!event) {
-      if (!state.phase) return null;
-      // Markers are printed before /solve starts; once its output pushed them
-      // out of the tail, /solve is running. Issue #3505: a `solving` marker that
-      // scrolled out between two ticks must not leave the reply on "Waiting for
-      // CI/CD" for the whole task, so show "Executing" once before stopping.
       if (state.phase === 'solving') {
-        sessionInfo.fixProgress = { ...state, done: true };
+        state.done = true;
         persist();
-        return null;
       }
-      if (verbose) console.log(`[VERBOSE] [fix-progress] ${sessionName}: markers left the log tail after '${state.phase}'; /solve is running`);
-      event = { ...(state.event || {}), phase: 'solving', issueUrl: state.issueUrl || state.event?.issueUrl || null };
+      return null;
     }
-    // Issue #3505: each status is one line, so only a new phase is worth an
-    // edit; repeated CI polls of the same phase change nothing on screen.
-    const key = JSON.stringify([event.phase, event.issueUrl || null]);
-    if (key === state.key) return null;
+    if ([state.event, sessionInfo.solveProgress?.event, sessionInfo.solveProgress?.pending].some(previous => Date.parse(event.at) < Date.parse(previous?.at))) return null;
+    const key = JSON.stringify([event.phase, event.issueUrl || null, event.merged, event.total, event.number, event.reason, event.remaining, event.outstanding, Math.floor(event.nextCheck / 60000)]);
+    if (key === state.key) {
+      if (state.pending || Date.parse(event.at) > Date.parse(state.event?.at)) {
+        sessionInfo.fixProgress = { ...state, pending: undefined, event };
+        persist();
+      }
+      return null;
+    }
     const locale = sessionInfo.locale || null;
     // Issue #3505: the issue link goes into the info block with the first
     // marker that names it, under `Repository:`, and stays there unchanged
@@ -152,20 +186,17 @@ export async function reportFixProgress({ bot, sessionName, sessionInfo, statusR
     const infoBlock = addFixIssueToInfoBlock(sessionInfo.infoBlock, event.issueUrl, { locale });
     const message = formatFixProgressMessage({ event, sessionName, sessionInfo: { ...sessionInfo, infoBlock }, locale });
     if (!message || !bot?.telegram || !sessionInfo.messageId) return null;
-    let delivered = false;
-    try {
-      await safeEditMessageText(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, { locale, verbose });
-      delivered = true;
-    } catch (error) {
-      if (/message is not modified/i.test(error?.message || '')) delivered = true;
-      else console.warn(`[fix-progress] Telegram update failed for ${sessionName}: ${error?.message || error}`);
+    const delivered = await deliverProgress(sessionInfo, now, () => safeEditMessageText(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, { locale, verbose }));
+    if (!delivered) {
+      sessionInfo.fixProgress = { ...state, pending: event, pendingHeader: formatFixProgressStatus(event, { locale }) };
+      persist();
     }
     if (delivered) {
       // Kept for the completion message once live updates stop (issue #3469).
       sessionInfo.infoBlock = infoBlock;
       // Issue #3469: the issue URL and last event let the monitor resolve the
       // session's PR and redraw this status when the PR link is added.
-      sessionInfo.fixProgress = { phase: event.phase, key, issueUrl: event.issueUrl || null, event, done: event.phase === 'solving' };
+      sessionInfo.fixProgress = { phase: event.phase, header: formatFixProgressStatus(event, { locale }), deliveredAt: new Date().toISOString(), key, issueUrl: event.issueUrl || null, event, done: event.phase === 'solving' };
       if (verbose) console.log(`[VERBOSE] [fix-progress] ${sessionName}: ${event.phase}${event.issueUrl ? ` ${event.issueUrl}` : ''}`);
       persist();
     }

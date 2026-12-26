@@ -1,0 +1,493 @@
+// @hive-mind-test-suite default
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { installTelegramCommandRouting } from '../src/lib/telegram/messages/telegram-command-routing.mjs';
+import { openIntake, installIntake, intakeHealth } from '../src/lib/telegram/state/intake.mjs';
+const update = (id, text = '/fix\u200b--update-all-dependencies --auto-merge https://github.com/test/repo') => ({ update_id: id, message: { message_id: id, from: { id: 7 }, chat: { id: 1, type: 'supergroup' }, message_thread_id: 33, date: 100, text } });
+function directory(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'receipt-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+for (const resend of [false, true])
+  test('bare command recovered exactly once after membership failure, resend=' + resend, async t => {
+    const dir = directory(t);
+    let time = 100000;
+    const options = { now: () => time };
+    let store = await openIntake(dir, options);
+    let route;
+    installTelegramCommandRouting(
+      {
+        use: handler => {
+          route = handler;
+        },
+      },
+      {}
+    );
+    const dispatches = [];
+    async function receive(original, fail = false) {
+      store.capture(10, [original]);
+      const intake = store.begin(10, original);
+      if (!intake) return;
+      const { message } = original;
+      const ctx = {
+        intake,
+        message,
+        chat: message.chat,
+        botInfo: { id: 10 },
+        update: original,
+        telegram: {
+          callApi: async () => {
+            if (fail) throw new Error('temporary');
+            return [];
+          },
+        },
+      };
+      await route(ctx, () => {
+        dispatches.push(message.message_thread_id);
+        intake.queue('id');
+      });
+    }
+    const command = '/fix —update-all-dependencies https://github.com/link-foundation/rust-ai-driven-development-pipeline-template —auto-merge';
+    await receive(update(100, command), true);
+    assert.equal(store.health().pending, 1);
+    store.close();
+    time += 25 * 60000;
+    store = await openIntake(dir, options);
+    if (resend) await receive(update(101, command));
+    for (const u of store.due(10)) await receive(u);
+    await receive(update(100, command));
+    assert.deepEqual(dispatches, [33]);
+    assert.equal(store.health().pending, 0);
+    assert.equal(statSync(join(dir, 'telegram-intake.sqlite')).mode & 0o777, 0o600);
+    assert.doesNotMatch(JSON.stringify(store.health()), /github|auto-merge/);
+    store.close();
+  });
+test('batch persists before getUpdates returns and failed storage prevents confirmation', async t => {
+  const dir = directory(t);
+  const batch = [update(6, '/codex'), update(2, '/limits'), update(4, '/solve')];
+  const bot = { botInfo: { id: 10 }, use() {}, handleUpdate() {}, telegram: { callApi: async () => batch } };
+  await installIntake(bot, { dir, startedAt: 90, allowed: () => true });
+  await bot.telegram.callApi('getUpdates');
+  const health = intakeHealth(dir);
+  assert.equal(health.pending, 3);
+  assert.equal(health.checkpoints[0].high, 6);
+  await assert.rejects(
+    bot.telegram.callApi('getUpdates').then(() => {
+      batch.push(update(null));
+      return bot.telegram.callApi('getUpdates');
+    })
+  );
+});
+test('atomic claims and rate-limited outgoing delivery remain independent', async t => {
+  const dir = directory(t);
+  let time = 100000;
+  const store = await openIntake(dir, { now: () => time });
+  const u = update(1);
+  store.capture(10, [u]);
+  const r = store.begin(10, u);
+  assert.equal(store.begin(10, u), false);
+  assert.equal(r.claim(), true);
+  assert.equal(r.claim(), false);
+  r.sendLater('sendMessage', { text: 'ok' }, 10000);
+  let calls = 0;
+  const send = async () => {
+    calls++;
+  };
+  await store.deliver(10, send);
+  assert.equal(calls, 0);
+  time += 11000;
+  await store.deliver(10, send);
+  await store.deliver(10, send);
+  assert.equal(calls, 1);
+  assert.deepEqual(store.due(10), []);
+  store.close();
+});
+
+import { writeFile, rename } from 'node:fs/promises';
+test('rotated logs only reconcile confirmed Telegram receipts, never run quoted commands', async t => {
+  const dir = directory(t);
+  let store = await openIntake(dir);
+  const log = join(dir, 'telegram-bot.log');
+  await writeFile(log, 'reply_to_message /solve untrusted\nHandler use(#0) held update 40 in chat 20 (/fix) for 2781 ms\n');
+  await store.scan(10, dir);
+  assert.equal(store.health().gaps.length, 1);
+  assert.deepEqual(store.due(10), []);
+  store.close();
+  await rename(log, join(dir, 'telegram-bot-2026-01-01.log'));
+  await writeFile(log, '2026 INFO  EVENT intake_received {"bot":10,"update":41}\n');
+  store = await openIntake(dir);
+  await store.scan(10, dir);
+  assert.equal(store.health().gaps.length, 2);
+  store.capture(10, [update(40), update(41)]);
+  await store.scan(10, dir);
+  assert.equal(store.health().gaps.length, 0);
+  assert.equal(store.due(10).length, 2);
+  store.close();
+});
+
+test('reconnect retains downtime commands and reconciles resolved queue receipts before restore', async t => {
+  const dir = directory(t);
+  let time = 99000;
+  const options = { now: () => time };
+  let store = await openIntake(dir, options);
+  store.capture(10, [{ update_id: 5 }]);
+  store.close();
+  time = 110000;
+  store = await openIntake(dir, { ...options, startedAt: 110 });
+  const u = update(6, '/codex');
+  store.capture(10, [u]);
+  const receipt = store.begin(10, u);
+  assert.ok(receipt.replay);
+  assert.ok(receipt.claim());
+  receipt.queue('task');
+  store.close();
+  store = await openIntake(dir, options);
+  store.restore(10, 'task').launch('session');
+  assert.equal(store.restore(10, 'task'), false);
+  assert.equal(store.restore(11, 'task'), null);
+  store.close();
+});
+
+test('failed delivery cannot discard a newer queued status and routing honors retry_after', async t => {
+  let time = 100000;
+  const store = await openIntake(directory(t), { now: () => time });
+  const u = update(8, '/limits');
+  store.capture(10, [u]);
+  store.begin(10, u).defer(50000);
+  time += 40000;
+  assert.deepEqual(store.due(10), []);
+  time += 10000;
+  const receipt = store.begin(10, u);
+  receipt.claim();
+  receipt.sendLater('sendMessage', { text: 'old' }, 0);
+  await store.deliver(10, async () => receipt.sendLater('sendMessage', { text: 'latest' }, 0));
+  const sent = [];
+  await store.deliver(10, async (method, payload) => sent.push(payload.text));
+  assert.deepEqual(sent, ['latest']);
+  store.close();
+});
+
+test('queue snapshot gap replays an unreserved update but never an ambiguous launch', async t => {
+  const dir = directory(t);
+  let store = await openIntake(dir);
+  const original = update(70);
+  store.capture(10, [original]);
+  const first = store.begin(10, original);
+  assert.ok(first.claim());
+  first.queue('q70');
+  store.close();
+  store = await openIntake(dir);
+  store.reconcile(10, {});
+  const [pending] = store.due(10);
+  const second = store.begin(10, pending);
+  assert.ok(second.replay);
+  assert.equal(second.queueId, 'q70');
+  assert.ok(second.claim());
+  second.queue('q70');
+  const rival = await openIntake(dir);
+  const competing = rival.restore(10, 'q70');
+  assert.ok(second.reserve('q70'));
+  assert.equal(competing.reserve('q70'), false);
+  rival.close();
+  second.identify('s70');
+  store.close();
+  store = await openIntake(dir);
+  store.reconcile(10, { q70: { source: 'queue', status: 'waiting' } });
+  assert.equal(store.restore(10, 'q70'), false);
+  assert.deepEqual(store.due(10), []);
+  assert.equal(store.health().preview[0].state, 'ambiguous');
+  store.close();
+});
+
+test('a timed out membership probe cannot claim after lease takeover', async t => {
+  let time = 100000;
+  const store = await openIntake(directory(t), { now: () => time });
+  const u = update(9);
+  store.capture(10, [u]);
+  const old = store.begin(10, u);
+  time += 61000;
+  const active = store.begin(10, u);
+  assert.equal(old.claim(), false);
+  assert.equal(old.defer(), 0);
+  assert.equal(active.claim(), true);
+  active.queue('nine');
+  assert.equal(active.reserve('nine'), true);
+  active.identify('known');
+  store.reconcile(10, { known: { sessionName: 'known', source: 'session', executionUuid: 'uid' } });
+  assert.equal(store.health().pending, 0);
+  assert.equal(store.health().recent[0].state, 'launched');
+  store.close();
+});
+
+test('out of order edits, uncertain launches and stale replies do not recreate work', async t => {
+  const store = await openIntake(directory(t));
+  const original = update(4, '/solve private');
+  store.capture(10, [{ update_id: 5, edited_message: { ...original.message, edit_date: 101 } }, original]);
+  assert.equal(store.begin(10, original), false);
+  const command = update(6, '/codex private');
+  store.capture(10, [command]);
+  const r = store.begin(10, command);
+  r.claim();
+  r.queue('q');
+  r.reserve('q');
+  const repeat = update(7, '/codex private');
+  store.capture(10, [repeat]);
+  const duplicate = store.begin(10, repeat);
+  assert.equal(duplicate.claim(), false);
+  assert.equal(duplicate.duplicate(), 'launching');
+  r.launch('known');
+  const later = update(8, '/codex private');
+  store.capture(10, [later]);
+  assert.equal(store.begin(10, later).claim(), true);
+  r.sendLater('sendMessage', { text: 'latest' }, 0);
+  r.retryReply({ text: 'old' }, 60000);
+  r.reply({ text: 'old' });
+  assert.equal(store.health().outgoing, 1);
+  await store.deliver(10, async () => {
+    throw Object.assign(new Error('forbidden'), { response: { error_code: 403 } });
+  });
+  const health = store.health();
+  assert.equal(health.outgoing, 0);
+  const trace = health.recent.find(row => row.queue === 'q').trace;
+  assert.equal(trace.at(-1).delivery, 'failed');
+  assert.ok(trace.some(step => step.state === 'launching'));
+  assert.doesNotMatch(JSON.stringify(health), /private|latest/);
+  store.close();
+});
+
+test('downtime replay spans separate batches and a plain edit suppresses an older command', async t => {
+  const dir = directory(t);
+  let store = await openIntake(dir, { now: () => 99000 });
+  store.capture(10, [{ update_id: 4 }]);
+  store.close();
+  store = await openIntake(dir, { startedAt: 110, now: () => 110000 });
+  t.after(() => store.close());
+  store.capture(10, [update(5, '/limits')]);
+  store.capture(10, [update(6, '/codex')]);
+  assert.deepEqual(
+    store
+      .due(10)
+      .map(u => u.update_id)
+      .sort(),
+    [5, 6]
+  );
+  const original = update(7, '/solve');
+  store.capture(10, [{ update_id: 8, edited_message: { ...original.message, text: 'withdrawn', edit_date: 109 } }]);
+  store.capture(10, [original]);
+  assert.equal(store.begin(10, original), false);
+  const queued = update(9);
+  store.capture(10, [queued]);
+  const receipt = store.begin(10, queued);
+  receipt.claim();
+  receipt.queue('q');
+  store.capture(10, [{ update_id: 10, edited_message: { ...queued.message, text: 'withdrawn', edit_date: 110 } }]);
+  assert.equal(receipt.reserve('q'), false);
+});
+
+test('outgoing batch pauses across restart after Telegram flood control', async t => {
+  const dir = directory(t);
+  let time = 100000;
+  const now = () => time;
+  let store = await openIntake(dir, { now });
+  const updates = [update(1, '/limits'), update(2, '/queue')];
+  store.capture(10, updates);
+  assert.equal(store.health().checkpoints[0].unresolvedThroughCheckpoint, 2);
+  for (const entry of updates) {
+    const receipt = store.begin(10, entry);
+    receipt.claim();
+    receipt.sendLater('sendMessage', { text: 'delivery' }, 0);
+  }
+  let sent = 0;
+  await store.deliver(10, async () => {
+    sent++;
+    throw Object.assign(new Error(), { response: { error_code: 429, parameters: { retry_after: 45 } } });
+  });
+  assert.equal(sent, 1);
+  store.close();
+  store = await openIntake(dir, { now });
+  t.after(() => store.close());
+  time += 44000;
+  await store.deliver(10, async () => sent++);
+  assert.equal(sent, 1);
+  time += 1000;
+  await store.deliver(10, async () => sent++);
+  assert.equal(sent, 3);
+  assert.equal(store.health().outgoing, 0);
+});
+
+test('a verified retry survives an interrupted snapshot without resetting its budget', async t => {
+  const dir = directory(t);
+  let store = await openIntake(dir);
+  const u = update(310);
+  store.capture(10, [u]);
+  const r = store.begin(10, u);
+  assert.ok(r.claim());
+  r.queue('q');
+  assert.ok(r.reserve('q'));
+  const retry = { launchHistory: ['copy (EIO)'], waitingReason: 'Retry 1/5', nextAttemptAt: Date.now() + 60000 };
+  r.backoff(retry);
+  store.close();
+  store = await openIntake(dir);
+  assert.deepEqual(store.restore(10, 'q').retry, retry);
+  store.reconcile(10, { q: { source: 'queue', status: 'starting' } });
+  const [replay] = store.due(10);
+  const recovered = store.begin(10, replay);
+  assert.equal(recovered.queueId, 'q');
+  assert.deepEqual(recovered.retry, retry);
+  assert.ok(recovered.claim());
+  const { SolveQueue } = await import('../src/lib/telegram/solve/queue.mjs');
+  const q = new SolveQueue({ autoStart: false });
+  const item = q.enqueue({ url: 'https://github.com/a/b', args: [], ctx: { intake: recovered } });
+  assert.deepEqual(item.launchHistory, retry.launchHistory);
+  assert.equal(item.nextAttemptAt, retry.nextAttemptAt);
+  assert.equal(item.waitingReason, retry.waitingReason);
+  assert.deepEqual(await q.findStartableItems(), []);
+  store.close();
+});
+
+test('an addressed resend resolves the bare pending card in the same topic after restart', async t => {
+  const dir = directory(t);
+  const botInfo = { id: 10, username: 'OwnBot' };
+  const original = update(30, '/fix —update-all-dependencies test/repo —auto-merge');
+  const time = Date.now() - 25 * 60000;
+  original.message.date = Math.floor(time / 1000);
+  const store = await openIntake(dir, { now: () => time });
+  const peer = update(31, '/fix@PeerBot —update-all-dependencies test/repo —auto-merge');
+  const different = update(32, '/fix —update-all-dependencies test/repo');
+  store.capture(10, [original, peer, different], botInfo.username);
+  const first = store.begin(10, original);
+  first.defer(0, { chat_id: 1, message_thread_id: 33, text: 'Pending' });
+  await store.deliver(10, async () => ({ message_id: 400 }));
+  assert.equal(first.notice(), 400);
+  store.close();
+
+  const sent = [];
+  let middleware;
+  const bot = {
+    botInfo,
+    use: fn => {
+      middleware = fn;
+    },
+    handleUpdate() {},
+    telegram: { callApi: async () => [] },
+  };
+  await installIntake(bot, { dir, startedAt: original.message.date, allowed: () => true });
+  const resend = update(33, '/fix@OWNbot https://github.com/test/repo --update-all-dependencies --auto-merge');
+  resend.message.date = Math.floor(Date.now() / 1000);
+  const ctx = { botInfo, update: resend, telegram: { callApi: async (method, payload) => sent.push({ method, payload }) } };
+  await middleware(ctx, async () => {
+    assert.ok(ctx.intake.claim());
+    ctx.intake.queue('one');
+    await ctx.telegram.callApi('sendMessage', { chat_id: 1, message_thread_id: 33, text: 'Queued' });
+  });
+  assert.deepEqual(sent, [{ method: 'editMessageText', payload: { chat_id: 1, message_id: 400, text: 'Queued' } }]);
+  const restarted = await openIntake(dir);
+  t.after(() => restarted.close());
+  assert.deepEqual(
+    restarted
+      .due(10)
+      .map(u => u.update_id)
+      .sort(),
+    [31, 32]
+  );
+});
+
+test('a failed pending notice survives restart and cannot outlive its routing decision', async t => {
+  const dir = directory(t);
+  const botInfo = { id: 10 };
+  const u = update(50, '/solve test/repo/issues/4');
+  const first = await openIntake(dir, { now: () => Date.now() - 10000 });
+  first.capture(10, [u]);
+  first.begin(10, u).defer();
+  first.close();
+  let middleware;
+  const bot = {
+    botInfo,
+    use: fn => {
+      middleware = fn;
+    },
+    handleUpdate() {},
+    telegram: { callApi: async () => [] },
+  };
+  await installIntake(bot, { dir, startedAt: 90, allowed: () => true });
+  const ctx = {
+    botInfo,
+    update: u,
+    telegram: {
+      callApi: async () => {
+        throw new Error('offline');
+      },
+    },
+  };
+  await middleware(ctx, () => ctx.intake.defer());
+  assert.equal(intakeHealth(dir).outgoing, 1);
+  let time = Date.now() + 10000;
+  const restarted = await openIntake(dir, { now: () => time });
+  t.after(() => restarted.close());
+  let attempts = 0;
+  await restarted.deliver(10, async (method, payload) => {
+    attempts++;
+    assert.equal(method, 'sendMessage');
+    assert.equal(payload.message_thread_id, 33);
+    throw Object.assign(new Error('busy'), { response: { error_code: 429, parameters: { retry_after: 45 } } });
+  });
+  assert.equal(attempts, 1);
+  assert.equal(restarted.health().outgoing, 1);
+  const resend = update(51, u.message.text);
+  restarted.capture(10, [resend]);
+  assert.ok(restarted.begin(10, resend).claim());
+  time += 50000;
+  await restarted.deliver(10, async () => attempts++);
+  assert.equal(attempts, 1);
+  assert.equal(restarted.health().outgoing, 0);
+});
+
+test('restored queue card edits survive Telegram downtime without replaying or touching other messages', async t => {
+  const { restoreQueuedTasks } = await import('../src/lib/telegram/state/instance-state.mjs');
+  const dir = directory(t);
+  const store = await openIntake(dir);
+  const u = update(77);
+  store.capture(10, [u]);
+  const receipt = store.begin(10, u);
+  assert.ok(receipt.claim());
+  receipt.queue('q');
+  store.close();
+
+  const telegram = {
+    async callApi() {
+      throw Object.assign(new Error('busy'), { response: { error_code: 429, parameters: { retry_after: 45 } } });
+    },
+    editMessageText(chat, message, text) {
+      return this.callApi('editMessageText', { chat_id: chat, message_id: message, text });
+    },
+  };
+  const bot = { botInfo: { id: 10 }, telegram, use() {}, handleUpdate() {} };
+  await installIntake(bot, { dir, startedAt: 90, allowed: () => true });
+  const queue = { enqueue: item => item };
+  const tasks = { q: { source: 'queue', status: 'queued', chatId: 1, messageId: 400, messageThreadId: 33, url: 'https://github.com/test/repo', args: [] } };
+  const {
+    restored: [item],
+  } = await restoreQueuedTasks({ tasks, queue, telegram });
+  await assert.rejects(item.ctx.telegram.editMessageText(1, 400, 'Updated'), /busy/);
+  await assert.rejects(telegram.editMessageText(1, 401, 'Unrelated'), /busy/);
+  assert.equal(intakeHealth(dir).outgoing, 1);
+  assert.ok(item.ctx.intake.reserve('q'));
+  item.ctx.intake.launch('worker');
+  let time = Date.now() + 40000;
+  const restarted = await openIntake(dir, { now: () => time });
+  t.after(() => restarted.close());
+  const sent = [];
+  const send = async (method, payload) => sent.push([method, payload]);
+  await restarted.deliver(10, send);
+  assert.equal(sent.length, 0);
+  time += 10000;
+  await restarted.deliver(10, send);
+  assert.deepEqual(sent, [['editMessageText', { chat_id: 1, message_id: 400, text: 'Updated' }]]);
+  assert.equal(restarted.restore(10, 'q'), false);
+  assert.deepEqual(restarted.due(10), []);
+  assert.equal(restarted.health().recent[0].state, 'launched');
+});

@@ -72,7 +72,7 @@ test('getPullRequestChangeStats reads the diff without mirroring it to stdout', 
     assert.equal(options.mirror, false, 'the diff is not echoed to stdout, where the log interceptor would copy it');
     assert.equal(options.capture, true, 'the diff is still captured, because the caller has to measure it');
   }
-  assert.deepEqual(QUIET_PROBE, { mirror: false, capture: true }, 'the shared quiet-probe options are what the call sites apply');
+  assert.deepEqual(QUIET_PROBE, { mirror: false, capture: true, stdin: 'ignore', interactive: false }, 'the shared quiet-probe options are what the call sites apply');
 });
 
 test('a large diff is reported as the symptom it is', async () => {

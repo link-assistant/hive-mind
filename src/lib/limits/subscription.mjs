@@ -11,7 +11,7 @@
 
 import { fetchJsonWithRetry } from '../network/retry.mjs';
 import { resolveClaudeAuthorityCredentialsPath } from '../agents/claude/auth/authority.mjs';
-import { resolveCodexLimitsAuthPath } from '../agents/codex/canonical-auth.mjs';
+import { resolveCodexLimitsAuthPath, unavailableCodexStorage } from '../agents/codex/canonical-auth.mjs';
 import { CACHE_TTL, claudeLimitsAuthAdmission, codexLimitsAuthAdmission, decodeJwtPayload, getLimitCache, readCodexAuth, readCredentials, resolveLimitsCredentialPaths } from './index.mjs';
 import { formatLocalizedRelativeTime, formatLocalizedResetTime, formatSubscriptionEnds, formatSubscriptionStatus, formatTrialEnds, lt, resolveLimitLocale } from './i18n.mjs';
 import { captureLimitsAuthentication, changedLimitsAuthentication, getCachedUsageLimits } from './usage-limits-cache.mjs';
@@ -211,7 +211,7 @@ export async function getCodexSubscriptionInfo({ verbose = false, authPath = res
   const routed = await getSelectedRouterLimits('codex', { verbose });
   if (routed) return routed;
   try {
-    const auth = await readCodexAuth(authPath, verbose);
+    const auth = await readCodexAuth(authPath, verbose, true);
     if (!auth) {
       return {
         success: false,
@@ -234,6 +234,7 @@ export async function getCodexSubscriptionInfo({ verbose = false, authPath = res
     if (!claims) {
       return {
         success: false,
+        failureKind: 'metadata',
         error: 'Could not decode Codex subscription claims from id_token.',
       };
     }
@@ -250,7 +251,7 @@ export async function getCodexSubscriptionInfo({ verbose = false, authPath = res
     };
   } catch (error) {
     if (verbose) console.error('[VERBOSE] /limits Codex subscription error:', error.name);
-    return { success: false, error: 'Failed to get Codex subscription info. Check the stored authentication format.' };
+    return unavailableCodexStorage(error);
   }
 }
 
@@ -272,6 +273,10 @@ export async function getCachedClaudeSubscription(verbose = false, { credentials
 export async function getCachedCodexSubscription(verbose = false, { authPath = resolveLimitsCredentialPaths().codex } = {}) {
   const routed = await getSelectedRouterLimits('codex', { verbose });
   if (routed) return routed;
-  authPath = await resolveCodexLimitsAuthPath(authPath);
+  try {
+    authPath = await resolveCodexLimitsAuthPath(authPath);
+  } catch (error) {
+    return unavailableCodexStorage(error);
+  }
   return getCachedUsageLimits({ key: 'codex-subscription', credentialsPath: authPath, verbose, cache: getLimitCache(), ttlMs: CACHE_TTL.USAGE_API, validateCredentials: codexLimitsAuthAdmission(authPath, verbose), fetchLimits: () => getCodexSubscriptionInfo({ verbose, authPath }) });
 }

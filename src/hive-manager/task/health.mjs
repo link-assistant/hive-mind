@@ -1,0 +1,121 @@
+import { recoveryVolumes } from '../../lib/docker/recovery-volumes.mjs';
+import { auditAttempts } from './lib/incident-audit.mjs';
+import { parseArgs } from 'node:util';
+import { pathToFileURL } from 'node:url';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { createBotStateStore } from '../../lib/telegram/state/state-store.mjs';
+import { readExecutionStore } from './lib/read-execution-store.mjs';
+import { inspectQuotaWaits, requestQuotaRecheck } from '../../codex-state/limit-recovery.mjs';
+import { intakeHealth } from '../../lib/telegram/state/intake.mjs';
+import { resolveBotStateDir, readLaunchFailedEvents } from '../../lib/sessions/store.mjs';
+
+export function joinHistory(rows, history) {
+  for (const event of history) {
+    const existing = rows.find(t => event.executionUuid && t.execution === event.executionUuid && (!t.session || t.session === event.sessionName));
+    const match = /Stage ([a-z-]+) \((E[A-Z]+|SQLITE_(?:BUSY|LOCKED|READONLY|IOERR|CORRUPT|FULL|CANTOPEN|NOTADB)|DOCKER_EXIT_\d+|UNKNOWN)\)(?:, cleanup (verified|unconfirmed), retryable (true|false))?/.exec(event.reason || '');
+    const entry = { status: event.status, exitCode: event.exitCode, at: event.ts, cleanup: event.cleanup || match?.[3], cleanupAt: event.cleanupAt, stage: match?.[1], code: match?.[2], retryable: match?.[4] };
+    if (existing) (existing.history ??= []).push(entry);
+    else rows.push({ session: event.sessionName, execution: event.executionUuid, ...entry, source: 'journal', history: [entry] });
+  }
+  return rows;
+}
+export async function taskHealth({ identifier, recheck, audit } = {}) {
+  const snapshot = await createBotStateStore({ log: () => {} }).read();
+  const { tasks, instance, intake } = snapshot.state;
+  const age = time => (Number.isFinite(Date.parse(time)) ? Date.now() - Date.parse(time) : null);
+  let probes;
+  try {
+    probes = JSON.parse(instance.health || 'null');
+  } catch {
+    probes = null;
+  }
+  const stale = age(instance.heartbeatAt) === null || age(instance.heartbeatAt) > 2 * Number(instance.heartbeatMs || 60000);
+  const quota = await inspectQuotaWaits().catch(() => ({ error: 'unreadable' }));
+  const records = await readExecutionStore({ allowMissing: true }).catch(() => null);
+  const docker = await promisify(execFile)('docker', ['ps', '-a', '--format', '{{.Names}} {{.State}}'], { timeout: 5000 })
+    .then(
+      ({ stdout }) =>
+        new Map(
+          stdout
+            .trim()
+            .split('\n')
+            .map(line => line.split(' '))
+        )
+    )
+    .catch(() => null);
+  const rows = Object.entries(tasks).map(([id, task]) => ({
+    id,
+    session: task.sessionName,
+    execution: task.executionUuid,
+    status: task.status,
+    phase: task.phase,
+    phaseAgeMs: age(task.phaseAt),
+    reason: task.phaseReason,
+    provider: task.provider,
+    lastSuccessfulProbe: task.lastSuccessfulProbe,
+    timezone: task.timezone,
+    outstanding: task.outstanding,
+    remaining: task.remaining,
+    merged: task.merged,
+    total: task.total,
+    deadline: task.deadline,
+    waitSince: task.waitSince,
+    resetEstimate: task.resetAt,
+    nextCheck: task.nextCheck,
+    ageMs: age(task.createdAt || task.startedAt),
+    stop: !!task.stopPending,
+    tracked: task.messageId != null,
+    tool: task.tool,
+    command: task.command?.split(/\s+/)[0],
+    retries: task.launchHistory?.length,
+    nextAttempt: task.nextAttemptAt,
+    recovery: task.recoveryAttempts,
+    memoryBytes: task.memoryBytes,
+    capacityBytes: task.capacityBytes,
+    memoryPolicy: task.memoryPolicy,
+    telegramDeliveredAt: task.deliveredAt,
+    recoveryVolumes: task.recoveryVolumes,
+    recoveryMemory: task.recoveryMemory,
+    githubDelivery: task.githubDelivery,
+    lastExecutionAgeMs: age(task.lastExecutionAt),
+    container: task.isolation === 'docker' && task.sessionName ? (docker ? docker.get(task.sessionName) || 'absent' : 'unknown') : undefined,
+    preview: task.source === 'queue' ? (['queued', 'waiting', 'waiting-for-tasks'].includes(task.status) && task.url && Array.isArray(task.args) ? 'restore candidate' : 'reconcile first') : undefined,
+  }));
+  const history = await readLaunchFailedEvents();
+  for (const record of records || []) {
+    const row = rows.find(t => t.execution === record.uuid);
+    const fields = { execution: record.uuid, executionStatus: record.status, exitCode: record.exitCode };
+    if (row) Object.assign(row, fields);
+    else rows.push({ ...fields, session: record.options?.sessionName, source: 'execution' });
+  }
+  joinHistory(rows, history);
+  for (const row of rows) {
+    if (row.status === 'running' && (stale || ['absent', 'exited', 'dead'].includes(row.container) || Number.isInteger(row.exitCode))) row.stale = true;
+  }
+  if (identifier) {
+    const matches = rows.filter(t => [t.id, t.session, t.execution].includes(identifier));
+    if (!matches.length) throw new Error('No matching retained task evidence');
+    return matches;
+  }
+  if (recheck) {
+    const row = rows.find(t => t.session === recheck && t.id);
+    if (!row || stale || row.status !== 'running' || row.stop || row.container !== 'running' || !quota.pending?.includes(recheck)) throw new Error('No confirmed live quota wait eligible for recheck');
+    return { requested: await requestQuotaRecheck(recheck) };
+  }
+  const queued = rows.filter(row => row.preview);
+  const volumes = await recoveryVolumes();
+  const receipts = intakeHealth(resolveBotStateDir());
+  return { ...(audit && { audit: await auditAttempts(records) }), volumes, receipts, source: snapshot.source, consistent: snapshot.consistent, coverageErrors: snapshot.errors.length, intake: intake.state, heartbeatAgeMs: age(instance.heartbeatAt), degraded: !snapshot.consistent || rows.some(row => row.stale) || probes?.resources?.some(r => r.code) || volumes.some(v => v.reason) || Boolean(receipts.pending || receipts.gaps?.length || receipts.outgoing || receipts.coverage) || stale || !probes || probes.degraded || probes.pending?.some(p => p.ageMs > 120000) || !docker || !records, probes, quota, queued: queued.length, oldestWaitMs: queued.reduce((n, row) => Math.max(n, row.ageMs || 0), 0), rows };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    const { values } = parseArgs({ options: { audit: { type: 'boolean' }, help: { type: 'boolean' }, recheck: { type: 'string' } } });
+    if (values.help) console.log('Usage: hive-manager tasks health [--audit] [--recheck SESSION_UUID]');
+    else console.log(JSON.stringify(await taskHealth(values), null, 2));
+  } catch (error) {
+    console.error('Task health unavailable:', error.message);
+    process.exitCode = 1;
+  }
+}

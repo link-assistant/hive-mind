@@ -40,9 +40,9 @@ const RETRYABLE_RM_CODES = new Set(['EBUSY', 'EMFILE', 'ENFILE', 'ENOTEMPTY', 'E
 // dependency reproducible; explicit versions and subpaths remain untouched.
 export const USE_M_PACKAGE_VERSIONS = Object.freeze({
   '@dotenvx/dotenvx': '2.38.2',
-  'command-stream': '4.0.2',
+  'command-stream': '4.0.3',
   getenv: '2.0.0',
-  'links-notation': '0.34.0',
+  'links-notation': '0.35.0',
   'lino-arguments': '0.4.1',
   telegraf: '4.16.3',
   yargs: '18.2.1',

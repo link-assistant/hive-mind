@@ -125,6 +125,12 @@ const PERSISTABLE_FIELDS = [
   'resolvedIssueUrl',
   'resolvedPullRequestUrl',
   'fixProgress',
+  'solveProgress',
+  'telegramRetryAt',
+  'recoveryVolumes',
+  'recoveryMemory',
+  'githubDelivery',
+  'lastExecutionAt',
   'livePullRequest',
   'launchPending',
   'launchedAt',
@@ -445,7 +451,7 @@ export function createSessionStore(options = {}) {
       updateSnapshot(sessions => sessionName in sessions && delete sessions[sessionName]);
       // Issue #2154: carry the reason (when the caller knows it) so the durable
       // event log says why a session ended, not just that it did.
-      appendEvent('complete', sessionName, { status: meta.status ?? null, exitCode: meta.exitCode ?? null, reason: meta.reason ?? null });
+      appendEvent('complete', sessionName, { status: meta.status ?? null, exitCode: meta.exitCode ?? null, reason: meta.reason ?? null, ...(meta.executionUuid && { executionUuid: meta.executionUuid }) });
       log('debug', `Removed session ${sessionName} from snapshot`, meta);
     },
 
@@ -503,10 +509,12 @@ export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImp
     raw = await fsp.readFile(eventsPath, 'utf8');
   } catch (error) {
     if (error?.code === 'ENOENT') return [];
+    console.warn('[sessions] History unavailable', error.code || 'read failed');
     return [];
   }
   const trackedBySession = new Map();
   const launchFailed = [];
+  let malformed = 0;
   for (const line of raw.split(/\r?\n/u)) {
     const trimmed = line.trim();
     if (!trimmed) continue;
@@ -514,6 +522,7 @@ export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImp
     try {
       entry = JSON.parse(trimmed);
     } catch {
+      malformed++;
       continue;
     }
     const eventType = typeof entry?.type === 'string' ? entry.type : typeof entry?.event === 'string' ? entry.event : null;
@@ -521,15 +530,21 @@ export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImp
     if (!sessionName || !eventType) continue;
     if (eventType === 'track' && entry.sessionInfo && typeof entry.sessionInfo === 'object') {
       trackedBySession.set(sessionName, entry.sessionInfo);
-    } else if (eventType === 'complete' && entry.status === 'launch-failed') {
+    } else if (eventType === 'complete' && (entry.status === 'launch-failed' || Number(entry.exitCode) > 0)) {
       const info = trackedBySession.get(sessionName);
       const rawReason = typeof entry.reason === 'string' && entry.reason.trim() ? entry.reason.trim() : null;
+      const removed = rawReason === 'retained-container-removed';
+      const postLaunch = removed && Number.isInteger(info?.completionExitCode);
+      const exitCode = postLaunch ? info.completionExitCode : entry.exitCode;
+      if (removed && exitCode === 0) continue;
       launchFailed.push({
         sessionName,
-        ts: typeof entry.ts === 'string' ? entry.ts : null,
-        status: 'launch-failed',
-        exitCode: null,
-        reason: rawReason ? sanitizeCredentialText(rawReason) : null,
+        ts: removed ? (info?.completionNotifiedAt ?? null) : (entry.ts ?? null),
+        status: removed ? (info?.completionStatus ?? 'unknown') : entry.status,
+        exitCode: exitCode ?? null,
+        ...((entry.executionUuid || info?.executionUuid) && { executionUuid: entry.executionUuid || info.executionUuid }),
+        ...(removed && { cleanupAt: entry.ts, cleanup: rawReason }),
+        reason: removed ? 'Attempt evidence unavailable' : rawReason ? sanitizeCredentialText(rawReason) : null,
         tool: typeof info?.tool === 'string' ? info.tool : null,
         url: typeof info?.url === 'string' ? info.url : null,
         isolationBackend: typeof info?.isolationBackend === 'string' ? info.isolationBackend : null,
@@ -537,6 +552,7 @@ export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImp
       });
     }
   }
+  if (malformed) console.warn('[sessions] Incomplete history, malformed records:', malformed);
   if (Number.isInteger(limit) && limit >= 0 && launchFailed.length > limit) {
     return launchFailed.slice(-limit);
   }

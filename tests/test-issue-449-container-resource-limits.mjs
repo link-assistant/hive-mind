@@ -207,8 +207,11 @@ await test('Telegram startup adapter logs configured limits and exits cleanly on
     logError: message => logs.push(message),
     exit: code => logs.push(`exit:${code}`),
   });
-  assert.deepEqual(limits, { cpu: '50%', memory: '25%', disk: null });
-  assert.match(logs[0], /CPU=50%, RAM=25%, disk=unlimited/);
+  assert.equal(limits.memory, (Math.sqrt(5) - 1) * 50 + '%');
+  assert.equal(limits.memoryPolicy.floor, 50);
+  assert.equal(limits.cpu, '50%');
+  assert.equal(limits.disk, null);
+  assert.match(logs[0], /CPU=50%, RAM=61\.803\d+%, disk=unlimited/);
 
   logs.length = 0;
   initializeTelegramContainerResourceLimits({ containerCpu: '1' }, 'screen', {

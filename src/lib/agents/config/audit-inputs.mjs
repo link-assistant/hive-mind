@@ -97,6 +97,7 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
   const scopes = agentConfigAuditScopes({ tool, homeDir, env });
   for (const [target, value] of (await auditManagedAgentConfig({ tool, systemRoots, fsImpl })).snapshot) snapshot.set(`managed:${target}`, value);
   let entries = 0;
+  let diagnostic = '';
   const inspect = async (target, kind) => {
     let info;
     try {
@@ -160,6 +161,8 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
       }
       const configTargets = [...jsonTargets, ...(inputs.text || []).map(targetPath), ...(name === 'codex' ? codexProfileConfigPaths({ configDir, fsImpl }) : [])];
       for (const target of configTargets) {
+        const relative = inputs.json.find(input => targetPath(input) === target);
+        diagnostic = relative ? ' Tool ' + name + ', ~/' + relative + ' (invalid, unsafe or unreadable)' : '';
         const info = await inspect(target, 'file');
         if (!info) continue;
         if (info.size > BigInt(CONFIG_MAX_BYTES)) throw unsafe();
@@ -168,6 +171,7 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
           if (identity(await handle.stat({ bigint: true })) !== identity(info)) throw unsafe();
           const content = await readBoundedConfig(handle);
           if (jsonTargets.has(target)) {
+            if (relative && !content.trim()) diagnostic = ' Tool ' + name + ', ~/' + relative + ' (empty JSON)';
             validateJsonConfig(content, target === selected.file || target.endsWith('.jsonc'));
           } else {
             // Validate the full document before building a repair plan.
@@ -178,6 +182,7 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
           await handle.close();
         }
       }
+      diagnostic = '';
       if (name === 'codex') {
         const directory = path.join(configDir, 'skills', '.system');
         const stock = await validateCodexStockSkills({ directory, fsImpl, allowPrevious: true }).catch(async error => {
@@ -204,6 +209,8 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
     return snapshot;
   } catch (error) {
     if (error instanceof CodexStockBaselineError) throw error;
-    throw unsafe();
+    const failure = unsafe();
+    failure.message += diagnostic;
+    throw failure;
   }
 }

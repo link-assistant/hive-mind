@@ -71,7 +71,7 @@ export async function copyDockerGitConfig(container, { source, target }, env = p
       signal: AbortSignal.timeout(30_000),
     });
     const [code] = await once(child, 'close');
-    if (code !== 0) throw new Error('Docker could not install the task Git config');
+    if (code !== 0) throw Object.assign(new Error('Docker could not install the task Git config'), { code: `DOCKER_EXIT_${code}` });
   } finally {
     await input.close();
   }

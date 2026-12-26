@@ -1,3 +1,7 @@
+import { shouldRefreshDockerFilesystemSize } from './filesystem.mjs';
+export { DOCKER_FILESYSTEM_REFRESH_INTERVAL_MS, shouldRefreshDockerFilesystemSize } from './filesystem.mjs';
+import { hasMainOom } from '../../../recovery/oom.mjs';
+import { observeWork, boundedProbe } from '../../runtime/probe-deadline.mjs';
 import { cloudItems } from '../../git-hosting/hosts.mjs';
 /**
  * Session monitoring for Telegram bot
@@ -21,6 +25,7 @@ import { cloudItems } from '../../git-hosting/hosts.mjs';
  */
 import { sessionLogStartBytes } from '../recovery-footer.mjs';
 import { reportRecoveryLifecycle, recoveryLifecycleCallback } from '../recovery-lifecycle.mjs';
+import { afterOom } from '../../docker/task-memory.mjs';
 import { reportFixProgress } from '../../cli/fix/progress.mjs'; // Issue #3326: show /fix's "waiting for CI/CD" phase.
 import { reportSolveProgress } from '../../cli/solve/progress.mjs'; // Issue #4091: show /solve's watch phase.
 import { getSessionIssueContext, reportLivePullRequestLink } from '../live-pr-link.mjs'; // Issue #3469: PR link while running.
@@ -201,7 +206,7 @@ function isPersistableSession(sessionInfo) {
   return Boolean(sessionInfo?.isolationBackend && sessionInfo?.sessionId);
 }
 function persistSessionSnapshot(sessionName, sessionInfo) {
-  if (!sessionStore || !isPersistableSession(sessionInfo)) return;
+  if (!sessionStore || activeSessions.get(sessionName) !== sessionInfo || !isPersistableSession(sessionInfo)) return;
   try {
     sessionStore.persist(sessionName, sessionInfo);
   } catch {
@@ -279,7 +284,7 @@ export function untrackSession(sessionName, verbose = false, details = {}) {
   }
   if (sessionStore && isPersistableSession(sessionInfo)) {
     try {
-      sessionStore.remove(sessionName, { status: 'launch-failed', exitCode: null, reason });
+      sessionStore.remove(sessionName, { status: 'launch-failed', exitCode: details.exitCode ?? null, reason, ...(details.executionUuid && { executionUuid: details.executionUuid }) });
     } catch (error) {
       console.error(`[session-monitor] Could not remove untracked session ${sessionName}: ${error.message}`);
     }
@@ -523,38 +528,7 @@ async function getDockerContainerFilesystemSizeForSession(sessionName, sessionIn
     return null;
   }
 }
-/**
- * How long a docker writable-layer measurement stays good enough while the
- * session is still running (issue #2189).
- *
- * `docker ps --size` walks the container's whole writable layer. On the 27 GB
- * layer in the captured incident that is expensive, and the monitor was paying
- * it once per session per 30-second poll for no gain: the number is only ever
- * *reported* at completion. The completion measurement is never throttled, so
- * the number in the report is still fresh.
- */
-export const DOCKER_FILESYSTEM_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
-/**
- * Whether the writable-layer size should be measured on this poll.
- *
- * @param {Object} sessionInfo
- * @param {Object} [options]
- * @param {boolean} [options.stillRunning] - The session is still executing
- * @param {number} [options.now] - Epoch ms (injectable for tests)
- * @param {number} [options.intervalMs]
- * @returns {boolean}
- */
-export function shouldRefreshDockerFilesystemSize(sessionInfo, { stillRunning = true, now = Date.now(), intervalMs = DOCKER_FILESYSTEM_REFRESH_INTERVAL_MS } = {}) {
-  if (sessionInfo?.isolationBackend !== 'docker') return false;
-  // The completion report quotes this number, so it is always measured fresh.
-  if (!stillRunning) return true;
-  // A configured disk limit is an enforcement control, not just a completion
-  // diagnostic, so measure it on every monitor tick (30 seconds by default).
-  if (Number.isFinite(sessionInfo?.containerResourceLimits?.diskBytes)) return true;
-  const observedAt = Date.parse(sessionInfo?.containerFilesystemLastObservedAt || '');
-  if (!Number.isFinite(observedAt)) return true;
-  return now - observedAt >= intervalMs;
-}
+
 export { formatContainerResourceLimitExceededSection };
 export function enforceContainerDiskLimitForSession(sessionName, sessionInfo, observedBytes, options = {}) {
   return enforceContainerDiskLimit(sessionName, sessionInfo, observedBytes, {
@@ -563,7 +537,8 @@ export function enforceContainerDiskLimitForSession(sessionName, sessionInfo, ob
   });
 }
 async function refreshDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose = false, sizeProvider = null } = {}) {
-  const bytes = await getDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose, sizeProvider });
+  const bytes = await boundedProbe('layer size', () => getDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose, sizeProvider }), AbortSignal.timeout(5500)).catch(() => null);
+  if (activeSessions.get(sessionName) !== sessionInfo) return null;
   if (!Number.isFinite(bytes)) return null;
   sessionInfo.containerFilesystemLastBytes = bytes;
   sessionInfo.containerFilesystemLastObservedAt = new Date().toISOString();
@@ -629,13 +604,15 @@ export async function monitorSessions(bot, verbose = false, options = {}) {
     // log and posted a notice, and the later copies — finding the recovery
     // budget already spent — overwrote "recovering" with "❌ failed".
     if (sessionsInFlight.has(entry.sessionName) || dockerControlsInFlight.has(entry.sessionName)) {
-      if (verbose) console.log(`[VERBOSE] Session ${entry.sessionName} is still being handled by an earlier monitor tick; skipping it this tick (issue #2408)`);
+      // Monitor age is reported by the heartbeat. Overlap alone is expected.
       continue;
     }
     sessionsInFlight.add(entry.sessionName);
+    const finish = observeWork('monitor', entry.sessionName);
     try {
       await monitorTrackedSession(bot, entry, verbose, options);
     } finally {
+      finish();
       sessionsInFlight.delete(entry.sessionName);
     }
   }
@@ -662,6 +639,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   // a notification the user already had — because a late failure in that
   // pipeline (or a bot restart) left the session tracked. Finalize it here,
   // before any status probe, and do none of that work again.
+  if (sessionInfo.launchOwned) return;
   if (sessionInfo.explicitResumePending) {
     const runner = options.isolationRunner || (await getIsolationRunner());
     await reconcileInterruptedResume({ sessionName, sessionInfo }, runner, verbose);
@@ -680,7 +658,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     }
     return;
   }
-  const probeOptions = { verbose, runnerProvider: options.isolationRunner?.isExecutingSessionStatus ? () => options.isolationRunner : getIsolationRunner, reconcilePause: true, statusProvider: options.statusProvider, exitFromLog: options.exitFromLog, backendAlive: options.backendAlive, sessionRunning: options.sessionRunning };
+  const probeOptions = { verbose, probeTimeoutMs: options.probeTimeoutMs, runnerProvider: options.isolationRunner?.isExecutingSessionStatus ? () => options.isolationRunner : getIsolationRunner, reconcilePause: true, statusProvider: options.statusProvider, exitFromLog: options.exitFromLog, backendAlive: options.backendAlive, sessionRunning: options.sessionRunning };
   if (isCompletionHandled(sessionInfo)) {
     // Issue #3209: a latch without an exit code may predate the execution itself; a session found running is un-latched so its real end gets reported.
     if (hasUnknownExitLatch(sessionInfo) && (await getIsolationSessionState(sessionName, sessionInfo, probeOptions)).running) {
@@ -704,7 +682,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     // when the status record is unavailable. Terminal $ statuses are
     // authoritative so completed screen sessions do not stay blocked.
     const state = await getIsolationSessionState(sessionName, sessionInfo, probeOptions);
-    if (dockerControlsInFlight.has(sessionName)) return;
+    if (activeSessions.get(sessionName) !== sessionInfo || dockerControlsInFlight.has(sessionName)) return;
     stillRunning = state.running;
     launchUnobserved = state.launchUnobserved === true;
     exitCode = state.exitCode;
@@ -769,14 +747,14 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   }
   if (stillRunning) await reportRecoveryLifecycle({ bot, sessionName, sessionInfo, statusResult, options, verbose, lookupPullRequest: () => resolvePullRequestUrlForSession(sessionInfo, { verbose, lookupLinkedPullRequest: options.lookupLinkedPullRequest, statusResult, readFile: options.readFile }), persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent });
   if (stillRunning && sessionInfo?.command === 'fix' && !sessionInfo.recoveryLifecycle) await (options.reportFixProgress || reportFixProgress)({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
-  if (stillRunning && sessionInfo?.command === 'solve' && !sessionInfo.recoveryLifecycle) await (options.reportSolveProgress || reportSolveProgress)({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
+  if (stillRunning && ['solve', 'fix'].includes(sessionInfo?.command) && !sessionInfo.recoveryLifecycle) await (options.reportSolveProgress || reportSolveProgress)({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
   if (stillRunning || sessionInfo.killRecoveryResumed || sessionInfo.urlContext?.type === 'pull') await (options.reportLivePullRequestLink || reportLivePullRequestLink)({ completed: !stillRunning, lookupIssue: options.lookupIssue, bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
   if (stillRunning && sessionInfo.isolationBackend) {
     // Issue #2303: log markers can be an hour stale when the disk fills, and the removed container frees it again — only a live sample shows it.
     const hostDisk = await observeHostDiskForSession(sessionInfo, { statusResult, statfs: options.hostDiskProvider, verbose });
     if (hostDisk?.significant) persistSessionSnapshot(sessionName, sessionInfo);
   }
-  if (shouldRefreshDockerFilesystemSize(sessionInfo, { stillRunning })) {
+  if (stillRunning && shouldRefreshDockerFilesystemSize(sessionInfo, { stillRunning })) {
     observedContainerFilesystemBytes = await refreshDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, {
       verbose,
       sizeProvider: options.dockerContainerSizeProvider,
@@ -793,6 +771,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     // status before the next monitor tick builds the completion report.
     if (enforcement?.stopped) return;
   }
+  if (activeSessions.get(sessionName) !== sessionInfo) return;
   if (!stillRunning) {
     console.log(`Session ${sessionName} has finished. Sending notification to chat ${sessionInfo.chatId}`);
     try {
@@ -980,6 +959,15 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       let killRecovery = { resumed: false, sessionId: null, attempt: 0, maxAttempts: 0 };
       const canRecover = !sessionInfo.stopRequestedByUser && !killReport.stopped;
       const shouldAttemptKillRecovery = canRecover && (killReport.killed || killReport.oomEventOnly) && !killReport.deliberateStop && !sessionInfo?.containerResourceLimitExceeded;
+      const limits = sessionInfo.containerResourceLimits;
+      if (shouldAttemptKillRecovery && limits?.requested?.memoryPolicy && (killReport.oomEventOnly || hasMainOom(statusResult) || statusResult?.cgroupMemory?.oomKills > 0)) {
+        const next = afterOom(limits.requested, { container: sessionInfo.dockerContainerName || sessionName, kills: statusResult?.cgroupMemory?.oomKills, main: hasMainOom(statusResult), event: [sessionName, sessionInfo.killRecoveryAttempts || 0].join('/') });
+        if (next !== limits.requested) {
+          limits.requested = next;
+          limits.lastPeakBytes = statusResult?.cgroupMemory?.peakBytes;
+          persistSessionSnapshot(sessionName, sessionInfo);
+        }
+      }
       if (killReport.killed || killReport.oomEventOnly) {
         // Issue #2408: one durable line per kill/OOM decision, so "why was this
         // (not) restarted?" can be answered from the session log afterwards.

@@ -5,6 +5,7 @@
  * by the session monitor because Docker does not expose a portable per-container
  * storage quota for every storage driver.
  */
+import { runtimeMemory, verifiedLimit } from './task-memory.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -59,9 +60,10 @@ function resolveValue(parsed, capacity, label, { integer = true } = {}) {
 /** Validate limit strings without introducing implicit defaults. */
 export function normalizeContainerResourceLimits(input = {}) {
   const normalized = {
-    cpu: normalizeOptionalValue(input.cpu),
-    memory: normalizeOptionalValue(input.memory),
-    disk: normalizeOptionalValue(input.disk),
+    ...(input?.memoryPolicy && { memoryPolicy: input.memoryPolicy }),
+    cpu: normalizeOptionalValue(input?.cpu),
+    memory: normalizeOptionalValue(input?.memory),
+    disk: normalizeOptionalValue(input?.disk),
   };
   if (normalized.cpu) parseCpuCores(normalized.cpu);
   if (normalized.memory) parseBytes(normalized.memory, 'Memory');
@@ -117,7 +119,7 @@ export function buildDockerUpdateArgs(resolved = {}) {
 
 export async function runDockerResourceCommand(args, { spawnImpl = spawn } = {}) {
   return new Promise(resolve => {
-    const child = spawnImpl('docker', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = spawnImpl('docker', args, { timeout: 30000, killSignal: 'SIGKILL', stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = '';
     child.stderr?.on('data', chunk => {
       stderr += chunk.toString();
@@ -132,11 +134,14 @@ export async function applyDockerContainerResourceLimits(containerName, input = 
   try {
     const requested = normalizeContainerResourceLimits(input);
     const capacity = options.capacity || getContainerResourceCapacity(options);
+    if (requested.memory?.endsWith('%') && !options.capacity) capacity.memoryBytes = await runtimeMemory(containerName, capacity.memoryBytes, options.readDocker);
     const resolved = resolveContainerResourceLimits(requested, capacity);
+    if (resolved.memoryBytes) resolved.capacityBytes = capacity.memoryBytes;
     const args = buildDockerUpdateArgs(resolved);
     if (args.length === 0) return { success: true, error: null, resolved };
     const result = await (options.runDocker || runDockerResourceCommand)([...args, containerName]);
     if (!result?.success) return { success: false, error: `Could not apply Docker resource limits: ${result?.error || 'unknown Docker error'}`, resolved };
+    if (resolved.memoryBytes && !options.stopped && (!options.runDocker || options.readDocker)) resolved.memoryBytes = await verifiedLimit(containerName, resolved.memoryBytes, options.readDocker);
     return { success: true, error: null, resolved };
   } catch (error) {
     return { success: false, error: error?.message || String(error), resolved: null };

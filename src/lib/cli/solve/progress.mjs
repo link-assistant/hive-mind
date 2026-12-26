@@ -19,6 +19,7 @@
  *
  * Kept free of GitHub/network imports so the Telegram bot can load it cheaply.
  */
+import { deliverProgress, observeDelivery } from '../../sessions/delivery.mjs';
 import { readLogTailText } from '../../logging/bounded-read.mjs';
 import { safeEditMessageText } from '../../telegram/messages/telegram-safe-reply.mjs';
 import { formatExecutingWorkSessionMessage } from '../../logging/work-session-formatting.mjs';
@@ -38,7 +39,7 @@ export const SOLVE_PROGRESS_MARKER = '[HIVE-MIND SOLVE]';
  *  - `watch`: the AI finished; the pull request is monitored until mergeable;
  *  - `finished`: monitoring ended with a decision (`decision`, `reason`).
  */
-export const SOLVE_PROGRESS_PHASES = Object.freeze(['executing', 'uploading-log', 'watch', 'finished']);
+export const SOLVE_PROGRESS_PHASES = Object.freeze(['unknown', 'awaiting-log', 'waiting-limits', 'verifying', 'resuming', 'sleeping', 'executing', 'uploading-log', 'watch', 'finished']);
 
 /** Bytes of log tail inspected per monitor tick. A watch check prints a few KB. */
 export const SOLVE_PROGRESS_TAIL_BYTES = 65536;
@@ -78,23 +79,38 @@ export const resetSolveProgressForTests = () => {
 
 /** The latest valid `/solve` progress event in `logText`, or `null`. */
 export function parseSolveProgressEvent(logText) {
+  // Two detached followers may flush older events after newer ones.
+  let latest = null;
   const lines = String(logText || '').split('\n');
   for (let i = lines.length - 1; i >= 0; i--) {
     const match = /^(?:\[[^\]]*\] )*\[HIVE-MIND SOLVE\] (\{.*\})\r?$/.exec(lines[i]);
     if (!match) continue;
     try {
       const event = JSON.parse(match[1]);
-      if (event && SOLVE_PROGRESS_PHASES.includes(event.phase)) return event;
+      if (!event || !SOLVE_PROGRESS_PHASES.includes(event.phase)) continue;
+      if (!latest || (Date.parse(event.at) || 0) > (Date.parse(latest.at) || 0)) latest = event;
     } catch {
       // Tool output may quote or truncate markers.
     }
   }
-  return null;
+  return latest;
 }
 
 /** The single-line reply header for a `/solve` progress event. @telegram-markdown */
 export function formatSolveProgressStatus(event, { locale = null, now = Date.now() } = {}) {
   if (!event) return null;
+  const params = {
+    detail: [{ codex: 'Codex', claude: 'Claude', gemini: 'Gemini', opencode: 'OpenCode', agent: 'Agent', qwen: 'Qwen', antigravity: 'Antigravity' }[event.provider] || null, Number.isFinite(Date.parse(event.resetAt)) ? new Date(event.resetAt).toISOString() : null]
+      .filter(Boolean)
+      .map(v => ' · ' + v)
+      .join(''),
+  };
+  if (event.phase === 'awaiting-log') return text(locale, 'telegram.solve_progress.awaiting_log', '⏳ Awaiting log');
+  if (event.phase === 'unknown') return text(locale, 'telegram.solve_progress.unknown', '❔ Task status unknown');
+  if (event.phase === 'waiting-limits') return text(locale, 'telegram.solve_progress.waiting_limits', '⏳ Waiting for usage limits{{detail}}', params);
+  if (event.phase === 'verifying') return text(locale, 'telegram.solve_progress.verifying', '⏳ Waiting for verified access{{detail}}', params);
+  if (event.phase === 'resuming') return text(locale, 'telegram.solve_progress.resuming', '🔄 Resuming{{detail}}', params);
+  if (event.phase === 'sleeping') return text(locale, 'telegram.solve_progress.sleeping', '⏳ Waiting before retry{{detail}}', params);
   if (event.phase === 'uploading-log') return text(locale, 'telegram.solve_progress.uploading_log', '📎 Uploading the session log...');
   if (event.phase !== 'watch') return text(locale, 'telegram.work_session_executing', '⏳ Executing...');
   const since = new Date(event.since ?? NaN).getTime();
@@ -111,44 +127,68 @@ export function formatSolveProgressMessage({ event, sessionName, sessionInfo = {
 }
 
 /** Identity of what the reply shows, without the ticking clocks; plus a refresh bucket. */
-const progressKey = (event, now) => JSON.stringify([event.phase, event.since || null, event.phase === 'watch' ? Math.floor(now / SOLVE_PROGRESS_REFRESH_MS) : null]);
+const progressKey = (event, now) => JSON.stringify([event.phase, event.resetAt, event.reason, event.provider, event.since || null, event.phase === 'watch' ? Math.floor(now / SOLVE_PROGRESS_REFRESH_MS) : null]);
 
 /**
  * Mirror the latest `/solve` progress marker into the Telegram reply.
  *
- * Best effort: never throws and never changes the task. Before the first
- * marker the reply is left alone (`⏳ Executing...`). When the markers left the
- * log tail (the AI is printing again after a restart), the reply goes back to
- * `⏳ Executing...` once.
+ * A known log may appear shortly after launch. Missing status evidence
+ * must never supply a new execution marker or overwrite a current wait.
  */
 export async function reportSolveProgress({ bot, sessionName, sessionInfo, statusResult = null, verbose = false, readTail = readLogTailText, persist = () => {}, now = Date.now(), editMessage = safeEditMessageText } = {}) {
   try {
-    if (!sessionInfo || sessionInfo.command !== 'solve' || sessionInfo.recoveryLifecycle) return null;
+    if (!sessionInfo || !['solve', 'fix'].includes(sessionInfo.command) || sessionInfo.recoveryLifecycle) return null;
     const state = sessionInfo.solveProgress || {};
     const logPath = statusResult?.logPath || sessionInfo.logPath || null;
+    // An unavailable status probe may supply no path at all. In that case
+    // we have no evidence about log availability and leave the card alone.
     if (!logPath) return null;
-    let event = parseSolveProgressEvent(await readTail(logPath, { maxBytes: SOLVE_PROGRESS_TAIL_BYTES }));
-    if (!event) {
-      if (!state.phase || state.phase === 'executing') return null;
-      event = { phase: 'executing' };
+    const text = await readTail(logPath, { maxBytes: SOLVE_PROGRESS_TAIL_BYTES });
+    observeDelivery(sessionInfo, text, persist, now);
+    const tail = parseSolveProgressEvent(text);
+    if (tail?.phase === 'executing' && Number.isFinite(Date.parse(tail.at)) && !(Date.parse(tail.at) <= Date.parse(sessionInfo.lastExecutionAt))) {
+      sessionInfo.lastExecutionAt = tail.at;
+      persist();
     }
+    let event = state.pending && (!tail || Date.parse(tail.at) <= Date.parse(state.pending.at)) ? state.pending : tail;
+    // Start the grace period at launch, so a bot restart cannot reset it.
+    // Timestamp the placeholder at launch to let late log records replace it.
+    const launch = new Date(sessionInfo.launchedAt || sessionInfo.startTime).getTime();
+    const prior = state.pending || state.event;
+    const awaiting = !text && now - launch < 90000;
+    // Only enter this state during startup. A missing tail on an older
+    // session can be part of terminal reconciliation (including a sticky
+    // Docker OOM flag), where a new placeholder would be misleading.
+    if (!tail && !sessionInfo.fixProgress && Number.isFinite(launch) && (prior?.reason === 'missing-log' || (!prior && !state.phase && awaiting))) {
+      event = { phase: awaiting ? 'awaiting-log' : 'unknown', at: new Date(launch).toISOString(), reason: 'missing-log' };
+    }
+    const evidence = event || state.event;
+    // A stale upload cannot describe an indefinite quiet period. An explicit
+    // wait survives rollover until its probe is overdue or the worker resumes.
+    if (evidence && ((evidence.phase === 'uploading-log' && now - Date.parse(evidence.at) > 2 * SOLVE_PROGRESS_REFRESH_MS) || (['verifying', 'waiting-limits', 'sleeping'].includes(evidence.phase) && now - Date.parse(evidence.nextCheck) > 2 * SOLVE_PROGRESS_REFRESH_MS))) {
+      event = { phase: 'unknown', at: evidence.at, reason: 'stale' };
+    }
+    if (!event || sessionInfo.completionStatus || [state.pending, state.event, sessionInfo.fixProgress?.event, sessionInfo.fixProgress?.pending].some(previous => Date.parse(event.at) < Date.parse(previous?.at))) return null;
     if (event.phase === 'finished') return null; // the completion message follows
     const key = progressKey(event, now);
-    if (key === state.key) return null;
+    if (key === state.key) {
+      if (state.pending || Date.parse(event.at) > Date.parse(state.event?.at)) {
+        sessionInfo.solveProgress = { ...state, pending: undefined, event };
+        persist();
+      }
+      return null;
+    }
     const locale = sessionInfo.locale || null;
     const message = formatSolveProgressMessage({ event, sessionName, sessionInfo, locale, now });
     if (!message || !bot?.telegram || !sessionInfo.messageId) return null;
-    let delivered = false;
-    try {
-      await editMessage(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, { locale, verbose });
-      delivered = true;
-    } catch (error) {
-      if (/message is not modified/i.test(error?.message || '')) delivered = true;
-      else console.warn(`[solve-progress] Telegram update failed for ${sessionName}: ${error?.message || error}`);
+    const delivered = await deliverProgress(sessionInfo, now, () => editMessage(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, { locale, verbose }));
+    if (!delivered) {
+      sessionInfo.solveProgress = { ...state, pending: event, pendingHeader: formatSolveProgressStatus(event, { locale, now }) };
+      persist();
     }
     if (delivered) {
       // The live PR link redraws the reply with this header (session-live-pr-link).
-      sessionInfo.solveProgress = { phase: event.phase, key, event, header: formatSolveProgressStatus(event, { locale, now }) };
+      sessionInfo.solveProgress = { phase: event.phase, key, event, deliveredAt: new Date(now).toISOString(), header: formatSolveProgressStatus(event, { locale, now }) };
       if (verbose) console.log(`[VERBOSE] [solve-progress] ${sessionName}: ${event.phase}${event.blocker ? ` (${event.blocker})` : ''}`);
       persist();
     }

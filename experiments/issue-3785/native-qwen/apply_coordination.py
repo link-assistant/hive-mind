@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 
 PIN = "9fedccce4168eab09d86b58d0252f22a2aec7f0ac0e1342e45b8494cfc69e588"
-LOCK_PIN = "6271784aa3773fc3a54056bf1ce8fd7b1f2da3a813e01537c47bcbc6d674c568"
+LOCK_PIN = "10f8550203e4cdd9c047b206a529b3121f54cc65a8a6919427e0f0658e57189c"
 here = Path(__file__).resolve().parent
 root = Path(sys.argv[1]).resolve(strict=True)
 if json.loads((root / "package.json").read_text())["version"] != "0.26.1":

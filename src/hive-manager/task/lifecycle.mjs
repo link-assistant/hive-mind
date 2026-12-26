@@ -90,28 +90,38 @@ async function preview(policy) {
 
 try {
   const [action, payload] = process.argv.slice(2);
-  const { policy, candidate } = JSON.parse(payload);
-  let result;
-  if (action === 'preview') result = await preview(policy);
-  else {
-    await requireLocalTaskDaemon();
-    verifyMemory(policy.minMemoryMiB);
-    if (action === 'repair' && executionId.test(candidate?.uuid ?? '')) {
-      const { target } = candidate;
-      const id = target.id.slice(7);
-      const outcomes = await applyTaskRecordRepair([candidate.uuid], {
-        expected: { ...target, id },
-        hasWatcher: async name => {
-          const watchers = await observedWatchers();
-          return watchers.has(name) || watchers.has(id);
-        },
-      });
-      result = outcomes[0] ?? { uuid: candidate.uuid, state: 'changed' };
-    } else if (action === 'recover' && executionId.test(candidate?.id ?? '') && digestPattern.test(candidate.approval ?? '')) {
-      result = await applyProfileRecovery({ ...policy.recovery, profile: true }, candidate);
-    } else throw new Error('Invalid task lifecycle action.');
+  if (action === '--help' || action === '-h' || !action) {
+    console.log('Usage: hive-manager tasks lifecycle EXECUTION_OR_SESSION_UUID');
+  } else if (executionId.test(action) && !payload) {
+    const { taskHealth } = await import('./health.mjs');
+    console.log(JSON.stringify(await taskHealth({ identifier: action }), null, 2));
+  } else {
+    if (!['preview', 'repair', 'recover'].includes(action) || !payload) throw new Error('Expected an execution or session UUID.');
+
+    const { policy, candidate } = JSON.parse(payload);
+    if (!policy || !Array.isArray(policy.repairRecords)) throw new Error('Invalid lifecycle policy.');
+    let result;
+    if (action === 'preview') result = await preview(policy);
+    else {
+      await requireLocalTaskDaemon();
+      verifyMemory(policy.minMemoryMiB);
+      if (action === 'repair' && executionId.test(candidate?.uuid ?? '')) {
+        const { target } = candidate;
+        const id = target.id.slice(7);
+        const outcomes = await applyTaskRecordRepair([candidate.uuid], {
+          expected: { ...target, id },
+          hasWatcher: async name => {
+            const watchers = await observedWatchers();
+            return watchers.has(name) || watchers.has(id);
+          },
+        });
+        result = outcomes[0] ?? { uuid: candidate.uuid, state: 'changed' };
+      } else if (action === 'recover' && executionId.test(candidate?.id ?? '') && digestPattern.test(candidate.approval ?? '')) {
+        result = await applyProfileRecovery({ ...policy.recovery, profile: true }, candidate);
+      } else throw new Error('Invalid task lifecycle action.');
+    }
+    process.stdout.write(`${JSON.stringify(result)}\n`);
   }
-  process.stdout.write(`${JSON.stringify(result)}\n`);
 } catch (error) {
   process.stderr.write(`hive-manager: ${error.message}\n`);
   process.exitCode = 1;

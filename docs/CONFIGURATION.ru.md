@@ -329,7 +329,7 @@ pull request ещё не mergeable, очередь слияния ждёт до
 | `TELEGRAM_SOLVE_RESPECT_BLOCKERS`               | false         | Экспериментально: команды solve учитывают блокеры и открытые подзадачи GitHub, как с `--respect-blockers`      |
 | `TELEGRAM_BATCH_RESPECT_BLOCKERS`               | true          | Команда solve с несколькими ссылками сначала запускает незаблокированные задачи, остальные — после их блокеров |
 | `TELEGRAM_CONTAINER_CPU`                        | (нет)         | Ограничение CPU Docker-задачи: фиксированные ядра (`1.5`) или процент хоста (`50%`)                            |
-| `TELEGRAM_CONTAINER_MEMORY`                     | 25%           | Ограничение ОЗУ Docker-задачи: размер (`2GiB`) или процент хоста (`25%`)                                       |
+| `TELEGRAM_CONTAINER_MEMORY`                     | 61.8034%      | Ограничение ОЗУ Docker-задачи: размер (`2GiB`) или процент хоста (`25%`)                                       |
 | `TELEGRAM_CONTAINER_DISK`                       | (нет)         | Ограничение writable layer Docker-задачи: размер (`20GB`) или процент доступного диска (`10%`)                 |
 | `TELEGRAM_CONTAINER_CPU_PENALTY`                | `true`        | Ограничивать Docker-задачу, которая загружает все свои CPU (issue #2801); `false` отключает                    |
 | `TELEGRAM_CONTAINER_CPU_PENALTY_CPUS`           | `2`           | Сколько CPU остаётся у оштрафованной Docker-задачи                                                             |

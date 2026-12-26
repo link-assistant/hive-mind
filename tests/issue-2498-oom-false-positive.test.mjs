@@ -202,3 +202,8 @@ test('announceKillOnPullRequest forwards the deliberate stop to the notice', asy
   assert.equal(result.posted, true);
   assert.match(bodies[0], AUTH_STOP);
 });
+
+test('a surviving worker skips a duplicate upload without claiming attachments were disabled', async () => {
+  const { attachIntermediateSessionLog } = await import('../src/lib/sessions/kill/recovery.mjs');
+  assert.deepEqual(await attachIntermediateSessionLog({ attachLogs: true, completed: true, verbose: true }), { uploaded: false, skipped: 'completed-session' });
+});

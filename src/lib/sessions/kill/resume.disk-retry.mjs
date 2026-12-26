@@ -58,9 +58,10 @@ export function requiredDiskBytes(sessionInfo) {
  */
 export async function measureRecoveryFreeBytes({ sessionInfo, runner, verbose = false, getFreeMB = getFreeDiskSpaceMB }) {
   if (sessionInfo?.isolationBackend === 'docker' && typeof runner?.checkDockerDiskSpace === 'function') {
-    const disk = await Promise.resolve(runner.checkDockerDiskSpace(verbose)).catch(() => null);
+    const disk = await Promise.resolve(runner.checkDockerDiskSpace(verbose, { requireRoot: true })).catch(() => null);
     if (Number.isFinite(disk?.availableGiB)) return disk.availableGiB * 1024 * MB;
   }
+  if (sessionInfo?.isolationBackend === 'docker') return null;
   const freeMB = await Promise.resolve(getFreeMB(DEFAULT_TMP_ROOT)).catch(() => null);
   return Number.isFinite(freeMB) ? freeMB * MB : null;
 }
@@ -87,6 +88,8 @@ export async function relaunchDiskRefusedRecovery({ sessionName, sessionInfo, ru
   let told = false;
   const headroom = await waitForSnapshotDiskHeadroom({
     measure,
+    requireKnown: true,
+    cancelled: () => sessionInfo.stopRequestedByUser,
     onWaiting: async evaluation => {
       if (told) return;
       told = true;
@@ -97,6 +100,7 @@ export async function relaunchDiskRefusedRecovery({ sessionName, sessionInfo, ru
     ...(diskSleep ? { sleep: diskSleep } : {}),
     ...(diskNow ? { now: diskNow } : {}),
   });
+  if (sessionInfo.stopRequestedByUser) return giveUp('stopped-by-user', 'Recovery cancelled.');
   if (!headroom.ok) return giveUp('disk-still-full', `Disk space did not free up within ${Math.round(waitMs / 60000)} minutes (${formatGiB(headroom.evaluation.availableBytes)} free, ${formatGiB(required)} needed); the recovery session was not relaunched (issue #2888).`);
 
   // Same attempt: the refused run did no work. The counter is put back on the

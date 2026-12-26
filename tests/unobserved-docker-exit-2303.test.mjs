@@ -252,6 +252,7 @@ test('end to end: killed, diagnosed as disk full, announced and auto-resumed', a
   const statusResult = { ...incidentStatus, logPath };
   const common = {
     dockerContainerSizeProvider: async () => 122.7 * 1e9,
+    lookupIssue: async () => undefined,
     lookupLinkedPullRequest: async () => 'https://github.com/link-foundation/meta-language/pull/196',
     lookupPullRequestState: async () => ({ merged: false, mergedAt: null }),
     env: { HIVE_MIND_SESSION_KILL_RESUME_DELAY: '0' },

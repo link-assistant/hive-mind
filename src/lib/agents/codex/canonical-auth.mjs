@@ -1,6 +1,6 @@
 /** Read the selected native credential authority without private-home fallback. */
 import path from 'node:path';
-import { readlink } from 'node:fs/promises';
+import { operatorEntry, retryStorageRead } from './operator-storage.mjs';
 import { homedir } from 'node:os';
 import { absoluteCanonicalStoragePath, readCanonicalAuthFile } from '../../auth/canonical-auth-file.mjs';
 
@@ -20,7 +20,7 @@ export function selectedCodexAuthHome(env = process.env) {
 export async function readCanonicalCodexAuth(root, { configurationHome, expectedIdentity } = {}) {
   if (typeof root !== 'string' || typeof configurationHome !== 'string' || configurationHome.startsWith(`${root}${path.sep}`)) throw refused();
   if (root.startsWith(`${configurationHome}${path.sep}`) && !isReservedCodexAuthority(root, configurationHome)) throw refused();
-  return readCanonicalAuthFile(root, { configurationHome, expectedIdentity, filename: 'auth.json', refused });
+  return retryStorageRead(() => readCanonicalAuthFile(root, { configurationHome, expectedIdentity, filename: 'auth.json', refused }));
 }
 
 // prepareCodexOperatorAuth installs exactly this relative link. Version the
@@ -30,8 +30,11 @@ export const operatorAuthDirectory = () => path.join(operatorHome(), '.hive-mind
 
 export async function resolveCodexLimitsAuthPath(authPath) {
   if (selectedCodexAuthHome() || authPath !== path.join(operatorHome(), 'auth.json')) return authPath;
-  const target = await readlink(authPath).catch(() => null);
-  return target === '.hive-mind-auth/auth.json' ? path.join(operatorAuthDirectory(), 'auth.json') : authPath;
+  const target = path.join(operatorAuthDirectory(), 'auth.json');
+  const { current, linked } = await operatorEntry(authPath, target);
+  if (!current || current.isFile()) return authPath;
+  if (!linked) throw refused();
+  return target;
 }
 
 export async function readOperatorCodexAuth() {
@@ -40,3 +43,10 @@ export async function readOperatorCodexAuth() {
   if ((await resolveCodexLimitsAuthPath(link)) !== path.join(root, 'auth.json')) throw refused();
   return readCanonicalCodexAuth(root, { configurationHome: root });
 }
+
+export const unavailableCodexStorage = error => ({
+  success: false,
+  failureKind: 'storage',
+  cause: error.code === 'ENOENT' ? 'missing' : error instanceof SyntaxError || error.code === 'EINCOMPLETE' ? 'incomplete' : ['EINVAL', 'EIO', 'ESTALE', 'EBUSY', 'EAGAIN'].includes(error.code) ? 'transient' : 'unsafe',
+  error: 'Codex storage unavailable. Waiting for a validated source.',
+});

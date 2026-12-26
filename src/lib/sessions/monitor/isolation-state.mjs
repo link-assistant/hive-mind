@@ -1,4 +1,5 @@
 /** Isolation-state reconciliation; terminal evidence is scoped to each attempt. */
+import { boundedProbe } from '../../runtime/probe-deadline.mjs';
 import { recoveryBlocked } from '../../../recovery/ownership.mjs';
 import { hasCgroupOom } from '../../../recovery/oom.mjs';
 import { scopeRecoveryFooter } from '../recovery-footer.mjs';
@@ -17,7 +18,7 @@ export async function getIsolationSessionState(sessionName, sessionInfo, options
     runner = options.runnerProvider ? await options.runnerProvider() : await import('../../docker/isolation/index.mjs');
     const exitFromLog = scopeRecoveryFooter(providedExitFromLog || runner.readSessionExitFromLog, sessionInfo);
     const statusId = sessionInfo.isolationBackend === 'docker' ? sessionInfo.executionUuid || sessionId : sessionId;
-    let statusResult = statusProvider ? await statusProvider(sessionId, sessionInfo) : await runner.querySessionStatus(statusId, verbose);
+    let statusResult = await boundedProbe('session status', () => (statusProvider ? statusProvider(sessionId, sessionInfo) : runner.querySessionStatus(statusId, verbose)), AbortSignal.timeout(options.probeTimeoutMs ?? 30000));
     if (isDockerIsolation(sessionInfo, statusResult)) {
       const reported = statusResult?.dockerState;
       const containerName = sessionInfo.containerName || statusResult?.sessionName || sessionInfo.dockerContainerName || statusResult?.processIds?.containerId || sessionId;
@@ -132,6 +133,7 @@ export async function getIsolationSessionState(sessionName, sessionInfo, options
               alive = null;
             }
           }
+          if (probe && alive == null && !isStoppedDockerState(statusResult.dockerState)) return { running: true, exitCode: null, status: null, statusResult, deferred: true, unverifiedRunning: true };
           if (alive === true) {
             if (verbose) {
               console.log(`[VERBOSE] Session ${sessionName} reported terminal '${statusResult.status}' with exit ${exitCode}, but its docker backend is still alive; keeping the session tracked (issue #2134)`);
@@ -153,6 +155,7 @@ export async function getIsolationSessionState(sessionName, sessionInfo, options
       backend: sessionInfo.isolationBackend,
       verbose,
     });
+    if (running == null && sessionInfo.isolationBackend === 'docker') return { running: true, exitCode: null, status: null, statusResult, deferred: true, unverifiedRunning: true };
     if (!running) {
       // Issue #1927: the `$ --status` record is unavailable (e.g. garbage-
       // collected while the bot was down) and the backend reports not-running.

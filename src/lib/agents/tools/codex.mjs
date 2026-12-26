@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { supportsCodexFlags, nativeCodexFlags, reasoningFlags, tierFlags } from '../codex/cli-flags.mjs';
+import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { recordThinking } from '../effective-thinking.mjs';
 import { formatCost } from '../../github/cost-info.mjs';
@@ -94,94 +96,7 @@ export const createCodexTokenUsage = requestedModelId => ({
   compactifications: [],
   tokenFieldAvailability: createCodexTokenFieldAvailability(),
 });
-const createEmptyCodexItemUsage = () => ({
-  inputTokens: 0,
-  cacheCreationTokens: 0,
-  cacheReadTokens: 0,
-  outputTokens: 0,
-  totalTokens: null,
-});
-const upsertById = (items, nextItem) => {
-  const existingIndex = items.findIndex(item => item.id === nextItem.id);
-  if (existingIndex >= 0) {
-    items[existingIndex] = { ...items[existingIndex], ...nextItem };
-  } else {
-    items.push(nextItem);
-  }
-};
-
-const upsertCodexSubAgentCall = (subAgentCalls, item, requestedModelId = null) => {
-  const nextCall = {
-    id: item.id || null,
-    description: item.prompt || `${item.tool || 'collab_tool_call'} via codex`,
-    model: requestedModelId || null,
-    tool: item.tool || null,
-    senderThreadId: item.sender_thread_id || null,
-    receiverThreadIds: Array.isArray(item.receiver_thread_ids) ? item.receiver_thread_ids : [],
-    agentsStates: item.agents_states || {},
-    status: item.status || null,
-    usage: subAgentCalls.find(call => call.id === item.id)?.usage || createEmptyCodexItemUsage(),
-  };
-  upsertById(subAgentCalls, nextCall);
-};
-const upsertCodexCommandExecution = (commandExecutions, item) => {
-  upsertById(commandExecutions, {
-    id: item.id || null,
-    command: item.command || null,
-    aggregatedOutput: item.aggregated_output || '',
-    exitCode: item.exit_code ?? null,
-    status: item.status || null,
-  });
-};
-const upsertCodexFileChange = (fileChanges, item) => {
-  upsertById(fileChanges, {
-    id: item.id || null,
-    status: item.status || null,
-    changes: Array.isArray(item.changes)
-      ? item.changes.map(change => ({
-          path: change?.path || null,
-          kind: change?.kind || null,
-        }))
-      : [],
-  });
-};
-const upsertCodexMcpToolCall = (mcpToolCalls, item) => {
-  upsertById(mcpToolCalls, {
-    id: item.id || null,
-    server: item.server || null,
-    tool: item.tool || null,
-    arguments: item.arguments ?? null,
-    result: item.result ?? null,
-    error: item.error ?? null,
-    status: item.status || null,
-  });
-};
-
-const upsertCodexWebSearch = (webSearches, item) => {
-  upsertById(webSearches, {
-    id: item.id || null,
-    searchId: item.id || null,
-    query: item.query || null,
-    action: item.action || null,
-  });
-};
-const upsertCodexTodoList = (todoLists, item) => {
-  upsertById(todoLists, {
-    id: item.id || null,
-    items: Array.isArray(item.items)
-      ? item.items.map(todo => ({
-          text: todo?.text || '',
-          completed: !!todo?.completed,
-        }))
-      : [],
-  });
-};
-const upsertCodexItemError = (itemErrors, item) => {
-  upsertById(itemErrors, {
-    id: item.id || null,
-    message: item.message || '',
-  });
-};
+import { upsertCodexSubAgentCall, upsertCodexCommandExecution, upsertCodexFileChange, upsertCodexMcpToolCall, upsertCodexWebSearch, upsertCodexTodoList, upsertCodexItemError } from '../codex/items.mjs';
 // Issue #2136: `codex exec --json` writes its NDJSON protocol to **stdout** only.
 // Its stderr carries OTEL tracing text (RUST_LOG=debug under --verbose), and each
 // `codex.tool_result` record dumps the raw stdout of the command codex just ran —
@@ -465,8 +380,8 @@ export const validateCodexConnection = async (model = 'default', verbose = false
   const mappedModel = await resolveCodexConnectionModel(model, { useRouter, codexProvider, log });
   if (!mappedModel) return false;
   const { reasoningEffort, rolloutTokenBudget } = await resolveRuntimeCodexReasoningEffort({ model: mappedModel, codexPath: 'codex', useRouter, _codexProvider: codexProvider }, { log });
-  const reasoningArgs = reasoningEffort ? ['-c', `model_reasoning_effort=${reasoningEffort}`] : [];
-  if (rolloutTokenBudget) reasoningArgs.push('-c', `rollout_token_budget=${rolloutTokenBudget}`);
+  let native = false;
+
   try {
     await log('🔍 Validating Codex CLI connection...');
     // Check if Codex CLI is installed and get version
@@ -475,6 +390,7 @@ export const validateCodexConnection = async (model = 'default', verbose = false
       const versionResult = await runConnection`timeout ${Math.floor(timeouts.codexCli / 1000)} codex --version`;
       if (versionResult.code === 0) {
         const version = versionResult.stdout?.toString().trim();
+        native = supportsCodexFlags(version);
         await log(`📦 Codex CLI version: ${version}`);
       }
     } catch (versionError) {
@@ -487,6 +403,8 @@ export const validateCodexConnection = async (model = 'default', verbose = false
     checkRouter(connectionEnv);
     const geolocationArgs = buildCodexGeolocationConfigArgs();
     const runValidation = createRouterConnectionRunner({ $, tool: 'codex', useRouter, log, env: () => connectionEnv });
+    const reasoningArgs = reasoningFlags(native, reasoningEffort, false);
+    if (rolloutTokenBudget) reasoningArgs.push('-c', `rollout_token_budget=${rolloutTokenBudget}`);
     const testResult = await runValidation`printf "echo hi" | timeout ${Math.floor(timeouts.codexCli / 1000)} codex exec --model ${mappedModel} --json --skip-git-repo-check ${reasoningArgs} ${geolocationArgs} --dangerously-bypass-approvals-and-sandbox`;
     if (testResult.code !== 0) {
       const stderr = testResult.stderr?.toString() || '';
@@ -737,7 +655,8 @@ const runTask = async (params, taskEnv) => {
     const promptForAttempt = [prompt, baseBranchInterventionPrompt, codexContinuationPrompt].filter(Boolean).join('\n\n') + (baseBranchInterventionPrompt || codexContinuationPrompt ? '\n' : '');
     const cgroupBefore = getCgroupMemory();
     await log(`📈 Codex cgroup memory before execution: ${JSON.stringify(cgroupBefore)}`, { verbose: true });
-    const combinedPrompt = [systemPrompt, promptForAttempt, buildCodexMemoryBudgetPrompt(cgroupBefore)].filter(Boolean).join('\n\n');
+    const memoryAwareSystem = process.env.HIVE_MIND_PARENT_SESSION_ID ? withTaskMemory(systemPrompt, cgroupBefore) : [systemPrompt, buildCodexMemoryBudgetPrompt(cgroupBefore)].filter(Boolean).join('\n\n');
+    const combinedPrompt = [memoryAwareSystem, promptForAttempt].filter(Boolean).join('\n\n');
     // Write the combined prompt to a file for stdin redirection
     // Use OS temporary directory instead of repository workspace to avoid polluting the repo
     const promptFile = path.join(os.tmpdir(), `codex_prompt_${Date.now()}_${process.pid}.txt`);
@@ -753,6 +672,7 @@ const runTask = async (params, taskEnv) => {
     }
 
     // Build codex command arguments once so the logged command matches the executed command.
+    const nativeFlags = await nativeCodexFlags(codexPath, codexEnv);
     let codexArgs = 'exec';
     if (isResumeMode) {
       await log(`🔄 Resuming from session: ${argv.resume}`);
@@ -767,8 +687,8 @@ const runTask = async (params, taskEnv) => {
     for (const arg of codexPlaywrightMcpDisableConfigArgs) {
       codexArgs += ` ${shellQuote(arg)}`;
     }
-    codexArgs += ` --json --skip-git-repo-check -o ${shellQuote(lastMessageFile)} -c ${shellQuote('model_reasoning_summary=auto')}`;
-    if (reasoningEffort) codexArgs += ` -c ${shellQuote(`model_reasoning_effort=${reasoningEffort}`)}`;
+    codexArgs += ` --json --skip-git-repo-check -o ${shellQuote(lastMessageFile)}`;
+    for (const arg of reasoningFlags(nativeFlags, reasoningEffort)) codexArgs += ' ' + shellQuote(arg);
     // Issue #2027: pair GPT-5.6 Sol's multi-agent `ultra` effort with a rollout token budget cap so it stays predictable and does not run away on cost.
     if (rolloutTokenBudget) codexArgs += ` -c ${shellQuote(`rollout_token_budget=${rolloutTokenBudget}`)}`;
     codexArgs += ' --dangerously-bypass-approvals-and-sandbox';
@@ -792,7 +712,10 @@ const runTask = async (params, taskEnv) => {
     }
     const { serviceTierArgs, contextWindowArgs: disable1mArgs, subSessionSizeArgs, capped: subSessionSizeCapped } = buildCodexPricingTierConfigArgs({ tier: codexPricingTier, parsedSubSessionSize, contextWindow: codexContextWindowTokens });
     argv._compaction = { window: codexPricingTier.longContext ? codexContextWindowTokens : codexPricingTier.shortContextTokens, limit: subSessionSizeArgs.at(-1)?.split('=')[1], capped: subSessionSizeCapped };
-    for (const arg of [...serviceTierArgs, ...disable1mArgs, ...subSessionSizeArgs]) {
+    // --service-tier belongs to exec, before the resume subcommand.
+    const tierArgs = tierFlags(nativeFlags, serviceTierArgs);
+    if (nativeFlags) codexArgs = 'exec ' + tierArgs.map(arg => shellQuote(arg)).join(' ') + codexArgs.slice(4);
+    for (const arg of [...(nativeFlags ? [] : tierArgs), ...disable1mArgs, ...subSessionSizeArgs]) {
       codexArgs += ` ${shellQuote(arg)}`;
     }
     await log(`💰 Pricing tier: ${describePricingTier(codexPricingTier)}${subSessionSizeCapped ? ' — --sub-session-size capped to stay below the long-context price' : ''}`, { verbose: !subSessionSizeCapped });

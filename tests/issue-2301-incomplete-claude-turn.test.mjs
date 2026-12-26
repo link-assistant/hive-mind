@@ -103,7 +103,7 @@ test('a recovery session surviving a later OOM does not claim another replacemen
 });
 
 test('Docker task memory is capped by default and remains configurable', () => {
-  assert.equal(resolveTelegramContainerResourceLimits({}, 'docker').limits.memory, '25%');
+  assert.equal(resolveTelegramContainerResourceLimits({}, 'docker').limits.memory, (Math.sqrt(5) - 1) * 50 + '%');
   assert.equal(resolveTelegramContainerResourceLimits({ containerMemory: '4GiB' }, 'docker').limits.memory, '4GiB');
   assert.equal(resolveTelegramContainerResourceLimits({}, 'screen').limits.memory, null);
 });

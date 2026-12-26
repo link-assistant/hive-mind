@@ -18,8 +18,7 @@ import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
  *      space never appears it falls back to a fresh launch instead of filling
  *      the disk.
  *
- * An unmeasured layer still has to leave the reserve free; only unmeasured
- * free space does not block (the previous behaviour), and it is reported.
+ * Snapshot-capable Docker runners must supply both measurements.
  * Before measuring, an optional `prune` step deletes regenerable build caches
  * from the stopped container (see lib/sessions/kill-recovery-snapshot-cleanup.mjs), and
  * each stage is reported: queued, waiting for disk, caches removed, and
@@ -87,7 +86,7 @@ export async function measureSnapshotDisk({ sessionInfo, containerName, runner, 
   if (writableBytes === null && typeof runner?.getDockerContainerWritableLayerSize === 'function') {
     writableBytes = await Promise.resolve(runner.getDockerContainerWritableLayerSize(containerName, verbose)).catch(() => null);
   }
-  const disk = typeof runner?.checkDockerDiskSpace === 'function' ? await Promise.resolve(runner.checkDockerDiskSpace(verbose)).catch(() => null) : null;
+  const disk = typeof runner?.checkDockerDiskSpace === 'function' ? await Promise.resolve(runner.checkDockerDiskSpace(verbose, { requireRoot: true })).catch(() => null) : null;
   return { writableBytes: Number.isFinite(writableBytes) ? writableBytes : null, availableBytes: Number.isFinite(disk?.availableGiB) ? disk.availableGiB * GIB : null };
 }
 
@@ -95,12 +94,13 @@ export async function measureSnapshotDisk({ sessionInfo, containerName, runner, 
  * Re-measure until the snapshot fits or the wait runs out.
  * @returns {Promise<{ok: boolean, waitedMs: number, evaluation: Object}>}
  */
-export async function waitForSnapshotDiskHeadroom({ measure, onWaiting = async () => {}, sleep = interruptibleDelay, now = Date.now, waitMs = SNAPSHOT_DISK_WAIT_MS, pollMs = SNAPSHOT_DISK_POLL_MS } = {}) {
+export async function waitForSnapshotDiskHeadroom({ requireKnown = false, cancelled = () => false, measure, onWaiting = async () => {}, sleep = interruptibleDelay, now = Date.now, waitMs = SNAPSHOT_DISK_WAIT_MS, pollMs = SNAPSHOT_DISK_POLL_MS } = {}) {
   const startedAt = now();
   for (;;) {
     const evaluation = evaluateSnapshotDiskHeadroom((await measure()) || {});
     const waitedMs = now() - startedAt;
-    if (evaluation.ok) return { ok: true, waitedMs, evaluation };
+    if (cancelled()) return { ok: false, waitedMs, evaluation };
+    if (evaluation.ok && (!requireKnown || evaluation.known)) return { ok: true, waitedMs, evaluation };
     if (waitedMs >= waitMs) return { ok: false, waitedMs, evaluation };
     await onWaiting(evaluation);
     await sleep(Math.max(1, Math.min(pollMs, waitMs - waitedMs)));
@@ -150,6 +150,8 @@ export async function runGuardedSnapshotResume({ sessionName, sessionInfo, conta
       if (prunedBytes > 0) await say(formatSnapshotPrune(pruned, containerName));
       else if (pruned?.reason && verbose) console.log(`[VERBOSE] In-place resume of ${sessionName}: caches not pruned: ${pruned.reason}`);
       const headroom = await waitForSnapshotDiskHeadroom({
+        requireKnown: typeof runner?.checkDockerDiskSpace === 'function',
+        cancelled: () => !!sessionInfo?.stopRequestedByUser && !sessionInfo?.explicitResumePending,
         measure: () => measureSnapshotDisk({ sessionInfo, containerName, runner, prunedBytes, verbose }),
         onWaiting: async evaluation => {
           const detail = formatSnapshotDiskWait(evaluation);
@@ -164,7 +166,7 @@ export async function runGuardedSnapshotResume({ sessionName, sessionInfo, conta
       });
       const { evaluation } = headroom;
       if (!headroom.ok) {
-        const detail = `Not snapshotting ${containerName}: ${formatSnapshotDiskWait(evaluation)} Starting a fresh isolated session instead.`;
+        const detail = `Not snapshotting ${containerName}: ${formatSnapshotDiskWait(evaluation)}`;
         console.warn(`[session-kill-resume] ${detail}`);
         return { skipped: true, evaluation, detail };
       }

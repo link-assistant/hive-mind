@@ -199,6 +199,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   // fall back to a full relaunch, which is what the caller does anyway — but
   // through the path that also re-acquires leases.
   const exists = await runner.checkDockerContainerExists(decision.containerName, verbose);
+  if (exists == null) return { ...miss('container-unverified'), error: 'Could not verify the previous container. Check Docker before retrying.' };
   if (!exists) return miss(IN_PLACE_SKIP_REASONS.CONTAINER_GONE);
 
   // Match the launch path's exec form and quote each argv element. A display
@@ -215,7 +216,21 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
       if (verbose) console.log(`[VERBOSE] Reusing retained workspace ${workspace}`);
     }
   }
-  const command = replacement ? `exec ${buildShellCommand(replacement.binary || sessionInfo?.command || 'solve', replacement.args)}` : null;
+  let command = replacement ? `exec ${buildShellCommand(replacement.binary || sessionInfo?.command || 'solve', replacement.args)}` : null;
+  // Recalculate percentage policies even on a retained container. Docker
+  // keeps a fixed cap across stop/start, but the replacement still has to
+  // verify the cap from its own cgroup before executing any task code.
+  if (command && sessionInfo.containerResourceLimits?.requested?.memory?.endsWith('%')) {
+    if (!runner.applyDockerContainerResourceLimits) return { ...miss('limits-unverified'), error: 'Cannot reapply the recovery memory policy.' };
+    const applied = await runner.applyDockerContainerResourceLimits(decision.containerName, sessionInfo.containerResourceLimits.requested, { stopped: true });
+    if (!applied?.success || !applied.resolved?.memoryBytes) return { ...miss('limits-unverified'), error: 'Cannot apply the recovery memory policy.' };
+    sessionInfo.containerResourceLimits = applied.resolved;
+  }
+  if (command && sessionInfo.containerResourceLimits?.memoryBytes) {
+    const { memoryBytes, capacityBytes, requested } = sessionInfo.containerResourceLimits;
+    const { guardedResume } = await import('../../docker/task-memory.mjs');
+    command = guardedResume(command, memoryBytes, capacityBytes, Boolean(requested?.memoryPolicy));
+  }
   const resume = () => {
     // A stop may arrive while waiting for the snapshot guard. An explicit
     // operator resume intentionally re-enters a stopped retained container.
@@ -238,7 +253,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
     const prune = !requireRetained && canPruneStoppedContainer(launch) && typeof runner?.pruneStoppedContainerCaches === 'function' ? () => runner.pruneStoppedContainerCaches(decision.containerName, { launch, verbose }) : null;
     guarded = await runGuardedSnapshotResume({ sessionName, sessionInfo, containerName: decision.containerName, runner, notify, attempt: plan?.attempt ?? null, prune, verbose, ...snapshotGuard }, resume);
   }
-  if (guarded.skipped) return { ...miss(IN_PLACE_SKIP_REASONS.INSUFFICIENT_DISK), error: guarded.detail };
+  if (guarded.skipped) return { ...miss(IN_PLACE_SKIP_REASONS.INSUFFICIENT_DISK), error: guarded.detail, unverifiedDisk: !guarded.evaluation.known };
   const result = guarded.result;
   if (!result?.success) {
     const reason = result?.unsupported ? IN_PLACE_SKIP_REASONS.UNSUPPORTED : IN_PLACE_SKIP_REASONS.REFUSED;

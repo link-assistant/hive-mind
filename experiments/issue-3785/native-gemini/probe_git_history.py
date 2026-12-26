@@ -41,7 +41,7 @@ if manager_pin != '9e5df4a69c98a27919561e63ebc5d9338256e399f27c4f5171ff2564cedb9
         assert (package / 'bundle/hive-gemini-git-configuration.mjs').read_bytes() == (Path(__file__).parent / 'git_configuration.mjs').read_bytes()
     if helper_pin in ('bad099a4e348abaf08d6f1295af6febc709b2c97a830cd048664a59dbab55e83', '83e535c8d162480a737306aac0f4caf7288d0c790e3473e2ba5dcfaf8b0bbb35'):
         assert (package / 'bundle/hive-gemini-git-objects.mjs').read_bytes() == (Path(__file__).parent / 'git_objects.mjs').read_bytes()
-    assert hashlib.sha256((package / 'bundle/hive-gemini-git-lock.mjs').read_bytes()).hexdigest() == '6271784aa3773fc3a54056bf1ce8fd7b1f2da3a813e01537c47bcbc6d674c568'
+    assert hashlib.sha256((package / 'bundle/hive-gemini-git-lock.mjs').read_bytes()).hexdigest() == '10f8550203e4cdd9c047b206a529b3121f54cc65a8a6919427e0f0658e57189c'
 suite_root = Path(tempfile.mkdtemp(prefix='hive-3785-gemini-git-'))
 suite_root.chmod(0o700)
 children = []

@@ -1,3 +1,5 @@
+import { operatorEntry } from '../lib/agents/codex/operator-storage.mjs';
+import { performance } from 'node:perf_hooks';
 /** Stock Codex shares storage by directory, while each task owns its configuration. */
 import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
@@ -96,17 +98,16 @@ export async function prepareCodexOperatorAuth(home, directory) {
       };
       await checkAuthority(directory);
       const target = path.join(directory, 'auth.json');
-      const current = await inspect(auth);
+      const { current, linked, rawTarget } = await operatorEntry(auth, target);
+      if (current?.isSymbolicLink() && !linked && !isLegacyCodexAuthSymlink(home, rawTarget, 'auth.json')) throw authError();
       // A missing or replaced operator link invalidates the old authority.
       // Never reconstruct the link from a surviving task mount after logout.
-      const linked = current?.isSymbolicLink() && path.resolve(home, await fs.readlink(auth)) === target;
       if (!linked && (await inspect(target))) {
         await assertCurrent();
         await fs.unlink(target);
       }
       let legacySourcePath = null;
       if (current?.isSymbolicLink()) {
-        const rawTarget = await fs.readlink(auth);
         if (isLegacyCodexAuthSymlink(home, rawTarget, 'auth.json') && !(await inspect(target))) {
           const candidate = path.resolve(home, rawTarget);
           if ((await inspect(candidate))?.isFile()) legacySourcePath = candidate;
@@ -145,7 +146,6 @@ export async function prepareCodexOperatorAuth(home, directory) {
           await fs.rm(stagedLink, { force: true });
         }
       } else if (current?.isSymbolicLink() && !(await inspect(target))) {
-        const rawTarget = await fs.readlink(auth);
         if (path.resolve(home, rawTarget) !== target && !isLegacyCodexAuthSymlink(home, rawTarget, 'auth.json')) throw authError();
         // An unauthenticated operator can use an API key or log in later.
         // Leave the native path absent until there is an auth file to share.
@@ -194,9 +194,9 @@ export async function reconcileOperatorAuth({ env = process.env, home = homedir(
   const codexHome = env.HIVE_MIND_PARENT_CODEX_HOME || env.CODEX_HOME || path.join(home, '.codex');
   if (!initialize && !(await inspect(directory))) return;
   const link = path.join(codexHome, 'auth.json');
-  const current = await inspect(link);
   const target = path.join(directory, 'auth.json');
-  if (current?.isSymbolicLink() && path.resolve(codexHome, await fs.readlink(link)) === target && (await inspect(target))) return;
+  const { current, linked } = await operatorEntry(link, target);
+  if (linked && (await inspect(target))) return;
   if (!current && !(await inspect(target)) && !initialize) return;
   await prepareCodexOperatorAuth(codexHome, directory);
 }
@@ -210,13 +210,16 @@ export function watchOperatorAuth(signal) {
   const tick = async () => {
     if (busy || signal.aborted) return;
     busy = true;
+    const start = performance.now();
     try {
       await reconcileOperatorAuth();
       // Daemon diagnostics must never delay logout reconciliation.
       void probe.then(check => check()).catch(() => {});
+      if (warned) console.info('[codex] Operator authentication reconciliation recovered');
       warned = false;
-    } catch {
-      if (!warned) console.warn('[codex] Operator authentication change could not be reconciled. Check shared storage permissions.');
+    } catch (error) {
+      const code = /^E[A-Z]{2,15}$/.test(error.code) ? error.code : 'unavailable';
+      if (!warned) console.warn(`[codex] Operator authentication change could not be reconciled. stage=reconcile code=${code} durationMs=${Math.round(performance.now() - start)}`);
       warned = true;
     } finally {
       busy = false;

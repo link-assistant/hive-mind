@@ -1,3 +1,5 @@
+import { listRunningDockerNames, checkDockerContainerRunning, getDockerContainerWritableLayerSize } from './inventory.mjs';
+export { listRunningDockerNames, checkDockerContainerRunning, checkDockerContainerExists, parseDockerContainerWritableLayerSizeOutput, getDockerContainerWritableLayerSize } from './inventory.mjs';
 /**
  * Isolation Runner for Telegram bot
  *
@@ -11,6 +13,7 @@
  * @see https://github.com/link-foundation/start
  * @see https://github.com/link-assistant/hive-mind/issues/380
  */
+import { probeCommand } from '../../runtime/probe-deadline.mjs';
 import crypto from 'crypto';
 import { routerHostingGrant, routerHostingEnv } from '../../router/hosting.mjs';
 import { parseUrl } from '../../git-hosting/urls.mjs';
@@ -34,6 +37,7 @@ import { buildTaskImageProvenanceEnv, refreshTaskImage } from '../../cli/tasks/i
 import { buildRouterGitConfigEntries, buildRouterTaskEnv, hasUseRouterFlag, isRouterEnabled, resolveRouterGitHubRouting, resolveRouterTaskRoute } from '../../router/isolation.mjs';
 import { acquireRouterForTask, attachRouterTaskContainer, registerFormalAiWithRouter, releaseRouterForTask, watchRouterTaskContainer } from '../../router/task-isolation.mjs';
 import { buildGitConfigEnv, GIT_PUSH_GUARD_CONTAINER_DIR, GIT_PUSH_GUARD_ESCAPE_ENV, hasForcePushOptIn, installGitPushGuard } from '../../git/push-guard.mjs';
+import { managedMemory } from '../task-memory.mjs';
 import { applyDockerContainerResourceLimits, hasContainerResourceLimits, normalizeContainerResourceLimits } from '../container-resource-limits.mjs';
 export { getDockerIsolationImage, resolveDockerIsolationImageTag } from '../../cli/hive/mind-image.mjs';
 // Re-export the shared status predicates so existing callers that reach them via the isolation-runner module (e.g. session-monitor's `runner.isExecutingSessionStatus`) keep working. The canonical definitions live in lib/sessions/status.mjs so the killed/terminated/oom vocabulary stays consistent everywhere (issue #1927).
@@ -72,9 +76,10 @@ export { inspectDockerTaskLaunch, pruneStoppedContainerCaches, removeReplacedRes
 export { parseExecutionResumeAllOutput, parseExecutionResumeOutput, RESUME_ALL_ACTIONS, RESUME_MODES } from './resume.mjs';
 // Valid isolation backends
 const VALID_ISOLATION_BACKENDS = ['screen', 'tmux', 'docker'];
-import { codexTaskStorage, cleanupPreparedDockerHostPaths, DOCKER_CONTAINER_HOME, getDockerIsolationAuthMounts, pathExists, prepareDockerIsolationHostPaths } from './mounts.mjs';
+import { cleanupFailedLaunch } from './launch-cleanup.mjs';
+import { codexTaskStorage, DOCKER_CONTAINER_HOME, getDockerIsolationAuthMounts, pathExists, prepareDockerIsolationHostPaths } from './mounts.mjs';
 import { copyDockerGitConfig, planDockerGitConfig, resolveHostGitIdentityPaths } from './git-config.mjs';
-import { finishFailedLaunchCodexFork } from './failed-launch-cleanup.mjs';
+import { dockerForkRoot, writerMayBeAlive, finishFailedLaunchCodexFork } from './failed-launch-cleanup.mjs';
 import { copyDockerProjectedFile, planToolProviderProjection, ToolProviderProjectionError } from '../../agents/tools/runtime/provider-projection.mjs';
 export { DOCKER_ISOLATION_TOOL_MOUNTS, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from './mounts.mjs';
 export { resolveHostGitIdentityPaths };
@@ -89,7 +94,7 @@ const DEFAULT_HOST_DOCKER_SOCK = '/var/run/host-docker.sock';
 const DOCKER_ISOLATION_SHELL = 'sh';
 // Free-space floor (GiB) below which the preflight warns that an impending isolation-image pull may fail with `no space left on device`. The Hive Mind isolation images are well over 30 GB extracted, so a host/nested daemon with less headroom than this cannot safely pull one. Diagnostic only — never blocks startup. See issue #1914.
 const DOCKER_ISOLATION_LOW_DISK_GIB = 40;
-import { buildDockerStartGatePath, buildDockerStartGatedCommand } from './start-gate.mjs';
+import { preparationFailure, startupClock, buildDockerStartGatePath, buildDockerStartGatedCommand } from './start-gate.mjs';
 export { buildDockerStartGatedCommand };
 import { shellQuote, buildShellCommand } from '../../runtime/shell-command.mjs';
 function normalizeTool(tool) {
@@ -203,6 +208,8 @@ export async function prepareDockerIsolationStart(command, args, options) {
   // Force the inner shell so start-command does not probe the image to detect one (see DOCKER_ISOLATION_SHELL).
   startArgs.push('--shell', DOCKER_ISOLATION_SHELL);
   // The image already sets HOME=/home/box and WORKDIR /home/box; pass HOME explicitly anyway so the credential mounts under /home/box resolve even if a future image forgets to. start-command has no --workdir flag, so the working directory comes from the image's WORKDIR.
+  if (options.containerResourceLimits?.memory?.endsWith('%')) startArgs.push('-e', 'HIVE_TASK_PERCENT=' + parseFloat(options.containerResourceLimits.memory));
+  if (options.containerResourceLimits?.memoryPolicy) startArgs.push('-e', 'CARGO_BUILD_JOBS=1', '-e', 'CMAKE_BUILD_PARALLEL_LEVEL=1');
   startArgs.push('-e', `HOME=${DOCKER_CONTAINER_HOME}`, '-e', `HIVE_MIND_PARENT_SESSION_ID=${sessionId || ''}`, '-e', `HIVE_MIND_IMAGE_VARIANT=${resolveImageVariant(image, env)}`);
   for (const name of ['HIVE_MIND_AGENTIC_CLI_AUTO_UPDATE', 'HIVE_MIND_AGENTIC_CLI_UPDATE_ONLY', 'HIVE_MIND_AGENTIC_CLI_UPDATE_EXCLUDE', 'HIVE_MIND_NETWORK_RETRY_BUDGET_MS', 'HIVE_MIND_NETWORK_RETRY_MAX_DELAY_MS', 'HIVE_MIND_NETWORK_DEBUG', 'HIVE_MIND_DEADLINE_AT_MS']) {
     if (env[name] !== undefined) startArgs.push('-e', `${name}=${env[name]}`);
@@ -415,7 +422,8 @@ export async function executeWithIsolation(command, args, options = {}) {
   // this function now records the session UUID (the same one `$ --list` and the
   // session store use) together with the reason.
   const failLaunch = (error, extra = {}) => {
-    const reason = [error, ...authDiagnostics].filter(Boolean).join(' ');
+    const f = extra.preparation;
+    const reason = [error, f && `Stage ${f.stage} (${f.code}), cleanup ${f.cleanup}, retryable ${f.retryable}.`, ...authDiagnostics].filter(Boolean).join(' ');
     console.error(`[isolation-runner] Session ${sessionId} was not launched (backend=${backend}, tool=${options.tool ?? 'claude'}, model=${options.model ?? 'default'}): ${reason}`);
     return { success: false, sessionId, output: '', error: reason, ...extra };
   };
@@ -425,7 +433,7 @@ export async function executeWithIsolation(command, args, options = {}) {
   let containerResourceLimits;
   let containerResourceLimitsConfigured;
   try {
-    containerResourceLimits = normalizeContainerResourceLimits(options.containerResourceLimits);
+    containerResourceLimits = normalizeContainerResourceLimits(backend === 'docker' ? managedMemory(options.containerResourceLimits, options.env || process.env) : options.containerResourceLimits);
     containerResourceLimitsConfigured = hasContainerResourceLimits(containerResourceLimits);
   } catch (error) {
     return failLaunch(`Invalid container resource limit: ${error?.message || error}`);
@@ -498,10 +506,20 @@ export async function executeWithIsolation(command, args, options = {}) {
     backend === 'docker'
       ? {
           ...options,
+          containerResourceLimits,
           env: await resolveFormalAiIsolationEnv(taskEnv),
         }
       : options;
   let preparedHostPaths = null;
+  const resources = { router, sidecar, sessionId, env: hostEnv, verbose };
+  const reconciled = async cleaned => {
+    if (!cleaned || options.signal?.aborted || options.stopPending?.()) return false;
+    try {
+      return !(await dockerForkRoot({ homeDir: options.homeDir, sessionId })) && !(await writerMayBeAlive(sessionId, { listRunningDockerNames }));
+    } catch {
+      return false;
+    }
+  };
   if (backend === 'docker') {
     // Issue #2190: only the credential file and the session directories are
     // shared with the task; make sure the directories exist on the host and say
@@ -520,18 +538,25 @@ export async function executeWithIsolation(command, args, options = {}) {
       }
       for (const diagnostic of authDiagnostics) console.warn(`[WARN] isolation-runner: ${diagnostic}`);
     } catch (error) {
-      await preparedHostPaths?.discardUnlaunchedFork?.();
-      await releaseRouterForTask({ router, sessionId, env: hostEnv, verbose });
-      await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });
+      const cleaned = await cleanupFailedLaunch({ ...resources, prepared: preparedHostPaths });
       // Authority errors name paths and the operator action, never credential contents.
-      return failLaunch(error?.name === 'ClaudeAuthAuthorityError' ? error.message : 'Shared tool storage preparation failed. Verify persisted authentication/history backing and Docker support for selected native storage before retrying.');
+      return failLaunch(error?.name === 'ClaudeAuthAuthorityError' ? error.message : 'Shared tool storage preparation failed. Verify persisted authentication/history backing and Docker support for selected native storage before retrying.', { preparation: preparationFailure(preparedHostPaths ? 'solve-lock' : error?.preparationStage || 'storage', error, await reconciled(cleaned)) });
     }
   }
   let dockerStart;
   let startCommandArgs;
+  let leasesReleased = false;
   const failStartedLaunch = async (error, extra = {}) => {
     if (preparedHostPaths?.discardUnlaunchedFork) {
       await finishFailedLaunchCodexFork({ homeDir: options.homeDir, sessionId, verbose, removeContainer: removeDockerContainer, runner: { listRunningDockerNames } }).catch(cause => console.error('[codex-sqlite] Failed launch fork retained:', cause.message));
+    }
+    extra.executionUuid = parseStartCommandExecutionUuid(extra.output || '');
+    if (setupFailure) {
+      extra.preparation = preparationFailure(setupFailure.stage, setupFailure.error, Boolean(removed && (await reconciled(leasesReleased))));
+      if (Number.isInteger(wrapperExit)) {
+        extra.exitCode = wrapperExit;
+        error += ' Wrapper exit ' + wrapperExit + '.';
+      }
     }
     return failLaunch(error, extra);
   };
@@ -543,13 +568,12 @@ export async function executeWithIsolation(command, args, options = {}) {
       startCommandArgs = await buildStartCommandArgs(command, args, { ...effectiveOptions, sessionId });
     }
   } catch (error) {
-    await preparedHostPaths?.discardUnlaunchedFork?.();
-    await cleanupPreparedDockerHostPaths(preparedHostPaths?.created);
-    await releaseRouterForTask({ router, sessionId, env: hostEnv, verbose });
-    await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });
-    if (error instanceof ToolProviderProjectionError) return failLaunch(`Task provider preparation failed. ${error.message}`);
+    const cleaned = await cleanupFailedLaunch({ ...resources, prepared: preparedHostPaths });
+    const provider = error instanceof ToolProviderProjectionError;
+    const extra = backend === 'docker' ? { preparation: preparationFailure(provider ? 'provider-projection' : 'mounts', error, await reconciled(cleaned)) } : {};
+    if (provider) return failLaunch(`Task provider preparation failed. ${error.message}`, extra);
     const detail = error instanceof DockerMountBackingError ? error.message : 'Verify persisted source mounts before retrying.';
-    return failLaunch(`Task mount preparation failed. ${detail}`);
+    return failLaunch(`Task mount preparation failed. ${detail}`, extra);
   }
   if (verbose) {
     console.log(`[VERBOSE] isolation-runner: launching ${backend} session ${sessionId}`);
@@ -566,7 +590,13 @@ export async function executeWithIsolation(command, args, options = {}) {
     }
   }
   const startEnv = backend === 'docker' ? { ...process.env, ...dockerStart.launchEnv } : { ...process.env, HIVE_MIND_SOLVE_ROOT: options.rootSessionName || sessionId };
+  const mark = startupClock({
+    trace: timing => {
+      if (verbose) console.log('[isolation-runner] startup', sessionId, timing);
+    },
+  });
   const result = await runStartCommand(binPath, startCommandArgs, startEnv, options.signal);
+  mark('detached-return');
   if (verbose) {
     const stream = result.success ? console.log : console.error;
     stream(`[VERBOSE] isolation-runner: Output: ${result.output.substring(0, 500)}`);
@@ -577,28 +607,43 @@ export async function executeWithIsolation(command, args, options = {}) {
   let resourceLimitError = null;
   let startupCleanupError = null;
   let gitConfigError = null;
+  let setupFailure;
+  let wrapperExit;
+  let stage = 'readiness';
+  let removed = false;
   let formalAiAttachError = null;
   let routerAttachError = null;
   if (result.success && backend === 'docker') {
     const { copies } = dockerStart.gitConfig;
     const providerCopies = dockerStart.providerProjection?.copies || [];
-    const requireRelease = copies.length > 0 || providerCopies.length > 0;
+    const requireRelease = true;
     try {
+      const ready = await inspectDockerContainerState(sessionId, verbose);
+      mark('readiness');
+      if (ready === 'exited' || ready === 'dead') throw new Error('Startup wrapper exited');
+      stage = 'git-config';
       try {
         for (const copy of copies) await copyDockerGitConfig(sessionId, copy, effectiveOptions.env);
       } catch (error) {
+        setupFailure = { stage: 'git-config', error };
         if (verbose) console.log(`[VERBOSE] isolation-runner: Task Git config copy failed: ${error.code || error.name}`);
         gitConfigError = 'Its global Git config could not be copied. Verify that the host Git config is readable and the task home is writable.';
       }
+      mark('git-config');
       if (!gitConfigError) {
         try {
           for (const copy of providerCopies) await copyDockerProjectedFile(sessionId, copy, effectiveOptions.env);
         } catch (error) {
+          setupFailure = { stage: 'provider-config', error };
           if (verbose) console.log(`[VERBOSE] isolation-runner: Task provider config projection failed: ${error.code || error.name}`);
           gitConfigError = 'Its provider config could not be copied. Verify that the host provider config is readable and the task home is writable.';
         }
       }
+      mark('provider-config');
+      stage = 'disk-baseline';
       if (!gitConfigError) containerFilesystemStartBytes = await getDockerContainerWritableLayerSize(sessionId, verbose);
+      mark('disk-baseline');
+      stage = 'limits';
       // `$ --isolated docker` has already created and started the container, but
       // the command itself is still waiting behind Hive Mind's start gate. This
       // is the one point at which `docker update` can apply CPU/RAM limits before
@@ -607,7 +652,9 @@ export async function executeWithIsolation(command, args, options = {}) {
         const resourceLimitResult = await applyDockerContainerResourceLimits(sessionId, containerResourceLimits);
         resolvedContainerResourceLimits = resourceLimitResult.resolved;
         resourceLimitError = resourceLimitResult.error;
+        if (resourceLimitError) setupFailure = { stage, error: resourceLimitResult };
       }
+      mark('limits');
       // The task command is still held by the start gate — the only safe
       // moment to add a second network. `docker network connect` is additive;
       // a single `docker run --network` would replace the default bridge and
@@ -617,35 +664,48 @@ export async function executeWithIsolation(command, args, options = {}) {
       // start sequence, and doing it here keeps the attach fail-closed on any
       // installed version instead of silently one-network on older parsers.
       if (!gitConfigError && !resourceLimitError) {
+        stage = 'formal-network';
         formalAiAttachError = await attachFormalAiTaskContainer({ sidecar, sessionId, verbose });
-        routerAttachError = await attachRouterTaskContainer({ router, sessionId, env: hostEnv, verbose });
+        if (formalAiAttachError) setupFailure = { stage };
+        stage = 'router-network';
+        if (!formalAiAttachError) routerAttachError = await attachRouterTaskContainer({ router, sessionId, env: hostEnv, verbose });
+        if (routerAttachError) setupFailure = { stage };
       }
+    } catch (error) {
+      setupFailure = { stage, error };
+      gitConfigError = 'Docker setup failed during ' + stage + '.';
     } finally {
+      if (mark('networks') && !gitConfigError && !resourceLimitError && !routerAttachError && !formalAiAttachError) {
+        gitConfigError = 'The Docker startup deadline expired before release.';
+        setupFailure = { stage: 'gate', error: { code: 'ETIMEDOUT' } };
+      }
       // Hand the registered UUID back to the pending stop without ever
       // letting the task through its gate, even if the bot then restarts.
-      const holdingForStop = options.stopPending?.() && !gitConfigError && !resourceLimitError;
-      const finalization = holdingForStop ? { released: false } : await finalizeDockerContainerStartGate(sessionId, { startupError: gitConfigError || resourceLimitError, requireRelease, verbose });
+      if (setupFailure) {
+        wrapperExit = await readGatedExit(sessionId);
+        if (wrapperExit === 124) {
+          gitConfigError = 'The task wrapper timed out waiting for startup release during ' + setupFailure.stage + '.';
+          setupFailure = { stage: 'gate', error: { code: 'ETIMEDOUT' } };
+        }
+      }
+      const holdingForStop = options.stopPending?.() && !setupFailure;
+      const finalization = holdingForStop ? { released: false } : await finalizeDockerContainerStartGate(sessionId, { startupError: gitConfigError || resourceLimitError || formalAiAttachError || routerAttachError, requireRelease, verbose });
+      removed = finalization.removed;
+      mark(finalization.released ? 'release' : 'cleanup');
       startupCleanupError = finalization.error;
-      if (!holdingForStop && requireRelease && !gitConfigError && !resourceLimitError && !finalization.released) gitConfigError = 'Docker could not release the task start gate after installing its global Git config.';
+      if (!holdingForStop && !setupFailure && !finalization.released) {
+        setupFailure = { stage: 'release' };
+        gitConfigError = 'Docker could not confirm release of the task start gate. Check the execution before retrying.';
+      }
     }
   }
-  if (router && (!result.success || gitConfigError || resourceLimitError || formalAiAttachError || routerAttachError)) {
-    // Fail closed for the same reason the acquire does: a task that cannot
-    // reach the router must not be left running with no route to a model.
-    if (routerAttachError) await removeDockerContainer(sessionId, verbose);
-    await releaseRouterForTask({ router, sessionId, env: hostEnv, verbose });
+  if (!result.success || gitConfigError || resourceLimitError || formalAiAttachError || routerAttachError) {
+    leasesReleased = await cleanupFailedLaunch(resources);
   }
-  if (sidecar && (!result.success || gitConfigError || resourceLimitError || formalAiAttachError)) {
-    // Fail closed: without the internal network the task cannot reach Formal
-    // AI, and issue #2146 forbids falling back to another model.
-    if (formalAiAttachError) await removeDockerContainer(sessionId, verbose);
-    await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });
-    if (formalAiAttachError) {
-      return failStartedLaunch(`Formal AI task container could not be attached to the internal Formal AI network, so the task was stopped instead of falling back to another model (issue #2146): ${formalAiAttachError}`, { output: result.output });
-    }
+  if (formalAiAttachError) {
+    return failStartedLaunch(`Formal AI task container could not be attached to the internal Formal AI network, so the task was stopped instead of falling back to another model (issue #2146): ${formalAiAttachError}`, { output: result.output });
   }
   if (routerAttachError) {
-    if (sidecar) await releaseFormalAiSidecarForTask({ sidecar, sessionId, env: hostEnv, verbose });
     return failStartedLaunch(`The task container could not be joined to the router (internal network, CA trust or api.github.com interception), so it was stopped rather than run without a route to any model (issue #2164): ${routerAttachError}`, { output: result.output });
   }
   if (gitConfigError) {
@@ -702,7 +762,7 @@ export async function querySessionStatus(sessionId, verbose = false) {
   }
   try {
     const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false, signal: AbortSignal.timeout(4000) })`${binPath} --status ${sessionId} --output-format json`;
+    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(4000) })`${binPath} --status ${sessionId} --output-format json`;
     const stdout = result.stdout?.toString().trim() || '';
     if (verbose) {
       console.log(`[VERBOSE] isolation-runner: Status query result: ${stdout.substring(0, 300)}`);
@@ -736,7 +796,7 @@ export async function listIsolationSessions(verbose = false) {
   }
   try {
     const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false, signal: AbortSignal.timeout(8000) })`${binPath} --list --output-format json`;
+    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(8000) })`${binPath} --list --output-format json`;
     const stdout = result.stdout?.toString().trim() || '';
     const sessions = parseSessionListOutput(stdout);
     if (verbose) console.log(`[VERBOSE] isolation-runner: $ --list returned ${sessions.length} session(s)`);
@@ -773,7 +833,7 @@ export async function stopIsolatedSession(sessionId, verbose = false, { force = 
     const $ = await getCommandStreamDollar();
     const grace = force ? 0 : stopGraceSeconds(timeoutSeconds);
     const deadline = AbortSignal.timeout((grace + 4) * 1000);
-    const run = $({ mirror: false, signal: signal ? AbortSignal.any([signal, deadline]) : deadline });
+    const run = probeCommand($, { mirror: false, signal: signal ? AbortSignal.any([signal, deadline]) : deadline });
     const plainStop = () => (force ? run`${binPath} --terminate ${sessionId}` : run`${binPath} --stop ${sessionId}`);
     let result = backend && backend !== 'docker' ? await plainStop() : await run`${binPath} --stop ${sessionId} --stop-timeout ${grace}`;
     if (!backend && result.code && /--stop-timeout is only supported/.test(String(result.stderr))) result = await plainStop();
@@ -827,7 +887,7 @@ export async function stopIsolatedSession(sessionId, verbose = false, { force = 
 export async function checkScreenSessionRunning(sessionName, verbose = false) {
   try {
     const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false, signal: AbortSignal.timeout(3000) })`screen -ls`;
+    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(3000) })`screen -ls`;
     const output = result.stdout?.toString() || '';
     const exists = output.includes(sessionName);
     if (verbose) {
@@ -839,107 +899,7 @@ export async function checkScreenSessionRunning(sessionName, verbose = false) {
     return false;
   }
 }
-/**
- * Check whether the Docker container backing a native `$ --isolated docker`
- * session is still running.
- *
- * start-command names the container after the `--session` value, so the
- * (possibly nested) Docker daemon can be queried directly. This is the
- * native-Docker analogue of the `screen -ls` fallback: it is consulted only
- * when `$ --status` has no usable record. The bot runs inside a Docker-in-
- * Docker container, so `docker` here talks to the same nested daemon that
- * start-command launched the task container on. See issue #1914.
- *
- * @param {string} containerName - Container name (the session UUID)
- * @param {boolean} [verbose] - Enable verbose logging
- * @returns {Promise<boolean>} True if the container exists and is running
- */
-export async function listRunningDockerNames() {
-  const $ = await getCommandStreamDollar();
-  const result = await $({ mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker ps --format ${'{{.Names}}'}`;
-  return result.code === 0 ? result.stdout.toString().trim().split(/\s+/).filter(Boolean) : null;
-}
-export async function checkDockerContainerRunning(containerName, verbose = false) {
-  try {
-    const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker inspect -f ${'{{.State.Running}}'} ${containerName}`;
-    const running = (result.stdout?.toString() || '').trim() === 'true';
-    if (verbose) {
-      console.log(`[VERBOSE] isolation-runner: docker inspect for '${containerName}': ${running ? 'running' : 'not running'}`);
-    }
-    return running;
-  } catch {
-    // `docker inspect` exits non-zero when no such container exists.
-    return false;
-  }
-}
-/**
- * Check whether the Docker container backing a session still exists at all —
- * running or stopped.
- *
- * Issue #2189 requirement R2: a killed session should be re-entered rather than
- * restarted from scratch, and `$ --resume` can only do that while the container
- * is still there. `checkDockerContainerRunning` answers a different question (a
- * stopped container is "not running" but is exactly the one worth resuming), so
- * the state is read instead of the running flag.
- *
- * @param {string} containerName - Container name (the session UUID)
- * @param {boolean} [verbose] - Enable verbose logging
- * @returns {Promise<boolean>} True when `docker inspect` finds the container
- */
-export async function checkDockerContainerExists(containerName, verbose = false) {
-  if (!containerName) return false;
-  try {
-    const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker inspect -f ${'{{.State.Status}}'} ${containerName}`;
-    const code = Number.isFinite(result.code) ? result.code : 0;
-    const state = (result.stdout?.toString() || '').trim();
-    const exists = code === 0 && state !== '';
-    if (verbose) {
-      console.log(`[VERBOSE] isolation-runner: docker inspect state for '${containerName}': ${exists ? state : 'no such container'}`);
-    }
-    return exists;
-  } catch {
-    // `docker inspect` exits non-zero when no such container exists.
-    return false;
-  }
-}
-export function parseDockerContainerWritableLayerSizeOutput(output) {
-  const text = String(output || '').trim();
-  if (!text) return null;
-  const bytes = Number.parseInt(text.split(/\s+/)[0], 10);
-  return Number.isFinite(bytes) && bytes >= 0 ? bytes : null;
-}
-/**
- * Best-effort size of a Docker task container's writable layer.
- *
- * `docker inspect --size` exposes `.SizeRw`, which excludes the image's base
- * layers and counts only filesystem data created or changed by this container.
- * That is the closest Docker-native representation of per-task disk usage.
- *
- * @param {string} containerName - Container name (the session UUID)
- * @param {boolean} [verbose] - Enable verbose logging
- * @returns {Promise<number|null>} Writable layer bytes, or null when unavailable.
- */
-export async function getDockerContainerWritableLayerSize(containerName, verbose = false) {
-  if (!containerName) return null;
-  try {
-    const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker inspect --size -f ${'{{.SizeRw}}'} ${containerName}`;
-    const bytes = parseDockerContainerWritableLayerSizeOutput(result.stdout?.toString() || '');
-    if (verbose) {
-      const label = bytes === null ? 'unknown' : `${bytes} bytes`;
-      console.log(`[VERBOSE] isolation-runner: docker writable layer size for '${containerName}': ${label}`);
-    }
-    return bytes;
-  } catch (error) {
-    if (verbose) {
-      const stderr = error?.stderr?.toString?.().trim();
-      console.log(`[VERBOSE] isolation-runner: could not inspect writable layer size for '${containerName}': ${stderr || error?.message || error}`);
-    }
-    return null;
-  }
-}
+
 /**
  * Release the Docker-only start gate after the writable-layer baseline has been
  * captured. Best-effort: the gated task also has a timeout fallback.
@@ -956,7 +916,7 @@ export async function releaseDockerContainerStartGate(containerName, verbose = f
   for (let attempt = 1; attempt <= 5; attempt++) {
     try {
       const $ = await getCommandStreamDollar();
-      const result = await $({ mirror: false, signal: AbortSignal.timeout(1500) })`docker exec ${containerName} sh -c ${releaseCommand}`;
+      const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(1500) })`docker exec ${containerName} sh -c ${releaseCommand}`;
       if (result.code) throw new Error('Docker refused to release the start gate');
       if (verbose) {
         console.log(`[VERBOSE] isolation-runner: released docker start gate for '${containerName}'`);
@@ -1012,6 +972,19 @@ export async function removeDockerContainer(containerName, verbose = false, { fo
     };
   }
 }
+// Inspect before removing the wrapper. Running containers also have an
+// ExitCode field, which is not terminal evidence.
+async function readGatedExit(name) {
+  try {
+    const $ = await getCommandStreamDollar();
+    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(2000) })`docker inspect --format ${'{{.State.Status}} {{.State.ExitCode}}'} ${name}`;
+    const match = /^(?:exited|dead) (\d+)$/.exec(result.stdout?.toString().trim());
+    return result.code === 0 && match ? Number(match[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Finish the pre-command gate and remove the gated container on setup failure. */
 export async function finalizeDockerContainerStartGate(containerName, { resourceLimitError = null, startupError = resourceLimitError, requireRelease = false, verbose = false, releaseGate = releaseDockerContainerStartGate, removeContainer = removeDockerContainer, killContainer = killDockerContainer } = {}) {
   if (!startupError) {
@@ -1041,7 +1014,7 @@ export async function finalizeDockerContainerStartGate(containerName, { resource
 export async function checkTmuxSessionRunning(sessionName, verbose = false) {
   try {
     const $ = await getCommandStreamDollar();
-    await $({ mirror: false, signal: AbortSignal.timeout(3000) })`tmux has-session -t ${sessionName}`;
+    await probeCommand($, { mirror: false, signal: AbortSignal.timeout(3000) })`tmux has-session -t ${sessionName}`;
     if (verbose) console.log(`[VERBOSE] isolation-runner: tmux has-session '${sessionName}': running`);
     return true;
   } catch {
@@ -1083,7 +1056,7 @@ export async function checkBackendSessionAlive(sessionId, backend, verbose = fal
 export async function checkDockerImagePresent(image, verbose = false) {
   try {
     const $ = await getCommandStreamDollar();
-    await $({ mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker image inspect ${image}`;
+    await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker image inspect ${image}`;
     if (verbose) console.log(`[VERBOSE] isolation-runner: docker image inspect '${image}': present`);
     return true;
   } catch {
@@ -1110,7 +1083,7 @@ export async function checkDockerImagePresent(image, verbose = false) {
 export async function checkDockerStorageDriver(verbose = false) {
   try {
     const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker info --format ${'{{.Driver}}'}`;
+    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker info --format ${'{{.Driver}}'}`;
     const driver = (result.stdout?.toString() || '').trim().toLowerCase() || null;
     if (verbose) console.log(`[VERBOSE] isolation-runner: docker storage driver: ${driver || '(unknown)'}`);
     return driver;
@@ -1301,6 +1274,7 @@ export async function isSessionRunning(sessionId, options = {}) {
       // cross-check the live container before declaring the session finished.
       if (backend === 'docker' && isUnknownDockerExitCode(result.exitCode)) {
         const containerRunning = await checkDockerContainerRunning(sessionId, verbose);
+        if (containerRunning == null) return null;
         if (containerRunning) {
           if (verbose) {
             console.log(`[VERBOSE] isolation-runner: $ --status reports '${result.status}' (exitCode ${result.exitCode}) for docker session '${sessionId}', but docker inspect shows the container is still running — treating as active (issue #1939)`);

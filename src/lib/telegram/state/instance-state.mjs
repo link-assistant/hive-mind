@@ -20,6 +20,9 @@
  * @see https://github.com/link-assistant/hive-mind/issues/4143
  */
 
+import { resourceHealth } from '../../resources/health.mjs';
+import { sampleHealth } from '../../limits/sample-health.mjs';
+import { probeHealth } from '../../runtime/probe-deadline.mjs';
 import { randomUUID } from 'node:crypto';
 
 import { cloneState, createBotStateStore } from './state-store.mjs';
@@ -64,6 +67,8 @@ export function queueItemToTask(item, { dependency = null, tracker = null } = {}
     urlContext: item.urlContext || undefined,
     createdAt: toIso(item.createdAt),
     startedAt: toIso(item.startedAt),
+    nextAttemptAt: item.nextAttemptAt || undefined,
+    launchHistory: item.launchHistory,
     waitingReason: item.waitingReason || undefined,
     dependencyMode: dependency ? dependency.mode : undefined,
     waitsFor: dependency?.targets.map(target => {
@@ -75,10 +80,12 @@ export function queueItemToTask(item, { dependency = null, tracker = null } = {}
 }
 
 /** Durable form of a tracked work session (screen or isolated). */
+import { currentProgress } from '../../sessions/current-progress.mjs';
 export function sessionToTask(sessionName, info = {}) {
+  const progress = currentProgress(info);
   return {
     source: 'session',
-    status: info.explicitResumePending ? 'resuming' : info.pausedAt ? 'paused' : 'running',
+    status: info.explicitResumePending ? 'resuming' : info.completionStatus || (info.pausedAt || info.paused ? 'paused' : 'running'),
     url: info.url || undefined,
     resolvedIssueUrl: info.resolvedIssueUrl || undefined,
     tool: info.tool || undefined,
@@ -86,6 +93,31 @@ export function sessionToTask(sessionName, info = {}) {
     commandAlias: info.commandAlias || undefined,
     isolation: info.isolationBackend || 'none',
     sessionName,
+    executionUuid: info.executionUuid,
+    stopPending: info.stopPending || info.stopRequestedByUser ? 'yes' : undefined,
+    phase: progress.phase,
+    phaseAt: progress.at,
+    phaseReason: progress.reason,
+    provider: progress.provider,
+    lastSuccessfulProbe: progress.lastSuccessfulProbe,
+    timezone: progress.timezone,
+    outstanding: progress.outstanding,
+    remaining: progress.remaining,
+    merged: progress.merged,
+    total: progress.total,
+    deadline: progress.deadline,
+    waitSince: progress.since,
+    resetAt: progress.resetAt,
+    nextCheck: progress.nextCheck,
+    recoveryAttempts: info.killRecoveryAttempts,
+    memoryBytes: info.containerResourceLimits?.memoryBytes,
+    capacityBytes: info.containerResourceLimits?.capacityBytes,
+    memoryPolicy: info.containerResourceLimits?.requested?.memoryPolicy || (info.containerResourceLimits?.memoryBytes ? { source: 'explicit' } : undefined),
+    deliveredAt: progress.deliveredAt,
+    recoveryVolumes: info.recoveryVolumes,
+    recoveryMemory: info.recoveryMemory,
+    githubDelivery: info.githubDelivery,
+    lastExecutionAt: info.lastExecutionAt,
     sessionId: info.sessionId || undefined,
     requesterUserId: info.requesterUserId ?? undefined,
     chatId: info.chatId ?? undefined,
@@ -155,6 +187,7 @@ function orderRestoreEntries(tasks) {
  * @returns {Promise<{restored: object[], skipped: Array<{id: string, reason: string}>}>}
  */
 export async function restoreQueuedTasks({ tasks = {}, queue, telegram, isUrlActive = async () => false, log = () => {} }) {
+  telegram?.reconcileReceipts?.(tasks);
   const restored = [];
   const skipped = [];
   const byId = new Map();
@@ -186,13 +219,23 @@ export async function restoreQueuedTasks({ tasks = {}, queue, telegram, isUrlAct
       skipped.push({ id, reason: 'already queued or running' });
       continue;
     }
-    const ctx = task.chatId === undefined ? null : { telegram, chat: { id: task.chatId }, from: { id: task.requesterUserId ?? null }, message: { message_id: task.messageId ?? null, message_thread_id: task.messageThreadId ?? null } };
+    const receipt = telegram?.restoreReceipt?.(id, task);
+    if (receipt === false) {
+      skipped.push({ id, reason: 'receipt already resolved' });
+      continue;
+    }
+    const ctx = task.chatId === undefined ? null : { ...(receipt && { intake: receipt }), telegram: receipt?.telegram ?? telegram, chat: { id: task.chatId }, from: { id: task.requesterUserId ?? null }, message: { message_id: task.messageId ?? null, message_thread_id: task.messageThreadId ?? null } };
     const options = { id, createdAt: task.createdAt, url: task.url, args: task.args, ctx, requester: task.requester, infoBlock: task.infoBlock, command: task.command, commandAlias: task.commandAlias, tool: task.tool, perCommandIsolation: task.isolation, urlContext: task.urlContext, showLimits: task.showLimits === true, limitsAtStart: task.limitsAtStart, locale: task.locale };
     let item;
     if (targets.length > 0) {
       item = queue.enqueueAfter({ ...options, waitingReason: task.waitingReason }, { targets, mode: task.dependencyMode || 'success' });
     } else {
       item = queue.enqueue(options);
+    }
+    if (task.nextAttemptAt && !receipt?.retry) {
+      item.nextAttemptAt = Number(task.nextAttemptAt);
+      item.launchHistory = task.launchHistory;
+      item.setWaiting(task.waitingReason);
     }
     item.requesterUserId = task.requesterUserId ?? item.requesterUserId;
     if (task.chatId !== undefined && task.messageId !== undefined) item.messageInfo = { chatId: task.chatId, messageId: task.messageId, messageThreadId: task.messageThreadId ?? null };
@@ -259,7 +302,7 @@ export function createBotInstanceState({ store, env = process.env, verbose = fal
         }
       }
       snapshot = collect();
-      draft.instance = { ...instance, heartbeatAt: at, updatedAt: at, launching: snapshot.launching || undefined, stoppedAt: final ? at : undefined };
+      draft.instance = { ...instance, health: JSON.stringify({ ...probeHealth(), providers: sampleHealth(), resources: resourceHealth() }), heartbeatAt: at, updatedAt: at, launching: snapshot.launching || undefined, stoppedAt: final ? at : undefined };
       draft.tasks = snapshot.tasks;
       draft.subscribers = snapshot.subscribers;
       draft.stoppedChats = snapshot.stoppedChats;

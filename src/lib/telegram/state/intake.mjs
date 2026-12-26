@@ -1,0 +1,464 @@
+/** Persist routing decisions before Telegraf advances its polling offset.
+ * Only unclaimed commands may be replayed. A crash after a claim needs
+ * reconciliation with the queue or detached worker, never a blind replay.
+ */
+import { scanIntakeLog } from './intake-log.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { constants, mkdir, open } from 'node:fs/promises';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { buildFixCommandArgs } from '../commands/telegram-fix-args.mjs';
+import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
+
+// Match unresolved commands throughout their replay lifetime. The incident
+// resend arrived about 25 minutes after the original lookup failed.
+const replayLifetime = 86400000;
+const fileName = 'telegram-intake.sqlite';
+const retryDelay = attempt => Math.round(Math.min(300000, 3000 * 2 ** Math.min(7, attempt)) * (1 + Math.random() / 4));
+const messageOf = update => update.message || update.edited_message;
+
+function report(db, now) {
+  const unresolved = "state IN ('pending','routing','claimed','launching','ambiguous','expired')";
+  const stats = db.prepare(`SELECT count(*) pending,min(received) oldest FROM receipts WHERE ${unresolved}`).get();
+  const preview = db.prepare(`SELECT rowid receipt,state,reason,attempts,queue,session,delivery,received,next FROM receipts WHERE ${unresolved} ORDER BY received LIMIT 40`).all();
+  const recent = db.prepare('SELECT rowid receipt,state,reason,queue,session,delivery FROM receipts ORDER BY received DESC LIMIT 20').all();
+  const trace = db.prepare('SELECT state,delivery,at FROM transitions WHERE receipt=? ORDER BY rowid DESC LIMIT 20');
+  for (const row of [...preview, ...recent]) row.trace = trace.all(row.receipt).reverse();
+  const gaps = db.prepare('SELECT reason,count(*) AS count FROM clues GROUP BY reason').all();
+  const lag = db.prepare('SELECT count(*) AS topics, max(msg) AS lastProcessed FROM processed').get();
+  return { gaps, topics: lag.topics, lastProcessed: lag.lastProcessed, pending: stats.pending, oldestMs: stats.oldest ? now - stats.oldest : 0, preview, recent, checkpoints: db.prepare("SELECT high,at,max(0,? - at) ageMs,(SELECT count(*) FROM receipts r WHERE r.bot=c.bot AND r.id<=c.high AND r.state IN ('pending','routing','claimed','launching','ambiguous','expired')) unresolvedThroughCheckpoint FROM checkpoints c").all(now), outgoing: db.prepare('SELECT count(*) n FROM outgoing').get().n };
+}
+
+export function intakeHealth(dir) {
+  let db;
+  try {
+    db = new DatabaseSync(join(dir, fileName), { readOnly: true });
+    return report(db, Date.now());
+  } catch {
+    return { coverage: 'unavailable' };
+  } finally {
+    db?.close();
+  }
+}
+
+export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  const file = join(dir, fileName);
+  const fd = await open(file, constants.O_RDWR | constants.O_NOFOLLOW | constants.O_CREAT, 0o600);
+  try {
+    const stat = await fd.stat();
+    if (!stat.isFile() || stat.nlink !== 1 || stat.mode & 0o077 || (process.getuid && stat.uid !== process.getuid())) throw new Error('Unsafe Telegram receipt store');
+  } finally {
+    await fd.close();
+  }
+  const db = new DatabaseSync(file);
+  db.exec(`PRAGMA busy_timeout=2000; PRAGMA synchronous=FULL;
+ CREATE TABLE IF NOT EXISTS receipts(bot INTEGER,id INTEGER,chat INTEGER,topic INTEGER,sender INTEGER,msg INTEGER,revision INTEGER,received INTEGER,intent TEXT,body TEXT,state TEXT,reason TEXT,attempts INTEGER DEFAULT 0,next INTEGER DEFAULT 0,queue TEXT,session TEXT,delivery TEXT,PRIMARY KEY(bot,id));
+ CREATE INDEX IF NOT EXISTS due ON receipts(bot,state,next);
+ CREATE INDEX IF NOT EXISTS intent ON receipts(bot,chat,topic,sender,intent);
+ CREATE UNIQUE INDEX IF NOT EXISTS original ON receipts(bot,chat,msg,revision);
+ CREATE TABLE IF NOT EXISTS transitions(receipt INTEGER,state TEXT,delivery TEXT,at INTEGER);
+ CREATE INDEX IF NOT EXISTS by_receipt ON transitions(receipt);
+ CREATE TRIGGER IF NOT EXISTS received AFTER INSERT ON receipts BEGIN
+ INSERT INTO transitions VALUES(new.rowid,new.state,new.delivery,new.received);
+ END;
+ CREATE TRIGGER IF NOT EXISTS changed AFTER UPDATE ON receipts WHEN new.state<>old.state OR new.delivery IS NOT old.delivery BEGIN
+ INSERT INTO transitions VALUES(new.rowid,new.state,new.delivery,unixepoch()*1000);
+ DELETE FROM transitions WHERE receipt=new.rowid AND rowid NOT IN (SELECT rowid FROM transitions WHERE receipt=new.rowid ORDER BY rowid DESC LIMIT 20);
+ END;
+ CREATE TRIGGER IF NOT EXISTS forgotten AFTER DELETE ON receipts BEGIN
+ DELETE FROM transitions WHERE receipt=old.rowid;
+ END;
+ CREATE TABLE IF NOT EXISTS scans(bot INTEGER,file TEXT,position INTEGER,stamp REAL,PRIMARY KEY(bot,file));
+ CREATE TABLE IF NOT EXISTS clues(bot INTEGER,id INTEGER,reason TEXT,PRIMARY KEY(bot,id));
+ CREATE TABLE IF NOT EXISTS checkpoints(bot INTEGER PRIMARY KEY,high INTEGER,at INTEGER);
+ CREATE TABLE IF NOT EXISTS edits(bot INTEGER,chat INTEGER,msg INTEGER,received INTEGER,PRIMARY KEY(bot,chat,msg));
+ CREATE TABLE IF NOT EXISTS processed(bot INTEGER,chat INTEGER,topic INTEGER,msg INTEGER,PRIMARY KEY(bot,chat,topic));
+ CREATE TABLE IF NOT EXISTS retries(bot INTEGER,id INTEGER,details TEXT,PRIMARY KEY(bot,id));
+ CREATE TRIGGER IF NOT EXISTS discard_retry AFTER DELETE ON receipts BEGIN
+ DELETE FROM retries WHERE bot=old.bot AND id=old.id;
+ END;
+ CREATE TABLE IF NOT EXISTS notices(bot INTEGER,id INTEGER,message INTEGER,PRIMARY KEY(bot,id));
+ CREATE TABLE IF NOT EXISTS outgoing(bot INTEGER,id INTEGER,method TEXT,payload TEXT,next INTEGER,attempts INTEGER DEFAULT 0,PRIMARY KEY(bot,id));
+ CREATE TRIGGER IF NOT EXISTS retire_pending_notice AFTER UPDATE ON receipts
+ WHEN old.state IN ('pending','routing') AND new.state NOT IN ('pending','routing') AND old.delivery='pending' BEGIN
+ DELETE FROM outgoing WHERE bot=new.bot AND id=new.id;
+ UPDATE receipts SET delivery='superseded' WHERE bot=new.bot AND id=new.id;
+ END;`);
+  const run = (sql, ...args) => db.prepare(sql).run(...args);
+  function transaction(fn) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = fn();
+      db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+  // Compare all pages from a reconnect to the same pre-start boundary.
+  // Advancing the high-water mark must not age out subsequent pages.
+  const prior = new Map(
+    db
+      .prepare('SELECT bot,at FROM checkpoints')
+      .all()
+      .map(row => [row.bot, row.at])
+  );
+  function capture(bot, updates, username) {
+    if (!updates.length) return;
+    if (!Number.isSafeInteger(bot)) throw new Error('Missing Telegram receiver identity');
+    transaction(() => {
+      const checkpoint = prior.get(bot);
+      for (const update of updates) {
+        if (!Number.isSafeInteger(update.update_id)) throw new Error('Invalid Telegram update ID');
+        const m = messageOf(update);
+        const prefix = parseTelegramCommandPrefix(m?.text);
+        if (update.edited_message && m?.chat) {
+          // Even an edit removing the command can arrive first.
+          run('INSERT OR REPLACE INTO edits VALUES(?,?,?,?)', bot, m.chat.id, m.message_id, now());
+          run("UPDATE receipts SET state='cancelled',reason='edited',body=NULL WHERE bot=? AND chat=? AND msg=? AND state IN ('pending','routing','queued','claimed')", bot, m.chat.id, m.message_id);
+        }
+        if (!prefix || m.from?.is_bot || !m.chat || !m.from) continue;
+        const revision = m.edit_date || 0;
+        const edited = db.prepare('SELECT 1 FROM edits WHERE bot=? AND chat=? AND msg=?').get(bot, m.chat.id, m.message_id);
+        const ignored = Boolean(edited || update.edited_message || m.forward_origin || m.forward_from || m.forward_date || m.is_automatic_forward || (m.date < startedAt && (!checkpoint || m.date * 1000 < Math.floor(checkpoint / 1000) * 1000 || now() - m.date * 1000 > replayLifetime)));
+        const mention = prefix.botMention?.toLowerCase();
+        const recipient = mention === username?.toLowerCase() ? '' : mention || '';
+        const args = prefix.command === 'fix' ? JSON.stringify(buildFixCommandArgs(m.text).args) : m.text.slice(prefix.length).normalize('NFC').trim();
+        const intent = createHash('sha256')
+          .update([prefix.command, recipient, args, m.reply_to_message?.message_id || 0].join('\0'))
+          .digest('hex');
+        // Never retain authentication material for replay.
+        const sensitive = prefix.command === 'auth';
+        const inserted = run(
+          `INSERT OR IGNORE INTO receipts(bot,id,chat,topic,sender,msg,revision,received,intent,body,state,reason)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+          bot,
+          update.update_id,
+          m.chat.id,
+          m.message_thread_id || 0,
+          m.from.id,
+          m.message_id,
+          revision,
+          now(),
+          intent,
+          ignored || sensitive ? null : JSON.stringify(update),
+          ignored ? 'rejected' : 'pending',
+          ignored ? 'edited, forwarded or old' : null
+        );
+        if (!inserted.changes) continue;
+      }
+      run('INSERT INTO checkpoints VALUES(?,?,?) ON CONFLICT(bot) DO UPDATE SET high=max(high,excluded.high),at=excluded.at', bot, Math.max(...updates.map(u => u.update_id)), now());
+    });
+  }
+  // Only a queued receipt can enter launch. The session is attached before
+  // starting the worker. An uncertain launch is never automatically retried.
+  function reconcile(bot, tasks) {
+    transaction(() => {
+      for (const row of db.prepare("SELECT id,state,queue,session,body IS NOT NULL AS recoverable FROM receipts WHERE bot=? AND state IN ('queued','launching')").all(bot)) {
+        if (row.state === 'launching') {
+          if (row.session && Object.values(tasks).some(task => task.sessionName === row.session && task.source === 'session' && task.executionUuid)) outcome(bot, row.id).launch(row.session);
+          else run("UPDATE receipts SET state='ambiguous',reason='verify launch before retry' WHERE bot=? AND id=?", bot, row.id);
+        } else if (!Object.hasOwn(tasks, row.queue) || tasks[row.queue]?.status === 'starting') {
+          run("UPDATE receipts SET state=?,reason='missing queue snapshot',next=0 WHERE bot=? AND id=?", row.recoverable ? 'pending' : 'ambiguous', bot, row.id);
+        }
+      }
+    });
+  }
+  function outcome(bot, id) {
+    const key = [bot, id];
+    const saved = db.prepare('SELECT details FROM retries WHERE bot=? AND id=?').get(bot, id);
+    return {
+      retry: saved && JSON.parse(saved.details),
+      reply: (payload, message) =>
+        transaction(() => {
+          if (payload) {
+            run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=?', ...key, JSON.stringify(payload));
+            if (db.prepare('SELECT 1 FROM outgoing WHERE bot=? AND id=?').get(...key)) return;
+          }
+          if (message) run('INSERT OR REPLACE INTO notices VALUES(?,?,?)', ...key, message);
+          run("UPDATE receipts SET delivery='delivered',state=CASE WHEN state='claimed' THEN 'handled' ELSE state END,reason=CASE WHEN state='claimed' THEN NULL ELSE reason END WHERE bot=? AND id=?", ...key);
+        }),
+      failedReply: payload =>
+        transaction(() => {
+          if (run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=?', ...key, JSON.stringify(payload)).changes) run("UPDATE receipts SET delivery='failed' WHERE bot=? AND id=?", ...key);
+        }),
+      retryReply: (payload, delay) => run('UPDATE outgoing SET next=? WHERE bot=? AND id=? AND payload=?', now() + delay, ...key, JSON.stringify(payload)),
+      sendLater: (method, payload, delay) =>
+        transaction(() => {
+          run("UPDATE receipts SET delivery='pending' WHERE bot=? AND id=?", ...key);
+          run('INSERT OR REPLACE INTO outgoing VALUES(?,?,?,?,?,0)', ...key, method, JSON.stringify(payload), now() + delay);
+        }),
+
+      finish: state => run('UPDATE receipts SET state=?,reason=NULL,body=NULL WHERE bot=? AND id=?', state, bot, id),
+      queue: queue => run("UPDATE receipts SET state='queued',reason=NULL,queue=? WHERE bot=? AND id=? AND state IN ('claimed','handled','queued')", queue, bot, id),
+      reserve: queue => Boolean(run("UPDATE receipts SET state='launching',reason='verifying launch' WHERE bot=? AND id=? AND queue=? AND state='queued'", bot, id, queue).changes),
+      identify: session => run("UPDATE receipts SET session=? WHERE bot=? AND id=? AND state='launching'", session, bot, id),
+      // Commit the budget before another consumer may reserve this receipt.
+      // The instance snapshot can still show "starting" when the process exits.
+      backoff: ({ launchHistory, waitingReason, nextAttemptAt }) =>
+        transaction(() => {
+          if (!run("UPDATE receipts SET state='queued',session=NULL,reason='preparation retry' WHERE bot=? AND id=? AND state='launching'", bot, id).changes) return false;
+          run('INSERT OR REPLACE INTO retries VALUES(?,?,?)', bot, id, JSON.stringify({ launchHistory, waitingReason, nextAttemptAt }));
+          return true;
+        }),
+      launch: session => run("UPDATE receipts SET state='launched',reason=NULL,body=NULL,session=? WHERE bot=? AND id=?", session, bot, id),
+    };
+  }
+  function restore(bot, queue) {
+    const row = db.prepare('SELECT id,state FROM receipts WHERE bot=? AND queue=?').get(bot, queue);
+    if (!row) return null;
+    if (row.state !== 'queued') return false;
+    return outcome(bot, row.id);
+  }
+  function begin(bot, update) {
+    const key = [bot, update.update_id];
+    const get = () => db.prepare('SELECT * FROM receipts WHERE bot=? AND id=?').get(...key);
+    const row = get();
+    if (!row) return null;
+    if (!run("UPDATE receipts SET state='routing',attempts=attempts+1,next=? WHERE bot=? AND id=? AND attempts=? AND state IN ('pending','routing') AND next<=?", now() + 60000, ...key, row.attempts, now()).changes) return false;
+    const finish = (state, reason) => run("UPDATE receipts SET state=?,reason=?,body=NULL WHERE bot=? AND id=? AND state='routing' AND attempts=?", state, reason, ...key, row.attempts + 1);
+    let duplicateReason;
+    const claim = () =>
+      transaction(() => {
+        const lease = get();
+        if (lease?.state !== 'routing' || lease.attempts !== row.attempts + 1) return false;
+        const scope = [bot, row.chat, row.topic, row.sender, row.intent, row.id, row.received, replayLifetime];
+        const matches = 'bot=? AND chat=? AND topic=? AND sender=? AND intent=? AND id<>? AND abs(received-?)<=?';
+        const uncertain = db.prepare(`SELECT state FROM receipts WHERE ${matches} AND state IN ('claimed','launching','ambiguous') LIMIT 1`).get(...scope);
+        if (uncertain) {
+          // The original receipt owns reconciliation. This refused resend
+          // must not suppress a later request once the original resolves.
+          duplicateReason = uncertain.state;
+          finish('duplicate', 'resend during unconfirmed launch');
+          return false;
+        }
+        // The winner updates the pending card, even if a different bot process
+        // sent it. Subsequent commands after a successful dispatch are independent.
+        const unresolved = `${matches} AND state IN ('pending','routing')`;
+        run(`INSERT OR IGNORE INTO notices SELECT bot,?,message FROM receipts JOIN notices USING(bot,id) WHERE ${unresolved} ORDER BY received LIMIT 1`, row.id, ...scope);
+        run(`UPDATE receipts SET state='duplicate',reason='resolved by resend',body=NULL WHERE ${unresolved}`, ...scope);
+        run("UPDATE receipts SET state='claimed',reason='awaiting handler outcome',next=? WHERE bot=? AND id=?", now() + 120000, ...key);
+        run('INSERT INTO processed VALUES(?,?,?,?) ON CONFLICT(bot,chat,topic) DO UPDATE SET msg=max(msg,excluded.msg)', bot, row.chat, row.topic, row.msg);
+        return true;
+      });
+    return {
+      ...outcome(...key),
+      queueId: row.queue,
+      replay: row.attempts > 0 || messageOf(update).date < startedAt || row.received < startedAt * 1000,
+      claim,
+      duplicate: () => duplicateReason,
+      reject: reason => finish('rejected', reason),
+      defer: (after = 0, pending) =>
+        transaction(() => {
+          const changed = run("UPDATE receipts SET state='pending',reason='membership unknown',next=? WHERE bot=? AND id=? AND state='routing' AND attempts=?", now() + Math.max(after, retryDelay(row.attempts)), ...key, row.attempts + 1).changes;
+          if (changed && pending && !get().delivery) {
+            run("UPDATE receipts SET delivery='pending' WHERE bot=? AND id=?", ...key);
+            run("INSERT INTO outgoing VALUES(?,?,'sendMessage',?,?,0)", ...key, JSON.stringify(pending), now() + after);
+          }
+          return changed;
+        }),
+      notice: () => db.prepare('SELECT message FROM notices WHERE bot=? AND id=?').get(...key)?.message,
+      retried: row.attempts > 0,
+    };
+  }
+  function due(bot) {
+    run("UPDATE receipts SET state='ambiguous',reason='verify handler outcome' WHERE bot=? AND state='claimed' AND next<=?", bot, now());
+    run("UPDATE receipts SET state='expired',reason='revalidate manually',body=NULL WHERE bot=? AND state IN ('pending','routing') AND (received<? OR (body IS NULL AND next<=?))", bot, now() - replayLifetime, now() - 60000);
+    run('DELETE FROM edits WHERE rowid IN (SELECT rowid FROM edits WHERE bot=? AND received<? LIMIT 50)', bot, now() - 2 * 86400000);
+    run("DELETE FROM notices WHERE bot=? AND NOT EXISTS(SELECT 1 FROM receipts r WHERE r.bot=notices.bot AND r.id=notices.id AND r.state IN ('pending','routing','claimed','queued'))", bot);
+    run("DELETE FROM receipts WHERE rowid IN (SELECT rowid FROM receipts WHERE bot=? AND received<? AND state IN ('handled','duplicate','rejected','cancelled','launched','failed') AND NOT EXISTS(SELECT 1 FROM outgoing o WHERE o.bot=receipts.bot AND o.id=receipts.id) LIMIT 50)", bot, now() - 7 * 86400000);
+    return db
+      .prepare("SELECT body FROM receipts WHERE bot=? AND state IN ('pending','routing') AND next<=? AND body IS NOT NULL ORDER BY received LIMIT 5")
+      .all(bot, now())
+      .map(row => JSON.parse(row.body));
+  }
+  async function deliver(bot, send) {
+    const rows = db.prepare('SELECT * FROM outgoing WHERE bot=? AND next<=? ORDER BY next LIMIT 5').all(bot, now());
+    for (const row of rows) {
+      if (!run('UPDATE outgoing SET next=? WHERE bot=? AND id=? AND next=? AND payload=?', now() + 60000, bot, row.id, row.next, row.payload).changes) continue;
+      let result;
+      try {
+        // eslint-disable-next-line no-await-in-loop -- serialize Telegram writes under the shared rate limit
+        result = await send(row.method, JSON.parse(row.payload));
+      } catch (error) {
+        if (!/message is not modified/i.test(error?.message || '')) {
+          const code = error?.response?.error_code;
+          if ((code >= 400 && code < 500 && code !== 429) || row.attempts >= 20) {
+            transaction(() => {
+              if (run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=?', bot, row.id, row.payload).changes) run("UPDATE receipts SET delivery='failed' WHERE bot=? AND id=?", bot, row.id);
+            });
+            continue;
+          }
+          const delay = Math.max(retryDelay(row.attempts), 1000 * (error?.response?.parameters?.retry_after || 0));
+          run('UPDATE outgoing SET next=?,attempts=attempts+1 WHERE bot=? AND id=? AND payload=?', now() + delay, bot, row.id, row.payload);
+          if (code === 429) {
+            run('UPDATE outgoing SET next=max(next,?) WHERE bot=?', now() + delay, bot);
+            break;
+          }
+          continue;
+        }
+      }
+      transaction(() => {
+        if (!run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=?', bot, row.id, row.payload).changes) return;
+        if (row.method === 'sendMessage' && result?.message_id) run('INSERT OR REPLACE INTO notices VALUES(?,?,?)', bot, row.id, result.message_id);
+        run("UPDATE receipts SET delivery='delivered',state=CASE WHEN state='claimed' THEN 'handled' ELSE state END WHERE bot=? AND id=?", bot, row.id);
+      });
+    }
+  }
+  return { capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
+}
+
+async function sendWithReceipt(receipt, api, method, payload, args, durable = true) {
+  if (durable) receipt.sendLater(method, payload, 60000);
+  try {
+    const result = await api(method, payload, ...args);
+    receipt.reply(payload, method === 'sendMessage' && result?.message_id);
+    return result;
+  } catch (error) {
+    const after = error?.response?.parameters?.retry_after;
+    const code = error?.response?.error_code;
+    if (/message is not modified/i.test(error.message || '')) receipt.reply(payload);
+    else if ((after || code === 429 || code >= 500 || !code) && durable) receipt.retryReply(payload, after * 1000 || retryDelay(0));
+    else if (durable) receipt.failedReply(payload);
+    throw error;
+  }
+}
+
+export async function installIntake(bot, { dir, startedAt, allowed, logReceipt }) {
+  const store = await openIntake(dir, { startedAt });
+  bot.telegram.reconcileReceipts = tasks => store.reconcile(bot.botInfo.id, tasks);
+  const call = bot.telegram.callApi.bind(bot.telegram);
+  bot.telegram.restoreReceipt = (queue, task) => {
+    const receipt = store.restore(bot.botInfo.id, queue);
+    if (!receipt || task?.messageId == null) return receipt;
+    // Restored tasks have no Telegraf update context. Keep their card edit
+    // retries isolated from the shared bot client and from every other task.
+    const telegram = Object.create(bot.telegram);
+    telegram.callApi = (method, payload, ...args) => {
+      if (method !== 'editMessageText' || payload?.chat_id !== task.chatId || payload?.message_id !== task.messageId) return call(method, payload, ...args);
+      return sendWithReceipt(receipt, call, method, payload, args);
+    };
+    return { ...receipt, telegram };
+  };
+  bot.telegram.callApi = async (method, ...args) => {
+    const result = await call(method, ...args);
+    if (method === 'getUpdates') {
+      try {
+        store.capture(bot.botInfo.id, result, bot.botInfo.username);
+      } catch (error) {
+        console.error('[intake] Poll receipt persistence failed. Offset withheld.', error.code || error.name);
+        throw error;
+      }
+      for (const update of result) if (parseTelegramCommandPrefix(messageOf(update)?.text)) logReceipt?.(bot.botInfo.id, update.update_id);
+    }
+    return result;
+  };
+  // Telegraf ends the HTTP response even on middleware errors.
+  const handle = bot.handleUpdate.bind(bot);
+  bot.handleUpdate = async (update, response) => {
+    if (response) {
+      try {
+        store.capture(bot.botInfo.id, [update], bot.botInfo.username);
+      } catch {
+        console.error('[intake] Webhook receipt persistence failed. Delivery rejected.');
+        response.statusCode = 503;
+        response.end();
+        return;
+      }
+    }
+    return handle(update, response);
+  };
+  bot.use(async (ctx, next) => {
+    const m = messageOf(ctx.update);
+    if (!parseTelegramCommandPrefix(m?.text) || m.from?.is_bot || !m.from) return next();
+    const botId = ctx.botInfo.id;
+    let receipt = store.begin(botId, ctx.update);
+    if (receipt === null) {
+      store.capture(botId, [ctx.update], ctx.botInfo.username);
+      receipt = store.begin(botId, ctx.update);
+    }
+    if (!receipt) return;
+    if (receipt.replay && !allowed(ctx)) {
+      receipt.reject('policy');
+      return;
+    }
+    const api = ctx.telegram.callApi.bind(ctx.telegram);
+    let notice = receipt.notice();
+    ctx.intake = {
+      ...receipt,
+      claim: () => {
+        if (!receipt.claim()) return false;
+        notice = receipt.notice();
+        return true;
+      },
+      acknowledgeDuplicate: async () => {
+        const state = receipt.duplicate();
+        if (!state || !allowed(ctx)) return;
+        const text = state === 'ambiguous' ? 'Previous command outcome unknown. Check /queue before retrying.' : state === 'launching' && /https?:\/\//i.test(m.text) ? 'This URL is being processed. Check /queue for progress.' : 'This command is already being processed.';
+        try {
+          await ctx.telegram.callApi('sendMessage', { chat_id: m.chat.id, message_thread_id: m.message_thread_id, reply_to_message_id: m.message_id, text });
+        } catch (error) {
+          console.warn('[intake] Duplicate notice unavailable', error.response?.error_code || 'network');
+        }
+      },
+      defer: after => {
+        const pending = receipt.retried && !notice && allowed(ctx) ? { chat_id: m.chat.id, message_thread_id: m.message_thread_id, reply_to_message_id: m.message_id, text: 'Command pending. Retrying bot membership checks.' } : null;
+        return receipt.defer(after, pending);
+      },
+      reject: async reason => {
+        if (!receipt.reject(reason).changes || !notice || !allowed(ctx)) return;
+        const payload = { chat_id: m.chat.id, message_id: notice, text: 'Command not dispatched. Multiple bots are present.' };
+        try {
+          await sendWithReceipt(receipt, api, 'editMessageText', payload, []);
+        } catch (error) {
+          console.warn('[intake] Resolution edit unavailable', error.response?.error_code || 'network');
+        }
+      },
+    };
+    ctx.telegram.callApi = async (method, payload, ...args) => {
+      if (!['sendMessage', 'editMessageText'].includes(method) || payload?.chat_id !== m.chat.id) return api(method, payload, ...args);
+      if (notice && method === 'sendMessage' && (payload.message_thread_id || 0) === (m.message_thread_id || 0)) {
+        payload = { ...payload, message_id: notice };
+        delete payload.message_thread_id;
+        delete payload.reply_to_message_id;
+        delete payload.reply_parameters;
+        method = 'editMessageText';
+        notice = null;
+      }
+      return sendWithReceipt(receipt, api, method, payload, args, parseTelegramCommandPrefix(m.text)?.command !== 'auth');
+    };
+    return next();
+  });
+  return signal => {
+    let running = false;
+    let nextScan = 0;
+    const tick = async () => {
+      if (running || signal.aborted || !bot.botInfo) return;
+      running = true;
+      try {
+        for (const update of store.due(bot.botInfo.id)) {
+          if (signal.aborted) break;
+          // eslint-disable-next-line no-await-in-loop -- preserve command order within each replay batch
+          await bot.handleUpdate(update);
+        }
+        await store.deliver(bot.botInfo.id, call);
+        if (Date.now() >= nextScan) {
+          nextScan = Date.now() + 30000;
+          await store.scan(bot.botInfo.id);
+          const health = store.health();
+          if (health.oldestMs > 300000 || health.gaps.length) console.warn('[intake] Aging or unaccounted updates', health.pending, health.gaps.length);
+        }
+      } catch (error) {
+        console.error('[intake] Reconciliation failed', error.code || error.name);
+      } finally {
+        running = false;
+      }
+    };
+    void tick();
+    const timer = setInterval(tick, 5000);
+    timer.unref();
+    signal.addEventListener('abort', () => clearInterval(timer), { once: true });
+  };
+}

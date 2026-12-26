@@ -8,9 +8,11 @@ import { fetchJsonWithRetry } from '../network/retry.mjs';
 import { resolveClaudeCredentialDirectory } from '../agents/claude/paths.mjs';
 import { resolveClaudeAuthorityCredentialsPath } from '../agents/claude/auth/authority.mjs';
 import { assertAdmittedClaudeAuth, CLAUDE_AUTH_IDENTITY, selectedClaudeAuthHome } from '../agents/claude/canonical-auth.mjs';
-import { operatorAuthDirectory, readCanonicalCodexAuth, readOperatorCodexAuth, resolveCodexLimitsAuthPath, selectedCodexAuthHome } from '../agents/codex/canonical-auth.mjs';
+import { operatorAuthDirectory, readCanonicalCodexAuth, readOperatorCodexAuth, resolveCodexLimitsAuthPath, unavailableCodexStorage, selectedCodexAuthHome } from '../agents/codex/canonical-auth.mjs';
 import { selectedDisk, selectedMetric } from '../resources/resource-scope.mjs';
-import { readFile } from 'node:fs/promises';
+import { retryStorageRead } from '../agents/codex/operator-storage.mjs';
+import { constants } from 'node:fs';
+import { readFile, open } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -30,6 +32,7 @@ export { getProgressBar } from '../logging/progress-bar.mjs';
 import { getProgressBar } from '../logging/progress-bar.mjs';
 import { formatTelegramLimitsSection } from '../telegram/limits-section.mjs';
 import { getTelegramRateLimits } from '../telegram/rate-limit.mjs';
+import { recordSample, selectAuthority } from './sample-health.mjs';
 import { captureLimitsAuthentication, changedLimitsAuthentication, getCachedUsageLimits, parseRetryAfterMs } from './usage-limits-cache.mjs';
 export { calculateTimePassedPercentage, parseRetryAfterMs };
 export { hasDisplayableCodexLimits } from './visibility.mjs';
@@ -98,8 +101,25 @@ export function mapCodexRateLimitWindows(rateLimit) {
   };
 }
 
-export async function readCodexAuth(authPath = resolveLimitsCredentialPaths().codex, verbose = false) {
+// Standalone installations can have a regular operator file before the
+// first worker launch. Never follow a link swapped in after resolution.
+async function readLocalCodexFile(file) {
+  const fd = await open(file, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
   try {
+    const stat = await fd.stat();
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size > 1024 * 1024) throw new Error('Unsafe Codex storage');
+    const buffer = Buffer.alloc(stat.size + 1);
+    const { bytesRead } = await fd.read(buffer);
+    if (bytesRead !== stat.size) throw Object.assign(new Error('Storage changed'), { code: 'ESTALE' });
+    return JSON.parse(buffer.toString('utf8', 0, bytesRead));
+  } finally {
+    await fd.close();
+  }
+}
+
+export async function readCodexAuth(authPath = resolveLimitsCredentialPaths().codex, verbose = false, strict = false) {
+  try {
+    authPath = await resolveCodexLimitsAuthPath(authPath);
     const canonical = selectedCodexAuthHome();
     if (canonical && authPath !== join(canonical, 'auth.json')) throw new Error('Canonical Codex authentication storage is unavailable or unsafe.');
     if (!canonical && process.env.HIVE_MIND_PARENT_SESSION_ID && authPath === join(homedir(), '.codex', '.hive-mind-auth', 'auth.json')) {
@@ -107,9 +127,9 @@ export async function readCodexAuth(authPath = resolveLimitsCredentialPaths().co
       return await readCanonicalCodexAuth(root, { configurationHome: root });
     }
     if (!canonical && authPath === join(operatorAuthDirectory(), 'auth.json')) return await readOperatorCodexAuth();
-    const auth = canonical ? await readCanonicalCodexAuth(canonical, { configurationHome: process.env.CODEX_HOME ?? join(homedir(), '.codex'), expectedIdentity: process.env.HIVE_MIND_CODEX_AUTH_IDENTITY }) : JSON.parse(await readFile(authPath, 'utf-8'));
+    const auth = canonical ? await readCanonicalCodexAuth(canonical, { configurationHome: process.env.CODEX_HOME ?? join(homedir(), '.codex'), expectedIdentity: process.env.HIVE_MIND_CODEX_AUTH_IDENTITY }) : await retryStorageRead(() => readLocalCodexFile(authPath));
     if (verbose) {
-      console.log('[VERBOSE] /limits Codex auth loaded from:', authPath);
+      console.log('[VERBOSE] /limits Codex auth loaded from', canonical ? 'canonical' : 'default');
     }
 
     return auth;
@@ -117,6 +137,7 @@ export async function readCodexAuth(authPath = resolveLimitsCredentialPaths().co
     if (verbose) {
       console.error('[VERBOSE] /limits failed to read Codex auth:', error.name);
     }
+    if (strict) throw error;
     return null;
   }
 }
@@ -615,7 +636,12 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
   try {
     authPath = await resolveCodexLimitsAuthPath(authPath);
     const authenticationUnchanged = await captureLimitsAuthentication(authPath, codexLimitsAuthAdmission(authPath, verbose));
-    const auth = await readCodexAuth(authPath, verbose);
+    let auth;
+    try {
+      auth = await readCodexAuth(authPath, verbose, true);
+    } catch (error) {
+      return { ...unavailableCodexStorage(error), failureKind: 'auth', storage: true };
+    }
     if (!auth) {
       return {
         success: false,
@@ -1034,7 +1060,10 @@ export function resetLimitCache() {
 // See: https://github.com/link-assistant/hive-mind/issues/1074, #1446, #1798, #2571
 export async function getCachedClaudeLimits(verbose = false, { credentialsPath, fetchLimits } = {}) {
   const routed = await getSelectedRouterLimits('claude', { verbose });
-  if (routed) return routed;
+  if (routed) {
+    selectAuthority(getLimitCache(), 'claude', null, null);
+    return recordSample('claude', routed, { source: 'router' });
+  }
   credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
   fetchLimits ??= () => getClaudeUsageLimits(verbose, credentialsPath);
   return getCachedUsageLimits({ key: 'claude', fetchLimits, credentialsPath, verbose, cache: getLimitCache(), ttlMs: CACHE_TTL.USAGE_API, validateCredentials: claudeLimitsAuthAdmission(credentialsPath, verbose) });
@@ -1042,8 +1071,16 @@ export async function getCachedClaudeLimits(verbose = false, { credentialsPath, 
 
 export async function getCachedCodexLimits(verbose = false, { authPath = resolveLimitsCredentialPaths().codex, fetchLimits = () => getCodexUsageLimits(verbose, authPath) } = {}) {
   const routed = await getSelectedRouterLimits('codex', { verbose });
-  if (routed) return routed;
-  authPath = await resolveCodexLimitsAuthPath(authPath);
+  if (routed) {
+    selectAuthority(getLimitCache(), 'codex', null, null);
+    return recordSample('codex', routed, { source: 'router' });
+  }
+  try {
+    authPath = await resolveCodexLimitsAuthPath(authPath);
+  } catch (error) {
+    selectAuthority(getLimitCache(), 'codex', null, null);
+    return recordSample('codex', unavailableCodexStorage(error), { source: 'unavailable' });
+  }
   return getCachedUsageLimits({ key: 'codex', fetchLimits, credentialsPath: authPath, verbose, cache: getLimitCache(), ttlMs: CACHE_TTL.USAGE_API, validateCredentials: codexLimitsAuthAdmission(authPath, verbose) });
 }
 

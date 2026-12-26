@@ -1,3 +1,4 @@
+import { recordResource } from './health.mjs';
 import { readBoundedFile } from '../../hive-manager/lib/files.mjs';
 import { cpuProbe, cpuUsage, filesystem, hostDisk, inContainer, memoryProbe, probes, snapshotPath, storage } from './resource-probes.mjs';
 
@@ -20,9 +21,11 @@ export async function readHostSnapshot(key, verbose) {
       const counters = Object.fromEntries(Object.entries(snapshot[key] || {}).filter(([name, value]) => ['totalBytes', 'usedBytes', 'availableBytes', 'cpuCount', 'usageRatio', 'loadAvg5', 'psi'].includes(name) && Number.isFinite(value)));
       console.error('[resources] host', snapshotPath, key, Number(snapshot.timestamp), counters);
     }
-    return { ...snapshotMetric(snapshot, key), expiresAt: Number(snapshot.timestamp) + 60000 };
+    const metric = snapshotMetric(snapshot, key);
+    recordResource('host', 'snapshot-' + key, null, verbose);
+    return { ...metric, expiresAt: Number(snapshot.timestamp) + 60000 };
   } catch (error) {
-    if (verbose) console.error('[resources] host', snapshotPath, key, error.code || error.name);
+    recordResource('host', 'snapshot-' + key, error, verbose);
     throw error;
   }
 }

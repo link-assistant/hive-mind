@@ -504,7 +504,7 @@ export const cleanupClaudeFile = async (tempDir, branchName, claudeCommitHash = 
 };
 // Show session summary and handle limit reached scenarios
 export const showSessionSummary = async (sessionId, limitReached, argv, issueUrl, tempDir, shouldAttachLogs = false) => {
-  const shouldContinueOnReset = limitReached && (argv.autoResumeOnLimitReset || argv.autoRestartOnLimitReset) && global.limitResetTime;
+  const shouldContinueOnReset = limitReached && (argv.autoResumeOnLimitReset || argv.autoRestartOnLimitReset) && (global.limitResetTime || argv.tool === 'codex');
   await log('\n=== Session Summary ===');
   // Issue #1745: report how many tokens were masked during this run, with the
   // "use --dangerously-skip-output-sanitization to skip" hint when > 0.
@@ -574,7 +574,7 @@ export const showSessionSummary = async (sessionId, limitReached, argv, issueUrl
   if (shouldContinueOnReset) {
     const isRestart = argv.autoRestartOnLimitReset || !sessionId;
     const mode = isRestart ? 'restart' : 'resume';
-    await log(`\n🔄 AUTO-${mode.toUpperCase()} ON LIMIT RESET ENABLED - Will ${mode} at ${global.limitResetTime}`);
+    await log(`\n🔄 AUTO-${mode.toUpperCase()} ON LIMIT RESET ENABLED - Will ${mode} after ${argv.tool === 'codex' ? 'verified Codex access' : global.limitResetTime}`);
     await autoContinueWhenLimitResets(issueUrl, sessionId, argv, shouldAttachLogs, tempDir, isRestart);
   }
 

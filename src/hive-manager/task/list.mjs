@@ -20,10 +20,11 @@ async function launchFailedTasks({ sessionStoreDir, fsImpl } = {}) {
   return events
     .filter((event, index) => index >= events.length - 100 || persistenceWarning(event.reason))
     .map(event => ({
-      uuid: event.sessionName,
+      uuid: event.executionUuid || event.sessionName,
       session: event.sessionName,
-      status: 'launch-failed',
-      exitCode: null,
+      status: event.status,
+      exitCode: event.exitCode,
+      ...(event.cleanup && { cleanup: event.cleanup, cleanupAt: event.cleanupAt }),
       exitReason: event.reason ?? 'launch-failed',
       startTime: event.startTime ?? event.ts ?? null,
       endTime: event.ts ?? null,
@@ -35,7 +36,18 @@ async function launchFailedTasks({ sessionStoreDir, fsImpl } = {}) {
 function appendJsonFailures(output, failures) {
   const data = JSON.parse(output);
   if (!Array.isArray(data.executions)) throw new Error('Invalid start-command task list');
-  const executions = mergeLaunchFailures([...data.executions, ...failures]);
+  const existing = new Map(data.executions.filter(row => row.uuid).map(row => [row.uuid, row]));
+  for (const record of failures) {
+    const match = existing.get(record.uuid);
+    if (record.status === 'launch-failed') data.executions.push(record);
+    else if (match) {
+      if (record.cleanup) Object.assign(match, { cleanup: record.cleanup, cleanupAt: record.cleanupAt });
+    } else {
+      data.executions.push(record);
+      existing.set(record.uuid, record);
+    }
+  }
+  const executions = mergeLaunchFailures(data.executions);
   return { ...data, executions, count: executions.length };
 }
 

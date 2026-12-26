@@ -70,7 +70,7 @@ function buildQueueItemTelegramOptions(item, verbose) {
  */
 class SolveQueueItem {
   constructor(options) {
-    this.id = options.id || `solve-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`; // #4143: restored items keep their id
+    this.id = options.id || options.ctx?.intake?.queueId || `solve-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`; // #4143: restored items keep their id
     this.url = options.url;
     this.args = options.args;
     this.ctx = options.ctx;
@@ -1021,6 +1021,10 @@ export class SolveQueue {
     item.launchInFlight = true;
     try {
       if (this.executeCallback) {
+        if (item.ctx?.intake?.reserve?.(item.id) === false) {
+          this.log('Another consumer owns the launch for ' + item.id);
+          return;
+        }
         const result = await this.executeCallback(item);
         // Extract session name from result
         let sessionName = result?.sessionId || 'unknown';
@@ -1051,6 +1055,7 @@ export class SolveQueue {
               this.processing.delete(item.id);
               this.getToolQueue(item.tool).unshift(item);
               await this.publishRetry?.();
+              item.ctx?.intake?.backoff?.();
               await this.updateItemMessage(item, `⏳ ${item.waitingReason}\n\n${item.infoBlock}`);
               return;
             }

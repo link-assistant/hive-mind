@@ -169,3 +169,55 @@ test('failed delivery cannot discard a newer queued status and routing honors re
   assert.deepEqual(sent, ['latest']);
   store.close();
 });
+
+test('queue snapshot gap replays an unreserved update but never an ambiguous launch', async t => {
+  const dir = directory(t);
+  let store = await openIntake(dir);
+  const original = update(70);
+  store.capture(10, [original]);
+  const first = store.begin(10, original);
+  assert.ok(first.claim());
+  first.queue('q70');
+  store.close();
+  store = await openIntake(dir);
+  store.reconcile(10, {});
+  const [pending] = store.due(10);
+  const second = store.begin(10, pending);
+  assert.ok(second.replay);
+  assert.equal(second.queueId, 'q70');
+  assert.ok(second.claim());
+  second.queue('q70');
+  const rival = await openIntake(dir);
+  const competing = rival.restore(10, 'q70');
+  assert.ok(second.reserve('q70'));
+  assert.equal(competing.reserve('q70'), false);
+  rival.close();
+  second.identify('s70');
+  store.close();
+  store = await openIntake(dir);
+  store.reconcile(10, { q70: { source: 'queue', status: 'waiting' } });
+  assert.equal(store.restore(10, 'q70'), false);
+  assert.deepEqual(store.due(10), []);
+  assert.equal(store.health().preview[0].state, 'ambiguous');
+  store.close();
+});
+
+test('a timed out membership probe cannot claim after lease takeover', async t => {
+  let time = 100000;
+  const store = await openIntake(directory(t), { now: () => time });
+  const u = update(9);
+  store.capture(10, [u]);
+  const old = store.begin(10, u);
+  time += 61000;
+  const active = store.begin(10, u);
+  assert.equal(old.claim(), false);
+  assert.equal(old.defer(), 0);
+  assert.equal(active.claim(), true);
+  active.queue('nine');
+  assert.equal(active.reserve('nine'), true);
+  active.identify('known');
+  store.reconcile(10, { known: { sessionName: 'known', source: 'session', executionUuid: 'uid' } });
+  assert.equal(store.health().pending, 0);
+  assert.equal(store.health().recent[0].state, 'launched');
+  store.close();
+});

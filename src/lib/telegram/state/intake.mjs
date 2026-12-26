@@ -14,7 +14,7 @@ const retryDelay = attempt => Math.round(Math.min(300000, 3000 * 2 ** Math.min(7
 const messageOf = update => update.message || update.edited_message;
 
 function report(db, now) {
-  const unresolved = "state IN ('pending','routing','claimed','ambiguous','expired')";
+  const unresolved = "state IN ('pending','routing','claimed','launching','ambiguous','expired')";
   const stats = db.prepare(`SELECT count(*) pending,min(received) oldest FROM receipts WHERE ${unresolved}`).get();
   const preview = db.prepare(`SELECT rowid receipt,state,reason,attempts,queue,session,delivery,received,next FROM receipts WHERE ${unresolved} ORDER BY received LIMIT 40`).all();
   const recent = db.prepare('SELECT rowid receipt,state,reason,queue,session,delivery FROM receipts ORDER BY received DESC LIMIT 20').all();
@@ -108,11 +108,28 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       run('INSERT INTO checkpoints VALUES(?,?,?) ON CONFLICT(bot) DO UPDATE SET high=max(high,excluded.high),at=excluded.at', bot, Math.max(...updates.map(u => u.update_id)), now());
     });
   }
+  // Only a queued receipt can enter launch. The session is attached before
+  // starting the worker. An uncertain launch is never automatically retried.
+  function reconcile(bot, tasks) {
+    transaction(() => {
+      for (const row of db.prepare("SELECT id,state,queue,session,body IS NOT NULL AS recoverable FROM receipts WHERE bot=? AND state IN ('queued','launching')").all(bot)) {
+        if (row.state === 'launching') {
+          if (row.session && Object.values(tasks).some(task => task.sessionName === row.session && task.source === 'session' && task.executionUuid)) outcome(bot, row.id).launch(row.session);
+          else run("UPDATE receipts SET state='ambiguous',reason='verify launch before retry' WHERE bot=? AND id=?", bot, row.id);
+        } else if (!Object.hasOwn(tasks, row.queue)) {
+          run("UPDATE receipts SET state=?,reason='missing queue snapshot',next=0 WHERE bot=? AND id=?", row.recoverable ? 'pending' : 'ambiguous', bot, row.id);
+        }
+      }
+    });
+  }
   function outcome(bot, id) {
     return {
       finish: state => run('UPDATE receipts SET state=?,reason=NULL,body=NULL WHERE bot=? AND id=?', state, bot, id),
       queue: queue => run("UPDATE receipts SET state='queued',reason=NULL,queue=? WHERE bot=? AND id=? AND state IN ('claimed','handled','queued')", queue, bot, id),
-      launch: session => run("UPDATE receipts SET state='launched',reason=NULL,session=? WHERE bot=? AND id=?", session, bot, id),
+      reserve: queue => Boolean(run("UPDATE receipts SET state='launching',reason='verifying launch' WHERE bot=? AND id=? AND queue=? AND state='queued'", bot, id, queue).changes),
+      identify: session => run("UPDATE receipts SET session=? WHERE bot=? AND id=? AND state='launching'", session, bot, id),
+      backoff: () => run("UPDATE receipts SET state='queued',session=NULL,reason='preparation retry',body=NULL WHERE bot=? AND id=? AND state='launching'", bot, id),
+      launch: session => run("UPDATE receipts SET state='launched',reason=NULL,body=NULL,session=? WHERE bot=? AND id=?", session, bot, id),
     };
   }
   function restore(bot, queue) {
@@ -127,28 +144,39 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
     const row = get();
     if (!row) return null;
     if (!run("UPDATE receipts SET state='routing',attempts=attempts+1,next=? WHERE bot=? AND id=? AND state IN ('pending','routing') AND next<=?", now() + 60000, ...key, now()).changes) return false;
-    const finish = (state, reason) => run("UPDATE receipts SET state=?,reason=?,body=NULL WHERE bot=? AND id=? AND state='routing'", state, reason, ...key);
+    const finish = (state, reason) => run("UPDATE receipts SET state=?,reason=?,body=NULL WHERE bot=? AND id=? AND state='routing' AND attempts=?", state, reason, ...key, row.attempts + 1);
     const claim = () =>
       transaction(() => {
-        if (get().state !== 'routing') return false;
+        const lease = get();
+        if (lease.state !== 'routing' || lease.attempts !== row.attempts + 1) return false;
         const scope = [bot, row.chat, row.topic, row.sender, row.intent];
         // Match only still-unresolved identical intent in a short resend window.
         // Subsequent commands after a successful dispatch are independent.
         run("UPDATE receipts SET state='duplicate',reason='resolved by resend',body=NULL WHERE bot=? AND chat=? AND topic=? AND sender=? AND intent=? AND id<>? AND abs(received-?)<=600000 AND state IN ('pending','routing')", ...scope, row.id, row.received);
-        run("UPDATE receipts SET state='claimed',reason='awaiting handler outcome',body=NULL,next=? WHERE bot=? AND id=?", now() + 120000, ...key);
+        run("UPDATE receipts SET state='claimed',reason='awaiting handler outcome',next=? WHERE bot=? AND id=?", now() + 120000, ...key);
         run('INSERT INTO processed VALUES(?,?,?,?) ON CONFLICT(bot,chat,topic) DO UPDATE SET msg=max(msg,excluded.msg)', bot, row.chat, row.topic, row.msg);
         return true;
       });
     return {
       ...outcome(...key),
+      queueId: row.queue,
       replay: row.attempts > 0 || messageOf(update).date < startedAt || row.received < startedAt * 1000,
       claim,
       reject: reason => finish('rejected', reason),
-      defer: (after = 0) => run("UPDATE receipts SET state='pending',reason='membership unknown',next=? WHERE bot=? AND id=? AND state='routing'", now() + Math.max(after, retryDelay(row.attempts)), ...key).changes,
+      defer: (after = 0) => run("UPDATE receipts SET state='pending',reason='membership unknown',next=? WHERE bot=? AND id=? AND state='routing' AND attempts=?", now() + Math.max(after, retryDelay(row.attempts)), ...key, row.attempts + 1).changes,
       notice: () => db.prepare('SELECT message FROM notices WHERE bot=? AND id=?').get(...key)?.message,
       notified: message => run('INSERT OR REPLACE INTO notices VALUES(?,?,?)', ...key, message),
       retried: row.attempts > 0,
-      reply: () => run("UPDATE receipts SET delivery='delivered',state=CASE WHEN state='claimed' THEN 'handled' ELSE state END,reason=CASE WHEN state='claimed' THEN NULL ELSE reason END WHERE bot=? AND id=?", ...key),
+      reply: (payload, message) =>
+        transaction(() => {
+          if (payload) run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=?', ...key, JSON.stringify(payload));
+          if (message) run('INSERT OR REPLACE INTO notices VALUES(?,?,?)', ...key, message);
+          run("UPDATE receipts SET delivery='delivered',state=CASE WHEN state='claimed' THEN 'handled' ELSE state END,reason=CASE WHEN state='claimed' THEN NULL ELSE reason END WHERE bot=? AND id=?", ...key);
+        }),
+      failedReply: payload =>
+        transaction(() => {
+          if (run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=?', ...key, JSON.stringify(payload)).changes) run("UPDATE receipts SET delivery='failed' WHERE bot=? AND id=?", ...key);
+        }),
       sendLater: (method, payload, delay) =>
         transaction(() => {
           run("UPDATE receipts SET delivery='pending' WHERE bot=? AND id=?", ...key);
@@ -159,8 +187,8 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
   function due(bot) {
     run("UPDATE receipts SET state='ambiguous',reason='verify handler outcome' WHERE bot=? AND state='claimed' AND next<=?", bot, now());
     run("UPDATE receipts SET state='expired',reason='revalidate manually',body=NULL WHERE bot=? AND state IN ('pending','routing') AND (received<? OR (body IS NULL AND next<=?))", bot, now() - 86400000, now() - 60000);
-    run("DELETE FROM notices WHERE bot=? AND NOT EXISTS(SELECT 1 FROM receipts r WHERE r.bot=notices.bot AND r.id=notices.id AND r.state IN ('pending','routing','claimed'))", bot);
-    run("DELETE FROM receipts WHERE rowid IN (SELECT rowid FROM receipts WHERE bot=? AND received<? AND state IN ('handled','duplicate','rejected','cancelled','launched') LIMIT 50)", bot, now() - 7 * 86400000);
+    run("DELETE FROM notices WHERE bot=? AND NOT EXISTS(SELECT 1 FROM receipts r WHERE r.bot=notices.bot AND r.id=notices.id AND r.state IN ('pending','routing','claimed','queued'))", bot);
+    run("DELETE FROM receipts WHERE rowid IN (SELECT rowid FROM receipts WHERE bot=? AND received<? AND state IN ('handled','duplicate','rejected','cancelled','launched','failed') AND NOT EXISTS(SELECT 1 FROM outgoing o WHERE o.bot=receipts.bot AND o.id=receipts.id) LIMIT 50)", bot, now() - 7 * 86400000);
     return db
       .prepare("SELECT body FROM receipts WHERE bot=? AND state IN ('pending','routing') AND next<=? AND body IS NOT NULL ORDER BY received LIMIT 5")
       .all(bot, now())
@@ -186,11 +214,12 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       });
     }
   }
-  return { capture, begin, due, deliver, restore, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
+  return { capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
 }
 
 export async function installIntake(bot, { dir, startedAt, allowed, logReceipt }) {
   const store = await openIntake(dir, { startedAt });
+  bot.telegram.reconcileReceipts = tasks => store.reconcile(bot.botInfo.id, tasks);
   bot.telegram.restoreReceipt = queue => store.restore(bot.botInfo.id, queue);
   const call = bot.telegram.callApi.bind(bot.telegram);
   bot.telegram.callApi = async (method, ...args) => {
@@ -263,15 +292,18 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt }
         method = 'editMessageText';
         notice = null;
       }
+      const durable = parseTelegramCommandPrefix(m.text)?.command !== 'auth';
+      if (durable) receipt.sendLater(method, payload, 60000);
       try {
         const result = await api(method, payload, ...args);
-        receipt.reply();
+        receipt.reply(payload, method === 'sendMessage' && result?.message_id);
         return result;
       } catch (error) {
         const after = error?.response?.parameters?.retry_after;
         const code = error?.response?.error_code;
-        if (/message is not modified/i.test(error.message || '')) receipt.reply();
-        else if ((after || code >= 500 || !code) && parseTelegramCommandPrefix(m.text)?.command !== 'auth') receipt.sendLater(method, payload, after * 1000 || retryDelay(0));
+        if (/message is not modified/i.test(error.message || '')) receipt.reply(payload);
+        else if ((after || code >= 500 || !code) && durable) receipt.sendLater(method, payload, after * 1000 || retryDelay(0));
+        else if (durable) receipt.failedReply(payload);
         throw error;
       }
     };

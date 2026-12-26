@@ -182,6 +182,7 @@ function orderRestoreEntries(tasks) {
  * @returns {Promise<{restored: object[], skipped: Array<{id: string, reason: string}>}>}
  */
 export async function restoreQueuedTasks({ tasks = {}, queue, telegram, isUrlActive = async () => false, log = () => {} }) {
+  telegram?.reconcileReceipts?.(tasks);
   const restored = [];
   const skipped = [];
   const byId = new Map();

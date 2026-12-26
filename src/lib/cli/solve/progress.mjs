@@ -154,9 +154,13 @@ export async function reportSolveProgress({ bot, sessionName, sessionInfo, statu
     // Start the grace period at launch, so a bot restart cannot reset it.
     // Timestamp the placeholder at launch to let late log records replace it.
     const launch = new Date(sessionInfo.launchedAt || sessionInfo.startTime).getTime();
-    const initial = !state.event || state.event.reason === 'missing-log';
-    if (!tail && initial && (!text || state.event || state.pending?.reason === 'missing-log') && !sessionInfo.fixProgress && Number.isFinite(launch) && (!state.pending || state.pending.reason === 'missing-log')) {
-      event = { phase: !text && now - launch < 90000 ? 'awaiting-log' : 'unknown', at: new Date(launch).toISOString(), reason: 'missing-log' };
+    const prior = state.pending || state.event;
+    const awaiting = !text && now - launch < 90000;
+    // Only enter this state during startup. A missing tail on an older
+    // session can be part of terminal reconciliation (including a sticky
+    // Docker OOM flag), where a new placeholder would be misleading.
+    if (!tail && !sessionInfo.fixProgress && Number.isFinite(launch) && (prior?.reason === 'missing-log' || (!prior && !state.phase && awaiting))) {
+      event = { phase: awaiting ? 'awaiting-log' : 'unknown', at: new Date(launch).toISOString(), reason: 'missing-log' };
     }
     const evidence = event || state.event;
     // A stale upload cannot describe an indefinite quiet period. An explicit

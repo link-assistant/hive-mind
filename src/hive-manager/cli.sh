@@ -428,7 +428,52 @@ task_backup_identity() {
   printf '%s|%s|%s|%s|%s|%s\n' "$id" "$name" "$uuid" "$code" "$started" "$finished"
 }
 
-# Deliberate alternative to exporting a tarball after an incident report.
+# Only run Git against the exported task in an isolated disposable container.
+# Never start the failed task or load its Git configuration into the manager.
+task_checkpoint() {
+  local image root count=0
+  image=$(docker inspect --format '{{.Image}}' -- "$1") || return
+  [[ $image =~ ^sha256:[a-f0-9]{64}$ ]] || fail "Task image unavailable"
+  tar -tzf "$2/filesystem.tar.gz" | awk -F/ '$1=="tmp" && $2~/^(gh-issue-solver-|gh-pr-reviewer-|hive-mind-repository-mode-)/ && $2~/^[a-zA-Z0-9_.-]+$/ {print $1"/"$2}' | sort -u >"$2/workspaces" || return
+  while read -r root; do
+    count=$(( count + 1 ))
+    docker run --rm -i --network none --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --pids-limit 64 --memory 512m --entrypoint sh "$image" -ec '
+      export HOME=$(mktemp -d)
+      cd "$HOME"
+      tar --no-same-owner -xzf - -- "$1"
+      cd "$1"
+      test -d .git && test ! -L .git || exit 1
+      export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null
+      head=$(git rev-parse --verify HEAD)
+      git status --porcelain --untracked-files=all >"$HOME/status"
+      staged=$(git diff --cached --name-only | wc -l)
+      tracked=$(git diff --name-only | wc -l)
+      untracked=$(git ls-files --others --exclude-standard | wc -l)
+      printf "HEAD %s staged=%s unstaged=%s untracked=%s\\n" "$head" "$staged" "$tracked" "$untracked" >&2
+      if test -s "$HOME/status"; then
+        export GIT_AUTHOR_NAME=Hive GIT_COMMITTER_NAME=Hive GIT_AUTHOR_EMAIL=hive@localhost GIT_COMMITTER_EMAIL=hive@localhost
+        index=$(git commit-tree "$(git write-tree)" -p "$head" -m "Interrupted index")
+        git add -A -- .
+        work=$(git commit-tree "$(git write-tree)" -p "$head" -p "$index" -m "Interrupted worktree")
+        git update-ref "refs/hive-mind/backup/$2" "$work"
+      fi
+      git bundle create "$HOME/task.bundle" --all HEAD
+      cd "$HOME"
+      git init --bare -q verify
+      cd verify
+      git bundle verify ../task.bundle >/dev/null 2>&1
+      git fetch -q --update-head-ok ../task.bundle "+refs/*:refs/*" HEAD
+      git cat-file -e "$head^{commit}"
+      git fsck --connectivity-only >/dev/null
+      cat ../task.bundle
+    ' sh "$root" "$1" <"$2/filesystem.tar.gz" >"$2/$count.bundle" || fail "Could not preserve the Git workspace. Keep the failed task."
+    [[ -s $2/$count.bundle ]] || fail "Empty task checkpoint"
+  done <"$2/workspaces"
+  (( count > 0 )) || fail "No supported task checkout found. Keep the container and verify mounted or missing workspaces."
+  (cd "$2" && sha256sum -- *.bundle workspaces >checkpoints)
+}
+
+
 # Bind review to a single stopped filesystem and its exact lifetime.
 task_cleanup_reported() {
   local uuid=$1 container identity digest
@@ -445,12 +490,16 @@ task_cleanup_reported() {
   digest=$(printf '%s\n' "$identity" | sha256sum) || return
   digest=sha256:${digest%% *}
   if [[ $# == 2 ]]; then
-    printf 'Reported task %s. Removing stopped container %s permanently discards unpushed edits and caches. No backup will be made.\n' "$uuid" "$container"
+    printf 'Reported task %s. Stopped container %s requires a verified backup before removal.\n' "$uuid" "$container"
     printf 'To remove it, run hive-manager tasks cleanup %s --reported --apply %s\n' "$uuid" "$digest"
     return
   fi
   [[ $# == 4 && $3 == --apply && $4 == "$digest" ]] || fail "Container changed or digest mismatch. Preview again."
-  docker container rm -- "$container"
+  local directory="backup-$uuid-${container:0:12}" approval
+  task_container_backup "$container" --execution "$uuid" --output "$directory" || return
+  [[ $(task_backup_identity "$container" "$uuid") == "$identity" ]] || fail "Container changed during backup"
+  approval=$(sha256sum <"$directory/receipt.txt") || return
+  task_cleanup_backed_up "$directory" --apply "${approval%% *}"
 }
 
 task_container_backup() (
@@ -485,8 +534,15 @@ task_container_backup() (
   docker container export -- "${identity%%|*}" | gzip -n >"$stage/filesystem.tar.gz" || fail "Could not export the stopped task filesystem"
   tar -tzf "$stage/filesystem.tar.gz" >/dev/null || fail "The exported filesystem archive could not be read"
   [[ $(task_backup_identity "${identity%%|*}" "$execution") == "$identity" ]] || fail "The task container changed during backup"
+  if ! (task_checkpoint "${identity%%|*}" "$stage"); then
+    mv -nT -- "$stage" "$output" || return
+    fail "Incomplete preservation. Inspect the private export at $output. Cleanup is blocked."
+  fi
+  [[ $(task_backup_identity "${identity%%|*}" "$execution") == "$identity" ]] || fail "Task changed while checkpointing"
   digest=$(sha256sum <"$stage/filesystem.tar.gz") || return
-  printf 'hive-manager-task-backup-v1\n%s\n%s\n' "$identity" "${digest%% *}" >"$stage/receipt.txt"
+  local checkpoint
+  checkpoint=$(sha256sum <"$stage/checkpoints") || return
+  printf 'hive-manager-task-backup-v2\n%s\n%s\n%s\n' "$identity" "${digest%% *}" "${checkpoint%% *}" >"$stage/receipt.txt"
   mv -nT -- "$stage" "$output" || return
   [[ ! -e $stage ]] || fail "Backup output already exists: $output"
   printf 'Verified flattened task filesystem export: %s\n' "$output"
@@ -498,7 +554,7 @@ task_cleanup_backed_up() {
     printf 'Verify a flattened filesystem export before removing the stopped container.\n'
     return
   fi
-  local directory=${1-} approval=${3-} sum receipt output identity id name execution marker archive_digest extra
+  local directory=${1-} approval=${3-} sum receipt output identity id name execution marker archive_digest checkpoint extra
   [[ $directory && ( $# == 1 || ( $# == 3 && $2 == --apply && $approval =~ ^[a-f0-9]{64}$ ) ) ]] || fail "Supply a backup directory and optionally --apply with the reviewed SHA-256"
   require docker
   require sha256sum
@@ -509,14 +565,16 @@ task_cleanup_backed_up() {
   sum=${sum%% *}
   [[ ! $approval || $approval == "$sum" ]] || fail "The reviewed task backup receipt changed"
   {
-    if ! IFS= read -r marker || ! IFS= read -r identity || ! IFS= read -r archive_digest; then
+    if ! IFS= read -r marker || ! IFS= read -r identity || ! IFS= read -r archive_digest || ! IFS= read -r checkpoint; then
       fail "Invalid task backup receipt"
     fi
     if IFS= read -r extra || [[ $extra ]]; then fail "Invalid task backup receipt"; fi
   } <"$receipt"
-  [[ $marker == hive-manager-task-backup-v1 && $archive_digest =~ ^[a-f0-9]{64}$ ]] || fail "Invalid task backup receipt"
+  [[ $marker == hive-manager-task-backup-v2 && $archive_digest =~ ^[a-f0-9]{64}$ ]] || fail "Invalid task backup receipt"
   output=$(sha256sum <"$directory/filesystem.tar.gz") || return
   [[ ${output%% *} == "$archive_digest" ]] || fail "The saved filesystem SHA-256 does not match the receipt"
+  output=$(sha256sum <"$directory/checkpoints") || return
+  [[ ${output%% *} == "$checkpoint" ]] && (cd "$directory" && sha256sum --check --strict --status checkpoints) || fail "Missing or changed Git checkpoint"
   IFS='|' read -r id name execution _ <<<"$identity"
   [[ $id =~ ^[a-f0-9]{64}$ && $(task_backup_identity "$id" "$execution") == "$identity" ]] || fail "The stopped task container does not match the backup receipt"
   output=$(sha256sum <"$receipt") || return
@@ -2540,7 +2598,7 @@ main() {
         report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|health|lifecycle) run_maintenance "task-$1" "${@:2}" ;;
         cleanup|cleanup-dry-run)
           if [[ ${2-} == --help ]]; then
-            printf 'For a reported failed task, preview removal without backup with hive-manager tasks cleanup UUID --reported\n'
+            printf 'For a reported failed task, preview removal with backup with hive-manager tasks cleanup UUID --reported\n'
             printf 'For Docker socket access, use hive-manager deploy tasks cleanup in the bot deployment.\n'
           elif [[ ${3-} == --reported ]]; then
             [[ $1 == cleanup || $# == 3 ]] || fail "Cannot apply during a dry run."

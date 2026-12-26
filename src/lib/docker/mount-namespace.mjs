@@ -26,6 +26,7 @@ export class DockerMountBackingError extends Error {
     }
     const noun = validSources.length > 1 ? 'sources' : 'source';
     super(`Docker mount backing could not be verified${label}. Persist the ${noun} in a root-container bind or volume visible to the selected local daemon before launching a task.`);
+    this.code = 'MOUNT_BACKING';
     this.unmappedSources = validSources;
   }
 }

@@ -57,7 +57,9 @@ const xdgConfigNames = ['config.json', 'opencode.json', 'opencode.jsonc'];
 
 // Only messages constructed without operator config values or paths may use
 // this class. Launch diagnostics can appear in Telegram or a task report.
-export class ToolProviderProjectionError extends Error {}
+export class ToolProviderProjectionError extends Error {
+  code = 'PROVIDER_CONFIG';
+}
 
 async function readRegularFileText(filePath, fsImpl = fs) {
   let handle;

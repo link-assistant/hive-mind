@@ -37,7 +37,7 @@ export function preparationFailure(stage, error, reconciled) {
   const cleaned = Boolean(reconciled && !error?.cleanupFailed);
   const code = error?.name === 'AbortError' ? 'ETIMEDOUT' : error?.cause?.code || error?.code;
   const sqlite = stage === 'sqlite-fork' && error?.code === 'ERR_SQLITE_ERROR' && Number.isInteger(error.errcode) && error.errcode > 0 ? sqliteCodes[error.errcode & 255] : undefined;
-  const safe = sqlite ?? (/^(?:E(?:AGAIN|BUSY|IO|STALE|TIMEDOUT|ACCES|PERM|NOENT|NOSPC|DQUOT|INVAL|LOOP|NOTDIR|ROFS|EXIST)|DOCKER_EXIT_\d+)$/u.test(code) ? code : 'UNKNOWN');
+  const safe = sqlite ?? (/^(?:E(?:AGAIN|BUSY|IO|STALE|TIMEDOUT|ACCES|PERM|NOENT|NOSPC|DQUOT|INVAL|LOOP|NOTDIR|ROFS|EXIST)|MOUNT_BACKING|PROVIDER_CONFIG|DOCKER_EXIT_\d+)$/u.test(code) ? code : 'UNKNOWN');
   // A link can become a regular file between lstat and readlink during login.
   // Re-run full validation. Never retry a generic EINVAL or an unsafe target.
   const changedLink = stage === 'operator-auth' && error?.syscall === 'readlink' && safe === 'EINVAL';

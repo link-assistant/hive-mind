@@ -167,9 +167,30 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
     });
   }
   function outcome(bot, id) {
+    const key = [bot, id];
     const saved = db.prepare('SELECT details FROM retries WHERE bot=? AND id=?').get(bot, id);
     return {
       retry: saved && JSON.parse(saved.details),
+      reply: (payload, message) =>
+        transaction(() => {
+          if (payload) {
+            run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=?', ...key, JSON.stringify(payload));
+            if (db.prepare('SELECT 1 FROM outgoing WHERE bot=? AND id=?').get(...key)) return;
+          }
+          if (message) run('INSERT OR REPLACE INTO notices VALUES(?,?,?)', ...key, message);
+          run("UPDATE receipts SET delivery='delivered',state=CASE WHEN state='claimed' THEN 'handled' ELSE state END,reason=CASE WHEN state='claimed' THEN NULL ELSE reason END WHERE bot=? AND id=?", ...key);
+        }),
+      failedReply: payload =>
+        transaction(() => {
+          if (run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=?', ...key, JSON.stringify(payload)).changes) run("UPDATE receipts SET delivery='failed' WHERE bot=? AND id=?", ...key);
+        }),
+      retryReply: (payload, delay) => run('UPDATE outgoing SET next=? WHERE bot=? AND id=? AND payload=?', now() + delay, ...key, JSON.stringify(payload)),
+      sendLater: (method, payload, delay) =>
+        transaction(() => {
+          run("UPDATE receipts SET delivery='pending' WHERE bot=? AND id=?", ...key);
+          run('INSERT OR REPLACE INTO outgoing VALUES(?,?,?,?,?,0)', ...key, method, JSON.stringify(payload), now() + delay);
+        }),
+
       finish: state => run('UPDATE receipts SET state=?,reason=NULL,body=NULL WHERE bot=? AND id=?', state, bot, id),
       queue: queue => run("UPDATE receipts SET state='queued',reason=NULL,queue=? WHERE bot=? AND id=? AND state IN ('claimed','handled','queued')", queue, bot, id),
       reserve: queue => Boolean(run("UPDATE receipts SET state='launching',reason='verifying launch' WHERE bot=? AND id=? AND queue=? AND state='queued'", bot, id, queue).changes),
@@ -240,25 +261,6 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
         }),
       notice: () => db.prepare('SELECT message FROM notices WHERE bot=? AND id=?').get(...key)?.message,
       retried: row.attempts > 0,
-      reply: (payload, message) =>
-        transaction(() => {
-          if (payload) {
-            run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=?', ...key, JSON.stringify(payload));
-            if (db.prepare('SELECT 1 FROM outgoing WHERE bot=? AND id=?').get(...key)) return;
-          }
-          if (message) run('INSERT OR REPLACE INTO notices VALUES(?,?,?)', ...key, message);
-          run("UPDATE receipts SET delivery='delivered',state=CASE WHEN state='claimed' THEN 'handled' ELSE state END,reason=CASE WHEN state='claimed' THEN NULL ELSE reason END WHERE bot=? AND id=?", ...key);
-        }),
-      failedReply: payload =>
-        transaction(() => {
-          if (run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=?', ...key, JSON.stringify(payload)).changes) run("UPDATE receipts SET delivery='failed' WHERE bot=? AND id=?", ...key);
-        }),
-      retryReply: (payload, delay) => run('UPDATE outgoing SET next=? WHERE bot=? AND id=? AND payload=?', now() + delay, ...key, JSON.stringify(payload)),
-      sendLater: (method, payload, delay) =>
-        transaction(() => {
-          run("UPDATE receipts SET delivery='pending' WHERE bot=? AND id=?", ...key);
-          run('INSERT OR REPLACE INTO outgoing VALUES(?,?,?,?,?,0)', ...key, method, JSON.stringify(payload), now() + delay);
-        }),
     };
   }
   function due(bot) {
@@ -308,11 +310,38 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
   return { capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
 }
 
+async function sendWithReceipt(receipt, api, method, payload, args, durable = true) {
+  if (durable) receipt.sendLater(method, payload, 60000);
+  try {
+    const result = await api(method, payload, ...args);
+    receipt.reply(payload, method === 'sendMessage' && result?.message_id);
+    return result;
+  } catch (error) {
+    const after = error?.response?.parameters?.retry_after;
+    const code = error?.response?.error_code;
+    if (/message is not modified/i.test(error.message || '')) receipt.reply(payload);
+    else if ((after || code === 429 || code >= 500 || !code) && durable) receipt.retryReply(payload, after * 1000 || retryDelay(0));
+    else if (durable) receipt.failedReply(payload);
+    throw error;
+  }
+}
+
 export async function installIntake(bot, { dir, startedAt, allowed, logReceipt }) {
   const store = await openIntake(dir, { startedAt });
   bot.telegram.reconcileReceipts = tasks => store.reconcile(bot.botInfo.id, tasks);
-  bot.telegram.restoreReceipt = queue => store.restore(bot.botInfo.id, queue);
   const call = bot.telegram.callApi.bind(bot.telegram);
+  bot.telegram.restoreReceipt = (queue, task) => {
+    const receipt = store.restore(bot.botInfo.id, queue);
+    if (!receipt || task?.messageId == null) return receipt;
+    // Restored tasks have no Telegraf update context. Keep their card edit
+    // retries isolated from the shared bot client and from every other task.
+    const telegram = Object.create(bot.telegram);
+    telegram.callApi = (method, payload, ...args) => {
+      if (method !== 'editMessageText' || payload?.chat_id !== task.chatId || payload?.message_id !== task.messageId) return call(method, payload, ...args);
+      return sendWithReceipt(receipt, call, method, payload, args);
+    };
+    return { ...receipt, telegram };
+  };
   bot.telegram.callApi = async (method, ...args) => {
     const result = await call(method, ...args);
     if (method === 'getUpdates') {
@@ -382,9 +411,9 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt }
         if (!receipt.reject(reason).changes || !notice || !allowed(ctx)) return;
         const payload = { chat_id: m.chat.id, message_id: notice, text: 'Command not dispatched. Multiple bots are present.' };
         try {
-          await api('editMessageText', payload);
+          await sendWithReceipt(receipt, api, 'editMessageText', payload, []);
         } catch (error) {
-          receipt.sendLater('editMessageText', payload, 1000 * (error.response?.parameters?.retry_after || 5));
+          console.warn('[intake] Resolution edit unavailable', error.response?.error_code || 'network');
         }
       },
     };
@@ -398,20 +427,7 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt }
         method = 'editMessageText';
         notice = null;
       }
-      const durable = parseTelegramCommandPrefix(m.text)?.command !== 'auth';
-      if (durable) receipt.sendLater(method, payload, 60000);
-      try {
-        const result = await api(method, payload, ...args);
-        receipt.reply(payload, method === 'sendMessage' && result?.message_id);
-        return result;
-      } catch (error) {
-        const after = error?.response?.parameters?.retry_after;
-        const code = error?.response?.error_code;
-        if (/message is not modified/i.test(error.message || '')) receipt.reply(payload);
-        else if ((after || code >= 500 || !code) && durable) receipt.retryReply(payload, after * 1000 || retryDelay(0));
-        else if (durable) receipt.failedReply(payload);
-        throw error;
-      }
+      return sendWithReceipt(receipt, api, method, payload, args, parseTelegramCommandPrefix(m.text)?.command !== 'auth');
     };
     return next();
   });

@@ -445,3 +445,49 @@ test('a failed pending notice survives restart and cannot outlive its routing de
   assert.equal(attempts, 1);
   assert.equal(restarted.health().outgoing, 0);
 });
+
+test('restored queue card edits survive Telegram downtime without replaying or touching other messages', async t => {
+  const { restoreQueuedTasks } = await import('../src/lib/telegram/state/instance-state.mjs');
+  const dir = directory(t);
+  const store = await openIntake(dir);
+  const u = update(77);
+  store.capture(10, [u]);
+  const receipt = store.begin(10, u);
+  assert.ok(receipt.claim());
+  receipt.queue('q');
+  store.close();
+
+  const telegram = {
+    async callApi() {
+      throw Object.assign(new Error('busy'), { response: { error_code: 429, parameters: { retry_after: 45 } } });
+    },
+    editMessageText(chat, message, text) {
+      return this.callApi('editMessageText', { chat_id: chat, message_id: message, text });
+    },
+  };
+  const bot = { botInfo: { id: 10 }, telegram, use() {}, handleUpdate() {} };
+  await installIntake(bot, { dir, startedAt: 90, allowed: () => true });
+  const queue = { enqueue: item => item };
+  const tasks = { q: { source: 'queue', status: 'queued', chatId: 1, messageId: 400, messageThreadId: 33, url: 'https://github.com/test/repo', args: [] } };
+  const {
+    restored: [item],
+  } = await restoreQueuedTasks({ tasks, queue, telegram });
+  await assert.rejects(item.ctx.telegram.editMessageText(1, 400, 'Updated'), /busy/);
+  await assert.rejects(telegram.editMessageText(1, 401, 'Unrelated'), /busy/);
+  assert.equal(intakeHealth(dir).outgoing, 1);
+  assert.ok(item.ctx.intake.reserve('q'));
+  item.ctx.intake.launch('worker');
+  let time = Date.now() + 40000;
+  const restarted = await openIntake(dir, { now: () => time });
+  t.after(() => restarted.close());
+  const sent = [];
+  const send = async (method, payload) => sent.push([method, payload]);
+  await restarted.deliver(10, send);
+  assert.equal(sent.length, 0);
+  time += 10000;
+  await restarted.deliver(10, send);
+  assert.deepEqual(sent, [['editMessageText', { chat_id: 1, message_id: 400, text: 'Updated' }]]);
+  assert.equal(restarted.restore(10, 'q'), false);
+  assert.deepEqual(restarted.due(10), []);
+  assert.equal(restarted.health().recent[0].state, 'launched');
+});

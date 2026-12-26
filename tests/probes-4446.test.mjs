@@ -76,3 +76,73 @@ test('unavailable Docker evidence does not authorize completion or replacement',
   const gone = await resolveStatusQueryFailure('demo', info, 'timeout', { runner });
   assert.equal(gone.statusResult.containerRemoved, true);
 });
+
+import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
+import { monitorSessions, resetSessionMonitorForTests, trackSession } from '../src/lib/sessions/monitor/index.mjs';
+
+test('concurrent admission, two monitors and stop inventory recover independently under a healthy heartbeat', { timeout: 5000 }, async t => {
+  resetSessionMonitorForTests();
+  t.after(resetSessionMonitorForTests);
+  const late = [];
+  const hung = () => new Promise(resolve => late.push(resolve));
+  const sessions = new Map();
+  const edits = [];
+  const bot = { telegram: { editMessageText: async (chat, id) => edits.push(id) } };
+  const isolationRunner = { isExecutingSessionStatus: () => false, isTerminalSessionStatus: () => true, inspectDockerContainerState: async () => null };
+  const poll = (name, statusProvider) => monitorSessions(bot, false, { onlySession: name, probeTimeoutMs: 40, statusProvider, isolationRunner, dockerContainerSizeProvider: async () => null, reportLivePullRequestLink: async () => null, hostDiskProvider: async () => null, removeDockerContainer: async () => ({ success: true }) });
+  for (const n of [1, 2]) {
+    const name = 'monitor-' + n;
+    const info = { chatId: 1, messageId: n, startTime: new Date(), command: 'solve', tool: 'claude', isolationBackend: 'docker', sessionId: name, containerSeenAt: new Date().toISOString(), locale: 'en' };
+    sessions.set(name, info);
+    trackSession(name, info, false);
+  }
+  const stopped = [];
+  const watch = createStopWatch({
+    sessions: new Map([['stop-me', { isolationBackend: 'docker', stopPending: { force: true } }]]),
+    busy: new Set(),
+    getRunner: async () => ({ listRunningDockerNames: hung }),
+    stop: async name => {
+      stopped.push(name);
+      return {};
+    },
+    onError: () => {},
+    inventoryTimeoutMs: 40,
+  });
+  const starts = [];
+  const queue = new SolveQueue({
+    autoStart: false,
+    probeTimeoutMs: 40,
+    executeCallback: async item => {
+      starts.push(item.id);
+      queue.isRunning = false;
+      return { success: true, sessionId: 'new' };
+    },
+  });
+  queue.checkSystemResources = queue.checkApiLimits = async () => ({ ok: true });
+  queue.getExternalProcessingSnapshot = hung;
+  const item = queue.enqueue({ tool: 'codex', url: 'https://github.com/a/b', args: [] });
+  let polls = 0;
+  queue.sleep = async () => {
+    if (++polls > 1) {
+      queue.isRunning = false;
+      return;
+    }
+    queue.getExternalProcessingSnapshot = async () => ({ byTool: {}, total: 0 });
+  };
+  const keep = setInterval(() => {}, 50);
+  t.after(() => clearInterval(keep));
+  const work = Promise.all([queue.runConsumer(), watch(), ...Array.from(sessions.keys(), name => poll(name, hung))]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(late.length, 4);
+  assert.equal(probeHealth().pending.filter(p => p.operation === 'monitor').length, 2);
+  await work;
+  assert.deepEqual(stopped, ['stop-me']);
+  assert.deepEqual(starts, [item.id]);
+  assert.deepEqual(edits, []);
+  assert.ok(probeHealth().degraded);
+  for (const resolve of late) resolve({ exists: true, status: 'executed', exitCode: 1, byTool: {}, total: 0 });
+  const success = async () => ({ exists: true, status: 'executed', exitCode: 0, dockerState: 'exited' });
+  for (const name of sessions.keys()) await Promise.all([poll(name, success), poll(name, success)]);
+  assert.deepEqual(edits.sort(), [1, 2]);
+  assert.deepEqual(probeHealth().pending, []);
+});

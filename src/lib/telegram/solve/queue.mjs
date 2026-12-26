@@ -10,7 +10,7 @@
  *
  * @see https://github.com/link-assistant/hive-mind/issues/1041
  */
-import { observeWork } from '../../runtime/probe-deadline.mjs';
+import { observeWork, boundedProbe } from '../../runtime/probe-deadline.mjs';
 import { getLimitCache } from '../../limits/index.mjs';
 export { formatDuration, getRunningAgentProcesses, getRunningClaudeProcesses, getRunningCodexProcesses, getRunningGeminiProcesses, getRunningProcesses, getRunningQwenProcesses } from './queue.helpers.mjs';
 import { linkedIssue, hostingQueues, collectExecutingItems, formatDuration, formatQueueToolSection, formatWaitingReason, getRunningAgentProcesses, getRunningClaudeProcesses, getRunningCodexProcesses, getRunningGeminiProcesses, getRunningProcesses, getRunningQwenProcesses, getRunningSessionItems, groupQueueItemsByTool, hydrateFailedQueueItems, normalizeQueueUrl, partitionQueueHistory, reportDequeueDecision } from './queue.helpers.mjs';
@@ -71,6 +71,7 @@ function buildQueueItemTelegramOptions(item, verbose) {
  */
 export class SolveQueue {
   constructor(options = {}) {
+    this.probeTimeoutMs = options.probeTimeoutMs ?? 30000;
     this.verbose = options.verbose || false;
     this.executeCallback = options.executeCallback || null;
     this.messageUpdateCallback = options.messageUpdateCallback || null;
@@ -489,6 +490,18 @@ export class SolveQueue {
    * @returns {Promise<{canStart: boolean, rejected?: boolean, rejectReason?: string, reason?: string, reasons?: string[], oneAtATime?: boolean}>}
    */
   async canStartCommand(options = {}) {
+    // Only race observations. Slot reservation and dispatch happen after
+    // this await, so a late result has no authority to launch a task.
+    try {
+      const signal = AbortSignal.timeout(this.probeTimeoutMs);
+      return await boundedProbe('admission', () => this.readAdmission(options, signal), signal);
+    } catch (error) {
+      if (error.name !== 'TimeoutError') throw error;
+      const reason = 'Admission checks timed out. Retrying.';
+      return { canStart: false, reason, reasons: [reason] };
+    }
+  }
+  async readAdmission(options, signal) {
     const tool = options.tool || 'claude';
     const locale = getLocale(options);
     const reasons = [];
@@ -507,6 +520,7 @@ export class SolveQueue {
     }
     // One deduplicated work snapshot drives all admission checks and display.
     const externalProcessing = await this.getExternalProcessingSnapshot([...Object.keys(this.queues), tool]);
+    signal.throwIfAborted();
     const claudeProcessCount = externalProcessing.byTool.claude || 0;
     const codexProcessCount = externalProcessing.byTool.codex || 0;
     const agentProcessCount = externalProcessing.byTool.agent || 0;
@@ -545,6 +559,7 @@ export class SolveQueue {
     // See: https://github.com/link-assistant/hive-mind/issues/1155
     // See: https://github.com/link-assistant/hive-mind/issues/1253 (strategies)
     const resourceCheck = await this.checkSystemResources(totalProcessing, { locale, pausedCount: externalProcessing.paused?.length || 0 });
+    signal.throwIfAborted();
     if (resourceCheck.rejected) {
       rejected = true;
       rejectReason = resourceCheck.rejectReason;

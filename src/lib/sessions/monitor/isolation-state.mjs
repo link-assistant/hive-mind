@@ -1,4 +1,5 @@
 /** Isolation-state reconciliation; terminal evidence is scoped to each attempt. */
+import { boundedProbe } from '../../runtime/probe-deadline.mjs';
 import { recoveryBlocked } from '../../../recovery/ownership.mjs';
 import { hasCgroupOom } from '../../../recovery/oom.mjs';
 import { scopeRecoveryFooter } from '../recovery-footer.mjs';
@@ -17,7 +18,7 @@ export async function getIsolationSessionState(sessionName, sessionInfo, options
     runner = options.runnerProvider ? await options.runnerProvider() : await import('../../docker/isolation/index.mjs');
     const exitFromLog = scopeRecoveryFooter(providedExitFromLog || runner.readSessionExitFromLog, sessionInfo);
     const statusId = sessionInfo.isolationBackend === 'docker' ? sessionInfo.executionUuid || sessionId : sessionId;
-    let statusResult = statusProvider ? await statusProvider(sessionId, sessionInfo) : await runner.querySessionStatus(statusId, verbose);
+    let statusResult = await boundedProbe('session status', () => (statusProvider ? statusProvider(sessionId, sessionInfo) : runner.querySessionStatus(statusId, verbose)), AbortSignal.timeout(options.probeTimeoutMs ?? 30000));
     if (isDockerIsolation(sessionInfo, statusResult)) {
       const reported = statusResult?.dockerState;
       const containerName = sessionInfo.containerName || statusResult?.sessionName || sessionInfo.dockerContainerName || statusResult?.processIds?.containerId || sessionId;

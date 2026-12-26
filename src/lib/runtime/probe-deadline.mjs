@@ -7,12 +7,13 @@ export function observeWork(operation, session) {
   const token = Symbol();
   active.set(token, { operation, session, since: Date.now() });
   return (outcome = 'settled') => {
-    if (active.delete(token)) last.set(operation, { at: Date.now(), outcome });
+    if (active.delete(token)) last.set(operation, { at: Date.now(), outcome, lastTimeout: outcome === 'timeout' ? Date.now() : last.get(operation)?.lastTimeout });
   };
 }
 
 export function probeHealth(now = Date.now()) {
-  return { pending: [...active.values()].map(({ operation, session, since }) => ({ operation, session, ageMs: now - since })), last: Object.fromEntries(last) };
+  const degraded = [...last.values()].some(entry => now - entry.lastTimeout < 120000) || [...active.values()].some(entry => now - entry.since > 120000);
+  return { degraded, pending: [...active.values()].map(({ operation, session, since }) => ({ operation, session, ageMs: now - since })), last: Object.fromEntries(last) };
 }
 
 export async function boundedProbe(operation, run, signal) {

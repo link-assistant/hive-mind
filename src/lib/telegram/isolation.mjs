@@ -89,6 +89,7 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
         messageThreadId: item.messageInfo?.messageThreadId ?? item.ctx?.message?.message_thread_id ?? null,
         startTime: new Date(),
         launchPending: true,
+        launchOwned: true,
         url: item.url,
         command: item.command || 'solve',
         commandAlias: item.commandAlias || null,
@@ -110,6 +111,7 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
         await onLaunching?.(item, sid, info);
         r = await iso.runner.executeWithIsolation(item.command || 'solve', item.args, { backend: iso.backend, sessionId: sid, tool, verbose, signal, stopPending: () => Boolean(info.stopPending || info.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, containerResourceLimits) });
       } finally {
+        delete info.launchOwned;
         if (!r?.success) untrackSession?.(sid, verbose, { reason: r?.error || 'Launch failed' });
       }
       if (r.success) {
@@ -121,7 +123,7 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
         trackSession(sid, info, verbose);
         await onLaunched?.(item, sid, info);
       }
-      return { ...r, sessionId: sid, isolationBackend: iso.backend, output: r.output || `session: ${sid}` };
+      return { ...r, cancelled: Boolean(signal?.aborted || info.stopPending || info.stopDeliveredAt), sessionId: sid, isolationBackend: iso.backend, output: r.output || `session: ${sid}` };
     }
     return fallbackCallback(item);
   };

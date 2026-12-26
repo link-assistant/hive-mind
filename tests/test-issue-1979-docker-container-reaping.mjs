@@ -63,6 +63,7 @@ async function runCompletedDockerSession({ status, exitCode, env = {} }) {
     statusProvider: async sessionId => ({
       exists: true,
       uuid: sessionId,
+      dockerState: 'exited',
       status,
       exitCode,
       startTime: '2026-06-24T10:00:00.000Z',
@@ -97,7 +98,7 @@ const ambiguousDockerAction = buildDockerTaskContainerCompletionAction({
   status: null,
 });
 assert(ambiguousDockerAction.applies === true && ambiguousDockerAction.shouldRemove === false, 'ambiguous docker completion keeps the container by default');
-assert(ambiguousDockerAction.extraSection.includes('docker rm -f ambiguous-docker-session'), 'ambiguous kept container message includes manual cleanup');
+assert(!ambiguousDockerAction.extraSection, 'no retention claim without evidence');
 
 const executedWithoutExitAction = buildDockerTaskContainerCompletionAction({
   sessionName: 'executed-without-exit',

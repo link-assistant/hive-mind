@@ -65,6 +65,8 @@ export function queueItemToTask(item, { dependency = null, tracker = null } = {}
     urlContext: item.urlContext || undefined,
     createdAt: toIso(item.createdAt),
     startedAt: toIso(item.startedAt),
+    nextAttemptAt: item.nextAttemptAt || undefined,
+    launchHistory: item.launchHistory,
     waitingReason: item.waitingReason || undefined,
     dependencyMode: dependency ? dependency.mode : undefined,
     waitsFor: dependency?.targets.map(target => {
@@ -200,6 +202,11 @@ export async function restoreQueuedTasks({ tasks = {}, queue, telegram, isUrlAct
       item = queue.enqueueAfter({ ...options, waitingReason: task.waitingReason }, { targets, mode: task.dependencyMode || 'success' });
     } else {
       item = queue.enqueue(options);
+    }
+    if (task.nextAttemptAt) {
+      item.nextAttemptAt = Number(task.nextAttemptAt);
+      item.launchHistory = task.launchHistory;
+      item.setWaiting(task.waitingReason);
     }
     item.requesterUserId = task.requesterUserId ?? item.requesterUserId;
     if (task.chatId !== undefined && task.messageId !== undefined) item.messageInfo = { chatId: task.chatId, messageId: task.messageId, messageThreadId: task.messageThreadId ?? null };

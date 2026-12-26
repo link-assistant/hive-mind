@@ -55,7 +55,7 @@ export function buildDockerTaskContainerCompletionAction({ sessionName, sessionI
     shouldRemove: !shouldKeep,
     containerRemoved,
     snapshotImages,
-    extraSection: shouldKeep && !containerRemoved ? [formatDockerTaskContainerKeptSection({ containerName, keepPolicy: sessionInfo.stopRequestedByUser ? 'stopped by request' : keepPolicy }), ...(resumeAvailable ? [`Resume: \`/resume ${sessionName}\``] : [])].join('\n') : '',
+    extraSection: shouldKeep && !containerRemoved && isStoppedDockerState(dockerState) ? [formatDockerTaskContainerKeptSection({ containerName, keepPolicy: sessionInfo.stopRequestedByUser ? 'stopped by request' : keepPolicy }), ...(resumeAvailable ? [`Resume: \`/resume ${sessionName}\``] : [])].join('\n') : '',
   };
 }
 

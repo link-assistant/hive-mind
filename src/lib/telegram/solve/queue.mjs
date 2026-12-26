@@ -441,6 +441,7 @@ export class SolveQueue {
     // Record the decision for each tool and hosting provider (#2051).
     const headDiagnostics = [];
     for (const [tool, toolQueue] of hostingQueues(this.queues)) {
+      if (toolQueue[0].nextAttemptAt > Date.now()) continue;
       // Check each host's oldest item for this tool.
       const check = await this.canStartCommand({ tool, url: toolQueue[0].url, locale: toolQueue[0].locale || null });
       // Reject items that share these thresholds immediately (#1555).
@@ -905,7 +906,7 @@ export class SolveQueue {
         const item = toolQueue[i];
         if (item.status === QueueItemStatus.QUEUED || item.status === QueueItemStatus.WAITING) {
           const itemCheck = item.locale === (toolQueue[0]?.locale || null) ? toolCheck : await this.canStartCommand({ tool, url: item.url, locale: item.locale });
-          const waitReason = itemCheck.reason || lt('queue_waiting_in_queue', {}, { locale: item.locale });
+          const waitReason = item.nextAttemptAt > Date.now() ? item.waitingReason : itemCheck.reason || lt('queue_waiting_in_queue', {}, { locale: item.locale });
           item.setWaiting(waitReason);
           const position = this.getToolQueue(tool).indexOf(item) + 1;
           if (!position) continue;
@@ -1012,6 +1013,8 @@ export class SolveQueue {
    * @param {SolveQueueItem} item
    */
   async executeItem(item) {
+    if (item.launchInFlight || item.nextAttemptAt > Date.now() || item.status === QueueItemStatus.CANCELLED) return;
+    item.launchInFlight = true;
     try {
       if (this.executeCallback) {
         const result = await this.executeCallback(item);
@@ -1033,6 +1036,22 @@ export class SolveQueue {
         // no such sessions. A refused launch is a failure of the queue item.
         const launchFailed = Boolean(result) && result.success === false;
         if (launchFailed) {
+          const failure = result.preparation;
+          if (failure) {
+            const history = (item.launchHistory ||= []);
+            history.push(`${failure.stage} (${failure.code})`);
+            if (failure.retryable && failure.cleanup === 'verified' && history.length <= 5 && !result.cancelled && item.status !== QueueItemStatus.CANCELLED) {
+              item.sessionName = null;
+              item.nextAttemptAt = Date.now() + 15000 * 2 ** (history.length - 1);
+              item.setWaiting(`${history.at(-1)}. Retry ${history.length}/5 at ${new Date(item.nextAttemptAt).toISOString()}`);
+              this.processing.delete(item.id);
+              this.getToolQueue(item.tool).unshift(item);
+              await this.publishRetry?.();
+              await this.updateItemMessage(item, `⏳ ${item.waitingReason}\n\n${item.infoBlock}`);
+              return;
+            }
+            if (history.length > 1) result.error += ` Attempts: ${history.join(', ')}.`;
+          }
           item.setFailed(result.error || result.output || 'the launch was refused before the container started');
           item.sessionName = sessionName === 'unknown' ? null : sessionName;
           item.messageInfo = null; // terminal status — stop tracking the message
@@ -1097,6 +1116,7 @@ export class SolveQueue {
         }
       }
     } finally {
+      delete item.launchInFlight;
       this.processing.delete(item.id);
       if (item.status === QueueItemStatus.STARTED) {
         this.completed.push(item);

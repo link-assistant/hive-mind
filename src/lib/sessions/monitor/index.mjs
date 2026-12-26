@@ -666,6 +666,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   // a notification the user already had — because a late failure in that
   // pipeline (or a bot restart) left the session tracked. Finalize it here,
   // before any status probe, and do none of that work again.
+  if (sessionInfo.launchOwned) return;
   if (sessionInfo.explicitResumePending) {
     const runner = options.isolationRunner || (await getIsolationRunner());
     await reconcileInterruptedResume({ sessionName, sessionInfo }, runner, verbose);

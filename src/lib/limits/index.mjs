@@ -32,6 +32,7 @@ export { getProgressBar } from '../logging/progress-bar.mjs';
 import { getProgressBar } from '../logging/progress-bar.mjs';
 import { formatTelegramLimitsSection } from '../telegram/limits-section.mjs';
 import { getTelegramRateLimits } from '../telegram/rate-limit.mjs';
+import { recordSample, selectAuthority } from './sample-health.mjs';
 import { captureLimitsAuthentication, changedLimitsAuthentication, getCachedUsageLimits, parseRetryAfterMs } from './usage-limits-cache.mjs';
 export { calculateTimePassedPercentage, parseRetryAfterMs };
 export { hasDisplayableCodexLimits } from './visibility.mjs';
@@ -1059,7 +1060,10 @@ export function resetLimitCache() {
 // See: https://github.com/link-assistant/hive-mind/issues/1074, #1446, #1798, #2571
 export async function getCachedClaudeLimits(verbose = false, { credentialsPath, fetchLimits } = {}) {
   const routed = await getSelectedRouterLimits('claude', { verbose });
-  if (routed) return routed;
+  if (routed) {
+    selectAuthority(getLimitCache(), 'claude', null, null);
+    return recordSample('claude', routed, { source: 'router' });
+  }
   credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
   fetchLimits ??= () => getClaudeUsageLimits(verbose, credentialsPath);
   return getCachedUsageLimits({ key: 'claude', fetchLimits, credentialsPath, verbose, cache: getLimitCache(), ttlMs: CACHE_TTL.USAGE_API, validateCredentials: claudeLimitsAuthAdmission(credentialsPath, verbose) });
@@ -1067,11 +1071,15 @@ export async function getCachedClaudeLimits(verbose = false, { credentialsPath, 
 
 export async function getCachedCodexLimits(verbose = false, { authPath = resolveLimitsCredentialPaths().codex, fetchLimits = () => getCodexUsageLimits(verbose, authPath) } = {}) {
   const routed = await getSelectedRouterLimits('codex', { verbose });
-  if (routed) return routed;
+  if (routed) {
+    selectAuthority(getLimitCache(), 'codex', null, null);
+    return recordSample('codex', routed, { source: 'router' });
+  }
   try {
     authPath = await resolveCodexLimitsAuthPath(authPath);
   } catch (error) {
-    return unavailableCodexStorage(error);
+    selectAuthority(getLimitCache(), 'codex', null, null);
+    return recordSample('codex', unavailableCodexStorage(error), { source: 'unavailable' });
   }
   return getCachedUsageLimits({ key: 'codex', fetchLimits, credentialsPath: authPath, verbose, cache: getLimitCache(), ttlMs: CACHE_TTL.USAGE_API, validateCredentials: codexLimitsAuthAdmission(authPath, verbose) });
 }

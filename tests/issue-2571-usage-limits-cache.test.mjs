@@ -113,3 +113,44 @@ test('two unavailable credential versions cannot authorize reuse of a failure (#
   assert.equal((await read(missing)).success, false);
   assert.equal(calls, 4);
 });
+
+test('returning to a prior alias invalidates in-flight work and the old negative cache', async () => {
+  const { getCachedUsageLimits } = await import('../src/lib/limits/usage-limits-cache.mjs');
+  const other = join(dir, 'second.json');
+  writeFileSync(other, '{}');
+  const cache = new Map();
+  const read = (path, fetchLimits) => getCachedUsageLimits({ key: 'codex', credentialsPath: path, cache, ttlMs: 780000, fetchLimits });
+  const ready = Promise.withResolvers();
+  const response = Promise.withResolvers();
+  const late = read(credentialsPath, async () => {
+    ready.resolve();
+    return response.promise;
+  });
+  await ready.promise;
+  const deny = () => ({ success: false, failureKind: 'auth' });
+  const good = () => ({ success: true });
+  await read(other, deny);
+  await read(credentialsPath, good);
+  response.resolve(good());
+  assert.equal((await late).success, false);
+  assert.equal((await read(other, good)).success, true);
+});
+
+test('provider health dates the last success separately from cached denials, without credential or response data', async () => {
+  const { sampleHealth } = await import('../src/lib/limits/sample-health.mjs');
+  resetLimitCache();
+  await getCachedClaudeLimits(false, { credentialsPath, fetchLimits: async () => ({ success: true, usage: { allModels: { percentage: 47 } } }) });
+  const sample = sampleHealth().claude;
+  assert.equal(sample.weeklyPercent, 47);
+  writeFileSync(credentialsPath, '{"changed":true}');
+  const { fetchLimits, calls } = counting({ success: false, failureKind: 'auth', httpStatus: 401, error: 'secret' });
+  await getCachedClaudeLimits(false, { credentialsPath, fetchLimits });
+  await getCachedClaudeLimits(false, { credentialsPath, fetchLimits });
+  const failure = sampleHealth(Date.now() + 3000).claude;
+  assert.equal(calls.count, 1);
+  assert.equal(failure.lastSuccessfulAt, sample.checkedAt);
+  assert.equal(failure.httpStatus, 401);
+  assert.ok(failure.ageMs >= 3000);
+  assert.equal(failure.weeklyPercent, null);
+  assert.doesNotMatch(JSON.stringify(failure), /secret|credentials|changed/);
+});

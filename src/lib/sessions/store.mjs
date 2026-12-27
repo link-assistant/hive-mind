@@ -1,3 +1,4 @@
+import { startupEvidence } from '../cli/tasks/launch-failure.mjs';
 /**
  * Durable persistence for tracked Telegram work sessions.
  *
@@ -67,6 +68,9 @@ const PERSISTABLE_FIELDS = [
   'isolationBackend',
   'sessionId',
   'executionUuid',
+  'queueItemId',
+  'launchAttempt',
+  'startup',
   'containerFilesystemStartBytes',
   'containerFilesystemLastBytes',
   'containerFilesystemLastObservedAt',
@@ -451,7 +455,7 @@ export function createSessionStore(options = {}) {
       updateSnapshot(sessions => sessionName in sessions && delete sessions[sessionName]);
       // Issue #2154: carry the reason (when the caller knows it) so the durable
       // event log says why a session ended, not just that it did.
-      appendEvent('complete', sessionName, { status: meta.status ?? null, exitCode: meta.exitCode ?? null, reason: meta.reason ?? null, ...(meta.executionUuid && { executionUuid: meta.executionUuid }) });
+      appendEvent('complete', sessionName, { status: meta.status ?? null, exitCode: meta.exitCode ?? null, reason: meta.reason ?? null, ...(meta.executionUuid && { executionUuid: meta.executionUuid }), ...(meta.startup && { startup: startupEvidence(meta.startup) }) });
       log('debug', `Removed session ${sessionName} from snapshot`, meta);
     },
 
@@ -544,6 +548,8 @@ export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImp
         status: removed ? (info?.completionStatus ?? 'unknown') : entry.status,
         exitCode: exitCode ?? null,
         ...((entry.executionUuid || info?.executionUuid) && { executionUuid: entry.executionUuid || info.executionUuid }),
+        ...((entry.startup || info?.startup) && { startup: startupEvidence(entry.startup ?? info?.startup) }),
+        ...(info?.queueItemId && { queueItemId: info.queueItemId, launchAttempt: info.launchAttempt }),
         ...(removed && { cleanupAt: entry.ts, cleanup: rawReason }),
         reason: removed ? 'Attempt evidence unavailable' : rawReason ? sanitizeCredentialText(rawReason) : null,
         tool: typeof info?.tool === 'string' ? info.tool : null,

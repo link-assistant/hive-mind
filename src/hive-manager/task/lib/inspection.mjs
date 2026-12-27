@@ -46,6 +46,7 @@ export function failureKind(attempt) {
   const { status, exitCode } = attempt;
   if (stoppedAttempt(attempt)) return 'Operator stop';
   if (launchSignature(attempt) === 'launch-persistence-failed') return postStartFailure;
+  if (launchSignature(attempt) === 'startup-gate') return 'Startup gate failure (before task command)';
   if (status === 'launch-failed') return preContainerFailure;
   if (memoryFailure(attempt)) return 'Memory exhaustion';
   if (exitCode === 127) return 'Command unavailable (exit 127)';

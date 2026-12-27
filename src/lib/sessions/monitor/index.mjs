@@ -278,18 +278,20 @@ export function untrackSession(sessionName, verbose = false, details = {}) {
   if (!sessionName) return;
   const sessionInfo = activeSessions.get(sessionName) || null;
   const existed = activeSessions.delete(sessionName);
+  const evidence = { ...(details.executionUuid && { executionUuid: details.executionUuid }), ...(details.startup && { startup: details.startup }), ...(Number.isInteger(details.exitCode) && { exitCode: details.exitCode }) };
   const reason = typeof details?.reason === 'string' && details.reason.trim() ? details.reason.trim() : null;
   if (verbose && existed) {
     console.log(`[VERBOSE] Session ${sessionName} untracked (launch failed before it started)${reason ? `: ${reason}` : ''}`);
   }
   if (sessionStore && isPersistableSession(sessionInfo)) {
     try {
-      sessionStore.remove(sessionName, { status: 'launch-failed', exitCode: details.exitCode ?? null, reason, ...(details.executionUuid && { executionUuid: details.executionUuid }) });
+      sessionStore.remove(sessionName, { status: 'launch-failed', exitCode: details.exitCode ?? null, reason, ...evidence });
     } catch (error) {
       console.error(`[session-monitor] Could not remove untracked session ${sessionName}: ${error.message}`);
     }
   }
   logEvent('session_untracked', {
+    ...evidence,
     sessionName,
     reason,
     url: sessionInfo?.url || null,

@@ -1,4 +1,4 @@
-import { persistenceWarning } from '../../../lib/cli/tasks/launch-failure.mjs';
+import { persistenceWarning, startupEvidence } from '../../../lib/cli/tasks/launch-failure.mjs';
 import { readExitMarkers } from '../../../lib/runtime/child-exit.mjs';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
@@ -45,6 +45,7 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
   const signature = classifyTaskFailure(attempt, text);
   const launchFailure = persistenceWarning(attempt.exitReason);
   const launch = {};
+  if (attempt.startup) launch.startup = startupEvidence(attempt.startup);
   if (launchFailure) {
     launch.launchFailure = launchFailure;
     // Unlimited launches can have a timed gate. Its fallback may run the

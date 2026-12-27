@@ -18,10 +18,11 @@ async function launchFailedTasks({ sessionStoreDir, fsImpl } = {}) {
   // Older persistence failures still explain executions in the full store.
   const events = await readLaunchFailedEvents({ dir: sessionStoreDir, fsImpl, limit: Infinity });
   return events
-    .filter((event, index) => index >= events.length - 100 || persistenceWarning(event.reason))
+    .filter((event, index) => index >= events.length - 100 || event.executionUuid || persistenceWarning(event.reason))
     .map(event => ({
       uuid: event.executionUuid || event.sessionName,
       session: event.sessionName,
+      ...(event.startup && { startup: event.startup }),
       status: event.status,
       exitCode: event.exitCode,
       ...(event.cleanup && { cleanup: event.cleanup, cleanupAt: event.cleanupAt }),

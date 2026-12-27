@@ -1,7 +1,7 @@
 /** @hive-mind-test-suite default */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startupClock, preparationFailure } from '../src/lib/docker/isolation/start-gate.mjs';
+import { startupClock, preparationFailure, gatedFailure } from '../src/lib/docker/isolation/start-gate.mjs';
 import { launchRetryReason } from '../src/lib/queue/launch-retry.mjs';
 import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
 import { queueItemToTask, restoreQueuedTasks } from '../src/lib/telegram/state/instance-state.mjs';
@@ -155,7 +155,7 @@ test('an exclusive SQLite writer blocks Codex preparation without losing history
       assert.equal(preparationFailure(error.preparationStage, error, false).retryable, false);
       const [row] = joinHistory([], [{ sessionName: 'attempt', reason: `Stage ${failure.stage} (${failure.code}), cleanup verified, retryable true.` }]);
       assert.equal(row.code, 'SQLITE_BUSY');
-      assert.equal(row.retryable, 'true');
+      assert.equal(row.retryable, true);
       return true;
     });
     await assert.rejects(fs.stat(root), { code: 'ENOENT' });
@@ -255,4 +255,97 @@ test('incomplete SQLite fork cleanup preserves the copy error and blocks retry',
     assert.deepEqual(preparationFailure(error.preparationStage, error, true), { stage: 'sqlite-fork', code: 'EBUSY', retryable: false, cleanup: 'unconfirmed' });
     return true;
   });
+});
+
+import { buildExecuteAndUpdateMessage } from '../src/lib/telegram/messages/telegram-command-execution.mjs';
+import { createIsolationAwareQueueCallback } from '../src/lib/telegram/isolation.mjs';
+import { createSessionStore, readLaunchFailedEvents } from '../src/lib/sessions/store.mjs';
+import { resetSessionMonitorForTests, monitorSessions, setSessionStore, trackSession, untrackSession, getTrackedSessionInfo } from '../src/lib/sessions/monitor/index.mjs';
+import { collectTaskEvidence, groupTaskFailuresBySignature } from '../src/hive-manager/task/lib/inspection.mjs';
+
+const session = '67263ea6-14a0-4d69-9744-010d8161a3d3';
+const execution = 'e4df706b-55a2-48a6-8ce3-aff5f999658d';
+
+for (const route of ['direct', 'queued'])
+  test(route + ' setup failure owns the terminal edit and survives restart with redacted evidence', async t => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gate-'));
+    const store = createSessionStore({ dir });
+    resetSessionMonitorForTests();
+    setSessionStore(store);
+    t.after(async () => {
+      resetSessionMonitorForTests();
+      await fs.rm(dir, { recursive: true, force: true });
+    });
+    const edits = [];
+    const ctx = {
+      from: { id: 7 },
+      chat: { id: 42 },
+      telegram: {
+        editMessageText: async (chat, id, inline, text) => {
+          edits.push(text);
+        },
+      },
+    };
+    const message = { chat: ctx.chat, message_id: 100 };
+    const args = ['https://github.com/o/r'];
+    let owned;
+    const runner = {
+      generateSessionId: () => session,
+      executeWithIsolation: async () => {
+        await monitorSessions(ctx, false, { onlySession: session, isolationRunner: runner });
+        owned = getTrackedSessionInfo(session)?.launchOwned;
+        return { success: false, sessionId: session, executionUuid: execution, exitCode: 124, error: 'Setup failed', preparation: { stage: 'gate', code: 'ETIMEDOUT', cleanup: 'verified', retryable: false, prior: { stage: 'git-config', code: 'EACCES', syscall: 'open', path: 'SECRET' } }, startupTimings: [{ stage: 'readiness', elapsedMs: 28, durationMs: 5, raw: 'SECRET' }] };
+      },
+    };
+    if (route === 'direct') {
+      const execute = buildExecuteAndUpdateMessage({ resolveIsolation: async () => ({ backend: 'docker', runner }), trackSession, untrackSession, formatStartingWorkSessionMessage: () => 'Starting' });
+      await execute(ctx, message, 'solve', args, 'Issue', 'docker', 'codex');
+      assert.ok(edits.at(-1).includes(execution));
+      assert.doesNotMatch(edits.at(-1), /has no log/);
+    } else {
+      const execute = createIsolationAwareQueueCallback('docker', runner, trackSession, null, false, null, untrackSession);
+      await execute({ id: 'solve-123-abcd', ctx, args, messageInfo: { messageId: 100 }, tool: 'codex' });
+    }
+    await store.flush();
+    assert.equal(owned, true);
+    const events = await readLaunchFailedEvents({ dir });
+    const [row] = joinHistory([], events);
+    assert.equal(row.execution, execution);
+    assert.equal(row.exitCode, 124);
+    assert.equal(row.stage, 'gate');
+    assert.equal(row.retryable, false);
+    assert.equal(row.prior.stage, 'git-config');
+    assert.equal(row.prior.code, 'EACCES');
+    assert.equal(row.prior.syscall, 'open');
+    assert.equal(row.timings[0].durationMs, 5);
+    assert.doesNotMatch(JSON.stringify(events), /SECRET/);
+  });
+
+test('a real wrapper exit and gate failure join onto the right execution attempt', async () => {
+  const failure = { uuid: execution, session, status: 'launch-failed', exitReason: 'Stage gate (ETIMEDOUT), cleanup verified, retryable true.', exitCode: 124, endTime: '2026-12-26T14:00:06Z' };
+  const wrapper = { uuid: execution, status: 'executed', exitCode: 124, options: { sessionName: session, isolated: 'docker' } };
+  for (const records of [
+    [wrapper, failure],
+    [{ ...wrapper, exitCode: 0, attempt: { number: 2, startedAt: '2026-12-26T14:01:00Z' }, attemptHistory: [{ number: 1, exitCode: 124, sessionName: session }] }, failure],
+  ]) {
+    const report = await collectTaskEvidence(records, { uuid: session });
+    assert.equal(report.evidence.signature, 'startup-gate');
+    assert.equal(report.exitCode, 124);
+    const { groups } = await groupTaskFailuresBySignature(records);
+    assert.deepEqual(
+      groups.map(g => [g.signature, g.count]),
+      [['startup-gate', 1]]
+    );
+    assert.doesNotMatch(groups[0].kind, /pre-container/);
+  }
+});
+
+test('a gate timeout preserves the first failed operation and never overrides a permanent refusal', () => {
+  const stage = 'git-config';
+  const failure = gatedFailure({ stage, error: { code: 'EACCES', syscall: 'open', path: 'SECRET' } }, 124, true);
+  assert.deepEqual(failure.prior, { stage, code: 'EACCES', syscall: 'open', cleanup: 'verified', retryable: false });
+  assert.equal(failure.code, 'ETIMEDOUT');
+  assert.equal(failure.retryable, false);
+  assert.equal(gatedFailure({ stage, error: { code: 'EIO' } }, 124, true).retryable, true);
+  assert.equal(gatedFailure({ stage, error: { code: 'EIO' } }, 124, false).retryable, false);
 });

@@ -1,3 +1,4 @@
+import { startupFromJournal, startupEvidence } from '../../lib/cli/tasks/launch-failure.mjs';
 import { dateSample } from '../../lib/limits/sample-health.mjs';
 import { launchRetryReason } from '../../lib/queue/launch-retry.mjs';
 import { recoveryVolumes } from '../../lib/docker/recovery-volumes.mjs';
@@ -18,8 +19,7 @@ export function joinHistory(rows, history) {
   for (const event of history) {
     const candidates = byExecution.get(event.executionUuid) || [];
     const existing = event.executionUuid && candidates.find(t => !t.session || t.session === event.sessionName);
-    const match = /Stage ([a-z-]+) \((E[A-Z]+|SQLITE_(?:BUSY|LOCKED|READONLY|IOERR|CORRUPT|FULL|CANTOPEN|NOTADB)|MOUNT_BACKING|PROVIDER_CONFIG|DOCKER_EXIT_\d+|UNKNOWN)\)(?:, cleanup (verified|unconfirmed), retryable (true|false))?/.exec(event.reason || '');
-    const entry = { status: event.status, exitCode: event.exitCode, at: event.ts, cleanup: event.cleanup || match?.[3], cleanupAt: event.cleanupAt, stage: match?.[1], code: match?.[2], retryable: match?.[4] };
+    const entry = { status: event.status, exitCode: event.exitCode, at: event.ts, cleanup: event.cleanup, cleanupAt: event.cleanupAt, queueItemId: event.queueItemId, launchAttempt: event.launchAttempt, ...startupFromJournal(event) };
     if (existing) (existing.history ??= []).push(entry);
     else {
       const row = { session: event.sessionName, execution: event.executionUuid, ...entry, source: 'journal', history: [entry] };
@@ -65,6 +65,9 @@ export async function taskHealth({ identifier, recheck, audit } = {}) {
     id,
     session: task.sessionName,
     execution: task.executionUuid,
+    queueItemId: task.queueItemId,
+    launchAttempt: task.launchAttempt,
+    startup: startupEvidence(task.startup),
     status: task.status,
     phase: task.phase,
     phaseAgeMs: age(task.phaseAt),

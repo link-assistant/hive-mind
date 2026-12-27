@@ -1,3 +1,4 @@
+import { failedLaunchDetails, startupEvidence } from '../../cli/tasks/launch-failure.mjs';
 import { DEFAULT_TOOL } from '../../agents/default-tool.mjs';
 import { spawn } from 'child_process';
 import { describeChildExit } from '../../runtime/child-exit.mjs';
@@ -139,11 +140,16 @@ export function buildExecuteAndUpdateMessage(deps) {
       // Issue #3209: while the launch is pending (image pull, sidecar start)
       // neither `$ --status` nor the backend knows the session; the monitor
       // must read that as "still launching", not as "finished".
-      sessionInfo = markLaunchPending({ ...baseSessionInfo, isolationBackend: iso.backend, sessionId: session });
+      sessionInfo = markLaunchPending({ ...baseSessionInfo, launchOwned: true, isolationBackend: iso.backend, sessionId: session });
       trackSession(session, sessionInfo, VERBOSE);
       await safeEdit(formatStartingWorkSessionMessage({ sessionName: session, isolationBackend: iso.backend, infoBlock, locale }));
-      result = await iso.runner.executeWithIsolation(commandName, args, { backend: iso.backend, sessionId: session, tool, verbose: VERBOSE, signal: deps.signal, stopPending: () => Boolean(sessionInfo.stopPending || sessionInfo.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, CONTAINER_RESOURCE_LIMITS) });
+      try {
+        result = await iso.runner.executeWithIsolation(commandName, args, { backend: iso.backend, sessionId: session, tool, verbose: VERBOSE, signal: deps.signal, stopPending: () => Boolean(sessionInfo.stopPending || sessionInfo.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, CONTAINER_RESOURCE_LIMITS) });
+      } finally {
+        delete sessionInfo.launchOwned;
+      }
       if (result.success && sessionInfo) {
+        if (result.startupTimings) sessionInfo.startup = startupEvidence({ timings: result.startupTimings });
         markLaunchCompleted(sessionInfo);
         if (Number.isFinite(result.containerFilesystemStartBytes)) sessionInfo.containerFilesystemStartBytes = result.containerFilesystemStartBytes;
         if (result.containerResourceLimits) sessionInfo.containerResourceLimits = result.containerResourceLimits;
@@ -165,7 +171,7 @@ export function buildExecuteAndUpdateMessage(deps) {
         console.error(`[telegram-bot] ${commandName} session ${session} was not launched (isolation=${iso.backend}, tool=${tool}): ${launchError}`);
         // The reason also goes into the structured `session_untracked` event, so
         // the timestamped log explains the disappearance on its own.
-        if (typeof untrackSession === 'function') untrackSession(session, VERBOSE, { reason: launchError });
+        if (typeof untrackSession === 'function') untrackSession(session, VERBOSE, failedLaunchDetails(result, launchError));
         recordLaunchFailure?.({ sessionName: session, url: sessionInfo.url, tool, error: launchError });
         sessionInfo = undefined;
       }
@@ -192,7 +198,7 @@ export function buildExecuteAndUpdateMessage(deps) {
       // handle the operator has on the attempt, and this edit replaces the
       // "🔄 Starting..." message that used to carry it.
       if (!iso) console.error(`[telegram-bot] ${commandName} command failed to start (no isolation, tool=${tool}): ${result.error || result.output || 'unknown error'}`);
-      await safeEdit(formatFailedLaunchMessage({ commandName, sessionName: iso ? session : null, isolationBackend: iso?.backend || null, infoBlock, error: result.error || result.output, locale, listedInQueue: Boolean(iso && recordLaunchFailure) }));
+      await safeEdit(formatFailedLaunchMessage({ commandName, executionUuid: result.executionUuid, sessionName: iso ? session : null, isolationBackend: iso?.backend || null, infoBlock, error: result.error || result.output, locale, listedInQueue: Boolean(iso && recordLaunchFailure) }));
     }
   };
 }

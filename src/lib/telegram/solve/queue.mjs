@@ -1014,6 +1014,7 @@ export class SolveQueue {
                 // same way as a direct one — with its session UUID and a note
                 // that nothing was started, instead of a bare error dump.
                 const response = formatFailedLaunchMessage({
+                  executionUuid: result.executionUuid,
                   commandName: item.command || 'solve',
                   sessionName: sessionName === 'unknown' ? null : sessionName,
                   isolationBackend: result.isolationBackend || null,

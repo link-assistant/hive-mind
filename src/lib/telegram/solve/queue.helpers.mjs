@@ -40,7 +40,8 @@ export function* hostingQueues(queues) {
  * @param {string} url - The issue/PR URL.
  * @returns {string} A Markdown link or escaped bare URL safe for `parse_mode: 'Markdown'`.
  */
-export function formatQueueItemLink(url, issue = null) {
+export function formatQueueItemLink(url, issue = null, pull = null) {
+  if (pull && pull !== url && pull !== issue) return formatQueueItemLink(url, issue) + ' · ' + formatQueueItemLink(pull);
   if (issue && issue !== url) return formatQueueItemLink(issue) + ' · ' + formatQueueItemLink(url);
   if (!url || typeof url !== 'string') return String(url ?? '');
   const cloud = parseCloudUrl(url);
@@ -91,7 +92,7 @@ export function formatQueueHistorySection({ items, emoji, label, max, locale, wi
   for (const item of [...items].reverse().slice(0, max)) {
     // Issue #3215: a solve that finished without changes is listed as done, but not as a success.
     const noChanges = item.sessionOutcome?.noChanges === true;
-    section += `${indent}  ${noChanges ? '⚠️' : emoji} ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl)}`;
+    section += `${indent}  ${noChanges ? '⚠️' : emoji} ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl, item.resolvedPullRequestUrl)}`;
     if (withError && item.error) section += ` — ${escapeTopLevelMarkdown(item.error)}`;
     else if (noChanges) section += ` — ${escapeTopLevelMarkdown(lt('queue_no_changes', {}, { locale }))}`;
     if (withError && item.sessionName) section += ` (\`${item.sessionName.replace(/[\r\n`]/g, '')}\`)`;
@@ -204,7 +205,7 @@ export function formatQueueExecutingItems({ items, max = Infinity, locale, label
   for (const item of items.slice(0, max)) {
     // Issue #2408: `🔁 N` marks work that was automatically recovered N times.
     const recovered = item.recoveries > 0 ? `, 🔁 ${item.recoveries}` : '';
-    out += `${itemIndent}• ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl)} (${item.paused ? '⏸' : item.progress?.header || (item.progress?.waiting ? '⏳' : '▶️')} ${formatDuration(item.waitMs, { locale })}${recovered})\n`;
+    out += `${itemIndent}• ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl, item.resolvedPullRequestUrl)} (${item.paused ? '⏸' : item.progress?.header || (item.progress?.waiting ? '⏳' : '▶️')} ${formatDuration(item.waitMs, { locale })}${recovered})\n`;
   }
   if (items.length > max) {
     out += `${itemIndent}  ... ${lt('queue_and_more', { count: items.length - max }, { locale })}\n`;
@@ -375,7 +376,7 @@ export function formatQueuePendingItems({ items, max = Infinity, locale, label }
   const itemIndent = label ? '    ' : '  ';
   let out = label ? `  *${label}* (${items.length}):\n` : '';
   for (const item of items.slice(0, max)) {
-    out += `${itemIndent}• ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl)} (⏳ ${formatDuration(item.waitMs, { locale })})\n`;
+    out += `${itemIndent}• ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl, item.resolvedPullRequestUrl)} (⏳ ${formatDuration(item.waitMs, { locale })})\n`;
     if (item.retryReason) out += `${itemIndent}  ⏳ ${escapeMarkdown(item.retryReason)}\n`;
   }
   if (items.length > max) {
@@ -683,5 +684,5 @@ export function hydrateFailedQueueItems({ queue, events, SolveQueueItemClass, is
 
 export function linkedIssue(item) {
   const resolvedIssueUrl = item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl;
-  return resolvedIssueUrl ? { resolvedIssueUrl } : {};
+  return { ...(resolvedIssueUrl && { resolvedIssueUrl }), ...(item.resolvedPullRequestUrl && { resolvedPullRequestUrl: item.resolvedPullRequestUrl }) };
 }

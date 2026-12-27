@@ -43,3 +43,12 @@ for (const [repo, id] of [
     }
   });
 }
+
+test('queue retains the submitted target plus distinct issue and pull request links', async () => {
+  const { formatQueueItemLink, linkedIssue } = await import('../src/lib/telegram/solve/queue.helpers.mjs');
+  const url = 'https://github.com/link-foundation/gh-manager';
+  const { resolvedIssueUrl, resolvedPullRequestUrl } = linkedIssue({ resolvedIssueUrl: url + '/issues/55', resolvedPullRequestUrl: url + '/pull/56' });
+  const result = formatQueueItemLink(url, resolvedIssueUrl, resolvedPullRequestUrl);
+  for (const target of [url, url + '/issues/55', url + '/pull/56']) assert.ok(result.includes('](' + target + ')'));
+  assert.equal(formatQueueItemLink(resolvedPullRequestUrl, resolvedIssueUrl, resolvedPullRequestUrl).split('/pull/56').length, 2);
+});

@@ -390,6 +390,7 @@ function completeSession(sessionName, exitCode = 0, verbose = false, status = nu
     rootSessionName: sessionInfo?.rootSessionName || null,
     killRecoveryOfSession: sessionInfo?.killRecoveryOfSession || null,
     resolvedIssueUrl: sessionInfo?.resolvedIssueUrl,
+    resolvedPullRequestUrl: sessionInfo?.resolvedPullRequestUrl,
     supersededBy: sessionInfo?.killRecoverySessionId || null,
   });
 }

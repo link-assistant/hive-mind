@@ -154,3 +154,26 @@ test('an unrelated bot with no matching response leaves solo access intact', { t
     [identityText, '/who@ticket_helper_bot', '/version@ticket_helper_bot']
   );
 });
+
+test('startup reuses a successful membership check until a bot joins', async () => {
+  let route;
+  let reads = 0;
+  const telegram = {
+    async callApi(method) {
+      if (method === 'getChatAdministrators') {
+        reads++;
+        return [{ user: human }];
+      }
+      if (method === 'getChatMember') return { status: 'left', user: legacy };
+      return 2;
+    },
+  };
+  const start = installTelegramCommandRouting({ botInfo: self, telegram, use: f => (route = f) }, { configuredPeers: [{ source: chat.id, target: legacy.id }], identity: { startedAt: seconds(), jitterMs: 0, whoWaitMs: 0, versionWaitMs: 0 } });
+  await start();
+  const dispatch = message => route({ chat, telegram, botInfo: self, update: { message }, message }, () => {});
+  for (let i = 0; i < 3; i++) await dispatch({ from: human, date: seconds(), text: '/solve' });
+  assert.equal(reads, 1);
+  await dispatch({ from: human, date: seconds(), new_chat_members: [{ ...peer, first_name: 'Hive Mind' }] });
+  await dispatch({ from: human, date: seconds(), text: '/solve' });
+  assert.equal(reads, 2);
+});

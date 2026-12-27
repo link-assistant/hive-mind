@@ -97,7 +97,7 @@ export function createTelegramPeerDiscovery(telegram, { getVersion, log, started
     if (!users.length || !fresh(ctx.message ?? ctx.update.chat_member ?? ctx.update.my_chat_member)) return;
     const { probes } = chatState(ctx.chat.id);
     const now = Date.now();
-    for (const [id, probe] of probes) if (!probe.pending && now - probe.at >= PROBE_RETRY_MS) probes.delete(id);
+    for (const [id, probe] of probes) if (!probe.pending && !probe.sent.size && now - probe.at >= PROBE_RETRY_MS) probes.delete(id);
     let pendingCount = [...probes.values()].filter(probe => probe.pending).length;
     for (const user of users) {
       if (pendingCount >= MAX_PROBES_PER_CHAT || probes.size >= MAX_RECENT_CANDIDATES) break;
@@ -117,7 +117,7 @@ export function createTelegramPeerDiscovery(telegram, { getVersion, log, started
     if (state.broadcast?.pending) pending.push(state.broadcast.pending);
     if (pending.length) return Promise.all(pending).then(stillInChat);
     if (!broadcast) return;
-    if (state.broadcast && Date.now() - state.broadcast.at < PROBE_RETRY_MS) return;
+    if (state.broadcast && (state.broadcast.sent.size || Date.now() - state.broadcast.at < PROBE_RETRY_MS)) return;
     state.broadcast = startProbe(ctx, null, isKnown);
     return state.broadcast.pending.then(stillInChat);
   }

@@ -277,7 +277,7 @@ installTelegramContextSafety(bot, { verbose: VERBOSE });
 // Track bot startup time (Unix seconds to match Telegram's message.date format)
 const BOT_START_TIME = Math.floor(Date.now() / 1000);
 const startIntake = config.dryRun ? null : await (await import('../lib/telegram/state/intake.mjs')).installIntake(bot, { dir: resolveBotStateDir(), startedAt: BOT_START_TIME, allowed: isTopicAuthorized, logReceipt: (bot, update) => botLogger.event('intake_received', { bot, update }) });
-installTelegramCommandRouting(bot, { stateDir: resolveBotStateDir(), configuredPeers: telegramPeerBots, verbose: VERBOSE, identity: { getVersion, startedAt: BOT_START_TIME }, onError: handleUpdateError });
+const discoverTelegramPeers = installTelegramCommandRouting(bot, { stateDir: resolveBotStateDir(), configuredPeers: telegramPeerBots, verbose: VERBOSE, identity: { getVersion, startedAt: BOT_START_TIME }, onError: handleUpdateError });
 
 // Issue #1927: durable, timestamped bot log + durable session store. The logger
 // preserves the previous run's log under a timestamped backup (never overwriting
@@ -1219,6 +1219,7 @@ const heartbeat = createHeartbeat({ logger: botLogger, getActiveSessionCount, ge
 async function onBotLaunched() {
   if (isShuttingDown || launchAnnouncementShown) return;
   launchAnnouncementShown = true;
+  void discoverTelegramPeers().catch(error => console.warn('Telegram startup discovery failed', error.code || error.name));
 
   console.log('✅ SwarmMindBot is now running!');
   console.log('Press Ctrl+C to stop');

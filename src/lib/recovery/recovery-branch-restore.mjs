@@ -23,6 +23,23 @@ import { recoveryBranchFor } from '../git/critical-error-commit.mjs';
 const RESTORE_TIMEOUT_MS = 2 * 60_000;
 const text = result => result?.stdout?.toString().trim() || '';
 
+// git cherry ignores whitespace, including spaces inside string literals.
+// Compare complete saved paths at a single published revision. This also
+// handles an unrelated file committed alongside the restore, then later edits.
+async function publishedWork(git, parent, commit, head, files) {
+  if ((await git`git merge-base --is-ancestor ${commit} ${head}`).code === 0) return true;
+  // Bound argument size and the number of comparisons. Ambiguity keeps the backup.
+  if (!files.length || files.join('\0').length > 16384 || files.some(file => file.includes('\uFFFD'))) return false;
+  const history = await git`git --literal-pathspecs log --format=%H --ancestry-path --full-history -n 32 ${parent + '..' + head} -- ${files}`;
+  if (history.code !== 0) return false;
+  for (const revision of text(history).split('\n')) {
+    if (!/^[a-f0-9]{40,64}$/.test(revision)) continue;
+    const diff = await git`git --literal-pathspecs diff --quiet --no-ext-diff --no-renames --ignore-submodules=none ${commit} ${revision} -- ${files}`;
+    if (diff.code === 0) return true;
+  }
+  return false;
+}
+
 /**
  * @param {Object} params
  * @param {string} params.tempDir - the clone, checked out on the PR branch
@@ -48,12 +65,14 @@ export const restoreRecoveryBranchWork = async ({ tempDir, branchName, $, log, r
     if (fetched.code !== 0) throw new Error(`git fetch ${recoveryBranch} failed: ${text(fetched)}`);
     const parent = text(await git`git rev-parse ${`${commit}^`}`);
     const head = text(await git`git rev-parse HEAD`);
+    const names = await git`git diff --no-renames --ignore-submodules=none --name-only -z ${parent} ${commit}`;
+    if (names.code !== 0) throw new Error(`Cannot list files preserved on ${recoveryBranch}`);
+    const files = names.stdout.toString().split('\0').filter(Boolean);
     if (head !== parent) {
       // Check published history even when later edits prevent reverse application.
       const published = text(await git`git ls-remote --heads ${remote} ${'refs/heads/' + branchName}`).split(/\s+/)[0];
       if (published === head && /^[a-f0-9]{40,64}$/.test(parent) && (await git`git merge-base --is-ancestor ${parent} ${head}`).code === 0) {
-        const cherry = await git`git cherry ${head} ${commit} ${parent}`;
-        if (cherry.code === 0 && (text(cherry) === '- ' + commit || (await git`git merge-base --is-ancestor ${commit} ${head}`).code === 0)) {
+        if (await publishedWork(git, parent, commit, head, files)) {
           const ref = 'refs/heads/' + recoveryBranch;
           const prune = await git`git push ${'--force-with-lease=' + ref + ':' + commit} ${remote} ${':' + ref}`;
           await log(`Preserved work already published. ${prune.code === 0 ? 'Removed' : 'Kept'} ${recoveryBranch}.`);
@@ -61,9 +80,6 @@ export const restoreRecoveryBranchWork = async ({ tempDir, branchName, $, log, r
         }
       }
     }
-    const files = text(await git`git diff --name-only ${parent} ${commit}`)
-      .split('\n')
-      .filter(Boolean);
     patchDir = await mkdtemp(join(tmpdir(), 'hive-mind-recovery-'));
     const patch = join(patchDir, 'recovery.patch');
     const diff = await git`git diff --binary --full-index ${parent} ${commit} --output=${patch}`;

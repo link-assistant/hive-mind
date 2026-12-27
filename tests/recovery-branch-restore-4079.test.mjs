@@ -91,18 +91,24 @@ test('nothing is restored or reported once the PR branch contains the work', asy
   const run = await failedRun(editReadmeAndAddFile);
   const dir = await nextRun(run);
   await restoreRecoveryBranchWork({ tempDir: dir, branchName: BRANCH, $: quiet$, log: silentLog });
+  await writeFile(join(dir, 'other.txt'), 'committed with the restored work');
   git(dir, 'add', '.');
   git(dir, 'commit', '-qm', 'restored work');
-  git(dir, 'push', '-q', 'origin', BRANCH);
-  await writeFile(join(dir, 'README.md'), 'edited again\\n');
-  git(dir, 'commit', '-qam', 'later work');
+  const localOnly = await restoreRecoveryBranchWork({ tempDir: dir, branchName: BRANCH, $: quiet$, log: silentLog });
+  assert.equal(localOnly.status, 'already-applied');
+  const recoveryRef = `refs/heads/recovery/${BRANCH}`;
+  assert.equal(git(run.remote, 'rev-parse', recoveryRef), run.preserved.commit, 'unpublished work cannot retire its backup');
+
+  // The PR history can retain the exact restored work after later edits.
+  await writeFile(join(dir, 'README.md'), 'line 1\nline 2 revised after restore\n');
+  git(dir, 'commit', '-qam', 'refine restored work');
   git(dir, 'push', '-q', 'origin', BRANCH);
   const later = await nextRun(run, 'later');
   const again = await restoreRecoveryBranchWork({ tempDir: later, branchName: BRANCH, $: quiet$, log: silentLog });
-  assert.equal(git(later, 'ls-remote', '--heads', 'origin', `recovery/${BRANCH}`), '');
   assert.equal(again.status, 'already-applied');
   assert.deepEqual(again.feedbackLines, []);
   assert.equal(git(later, 'status', '--porcelain'), '');
+  assert.equal(git(run.remote, 'for-each-ref', '--format=%(refname)', recoveryRef), '');
 });
 
 test('when the PR branch has moved on, the session is told where the work is', async () => {
@@ -112,10 +118,64 @@ test('when the PR branch has moved on, the session is told where the work is', a
   git(other, 'commit', '-qam', 'conflicting change');
   git(other, 'push', '-q', 'origin', BRANCH);
   const dir = await nextRun(run);
-  const restored = await restoreRecoveryBranchWork({ tempDir: dir, branchName: BRANCH, $: quiet$, log: silentLog });
+  const logs = [];
+  const restored = await restoreRecoveryBranchWork({
+    tempDir: dir,
+    branchName: BRANCH,
+    $: options => {
+      assert.equal(options.mirror, false, 'speculative Git checks must not print errors');
+      return $(options);
+    },
+    log: async message => logs.push(message),
+  });
   assert.equal(restored.status, 'not-applied');
   assert.equal(git(dir, 'status', '--porcelain'), '', 'the working tree is untouched');
+  assert.equal(git(run.remote, 'rev-parse', `refs/heads/recovery/${BRANCH}`), run.preserved.commit, 'the remote backup still holds unique work');
   assert.match(restored.feedbackLines[0], /is preserved on `recovery\/issue-4079-test`.*could not be restored automatically.*git diff HEAD origin\/recovery\/issue-4079-test/);
+  assert.ok(logs.every(message => !message.includes('patch does not apply')));
+});
+
+test('a concurrent update of the recovery ref defeats deletion of the stale backup', async () => {
+  const run = await failedRun(editReadmeAndAddFile);
+  const dir = await nextRun(run);
+  const recoveryRef = `refs/heads/recovery/${BRANCH}`;
+  git(dir, 'fetch', '-q', 'origin', recoveryRef);
+  git(dir, 'cherry-pick', run.preserved.commit);
+  git(dir, 'push', '-q', 'origin', BRANCH);
+
+  const next = await nextRun(run, 'new-backup');
+  git(next, 'fetch', '-q', 'origin', recoveryRef);
+  git(next, 'checkout', '-q', '--detach', 'FETCH_HEAD');
+  await writeFile(join(next, 'new.txt'), 'new backup work\n');
+  git(next, 'add', '.');
+  git(next, 'commit', '-qm', 'more work to preserve');
+  let updated = false;
+  const updateBeforeDelete =
+    options =>
+    (strings, ...values) => {
+      if (strings[0] === 'git push ' && values[0].startsWith('--force-with-lease=')) {
+        git(next, 'push', '-q', 'origin', `HEAD:${recoveryRef}`);
+        updated = true;
+      }
+      return $(options)(strings, ...values);
+    };
+
+  const restored = await restoreRecoveryBranchWork({ tempDir: dir, branchName: BRANCH, $: updateBeforeDelete, log: silentLog });
+  assert.equal(restored.status, 'already-applied');
+  assert.equal(updated, true);
+  assert.equal(git(run.remote, 'rev-parse', recoveryRef), git(next, 'rev-parse', 'HEAD'));
+});
+
+test('a git cherry match that changes whitespace in a string cannot retire a backup', async () => {
+  const run = await failedRun(dir => writeFile(join(dir, 'literal[1].js'), 'export default "two  spaces";\n'));
+  const dir = await nextRun(run);
+  await writeFile(join(dir, 'literal[1].js'), 'export default "two spaces";\n');
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-qm', 'different string');
+  git(dir, 'push', '-q', 'origin', BRANCH);
+  const restored = await restoreRecoveryBranchWork({ tempDir: dir, branchName: BRANCH, $: quiet$, log: silentLog });
+  assert.equal(restored.status, 'not-applied');
+  assert.equal(git(run.remote, 'rev-parse', `refs/heads/recovery/${BRANCH}`), run.preserved.commit);
 });
 
 test('no recovery branch: nothing happens', async () => {

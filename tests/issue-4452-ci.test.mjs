@@ -41,3 +41,16 @@ test('primary cause survives cleanup failure', () => {
   assert.match(report.message, /unexpected.*EACCES permission denied/);
   assert.match(report.secondary[0].message, /remove failed/);
 });
+
+test('stderr and request identity survive truncation while public messages withhold operator details', () => {
+  const nested = { code: 'EACCES', stderr: 'cannot read /home/anonymous/settings for person@example.org, chat_id=-123456' };
+  const err = { message: 'x'.repeat(900), stderr: 'unknown provider response', exitCode: 9, signal: 'SIGTERM', response: { headers: { 'x-github-request-id': 'A:1' }, data: { message: 'provider refused' } }, cause: nested };
+  nested.cause = err;
+  const report = diagnoseFailure('Queue dispatch', err, { attempt: 2, secondary: [{}] });
+  assert.match(report.message, /unknown provider response.*provider refused.*truncated.*exit 9.*request A:1/);
+  assert.match(report.publicMessage, /Queue dispatch failed on attempt 2. Permission denied.*unknown.*log at/);
+  assert.doesNotMatch(report.publicMessage, /provider|settings/);
+  assert.doesNotMatch(JSON.stringify(report), /anonymous|person@example|123456/);
+  assert.equal(report.chainTruncated, true);
+  assert.match(report.secondary[0].message, /No error text available/);
+});

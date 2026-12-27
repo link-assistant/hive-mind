@@ -77,7 +77,9 @@ test('socket client measures both daemon stores, never its own mount or a host s
   assert.equal(commands.length, 3);
   for (const command of commands.slice(1)) assert.match(command, /^docker run --rm --pull=never --network none .*readonly/);
   fail = true;
-  for (let i = 0; i < 2; i++) assert.equal(await checkDockerDiskSpace(false, opts), null);
+  assert.equal(await checkDockerDiskSpace(false, opts), null);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(await checkDockerDiskSpace(false, opts), null);
   assert.equal(warnings.length, 1);
   assert.match(warnings[0], /unknown.*mount denied/);
 });

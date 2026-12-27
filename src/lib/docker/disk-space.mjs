@@ -13,9 +13,11 @@ import { getCommandStreamDollar } from '../cli/start-command-cli.mjs';
 const DOCKER_CLI_TIMEOUT_MS = 15_000;
 let lastAlert;
 function unknown(logger, reason) {
-  if (lastAlert?.reason !== reason || Date.now() - lastAlert.at > 600000) {
+  // Timestamped diagnostics change on each sample even for one outage.
+  const key = reason.replace(/ at [0-9T:.Z-]+\.$/, '');
+  if (lastAlert?.key !== key || Date.now() - lastAlert.at > 600000) {
     logger.warn?.('Docker free space unknown. ' + reason);
-    lastAlert = { reason, at: Date.now() };
+    lastAlert = { key, at: Date.now() };
   }
   return null;
 }
@@ -98,6 +100,7 @@ export async function checkDockerDiskSpace(verbose = false, { requireRoot = fals
       const health = await volumeHealth(dataRoot);
       if (health.reason) return { availableGiB: health.reason === 'unknown' ? null : 0, reason: health.reason, dataRoot };
     }
+    lastAlert = null;
     const availableGiB = availableKb / (1024 * 1024);
     if (verbose) console.log(`[VERBOSE] isolation-runner: Docker data root '${dataRoot}' has ${availableGiB.toFixed(1)} GiB free`);
     return { availableGiB, dataRoot };

@@ -1,21 +1,57 @@
 import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 
-// Operator evidence. Public reports should only include the operation and outcome.
+function clean(value) {
+  if (value == null) return '';
+  try {
+    return sanitizeCredentialText(String(value))
+      .replace(/\b[\w.+-]+@[\w.-]+\b/g, '[email]')
+      .replace(/(\/home\/|\/Users\/)[^/\s]+/g, '$1[user]')
+      .replace(/\b(?:chat|user|thread)[_-]?id\s*[=:]\s*-?\d+/gi, '[identifier]')
+      .replace(/[\r\n]+/g, ' ')
+      .trim();
+  } catch {
+    return '[withheld because sanitization failed]';
+  }
+}
+function identifier(value) {
+  if (Number.isSafeInteger(value)) return value;
+  if (typeof value !== 'string') return;
+  const sanitized = clean(value);
+  return /^[a-z\d_.:-]{1,96}$/i.test(sanitized) ? sanitized : '[withheld]';
+}
+
+function evidenceFor(error) {
+  const message = clean(typeof error === 'string' ? error : error.message);
+  const stderr = clean(error.stderr);
+  const api = clean(error.response?.data?.message || error.response?.statusText);
+  const text = [...new Set([message, stderr, api].filter(v => v && v !== 'Error'))];
+  const limit = Math.floor(512 / Math.max(1, text.length));
+  const headers = error.response?.headers;
+  return {
+    code: identifier(error.code ?? error.status ?? error.response?.status),
+    exitCode: identifier(error.exitCode ?? (Number.isInteger(error.code) ? error.code : undefined)),
+    signal: identifier(error.signal),
+    requestId: identifier(error.requestId ?? headers?.['x-github-request-id'] ?? headers?.['x-request-id'] ?? headers?.get?.('x-github-request-id')),
+    detail: text.map(v => v.slice(0, limit)).join(' — ') || 'No error text available',
+    truncated: text.some(v => v.length > limit),
+  };
+}
+
+// Keep operator evidence separate from the short public summary. Never
+// forward raw API bodies, commands, stack traces or credentials.
 export function diagnoseFailure(operation, error, { attempt, at = new Date().toISOString(), secondary = [] } = {}) {
   const causes = [];
   const seen = new Set();
-  for (let e = error; e && !seen.has(e) && seen.size < 8; e = e.cause) {
+  let e = error;
+  while (e && !seen.has(e) && seen.size < 8) {
     seen.add(e);
-    const clean = value =>
-      sanitizeCredentialText(String(value ?? ''))
-        .replace(/\b[\w.+-]+@[\w.-]+\b/g, '[email]')
-        .replace(/(\/home\/|\/Users\/)[^/\s]+/g, '$1[user]')
-        .trim();
-    const message = clean(typeof e === 'string' ? e : e.message);
-    const stderr = clean(e.stderr || e.response?.statusText);
-    const detail = [...new Set([message, stderr].filter(v => v && v !== 'Error'))].join(' — ');
-    causes.push({ code: e.code ?? e.status ?? e.response?.status, signal: e.signal, requestId: e.requestId ?? e.response?.headers?.['x-github-request-id'], detail: detail.slice(0, 512) || 'No error text available', truncated: detail.length > 512 });
+    causes.push(evidenceFor(e));
+    e = e.cause;
   }
-  const evidence = causes.map(c => [c.code, c.signal, c.detail, c.truncated && '[truncated]'].filter(Boolean).join(' ')).join(' ← ');
-  return { operation, at, attempt, causes, secondary: secondary.map(e => diagnoseFailure('cleanup', e, { attempt })), message: `${operation} failed. Cause unknown. ${evidence || 'No error text available'}. Inspect the ${operation} log at ${at}.` };
+  const evidence = causes.map(c => [c.code, c.signal, c.detail, c.truncated && '[truncated]', c.exitCode !== undefined && c.exitCode !== c.code && 'exit ' + c.exitCode, c.requestId && 'request ' + c.requestId].filter(Boolean).join(' ')).join(' ← ');
+  const code = causes.find(c => ['EACCES', 'EPERM', 'EROFS', 'ENOSPC', 'EDQUOT', 'EISDIR'].includes(c.code))?.code;
+  const cause = { EACCES: 'Permission denied', EPERM: 'Operation not permitted', EROFS: 'Read-only filesystem', ENOSPC: 'No space left on device', EDQUOT: 'Disk quota exceeded', EISDIR: 'Expected a file but found a directory' }[code];
+  const summary = clean(operation) + ' failed' + (attempt != null ? ' on attempt ' + attempt : '') + '. ' + (cause ? cause + '. Deeper cause unknown.' : 'Cause unknown.');
+  const reference = 'Inspect the ' + clean(operation) + ' log at ' + at + '.';
+  return { operation: clean(operation), at, attempt, causes, chainTruncated: Boolean(e), secondary: secondary.map(err => diagnoseFailure('cleanup', err, { attempt })), publicMessage: summary + ' ' + reference, message: summary + ' ' + (evidence || 'No error text available') + (e ? ' [cause chain truncated]' : '') + '. ' + reference };
 }

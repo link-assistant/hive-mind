@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 /* eslint-disable no-await-in-loop -- the consumer polls on an interval and edits queue messages one at a time under the Telegram rate limit */
 /**
  * Telegram Solve Queue Library
@@ -1043,19 +1044,20 @@ export class SolveQueue {
         this.stats.totalCompleted++;
       }
     } catch (error) {
-      item.setFailed(error);
+      const failure = diagnoseFailure('Queue dispatch', error, { attempt: (item.launchHistory?.length || 0) + 1 });
+      item.setFailed(failure.publicMessage);
       this.stats.totalFailed++;
-      console.error(`[solve_queue] Item failed: ${item.id}`, error);
+      console.error(`[solve_queue] Item failed: ${item.id}`, failure.message);
       // Try to update message with error
       const { chatId, messageId } = item.messageInfo || {};
       if (chatId && messageId && item.ctx) {
         try {
-          const errorText = item.infoBlock ? `❌ Error: ${escapeMarkdown(error.message)}\n\n${item.infoBlock}` : `❌ Error: ${escapeMarkdown(error.message)}`;
+          const errorText = item.infoBlock ? `❌ ${escapeMarkdown(failure.publicMessage)}\n\n${item.infoBlock}` : `❌ ${escapeMarkdown(failure.publicMessage)}`;
           await safeEditMessageText(item.ctx.telegram, chatId, messageId, undefined, errorText, buildQueueItemTelegramOptions(item, this.verbose));
         } catch (editError) {
           // Log the edit failure for debugging
           // See: https://github.com/link-assistant/hive-mind/issues/1062
-          console.error(`[solve_queue] Failed to update error message for item ${item.id}: ${editError.message}`);
+          console.error(`[solve_queue] Secondary failure for item ${item.id}: ${diagnoseFailure('Telegram error notification', editError).message}`);
         }
       }
     } finally {

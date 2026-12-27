@@ -75,7 +75,7 @@ export async function planTaskWithAntigravity({ argv, model, prompt, systemPromp
       invocation.args = ['-c', '"$@" || exit $?; cat result.ndjson || exit $?; exit "$(cat result.ndjson.status)"', 'agy-plan', 'screen', ...screenArgs];
       invocation.command = 'sh';
     }
-    const result = await runAntigravitySession({ command: invocation.command, invocation, cwd, env, argv: { model }, log: argv.verbose ? log : undefined });
+    const result = await runAntigravitySession({ command: invocation.command, invocation, cwd, env, argv: { model }, log: argv.verbose ? log : undefined, pricingLog: log });
     if (!result.success) throw new Error(result.errorInfo.message);
     return result.resultSummary;
   } finally {

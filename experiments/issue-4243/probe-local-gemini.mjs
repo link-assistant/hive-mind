@@ -450,6 +450,7 @@ printf '{"id":42}\\n'
   if (pricingProbe) {
     const usage = resumed.resultModelUsage?.[antigravityModelId(model)];
     if (usage?.inputTokens !== 270 || usage.outputTokens !== 75 || usage.thinkingTokens !== 15 || usage.cacheReadTokens !== 30) throw new Error('Incorrect resumed token totals');
+    if (usage.costUSD !== 0.00096975 || resumed.publicPricingEstimate !== usage.costUSD) throw new Error('Incorrect resumed estimate');
   }
   if (process.env.HIVE_AGY_PROBE_FILES) console.log(JSON.stringify({ nativeState: await readdir(settingsDir, { recursive: true }) }));
   if (marker)

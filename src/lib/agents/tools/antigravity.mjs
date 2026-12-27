@@ -248,7 +248,14 @@ const openLiveInput = (stdin, handler, input) => {
   };
 };
 
-export const runAntigravitySession = async ({ command, invocation, cwd, env = process.env, handler, argv = {}, log = noop, observeProgress = noop, createCommand }) => {
+// A successful solve plan is priced with its worker so each model is quoted only once.
+export const runAntigravitySession = async ({ planningResult, pricingLog, ...options }) => {
+  const result = await runAntigravityPhase(options);
+  await applyAntigravityPricing(result, { model: options.argv?.model, planningResult, planModel: options.argv?.planModel, log: pricingLog ?? options.log ?? noop });
+  return result;
+};
+
+const runAntigravityPhase = async ({ command, invocation, cwd, env = process.env, handler, argv = {}, log = noop, observeProgress = noop, createCommand }) => {
   const { args, input, format, nativeGoal } = invocation;
   const live = format === 'duplex' && handler;
   if (!createCommand) {
@@ -476,7 +483,7 @@ const runTask = async (params, taskEnv) => {
       await log(`📋 Antigravity planning model: ${model}`);
       await logFinalPrompts({ log, tool: `${tool} (plan)`, prompts: [{ kind: 'combined', text: prompt, delivery }] });
       if (!isPrepareOnly(argv)) {
-        planningResult = await runAntigravitySession({ command: antigravityPath, invocation, cwd: tempDir, env, argv: { ...argv, model }, log });
+        planningResult = await runAntigravityPhase({ command: antigravityPath, invocation, cwd: tempDir, env, argv: { ...argv, model }, log });
         if (!planningResult.success) {
           await fillQuotaReset(planningResult, env);
           const error = planningResult.errorInfo?.message || 'The planning phase returned no result';
@@ -542,6 +549,7 @@ const runTask = async (params, taskEnv) => {
       let queuedFeedback;
       try {
         result = await runAntigravitySession({
+          planningResult,
           command: antigravityPath,
           invocation,
           cwd: tempDir,
@@ -561,7 +569,6 @@ const runTask = async (params, taskEnv) => {
           },
         });
         if (unpublishedTodos && (await progressMonitor.updateProgress(sanitizeObjectStrings(unpublishedTodos), true))) unpublishedTodos = null;
-        await applyAntigravityPricing(result, { model: argv.model, planningResult, planModel: argv.planModel, log });
         if (interactiveHandler) {
           const modelUsage = Object.fromEntries(Object.entries(result.resultModelUsage ?? {}).map(([id, { modelInfo, ...usage }]) => [id, { ...usage, modelId: modelInfo?.canonical_model_id || modelInfo?.id || id, contextWindow: modelInfo?.limit?.context, knowledgeCutoff: modelInfo?.knowledge, cacheReadInputTokens: usage.cacheReadTokens }]));
           await interactiveHandler.processEvent(sanitizeObjectStrings({ type: 'result', tool, session_id: result.sessionId, is_error: !result.success, result: result.errorInfo?.message || result.resultSummary, modelUsage, num_turns: result.completedTurns, publicPricingEstimate: result.publicPricingEstimate, pricingInfo: result.pricingInfo }));

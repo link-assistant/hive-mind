@@ -52,7 +52,8 @@ test('PR comments resolve the official name and context for a legacy reported se
   assert.doesNotMatch(markdown, /Warning/);
 });
 
-test('uses the last cumulative result or priced steps after the last result with usage', { timeout: 5000 }, async () => {
+test('prices the last cumulative result plus steps after the last result with usage', { timeout: 5000 }, async t => {
+  mockModelsDev(t);
   const { buildAntigravityInvocation, runAntigravitySession } = antigravity;
   const argv = { model };
   const invocation = buildAntigravityInvocation({ capability, argv, prompt: 'OK' });
@@ -78,6 +79,9 @@ test('uses the last cumulative result or priced steps after the last result with
     assert.equal(result.completedTurns, 2);
     const usage = result.resultModelUsage[result.model];
     assert.deepEqual([usage.inputTokens, usage.outputTokens, usage.thinkingTokens, usage.cacheReadTokens], [270, 75, 15, 30]);
+    assert.equal(usage.costUSD, 0.00096975);
+    assert.equal(result.pricingInfo.totalCostUSD, usage.costUSD);
+    assert.equal(result.publicPricingEstimate, usage.costUSD);
   }
 });
 

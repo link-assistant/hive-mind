@@ -89,3 +89,34 @@ test('an interrupted diff is neither a measured change nor an empty pull request
   assert.equal(recovered.diffState, 'recovered');
   assert.equal(calls.length, 4);
 });
+
+test('rejected labels record the missing metadata but uncertain creation never authorizes a duplicate', async () => {
+  const { createTaskIssue } = await import('../src/lib/github/task/issue-creation.mjs');
+  const setup = (error, replies) => {
+    let count = 0;
+    const create = () =>
+      createTaskIssue({
+        repository: { fullName: 'owner/repo' },
+        title: 'T',
+        body: 'B',
+        labels: ['dependencies'],
+        run: async (_, args) => {
+          if (args[0] === 'api') return replies;
+          count++;
+          return count === 1 ? { code: 1, stderr: error } : { code: 0, stdout: 'https://github.com/owner/repo/issues/42' };
+        },
+      });
+    return { create, count: () => count };
+  };
+  const unavailable = { code: 1, stderr: 'read unavailable' };
+  const missing = setup("could not add label: 'dependencies' not found", unavailable);
+  assert.deepEqual((await missing.create()).omittedMetadata, ['labels']);
+  for (const replies of [unavailable, { code: 0, stdout: '{}' }, { code: 0, stdout: '[]' }]) {
+    const denied = setup('HTTP 403: Permission denied', replies);
+    await assert.rejects(denied.create(), /Permission denied/);
+    assert.equal(denied.count(), 1);
+  }
+  const partial = setup('issue type "Bug" not found', unavailable);
+  await assert.rejects(partial.create(), /lookup unavailable/);
+  assert.equal(partial.count(), 1);
+});

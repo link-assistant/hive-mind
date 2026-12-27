@@ -137,12 +137,13 @@ assert.deepEqual(readTaskImageProvenance({ [TASK_IMAGE_ENV.image]: 'i', [TASK_IM
 const startArgs = await buildDockerIsolationStartArgs('solve', ['https://example.test/issues/2247'], {
   sessionId: 's-2247',
   tool: 'claude',
-  env: { HIVE_MIND_DOCKER_ISOLATION_IMAGE: 'konard/hive-mind:latest' },
+  env: { HIVE_MIND_DOCKER_ISOLATION_IMAGE: 'konard/hive-mind:latest', HIVE_MIND_STOP_TIMEOUT_SECONDS: '90' },
   homeDir: '/home/box',
   existsSync: target => ['/home/box/.claude/projects', '/home/box/.claude/sessions'].includes(target),
   installGuard: () => null,
   imageProvenance: { image: 'konard/hive-mind:latest', digest: DIGEST },
 });
+assert.equal(startArgs[startArgs.indexOf('--stop-timeout') + 1], '60', 'Docker launch caps the configured cleanup time at one minute');
 const envFlags = startArgs.filter((value, index) => startArgs[index - 1] === '-e');
 assert.ok(envFlags.includes(`${TASK_IMAGE_ENV.image}=konard/hive-mind:latest`), 'the task is told which image it runs inside');
 assert.ok(envFlags.includes(`${TASK_IMAGE_ENV.digest}=${DIGEST}`), 'and which digest');

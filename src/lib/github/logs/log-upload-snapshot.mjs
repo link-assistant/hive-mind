@@ -1,11 +1,9 @@
 /**
  * Issue #4091: `/stop` must not lose the interrupted session's log.
  *
- * `/stop` sends CTRL+C through `$ --stop`; the isolation backend (start-command,
- * `docker stop`) sends SIGKILL about 10 s later. That grace period belongs to
- * start-command and cannot be set from here. In the incident the interrupt
- * handler started sanitizing the whole 114 MB log again (the first upload of the
- * same file took 34 min) and was killed after 10 s, so nothing was attached.
+ * Docker sends SIGTERM and escalates to SIGKILL after the configured grace
+ * period. Reprocessing a 114 MB log took 34 minutes in the original incident,
+ * so even a longer grace period cannot replace a size bound.
  *
  * The upload is now bounded and size-aware:
  *

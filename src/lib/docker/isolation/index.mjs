@@ -202,7 +202,7 @@ export async function prepareDockerIsolationStart(command, args, options) {
   const image = getDockerIsolationImage({ env });
   // The monitor owns the container's end-of-task cleanup policy. An explicit
   // stop must retain the container even if the child exits gracefully.
-  const startArgs = ['--isolated', 'docker', '--image', image, '--keep-container', '--stop-timeout', String(stopGraceSeconds())];
+  const startArgs = ['--isolated', 'docker', '--image', image, '--keep-container', '--stop-timeout', String(stopGraceSeconds(env.HIVE_MIND_STOP_TIMEOUT_SECONDS))];
   if (shouldRunPrivilegedDockerIsolation(image, env)) {
     startArgs.push('--privileged');
   }
@@ -831,7 +831,7 @@ export async function listIsolationSessions(verbose = false) {
   }
 }
 /**
- * Ask the `$` CLI to gracefully stop an isolated session by sending CTRL+C.
+ * Ask the `$` CLI to gracefully stop an isolated session using its backend stop signal.
  *
  * Wraps `$ --stop <uuid>` from start-command (link-foundation/start#112).
  * Works for any isolation backend (screen, tmux, docker, …) — `$` knows the

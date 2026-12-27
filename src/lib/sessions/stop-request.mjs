@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { resolveBotStateDir } from './store.mjs';
 
 export function stopGraceSeconds(value = process.env.HIVE_MIND_STOP_TIMEOUT_SECONDS) {
-  return /^\d+$/.test(value) ? Math.min(Number(value), 10) : 3;
+  return /^\d+$/.test(value) ? Math.min(Number(value), 60) : 3;
 }
 
 // The manager and the running bot must never race to rewrite sessions.json.

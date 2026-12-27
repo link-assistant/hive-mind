@@ -65,6 +65,10 @@ esac\n`,
   }
   assert.equal((await run('status', id(2))).stopPending, true);
   assert.match(await readFile(join(dir, 'calls'), 'utf8'), /--stop-timeout 3/);
+  await run('stop', id(0), '--stop-timeout', '60');
+  await run('stop', id(0), '--force');
+  const calls = (await readFile(join(dir, 'calls'), 'utf8')).trim().split('\n');
+  assert.deepEqual(calls.slice(-2), [`--stop ${id(0)} --stop-timeout 60`, `--stop ${id(0)} --stop-timeout 0`]);
   const task = await run('report', '--collect', id(0));
   assert.equal(task.status, 'executing');
   assert.notEqual(task.evidence.signature, 'operator-stop');

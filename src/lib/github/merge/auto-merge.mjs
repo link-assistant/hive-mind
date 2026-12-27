@@ -859,6 +859,7 @@ const runWatchLoop = async (params, watch) => {
         }
         let toolResult = await executeToolIteration({
           forkAccessChecked: true,
+          codacy,
           issueUrl,
           owner,
           repo,
@@ -977,6 +978,7 @@ const runWatchLoop = async (params, watch) => {
               const resumeArgv = { ...argv, resume: resumeSessionId };
               const resumeResult = await executeToolIteration({
                 forkAccessChecked: true,
+                codacy,
                 issueUrl,
                 owner,
                 repo,
@@ -1057,7 +1059,7 @@ const runWatchLoop = async (params, watch) => {
           // Issue #2408: a tool killed by SIGKILL (exit 137, OOM) resumes its own session in-process.
           // Issue #2498: once the pull request is merged nothing is recovered; the next pass sees the merge and finishes.
           let toolKillWorkDone = false;
-          if (!toolResult.success) ({ toolResult, attemptsUsed: toolKillResumeCount, workDone: toolKillWorkDone } = await resumeAfterToolKill({ tempDir, getLogFile, logStart, attachLog: options => attachLogToGitHub({ $, log, sanitizeLogContent, ...options }), toolResult, attemptsUsed: toolKillResumeCount, argv, runIteration: next => executeToolIteration({ issueUrl, owner, repo, issueNumber, prNumber, branchName: prBranch || branchName, tempDir, mergeStateStatus, feedbackLines: next.feedbackLines, argv: next.argv }), $, owner, repo, prNumber, log, isWorkDone: () => checkPRMerged(owner, repo, prNumber) }));
+          if (!toolResult.success) ({ toolResult, attemptsUsed: toolKillResumeCount, workDone: toolKillWorkDone } = await resumeAfterToolKill({ tempDir, getLogFile, logStart, attachLog: options => attachLogToGitHub({ $, log, sanitizeLogContent, ...options }), toolResult, attemptsUsed: toolKillResumeCount, argv, runIteration: next => executeToolIteration({ codacy, issueUrl, owner, repo, issueNumber, prNumber, branchName: prBranch || branchName, tempDir, mergeStateStatus, feedbackLines: next.feedbackLines, argv: next.argv }), $, owner, repo, prNumber, log, isWorkDone: () => checkPRMerged(owner, repo, prNumber) }));
           if (toolKillWorkDone) {
             lastCheckTime = new Date();
             continue;

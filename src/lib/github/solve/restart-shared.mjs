@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { codacyFeedback } from '../../../ci-state/lib/provider.mjs';
 import { pullUrlFor as hostingPullUrl } from '../../git-hosting/context.mjs';
 import { withForkSecurityNote, recheckForkSession } from '../repositories/fork-access.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
@@ -216,7 +217,7 @@ const executeToolIterationNow = async params => {
   // Issue #2313: after two identical sessions with the same input, the next input
   // must differ; and the input is recorded so "no progress" is only concluded
   // when a changed input still produced the same outcome.
-  const feedbackLines = [...(params.feedbackLines || []), ...takeRepeatedSessionFeedback(), ...takeRepeatedToolCallFeedback()]; // Issue #2316: the breaker's reason
+  const feedbackLines = params.codacy ? codacyFeedback({ owner, repo, prNumber }) : [...(params.feedbackLines || []), ...takeRepeatedSessionFeedback(), ...takeRepeatedToolCallFeedback()]; // Issue #2316: the breaker's reason
   noteSessionInput(feedbackLines);
 
   await recordResourceSnapshot({

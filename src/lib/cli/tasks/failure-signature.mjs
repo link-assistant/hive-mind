@@ -8,8 +8,9 @@ export function stoppedAttempt(attempt) {
   if (!attempt || isLive(attempt) || hasMainOom(attempt)) return false;
   // A cgroup flag can describe an earlier child. A confirmed interrupt in
   // this attempt's own log takes precedence unless the main process OOMed.
+  if (/^stopped by (?:user|operator|request)\b/i.test(attempt.exitReason || '')) return true;
   if (attempt.oomKilled && !attempt.stopConfirmed) return false;
-  return attempt.status === 'stopped' || /^stopped by (?:user|operator|request)/i.test(attempt.exitReason || '') || Boolean((attempt.stopConfirmed || attempt.stopDeliveredAt) && [130, 137, 143].includes(attempt.exitCode));
+  return attempt.status === 'stopped' || Boolean((attempt.stopConfirmed || attempt.stopDeliveredAt) && [130, 137, 143].includes(attempt.exitCode));
 }
 export const memoryFailure = attempt => !stoppedAttempt(attempt) && (attempt?.oomKilled === true || attempt?.memoryExhausted === true || attempt?.exitEvidence?.mainOom === true || attempt?.options?.exitEvidence?.mainOom === true || attempt?.cgroupMemory?.oomKills > 0 || /^memory-exhaustion\b/.test(attempt?.exitReason || ''));
 

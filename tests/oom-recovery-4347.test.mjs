@@ -135,6 +135,15 @@ test('a missing Docker name only confirms a stale execution after checking the w
   assert.equal(gone.exitCode, 137);
 });
 
+test('a bounded log cannot turn a partial command into a heap abort or a quoted stop into an operator request', () => {
+  const marker = 'FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory';
+  const tail = marker.padEnd(512 * 1024 - 3) + '"}}';
+  assert.equal(findFatalMemoryMarker('{"item":{"command":"rg ' + tail), null);
+  assert.equal(findFatalMemoryMarker('[STDERR] ' + marker)?.runtime, 'Node.js/V8');
+  const quoted = '[2026-12-13T17:00:00.123Z] [STDOUT] Session interrupted (SIGTERM)';
+  assert.equal(describeKillCause({ logText: quoted, exitCode: 137 }).stoppedByOperator, false);
+});
+
 test('historical tool output is neither a stop request nor a V8 abort', () => {
   const marker = 'FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory';
   const quoted = JSON.stringify({ type: 'item.completed', command: 'rg ' + marker, content: 'Session interrupted by user (CTRL+C)\n' + marker });
@@ -203,4 +212,17 @@ test('manager preserves prior OOM evidence even after failure or stop of a retry
   assert.deepEqual(evidence.repeatedMessages, [10]);
   assert.equal(evidence.signature, 'claude-oom');
   assert.equal(summarizeTaskEvidence({ available: true, text: '{"type":"turn.started"}\n{"type":"turn.completed"}' }, task).turns, 1);
+});
+
+test('only unfinished interrupt uploads warrant a SIGKILL warning', () => {
+  const warning = logText => describeKillCause({ logText, exitCode: 137, stopRequestedByUser: true }).evidence.join(' ');
+  const start = '⚠️  Session interrupted (SIGTERM)\n[interrupt] +1ms auto-commit: done\n[interrupt] +2ms log-upload: start\n';
+  assert.match(warning(start + 'x'.repeat(5000)), /cut off the log upload/);
+  assert.doesNotMatch(warning(start + '[interrupt] +3ms log-upload: done'), /cut off|unconfirmed/);
+  assert.doesNotMatch(warning('{"type":"item.started","item":{"command":"rg gh-upload-log"}}'), /cut off/);
+});
+
+test('nested commands in tool results are not executions', () => {
+  const text = '{"type":"item.completed","item":{"type":"mcp_tool_call","result":{"command":"quoted"}}}\n'.repeat(20);
+  assert.deepEqual(summarizeTaskEvidence({ available: true, text }, { exitCode: 0 }).repeatedCommands, []);
 });

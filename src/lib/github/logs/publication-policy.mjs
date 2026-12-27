@@ -23,7 +23,7 @@ export async function publicationLimit(root, run) {
   const setting = Number(process.env.HIVE_MIND_DEVELOPMENT_LOG_MAX_KIB || 500);
   if (!Number.isSafeInteger(setting) || setting <= 0) throw new Error('Invalid HIVE_MIND_DEVELOPMENT_LOG_MAX_KIB');
   let limit = setting;
-  const hooks = parse((await config(root, '.pre-commit-config.yaml')) || '')?.repos || [];
+  const hooks = parse((await config(root, '.pre-commit-config.yaml')) ?? (await config(root, '.pre-commit-config.yml')) ?? '')?.repos || [];
   for (const repo of hooks)
     for (const hook of repo.hooks || []) {
       if (hook.id !== 'check-added-large-files') continue;
@@ -45,7 +45,7 @@ export async function publicationLimit(root, run) {
 }
 
 async function ignored(run, file) {
-  const result = await run`git check-ignore --quiet -- ${file}`;
+  const result = await run`git check-ignore --no-index --quiet -- ${file}`;
   if (result.code !== 0 && result.code !== 1) throw new Error('Could not determine development-log ignore policy');
   return result.code === 0;
 }

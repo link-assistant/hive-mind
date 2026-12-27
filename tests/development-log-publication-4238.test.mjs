@@ -62,6 +62,7 @@ test('publication only commits its own session files and preserves evidence afte
         ({ cwd }) =>
         async (strings, ...values) => {
           const [, ...args] = strings.flatMap((part, index) => [...part.trim().split(/\s+/).filter(Boolean), ...[values[index]].flat().filter(value => value !== undefined)]);
+          if (strings[1] === ' --version' && values[0] === 'npm') return { code: 0, stdout: '11.21.3' };
           if (failReset && args[0] === 'reset') return { code: 128, stderr: 'Unable to update index' };
           const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
           return { code: result.status, stdout: result.stdout, stderr: result.stderr };
@@ -88,6 +89,14 @@ test('publication only commits its own session files and preserves evidence afte
   assert.equal(large.omitted[0].sha256.length, 64);
   await writeFile(join(repositoryPath, '.gitignore'), 'ignored.txt\n**/sessions/ignored/\n');
   assert.equal((await publish('ignored')).skipped, 'ignored');
+  await writeFile(join(repositoryPath, '.gitignore'), 'ignored.txt\n**/sessions/test-session/\n');
+  assert.equal((await publish()).skipped, 'ignored');
+  assert.deepEqual(await readFile(metadataPath), metadata);
+  await writeFile(join(repositoryPath, 'package.json'), JSON.stringify({ devEngines: { packageManager: { name: 'npm', version: '>=12.2.3' } } }));
+  const mismatch = await publish('bad-manager');
+  assert.equal(mismatch.skipped, 'error');
+  assert.match(mismatch.diagnosis.message, /npm >=12.2.3 unavailable/);
+  await rm(join(repositoryPath, 'package.json'));
   await writeFile(join(repositoryPath, '.gitignore'), 'ignored.txt\n');
   await writeFile(join(repositoryPath, '.pre-commit-config.yaml'), 'repos: [{repo: local, hooks: [{id: check-added-large-files, args: [--maxkb=2]}]}]\n');
   await writeFile(logFile, 'z'.repeat(2100));

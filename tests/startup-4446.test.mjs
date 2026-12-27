@@ -268,6 +268,19 @@ import { collectTaskEvidence, groupTaskFailuresBySignature } from '../src/hive-m
 const session = '67263ea6-14a0-4d69-9744-010d8161a3d3';
 const execution = 'e4df706b-55a2-48a6-8ce3-aff5f999658d';
 
+test('queue history keeps the exit reason beside the request and preserves both identifiers', async () => {
+  const queue = new SolveQueue({ autoStart: false, executeCallback: async () => ({ success: true, sessionId: session, executionUuid: execution }) });
+  queue.getExternalProcessingSnapshot = async () => ({ items: [] });
+  const url = 'https://github.com/a/b/issues/3';
+  const item = queue.enqueue({ url, args: [url], tool: 'codex' });
+  queue.queues.codex.shift();
+  item.setStarting();
+  await queue.executeItem(item);
+  queue.recordSessionCompletion({ sessionName: session, command: 'solve', exitCode: 1, status: 'failed' });
+  const status = await queue.formatDetailedStatus();
+  assert.ok(status.includes('[a/b#3](' + url + ') — exit code 1 (`' + session + '`) (`' + execution + '`)'), status);
+});
+
 for (const route of ['direct', 'queued'])
   test(route + ' setup failure owns the terminal edit and survives restart with redacted evidence', async t => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gate-'));

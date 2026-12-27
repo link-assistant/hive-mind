@@ -14,8 +14,9 @@ export const hydrogen = {
 export const planner = { id: 'gemini-planner', name: 'Gemini Planner', cost: { input: 2, output: 8, cache_read: 0.1, reasoning: 12 } };
 
 export const mockModelsDev = t =>
-  t.mock.method(https, 'get', (url, onResponse) => {
+  t.mock.method(https, 'get', (url, options, onResponse) => {
     assert.equal(url, 'https://models.dev/api.json');
+    assert.equal(options.headers['Accept-Encoding'], 'gzip');
     process.nextTick(() => {
       const response = new PassThrough();
       response.statusCode = 200;

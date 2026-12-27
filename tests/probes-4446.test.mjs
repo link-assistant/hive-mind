@@ -1,8 +1,16 @@
 /** @hive-mind-test-suite default */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { boundedProbe, probeHealth } from '../src/lib/runtime/probe-deadline.mjs';
+
+test('the sanitizer cannot reinstall the command-stream release with the inherited TTY hang', () => {
+  const { packages } = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));
+  const dependency = 'node_modules/command-stream';
+  const nested = packages['node_modules/@link-foundation/sensitive-data-sanitizer/' + dependency];
+  assert.equal((nested ?? packages[dependency]).version, packages[''].dependencies['command-stream']);
+});
 
 test('four abandoned observations settle independently and ignore late results', async () => {
   const abort = new AbortController();

@@ -94,7 +94,7 @@
   },
   "dependencies": {
     "@dotenvx/dotenvx": "2.38.2",
-    "@link-foundation/sensitive-data-sanitizer": "^2.3.2",
+    "@link-foundation/sensitive-data-sanitizer": "^2.3.3",
     "@secretlint/core": "^15.3.0",
     "@secretlint/profiler": "^15.3.0",
     "@sentry/node": "^11.29.0",
@@ -131,6 +131,9 @@
     "node-pty@1.1.0": false
   },
   "overrides": {
+    "@link-foundation/sensitive-data-sanitizer": {
+      "command-stream": "$command-stream"
+    },
     "@peggyjs/from-mem": {
       "semver": "$semver"
     },

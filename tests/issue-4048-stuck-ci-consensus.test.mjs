@@ -118,6 +118,14 @@ test('case A before: the old call disagrees forever although GitHub says CLEAN',
   assert.match(consensus.reasons[0], /CheckRuns: failure — evals \(manual\) \(failure\)/);
 });
 
+test('CLEAN does not waive a third-party quality gate on the current head', async () => {
+  const check = { name: 'Codacy', provider: 'codacy-production', status: 'completed', conclusion: 'action_required' };
+  const consensus = await checkCIConsensus({ ...caseADeps, getDetailedCIStatus: async () => ({ status: 'failure', checks: [check], failedChecks: [check], sha: caseADeps.sha }), mergeStatus: CLEAN });
+  assert.equal(consensus.mechanisms.checkRunsAPI.complete, false);
+  assert.equal(consensus.mechanisms.checkRunsAPI.status, 'failure');
+  assert.equal(consensus.allAgree, false);
+});
+
 test('case A after: a failed workflow_dispatch run on HEAD does not hold the merge', async () => {
   const consensus = await checkCIConsensus(caseADeps);
   assert.equal(consensus.allAgree, true);

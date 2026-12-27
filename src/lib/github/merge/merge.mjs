@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { checkIdentity } from '../../../ci-state/lib/provider.mjs';
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
+import { checkIdentity, checksForHead } from '../../../ci-state/lib/provider.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 /**
@@ -354,7 +355,7 @@ export async function checkPRCIStatus(owner, repo, prNumber, verbose = false) {
     const sha = prData.headRefOid;
 
     const { stdout: checksJson } = await exec(`gh api repos/${owner}/${repo}/commits/${sha}/check-runs --paginate --slurp`);
-    const checkRuns = JSON.parse(checksJson.trim() || '[]').flatMap(page => page.check_runs || []);
+    const checkRuns = checksForHead(JSON.parse(checksJson.trim() || '[]'), sha);
 
     // Get commit statuses (some CI systems use status API instead of checks API)
     const { stdout: statusJson } = await exec(`gh api repos/${owner}/${repo}/commits/${sha}/status --jq '.statuses'`);
@@ -421,7 +422,7 @@ export async function checkPRCIStatus(owner, repo, prNumber, verbose = false) {
       }
     }
 
-    return { status, checks: prChecks, allPassed: allPassed || prChecks.length === 0, hasPending, approvalChecks: summary.approvalChecks, outOfBandChecks: outOfBand };
+    return { status, sha, checks: prChecks, allPassed: allPassed || prChecks.length === 0, hasPending, approvalChecks: summary.approvalChecks, outOfBandChecks: outOfBand };
   } catch (error) {
     if (isTerminalGitHubEntityError(error)) {
       const terminalError = getTerminalGitHubEntityErrorMessage(error);
@@ -438,6 +439,7 @@ export async function checkPRCIStatus(owner, repo, prNumber, verbose = false) {
       console.log(`[VERBOSE] /merge: Error checking CI status: ${error.message}`);
     }
     return {
+      diagnosis: diagnoseFailure('Pull request CI inventory', error),
       status: 'unknown',
       checks: [],
       allPassed: false,
@@ -999,7 +1001,7 @@ export async function getDetailedCIStatus(owner, repo, prNumber, verbose = false
     const sha = prData.headRefOid;
 
     const { stdout: checksJson } = await exec(`gh api repos/${owner}/${repo}/commits/${sha}/check-runs --paginate --slurp`);
-    const checkRuns = JSON.parse(checksJson.trim() || '[]').flatMap(page => page.check_runs || []);
+    const checkRuns = checksForHead(JSON.parse(checksJson.trim() || '[]'), sha);
 
     // Get commit statuses
     const { stdout: statusJson } = await exec(`gh api repos/${owner}/${repo}/commits/${sha}/status --jq '.statuses'`);
@@ -1122,6 +1124,7 @@ export async function getDetailedCIStatus(owner, repo, prNumber, verbose = false
       console.log(`[VERBOSE] /merge: Error getting detailed CI status: ${error.message}`);
     }
     return {
+      diagnosis: diagnoseFailure('Pull request CI inventory', error),
       status: 'unknown',
       checks: [],
       sha: null,

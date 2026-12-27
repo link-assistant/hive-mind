@@ -36,10 +36,12 @@ const fail = (message, code = 1) => {
 
 const runs = scenario === 'approval' ? [{ ...runsFixture.workflow_runs[0], id: 1, name: 'validate', event: 'pull_request', status: 'action_required', conclusion: null, path: '.github/workflows/validate.yml' }] : runsFixture.workflow_runs;
 
+const codacy = JSON.parse(readFileSync(new URL('../../dev/log/issues/4452/pulls/4453/memory-check.json', import.meta.url), 'utf8'));
+const checks = scenario.startsWith('codacy') ? [{ name: 'Codacy', app: { slug: codacy.provider }, head_sha: scenario === 'codacy-stale' ? codacy.sha : SHA, status: codacy.status, conclusion: codacy.conclusion, output: { title: codacy.title }, html_url: codacy.url }] : [];
 const routes = [
   [/^pr view 520 --repo \S+ --json headRefOid$/, () => reply({ headRefOid: SHA })],
   [/^pr view 520 --repo \S+ --json isDraft,mergeable,mergeStateStatus,headRefOid$/, () => reply({ isDraft: false, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: SHA })],
-  [/^api repos\/\S+\/commits\/\w+\/check-runs --paginate --slurp$/, () => reply([{ total_count: 0, check_runs: [] }])],
+  [/^api repos\/\S+\/commits\/\w+\/check-runs --paginate --slurp$/, () => reply([{ total_count: scenario === 'codacy-partial' ? 2 : checks.length, check_runs: checks }])],
   [/^api repos\/\S+\/commits\/\w+\/status --jq \.statuses$/, () => reply([])],
   [/^api repos\/\S+\/actions\/runs\?head_sha=\w+&per_page=100 --paginate --slurp$/, () => reply([{ total_count: runs.length, workflow_runs: runs }])],
   [/^api repos\/\S+\/actions\/workflows --paginate --slurp$/, () => reply(`[${readFileSync(join(dataDir, 'actions-workflows.json'), 'utf8')}]`)],

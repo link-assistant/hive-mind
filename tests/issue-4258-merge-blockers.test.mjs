@@ -98,3 +98,24 @@ test('waitForCI: with Actions enabled and only out-of-band runs queued, it keeps
   assert.equal(result.status, 'timeout', result.output);
   assert.ok(result.polls > 1);
 });
+
+test('a Codacy action on the evaluated head is actionable, never a workflow approval', () => {
+  const result = runGetMergeBlockers({ scenario: 'codacy', actions: 'enabled' });
+  assert.equal(result.ciStatus, 'failure', result.output);
+  const blocker = result.blockers.find(item => item.type === 'ci_failure');
+  assert.ok(blocker, result.output);
+  assert.equal(blocker.checks[0].provider, 'codacy-production');
+  assert.match(blocker.checks[0].title, /1 new issue/);
+  assert.ok(blocker.checks[0].sha);
+  assert.ok(!result.blockers.some(item => item.type === 'ci_approval_required'));
+});
+
+for (const scenario of ['codacy-stale', 'codacy-partial'])
+  test(scenario + ' cannot approve, merge or launch a repair', () => {
+    const result = runGetMergeBlockers({ scenario, actions: 'enabled' });
+    assert.equal(result.ciStatus, 'unknown', result.output);
+    assert.deepEqual(
+      result.blockers.map(item => item.type),
+      ['ci_pending']
+    );
+  });

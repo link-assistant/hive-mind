@@ -29,7 +29,7 @@ node experiments/issue-4452-handover.mjs screen
 node experiments/issue-4452-handover.mjs tmux
 ```
 
-Both passed with start-command 1.0.4. A detached shell recorded its PID and progress while the supervisor changed controllers. The next owner restored the same execution UUID. The worker finished during rollback, between monitor passes. The restored owner observed the successful exit, edited the original message once and retired the snapshot. Each run uses a temporary state directory and a finite worker. The controller, session store, checkpoint, workers and monitor run locally. The exclusive polling lease, package staging, queue and Telegram edits use fixtures.
+Both passed with start-command 1.0.4 and the patched 1.1.2 package. A detached shell recorded its PID and progress while the supervisor changed controllers. The next owner restored the same execution UUID. The worker finished during rollback, between monitor passes. The restored owner observed the successful exit, edited the original message once and retired the snapshot. Each run uses a temporary state directory and a finite worker. The controller, session store, checkpoint, workers and monitor run locally. The exclusive polling lease, package staging, queue and Telegram edits use fixtures.
 
 ## Verification limits
 

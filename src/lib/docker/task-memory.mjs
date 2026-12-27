@@ -18,15 +18,24 @@ export function managedMemory(input = {}, env = process.env) {
 
 // Count a counter advance once. A repeated sticky Docker flag or exit 137
 // without new evidence must never change another generation's budget.
-export function afterOom(requested, { container, kills, main = false, event } = {}) {
+export function afterOom(requested, { container, kills, main = false, event, execution, run } = {}) {
   const policy = requested?.memoryPolicy;
-  if (!policy?.adaptive || !container || !event || policy.event === event) return requested;
+  if (!policy?.adaptive || !container || !event) return requested;
+  // docker start creates a new cgroup even when the execution UUID and
+  // container name survive. Only a newer, numbered attempt resets the
+  // counter for that execution. The bot's retry budget can change while
+  // delivering an old completion, so it cannot identify the attempt.
+  const numbered = execution && Number.isSafeInteger(run) && run > 0;
+  const sameExecution = numbered && policy.execution === execution;
+  if (sameExecution && run <= policy.run) return requested;
+  const newRun = numbered && (!sameExecution || run > policy.run);
+  if (!newRun && policy.event === event) return requested;
   const counter = Number.isSafeInteger(kills) && kills > 0 ? kills : 0;
-  const previous = policy.container === container ? policy.kills || 0 : 0;
+  const previous = !newRun && policy.container === container ? policy.kills || 0 : 0;
   if (!main && counter <= previous) return requested;
   const attempt = policy.attempt + 1;
   const percent = Math.max(policy.floor, policy.initial - attempt * policy.step);
-  return { ...requested, memory: percent + '%', memoryPolicy: { ...policy, container, kills: counter, event, attempt, reason: main ? 'main process OOM' : 'cgroup OOM kill' } };
+  return { ...requested, memory: percent + '%', memoryPolicy: { ...policy, ...(numbered && { execution, run }), container, kills: counter, event, attempt, reason: main ? 'main process OOM' : 'cgroup OOM kill' } };
 }
 
 export function effectiveMemory(...bounds) {

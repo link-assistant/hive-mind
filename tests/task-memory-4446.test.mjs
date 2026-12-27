@@ -103,3 +103,18 @@ test('recovery waits for every blocking filesystem and respects cancellation bef
     assert.doesNotMatch(events[0].reason, /private/);
   }
 });
+
+import { parseSessionStatusOutput } from '../src/lib/docker/isolation/parsers.mjs';
+test('a docker-start recovery resets the cgroup counter for the same container and execution', () => {
+  const observe = (task, number, event, kills = 1) => {
+    const status = parseSessionStatusOutput(JSON.stringify({ uuid: 'execution', attempt: { number }, cgroupMemory: { oomKills: kills } }));
+    return afterOom(task, { container: 'reused', event, execution: status.uuid, run: status.attemptNumber, kills: status.cgroupMemory.oomKills });
+  };
+  const first = observe(managedMemory({}, {}), 1, 'session/0');
+  assert.equal(first.memoryPolicy.attempt, 1);
+  const resumed = observe(JSON.parse(JSON.stringify(first)), 2, 'session/1');
+  assert.equal(resumed.memoryPolicy.attempt, 2);
+  assert.equal(observe(resumed, 2, 'session/2'), resumed);
+  assert.equal(observe(resumed, 1, 'late', 3), resumed);
+  assert.equal(observe(resumed, 3, 'session/2', 0), resumed);
+});

@@ -1,3 +1,4 @@
+import { observeMemory, publishMemoryReports } from '../memory-report.mjs';
 import { shouldRefreshDockerFilesystemSize } from './filesystem.mjs';
 export { DOCKER_FILESYSTEM_REFRESH_INTERVAL_MS, shouldRefreshDockerFilesystemSize } from './filesystem.mjs';
 import { hasMainOom } from '../../../recovery/oom.mjs';
@@ -755,6 +756,12 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   if (stillRunning && ['solve', 'fix'].includes(sessionInfo?.command) && !sessionInfo.recoveryLifecycle) await (options.reportSolveProgress || reportSolveProgress)({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
   if (stillRunning || sessionInfo.killRecoveryResumed || sessionInfo.urlContext?.type === 'pull' || !getSessionIssueContext(sessionInfo)) await (options.reportLivePullRequestLink || reportLivePullRequestLink)({ completed: !stillRunning, lookupIssue: options.lookupIssue, bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
   if (stillRunning && sessionInfo.isolationBackend) {
+    const observation = observeMemory(sessionInfo, statusResult, { running: !launchUnobserved, attach: argsIncludeAttachLogs(sessionInfo.args) });
+    if (observation || sessionInfo.memoryReports?.some(item => item.pending || !item.warningUrl || (item.startedAt && !item.startUrl))) {
+      const persist = () => persistSessionSnapshot(sessionName, sessionInfo);
+      persist();
+      await publishMemoryReports(sessionInfo, { ...options, persist, verbose });
+    }
     // Issue #2303: log markers can be an hour stale when the disk fills, and the removed container frees it again — only a live sample shows it.
     const hostDisk = await observeHostDiskForSession(sessionInfo, { statusResult, statfs: options.hostDiskProvider, verbose });
     if (hostDisk?.significant) persistSessionSnapshot(sessionName, sessionInfo);
@@ -964,6 +971,14 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       let killRecovery = { resumed: false, sessionId: null, attempt: 0, maxAttempts: 0 };
       const canRecover = !sessionInfo.stopRequestedByUser && !killReport.stopped;
       const shouldAttemptKillRecovery = canRecover && (killReport.killed || killReport.oomEventOnly) && !killReport.deliberateStop && !sessionInfo?.containerResourceLimitExceeded;
+      const previousRecovery = (sessionInfo.killRecoveryAttempts || 0) - (sessionInfo.killRecoverySessionId ? 1 : 0);
+      const memory = observeMemory(sessionInfo, statusResult, { exitCode: finalExitCode, attach: argsIncludeAttachLogs(sessionInfo.args) && finalExitCode !== 0 });
+      const publicMemory = { ...options, pullRequestUrl: pullRequestUrl || startedPullRequestUrl(sessionInfo), persist: () => persistSessionSnapshot(sessionName, sessionInfo), verbose };
+      if (memory) {
+        memory.stopped = !shouldAttemptKillRecovery && finalExitCode !== 0;
+        publicMemory.persist();
+        if (!killReport.skippedReason || memory.warningUrl) await publishMemoryReports(sessionInfo, publicMemory);
+      }
       const limits = sessionInfo.containerResourceLimits;
       if (shouldAttemptKillRecovery && !sessionInfo.killRecoverySessionId && limits?.requested?.memoryPolicy && (killReport.oomEventOnly || hasMainOom(statusResult) || statusResult?.cgroupMemory?.oomKills > 0)) {
         const next = afterOom(limits.requested, {
@@ -1030,12 +1045,28 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           // history says what happened to this work and a restart cannot start
           // a second recovery for the same kill.
           sessionInfo.killRecoverySessionId = killRecovery.sessionId;
+          if (memory) {
+            const successor = activeSessions.get(killRecovery.sessionId);
+            if (successor?.killRecoveryOfSession === sessionName) {
+              memory.startedAt = successor.killRecoveryStartedAt || new Date().toISOString();
+              memory.interrupted = true;
+              successor.memoryReports = sessionInfo.memoryReports;
+              await publishMemoryReports(sessionInfo, publicMemory);
+              persistSessionSnapshot(killRecovery.sessionId, successor);
+            }
+          }
           // The first successful post can occur after trackSession.
           rememberRecoveryComment(sessionInfo.recoveryLifecycle?.commentUrl);
           persistSessionSnapshot(sessionName, sessionInfo);
           logEvent('session_kill_recovery_launched', { sessionName, recoverySessionId: killRecovery.sessionId, attempt: killRecovery.attempt, maxAttempts: killRecovery.maxAttempts, policy: killRecovery.policy || null });
         }
         if (recovered.section) killReport.sections.push(recovered.section);
+      }
+      if (sessionInfo.memoryReports?.length) {
+        const prior = sessionInfo.memoryReports.find(item => item.number === previousRecovery);
+        if (prior?.startedAt) prior.outcome = finalExitCode === 0 ? 'completed successfully' : finalExitCode == null ? 'outcome unknown' : 'ended with exit code ' + finalExitCode;
+        if (memory && !killRecovery.resumed && finalExitCode !== 0) memory.stopped = true;
+        if (!killReport.skippedReason || sessionInfo.memoryReports.some(item => item.warningUrl)) await publishMemoryReports(sessionInfo, publicMemory);
       }
       if (!killRecovery.resumed && !sessionInfo.recoveryLifecycle?.outerTerminal) {
         const lifecycle = await reportRecoveryLifecycle({ bot, sessionName, sessionInfo, statusResult, running: false, exitCode: finalExitCode, nextSession: killRecovery.sessionId, reason: killRecovery.reason, pullRequestUrl, options, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent });
@@ -1105,6 +1136,10 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           attachLog: options.attachLog || undefined,
           verbose,
         });
+        if (memory?.attachment && !killReport.survived) {
+          memory.attachment = notice.logUploaded ? 'published' : 'unavailable';
+          await publishMemoryReports(sessionInfo, publicMemory);
+        }
         rememberRecoveryComment(notice.url);
         if (verbose && !notice.posted) {
           console.log(`[VERBOSE] Killed-session notice not posted for ${sessionName}: ${notice.skipped || 'unknown reason'}`);

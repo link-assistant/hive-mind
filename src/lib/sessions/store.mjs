@@ -91,6 +91,8 @@ const PERSISTABLE_FIELDS = [
   'completionStatus',
   'lastToolSessionId',
   'oomEventObservedAt',
+  'memoryReports',
+  'memoryKillBaseline',
   'killRecoveryAttempts',
   'killRecoverySessionId',
   'killRecoveryOfSession',

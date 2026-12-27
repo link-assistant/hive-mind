@@ -276,6 +276,10 @@ export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, s
   // The editable lifecycle already carries the diagnosis. Never publish a
   // second, stale "launching" comment after a slow log upload.
   if (resumed && sessionInfo?.recoveryLifecycle?.commentUrl) return { posted: true, url: sessionInfo.recoveryLifecycle.commentUrl, logUploaded: upload.uploaded };
+  if (sessionInfo?.memoryReports?.length) {
+    const record = sessionInfo.memoryReports.at(-1);
+    return { posted: Boolean(record.warningUrl), url: null, logUploaded: upload.uploaded };
+  }
   const body = buildKillRecoveryNotice({
     diagnosis,
     exitCode,

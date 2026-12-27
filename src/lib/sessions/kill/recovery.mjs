@@ -33,7 +33,7 @@ import { SURVIVED_TITLE, SURVIVED_DETAIL, KILL_CAUSE_DISK_FULL, KILL_CAUSE_FORCE
 import { ON_SESSION_KILL_RESUME } from './policy.mjs';
 
 /** Marker used to recognise (and avoid duplicating) our own notices. */
-export const KILL_RECOVERY_NOTICE_MARKER = '<!-- hive-mind:session-kill-notice -->';
+export const KILL_RECOVERY_NOTICE_MARKER = '<!-- hive-mind:solution-draft-log -->';
 
 const CAUSE_HEADLINES = {
   [KILL_CAUSE_OUT_OF_MEMORY]: 'recovered from out of memory',

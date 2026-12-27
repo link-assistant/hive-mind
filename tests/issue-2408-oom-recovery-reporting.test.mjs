@@ -116,7 +116,9 @@ test('overlapping monitor ticks recover a killed session once and report it once
 
     assert.equal(launches.length, 1, 'exactly one recovery session is started');
     assert.equal(comments.filter(body => body.includes('<!-- hive-mind:session-kill-notice -->')).length, 0, 'no second launch notice after the lifecycle update');
-    assert.match(comments.at(-1), /Kill diagnostics/);
+    assert.match(comments[0], /⚠️ Solution Draft Log/);
+    assert.match(comments.at(-1), /AI Work Session Started[\s\S]*Attempt 2 · running/);
+    assert.doesNotMatch(comments.join('\n'), /Kill diagnostics/);
     assert.doesNotMatch(comments[0], /\[object Object\]/);
     const completions = edits.filter(edit => edit.messageId === 77 && edit.message.includes('Work session still in progress'));
     assert.equal(completions.length, 1, 'the Telegram message is completed once');
@@ -436,7 +438,7 @@ test('#4421 consecutive main OOMs close each recovery before the next, preservin
     ]
   );
   assert.match(restarts[2], /HIVE_MIND_KILL_RECOVERY/);
-  assert.equal(cards.size, 3);
+  assert.equal(cards.size, 6);
   assert.equal(attachments.length, 3);
   for (const [index, attachment] of attachments.entries()) {
     const n = index + 1;
@@ -444,8 +446,9 @@ test('#4421 consecutive main OOMs close each recovery before the next, preservin
     assert.doesNotMatch(attachment.text, /new process output\s*$/);
     assert.equal(attachment.monitoringContinues, true);
     assert.match(attachment.customTitle, /⚠️ Solution Draft Log.*OOM.*137/);
-    assert.match(cards.get(n), new RegExp('⚠️ Working session restarted automatically .*' + n + '/5'));
-    assert.match(cards.get(n), /cgroup OOM killer terminated the main process/);
-    assert.match(cards.get(n), n === 3 ? /❌ Recovery attempt failed/ : /⚠️ Recovery attempt superseded/);
+    assert.match(cards.get(2 * n - 1), /⚠️ Solution Draft Log[\s\S]*cgroup OOM killer terminated the main process/);
+    assert.match(cards.get(2 * n), /AI Work Session Started/);
+    assert.ok(cards.get(2 * n).includes('#issuecomment-' + (2 * n - 1) + ')'));
+    assert.match(cards.get(2 * n), n === 3 ? /ended with exit code 1\./ : /ended with exit code 137/);
   }
 });

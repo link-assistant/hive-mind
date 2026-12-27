@@ -206,8 +206,13 @@ test('two bot restarts edit all 14 original cards and skip a cancellation and a 
   );
 });
 
+function auditEnv(dir) {
+  // Retain the runtime package cache while isolating every incident store.
+  return { HOME: process.env.HOME, PATH: process.env.PATH, CODEX_AUTH_HOME: dir, DOCKER_HOST: 'unix://' + join(dir, 'absent.sock'), START_APP_FOLDER: dir, HIVE_MIND_LOG_DIR: dir, HIVE_MIND_STATE_DIR: dir, HIVE_MIND_CLINK: 'off' };
+}
+
 function readManagerAudit(dir) {
-  const env = { HOME: dir, START_APP_FOLDER: dir, HIVE_MIND_LOG_DIR: dir, HIVE_MIND_STATE_DIR: dir, HIVE_MIND_CLINK: 'off', PATH: dir };
+  const env = auditEnv(dir);
   return JSON.parse(execFileSync(process.execPath, ['src/hive-manager/task/health.mjs', '--audit'], { env }));
 }
 
@@ -221,4 +226,56 @@ test('audit distinguishes a missing execution store from an empty or unreadable 
   const invalid = readManagerAudit(dir);
   assert.equal(invalid.audit.coverage.executionStore, 'unreadable');
   assert.doesNotMatch(JSON.stringify(invalid), /SECRET/);
+});
+
+test('manager ages quota data on read and keeps a bounded, redacted provider timeline across bot restart', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'quota-history-4446-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = createBotStateStore({ dir, env: { HIVE_MIND_CLINK: 'off' }, log: () => {} });
+  const { createBotInstanceState } = await import('../src/lib/telegram/state/instance-state.mjs');
+  const { recordSample } = await import('../src/lib/limits/sample-health.mjs');
+  const start = Date.now() - 120000;
+  for (let i = 0; i < 20; i++) recordSample('codex', { success: true, usage: { allModels: { percentage: i } } }, { generation: 1, checkedAt: start + i });
+  recordSample('codex', { success: false, storage: true, cause: 'transient', error: 'SECRET' }, { generation: 2, checkedAt: start + 21 });
+  const routed = { success: false, failureKind: 'temporary' };
+  recordSample('claude', routed, { source: 'router', checkedAt: start });
+  recordSample('claude', routed, { source: 'router', checkedAt: start + 1 });
+  recordSample('claude', { success: true }, { source: 'router', checkedAt: start });
+  const bot = createBotInstanceState({ store, log: () => {} });
+  await bot.start({});
+  await bot.stop();
+  const previous = (await store.read()).state;
+  const health = JSON.parse(previous.instance.health);
+  assert.deepEqual(
+    health.providerHistory.claude.map(row => row.failure),
+    ['temporary', null]
+  );
+  assert.equal(health.providerHistory.codex.length, 16);
+  assert.equal(health.providerHistory.codex.at(-2).weeklyPercent, 19);
+  assert.equal(health.providerHistory.codex.at(-1).failure, 'transient');
+  Object.assign(health.providerHistory.codex.at(-1), { source: 'SECRET', error: 'SECRET', generation: 'SECRET' });
+  await store.update(draft => {
+    draft.instance.health = JSON.stringify(health);
+    return draft;
+  });
+  // A new process has no in-memory reports. The old failure must appear
+  // only in its saved timeline and must never become an admission result.
+  const restart = `
+    import { createBotInstanceState } from './src/lib/telegram/state/instance-state.mjs';
+    import { recordSample, sampleHealth } from './src/lib/limits/sample-health.mjs';
+    const start = Number(process.env.SAMPLE_AT);
+    const bot = createBotInstanceState({ now: () => start + 23, log: () => {} });
+    await bot.start({});
+    if (sampleHealth().codex) throw new Error('historical sample became live');
+    recordSample('codex', { success: true, usage: { allModels: { percentage: 23 } } }, { generation: 1, checkedAt: start + 22, until: start + 1000 });
+    await bot.stop();
+  `;
+  execFileSync(process.execPath, ['--input-type=module', '-e', restart], { env: { ...auditEnv(dir), SAMPLE_AT: String(start) } });
+  const { probes } = readManagerAudit(dir);
+  assert.equal(probes.providerHistory.codex.length, 16);
+  assert.equal(probes.providerHistory.codex.at(-2).failure, 'transient');
+  assert.equal(probes.providers.codex.weeklyPercent, 23);
+  assert.ok(probes.providers.codex.ageMs >= 119000);
+  assert.equal(probes.providers.codex.expired, true);
+  assert.doesNotMatch(JSON.stringify(probes), /SECRET/);
 });

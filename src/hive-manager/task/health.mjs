@@ -1,3 +1,4 @@
+import { dateSample } from '../../lib/limits/sample-health.mjs';
 import { launchRetryReason } from '../../lib/queue/launch-retry.mjs';
 import { recoveryVolumes } from '../../lib/docker/recovery-volumes.mjs';
 import { auditAttempts } from './lib/incident-audit.mjs';
@@ -36,6 +37,9 @@ export async function taskHealth({ identifier, recheck, audit } = {}) {
   let probes;
   try {
     probes = JSON.parse(instance.health || 'null');
+    for (const [provider, sample] of Object.entries(probes?.providers || {})) {
+      if (Number.isFinite(sample?.checkedAt)) probes.providers[provider] = dateSample(sample, Date.now());
+    }
   } catch {
     probes = null;
   }

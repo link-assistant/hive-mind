@@ -21,7 +21,7 @@
  */
 
 import { resourceHealth } from '../../resources/health.mjs';
-import { sampleHealth } from '../../limits/sample-health.mjs';
+import { previousSamples, sampleHealth, sampleHistory } from '../../limits/sample-health.mjs';
 import { probeHealth } from '../../runtime/probe-deadline.mjs';
 import { randomUUID } from 'node:crypto';
 
@@ -264,6 +264,7 @@ export function createBotInstanceState({ store, env = process.env, verbose = fal
   let sources = null;
   let timer = null;
   let lastSignature = null;
+  let priorSamples = {};
   let lastWriteAt = 0;
   let running = null;
   let rerun = false;
@@ -302,7 +303,7 @@ export function createBotInstanceState({ store, env = process.env, verbose = fal
         }
       }
       snapshot = collect();
-      draft.instance = { ...instance, health: JSON.stringify({ ...probeHealth(), providers: sampleHealth(), resources: resourceHealth() }), heartbeatAt: at, updatedAt: at, launching: snapshot.launching || undefined, stoppedAt: final ? at : undefined };
+      draft.instance = { ...instance, health: JSON.stringify({ ...probeHealth(), providers: sampleHealth(now()), providerHistory: sampleHistory(priorSamples), resources: resourceHealth() }), heartbeatAt: at, updatedAt: at, launching: snapshot.launching || undefined, stoppedAt: final ? at : undefined };
       draft.tasks = snapshot.tasks;
       draft.subscribers = snapshot.subscribers;
       draft.stoppedChats = snapshot.stoppedChats;
@@ -374,7 +375,8 @@ export function createBotInstanceState({ store, env = process.env, verbose = fal
             log(`Intake was draining for instance ${draft.intake.instanceId || 'unknown'}; this new instance accepts tasks`);
             draft.intake = { state: 'accepting', resetAt: new Date(now()).toISOString(), previousRequest: draft.intake.requestedAt };
           }
-          draft.instance = { ...instance, heartbeatAt: instance.startedAt, updatedAt: instance.startedAt };
+          priorSamples = previousSamples(previous.instance?.health);
+          draft.instance = { ...instance, heartbeatAt: instance.startedAt, updatedAt: instance.startedAt, health: JSON.stringify({ degraded: true, providerHistory: priorSamples }) };
           return draft;
         },
         { targetVersion }

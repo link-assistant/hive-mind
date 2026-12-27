@@ -1,4 +1,4 @@
-import { readAgentLimit } from '../../../lib/agents/codex/agent-limit.mjs';
+import { readAgentLimit } from '../../../lib/agents/codex/agent-limit-log.mjs';
 import { sessionEvidence } from './session-evidence.mjs';
 import { providerObservations } from './worker-observations.mjs';
 import { stopCode } from '../../../lib/sessions/stop-outcome.mjs';

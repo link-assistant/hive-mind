@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { describeAgentLimit } from '../codex/agent-limit.mjs';
+import { describeAgentLimit } from '../codex/agent-limit-log.mjs';
 import { supportsCodexFlags, nativeCodexFlags, reasoningFlags, tierFlags } from '../codex/cli-flags.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';

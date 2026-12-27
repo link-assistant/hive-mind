@@ -1,5 +1,5 @@
 /** @hive-mind-test-suite default */
-import { describeAgentLimit } from '../src/lib/agents/codex/agent-limit.mjs';
+import { describeAgentLimit } from '../src/lib/agents/codex/agent-limit-log.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';

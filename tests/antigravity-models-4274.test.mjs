@@ -41,6 +41,7 @@ test('Antigravity resolves available family tiers and reports effort problems fo
   assert.equal((await validate('hydrogen', { think: 'minimal' })).mappedModel, 'gemini-4-hydrogen-low');
   assert.equal((await validate('gemini-4-hydrogen', { think: 'medium' })).mappedModel, 'gemini-4-hydrogen-medium');
   assert.equal((await validate('hydrogen', { think: 'max' })).mappedModel, 'gemini-4-hydrogen-xhigh');
+  assert.equal((await validate('google/gemini-4-hydrogen', { think: 'high' })).mappedModel, 'gemini-4-hydrogen-high');
   assert.equal((await validate('oxygen-high')).mappedModel, 'gemini-5-oxygen-high');
   assert.equal((await validate('hydrogen')).mappedModel, 'gemini-4-hydrogen-low');
   assert.equal((await validate('hydrogen', { availableModels: [...hydrogen, 'gemini-6-hydrogen-high'], think: 'high' })).mappedModel, 'gemini-6-hydrogen-high');
@@ -103,7 +104,7 @@ test('Antigravity suppresses native background updates for catalogue reads and s
     argv: { model: 'gemini-4-hydrogen-xhigh', think: 'max' },
     prompt: 'OK',
   });
-  assert.deepEqual(invocation.args, ['--dangerously-skip-permissions', '--model', 'gemini-4-hydrogen-xhigh', '--effort', 'xhigh', '--print=OK']);
+  assert.deepEqual(invocation.args, ['--dangerously-skip-permissions', '--model', 'gemini-4-hydrogen', '--effort', 'xhigh', '--print=OK']);
   const result = await runAntigravitySession({
     command: process.execPath,
     invocation: { ...invocation, args: ['-e', 'console.log(process.env.AGY_CLI_DISABLE_AUTO_UPDATE)'] },

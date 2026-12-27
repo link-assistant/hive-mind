@@ -1,5 +1,6 @@
 import { retryNetwork } from '../network/retry.mjs';
 import https from 'node:https';
+import { createGunzip } from 'node:zlib';
 
 export const bareModelId = modelId =>
   modelId
@@ -69,7 +70,7 @@ const fetchOnce = (get, url, remainingMs, timeoutMs) =>
       fn(value);
     };
     try {
-      request = get(url, onResponse);
+      request = get(url, { headers: { 'Accept-Encoding': 'gzip' } }, onResponse);
     } catch (error) {
       settle(reject, error);
       return;
@@ -81,12 +82,19 @@ const fetchOnce = (get, url, remainingMs, timeoutMs) =>
         settle(reject, new Error(`models.dev answered HTTP ${res.statusCode}`));
         return;
       }
+      // The multi-megabyte catalogue can exceed the request deadline uncompressed.
+      const body = res.headers?.['content-encoding'] === 'gzip' ? res.pipe(createGunzip()) : res;
+      if (body !== res) res.on('error', error => body.destroy(error));
       let data = '';
-      res.on('data', chunk => {
+      body.setEncoding('utf8');
+      body.on('data', chunk => {
         data += chunk;
       });
-      res.on('error', error => settle(reject, error));
-      res.on('end', () => {
+      body.on('error', error => {
+        res.destroy();
+        settle(reject, error);
+      });
+      body.on('end', () => {
         try {
           settle(resolve, JSON.parse(data));
         } catch (error) {

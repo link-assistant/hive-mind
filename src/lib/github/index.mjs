@@ -31,6 +31,7 @@ import { emitSolveProgress, getLastSolveProgress } from '../cli/solve/progress.m
 import { recordResourceSnapshot, RESOURCE_PHASE_LOG_UPLOAD_START, RESOURCE_PHASE_LOG_UPLOAD_END } from '../cli/solve/resource-diagnostics.mjs';
 import { formatResetTimeWithRelative } from '../limits/usage-limit.mjs'; // See: https://github.com/link-assistant/hive-mind/issues/1236
 // Import model info helpers (Issue #1225)
+import { isAntigravityTool } from '../agents/antigravity/runtime.mjs';
 import { getToolDisplayName, getModelInfoForComment } from '../../models/index.mjs';
 import { getObservedModelIds } from '../models/observed-models.mjs'; // Issue #2840
 export { getToolDisplayName }; // Re-export for use by other modules
@@ -633,7 +634,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
     let actualModelIds = null;
     // Issue #2037 (review): per-model output-token map, used to report the share of output tokens produced by the fallback model in the "Models used:" section.
     let modelUsageForComment = null;
-    if (totalCostUSD === null && sessionId && tempDir && !errorMessage) {
+    if (!isAntigravityTool(tool) && totalCostUSD === null && sessionId && tempDir && !errorMessage) {
       try {
         const { calculateSessionTokens } = await import('../agents/tools/claude.mjs');
         const tokenUsage = await calculateSessionTokens(sessionId, tempDir, resultModelUsage);
@@ -656,7 +657,8 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
     if (resultModelUsage && typeof resultModelUsage === 'object') {
       const ids = Object.keys(resultModelUsage);
       if (ids.length > 0 && (!actualModelIds || ids.length > actualModelIds.length)) {
-        ids.sort((a, b) => (resultModelUsage[b]?.costUSD ?? 0) - (resultModelUsage[a]?.costUSD ?? 0));
+        // Antigravity places the worker first, even when planning costs more.
+        if (!isAntigravityTool(tool)) ids.sort((a, b) => (resultModelUsage[b]?.costUSD ?? 0) - (resultModelUsage[a]?.costUSD ?? 0));
         actualModelIds = ids;
         if (!modelUsageForComment) modelUsageForComment = resultModelUsage;
         if (verbose) await log(`  🤖 Using result JSON modelUsage (${ids.length} models): ${ids.join(', ')}`, { verbose: true });
@@ -703,6 +705,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
     const hasTokenStats = Boolean(Object.keys(budgetStatsData?.tokenUsage?.modelUsage ?? {}).length);
     const costInfo = buildCostInfoString(totalCostUSD, anthropicTotalCostUSD, pricingInfo, { includeTokenUsage: !hasTokenStats });
     const budgetStats = budgetStatsData ? buildBudgetStatsString(budgetStatsData.tokenUsage, budgetStatsData.subAgentCalls, { freeModel: isFreeModelPricing(pricingInfo), costReported: totalCostUSD != null }) : '';
+    if (isAntigravityTool(tool) && (errorMessage || isUsageLimit)) modelInfoString = costInfo + budgetStats + modelInfoString;
     // Issue #2189: choose the publication route from the file size BEFORE touching
     // the bytes. The old order read the log, sanitized it and escaped it — three
     // full-size strings — and only then discovered the comment was far over

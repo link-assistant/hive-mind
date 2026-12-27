@@ -8,11 +8,13 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { promisify } from 'node:util';
-import { ANTIGRAVITY_HEADLESS_ENV, parseAntigravityModelId, resolveAntigravityEffort } from '../antigravity/runtime.mjs';
+import { ANTIGRAVITY_HEADLESS_ENV, antigravityModelId, buildAntigravityModelArgs, resolveAntigravityEffort } from '../antigravity/runtime.mjs';
 import { finalizeBidirectionalHandler, setupBidirectionalHandler } from '../../github/comments/bidirectional-interactive.mjs';
 import { isPrepareOnly, logPreparedToolCommand, resolveFormalAiToolExecution } from '../../formal-ai/index.mjs';
 import { FORMAL_AI_MODEL_ALIAS, isFormalAiModel } from '../../formal-ai/model.mjs';
-import { servedModelPricingInfo } from '../../formal-ai/pricing.mjs';
+import { applyAntigravityPricing, createAntigravityUsageTracker } from '../antigravity/pricing.mjs';
+import { recordObservedModel, resetObservedModels } from '../../models/observed-models.mjs';
+export { calculateAntigravityPricing } from '../antigravity/pricing.mjs';
 import { buildGeolocationEnv } from '../../prompts/geolocation-policy.mjs';
 import { createJsonStreamScanner } from '../../runtime/json-stream.mjs';
 import { locateNativeCommand } from '../native/native-agent-command.mjs';
@@ -63,11 +65,9 @@ export const validateAntigravityConnection = async (_model, { log = console.erro
 export const buildAntigravityInvocation = ({ capability, argv, prompt, workspaceTmpDir, toolWorkspace, settings = {}, settingsFile, planning = false }) => {
   if (!capability.format || !capability.permissionFlag) throw new Error('Update agy to a version with autonomous headless operation');
   const args = planning ? ['--mode', 'plan'] : [capability.permissionFlag];
-  const model = isFormalAiModel(argv.model) ? FORMAL_AI_MODEL_ALIAS : argv.model;
-  if (model && model.toLowerCase() !== 'auto') args.push('--model', model);
-  const effort = resolveAntigravityEffort(argv);
-  if (!planning) recordThinking(argv, parseAntigravityModelId(model)?.tier ?? (capability.effort ? effort : null));
-  if (effort && capability.effort) args.push('--effort', effort);
+  const selection = buildAntigravityModelArgs(argv.model, resolveAntigravityEffort(argv), capability.effort === true);
+  args.push(...selection.args);
+  if (!planning) recordThinking(argv, selection.level ?? null);
   if (argv.resume) {
     if (!capability.resume) throw new Error('This version of agy does not support --conversation');
     args.push('--conversation', argv.resume);
@@ -248,7 +248,14 @@ const openLiveInput = (stdin, handler, input) => {
   };
 };
 
-export const runAntigravitySession = async ({ command, invocation, cwd, env = process.env, handler, argv = {}, log = noop, observeProgress = noop, createCommand }) => {
+// A successful solve plan is priced with its worker so each model is quoted only once.
+export const runAntigravitySession = async ({ planningResult, pricingLog, ...options }) => {
+  const result = await runAntigravityPhase(options);
+  await applyAntigravityPricing(result, { model: options.argv?.model, planningResult, planModel: options.argv?.planModel, log: pricingLog ?? options.log ?? noop });
+  return result;
+};
+
+const runAntigravityPhase = async ({ command, invocation, cwd, env = process.env, handler, argv = {}, log = noop, observeProgress = noop, createCommand }) => {
   const { args, input, format, nativeGoal } = invocation;
   const live = format === 'duplex' && handler;
   if (!createCommand) {
@@ -266,7 +273,14 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env = pr
   let textOutput = '';
   let exitCode = null;
   let sessionId = argv.resume || null;
-  let model = argv.model || 'auto';
+  const servedModel = isFormalAiModel(argv.model) ? FORMAL_AI_MODEL_ALIAS : null;
+  let model = servedModel || antigravityModelId(argv.model) || 'auto';
+  const usageTracker = createAntigravityUsageTracker();
+  const observeModel = (id, source) => {
+    if (typeof id !== 'string' || !id) return;
+    model = servedModel || antigravityModelId(id);
+    recordObservedModel({ modelId: model, requestedModel: argv.model, source });
+  };
   let lastResult = null;
   let completedTurns = 0;
   let messageCount = 0;
@@ -290,10 +304,11 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env = pr
     const event = record.value;
     if (event?.event === 'init') {
       await setSessionId(event.conversation_id);
-      model = event.init?.model || model;
+      observeModel(event.init?.model, 'init');
       await observeProgress(event);
     } else if (event?.event === 'step_update') {
       const step = event.step_update;
+      usageTracker.step(step);
       if (step?.state === 'DONE' || (step?.state === 'ERROR' && step.step_type === 'tool')) {
         if (step.step_type === 'agent_response') messageCount++;
         if (step.step_type === 'tool') toolUseCount++;
@@ -309,6 +324,8 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env = pr
     if (result) {
       completedTurns++;
       lastResult = result;
+      observeModel(result.model, 'result');
+      usageTracker.result(result);
       await setSessionId(result.conversation_id);
       if (nativeGoal && completedTurns === 1 && result.status === 'SUCCESS') goalError = nativeGoalError(result.response);
       if (liveInput && allowInput) {
@@ -360,12 +377,8 @@ export const runAntigravitySession = async ({ command, invocation, cwd, env = pr
   if (routerRefusal) throw routerRefusal;
   if (nativeGoal && format === 'text' && exitCode === 0) goalError = nativeGoalError(textOutput);
   const success = !goalError && exitCode === 0 && (format === 'text' ? !!textOutput.trim() : lastResult?.status === 'SUCCESS' && completedTurns === (liveInput?.sentTurns ?? 1));
-  const usage = lastResult?.usage;
-  const resultModelUsage = usage
-    ? {
-        [model]: { modelName: model, inputTokens: usage.input_tokens ?? 0, outputTokens: usage.output_tokens ?? 0, thinkingTokens: usage.thinking_tokens ?? 0, cacheReadTokens: usage.cache_read_tokens ?? 0, cacheCreationTokens: 0, costUSD: null },
-      }
-    : null;
+  const usage = usageTracker.totals();
+  const resultModelUsage = usage ? { [model]: { modelName: model, ...usage, cacheCreationTokens: 0, costUSD: null } } : null;
   let errorMessage = success ? null : goalError || asText(lastResult?.error) || diagnostics.trim() || (lastResult ? `${toolLabel} ended with status ${lastResult.status}` : `${toolLabel} exited without completing the requested turn (exit code ${exitCode ?? 'unknown'})`);
   let quota = detectUsageLimit(errorMessage);
   if (!success && !quota.isUsageLimit && format === 'text') {
@@ -399,6 +412,7 @@ export const executeAntigravity = async params => runAutonomousTask('antigravity
 
 const runTask = async (params, taskEnv) => {
   const { argv, log, owner, repo, prNumber, tempDir, workspaceTmpDir, antigravityPath = defaultCommand(), formatAligned = (_icon, label, value) => `${label} ${value}` } = params;
+  resetObservedModels();
   let toolWorkspace;
   let settingsDirectory;
   const makeWorkspace = async () => (toolWorkspace ??= await mkdtemp(join(tmpdir(), 'hive-agy-tools-')));
@@ -469,11 +483,12 @@ const runTask = async (params, taskEnv) => {
       await log(`📋 Antigravity planning model: ${model}`);
       await logFinalPrompts({ log, tool: `${tool} (plan)`, prompts: [{ kind: 'combined', text: prompt, delivery }] });
       if (!isPrepareOnly(argv)) {
-        planningResult = await runAntigravitySession({ command: antigravityPath, invocation, cwd: tempDir, env, argv: { ...argv, model }, log });
+        planningResult = await runAntigravityPhase({ command: antigravityPath, invocation, cwd: tempDir, env, argv: { ...argv, model }, log });
         if (!planningResult.success) {
           await fillQuotaReset(planningResult, env);
           const error = planningResult.errorInfo?.message || 'The planning phase returned no result';
           await log(`❌ Antigravity planning failed: ${error}`, { level: 'error' });
+          await applyAntigravityPricing(planningResult, { model, log });
           return { ...planningResult, sessionId: null };
         }
       }
@@ -534,6 +549,7 @@ const runTask = async (params, taskEnv) => {
       let queuedFeedback;
       try {
         result = await runAntigravitySession({
+          planningResult,
           command: antigravityPath,
           invocation,
           cwd: tempDir,
@@ -554,23 +570,14 @@ const runTask = async (params, taskEnv) => {
         });
         if (unpublishedTodos && (await progressMonitor.updateProgress(sanitizeObjectStrings(unpublishedTodos), true))) unpublishedTodos = null;
         if (interactiveHandler) {
-          const modelUsage = Object.fromEntries(Object.entries(result.resultModelUsage ?? {}).map(([model, usage]) => [model, { ...usage, cacheReadInputTokens: usage.cacheReadTokens }]));
-          await interactiveHandler.processEvent(sanitizeObjectStrings({ type: 'result', session_id: result.sessionId, is_error: !result.success, result: result.errorInfo?.message || result.resultSummary, modelUsage, num_turns: result.completedTurns }));
+          const modelUsage = Object.fromEntries(Object.entries(result.resultModelUsage ?? {}).map(([id, { modelInfo, ...usage }]) => [id, { ...usage, modelId: modelInfo?.canonical_model_id || modelInfo?.id || id, contextWindow: modelInfo?.limit?.context, knowledgeCutoff: modelInfo?.knowledge, cacheReadInputTokens: usage.cacheReadTokens }]));
+          await interactiveHandler.processEvent(sanitizeObjectStrings({ type: 'result', tool, session_id: result.sessionId, is_error: !result.success, result: result.errorInfo?.message || result.resultSummary, modelUsage, num_turns: result.completedTurns, publicPricingEstimate: result.publicPricingEstimate, pricingInfo: result.pricingInfo }));
           await interactiveHandler.flush();
         }
       } finally {
         queuedFeedback = await finalizeBidirectionalHandler(handler, log);
       }
       result.queuedFeedback = queuedFeedback;
-      for (const [model, usage] of Object.entries(planningResult?.resultModelUsage ?? {})) {
-        result.resultModelUsage ??= {};
-        const workerUsage = result.resultModelUsage[model];
-        result.resultModelUsage[model] = workerUsage ? { ...workerUsage, inputTokens: workerUsage.inputTokens + usage.inputTokens, outputTokens: workerUsage.outputTokens + usage.outputTokens, thinkingTokens: workerUsage.thinkingTokens + usage.thinkingTokens, cacheReadTokens: workerUsage.cacheReadTokens + usage.cacheReadTokens } : usage;
-      }
-      if (!planningResult || isFormalAiModel(argv.planModel)) {
-        const pricingInfo = servedModelPricingInfo(argv.model);
-        if (pricingInfo) Object.assign(result, { pricingInfo, publicPricingEstimate: pricingInfo.totalCostUSD });
-      }
       if (result.success) return result;
       const error = result.errorInfo.message;
       // The restart loop owns feedback already delivered in a multi-turn

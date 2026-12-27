@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
+import { isAntigravityTool } from '../../agents/antigravity/runtime.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
 import { readFile } from 'node:fs/promises';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
@@ -612,6 +613,18 @@ export const showSessionSummary = async (sessionId, limitReached, argv, issueUrl
     await log(`⚠️ Post-finish sanitization sweep failed: ${sweepErr.message || sweepErr}`);
   }
 };
+export const getRestartSessionData = async ({ latestSessionId: sessionId, latestAnthropicCost: anthropicTotalCostUSD }, mode, verbose) => {
+  if (verbose) {
+    await log('');
+    await log(`📊 Updated session data from ${mode}:`, { verbose: true });
+    await log(`   Session ID: ${sessionId}`, { verbose: true });
+    if (anthropicTotalCostUSD !== null && anthropicTotalCostUSD !== undefined) {
+      await log(`   Anthropic cost: $${anthropicTotalCostUSD.toFixed(6)}`, { verbose: true });
+    }
+  }
+  return { sessionId, anthropicTotalCostUSD };
+};
+
 // Build token/context data once so every end-of-session publication can use the
 // same observed facts (working-session summary and attached log alike).
 export const buildSessionBudgetStatsData = async ({ argv, sessionId = null, tempDir = null, resultModelUsage = null, streamTokenUsage = null, subAgentCalls = null, pricingInfo = null }) => {
@@ -627,7 +640,9 @@ export const buildSessionBudgetStatsData = async ({ argv, sessionId = null, temp
     }
     return null;
   }
-  if (argv.tool !== 'codex' && sessionId && tempDir) {
+  if (isAntigravityTool(argv.tool)) {
+    if (resultModelUsage) budgetStatsData = { tokenUsage: { ...pricingInfo?.tokenUsage, cumulativeOnly: true, modelUsage: resultModelUsage }, streamTokenUsage, subAgentCalls };
+  } else if (argv.tool !== 'codex' && sessionId && tempDir) {
     try {
       const { calculateSessionTokens } = await import('../../agents/tools/claude.mjs');
       const tokenUsage = await calculateSessionTokens(sessionId, tempDir, resultModelUsage);

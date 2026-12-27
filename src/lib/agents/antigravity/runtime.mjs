@@ -1,14 +1,30 @@
+import { FORMAL_AI_MODEL_ALIAS, isFormalAiModel } from '../../formal-ai/model.mjs';
 import { normalizeThinkLevel } from '../think-level.mjs';
 
 // Hive Mind refreshes the binary separately, before starting the task.
 export const ANTIGRAVITY_HEADLESS_ENV = Object.freeze({ AGY_CLI_DISABLE_AUTO_UPDATE: 'true' });
 export const ANTIGRAVITY_MODEL_TIERS = Object.freeze(['low', 'medium', 'high', 'xhigh']);
 
+export const isAntigravityTool = tool => tool === 'antigravity' || tool === 'agy';
+export const antigravitySelector = model => model?.replace(/^google\/(?=gemini-)/i, '');
+
 export const parseAntigravityModelId = model => {
-  const match = /^(gemini-(\d+(?:\.\d+)*)-([a-z][a-z0-9]*(?:-[a-z0-9]+)*?))(?:-(low|medium|high|xhigh))?$/i.exec(model);
+  const match = /^(gemini-(\d+(?:\.\d+)*)-([a-z][a-z0-9]*(?:-[a-z0-9]+)*?))(?:-(low|medium|high|xhigh))?$/i.exec(antigravitySelector(model));
   if (!match) return null;
   const [, base, version, family, tier] = match;
   return { base, version, family: family.toLowerCase(), tier: tier?.toLowerCase() };
+};
+
+export const antigravityModelId = model => parseAntigravityModelId(model)?.base ?? antigravitySelector(model);
+
+export const buildAntigravityModelArgs = (model, effort, supportsEffort = true) => {
+  const selector = isFormalAiModel(model) ? FORMAL_AI_MODEL_ALIAS : antigravitySelector(model);
+  const parsed = parseAntigravityModelId(selector);
+  const id = supportsEffort && parsed ? parsed.base : selector;
+  const args = id && id.toLowerCase() !== 'auto' ? ['--model', id] : [];
+  const level = supportsEffort ? (effort ?? parsed?.tier) : parsed?.tier;
+  if (supportsEffort && level) args.push('--effort', level);
+  return { args, level };
 };
 
 export const resolveAntigravityEffort = ({ think, thinkingBudget, model }) => {

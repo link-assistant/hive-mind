@@ -206,7 +206,7 @@ export const formatDuration = ms => {
   return `${seconds}s`;
 };
 
-export const formatCost = cost => (typeof cost !== 'number' || isNaN(cost) ? 'unknown' : `$${cost.toFixed(2)}`);
+export const formatCost = (cost, digits = 2) => (typeof cost !== 'number' || isNaN(cost) ? 'unknown' : `$${cost.toFixed(digits)}`);
 
 export const escapeMarkdown = text => (!text || typeof text !== 'string' ? '' : text.replace(/```/g, '\\`\\`\\`'));
 

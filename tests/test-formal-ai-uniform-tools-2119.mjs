@@ -25,6 +25,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { calculateAgentPricing } from '../src/lib/agents/tools/agent.mjs';
+import { applyAntigravityPricing } from '../src/lib/agents/antigravity/pricing.mjs';
 import { buildGeminiPricingInfo, parseGeminiJsonOutput } from '../src/lib/agents/tools/gemini.mjs';
 import { buildQwenPricingInfo, parseQwenStreamJsonOutput } from '../src/lib/agents/tools/qwen.mjs';
 import { FORMAL_AI_SUPPORTED_TOOLS } from '../src/lib/formal-ai/index.mjs';
@@ -152,7 +153,7 @@ const PRICING_ENTRY_POINT_BY_TOOL = {
   codex: 'servedModelPricingInfo',
   qwen: 'servedModelPricingInfo',
   gemini: 'servedModelPricingInfo',
-  antigravity: 'servedModelPricingInfo',
+  antigravity: 'applyAntigravityPricing',
 };
 
 for (const tool of FORMAL_AI_SUPPORTED_TOOLS) {
@@ -166,6 +167,14 @@ for (const tool of FORMAL_AI_SUPPORTED_TOOLS) {
 const opencodePricing = await calculateAgentPricing(FORMAL_AI_MODEL, { inputTokens: 21677, outputTokens: 22834, stepCount: 1 });
 assert.equal(opencodePricing.provider, 'Link.Assistant', 'opencode/agent: formal-ai runs are not attributed to OpenCode Zen');
 assert.equal(opencodePricing.totalCostUSD, 0, 'opencode/agent: formal-ai runs are free');
+
+// Antigravity combines worker and planning usage before applying served-model prices.
+const antigravity = { resultModelUsage: { [FORMAL_AI_MODEL]: { inputTokens: 21677, outputTokens: 22834 } } };
+await applyAntigravityPricing(antigravity, { model: FORMAL_AI_MODEL, log: async () => {} });
+assert.equal(antigravity.pricingInfo.provider, 'Link.Assistant');
+assert.equal(antigravity.pricingInfo.totalCostUSD, 0);
+assert.equal(antigravity.resultModelUsage[FORMAL_AI_MODEL].costUSD, 0);
+assert.equal(antigravity.publicPricingEstimate, 0);
 
 // Keep every distributed image on the runtime's supported baseline. Issue
 // #2146 proved that allowing Docker's older pin to bypass the runtime contract

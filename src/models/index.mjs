@@ -24,7 +24,7 @@ if (typeof globalThis.use === 'undefined') {
 }
 
 import { log } from '../lib.mjs';
-import { parseAntigravityModelId, resolveAntigravityEffort, validateAntigravityEffort } from '../lib/agents/antigravity/runtime.mjs';
+import { antigravityModelId, antigravitySelector, isAntigravityTool, parseAntigravityModelId, resolveAntigravityEffort, validateAntigravityEffort } from '../lib/agents/antigravity/runtime.mjs';
 import { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_SUPPORTED_TOOLS, isFormalAiModel } from '../lib/formal-ai/model.mjs';
 import { isRouterEnabled } from '../lib/router/isolation.mjs';
 import { getConfiguredCodexProvider } from './codex-provider.mjs';
@@ -626,7 +626,8 @@ const resolveLiveFamilyAlias = (baseModel, toolName, liveModelIds, options) => {
   return modelId ? { alias, modelId, mappedModel: `${prefix.toLowerCase()}${modelId}` } : null;
 };
 
-const resolveAntigravitySelector = (model, modelIds, options) => {
+const resolveAntigravitySelector = (selector, modelIds, options) => {
+  const model = antigravitySelector(selector);
   const normalized = model.toLowerCase();
   const exact = modelIds.find(id => id.toLowerCase() === normalized);
   if (exact) {
@@ -972,6 +973,7 @@ export const getToolDisplayName = tool => {
       return 'Agent CLI';
     case 'agent-commander':
       return 'Agent Commander';
+    case 'agy':
     case 'antigravity':
       return 'Google Antigravity CLI';
     case 'gemini':
@@ -1038,6 +1040,10 @@ const normalizeForComparison = modelId => {
  */
 const doesRequestedMatchActual = (requestedModel, actualModelId, tool) => {
   if (!requestedModel || !actualModelId) return false;
+  if (isAntigravityTool(tool)) {
+    const requested = antigravityModelId(resolveModelId(requestedModel, 'antigravity')).toLowerCase();
+    return requested === 'auto' || requested === antigravityModelId(actualModelId).toLowerCase();
+  }
   const resolvedRequested = resolveModelId(requestedModel, tool);
   const normalize = value => {
     const id = normalizeForComparison(value);
@@ -1074,7 +1080,10 @@ const computeOutputTokenSharePercent = (modelUsage, modelId) => {
 
 export const buildModelInfoString = ({ requestedModel = null, tool = null, pricingInfo = null, modelInfo = null, modelsUsed = null, thinkingInfo = null, fallbackModel = null, modelUsage = null, actualModelUnknownReason = null } = {}) => {
   const [main, ...additional] = modelsUsed || [];
-  const id = main?.modelId || modelInfo?.id || pricingInfo?.modelId;
+  const antigravity = isAntigravityTool(tool);
+  if (antigravity) modelInfo ??= main?.modelInfo ?? pricingInfo?.modelInfo;
+  const officialId = meta => antigravity && (meta?.canonical_model_id || meta?.id);
+  const id = officialId(modelInfo) || main?.modelId || modelInfo?.id || pricingInfo?.modelId;
   const priceName = !main || id === pricingInfo?.modelId ? pricingInfo?.modelName : null;
   const name = (priceName !== id && priceName) || main?.modelInfo?.name || modelInfo?.name || priceName;
   if (!requestedModel && !id && !name) return '';
@@ -1099,19 +1108,20 @@ export const buildModelInfoString = ({ requestedModel = null, tool = null, prici
     info += `\n- ${modelLabel(additional.length ? 'Main model: ' : 'Model: ', name, id)}`;
     const provider = modelInfo?.provider || pricingInfo?.provider;
     if (provider && !toolName?.toLowerCase().includes(provider.toLowerCase())) info += `\n- Provider: ${provider}`;
+    if (antigravity && modelInfo?.limit?.context) info += `\n- Context window: ${modelInfo.limit.context.toLocaleString('en-US')} tokens`;
     if (modelInfo?.knowledge) info += `\n- Knowledge cutoff: ${modelInfo.knowledge}`;
   }
 
   if (mismatch) {
     const fallback = fallbackModel && doesRequestedMatchActual(fallbackModel, id, tool);
-    const share = computeOutputTokenSharePercent(modelUsage, id);
+    const share = computeOutputTokenSharePercent(modelUsage, main?.modelId ?? id);
     const explanation = fallback ? 'The requested model was unavailable (at capacity). The tool automatically fell back to the model shown.' : 'The main model does not match the requested model.';
     info += `\n- ⚠️ **Warning**: ${explanation}${share == null ? '' : ` It produced ${share}% of output tokens.`}`;
   }
   if (thinkingInfo) info += `\n- Thinking level: ${thinkingInfo}`;
   if (additional.length) {
     info += '\n- **Additional models:**';
-    for (const entry of additional) info += `\n  *  ${modelLabel('', entry.modelInfo?.name, entry.modelId)}`;
+    for (const entry of additional) info += `\n  *  ${modelLabel('', entry.modelInfo?.name, officialId(entry.modelInfo) || entry.modelId)}`;
   }
   return info;
 };
@@ -1262,7 +1272,14 @@ export const getModelInfoForComment = async ({ requestedModel = null, tool = nul
   for (const modelId of new Set(modelIds)) {
     let meta = null;
     try {
-      meta = await fetchModelInfoForComment(modelId);
+      if (isAntigravityTool(tool)) {
+        const base = antigravityModelId(modelId);
+        if (modelsUsed.some(entry => antigravityModelId(entry.modelId) === base)) continue;
+        const usage = modelUsage?.[modelId] ?? modelUsage?.[base];
+        if (!isFormalAiModel(base) && base !== 'auto') meta = Object.hasOwn(usage ?? {}, 'modelInfo') ? usage.modelInfo : await fetchModelInfoForComment(base);
+      } else {
+        meta = await fetchModelInfoForComment(modelId);
+      }
     } catch {
       await log('  \u26A0\uFE0F  Could not fetch model info from models.dev', { verbose: true });
     }

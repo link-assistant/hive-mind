@@ -1,7 +1,7 @@
 /** @hive-mind-test-suite default,pr-essential */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { test } from 'node:test';
+import { beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -22,6 +22,11 @@ import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts } from '../
 import { buildOrganizationInvocation, parseOrganizationClassifierOutput, runOrganizationClassifier } from '../src/lib/organize/ai.mjs';
 import { getCachedAntigravityLimits } from '../src/lib/limits/index.mjs';
 import { captureLimitsSnapshot, formatLimitsDeltaBlock, formatLimitsSnapshotBlock } from '../src/lib/telegram/show-limits.mjs';
+import { mockModelsDev } from '../experiments/issue-4278/models-dev.mjs';
+
+beforeEach(t => {
+  mockModelsDev(t);
+});
 
 const fixture = fileURLToPath(new URL('../experiments/issue-4243/fake-agy.mjs', import.meta.url));
 const help = '--dangerously-skip-permissions\n --effort\n --settings\n --print\n --conversation\n --add-dir\n --output-format text, json, stream-json';

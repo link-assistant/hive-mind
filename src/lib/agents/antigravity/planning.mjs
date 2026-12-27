@@ -2,9 +2,9 @@ import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ANTIGRAVITY_HEADLESS_ENV } from './runtime.mjs';
+import { ANTIGRAVITY_HEADLESS_ENV, buildAntigravityModelArgs } from './runtime.mjs';
 import { buildAntigravityProviderSettings, formatAntigravityFrame, runAntigravitySession } from '../tools/antigravity.mjs';
-import { FORMAL_AI_MODEL_ALIAS, isFormalAiModel } from '../../formal-ai/model.mjs';
+import { isFormalAiModel } from '../../formal-ai/model.mjs';
 import { resolveFormalAiToolExecution } from '../../formal-ai/index.mjs';
 import { buildGeolocationEnv, withGeolocationPolicy } from '../../prompts/geolocation-policy.mjs';
 import { getDockerIsolationImage } from '../../cli/hive/mind-image.mjs';
@@ -16,8 +16,7 @@ const planningDenyRules = ['command(*)', 'read_file(*)', 'write_file(*)', 'read_
 export function buildAntigravityPlanningInvocation({ model, userPrompt, schema, env, effort }) {
   const settings = { ...buildAntigravityProviderSettings({ model, env }), allowNonWorkspaceAccess: false, toolPermission: 'strict', permissions: { deny: planningDenyRules } };
   const args = ['--disable-slash-commands', '--settings', JSON.stringify(settings), '--input-format', 'stream-json', '--output-format', 'stream-json'];
-  if (model && model.toLowerCase() !== 'auto') args.push('--model', isFormalAiModel(model) ? FORMAL_AI_MODEL_ALIAS : model);
-  if (effort) args.push('--effort', effort);
+  args.push(...buildAntigravityModelArgs(model, effort).args);
   if (schema) args.push('--json-schema', JSON.stringify(schema));
   return { command: env.ANTIGRAVITY_PATH || 'agy', args, input: formatAntigravityFrame(userPrompt), format: 'duplex', env: { ...env, ...ANTIGRAVITY_HEADLESS_ENV } };
 }
@@ -76,7 +75,7 @@ export async function planTaskWithAntigravity({ argv, model, prompt, systemPromp
       invocation.args = ['-c', '"$@" || exit $?; cat result.ndjson || exit $?; exit "$(cat result.ndjson.status)"', 'agy-plan', 'screen', ...screenArgs];
       invocation.command = 'sh';
     }
-    const result = await runAntigravitySession({ command: invocation.command, invocation, cwd, env, argv: { model }, log: argv.verbose ? log : undefined });
+    const result = await runAntigravitySession({ command: invocation.command, invocation, cwd, env, argv: { model }, log: argv.verbose ? log : undefined, pricingLog: log });
     if (!result.success) throw new Error(result.errorInfo.message);
     return result.resultSummary;
   } finally {

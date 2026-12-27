@@ -73,6 +73,8 @@ const { withForkSecurityNote, recheckForkSession } = await import('../lib/github
 const { handleAutoForkOption } = await import('../lib/github/repositories/fork-detection.mjs');
 const { resolveUncommittedChangesTool } = await import('../lib/cli/solve/tool-uncommitted.mjs');
 const { classifySessionResult } = await import('../lib/sessions/result.mjs'); // Issue #2316
+const { withLatestLogUsage } = await import('../lib/logging/attach-state.mjs');
+const { isAntigravityTool } = await import('../lib/agents/antigravity/runtime.mjs');
 const { isPrepareOnly } = await import('../lib/formal-ai/index.mjs');
 await initializeLogFile(null);
 await (await import('../lib/cli/solve/log-dir.mjs')).moveLogFileToLogDir(resolveStartupLogDirectory(earlyArgs), { getLogFile, setLogFile, log });
@@ -720,12 +722,18 @@ try {
   // needing two restarts to notice.
   const { captureSessionOutcome } = await import('../lib/sessions/progress.mjs');
   await captureSessionOutcome({ tempDir, toolResult, $, log, logFile: getLogFile(), label: 'Primary session' });
+  const refreshAntigravityUsage = () => {
+    if (!isAntigravityTool(argv.tool)) return;
+    // Keep the estimate and model rows from the same iteration, including $0 and unknown prices.
+    ({ publicPricingEstimate = null, pricingInfo = null, resultModelUsage = null } = withLatestLogUsage({}));
+  };
   const applyRestartResult = result => {
     if (!result) return;
     sessionId = result.sessionId || sessionId;
     anthropicTotalCostUSD = result.anthropicTotalCostUSD || anthropicTotalCostUSD;
     publicPricingEstimate = result.publicPricingEstimate || publicPricingEstimate;
     pricingInfo = result.pricingInfo || pricingInfo;
+    refreshAntigravityUsage();
   };
   limitReached = toolResult.limitReached;
   cleanupContext.limitReached = limitReached;
@@ -1180,18 +1188,8 @@ try {
       temporaryWatch: temporaryWatchMode, // Flag to indicate temporary watch mode
     },
   });
-  if (watchResult && watchResult.latestSessionId) {
-    sessionId = watchResult.latestSessionId;
-    anthropicTotalCostUSD = watchResult.latestAnthropicCost;
-    if (argv.verbose) {
-      await log('');
-      await log('📊 Updated session data from watch mode:', { verbose: true });
-      await log(`   Session ID: ${sessionId}`, { verbose: true });
-      if (anthropicTotalCostUSD !== null && anthropicTotalCostUSD !== undefined) {
-        await log(`   Anthropic cost: $${anthropicTotalCostUSD.toFixed(6)}`, { verbose: true });
-      }
-    }
-  }
+  if (watchResult?.latestSessionId) ({ sessionId, anthropicTotalCostUSD } = await results.getRestartSessionData(watchResult, 'watch mode', argv.verbose));
+  refreshAntigravityUsage();
   await enforceRequestedBaseBranch();
   // Track whether logs were successfully attached (used by endWorkSession)
   let logsAttached = false;
@@ -1291,19 +1289,8 @@ try {
       tempDir,
       argv,
     });
-    // Update session data with latest from auto-merge mode for accurate pricing
-    if (autoMergeResult && autoMergeResult.latestSessionId) {
-      sessionId = autoMergeResult.latestSessionId;
-      anthropicTotalCostUSD = autoMergeResult.latestAnthropicCost;
-      if (argv.verbose) {
-        await log('');
-        await log('📊 Updated session data from auto-restart-until-mergeable mode:', { verbose: true });
-        await log(`   Session ID: ${sessionId}`, { verbose: true });
-        if (anthropicTotalCostUSD !== null && anthropicTotalCostUSD !== undefined) {
-          await log(`   Anthropic cost: $${anthropicTotalCostUSD.toFixed(6)}`, { verbose: true });
-        }
-      }
-    }
+    if (autoMergeResult?.latestSessionId) ({ sessionId, anthropicTotalCostUSD } = await results.getRestartSessionData(autoMergeResult, 'auto-restart-until-mergeable mode', argv.verbose));
+    refreshAntigravityUsage();
     // Issue #2395: a held-back merge is a failure too — publish the log that explains it.
     logsAttached = (await attachLogAfterAutoMergeBlocked({ autoMergeResult, shouldAttachLogs, prNumber, owner, repo, $, log, sanitizeLogContent, getLogFile, attachLogToGitHub, argv, sessionId, tempDir, anthropicTotalCostUSD, resultModelUsage })) || logsAttached;
   }

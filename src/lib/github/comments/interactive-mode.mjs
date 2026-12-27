@@ -36,6 +36,7 @@ import { conversationPath } from '../../git-hosting/context.mjs';
  * @experimental
  */
 import { hideCompactionSettings } from '../../logging/compaction-report.mjs';
+import { isAntigravityTool } from '../../agents/antigravity/runtime.mjs';
 import { buildCostInfoString } from '../cost-info.mjs';
 import { CONFIG, createCollapsible, createRawJsonSection, createRedactedRawJsonSection, escapeMarkdown, execFileAsync, formatCost, formatDuration, getToolIcon, isInteractiveModeSupported, safeJsonStringify, sanitizeUnicode, truncateMiddle, validateInteractiveModeConfig } from './interactive-mode.shared.mjs';
 import { createAntigravityEventHandler } from '../../interactive/antigravity-events.mjs';
@@ -802,7 +803,8 @@ ${createRedactedRawJsonSection(data)}`;
       statsTable += `| **Turns** | ${data.num_turns} |\n`;
     }
     const reported = Number.isFinite(data.total_cost_usd) ? data.total_cost_usd : null;
-    const cost = buildCostInfoString(data.publicPricingEstimate, reported, null);
+    const cost = buildCostInfoString(data.publicPricingEstimate, reported, data.pricingInfo, { includeTokenUsage: !data.modelUsage });
+    const antigravity = isAntigravityTool(data.tool);
 
     // Usage breakdown — prefer modelUsage (cumulative per-model totals including sub-agents)
     // over usage (which only contains last-iteration tokens and is misleading).
@@ -811,12 +813,18 @@ ${createRedactedRawJsonSection(data)}`;
     if (data.modelUsage && Object.keys(data.modelUsage).length > 0) {
       usageSection = '\n### 📊 Token Usage (by model)\n\n';
       for (const [model, mu] of Object.entries(data.modelUsage)) {
-        usageSection += `**${model}:**\n\n| Type | Count |\n|------|-------|\n`;
+        usageSection += antigravity && mu.modelId && mu.modelName !== mu.modelId ? `**${mu.modelName}** (\`${mu.modelId}\`)\n\n` : `**${model}:**\n\n`;
+        if (antigravity && mu.contextWindow) usageSection += `- Context window: ${mu.contextWindow.toLocaleString('en-US')} tokens\n`;
+        if (antigravity && mu.knowledgeCutoff) usageSection += `- Knowledge cutoff: ${mu.knowledgeCutoff}\n`;
+        if (antigravity && (mu.contextWindow || mu.knowledgeCutoff)) usageSection += '\n';
+        usageSection += '| Type | Count |\n|------|-------|\n';
         if (mu.inputTokens) usageSection += `| Input | ${mu.inputTokens.toLocaleString()} |\n`;
         if (mu.outputTokens) usageSection += `| Output | ${mu.outputTokens.toLocaleString()} |\n`;
+        if (antigravity && mu.thinkingTokens) usageSection += `| Thinking (included in output) | ${mu.thinkingTokens.toLocaleString()} |\n`;
         if (mu.cacheCreationInputTokens) usageSection += `| Cache Creation | ${mu.cacheCreationInputTokens.toLocaleString()} |\n`;
         if (mu.cacheReadInputTokens) usageSection += `| Cache Read | ${mu.cacheReadInputTokens.toLocaleString()} |\n`;
-        if (typeof mu.costUSD === 'number' && (reported == null || Object.keys(data.modelUsage).length > 1 || mu.costUSD !== reported)) usageSection += `| Cost | ${formatCost(mu.costUSD)} |\n`;
+        const total = antigravity ? data.publicPricingEstimate : reported;
+        if (typeof mu.costUSD === 'number' && (total == null || Object.keys(data.modelUsage).length > 1 || mu.costUSD !== total)) usageSection += `| Cost | ${formatCost(mu.costUSD, antigravity ? 6 : 2)} |\n`;
         usageSection += '\n';
       }
     } else if (data.usage) {

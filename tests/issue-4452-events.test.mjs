@@ -67,3 +67,25 @@ test('paired quota records and a replay are distinct from fallback, turn recover
   assert.deepEqual(result.providerEvidence, { quotaFailureRecords: 2, distinctQuotaFailures: 1, httpFallbackEvents: 1, laterTurnCompleted: true });
   assert.equal(result.confirmedSuccess, undefined);
 });
+
+import { createBotLogger } from '../src/lib/telegram/state/logger.mjs';
+import { observeRootOutput } from '../src/lib/telegram/state/root-events.mjs';
+
+test('real controller writers correlate a queue launch and transport error across a boot', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'boot-'));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  const options = { dir, mirrorConsole: false, bootId: 'a012abcd-1234', now: () => new Date('2026-12-26T00:05:15Z') };
+  const bot = createBotLogger(options);
+  const root = createBotLogger({ ...options, baseName: 'root' });
+  bot.event('queue_started', { executionUuid: 'worker-1', queueId: 'private-item' });
+  bot.heartbeat({ handlers: { running: 1, background: { running: 2 } } });
+  observeRootOutput(root, 'editMessageText failed PRIVATE ECONNRESET\nSECRET');
+  await bot.flush();
+  await root.flush();
+  const window = await correlatedEvents({ uuid: 'worker-1' }, { number: 1, startedAt: '2026-12-26T00:05:00Z', finishedAt: '2026-12-26T00:06:00Z' }, { dir });
+  const text = eventLines(window).join('\n');
+  assert.match(text, /telegram owned queue_started boot=a012abcd/);
+  assert.match(text, /root context transport_warning boot=a012abcd operation=editMessageText reason=ECONNRESET/);
+  assert.match(text, /handlers=1 background=2/);
+  assert.doesNotMatch(text, /SECRET|PRIVATE|private-item|worker-1/);
+});

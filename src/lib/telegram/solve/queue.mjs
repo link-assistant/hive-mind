@@ -208,6 +208,7 @@ export class SolveQueue {
     const toolQueue = this.getToolQueue(item.tool);
     toolQueue.push(item);
     this.stats.totalEnqueued++;
+    this.audit?.('queue_added', item);
     this.log(`Enqueued: ${item.toString()} to ${item.tool} queue, queue length: ${toolQueue.length}`);
     // Start consumer if not already running
     if (this.autoStart) this.ensureConsumerRunning();
@@ -783,6 +784,7 @@ export class SolveQueue {
           reservation.releaseStartReservation();
           this.stats.totalStarted++;
           await this.updateItemMessage(item, formatStartingWorkSessionMessage({ infoBlock: item.infoBlock, locale: item.locale }));
+          this.audit?.('queue_dispatched', item);
           this.log(`Starting: ${item.toString()} from ${tool} queue`);
           // Execute in background
           this.executeItem(item).catch(error => {
@@ -984,6 +986,7 @@ export class SolveQueue {
                 // a second terminal outcome while it remains in the queue.
                 this.log(`Retry snapshot unavailable (${error.name})`);
               }
+              this.audit?.('queue_pending', item);
               await this.updateItemMessage(item, `⏳ ${item.waitingReason}\n\n${item.infoBlock}`);
               return;
             }
@@ -997,6 +1000,7 @@ export class SolveQueue {
         } else {
           // Update to Started status (terminal - forgets message tracking)
           item.setStarted(sessionName);
+          this.audit?.('queue_started', item, result?.executionUuid);
           try {
             item.ctx?.intake?.launch(sessionName, result?.executionUuid);
           } catch (error) {
@@ -1066,6 +1070,7 @@ export class SolveQueue {
       if (item.status === QueueItemStatus.STARTED) {
         this.completed.push(item);
       } else if (item.status === QueueItemStatus.FAILED) {
+        this.audit?.('queue_failed', item);
         this.failed.push(item);
       }
       this.log(`Finished: ${item.toString()}`);

@@ -1,3 +1,4 @@
+import { transportFields } from '../../../lib/telegram/state/root-events.mjs';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { retainedBotLogs, resolveBotLogDir } from '../../../lib/telegram/state/logger.mjs';
@@ -5,8 +6,8 @@ import { readAttemptEvidence } from './evidence.mjs';
 
 // Only these event names and numeric observations cross the publication boundary.
 // Neither the message, the identifiers used to join it, nor arbitrary metadata do.
-const categories = /\b(session_(?:tracked|killed|completed|completion_notified|resumed|launched)|intake_received|queue_(?:added|pending|dispatched|completed|failed)|handler_(?:slow|stalled|failed)|background_(?:started|failed)|bot_(?:launched|started|stopped|shutdown)|orchestrator_(?:started|stopped|queued|completed|failed)|heartbeat|ECONNRESET|getUpdates|sendMessage|editMessageText|OOM|SIGTERM|SIGKILL|ERROR|WARN)\b/i;
-const lifecycle = /^(?:heartbeat|bot_|orchestrator_(?:started|stopped)|handler_|background_|getUpdates)/i;
+const categories = /\b(session_(?:tracked|killed|completed|completion_notified|resumed|launched)|intake_received|queue_(?:added|pending|dispatched|started|completed|failed)|handler_(?:slow|stalled|failed)|background_(?:started|failed)|transport_warning|bot_(?:starting|launched|started|stopped|shutdown)|orchestrator_(?:started|stopped|queued|completed|failed)|heartbeat|ECONNRESET|getUpdates|sendMessage|editMessageText|OOM|SIGTERM|SIGKILL|ERROR|WARN)\b/i;
+const lifecycle = /^(?:heartbeat|transport_warning|bot_|orchestrator_(?:started|stopped)|handler_|background_|getUpdates)/i;
 const timePattern = /^\[?(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z)\]?(?:\s|$)/;
 const maxEvents = 32;
 const maxFiles = 6;
@@ -26,7 +27,9 @@ function describe(line, task, attempt) {
   if (!match || !Number.isFinite(Date.parse(match[1]))) return null;
   const at = new Date(match[1]).toISOString();
   if (at.slice(0, 19) !== match[1].slice(0, 19)) return null;
-  const body = line.slice(match[0].length).replace(/^(?:INFO|DEBUG|ERROR|WARN|VERBOSE)\s+/, '');
+  const message = line.slice(match[0].length).replace(/^(?:INFO|DEBUG|ERROR|WARN|VERBOSE)\s+/, '');
+  const origin = /^\[(?:telegram-bot|orchestrator|root)@([0-9a-f]{8})\]\s+/.exec(message);
+  const body = origin ? message.slice(origin[0].length) : message;
   const event = categories.exec(body)?.[1] || categories.exec(line)?.[1];
   const record = body.match(/^EVENT [a-z_]+\s+(\{.*\})$/);
   let data;
@@ -40,6 +43,12 @@ function describe(line, task, attempt) {
   const related = [task.uuid, task.sessionId, task.sessionName, task.issueUrl, task.prUrl, task.url, task.containerName, attempt.containerName, task.options?.containerName, task.queueId].some(value => matches(value, line)) || (matches(task.chatId, line) && (!task.threadId || matches(task.threadId, line)));
   const scope = owned ? 'owned' : related ? 'mention' : lifecycle.test(event) ? 'context' : null;
   const observation = { at, scope, event: event || 'activity' };
+  if (origin) observation.boot = origin[1];
+  if (event === 'heartbeat') {
+    if (Number.isSafeInteger(data?.handlers?.running)) observation.handlers = data.handlers.running;
+    if (Number.isSafeInteger(data?.handlers?.background?.running)) observation.background = data.handlers.background.running;
+  }
+  if (event === 'transport_warning') Object.assign(observation, transportFields(data));
   for (const key of ['exitCode', 'activeSessions', 'attempt', 'running', 'failed', 'queued', 'processingCount', 'oomKills', 'botStartTime']) {
     if (Number.isSafeInteger(data?.[key])) observation[key] = data[key];
   }

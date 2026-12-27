@@ -108,11 +108,11 @@ function serializeMeta(meta) {
  * @param {Date} [date]
  * @returns {string}
  */
-export function formatLogLine(level, message, meta, date = new Date()) {
+export function formatLogLine(level, message, meta, date = new Date(), source = null) {
   const lvl = String(level || 'info')
     .toUpperCase()
     .padEnd(5);
-  const prefix = `${formatLogTimestamp(date)} ${lvl} `;
+  const prefix = `${formatLogTimestamp(date)} ${lvl} ` + (source ? `[${source}] ` : '');
   return prefix + String(message + serializeMeta(meta)).replace(/\r?\n/g, '\n' + prefix);
 }
 
@@ -134,6 +134,7 @@ export function formatLogLine(level, message, meta, date = new Date()) {
  */
 export function createBotLogger(options = {}) {
   const { dir = resolveBotLogDir(), baseName = 'telegram-bot', maxBytes = DEFAULT_MAX_BYTES, maxBackups = DEFAULT_MAX_BACKUPS, mirrorConsole = true, verbose = false, rotateOnStart = true, fsImpl = fs, now = () => new Date(), consoleImpl = console } = options;
+  const source = baseName + '@' + (options.bootId || globalThis.crypto.randomUUID()).slice(0, 8);
   const fsp = fsImpl.promises || fs.promises;
 
   const activePath = path.join(dir, `${baseName}.log`);
@@ -299,7 +300,7 @@ export function createBotLogger(options = {}) {
   function emit(level, message, meta) {
     if (level === 'debug' && !verbose) return;
     const date = now();
-    const line = formatLogLine(level, message, meta, date);
+    const line = formatLogLine(level, message, meta, date, source);
     appendLine(line);
     if (mirrorConsole) {
       const sink = level === 'error' ? consoleImpl.error : level === 'warn' ? consoleImpl.warn : consoleImpl.log;

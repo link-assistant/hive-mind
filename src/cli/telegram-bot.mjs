@@ -8,7 +8,13 @@ import { telegramRouting } from '../orchestrator/lib/telegram.mjs';
 import { ensureUseM } from '../lib/runtime/modules/use-m-bootstrap.mjs';
 import { maskToken, setupStdioLogInterceptor } from '../lib.mjs';
 
-setupStdioLogInterceptor();
+import { observeRootOutput } from '../lib/telegram/state/root-events.mjs';
+let rootLogger;
+setupStdioLogInterceptor({
+  observe: chunk => {
+    if (rootLogger) observeRootOutput(rootLogger, chunk);
+  },
+});
 // Early exit for --version (issue #1318: avoid dotenvx MISSING_ENV_FILE warnings)
 if (process.argv.includes('--version')) {
   const v = await import('../lib/version/index.mjs').then(m => m.getVersion()).catch(() => 'unknown');
@@ -299,7 +305,12 @@ const discoverTelegramPeers = installTelegramCommandRouting(bot, { stateDir: res
 // it) so the moment of a total failure stays discoverable, and every line is
 // timestamped. The session store mirrors the in-memory session registry to disk
 // so a restart can resume monitoring detached sessions that were still running.
-const botLogger = createBotLogger({ verbose: VERBOSE });
+const bootId = globalThis.crypto.randomUUID();
+const botLogger = createBotLogger({ verbose: VERBOSE, bootId });
+if (!config.dryRun) {
+  rootLogger = createBotLogger({ baseName: 'root', mirrorConsole: false, bootId });
+  rootLogger.event('bot_starting', { pid: process.pid });
+}
 const sessionStore = createSessionStore({ verbose: VERBOSE, logger: botLogger });
 setSessionLogger(botLogger);
 setSessionStore(sessionStore);
@@ -522,6 +533,7 @@ const { handleAuthCommand } = registerAuthCommand(bot, { ...sharedCommandOpts, a
 function ensureQueueExecuteCallback(queue) {
   if (queue.executeCallback) return queue;
   const _t = (s, i) => trackSession(s, i, VERBOSE);
+  queue.audit = (event, item, executionUuid) => botLogger.event(event, { queueId: item.id, sessionName: item.sessionName, executionUuid, url: item.url });
   queue.publishRetry = () => instanceState?.tick({ force: true });
   queue.executeCallback = createIsolationAwareQueueCallback(ISOLATION_BACKEND, isolationRunner, _t, createQueueExecuteCallback(executeStartScreen, _t), VERBOSE, CONTAINER_RESOURCE_LIMITS, untrackSession, {
     signal: launchAbortController.signal,
@@ -1382,5 +1394,6 @@ process.once('SIGTERM', () => {
 // the process exits (shutdown event, a crash report) is written synchronously.
 process.once('exit', () => {
   sessionStore.flushSync(); // hive-sync-ok: exit handler, the event loop is gone
+  rootLogger?.flushSync(); // hive-sync-ok: exit handler
   botLogger.flushSync(); // hive-sync-ok: exit handler, the event loop is gone
 });

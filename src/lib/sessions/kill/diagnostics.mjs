@@ -27,7 +27,7 @@ import { exec as execCallback } from 'child_process';
 import { promisify } from 'util';
 import { t } from '../../i18n/i18n.mjs';
 import { formatBytes, formatHeapUsage, parseResourceMarkers } from '../../cli/solve/resource-diagnostics.mjs';
-import { readExitMarkers, findFatalMemoryMarker } from '../../runtime/child-exit.mjs';
+import { readExitMarkers, findFatalMemoryMarker, isQuotedMemoryReason } from '../../runtime/child-exit.mjs';
 import { readLogTextBounded } from '../../logging/bounded-read.mjs';
 import { describeSolveProgressForDiagnostics, parseSolveProgressEvent } from '../../cli/solve/progress.mjs'; // Issue #4091
 
@@ -360,7 +360,7 @@ function isDiskFull(disk) {
  * @returns {{cause: string, summary: string, evidence: string[], memory: Object|null, disk: Object|null, victims: Array}}
  */
 export function describeKillCause({ logText = null, resourceMarkers = null, oomKilled = false, mainOom = false, exitCode = null, system = null, stopRequestedByUser = false, reportedMemoryExhausted = null, reportedMemoryExhaustedReason = null, reportedExitReason = null, reportedCgroupMemory = null, observedDisk = null, unobservedExit = null, statusQueryFailure = null } = {}) {
-  const { interrupt, child, firstOom } = readExitMarkers(logText);
+  const { interrupt, child, firstOom, autoCommit, logUpload } = readExitMarkers(logText);
   const wrapped = child?.code === 137 && exitCode === 1;
   if (wrapped && !resourceMarkers) {
     const beforeCleanup = String(logText).split(/\n[^\n]*"phase"\s*:\s*"(?:uploading-log|solve_exit)"/)[0];
@@ -434,9 +434,8 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   if (stoppedByOperator) {
     if (interrupt) evidence.unshift('The solve interrupt handler ran.');
     if (exitCode === 137) {
-      const trace = String(logText || '');
-      if (trace.lastIndexOf('auto-commit: start') > trace.lastIndexOf('auto-commit: done') || (interrupt && !trace.includes('auto-commit: done'))) evidence.unshift('⚠️ SIGKILL interrupted shutdown. Auto-commit and push are unconfirmed. Edits may exist only in the stopped container. Preserve it until you verify the PR branch.');
-      if (lastPhase?.includes('uploading-log') || /gh-upload-log|upload.*(?:start|progress)/i.test(trace.slice(-4096))) evidence.unshift('SIGKILL may have cut off the log upload.');
+      if (autoCommit === 'start' || (interrupt && !autoCommit)) evidence.unshift('⚠️ SIGKILL interrupted shutdown. Auto-commit and push are unconfirmed. Edits may exist only in the stopped container. Preserve it until you verify the PR branch.');
+      if (logUpload === 'start' || (!logUpload && lastPhase?.includes('uploading-log'))) evidence.unshift('SIGKILL may have cut off the log upload.');
     }
   }
   const fatalMemoryMarker = abnormalExit && (!cgroupEvidence || exitCode === 134) && !stoppedByOperator ? findFatalMemoryMarker(logText) : null;
@@ -453,7 +452,7 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   // bounded window we read, but `$` saw it when the command exited. The local
   // scan stays as defense in depth — these fields are absent on an older `$`.
   const reportedExitReasonText = typeof reportedExitReason === 'string' && reportedExitReason.trim() ? reportedExitReason.trim() : null;
-  let reportedMemoryExhaustion = abnormalExit && !stoppedByOperator && !cgroupEvidence && !/^\s*[{"]/.test(reportedMemoryExhaustedReason || '') && (reportedMemoryExhausted === true || (reportedExitReasonText !== null && reportedExitReasonText.startsWith(UPSTREAM_MEMORY_EXHAUSTION_PREFIX)));
+  let reportedMemoryExhaustion = abnormalExit && !stoppedByOperator && !cgroupEvidence && !isQuotedMemoryReason(reportedMemoryExhaustedReason) && (reportedMemoryExhausted === true || (reportedExitReasonText !== null && reportedExitReasonText.startsWith(UPSTREAM_MEMORY_EXHAUSTION_PREFIX)));
   // `memory-exhaustion (v8-heap-limit)` → `v8-heap-limit`: the prefix is already
   // said in words by the surrounding sentence, so only the mechanism is new.
   const reportedMechanism =

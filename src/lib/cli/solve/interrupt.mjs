@@ -1,7 +1,7 @@
 /**
- * Interrupt wrapper factory for CTRL+C handling in solve sessions.
+ * Interrupt wrapper factory for signal handling in solve sessions.
  *
- * On SIGINT, auto-commits uncommitted changes, restores the pull request draft state and
+ * On SIGINT or SIGTERM, auto-commits uncommitted changes, restores the pull request draft state and
  * uploads session logs if --attach-logs is enabled.
  */
 
@@ -10,7 +10,7 @@ import { describeSolveProgressForDiagnostics, getLastSolveProgress } from './pro
 import { prepareInterruptedLogUpload } from '../../github/logs/log-upload-snapshot.mjs';
 
 /**
- * Creates an interrupt wrapper function that auto-commits and uploads logs on CTRL+C.
+ * Creates an interrupt wrapper function that auto-commits and uploads logs on interrupt.
  * @param {object} deps - Dependencies
  * @param {object} deps.cleanupContext - Mutable context object with tempDir, argv, branchName, prNumber, owner, repo
  * @param {Function} deps.checkForUncommittedChanges - Tool-specific function to check and commit changes
@@ -29,7 +29,7 @@ export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChan
     if (!ctx.tempDir || !ctx.argv) return;
 
     // Issue #2052: the interrupt handler races the isolation backend's grace
-    // period — `docker stop` sends SIGTERM, waits ~10s, then SIGKILL. Auto-commit
+    // period — `docker stop` sends SIGTERM, waits for the configured grace period, then SIGKILL. Auto-commit
     // is fast, but attaching a multi-MB log to a Gist/PR can take several seconds
     // and may be cut off by SIGKILL, which is exactly "no log uploaded on stop".
     // These verbose timing traces make the race measurable on the next iteration
@@ -42,13 +42,13 @@ export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChan
     await trace('handler entered');
 
     await log(`\n⚠️  Session interrupted (${signal})`);
-    // Issue #4091: name what was interrupted. `/stop` arrives as this CTRL+C; the
+    // Issue #4091: name what was interrupted. `/stop` can arrive as SIGTERM; the
     // shutdown flag is already set, so the watch loop parks before its next
     // GitHub call and the in-flight check is abandoned, not awaited.
     const lastPhase = describeSolveProgressForDiagnostics(getLastProgress());
     if (lastPhase) await log(`🛑 Interrupted (${signal}) during ${lastPhase}`);
 
-    // Always auto-commit uncommitted changes on CTRL+C to preserve work
+    // Always auto-commit uncommitted changes on interrupt to preserve work
     if (ctx.branchName) {
       await trace('auto-commit: start');
       try {
@@ -59,7 +59,7 @@ export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChan
           ctx.branchName,
           $,
           log,
-          true, // always autoCommit on CTRL+C to preserve work
+          true, // always autoCommit on interrupt to preserve work
           false // no autoRestart
         );
         await trace('auto-commit: done');
@@ -70,7 +70,7 @@ export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChan
       }
     }
 
-    // Issue #2182: CTRL+C ends the working session, so the pull request must go back to
+    // Issue #2182: An interrupt ends the working session, so the pull request must go back to
     // "ready for review" exactly like a normal session end. This runs before the log upload
     // on purpose: it is two fast gh calls, while attaching a multi-MB log can be cut off by
     // the isolation backend's SIGKILL (#2052). A pull request left in draft can never be
@@ -91,7 +91,7 @@ export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChan
       await log('📎 Uploading interrupted session logs to Pull Request...');
       await trace('log-upload: start');
       try {
-        // Issue #4091: start-command SIGKILLs ~10 s after CTRL+C. Upload only the
+        // Issue #4091: Docker may escalate to SIGKILL. Upload only the
         // part not uploaded yet, capped, so the upload fits in that window.
         let upload = { logFile: getLogFile(), tail: false };
         try {

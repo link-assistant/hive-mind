@@ -331,7 +331,7 @@ hive-manager deploy --profile PROFILE tool-services --tools codex,claude --apply
 
 `tasks status ID`, `tasks stop ID` और `tasks report --collect ID` के साथ सत्र का UUID, निष्पादन का UUID या रिपॉज़िटरी, इश्यू या PR का URL दें। URL सभी मेल खाते कार्यों को UUID के क्रम में चुनता है। केवल सक्रिय कार्य रोके जाते हैं। `--output-format json`, `text` या `links-notation` चुनें। JSON में URL के लिए सूची और UUID के लिए एक ऑब्जेक्ट मिलता है। कार्य समाप्त होने की पुष्टि से पहले `launchPending` और `stopPending` देखें।
 
-Docker में `tasks stop ID --stop-timeout 2` दो सेकंड बाद कार्य को बलपूर्वक रोकता है। डिफ़ॉल्ट तीन सेकंड है। `HIVE_MIND_STOP_TIMEOUT_SECONDS` से अधिकतम दस सेकंड तय कर सकते हैं। तुरंत रोकने के लिए `--force` लगाएँ। Telegram में `/stop URL` कार्य रोकता है, `/stop URL --force` तुरंत रोकने का अनुरोध करता है और अकेला `/stop` चैट में नए कार्य लेना रोकता है।
+Docker में `tasks stop ID --stop-timeout 2` दो सेकंड बाद कार्य को बलपूर्वक रोकता है। डिफ़ॉल्ट तीन सेकंड है। `HIVE_MIND_STOP_TIMEOUT_SECONDS` से अधिकतम 60 सेकंड तय कर सकते हैं। तुरंत रोकने के लिए `--force` लगाएँ। Telegram में `/stop URL` कार्य रोकता है, `/stop URL --force` तुरंत रोकने का अनुरोध करता है और अकेला `/stop` चैट में नए कार्य लेना रोकता है।
 
 प्रतीक्षारत Codex कार्य लॉगिन फ़ाइल के पास एक साझा रजिस्टर इस्तेमाल करते हैं। लॉगिन बदलने पर, समय-समय पर कोटा जाँचने पर और सीमा रीसेट होने पर पहुँच सत्यापित होती है। लॉगआउट साझा क्रेडेंशियल हटाता है। यदि नया लॉगिन सत्यापित है लेकिन डेमन पहुँच रद्द होने की सूचना देता है, तो नया लॉगिन बनाए रखें, `codex app-server daemon restart` चलाएँ, क्लाइंट दोबारा खोलें और पहुँच जाँचें। [Codex #69820](https://github.com/openai/codex/issues/69820) और [#54184](https://github.com/openai/codex/issues/54184) देखें।
 

@@ -48,7 +48,7 @@ function sessionInfoFor(logPath) {
   };
 }
 
-async function runCompletion({ exitCode, pullRequestState, stop = false }) {
+async function runCompletion({ exitCode, pullRequestState, stop = false, launcherStop = false }) {
   await initI18n('en');
   await preloadAllLocales();
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-mind-2498-merged-'));
@@ -66,7 +66,7 @@ async function runCompletion({ exitCode, pullRequestState, stop = false }) {
     },
   };
   const options = {
-    statusProvider: async () => ({ exists: true, status: exitCode === 0 ? 'executed' : 'oom-killed', exitCode, oomKilled: true, cgroupMemory: { oomKills: 2, oomEvents: 3 }, isolation: 'docker', logPath }),
+    statusProvider: async () => ({ exists: true, status: exitCode === 0 ? 'executed' : 'oom-killed', exitCode, oomKilled: true, ...(launcherStop && { exitReason: 'stopped by request (SIGKILL)' }), cgroupMemory: { oomKills: 2, oomEvents: 3 }, isolation: 'docker', logPath }),
     exitFromLog: () => ({ finished: true, exitCode, endTime: '2026-10-06T07:48:18.798Z' }),
     backendAlive: async () => false,
     dockerContainerSizeProvider: async () => null,
@@ -149,6 +149,13 @@ test('a killed session with an open pull request is still recovered (behaviour p
     assert.ok(!text.includes('Detected at: ' + OOM_OBSERVED_AT));
   }
   assert.equal(run.uploads[0].monitoringContinues, true);
+});
+
+test('a launcher-confirmed stop without Telegram state is reported consistently after an earlier OOM', async () => {
+  const run = await runCompletion({ exitCode: 137, pullRequestState: OPEN, launcherStop: true });
+  assert.equal(run.launches.length, 0);
+  assert.match(run.completion, /stopped by user/i);
+  assert.match(run.comments.at(-1), /stopped by operator/i);
 });
 
 test('operator stop supersedes sticky OOM evidence before log upload', async () => {

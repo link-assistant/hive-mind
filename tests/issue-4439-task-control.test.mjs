@@ -65,6 +65,10 @@ esac\n`,
   }
   assert.equal((await run('status', id(2))).stopPending, true);
   assert.match(await readFile(join(dir, 'calls'), 'utf8'), /--stop-timeout 3/);
+  await run('stop', id(0), '--stop-timeout', '60');
+  await run('stop', id(0), '--force');
+  const calls = (await readFile(join(dir, 'calls'), 'utf8')).trim().split('\n');
+  assert.deepEqual(calls.slice(-2), [`--stop ${id(0)} --stop-timeout 60`, `--stop ${id(0)} --stop-timeout 0`]);
   const task = await run('report', '--collect', id(0));
   assert.equal(task.status, 'executing');
   assert.notEqual(task.evidence.signature, 'operator-stop');
@@ -181,4 +185,47 @@ test('the fast monitor delivers a manager stop at registration and detects exit 
   controller.abort();
   await watch();
   assert.deepEqual(calls, [[id(0), id(1), 2], id(0)]);
+});
+
+test('Codex evidence counts actual turns and command runs and attributes a Docker stop', async t => {
+  const cwd = await mkdtemp(join(tmpdir(), 'task-evidence-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const env = { ...process.env, HIVE_MIND_STATE_DIR: cwd, PATH: cwd + ':' + process.env.PATH };
+  const taskId = id(7);
+  const command = 'private task command';
+  const runItem = (type, id, command) => ({ type: `item.${type}`, item: { id, type: 'command_execution', command } });
+  const events = [
+    { type: 'turn.completed' }, // The bounded log can start after turn.started.
+    { type: 'turn.started' },
+    runItem('started', 'item_1', command),
+    runItem('completed', 'item_1', command),
+    runItem('started', 'item_2', 'rg no rollout found for thread id'),
+    runItem('completed', 'item_2', 'rg no rollout found for thread id'),
+    { type: 'turn.completed' },
+    { type: 'thread.started' },
+    { type: 'turn.started' },
+    runItem('started', 'item_1', command),
+    { type: 'turn.failed' },
+  ];
+  const log = events.map(event => `2026-12-13T17:00:00.123456789Z [2026-12-13T17:00:00.123Z] [STDOUT] ${JSON.stringify(event)}`);
+  log.push('[2026-12-13T17:00:00.123Z] [STDERR] {"type":"turn.completed"}', '{"type":', '{"type":"item.completed","item":{"type":"mcp_tool_call","result":{"type":"turn.completed"}}}');
+  log.push('[2026-12-13T17:00:00.123Z] [INFO] ⚠️  Session interrupted (SIGTERM)');
+  const logPath = join(cwd, 'codex.log');
+  await writeFile(logPath, `${log.join('\n')}\n`);
+  const task = { uuid: taskId, status: 'executed', exitCode: 137, memoryExhausted: true, endTime: '2026-12-13T17:01:00Z', logPath, options: { isolated: 'docker', stopRequestedAt: '2026-12-13T17:00:00Z' } };
+  await writeFile(
+    join(cwd, '$'),
+    `#!/bin/sh
+echo '${JSON.stringify({ executions: [task] })}'
+`,
+    { mode: 0o700 }
+  );
+  const report = mode => promisify(execFile)('bash', ['src/hive-manager/cli.sh', 'tasks', 'report', mode, taskId], { env });
+  const collection = await report('--collect');
+  const { evidence } = JSON.parse(collection.stdout);
+  assert.equal(evidence.turns, 3);
+  assert.deepEqual(evidence.repeatedCommands, [2]);
+  assert.equal(evidence.signature, 'operator-stop');
+  assert.doesNotMatch(collection.stdout, /private task command/);
+  await assert.rejects(report('--incident'), /Operator stop .*not a publishable crash/);
 });

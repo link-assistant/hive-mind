@@ -104,26 +104,39 @@ export const FATAL_MEMORY_PATTERNS = [
 
 // Only solve's own complete lines count. Tool output and quoted historical
 // comments in stream-json must never become control signals.
-const stripLogPrefix = line =>
+export const stripSessionLogPrefix = line =>
   line
     .trim()
     .replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z\s+/, '')
-    .replace(/^(?:\[(?:\d{4}-\d\d-\d\d[^\]]*|INFO|WARN(?:ING)?|ERROR|STDERR|STDOUT)\]\s*)+/i, '');
+    .replace(/^(?:\[(?:\d{4}-\d\d-\d\d[^\]]*|INFO|WARN(?:ING)?|ERROR)\]\s*)+/i, '');
+
+// Older launchers may forward the entire matched command as the reason
+// for memoryExhausted, complete with Docker and solve log prefixes.
+export function isQuotedMemoryReason(reason) {
+  return typeof reason === 'string' && /^(?:\[STDOUT\]|(?:\[STDERR\]\s*)?[{"])/i.test(stripSessionLogPrefix(reason));
+}
 
 export function readExitMarkers(text) {
   let interrupt = null,
     child = null,
-    firstOom = null;
+    firstOom = null,
+    autoCommit = null,
+    logUpload = null;
   for (const raw of String(text || '').split('\n')) {
     if (raw.length > 2048) continue;
-    const line = stripLogPrefix(raw);
+    const line = stripSessionLogPrefix(raw);
     if (/^(?:⚠️?\s*)?Session interrupted (?:by user \(CTRL\+C\)|\((?:SIGINT|SIGTERM|interrupt signal)\))$/.test(line)) interrupt = line;
+    const step = /^\[interrupt\] \+\d+ms (auto-commit|log-upload): (start|done)$/.exec(line);
+    if (step?.[1] === 'auto-commit') autoCommit = step[2];
+    if (step?.[1] === 'log-upload') logUpload = step[2];
+    if (/^📎 Uploading (?:interrupted session logs to Pull Request|log using gh-upload-log)\.\.\.$/.test(line)) logUpload = 'start';
+    if (/^(?:📎 (?:Failure|Finished-with-errors|Usage-limit execution)|✅ Solution draft) log uploaded to /.test(line)) logUpload = 'done';
     const exit = /^(?:❌\s*)?(Claude|Codex|Gemini|OpenCode|Qwen Code|Agent) (?:exited|command failed) with exit code (\d{1,3})\b/i.exec(line);
     if (exit) child = { tool: exit[1], code: Number(exit[2]) };
     const watcher = /^Reason: .*cgroup OOM kill first observed at ([\dT:.Z-]+)$/.exec(line);
     if (watcher) firstOom = watcher[1];
   }
-  return { interrupt, child, firstOom };
+  return { interrupt, child, firstOom, autoCommit, logUpload };
 }
 
 /**
@@ -139,11 +152,12 @@ export function readExitMarkers(text) {
  */
 export const findFatalMemoryMarker = text => {
   if (!text || typeof text !== 'string') return null;
-  for (const raw of text
-    .slice(-512 * 1024)
-    .split('\n')
-    .reverse()) {
-    const line = stripLogPrefix(raw);
+  // A bounded excerpt may begin halfway through a quoted command.
+  const start = Math.max(0, text.length - 512 * 1024);
+  const lines = text.slice(start).split('\n');
+  const first = start && text[start - 1] !== '\n' ? 1 : 0;
+  for (let i = lines.length - 1; i >= first; i--) {
+    const line = stripSessionLogPrefix(lines[i]).replace(/^\[STDERR\]\s*/i, '');
     // A JSON stream record can quote an entire prior crash, including escaped newlines.
     if (!/^(?:FATAL ERROR:|JavaScript heap out of memory|<--- Last few GCs --->|Array buffer allocation failed|memory allocation of |fatal error: runtime:|(?:terminate called .*|what\(\):\s*)?std::bad_alloc)/.test(line)) continue;
     for (const { id, runtime, pattern } of FATAL_MEMORY_PATTERNS) {

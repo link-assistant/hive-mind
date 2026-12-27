@@ -1,17 +1,22 @@
 import { launchSignature } from './launch-failure.mjs';
 import { hasMainOom } from '../../../recovery/oom.mjs';
 import { historyFailure } from '../../../codex-state/failure.mjs';
-import { readExitMarkers } from '../../runtime/child-exit.mjs';
+import { isQuotedMemoryReason, readExitMarkers } from '../../runtime/child-exit.mjs';
 
 const isLive = attempt => ['executing', 'running', 'launching', 'paused', 'queued', 'pending'].includes(attempt?.status);
 export function stoppedAttempt(attempt) {
   if (!attempt || isLive(attempt) || hasMainOom(attempt)) return false;
   // A cgroup flag can describe an earlier child. A confirmed interrupt in
   // this attempt's own log takes precedence unless the main process OOMed.
+  if (/^stopped by (?:user|operator|request)\b/i.test(attempt.exitReason || '')) return true;
   if (attempt.oomKilled && !attempt.stopConfirmed) return false;
-  return attempt.status === 'stopped' || /^stopped by (?:user|operator|request)/i.test(attempt.exitReason || '') || Boolean((attempt.stopConfirmed || attempt.stopDeliveredAt) && [130, 137, 143].includes(attempt.exitCode));
+  return attempt.status === 'stopped' || Boolean((attempt.stopConfirmed || attempt.stopDeliveredAt) && [130, 137, 143].includes(attempt.exitCode));
 }
-export const memoryFailure = attempt => !stoppedAttempt(attempt) && (attempt?.oomKilled === true || attempt?.memoryExhausted === true || attempt?.exitEvidence?.mainOom === true || attempt?.options?.exitEvidence?.mainOom === true || attempt?.cgroupMemory?.oomKills > 0 || /^memory-exhaustion\b/.test(attempt?.exitReason || ''));
+export function memoryFailure(attempt) {
+  if (stoppedAttempt(attempt)) return false;
+  if (attempt?.oomKilled === true || attempt?.exitEvidence?.mainOom === true || attempt?.options?.exitEvidence?.mainOom === true || attempt?.cgroupMemory?.oomKills > 0) return true;
+  return !isQuotedMemoryReason(attempt?.memoryExhaustedReason) && (attempt?.memoryExhausted === true || /^memory-exhaustion\b/.test(attempt?.exitReason || ''));
+}
 
 const solverLogPrefix = /^\[\d{4}-\d{2}-\d{2}T[\d:.]+Z\] \[(?:INFO|ERROR|WARNING|WARN)\] /;
 const dockerLogPrefix = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z /;
@@ -109,11 +114,11 @@ export function classifyTaskFailure(attempt, text = '') {
   if (!(attempt.exitCode > 0)) return undefined;
   if (attempt.exitCode === 127 && /^\s*\/[\w-]+\s/.test(attempt.command || '')) return 'alias-127';
   if (hasMainOom(attempt)) return 'cgroup-oom';
+  const { child, interrupt } = readExitMarkers(text);
+  if (interrupt && !attempt.exitEvidence?.mainOom) return 'operator-stop';
   if (/no rollout found for thread id/i.test(text)) return 'codex-no-rollout';
   if (text.includes('Result event received') && text.includes('Stream timeout') && text.includes('failed with exit code 143')) return 'stream-close-timeout';
   const memoryExhausted = memoryFailure(attempt);
-  const { child, interrupt } = readExitMarkers(text);
-  if (interrupt && !attempt.exitEvidence?.mainOom) return 'operator-stop';
   if (memoryExhausted && child?.code === 137) return child.tool.toLowerCase().replaceAll(' ', '-') + '-oom';
   if (/Codex (?:exited|command failed) with exit code 137/.test(text) && (memoryExhausted || /oom_kill=[1-9]|OOM killer has killed [1-9]|"oomKills":\s*[1-9]/.test(text))) return 'codex-oom';
   if (memoryExhausted) return attempt.oomKilled || attempt.cgroupMemory?.oomKills || attempt.exitEvidence?.mainOom ? 'cgroup-oom' : 'memory-exhaustion';

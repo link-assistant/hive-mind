@@ -552,7 +552,7 @@ const runTask = async (params, taskEnv) => {
   const getCgroupMemory = params.readCgroupMemory || readCgroupMemory;
   const { tempDir, branchName, prompt, systemPrompt: originalSystemPrompt, argv, log, formatAligned, getResourceSnapshot, forkedRepo, feedbackLines, codexPath, $, owner, repo, prNumber, issueNumber = null, prUrl = null, createAttributionSession, capabilityPreflight, calculatePricing = calculateCodexPricing, waitForRetryDelay = waitWithCountdown, verifyCapabilityExecutionCatalog = verifyCodexCapabilityExecutionCatalog } = params;
   const systemPrompt = withGeolocationPolicy(originalSystemPrompt, argv);
-  const shellQuote = value => `"${String(value).replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
+  const shellQuote = value => `"${String(value).replace(/[\\"$`]/g, '\\$&')}"`;
   const expectedBaseBranch = String(argv?.baseBranch || '').trim();
   const codexAttribution = await createToolAttribution({ tool: 'codex', argv, repositoryPath: tempDir, issueNumber, prNumber, prUrl, log, createAttributionSession }); // Issue #3279: `--tool agent`'s attribution, fed from `codex exec --json`
   // Retry configuration
@@ -923,7 +923,10 @@ const runTask = async (params, taskEnv) => {
       ]) {
         if (!remaining.trim()) continue;
         if (source === 'stderr') stderrError = findCodexStderrError(remaining, stderrError);
-        else await codexAttribution.observeText(remaining);
+        else {
+          if (argv.verbose) await log(remaining, { stream: 'stdout' });
+          await codexAttribution.observeText(remaining);
+        }
         codexJsonState = parseCodexExecJsonOutput(remaining, codexJsonState, mappedModel, { source, onEvent: retryProgress.observe });
         await retryProgress.flushLog();
         await baseBranchCommandIntervention.handleCommandExecutions(codexJsonState.commandExecutions);

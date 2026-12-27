@@ -1050,10 +1050,11 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         infoBlock: sessionInfo?.infoBlock || '',
         pullRequestUrl,
         pullRequestState,
-        extraSections: [...subscriptionBlockedExtraSections, ...resourceLimitExtraSections, ...limitsExtraSections, ...killReport.sections, ...resumeExtraSections, ...diskExtraSections, ...dockerTaskContainerExtraSections],
+        extraSections: [...subscriptionBlockedExtraSections, ...resourceLimitExtraSections, ...limitsExtraSections, ...killReport.sections, ...(killReport.stopped ? [] : resumeExtraSections), ...diskExtraSections, ...dockerTaskContainerExtraSections],
         resumedAs: killRecovery.resumed ? killRecovery.sessionId : null,
         recoveryCount: killRecovery.resumed ? killRecovery.attempt : null,
         launchUnobserved,
+        stoppedByOperator: killReport.stopped,
         killCause: killReport.survived ? null : killReport.diagnosis?.cause || null,
       });
       // Update the original reply message if messageId is available, otherwise send new message

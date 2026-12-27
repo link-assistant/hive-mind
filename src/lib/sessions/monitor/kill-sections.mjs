@@ -23,6 +23,7 @@ import { Worker } from 'node:worker_threads';
 import fs from 'fs/promises';
 import { classifySessionOutcome } from '../../logging/work-session-formatting.mjs';
 import { buildKillDiagnosticsSection, formatKillDiagnosticsSection, formatKillRecoverySection, KILL_CAUSE_FORCED_KILL, KILL_CAUSE_OUT_OF_MEMORY } from '../kill/diagnostics.mjs';
+import { stoppedAttempt } from '../../cli/tasks/failure-signature.mjs';
 import { hasMainOom, hasCgroupOom } from '../../../recovery/oom.mjs';
 import { getOomEventObservedAt } from './oom.mjs';
 import { resolveOnSessionKillPolicy } from '../kill/policy.mjs';
@@ -121,7 +122,7 @@ export async function buildKillCompletionSections({ sessionName, sessionInfo, st
     const outcome = classifySessionOutcome({ exitCode, status });
     const observedAt = getOomEventObservedAt(sessionInfo);
     const killed = outcome.killed === true;
-    const stop = sessionInfo?.stopRequestedByUser === true || Boolean(statusResult?.stopRequestedAt || statusResult?.options?.stopRequestedAt);
+    const stop = sessionInfo?.stopRequestedByUser === true || stoppedAttempt(statusResult);
     const event = hasContainerOomEvidence({ sessionInfo, statusResult });
     const survived = !stop && !outcome.failed && event;
     const oomEventOnly = !stop && outcome.failed && !killed && event;

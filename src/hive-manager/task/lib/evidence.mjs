@@ -1,6 +1,6 @@
 import { parseSolveProgressEvent } from '../../../lib/cli/solve/progress-event.mjs';
 import { persistenceWarning, startupEvidence } from '../../../lib/cli/tasks/launch-failure.mjs';
-import { readExitMarkers } from '../../../lib/runtime/child-exit.mjs';
+import { readExitMarkers, stripSessionLogPrefix } from '../../../lib/runtime/child-exit.mjs';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { classifyTaskFailure, hasCodexUpdateFailure } from '../../../lib/cli/tasks/failure-signature.mjs';
@@ -36,10 +36,66 @@ function repeatedCount(text, pattern, minimum) {
     if (counts.size >= 4096 && !counts.has(match[1])) continue;
     counts.set(match[1], (counts.get(match[1]) ?? 0) + 1);
   }
+  return mostRepeated(counts, minimum);
+}
+
+function mostRepeated(counts, minimum) {
   return [...counts.values()]
     .filter(count => count >= minimum)
     .sort((a, b) => b - a)
     .slice(0, 3);
+}
+
+// Only top-level stdout events describe the active run. Tool results may
+// themselves contain event objects copied from a different execution.
+function streamActivity(lines) {
+  let turns = 0;
+  let turnOpen = false;
+  let assistantMessages = 0;
+  let reportedTurns = 0;
+  const legacy = [];
+  const pending = new Set();
+  const commands = new Map();
+  for (const line of lines) {
+    const message = line.replace(/^\[STDOUT\]\s*/i, '');
+    if (!message.startsWith('{')) continue;
+    let event;
+    try {
+      event = JSON.parse(message);
+    } catch {
+      continue;
+    }
+    if (!(typeof event.type === 'string' && event.type.startsWith('item.')) && /"(?:command|cmd)"\s*:/.test(message)) legacy.push(message);
+    if (event.type === 'assistant') assistantMessages++;
+    if (Number.isSafeInteger(event.num_turns)) reportedTurns = Math.max(reportedTurns, event.num_turns);
+    if (event.type === 'thread.started') {
+      turnOpen = false;
+      pending.clear();
+    } else if (event.type === 'turn.started') {
+      turns++;
+      turnOpen = true;
+    } else if (event.type === 'turn.completed' || event.type === 'turn.failed') {
+      // The excerpt may start halfway through a turn.
+      if (!turnOpen) turns++;
+      turnOpen = false;
+    }
+    if (event.type !== 'item.started' && event.type !== 'item.completed') continue;
+    const { command, id, type } = event.item || {};
+    if (type && type !== 'command_execution') continue;
+    if (typeof command !== 'string' && !(Array.isArray(command) && command.every(arg => typeof arg === 'string'))) continue;
+    // A killed command can have only a start. Without an ID, count the
+    // completion so a start/completion pair still counts just once.
+    if (event.type === 'item.started') {
+      if (!id || pending.has(id)) continue;
+      pending.add(id);
+    } else if (pending.delete(id)) continue;
+    const key = JSON.stringify(command);
+    if (commands.size < 4096 || commands.has(key)) commands.set(key, (commands.get(key) || 0) + 1);
+  }
+  // Other tools emit unpaired commands. Keep their existing threshold.
+  const unpaired = repeatedCount(legacy.join('\n'), /"(?:command|cmd)"\s*:\s*("(?:[^"\\\n]|\\.){1,500}"|\[[^\n]{1,500}?\])/g, 20);
+  const repeatedCommands = [...mostRepeated(commands, 2), ...unpaired].sort((a, b) => b - a).slice(0, 3);
+  return { turns: Math.max(turns, assistantMessages, reportedTurns), repeatedCommands };
 }
 
 export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt) {
@@ -55,13 +111,11 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
     if (command.includes('/tmp/hive-mind-disk-baseline-') && command.includes('while [ ! -e "$gate" ];') && launchFailure.running === false) launch.taskNeverStarted = true;
   }
   if (!available) return { available, signature, ...launch };
-  const output = text
-    .split('\n')
-    .map(line => line.replace(/^(?:\d{4}-\d{2}-\d{2}T[\d:.]+Z +)?(?:\[(?:\d{4}-\d{2}-\d{2}T[\d:.]+Z|WARN|WARNING|ERROR|INFO)\] +)*/, ''))
-    .filter(line => !/^\s*(?:[[{}"\]]|[-+]\s)|"\w+"\s*:/.test(line));
+  const lines = text.split('\n').map(stripSessionLogPrefix);
+  const activity = streamActivity(lines);
+  const output = lines.filter(line => !/^\s*(?:[[{}"\]]|[-+]\s)|"\w+"\s*:/.test(line));
   const plainTurns = output.reduce((maximum, line) => Math.max(maximum, Number(/Session num_turns:\s*(\d{1,8})\b/.exec(line)?.[1] ?? 0)), 0);
-  const count = pattern => [...text.matchAll(pattern)].length;
-  const turns = Math.max(plainTurns, count(/"type"\s*:\s*"turn\.started"/g), count(/"type"\s*:\s*"turn\.completed"/g), count(/"type"\s*:\s*"assistant"/g), Number(/"num_turns"\s*:\s*(\d{1,8})/.exec(text)?.[1] || 0));
+  const turns = Math.max(plainTurns, activity.turns);
   const { child } = readExitMarkers(text);
   if (launchFailure) {
     launch.zeroTurns = turns === 0;
@@ -73,13 +127,7 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
   const providerRetries = new Set(output.filter(line => line.includes('responses_retry: retrying response stream'))).size;
   const retries = output.filter(line => /Retry \d+ in .{1,240}\((?:session preserved|resume requested)\b/.test(line)).length;
   const reconnects = output.filter(line => line.includes('Reconnecting... waiting for network')).length;
-  // Codex echoes each command on completion. Count one invocation, including
-  // argv arrays, without publishing any command content.
-  const commands = text
-    .split('\n')
-    .filter(line => !/"type"\s*:\s*"item\.started"/.test(line))
-    .join('\n');
-  const repeatedCommands = repeatedCount(commands, /"(?:command|cmd)"\s*:\s*("(?:[^"\\\n]|\\.){1,500}"|\[[^\n]{1,500}?\])/g, 20);
+  const { repeatedCommands } = activity;
   const repeatedToolCalls = repeatedCount(text, /"type"\s*:\s*"mcp_tool_call"[^\n]{0,200}?("server"\s*:\s*"[^"\n]{1,100}"[^\n]{0,100}?"tool"\s*:\s*"[^"\n]{1,200}"[^\n]{0,100}?"arguments"\s*:\s*\{[^{}\n]{0,300}\})/g, 20);
   const repeatedMessages = repeatedCount(text, /"type"\s*:\s*"(?:agent_message|text)"[^\n]{0,200}?"text"\s*:\s*"((?:[^"\\\n]|\\.){1,300})"/g, 10);
   return { available, bounded, signature, ...launch, ...(child && { child }), ...(hasCodexUpdateFailure(text) && { codexUpdateFailed: true }), turns, noChanges, ...(providerRetries && { providerRetries }), ...(confirmed && { confirmedSuccess: true }), possibleFalseSuccess: attempt.exitCode === 0 && !confirmed && (noChanges || (turns >= 1 && turns <= 2)), retries, reconnects, repeatedCommands, repeatedToolCalls, repeatedMessages };

@@ -300,7 +300,7 @@ export async function attachIntermediateSessionLog({ attachLogs, completed = fal
         verbose,
       })
     );
-    return { uploaded: ok !== false, skipped: null };
+    return { uploaded: ok !== false, skipped: null, ...(ok?.links ? { links: ok.links } : {}) };
   } catch (error) {
     if (verbose) console.log(`[VERBOSE] Intermediate log upload failed: ${error?.message || error}`);
     return { uploaded: false, skipped: `error: ${error?.message || error}` };

@@ -60,3 +60,75 @@ test('same-execution recovery ignores previous cgroup samples and reports positi
   assert.equal(observeMemory(session, { cgroupMemory: { oomKills: 2 } }), null);
   assert.equal(observeMemory(session, { cgroupMemory: { oomKills: 4 } }).delta, 2);
 });
+
+import { resumeAfterToolKill } from '../src/lib/cli/solve/tool-kill-resume.mjs';
+import { monitorOwnsInterruption } from '../src/lib/cli/solve/memory-interruption.mjs';
+import { streamWithRouterAuthenticationGuard } from '../src/lib/router/command-stream.mjs';
+import { reconcileToolMemory } from '../src/lib/sessions/memory-report.mjs';
+import { parseRecoveryLogEvent } from '../src/lib/sessions/recovery-lifecycle.mjs';
+
+const killed = { success: false, errorInfo: { exitCode: 137, oomKillDelta: 2, cgroupMemory: { before: { oomKills: 0 }, after: { oomKills: 2 } } } };
+const managed = { HIVE_MIND_PARENT_SESSION_ID: 'task' };
+test('only a managed interruption with new cgroup evidence defers its terminal upload', () => {
+  assert.equal(monitorOwnsInterruption(killed, managed), true);
+  for (const errorInfo of [{ exitCode: 137 }, { ...killed.errorInfo, exitCode: 1 }, { ...killed.errorInfo, oomKillDelta: 0 }]) assert.equal(monitorOwnsInterruption({ errorInfo }, managed), false);
+  assert.equal(monitorOwnsInterruption(killed, {}), false);
+});
+for (const prNumber of [178, 82, 91, 38, 32]) {
+  test('tool recovery publishes before and after confirmed output #' + prNumber, async () => {
+    const comments = new Map();
+    let atStart;
+    const result = await resumeAfterToolKill({
+      toolResult: killed,
+      argv: { tool: 'codex' },
+      env: { HIVE_MIND_SESSION_KILL_RESUME_DELAY: '0' },
+      $: () => {},
+      owner: 'test',
+      repo: 'repo',
+      prNumber,
+      postComment: async ({ body, commentId }) => {
+        const id = String(commentId || comments.size + 1);
+        comments.set(id, body);
+        return { ok: true, commentId: id };
+      },
+      runIteration: async () => {
+        assert.equal(comments.size, 1);
+        const stream = streamWithRouterAuthenticationGuard({ tool: 'codex', command: { stream: () => [{ type: 'stdout' }, { type: 'stdout' }] }, env: {} });
+        for await (const chunk of stream) if (chunk.type === 'stdout') atStart ??= [...comments.values()];
+        return { success: true };
+      },
+    });
+    assert.equal(result.toolResult.success, true);
+    assert.equal(atStart.length, 2);
+    assert.match(atStart[0], /Solution Draft Log/);
+    assert.match(atStart[1], /AI Work Session Started[\s\S]*#issuecomment-1/);
+    assert.equal(comments.size, 2);
+    assert.match(comments.get('2'), /completed successfully/);
+  });
+}
+test('nested tool recovery leaves delivery to its monitor and refuses unrelated log events', async () => {
+  const session = {};
+  const status = killed.errorInfo.cgroupMemory;
+  observeMemory(session, { cgroupMemory: status.after }, { running: true });
+  const records = [];
+  await resumeAfterToolKill({
+    toolResult: killed,
+    argv: { tool: 'codex' },
+    env: { ...managed, HIVE_MIND_SESSION_KILL_RESUME_DELAY: '0' },
+    $: () => {},
+    owner: 'test',
+    repo: 'repo',
+    prNumber: 178,
+    postComment: async () => records.push('duplicate'),
+    log: async body => records.push(body),
+    runIteration: async () => {
+      throw new Error('preflight refused');
+    },
+  });
+  assert.ok(!records.includes('duplicate'));
+  const event = parseRecoveryLogEvent(records.join('\n'));
+  assert.equal(reconcileToolMemory(session, { ...event, memory: { ...event.memory, kills: 1 } }), false);
+  assert.equal(reconcileToolMemory(session, event), true);
+  assert.equal(session.memoryReports[0].startedAt, undefined);
+  assert.equal(session.memoryReports[0].stopped, true);
+});

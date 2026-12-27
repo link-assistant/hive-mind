@@ -268,7 +268,7 @@ export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, s
     logPath,
     pullRequestUrl,
     attachLog: typeof attachLog === 'function' ? options => uploadAttemptLog(range, options, attachLog) : null,
-    attachOptions: { ...attachOptions, monitoringContinues: resumed },
+    attachOptions: { ...attachOptions, monitoringContinues: resumed, ...(sessionInfo?.memoryReports?.length ? { memoryAttachment: true } : {}) },
     customTitle: diagnosis?.stoppedByOperator ? '📎 Working-session log (stopped by operator)' : `${outcome} ${SOLUTION_DRAFT_LOG_MARKER} — ${cause}, exit ${exitCode ?? 'unknown'}, ${action}`,
     verbose,
   });
@@ -278,7 +278,7 @@ export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, s
   if (resumed && sessionInfo?.recoveryLifecycle?.commentUrl) return { posted: true, url: sessionInfo.recoveryLifecycle.commentUrl, logUploaded: upload.uploaded };
   if (sessionInfo?.memoryReports?.length) {
     const record = sessionInfo.memoryReports.at(-1);
-    return { posted: Boolean(record.warningUrl), url: null, logUploaded: upload.uploaded };
+    return { posted: Boolean(record.warningUrl), url: null, logUploaded: upload.uploaded, links: upload.links };
   }
   const body = buildKillRecoveryNotice({
     diagnosis,

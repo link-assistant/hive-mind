@@ -1,4 +1,5 @@
 /** Recovery lifecycle shared by the monitor and in-process retries (#2498). */
+import { reconcileToolMemory, publishMemoryReports } from './memory-report.mjs';
 import { sessionLogStartBytes } from './recovery-footer.mjs';
 import fs from 'node:fs/promises';
 import { readLogTailText } from '../logging/bounded-read.mjs';
@@ -112,6 +113,10 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
     const issueUrl = sessionInfo.urlContext?.type === 'issue' ? sessionInfo.urlContext.normalized || sessionInfo.url || null : getSessionIssueContext(sessionInfo)?.normalized || null;
     if (!pr && issueUrl && (reason || nextPhase === 'failed' || /\/issues\/\d+#issuecomment-\d+$/.test(state.commentUrl || ''))) pr = issueUrl;
     let githubDelivered = !pr;
+    if (reconcileToolMemory(sessionInfo, event)) {
+      persist();
+      await publishMemoryReports(sessionInfo, { ...options, pullRequestUrl: pullRequestUrl || sessionInfo.resolvedPullRequestUrl, persist, verbose });
+    }
     if (pr && !sessionInfo.memoryReports?.length) {
       if (state.commentUrl && !state.commentUrl.startsWith(pr + '#')) state.commentUrl = null;
       const posted = await postKillRecoveryNotice({ pullRequestUrl: pr, commentUrl: state.commentUrl, body: `${RECOVERY_LIFECYCLE_MARKER}\n${text}`, fileSuffix: `lifecycle-${String(sessionName).replace(/[^A-Za-z0-9._-]/g, '-')}`, runCommand: options.runCommand, verbose });

@@ -5,7 +5,8 @@ import { hasCgroupOom, hasMainOom } from '../../recovery/oom.mjs';
 // contents, session identifiers or provider errors belong in these comments.
 export function warningBody(item) {
   const lines = ['## ⚠️ Solution Draft Log', ''];
-  if (item.interrupted) lines.push('⚠️ Container memory limit reached. The attempt was interrupted.');
+  if (item.stopReason) lines.push(item.stopReason, 'The container also recorded an OOM event.');
+  else if (item.interrupted) lines.push('⚠️ Container memory limit reached. The attempt was interrupted.');
   else if (item.exitCode === 0) lines.push('⚠️ Container memory limit reached. The session finished successfully.');
   else if (item.running) lines.push('⚠️ Container memory limit reached. The session is still running.');
   else lines.push('⚠️ Container memory limit reached. Impact on the session is unknown.');
@@ -22,24 +23,32 @@ export function warningBody(item) {
     if (Number.isSafeInteger(item[name])) lines.push(label + ' ' + item[name]);
   }
   if (item.stopped) lines.push('No replacement session was launched.');
-  if (item.attachment) lines.push('', 'Sanitized log attachment ' + item.attachment + '.');
+  if (item.links) lines.push('', item.links);
+  else if (item.attachment) lines.push('', 'Sanitized log attachment ' + item.attachment + '.');
   return lines.join('\n');
 }
 
 export function restartBody(item) {
-  const lines = ['## 🤖 AI Work Session Started', '', 'Automatically resumed at ' + item.startedAt + ' after [the OOM interruption](' + item.warningUrl + ').', '', 'Attempt ' + (item.number + 1) + ' · ' + (item.outcome || 'running') + '.'];
+  const lines = ['## 🤖 AI Work Session Started', '', 'Automatically resumed at ' + item.startedAt + ' after [the OOM interruption](' + item.warningUrl + ')' + (item.maxAttempts ? ' (recovery ' + item.recovery + '/' + item.maxAttempts + ')' : '') + '.', '', 'Attempt ' + (item.number + 1) + ' · ' + (item.outcome || 'running') + '.'];
+  if (item.runtimeLine) lines.push('', item.runtimeLine);
   return lines.join('\n');
 }
 
 export function observeMemory(session, status, { running = false, exitCode = null, observedAt = session.oomEventObservedAt, attach = false, now = new Date().toISOString() } = {}) {
-  const number = (session.killRecoveryAttempts || 0) + (session.killRecoverySessionId ? 0 : 1);
+  const number = (session.memoryToolAttempts || 0) + (session.killRecoveryAttempts || 0) + (session.killRecoverySessionId ? 0 : 1);
   const previous = session.memoryReports?.at(-1);
   const current = previous?.number === number ? previous : null;
   const sample = status?.cgroupMemory;
   const kills = sample?.oomKills;
   const main = hasMainOom(status);
   if (!current && !observedAt && !hasCgroupOom(status)) return null;
-  if (current?.startedAt) return current;
+  if (current?.startedAt) {
+    if (!current.toolAttempt || !(kills > current.kills || main)) return null;
+    // Another kill in the same container belongs to the resumed tool.
+    session.memoryKillBaseline = current.kills;
+    session.memoryToolAttempts = (session.memoryToolAttempts || 0) + 1;
+    return observeMemory(session, status, { running, exitCode, observedAt: now, attach, now });
+  }
   if (!current && !main && !observedAt && Number.isSafeInteger(session.memoryKillBaseline) && kills <= session.memoryKillBaseline) return null;
   const item = current || { number, observedAt: observedAt || now };
   if (!current) (session.memoryReports ??= []).push(item);
@@ -67,10 +76,14 @@ export async function publishMemoryReports(session, { pullRequestUrl, runCommand
     if (item.target && item.target !== target) return false;
     for (const kind of ['warning', 'start']) {
       if (kind === 'start' && !item.startedAt) continue;
+      if (kind === 'start' && verbose && !item.runtimeLine && session.tool && /^[a-z0-9-]{1,30}$/i.test(session.tool)) {
+        const { formatSessionRuntimeLine } = await import('./runtime-provenance.mjs');
+        item.runtimeLine = formatSessionRuntimeLine({ tool: session.tool });
+      }
       const body = kind === 'warning' ? warningBody(item) : restartBody(item);
       if (item[kind + 'Body'] === body) continue;
       const commentUrl = item[kind + 'Url'];
-      const posted = await publish({ pullRequestUrl: target, commentUrl, body, runCommand, verbose, fileSuffix: 'memory-' + globalThis.crypto.randomUUID() });
+      const posted = await publish({ pullRequestUrl: target, commentUrl, body, runCommand, verbose, fileSuffix: 'memory-' + globalThis.crypto.randomUUID() }).catch(() => ({ posted: false }));
       const url = posted.url || commentUrl;
       if (!posted.posted || !url?.startsWith(target + '#')) {
         item.pending = true;
@@ -84,5 +97,19 @@ export async function publishMemoryReports(session, { pullRequestUrl, runCommand
       persist();
     }
   }
+  return true;
+}
+
+// Only a matching container sample can authorize a nested tool update.
+// Never use comment IDs or URLs supplied by worker output.
+export function reconcileToolMemory(session, event) {
+  const memory = event?.memory;
+  const item = session.memoryReports?.at(-1);
+  if (!item || !Number.isSafeInteger(memory?.kills) || memory.kills <= 0 || memory.kills !== item.kills || !(memory.delta > 0) || (item.toolAttempt && event.attempt !== item.toolAttempt)) return false;
+  item.toolAttempt = event.attempt;
+  item.interrupted = true;
+  if (!item.startedAt && Number.isFinite(Date.parse(memory.confirmedAt))) item.startedAt = new Date(memory.confirmedAt).toISOString();
+  if (item.startedAt && ['completed', 'failed'].includes(event.phase)) item.outcome = event.phase === 'completed' ? 'tool completed successfully' : 'tool attempt failed';
+  if (!item.startedAt && ['cancelled', 'failed'].includes(event.phase)) item.stopped = true;
   return true;
 }

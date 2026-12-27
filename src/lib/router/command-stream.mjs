@@ -1,3 +1,4 @@
+import { confirmToolStart } from '../../recovery/tool-start.mjs';
 import { assertRouterTaskAuthentication, formatRouterAuthViolation, isRouterAuthGuardRequired, startRouterAuthGuard } from './auth-guard.mjs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { createNetworkRetryWindow } from '../network/retry-window.mjs';
@@ -108,6 +109,10 @@ export function streamWithRouterAuthenticationGuard({ command, tool, env, cwd, l
         for (;;) {
           const next = await iterator.next();
           if (next.done) break;
+          if (next.value?.type === 'stdout' || next.value?.type === 'stderr') {
+            const confirmation = confirmToolStart();
+            if (confirmation) await confirmation;
+          }
           yield next.value;
         }
         completed = true;

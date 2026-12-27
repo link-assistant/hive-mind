@@ -523,6 +523,9 @@ const logCommentKey = options => [options.owner, options.repo, options.targetTyp
  * @returns {Promise<boolean>} Whether the log was attached.
  */
 export async function attachLogToGitHub(options) {
+  // The monitor owns the editable warning and its delivery state. Return
+  // only the sanitized attachment links, without advancing solver log coverage.
+  if (options.memoryAttachment) return attachLogToGitHubOnce(options);
   // The safety net can run immediately after a lost POST reply. Do not send
   // the same session log again when the first comment may already exist.
   const key = logCommentKey(options);
@@ -594,6 +597,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
   const failureAction = normalizeFailureActionSection(failureActionSection ?? buildIssueFailureActionSection(targetType));
   const failureReport = { logSizeBytes: 0, isPublic: false, attempts: null, failureAction: errorMessage ? failureAction : '' };
   const reportUploadFailure = async failureReason => {
+    if (options.memoryAttachment) return false;
     const posted = await postLogUploadFailureComment({ $, owner, repo, targetNumber, targetType, log, errorMessage, failureReason, logFile, sessionEndFooter, ...failureReport });
     if (posted === true) outcome.uploadFailureCommentPosted = true; // Issue #4087
     return posted;
@@ -714,7 +718,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
     // ("FATAL ERROR: Reached heap limit"). A log that cannot possibly fit in a
     // comment is now never read into memory at all: it streams straight to
     // gh-upload-log, which sanitizes it block by block.
-    const canBuildInlineComment = !useLargeFileMode && logStats.size <= githubLimits.commentMaxSize;
+    const canBuildInlineComment = !options.memoryAttachment && !useLargeFileMode && logStats.size <= githubLimits.commentMaxSize;
     let logComment = '';
     if (canBuildInlineComment) {
       // Read and sanitize log content
@@ -745,7 +749,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
       await log('  📎 Uploading log using gh-upload-log...');
       try {
         // Check if repository is public or private Issue #1173: Use public upload for public repos, private for private repos
-        let isPublicRepo = true;
+        let isPublicRepo = false;
         try {
           const repoVisibilityResult = await $(QUIET_PROBE)`gh api repos/${owner}/${repo} --jq .visibility`;
           if (repoVisibilityResult.code === 0) {
@@ -800,6 +804,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
           const chunkInfo = uploadResult.chunks > 1 ? ` (${uploadResult.chunks} ${uploadResult.parts?.length > 1 ? 'parts' : 'chunks'})` : '';
           // Issue #2301: a log published as several parts links every part.
           const logLinks = label => formatLogLinkLines({ uploadResult, logUrl, label, selectUrl: part => selectLogUploadUrl({ uploadResult: { ...part, success: true }, isPublicRepo }) });
+          if (options.memoryAttachment) return { links: logLinks('View sanitized partial trace') };
           // Create comment with log link
           let logUploadComment;
           // For usage limit cases, always use the dedicated format regardless of errorMessage

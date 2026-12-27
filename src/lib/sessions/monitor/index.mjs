@@ -752,15 +752,18 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     await reportDockerPause({ bot, sessionName, sessionInfo, running: stillRunning, verbose, now: options.now, alertAfterMs: options.pauseAlertAfterMs, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
     if (isSessionPaused(sessionInfo)) return;
   }
+  // Acquire the warning before any lifecycle publisher can open a competing comment.
+  const previousSample = sessionInfo.memoryReports?.at(-1);
+  const sampleKey = JSON.stringify(previousSample);
+  const observation = stillRunning && sessionInfo.isolationBackend && observeMemory(sessionInfo, statusResult, { running: !launchUnobserved, attach: argsIncludeAttachLogs(sessionInfo.args) });
+  if (observation && sampleKey !== JSON.stringify(observation)) persistSessionSnapshot(sessionName, sessionInfo);
   if (stillRunning) await reportRecoveryLifecycle({ bot, sessionName, sessionInfo, statusResult, options, verbose, lookupPullRequest: () => resolvePullRequestUrlForSession(sessionInfo, { verbose, lookupLinkedPullRequest: options.lookupLinkedPullRequest, statusResult, readFile: options.readFile }), persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent });
   if (stillRunning && sessionInfo?.command === 'fix' && !sessionInfo.recoveryLifecycle) await (options.reportFixProgress || reportFixProgress)({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
   if (stillRunning && ['solve', 'fix'].includes(sessionInfo?.command) && !sessionInfo.recoveryLifecycle) await (options.reportSolveProgress || reportSolveProgress)({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
   if (stillRunning || sessionInfo.killRecoveryResumed || sessionInfo.urlContext?.type === 'pull' || !getSessionIssueContext(sessionInfo)) await (options.reportLivePullRequestLink || reportLivePullRequestLink)({ completed: !stillRunning, lookupIssue: options.lookupIssue, bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
   if (stillRunning && sessionInfo.isolationBackend) {
-    const observation = observeMemory(sessionInfo, statusResult, { running: !launchUnobserved, attach: argsIncludeAttachLogs(sessionInfo.args) });
     if (observation || sessionInfo.memoryReports?.some(item => item.pending || !item.warningUrl || (item.startedAt && !item.startUrl))) {
       const persist = () => persistSessionSnapshot(sessionName, sessionInfo);
-      persist();
       await publishMemoryReports(sessionInfo, { ...options, persist, verbose });
     }
     // Issue #2303: log markers can be an hour stale when the disk fills, and the removed container frees it again — only a live sample shows it.
@@ -972,10 +975,17 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       let killRecovery = { resumed: false, sessionId: null, attempt: 0, maxAttempts: 0 };
       const canRecover = !sessionInfo.stopRequestedByUser && !killReport.stopped;
       const shouldAttemptKillRecovery = canRecover && (killReport.killed || killReport.oomEventOnly) && !killReport.deliberateStop && !sessionInfo?.containerResourceLimitExceeded;
-      const previousRecovery = (sessionInfo.killRecoveryAttempts || 0) - (sessionInfo.killRecoverySessionId ? 1 : 0);
+      const previousRecovery = (sessionInfo.memoryToolAttempts || 0) + (sessionInfo.killRecoveryAttempts || 0) - (sessionInfo.killRecoverySessionId ? 1 : 0);
       const memory = observeMemory(sessionInfo, statusResult, { exitCode: finalExitCode, attach: argsIncludeAttachLogs(sessionInfo.args) && finalExitCode !== 0 });
       const publicMemory = { ...options, pullRequestUrl: pullRequestUrl || startedPullRequestUrl(sessionInfo), persist: () => persistSessionSnapshot(sessionName, sessionInfo), verbose };
       if (memory) {
+        if (killReport.stopped) {
+          memory.stopReason = finalExitCode === 137 ? 'Work stopped by operator. Docker stop normally sends SIGTERM before SIGKILL.' : 'Work stopped by operator.';
+          if (killReport.diagnosis?.evidence?.some(line => line.includes('Edits may exist only'))) memory.stopReason += ' Edits may exist only in the stopped container. Verify preservation before cleanup.';
+        } else if (killReport.deliberateStop) {
+          memory.stopReason = killReport.deliberateStop.line.includes('Authentication expired — re-login required') ? 'Authentication expired — re-login required' : 'The solver stopped independently (' + killReport.deliberateStop.reason + ').';
+        }
+        if (memory.attachment === 'pending' && finalExitCode === 0) memory.attachment = 'unconfirmed';
         memory.stopped = !shouldAttemptKillRecovery && finalExitCode !== 0;
         publicMemory.persist();
         if (!killReport.skippedReason || memory.warningUrl) await publishMemoryReports(sessionInfo, publicMemory);
@@ -1051,6 +1061,8 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
             if (successor?.killRecoveryOfSession === sessionName) {
               memory.startedAt = successor.killRecoveryStartedAt || new Date().toISOString();
               memory.interrupted = true;
+              memory.maxAttempts = killRecovery.maxAttempts;
+              memory.recovery = killRecovery.attempt;
               successor.memoryReports = sessionInfo.memoryReports;
               await publishMemoryReports(sessionInfo, publicMemory);
               persistSessionSnapshot(killRecovery.sessionId, successor);
@@ -1139,6 +1151,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         });
         if (memory?.attachment && !killReport.survived) {
           memory.attachment = notice.logUploaded ? 'published' : 'unavailable';
+          if (notice.links) memory.links = notice.links;
           await publishMemoryReports(sessionInfo, publicMemory);
         }
         rememberRecoveryComment(notice.url);

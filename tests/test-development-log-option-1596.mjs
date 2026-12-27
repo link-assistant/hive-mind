@@ -209,6 +209,11 @@ try {
     async (strings, ...values) => {
       const command = strings.reduce((text, part, index) => `${text}${part}${[values[index]].flat().join(' ')}`, '');
       calls.push({ cwd, command });
+      const ref = 'refs/heads/issue-1596-17953fa6e3af';
+      const sha = 'c'.repeat(40);
+      if (command.startsWith('git symbolic-ref')) return { code: 0, stdout: ref };
+      if (command.startsWith('git rev-parse')) return { code: 0, stdout: sha };
+      if (command.startsWith('git ls-remote')) return { code: 0, stdout: sha + '\t' + ref };
       return { code: command.startsWith('git diff --cached --quiet') || command.startsWith('git check-ignore') ? 1 : 0, stdout: '', stderr: '' };
     };
 
@@ -229,9 +234,9 @@ try {
   assert.equal(commitResult.committed, true);
   assert.equal(commitResult.pushed, true);
   const sessionPaths = [commitResult.metadataRelativePath, commitResult.copiedLogRelativePath, ...commitResult.sessionFiles.map(file => file.slice(2))].join(' ');
-  assert.equal(calls.at(-5).command, `git add -- ${sessionPaths}`);
-  assert.equal(calls.at(-4).command, `git diff --cached --quiet -- ${sessionPaths}`);
-  assert.equal(calls.at(-2).command, `git commit -m Add development log for issue #1596 PR #1996 -- ${sessionPaths}`);
+  assert.equal(calls.at(-8).command, `git add -- ${sessionPaths}`);
+  assert.equal(calls.at(-7).command, `git diff --cached --quiet -- ${sessionPaths}`);
+  assert.equal(calls.at(-5).command, `git commit -m Add development log for issue #1596 PR #1996 -- ${sessionPaths}`);
 } finally {
   await rm(tempRoot, { recursive: true, force: true });
 }

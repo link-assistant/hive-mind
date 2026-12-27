@@ -48,7 +48,7 @@ test('publication only commits its own session files and preserves evidence afte
   git('add', '--', stagedFile);
   const beforeStatus = git('status', '--porcelain', '--untracked-files=all');
   const beforeIndex = git('diff', '--cached');
-  const publish = (sessionId = 'test-session') =>
+  const publish = (sessionId = 'test-session', branchName) =>
     collectAndCommitDevelopmentLogArtifacts({
       enabled: true,
       repositoryPath,
@@ -57,6 +57,7 @@ test('publication only commits its own session files and preserves evidence afte
       prNumber: 4239,
       tool: 'test',
       sessionId,
+      branchName,
       $:
         ({ cwd }) =>
         async (strings, ...values) => {
@@ -91,6 +92,17 @@ test('publication only commits its own session files and preserves evidence afte
   await writeFile(logFile, 'z'.repeat(2100));
   assert.equal((await publish('smaller')).omitted[0].bytes, 2100);
   await rm(join(repositoryPath, '.pre-commit-config.yaml'));
+  const remote = join(root, 'remote.git');
+  git('init', '--bare', '-q', remote);
+  git('remote', 'add', 'origin', remote);
+  const current = git('branch', '--show-current').trim();
+  const pushed = await publish('verified', current);
+  assert.equal(pushed.pushed, true);
+  assert.equal(git('--git-dir=' + remote, 'rev-parse', 'refs/heads/' + current).trim(), pushed.commitSha);
+  const other = await publish('unexpected', 'wrong-branch');
+  assert.equal(other.committed, true);
+  assert.equal(other.pushed, false);
+  assert.equal(git('ls-remote', 'origin', 'refs/heads/wrong-branch'), '');
   const hooks = join(root, 'hooks');
   await mkdir(hooks);
   await writeFile(join(hooks, 'pre-commit'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });

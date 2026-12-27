@@ -353,6 +353,7 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
   const installedFiles = [];
   let sessionPrepared = false;
   let stagingAttempted = false;
+  let committed = false;
   let keepPreparation = false;
   const discardArtifacts = async () => {
     const cleanup = await discardUnpublishedDevelopmentLog({
@@ -472,6 +473,7 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
     installedFiles.length = 0;
     sessionPrepared = false;
     stagingAttempted = false;
+    committed = true;
     await log?.('✅ Development log committed');
 
     if (!branchName) {
@@ -479,20 +481,33 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
       return { ...artifacts, committed: true, pushed: false };
     }
 
-    const pushResult = await $({ cwd: repositoryPath })`git push origin ${branchName} 2>&1`;
-    if (pushResult.code !== 0) {
-      await log?.(`⚠️  Could not push development log commit: ${commandOutput(pushResult)}`, { level: 'warning' });
-      return { ...artifacts, committed: true, pushed: false };
+    const git = $({ cwd: repositoryPath, signal: AbortSignal.timeout(30000) });
+    const ref = 'refs/heads/' + branchName;
+    const branch = await git`git symbolic-ref HEAD`;
+    const head = await git`git rev-parse HEAD`;
+    const sha = String(head.stdout || '').trim();
+    if (branch.code !== 0 || String(branch.stdout).trim() !== ref || head.code !== 0 || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha)) {
+      await log?.('Development log committed locally. Could not verify the checked-out branch. Push skipped.', { level: 'warning' });
+      return { ...artifacts, committed, pushed: false };
     }
-
-    await log?.('✅ Development log pushed');
-    return { ...artifacts, committed: true, pushed: true };
+    const push = await git`git push origin ${sha + ':' + ref}`;
+    // A lost transport reply can still mean the remote accepted the commit.
+    const remote = await git`git ls-remote --exit-code --refs origin ${ref}`;
+    const pushed = remote.code === 0 && String(remote.stdout).trim() === sha + '\t' + ref;
+    if (!pushed) {
+      const diagnosis = diagnoseFailure('Development log remote verification', push.code !== 0 ? push : remote.code !== 0 ? remote : 'Remote branch has a different head');
+      await log?.('⚠️  ' + diagnosis.message, { level: 'warning' });
+      return { ...artifacts, committed, commitSha: sha, pushed: false, diagnosis };
+    }
+    await log?.('✅ Development log pushed and verified');
+    return { ...artifacts, committed, commitSha: sha, pushed: true };
   } catch (error) {
-    const diagnosis = diagnoseFailure('Development log collection', error);
+    const diagnosis = diagnoseFailure(committed ? 'Development log push' : 'Development log collection', error);
     await log?.('⚠️  ' + diagnosis.message, { level: 'warning' });
+    if (committed) return { ...artifacts, committed, pushed: false, diagnosis };
     const cleanup = await discardArtifacts();
     return { skipped: 'error', error, diagnosis, discarded: cleanup.discarded };
   } finally {
-    if (artifactRoot && !keepPreparation) await fs.rm(artifactRoot, { recursive: true, force: true });
+    if (artifactRoot && !keepPreparation) await fs.rm(artifactRoot, { recursive: true, force: true }).catch(error => log?.(diagnoseFailure('Temporary artifact cleanup', error).message, { level: 'warning' }));
   }
 };

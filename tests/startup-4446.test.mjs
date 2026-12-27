@@ -139,7 +139,8 @@ import { joinHistory } from '../src/hive-manager/task/health.mjs';
 test('an exclusive SQLite writer blocks Codex preparation without losing history or the retry reason', { timeout: 15000 }, async t => {
   const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-4446-history-'));
   t.after(() => fs.rm(homeDir, { recursive: true, force: true }));
-  const options = { homeDir, tool: 'codex', sessionId: 'attempt', env: {} };
+  const stages = [];
+  const options = { homeDir, tool: 'codex', sessionId: 'attempt', env: {}, onStage: stage => stages.push(stage) };
   const { sqlite } = codexStatePaths(homeDir);
   const { root, work } = forkPaths(sqlite, options.sessionId);
   await fs.mkdir(sqlite, { recursive: true, mode: 0o700 });
@@ -149,6 +150,7 @@ test('an exclusive SQLite writer blocks Codex preparation without losing history
     writer.exec('CREATE TABLE history(id INTEGER); INSERT INTO history VALUES(7); BEGIN EXCLUSIVE');
     await assert.rejects(prepareDockerIsolationHostPaths(options), error => {
       assert.equal(error.preparationStage, 'sqlite-fork');
+      assert.deepEqual(stages, ['projection', 'native-auth', 'tool-data', 'history', 'codex-state', 'operator-auth', 'rollout-aliases', 'sqlite-fork']);
       assert.equal(error.errcode, 5);
       const failure = preparationFailure(error.preparationStage, error, true);
       assert.deepEqual(failure, { stage: 'sqlite-fork', code: 'SQLITE_BUSY', retryable: true, cleanup: 'verified' });

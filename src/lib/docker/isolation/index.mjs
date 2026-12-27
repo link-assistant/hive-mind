@@ -533,9 +533,8 @@ export async function executeWithIsolation(command, args, options = {}) {
     // shared with the task; make sure the directories exist on the host and say
     // so when the credential file does not.
     try {
-      const prepared = await prepareDockerIsolationHostPaths({ tool: effectiveOptions.tool, homeDir: effectiveOptions.homeDir || os.homedir(), env: effectiveOptions.env, useRouter: Boolean(router), sessionId });
+      const prepared = await prepareDockerIsolationHostPaths({ tool: effectiveOptions.tool, homeDir: effectiveOptions.homeDir || os.homedir(), env: effectiveOptions.env, useRouter: Boolean(router), sessionId, onStage: prepareMark });
       preparedHostPaths = prepared;
-      prepareMark('storage');
       if (['solve', 'fix', 'task'].includes(command)) {
         effectiveOptions.solveLockMount = await (await import('../../../recovery/ownership.mjs')).solveLockMount(effectiveOptions.homeDir);
         prepareMark('solve-lock');
@@ -551,7 +550,7 @@ export async function executeWithIsolation(command, args, options = {}) {
       for (const diagnostic of authDiagnostics) console.warn(`[WARN] isolation-runner: ${diagnostic}`);
     } catch (error) {
       const failedStage = preparedHostPaths ? 'solve-lock' : error?.preparationStage || 'storage';
-      prepareMark(failedStage);
+      if (preparedHostPaths || !error?.preparationStage) prepareMark(failedStage);
       const cleaned = await cleanupFailedLaunch({ ...resources, prepared: preparedHostPaths });
       prepareMark('cleanup');
       // Authority errors name paths and the operator action, never credential contents.

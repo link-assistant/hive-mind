@@ -517,7 +517,7 @@ export async function getProtectedTaskContainerNames(store = createSessionStore(
  * @param {{ dir?: string, fsImpl?: typeof fs, limit?: number, coverage?: object }} [options]
  * @returns {Promise<Array<{ sessionName: string, ts: string|null, status: string, exitCode: number|null, reason: string|null, tool: string|null, url: string|null, isolationBackend: string|null, startTime: string|null }>>}
  */
-export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImpl = fs, limit = 100, coverage = {}, includeCompleted = false, finalAttemptsOnly = false } = {}) {
+export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImpl = fs, limit = 100, coverage = {}, includeCompleted = false, finalAttemptsOnly = false, onTracked } = {}) {
   const eventsPath = path.join(dir, 'sessions-events.jsonl');
   const fsp = fsImpl.promises || fs.promises;
   let raw;
@@ -577,6 +577,7 @@ export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImp
       });
     }
   }
+  if (onTracked) for (const info of trackedBySession.values()) onTracked(info);
   if (malformed) console.warn('[sessions] Incomplete history, malformed records:', malformed);
   // Queue history counts requests. The manager retains every individual attempt.
   const events = finalAttemptsOnly ? launchFailed.filter(event => !(lastAttempt.get(event.queueItemId) > event.launchAttempt)) : launchFailed;

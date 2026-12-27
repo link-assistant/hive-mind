@@ -1,3 +1,4 @@
+import { sessionEvidence } from './session-evidence.mjs';
 import { inspect } from 'node:util';
 import { createSessionStore } from '../../../lib/sessions/store.mjs';
 import { matchesTaskLink, taskLink } from '../../../lib/sessions/task-target.mjs';
@@ -32,11 +33,8 @@ export async function trackedRecords({ report = false } = {}) {
     task.sessionName ??= sessionName;
     task.launchPending = Boolean(info.launchPending && !info.executionUuid);
     task.stopPending = Boolean(info.stopPending || (await pendingLaunchStop(id)));
-    if (info.stopOutcome) task.stopOutcome = info.stopOutcome;
-    if (info.memoryReports?.length) task.memoryReports = info.memoryReports.map(({ number, observedAt, kills, delta, limit, peak, startedAt, outcome }) => ({ number, observedAt, kills, delta, limit, peak, startedAt, outcome }));
+    Object.assign(task, sessionEvidence(info));
     task.url ||= info.url;
-    task.issueUrl ||= info.resolvedIssueUrl || info.urlContext?.resolvedIssueUrl || info.fixProgress?.issueUrl;
-    task.prUrl ||= info.resolvedPullRequestUrl || info.livePullRequest?.url;
   }
   return report ? attributeStops(tasks, sessions) : tasks;
 }

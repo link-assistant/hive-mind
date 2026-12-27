@@ -1,3 +1,4 @@
+import { sessionEvidence } from './session-evidence.mjs';
 import { providerObservations } from './worker-observations.mjs';
 import { stopCode } from '../../../lib/sessions/stop-outcome.mjs';
 import { parseSolveProgressEvent } from '../../../lib/cli/solve/progress-event.mjs';
@@ -153,6 +154,8 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
     const command = String(attempt.command ?? '');
     if (command.includes('/tmp/hive-mind-disk-baseline-') && command.includes('while [ ! -e "$gate" ];') && launchFailure.running === false) launch.taskNeverStarted = true;
   }
+  if (attempt.memoryReports) launch.memoryReports = sessionEvidence(attempt).memoryReports;
+  if (attempt.stopOutcome) launch.stopOutcome = attempt.stopOutcome;
   if (!available) return { available, signature, ...launch };
   const lines = text.split('\n').map(stripSessionLogPrefix);
   const activity = streamActivity(lines);
@@ -169,7 +172,7 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
   const event = parseSolveProgressEvent(text);
   const reason = stopCode(text);
   if (attempt.stopOutcome || reason) launch.stopOutcome = attempt.stopOutcome || { reason };
-  if (Array.isArray(attempt.memoryReports)) launch.memoryReports = attempt.memoryReports.map(item => Object.fromEntries(['number', 'main', 'kills', 'delta', 'limit', 'peak', 'observedAt', 'running', 'interrupted', 'startedAt', 'exitCode', 'outcome', 'attachment', 'pending', 'warningUrl', 'startUrl'].filter(key => item[key] != null).map(key => [key, item[key]])));
+
   const confirmed = attempt.exitCode === 0 && event?.phase === 'finished' && event.decision === 'success' && ['auto-merged', 'merged', 'mergeable'].includes(event.reason);
   const providerRetries = new Set(lines.filter(line => /^(?:\[STDERR\]\s*)?[^{}"\n]{0,300}responses_retry: retrying response stream/.test(line))).size;
   const retries = output.filter(line => /Retry \d+ in .{1,240}\((?:session preserved|resume requested)\b/.test(line)).length;

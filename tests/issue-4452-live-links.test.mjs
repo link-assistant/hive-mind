@@ -52,3 +52,39 @@ test('queue retains the submitted target plus distinct issue and pull request li
   for (const target of [url, url + '/issues/55', url + '/pull/56']) assert.ok(result.includes('](' + target + ')'));
   assert.equal(formatQueueItemLink(resolvedPullRequestUrl, resolvedIssueUrl, resolvedPullRequestUrl).split('/pull/56').length, 2);
 });
+
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { createSessionStore } from '../src/lib/sessions/store.mjs';
+
+test('manager keeps the verified pair and memory evidence when a session, container and log have gone', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'manager-links-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = createSessionStore({ dir });
+  const executionUuid = 'aaaaaaaa-0000-1111-2222-333333333333';
+  const repo = 'https://github.com/link-foundation/gh-manager';
+  const resolvedIssueUrl = repo + '/issues/40';
+  const resolvedPullRequestUrl = repo + '/pull/41';
+  const memoryReports = [{ number: 1, main: false, kills: 2, running: false, peak: 101, limit: 100, exitCode: 0, warningBody: 'PRIVATE', warningUrl: resolvedPullRequestUrl + '#issuecomment-3' }];
+  store.persist('worker', { executionUuid, resolvedIssueUrl, resolvedPullRequestUrl, memoryReports, url: repo, chatId: 123456789, isolationBackend: 'docker' });
+  store.remove('worker', { status: 'executed', exitCode: 0 });
+  await store.flush();
+  assert.deepEqual(await store.load(), []);
+  const row = { uuid: executionUuid, status: 'executed', url: repo, exitCode: 0 };
+  const other = { ...row, uuid: executionUuid.replace('aaaa', 'bbbb') };
+  await writeFile(join(dir, '$'), "#!/bin/sh\necho '" + JSON.stringify({ executions: [row, other] }) + "'\n", { mode: 0o700 });
+  const run = async (script, ...args) => {
+    const { stdout } = await promisify(execFile)(process.execPath, ['src/hive-manager/task/' + script + '.mjs', ...args], { env: { ...process.env, PATH: dir + ':' + process.env.PATH, HIVE_MIND_STATE_DIR: dir } });
+    assert.doesNotMatch(stdout, /PRIVATE|123456789/);
+    return JSON.parse(stdout);
+  };
+  const list = await run('list', '--output-format', 'json');
+  assert.equal(list.executions[0].issueUrl, resolvedIssueUrl);
+  assert.equal(list.executions[1].prUrl, undefined);
+  const [report] = await run('report', '--collect', resolvedPullRequestUrl);
+  assert.equal(report.issueUrl, resolvedIssueUrl);
+  assert.equal(report.prUrl, resolvedPullRequestUrl);
+  assert.equal(report.evidence.available, false);
+  assert.equal(report.evidence.memoryReports[0].warningUrl, memoryReports[0].warningUrl);
+  assert.equal(report.evidence.memoryReports[0].kills, 2);
+});

@@ -10,12 +10,12 @@ import { parseArgs } from 'node:util';
 import { collectTaskEvidence, groupTaskFailures, groupTaskFailuresBySignature, inspectTasks, inspectTaskWindow } from '../index.mjs';
 import { outputTasks, selectTargets, trackedRecords } from './lib/targets.mjs';
 import { taskLink } from '../../lib/sessions/task-target.mjs';
-import { attributeStops, taskUuidPattern, attemptEvidence, failureKind, selectedAttempt, selectTask, taskAttempts, taskBackend, timestamp, validateReportLimit, validateTaskUuid } from './lib/inspection.mjs';
+import { taskUuidPattern, attemptEvidence, failureKind, selectedAttempt, selectTask, taskAttempts, taskBackend, timestamp, validateReportLimit, validateTaskUuid } from './lib/inspection.mjs';
 import { withIncidentDeadline } from '../../lib/github/manager/incident.mjs';
 import { incidentKey, postIncident, publicationUrl, readSinglePublication, withIncidentLock, writePublicationState } from '../../lib/github/manager/incident-publication.mjs';
 import { routedIssue, validateHostSignature, validateIncidentRoutes } from './lib/incident-routes.mjs';
 import { findReport, readIssue, reconcileReport } from '../../lib/github/manager/issue-history.mjs';
-import { createSessionStore, resolveBotStateDir } from '../../lib/sessions/store.mjs';
+import { resolveBotStateDir } from '../../lib/sessions/store.mjs';
 import { sanitizeForPublication } from '../../lib/logging/sanitize/token-sanitization.mjs';
 import { listTrackedTasks } from './list.mjs';
 
@@ -44,7 +44,7 @@ function requestedAttempt(value) {
 }
 
 async function reportTasks() {
-  return attributeStops(await listTrackedTasks(), await createSessionStore().load());
+  return trackedRecords({ report: true });
 }
 
 // Only publish enumerated context and numeric counters, never log lines,
@@ -102,7 +102,8 @@ ${eventLines(await correlatedEvents(task, attempt)).join('\n')}
 Generated from ${launch ? 'launch evidence' : "start-command's execution record"} by Hive Mind Manager.
 `);
   const digest = createHash('sha256').update(JSON.stringify({ destination, followUp, title, body })).digest('hex');
-  return { destination, followUp, title, body, marker, digest, id: task.uuid, attempt: attempt.number };
+  // Links are for the operator preview only. A publication destination may be public.
+  return { destination, followUp, title, body, marker, digest, id: task.uuid, attempt: attempt.number, issueUrl: task.issueUrl || evidence.issueUrl, prUrl: task.prUrl || evidence.prUrl };
 }
 
 async function requireOpenIssue(destination, followUp) {
@@ -198,11 +199,11 @@ async function report() {
       const { followUp, title, body } = preview;
       const version = installedVersion ?? JSON.parse(await readFile(new URL('../../../package.json', import.meta.url), 'utf8')).version;
       const reconciliation = await withIncidentDeadline(() => reconcileReport(preview, values['legacy-ledger'], version));
-      process.stdout.write(`${JSON.stringify({ destination, followUp, title, body, reconciliation }, null, 2)}\n`);
+      process.stdout.write(`${JSON.stringify({ destination, followUp, title, body, issueUrl: preview.issueUrl, prUrl: preview.prUrl, reconciliation }, null, 2)}\n`);
     } else if (!values.publish) {
       if (preview.followUp !== undefined) await requireOpenIssue(destination, preview.followUp);
       const { followUp, title, body, digest } = preview;
-      process.stdout.write(`${JSON.stringify({ destination, followUp, title, body, digest: `sha256:${digest}` }, null, 2)}\n`);
+      process.stdout.write(`${JSON.stringify({ destination, followUp, title, body, issueUrl: preview.issueUrl, prUrl: preview.prUrl, digest: `sha256:${digest}` }, null, 2)}\n`);
     } else {
       if (preview.digest !== expectedDigest) throw new Error('The incident or destination changed since review.');
       process.stdout.write(`${await publishIncident(preview, values['confirm-absent'])}\n`);

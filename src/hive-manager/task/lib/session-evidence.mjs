@@ -1,0 +1,51 @@
+import { taskLink } from '../../../lib/sessions/task-target.mjs';
+import { mergeEvidence } from '../../../lib/sessions/stop-outcome.mjs';
+import { taskUuidPattern } from '../../../lib/cli/tasks/launch-failure.mjs';
+
+// The monitor snapshot is deliberately removed at completion. Join the last
+// journal entry by execution UUID, never by repository or reusable name.
+export function sessionEvidence(info) {
+  const record = {};
+  const issue = taskLink(info.resolvedIssueUrl || info.issueUrl || info.urlContext?.resolvedIssueUrl || info.fixProgress?.issueUrl || info.url);
+  const pull = taskLink(info.resolvedPullRequestUrl || info.prUrl || info.livePullRequest?.url || info.url);
+  if (issue?.type === 'issue') record.issueUrl = issue.normalized;
+  if (pull?.type === 'pull') record.prUrl = pull.normalized;
+  if (taskUuidPattern.test(info.sessionId)) record.sessionId = info.sessionId;
+  if (/^[a-z0-9_]{1,80}$/.test(info.stopOutcome?.reason || '')) record.stopOutcome = { reason: info.stopOutcome.reason, ...mergeEvidence(info.stopOutcome) };
+  if (Array.isArray(info.memoryReports)) {
+    record.memoryReports = info.memoryReports
+      .filter(item => Number.isSafeInteger(item?.number))
+      .map(item => {
+        const result = {};
+        for (const key of ['number', 'kills', 'delta', 'limit', 'peak', 'exitCode']) if (Number.isSafeInteger(item[key])) result[key] = item[key];
+        for (const key of ['main', 'interrupted', 'running', 'pending']) if (typeof item[key] === 'boolean') result[key] = item[key];
+        for (const key of ['startedAt', 'observedAt']) if (Number.isFinite(Date.parse(item[key]))) result[key] = new Date(item[key]).toISOString();
+        if (/^(?:completed successfully|outcome unknown|ended with exit code \d{1,3}|tool completed successfully|tool attempt failed)$/.test(item.outcome)) result.outcome = item.outcome;
+        if (['pending', 'published', 'unavailable'].includes(item.attachment)) result.attachment = item.attachment;
+        for (const key of ['warningUrl', 'startUrl']) if (record.prUrl && typeof item[key] === 'string' && item[key].startsWith(record.prUrl + '#') && /^#issuecomment-\d+$/.test(item[key].slice(record.prUrl.length))) result[key] = item[key];
+        return result;
+      });
+  }
+  return record;
+}
+
+export function recordSession(map, info) {
+  if (!taskUuidPattern.test(info.executionUuid)) return;
+  const record = sessionEvidence(info);
+  if (Object.keys(record).length) map.set(info.executionUuid, record);
+}
+
+export function linkedTaskList(output, records) {
+  if (!records.size) return output;
+  if (output.startsWith('Executions\n'))
+    return output.replace(/^(UUID:\s*([a-f0-9-]+))$/gim, (line, _, uuid) => {
+      const row = records.get(uuid);
+      return [line, row?.issueUrl && 'Issue:             ' + row.issueUrl, row?.prUrl && 'Pull request:      ' + row.prUrl].filter(Boolean).join('\n');
+    });
+  if (output.startsWith('executions\n'))
+    return output.replace(/^ {4}([a-f0-9-]+)$/gim, (line, uuid) => {
+      const row = records.get(uuid);
+      return [line, row?.issueUrl && '      issueUrl "' + row.issueUrl + '"', row?.prUrl && '      prUrl "' + row.prUrl + '"'].filter(Boolean).join('\n');
+    });
+  return output;
+}

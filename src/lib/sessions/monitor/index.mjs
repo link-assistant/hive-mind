@@ -1,3 +1,5 @@
+import { remainingDelivery, reconcileDeliveries } from './delivery.mjs';
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { observeMemory, publishMemoryReports } from '../memory-report.mjs';
 import { shouldRefreshDockerFilesystemSize } from './filesystem.mjs';
 export { DOCKER_FILESYSTEM_REFRESH_INTERVAL_MS, shouldRefreshDockerFilesystemSize } from './filesystem.mjs';
@@ -98,6 +100,7 @@ let sessionLogger = null;
  */
 export function setSessionStore(store) {
   sessionStore = store || null;
+  nextDeliveryCheck = 0;
 }
 /**
  * Attach a structured logger (see lib/telegram/state/logger.mjs) so session lifecycle
@@ -168,6 +171,7 @@ export async function checkScreenSessionExists(sessionName) {
  * @param {boolean} verbose - Whether to log verbose output
  */
 export function trackSession(sessionName, sessionInfo, verbose = false) {
+  if (activeSessions.get(sessionName) === sessionInfo) return;
   activeSessions.set(sessionName, sessionInfo);
   if (sessionInfo.stopPending && !sessionInfo.launchPending) {
     setImmediate(() => {
@@ -211,8 +215,8 @@ function persistSessionSnapshot(sessionName, sessionInfo) {
   if (!sessionStore || activeSessions.get(sessionName) !== sessionInfo || !isPersistableSession(sessionInfo)) return;
   try {
     sessionStore.persist(sessionName, sessionInfo);
-  } catch {
-    /* best effort — persistence must never break monitoring */
+  } catch (error) {
+    logEvent('session_persistence_failed', { sessionName, diagnosis: diagnoseFailure('Session snapshot', error) });
   }
 }
 /**
@@ -367,6 +371,9 @@ function notifySessionCompletionListeners(event) {
 }
 function completeSession(sessionName, exitCode = 0, verbose = false, status = null) {
   const sessionInfo = activeSessions.get(sessionName) || null;
+  const key = [sessionInfo?.executionUuid, sessionInfo?.launchAttempt, sessionInfo?.completionNotifiedAt].join('/');
+  const duplicate = sessionInfo?.completionRecordedFor === key;
+  if (sessionInfo) sessionInfo.completionRecordedFor = key;
   if (!sessionInfo?.retainedForResume) activeSessions.delete(sessionName);
   if (verbose && !sessionInfo?.retainedForResume) {
     console.log(`[VERBOSE] Session ${sessionName} removed from tracking (exit: ${exitCode}${status ? `, status: ${status}` : ''})`);
@@ -374,12 +381,17 @@ function completeSession(sessionName, exitCode = 0, verbose = false, status = nu
   if (sessionStore && isPersistableSession(sessionInfo)) {
     try {
       if (sessionInfo.retainedForResume) persistSessionSnapshot(sessionName, sessionInfo);
-      else sessionStore.remove(sessionName, { status, exitCode });
+      else {
+        const delivery = remainingDelivery(sessionInfo);
+        if (delivery) sessionStore.deliveries?.persist(sessionName, delivery);
+        sessionStore.remove(sessionName, { status, exitCode });
+      }
     } catch (error) {
       console.error(`[session-monitor] Could not remove persisted session ${sessionName}: ${error.message}`);
     }
   }
   void removeScreenExitMarker(sessionInfo?.exitMarkerPath);
+  if (duplicate) return;
   logEvent('session_completed', { sessionName, exitCode: exitCode ?? null, status: status || null });
   notifySessionCompletionListeners({
     sessionName,
@@ -578,6 +590,37 @@ async function getIsolationSessionState(sessionName, sessionInfo, options = {}) 
   const state = reclassifyUnobservedDockerExit(sessionName, sessionInfo, rawState, { verbose: options.verbose === true });
   return reconcileLaunchObservation(sessionName, sessionInfo, state, { verbose: options.verbose, persistSnapshot });
 }
+function stopDeliveryOptions(bot, sessionName, sessionInfo, options, verbose) {
+  return {
+    lookup: url => resolvePullRequestState(url, options),
+    persist: () => persistSessionSnapshot(sessionName, sessionInfo),
+    record: stopOutcome => notifySessionCompletionListeners({ sessionName, rootSessionName: sessionInfo.rootSessionName, stopOutcome, reconciled: true }),
+    edit: async text => {
+      try {
+        await safeEditMessageText(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, text, { locale: sessionInfo.locale, verbose });
+      } catch (error) {
+        if (!isMessageAlreadyUpdatedError(error)) throw error;
+      }
+    },
+  };
+}
+let nextDeliveryCheck = 0;
+async function deliverPending(bot, options, verbose) {
+  if (!sessionStore?.deliveries || options.onlySession || Date.now() < nextDeliveryCheck) return;
+  nextDeliveryCheck = Date.now() + 60000;
+  const onError = diagnosis => logEvent('session_delivery_failed', { diagnosis });
+  try {
+    await reconcileDeliveries(sessionStore.deliveries, {
+      resolveTarget: info => resolvePullRequestUrlForSession(info, options),
+      active: name => activeSessions.has(name),
+      stopOptions: (name, info) => stopDeliveryOptions(bot, name, info, options, verbose),
+      options: { ...options, verbose },
+      onError,
+    });
+  } catch (error) {
+    onError(diagnoseFailure('Pending notification lookup', error));
+  }
+}
 /**
  * Monitor active sessions and send notifications when they complete
  * @param {Object} bot - Telegraf bot instance for sending messages
@@ -587,7 +630,7 @@ export async function monitorSessions(bot, verbose = false, options = {}) {
   if (!options.onlySession) await settleRemovedForks({ homeDir: options.homeDir, verbose, runnerProvider: () => options.isolationRunner || getIsolationRunner() });
   const sessions = getActiveSessions(verbose).filter(entry => !options.onlySession || entry.sessionName === options.onlySession);
   if (sessions.length === 0) {
-    return;
+    return deliverPending(bot, options, verbose);
   }
   if (verbose) {
     console.log(`[VERBOSE] Checking ${sessions.length} active session(s)...`);
@@ -626,6 +669,7 @@ export async function monitorSessions(bot, verbose = false, options = {}) {
     }
   }
   await cpuPenaltyPass;
+  await deliverPending(bot, options, verbose);
 }
 function runCpuPenaltyPass(sessions, verbose, options) {
   // A session completed while the pass ran must not be written back to the durable snapshot.
@@ -657,22 +701,12 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   if (sessionInfo.retainedForResume) {
     if (sessionInfo.stopOutcome) {
       try {
-        await reconcileStop(sessionInfo, {
-          lookup: url => resolvePullRequestState(url, options),
-          persist: () => persistSessionSnapshot(sessionName, sessionInfo),
-          record: stopOutcome => notifySessionCompletionListeners({ sessionName, rootSessionName: sessionInfo.rootSessionName, stopOutcome, reconciled: true }),
-          edit: async text => {
-            try {
-              await safeEditMessageText(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, text, { locale: sessionInfo.locale, verbose });
-            } catch (error) {
-              if (!isMessageAlreadyUpdatedError(error)) throw error;
-            }
-          },
-        });
+        await reconcileStop(sessionInfo, stopDeliveryOptions(bot, sessionName, sessionInfo, options, verbose));
       } catch (error) {
         if (verbose) console.warn('[session-monitor] Merge reconciliation unconfirmed', error.code || error.name);
       }
     }
+    if (sessionInfo.memoryReports?.some(item => item.pending)) await publishMemoryReports(sessionInfo, { ...options, persist: () => persistSessionSnapshot(sessionName, sessionInfo), verbose });
     const runner = options.isolationRunner || (await getIsolationRunner());
     const containerName = sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName;
     if ((await runner.inspectDockerContainerState?.(containerName, verbose)) === 'removed') {
@@ -1006,6 +1040,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       const memory = observeMemory(sessionInfo, statusResult, { exitCode: finalExitCode, attach: argsIncludeAttachLogs(sessionInfo.args) && finalExitCode !== 0 });
       const publicMemory = { ...options, pullRequestUrl: pullRequestUrl || startedPullRequestUrl(sessionInfo), persist: () => persistSessionSnapshot(sessionName, sessionInfo), verbose };
       if (memory) {
+        if (killReport.skippedReason && !memory.warningUrl) memory.suppressed = true;
         if (killReport.stopped) {
           memory.stopReason = finalExitCode === 137 ? 'Work stopped by operator. Docker stop normally sends SIGTERM before SIGKILL.' : 'Work stopped by operator.';
           if (killReport.diagnosis?.evidence?.some(line => line.includes('Edits may exist only'))) memory.stopReason += ' Edits may exist only in the stopped container. Verify preservation before cleanup.';

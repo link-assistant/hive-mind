@@ -1,3 +1,4 @@
+import { diagnoseFailure } from '../runtime/errors/diagnosis.mjs';
 import { postKillRecoveryNotice } from './kill/recovery.mjs';
 import { hasCgroupOom, hasMainOom } from '../../recovery/oom.mjs';
 
@@ -73,6 +74,7 @@ export async function publishMemoryReports(session, { pullRequestUrl, runCommand
   if (!target) return false;
   // Each confirmed handle is durable before the dependent post is attempted.
   for (const item of session.memoryReports || []) {
+    if (item.suppressed) continue;
     if (item.target && item.target !== target) return false;
     for (const kind of ['warning', 'start']) {
       if (kind === 'start' && !item.startedAt) continue;
@@ -83,10 +85,12 @@ export async function publishMemoryReports(session, { pullRequestUrl, runCommand
       const body = kind === 'warning' ? warningBody(item) : restartBody(item);
       if (item[kind + 'Body'] === body) continue;
       const commentUrl = item[kind + 'Url'];
-      const posted = await publish({ pullRequestUrl: target, commentUrl, body, runCommand, verbose, fileSuffix: 'memory-' + globalThis.crypto.randomUUID() }).catch(() => ({ posted: false }));
+      const posted = await publish({ pullRequestUrl: target, commentUrl, body, runCommand, verbose, fileSuffix: 'memory-' + globalThis.crypto.randomUUID() }).catch(error => ({ posted: false, error }));
       const url = posted.url || commentUrl;
       if (!posted.posted || !url?.startsWith(target + '#')) {
         item.pending = true;
+        item.target = target;
+        if (verbose) console.warn(diagnoseFailure('Memory ' + kind + ' publication', posted.error, { attempt: item.number }).message);
         persist();
         return false;
       }

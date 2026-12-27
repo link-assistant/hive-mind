@@ -87,6 +87,7 @@ const PERSISTABLE_FIELDS = [
   'logPath',
   'args',
   'completionNotifiedAt',
+  'completionRecordedFor',
   'completionExitCode',
   'completionStatus',
   'lastToolSessionId',
@@ -232,6 +233,7 @@ export function deserializeSessionInfo(record = {}) {
 export function createSessionStore(options = {}) {
   const { dir = resolveBotStateDir(), fsImpl = fs, now = () => new Date(), verbose = false, logger = null } = options;
 
+  let deliveryStore;
   const snapshotPath = path.join(dir, 'sessions.json');
   const eventsPath = path.join(dir, 'sessions-events.jsonl');
   let disabled = false;
@@ -402,6 +404,7 @@ export function createSessionStore(options = {}) {
     const entry = { ts: toIso(now()), type, sessionName, ...data };
     pendingEvents.push(JSON.stringify(entry) + '\n');
     if (exiting) {
+      deliveryStore?.flushSync(); // hive-sync-ok: exit handler
       flushEventsSync(); // hive-sync-ok: only after the exit handler ran
       return;
     }
@@ -415,9 +418,13 @@ export function createSessionStore(options = {}) {
   /** Resolves once every snapshot update and audit event recorded so far is on disk. */
   async function flush() {
     while (writing || updating) await Promise.all([writing, updating]);
+    if (deliveryStore) await deliveryStore.flush();
   }
 
   return {
+    get deliveries() {
+      return (deliveryStore ??= createSessionStore({ ...options, dir: path.join(dir, 'deliveries') }));
+    },
     get snapshotPath() {
       return snapshotPath;
     },
@@ -473,6 +480,7 @@ export function createSessionStore(options = {}) {
      */
     flushSync() {
       flushSnapshotSync(); // hive-sync-ok: exit handler, the event loop is gone
+      deliveryStore?.flushSync(); // hive-sync-ok: exit handler
       flushEventsSync(); // hive-sync-ok: exit handler, the event loop is gone
     },
 

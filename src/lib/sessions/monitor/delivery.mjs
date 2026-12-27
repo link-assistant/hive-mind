@@ -1,0 +1,44 @@
+import { publishMemoryReports } from '../memory-report.mjs';
+import { reconcileStop } from '../stop-outcome.mjs';
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
+
+// A terminal notification must never become a runnable task. Use a separate
+// store so even an older controller cannot accidentally restore it as work.
+export function remainingDelivery(info) {
+  if (!info || info.killRecoverySessionId) return;
+  const memory = info.memoryReports?.some(item => item.pending || (!item.suppressed && (!item.warningUrl || (item.startedAt && !item.startUrl))));
+  const merge = info.stopOutcome && !info.stopOutcome.delivered;
+  if (!memory && !merge) return;
+  const fields = ['sessionId', 'executionUuid', 'rootSessionName', 'resolvedIssueUrl', 'resolvedPullRequestUrl', 'urlContext', 'url', 'tool', 'chatId', 'messageId', 'locale', 'completionExitCode'];
+  const record = Object.fromEntries(fields.map(key => [key, info[key]]));
+  if (memory) record.memoryReports = info.memoryReports;
+  if (merge) record.stopOutcome = info.stopOutcome;
+  return record;
+}
+
+const busy = new WeakSet();
+export async function reconcileDeliveries(store, { resolveTarget, stopOptions, options = {}, onError, active = () => false }) {
+  if (!store || busy.has(store)) return;
+  busy.add(store);
+  try {
+    for (const { sessionName, sessionInfo: info } of await store.load({ strict: true })) {
+      if (active(sessionName)) continue;
+      const persist = () => store.persist(sessionName, info);
+      try {
+        const target = info.resolvedPullRequestUrl || (await resolveTarget(info));
+        if (!target) continue;
+        info.resolvedPullRequestUrl = target;
+        if (info.memoryReports) {
+          if (await publishMemoryReports(info, { ...options, pullRequestUrl: target, persist })) delete info.memoryReports;
+        }
+        if (info.stopOutcome) await reconcileStop(info, { ...stopOptions(sessionName, info), persist });
+        if (remainingDelivery(info)) persist();
+        else store.remove(sessionName);
+      } catch (error) {
+        onError(diagnoseFailure('Deferred task notification', error));
+      }
+    }
+  } finally {
+    busy.delete(store);
+  }
+}

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { codacyFeedback, isCodacy } from '../../../ci-state/lib/provider.mjs';
 import { recheckForkSession } from '../repositories/fork-access.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
 import { closedIssueMergePolicy } from '../solve/closed-issue.mjs';
@@ -124,6 +125,7 @@ const runWatchLoop = async (params, watch) => {
   const waitForAllRepoActionsFlag = argv.waitForAllActionsInRepositoryBeforeMergeable ?? argv['wait-for-all-actions-in-repository-before-mergeable'] ?? argv.waitForAllActionsInRepositoryBeforeMergable ?? argv['wait-for-all-actions-in-repository-before-mergable'] ?? false;
   // Track latest session data across all iterations for accurate pricing
   let latestSessionId = null;
+  const codacyAttempts = new Set();
   const attachLogWithNotice = prNumber && (argv.attachLogs || argv['attach-logs']) ? leadingSection => attachLogToGitHub({ logFile: getLogFile(), targetType: 'pr', targetNumber: prNumber, owner, repo, $, log, sanitizeLogContent, verbose: argv.verbose, sessionId: latestSessionId, tempDir, argv, requestedModel: argv.originalModel || argv.model, tool: argv.tool || 'claude', leadingSection }) : null; // Issue #2563: a held-back merge publishes unattached AI work with its reason, in one comment
   let latestAnthropicCost = null;
   // Issue #1323: Track actual AI restarts separately from check cycle iterations
@@ -278,6 +280,10 @@ const runWatchLoop = async (params, watch) => {
       const probe = await stallGuard.probeCheck(iteration, () => getMergeBlockers(owner, repo, prNumber, argv.verbose, consecutiveNoRunsChecks, prBranch), parkOnShutdown);
       if (probe.stop) return await stopWatch('watch_stalled', probe.message);
       const { blockers, noCiConfigured, noCiTriggered, workflowRunConclusions, ciStatus, mergeStatus, noWorkflowRunsForCommit } = probe.value;
+      if (currentHeadSha && ciStatus?.sha && currentHeadSha !== ciStatus.sha) {
+        await log('Pull request head changed during CI inspection. Refreshing checks.');
+        continue;
+      }
       watchProgress.report({ blockers });
       const terminalGitHubBlocker = blockers.find(b => b.type === 'terminal_github_entity_error');
       if (terminalGitHubBlocker) {
@@ -670,6 +676,7 @@ const runWatchLoop = async (params, watch) => {
       // Issue #1952: Reuse the ci_failure blocker resolved above so cancelled+failure mixes
       // take the restart path rather than the cancelled-review path.
       const ciBlocker = ciFailureBlocker;
+      const codacy = ciBlocker?.checks?.some(isCodacy);
       const hasMergeConflictBlocker = blockers.some(b => b.type === 'not_mergeable' && b.message?.includes('conflicts'));
       if (externalReviewLimitBlocker && !ciBlocker && !billingBlocker && !cancelledBlocker && !hasNewComments && !hasIssueMetadataChanges && !hasUncommittedChanges && !hasMergeConflictBlocker) {
         await log('');
@@ -842,6 +849,14 @@ const runWatchLoop = async (params, watch) => {
         const iterationStartTime = new Date();
 
         const logStart = argv.attachLogs || argv['attach-logs'] ? (await captureAttemptLog(getLogFile()))?.end : 0;
+        if (codacy) {
+          const head = ciStatus?.sha;
+          if (!head || head !== currentHeadSha) return await stopWatch('ci_head_unknown', 'Cannot verify the current head for the Codacy check.');
+          if (codacyAttempts.has(head)) return await stopWatch('quality_gate_unresolved', 'Codacy still requires action. Review the current findings on the pull request.', codacyFeedback({ owner, repo, prNumber }));
+          codacyAttempts.add(head);
+          feedbackLines = codacyFeedback({ owner, repo, prNumber });
+          await log('Codacy requires action. Findings have not been retrieved by the controller. ' + feedbackLines[0]);
+        }
         let toolResult = await executeToolIteration({
           forkAccessChecked: true,
           issueUrl,
@@ -853,7 +868,7 @@ const runWatchLoop = async (params, watch) => {
           tempDir,
           mergeStateStatus,
           feedbackLines,
-          argv,
+          argv: codacy && latestSessionId ? { ...argv, resume: latestSessionId } : argv,
         });
         let limitContinuation = null;
         if (!toolResult.success) {
@@ -970,7 +985,7 @@ const runWatchLoop = async (params, watch) => {
                 branchName: prBranch || branchName,
                 tempDir,
                 mergeStateStatus,
-                feedbackLines: resumeSessionId ? [promptText('prompt.templates.feedback.continue')] : feedbackLines,
+                feedbackLines: !codacy && resumeSessionId ? [promptText('prompt.templates.feedback.continue')] : feedbackLines,
                 argv: resumeArgv,
               });
               if (resumeResult.success) {

@@ -9,6 +9,7 @@
 
 import { ACTIONS_STATES, probeActionsAvailability } from '../../lib/github/ci/actions-availability.mjs';
 import { assessCiReachability, buildActionsDisabledBlocker, buildApprovalRequiredBlocker } from './decision.mjs';
+import { matchesHead } from './provider.mjs';
 import { isApprovalRequired, splitRunsByRelevance } from './states.mjs';
 
 const loadSignals = async () => import('../../lib/github/merge/ci-signals.mjs');
@@ -63,9 +64,9 @@ const STARTED_RUN_STATUSES = new Set(['in_progress', 'completed']);
  * @returns {Promise<{ blocker: Object|null, relevantRuns: Array, outOfBandRuns: Array, actions: Object|null }>}
  */
 export const findTerminalCommitCiBlocker = async ({ owner, repo, prNumber = null, sha = null, runs = [], approvalChecks = [], probeActions = true, verbose = false, deps = {} } = {}) => {
-  const { relevant, outOfBand } = splitRunsByRelevance(runs || []);
+  const { relevant, outOfBand } = splitRunsByRelevance((runs || []).filter(run => matchesHead(run, sha)));
   const outOfBandSuites = new Set(outOfBand.filter(run => run?.checkSuiteId != null).map(run => String(run.checkSuiteId)));
-  const checks = (approvalChecks || []).filter(check => check?.checkSuiteId == null || !outOfBandSuites.has(String(check.checkSuiteId)));
+  const checks = (approvalChecks || []).filter(check => isApprovalRequired(check) && matchesHead(check, sha)).filter(check => check?.checkSuiteId == null || !outOfBandSuites.has(String(check.checkSuiteId)));
   const checkSuites = new Set(checks.filter(check => check?.checkSuiteId != null).map(check => String(check.checkSuiteId)));
   const approvalRuns = relevant.filter(run => isApprovalRequired(run) && (run?.checkSuiteId == null || !checkSuites.has(String(run.checkSuiteId))));
   const approvalItems = [...checks, ...approvalRuns];

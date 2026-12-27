@@ -14,6 +14,7 @@
  * stop the issue from being generated from the data that *was* readable.
  */
 
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { spawn } from 'child_process';
 import { describeChildExit } from '../../runtime/child-exit.mjs';
 import { wrapRunnerWithGitHubRetry } from '../rate-limit.mjs';
@@ -55,7 +56,7 @@ export async function commandOutput(run, command, args) {
   if (result.code !== 0) {
     const output = `${result.stderr?.toString() || ''}${result.stdout?.toString() || ''}`.trim();
     // Issue #2135: `describeChildExit` names a signal instead of "code null".
-    throw new Error(output || describeChildExit({ command, code: result.code, signal: result.signal }));
+    throw Object.assign(new Error(output || describeChildExit({ command, code: result.code, signal: result.signal })), { code: result.code, signal: result.signal });
   }
   return result.stdout.trim();
 }
@@ -72,7 +73,7 @@ async function ghJson({ run, warn, endpoint, jq = null, label, fallback, paginat
     const output = await commandOutput(run, 'gh', args);
     return output ? JSON.parse(output) : fallback;
   } catch (error) {
-    warn(`⚠️  Could not ${label}: ${error.message}`);
+    warn(diagnoseFailure(label, error).message);
     return fallback;
   }
 }
@@ -87,7 +88,7 @@ export async function getDefaultBranch(repository, run, warn) {
   try {
     return await commandOutput(run, 'gh', ['api', `repos/${repository.fullName}`, '--jq', '.default_branch']);
   } catch (error) {
-    warn(`⚠️  Could not determine default branch: ${error.message}`);
+    warn(diagnoseFailure('determine default branch', error).message);
     return null;
   }
 }
@@ -116,7 +117,7 @@ function asArray(value) {
 function normalizeWorkflowRuns(value) {
   const pages = asArray(value);
   const runs = pages.some(page => Array.isArray(page?.workflow_runs)) ? pages.flatMap(page => asArray(page?.workflow_runs)) : pages;
-  return runs.map(item => ({
+  return runs.filter(Boolean).map(item => ({
     id: item.id,
     name: item.name,
     workflow_id: item.workflow_id,
@@ -132,6 +133,18 @@ function normalizeWorkflowRuns(value) {
   }));
 }
 
+function completePages(pages, key) {
+  if (!Array.isArray(pages) || !pages.length || pages.some(page => !Array.isArray(page?.[key]) || page.truncated || page[key].some(item => !item?.id))) return false;
+  const count = pages.reduce((sum, page) => sum + page[key].length, 0);
+  return pages.every(page => page.total_count == null || page.total_count <= count);
+}
+
+function history(pages) {
+  if (!Array.isArray(pages)) return { state: 'unavailable', runs: [] };
+  const valid = pages.filter(page => Array.isArray(page?.workflow_runs));
+  return { state: completePages(pages, 'workflow_runs') ? 'complete' : 'incomplete', runs: normalizeWorkflowRuns(valid).filter(item => item.id) };
+}
+
 /** Workflows GitHub currently considers active in the repository. */
 export async function getActiveWorkflows(repository, run, warn) {
   const pages = await ghJson({
@@ -142,7 +155,7 @@ export async function getActiveWorkflows(repository, run, warn) {
     fallback: null,
     paginate: true,
   });
-  if (!Array.isArray(pages)) return null;
+  if (!completePages(pages, 'workflows')) return null;
   return asArray(pages)
     .flatMap(page => asArray(page?.workflows))
     .filter(workflow => workflow?.state === 'active')
@@ -177,11 +190,11 @@ export async function getLatestRunsForWorkflows(repository, branch, workflows, r
           label: `fetch ${workflow.name || workflow.id} runs while finding branch ${branch}`,
           fallback: null,
         });
-        if (response == null) return null;
+        if (!Array.isArray(response?.workflow_runs) || response.truncated || response.workflow_runs.some(item => !item?.id)) return null;
         const pageRuns = normalizeWorkflowRuns([response]);
         const branchRun = pageRuns.find(item => item.head_branch === branch);
         if (branchRun) return branchRun;
-        if (pageRuns.length < pageSize) return undefined;
+        if (pageRuns.length < pageSize) return response.total_count > (page - 1) * pageSize + pageRuns.length ? null : undefined;
       }
 
       // If one workflow produced more than 1,000 newer runs on other branches,
@@ -193,7 +206,7 @@ export async function getLatestRunsForWorkflows(repository, branch, workflows, r
         label: `fetch the latest indexed ${workflow.name || workflow.id} run for branch ${branch}`,
         fallback: null,
       });
-      if (response == null) return null;
+      if (!Array.isArray(response?.workflow_runs) || response.truncated || response.workflow_runs.some(item => !item?.id)) return null;
       return normalizeWorkflowRuns([response]).find(item => item.head_branch === branch);
     })
   );
@@ -206,23 +219,23 @@ export async function getLatestRunsForWorkflows(repository, branch, workflows, r
 
 /** Actions runs triggered by a specific commit. */
 export async function getRunsForCommit(repository, sha, run, warn) {
-  if (!sha) return [];
-  const pages = await ghJson({ run, warn, endpoint: `repos/${repository.fullName}/actions/runs?head_sha=${sha}&per_page=100`, label: 'fetch CI/CD runs', fallback: [], paginate: true });
-  return normalizeWorkflowRuns(pages);
+  if (!sha) return history(null);
+  const pages = await ghJson({ run, warn, endpoint: `repos/${repository.fullName}/actions/runs?head_sha=${sha}&per_page=100`, label: 'fetch CI/CD runs', fallback: null, paginate: true });
+  return history(pages);
 }
 
 /** Recent Actions runs on a branch (the primary CI/CD health source). */
 export async function getRecentBranchRuns(repository, branch, run, warn) {
-  if (!branch) return [];
+  if (!branch) return history(null);
   const pages = await ghJson({
     run,
     warn,
     endpoint: `repos/${repository.fullName}/actions/runs?branch=${encodeURIComponent(branch)}&per_page=100`,
     label: `fetch recent CI/CD runs for branch ${branch}`,
-    fallback: [],
+    fallback: null,
     paginate: true,
   });
-  return normalizeWorkflowRuns(pages);
+  return history(pages);
 }
 
 /**
@@ -240,7 +253,7 @@ export async function getBranchRunsSnapshot(repository, branch, run, warn) {
     label: `fetch the latest CI/CD runs for branch ${branch}`,
     fallback: null,
   });
-  if (response == null) return null;
+  if (!Array.isArray(response?.workflow_runs) || response.truncated || response.workflow_runs.some(item => !item?.id)) return null;
   return normalizeWorkflowRuns([response]).filter(item => !item.head_branch || item.head_branch === branch);
 }
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { checkIdentity } from '../../../ci-state/lib/provider.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 /**
@@ -362,6 +363,7 @@ export async function checkPRCIStatus(owner, repo, prNumber, verbose = false) {
     // Combine both check runs and statuses
     const allChecks = [
       ...checkRuns.map(check => ({
+        ...checkIdentity(check, sha),
         name: check.name,
         status: check.status,
         conclusion: check.conclusion,
@@ -1008,6 +1010,7 @@ export async function getDetailedCIStatus(owner, repo, prNumber, verbose = false
     // a clickable link for each pending/failing check.
     const allChecks = [
       ...checkRuns.map(check => ({
+        ...checkIdentity(check, sha),
         name: check.name,
         status: check.status, // queued, in_progress, completed
         conclusion: check.conclusion, // success, failure, cancelled, timed_out, skipped, neutral, action_required, stale, null

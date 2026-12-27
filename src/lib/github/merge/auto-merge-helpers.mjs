@@ -74,7 +74,7 @@ const CONCLUSION_HINTS = {
   timed_out: 'timed out',
   skipped: 'skipped (e.g. paths-ignore matched)',
   neutral: 'neutral / informational',
-  action_required: 'manual approval required',
+  action_required: 'provider action required',
   stale: 'stale — superseded by a newer run',
   startup_failure: 'workflow failed to start (likely invalid YAML)',
 };
@@ -1078,7 +1078,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
           message: 'CI/CD checks are failing',
           details: actionableFailedChecks.map(c => c.name),
           // Issue #2293: run URLs, so a restart comment can link the failing job, and the output, so a repeat of the very same failure is recognised
-          checks: actionableFailedChecks.map(c => ({ name: c.name, conclusion: c.conclusion || null, html_url: c.html_url || null, description: c.description || null })),
+          checks: actionableFailedChecks.map(c => ({ provider: c.provider, sha: c.sha, title: c.title, detailsUrl: c.detailsUrl, name: c.name, conclusion: c.conclusion || null, html_url: c.html_url || null, description: c.description || null })),
         });
       }
     }

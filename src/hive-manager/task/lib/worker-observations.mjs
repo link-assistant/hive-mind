@@ -91,3 +91,70 @@ export function segmentObservations() {
   }
   return { record, summary: () => ({ signals: counts, ...(commands.length && { commands }), ...(omitted && { omittedCommands: omitted }) }) };
 }
+
+// Count observations separately from outcomes. One resumed history can
+// repeat a drop, and error + turn.failed can describe a single quota wait.
+// Only fixed labels and cardinalities leave this reader.
+export function providerObservations() {
+  const counts = {};
+  const turns = new Set(),
+    pairs = new Set(),
+    waits = new Set();
+  let quota,
+    thread,
+    turn,
+    resumed = false;
+  const count = key => (counts[key] = (counts[key] || 0) + 1);
+
+  function diagnostic(line) {
+    const record = /^(?:\[STDERR\]\s*)?(?:\d{4}-\d\d-\d\dT[\d:.]+Z\s+)?(?:WARN|ERROR)\s+(?:codex[_:][^ ]*|statsig[^ ]*)\s+(.+)/i.exec(line);
+    if (!record) return;
+    if (/dropping turn-scoped item for unknown turn id/i.test(line)) {
+      count('unknownTurnDrops');
+      if (resumed || /thread\/resume/.test(line)) count('dropsDuringResume');
+      const id = /\bturn[_ ]id[=: ]+["']?([\w-]+)/i.exec(line)?.[1];
+      const item = /\bitem[_ ]id[=: ]+["']?([\w-]+)/i.exec(line)?.[1];
+      if (id) turns.add(id);
+      if (id && item) pairs.add(JSON.stringify([id, item]));
+    } else if (/statsig/i.test(line)) count('statsigWarnings');
+    else if (/analytics/i.test(line)) count('analyticsWarnings');
+    else if (/model.*cache.*ttl|cache.*ttl.*model/i.test(line)) count('invalidCacheTtl');
+    else if (/refresh.*models?.*tim(?:e[ds]? out|eout)|models?.*refresh.*tim(?:e[ds]? out|eout)/i.test(line)) count('modelRefreshTimeouts');
+    else if (/websocket/i.test(line)) count('webSocketWarnings');
+    else if (/mcp.*(?:startup|initializ|start.*failed)/i.test(line)) count(/required/i.test(line) ? 'requiredMcpWarnings' : 'mcpWarnings');
+  }
+
+  function stream(event) {
+    if (event.type === 'thread.started') {
+      thread = event.thread_id;
+      resumed = event.resumed === true;
+      quota = turn = undefined;
+    }
+    if (event.type === 'turn.started') {
+      turn = event.turn_id;
+      quota = undefined;
+    }
+    if (event.type === 'error' || event.type === 'turn.failed') {
+      const message = event.error?.message || event.message;
+      if (typeof message === 'string' && /usage limit|usage_limit_reached|quota exceeded/i.test(message)) quota = message;
+      if (event.type === 'error' && /falling back to (?:http|https)/i.test(message)) count('httpFallbackEvents');
+      if (event.type === 'turn.failed' && quota) {
+        waits.add(JSON.stringify([thread, event.turn_id || turn, quota]));
+        count('quotaFailureRecords');
+        counts.laterTurnCompleted = false;
+        quota = undefined;
+      }
+    }
+    if (event.type === 'turn.completed') {
+      quota = undefined;
+      if (waits.size) counts.laterTurnCompleted = true;
+    }
+  }
+  function summary() {
+    if (turns.size) counts.distinctDroppedTurns = turns.size;
+    if (pairs.size) counts.distinctDroppedPairs = pairs.size;
+    if (waits.size) counts.distinctQuotaFailures = waits.size;
+    return counts;
+  }
+  return { diagnostic, stream, summary };
+}

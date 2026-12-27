@@ -48,3 +48,22 @@ test('bounded repair of a split completion does not consume another event or cou
   assert.deepEqual(result.toolEvidence, { failedTools: 1, splitEvents: 1, incompleteEvents: 1, recoveredActions: 1, unconfirmedActions: 1 });
   assert.equal(result.possibleFalseSuccess, false);
 });
+
+test('provider diagnostics preserve resume correlation without exporting turn identifiers or nested payloads', () => {
+  const prefix = '[STDERR] 2026-12-26T15:23:57.000Z WARN codex_app_server_protocol::protocol::thread_history: ';
+  const drop = prefix + 'dropping turn-scoped item for unknown turn id turn_id=private-turn item_id=private-';
+  const text = ['{"type":"thread.started","resumed":true}', drop + '1', drop + '2', drop + '1', prefix + 'analytics queue full', prefix + 'statsig flush failed', prefix + 'refresh models timed out', prefix + 'model cache TTL invalid', prefix + 'required MCP startup failed', prefix + 'WebSocket failed', prefix + 'responses_retry: retrying response stream', JSON.stringify({ type: 'item.completed', item: { type: 'command_execution', aggregated_output: drop + '3' } })].join('\n');
+  const result = summarizeTaskEvidence({ available: true, text }, { exitCode: 0 });
+  assert.deepEqual(result.providerEvidence, { unknownTurnDrops: 3, dropsDuringResume: 3, distinctDroppedTurns: 1, distinctDroppedPairs: 2, analyticsWarnings: 1, statsigWarnings: 1, modelRefreshTimeouts: 1, invalidCacheTtl: 1, requiredMcpWarnings: 1, webSocketWarnings: 1 });
+  assert.equal(result.providerRetries, 1);
+  assert.doesNotMatch(JSON.stringify(result), /private-/);
+  assert.equal(result.possibleFalseSuccess, false);
+});
+
+test('paired quota records and a replay are distinct from fallback, turn recovery and terminal success', () => {
+  const pair = ['{"type":"turn.started","turn_id":"private-turn"}', '{"type":"error","message":"Usage limit reached"}', '{"type":"turn.failed","error":{"message":"failed"}}'];
+  const text = [...pair, ...pair, '{"type":"error","message":"falling back to HTTP"}', '{"type":"turn.completed"}'].join('\n');
+  const result = summarizeTaskEvidence({ available: true, text }, { exitCode: 1 });
+  assert.deepEqual(result.providerEvidence, { quotaFailureRecords: 2, distinctQuotaFailures: 1, httpFallbackEvents: 1, laterTurnCompleted: true });
+  assert.equal(result.confirmedSuccess, undefined);
+});

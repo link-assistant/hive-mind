@@ -1,3 +1,4 @@
+import { providerObservations } from './worker-observations.mjs';
 import { stopCode } from '../../../lib/sessions/stop-outcome.mjs';
 import { parseSolveProgressEvent } from '../../../lib/cli/solve/progress-event.mjs';
 import { gateDiagnosis, persistenceWarning, startupEvidence } from '../../../lib/cli/tasks/launch-failure.mjs';
@@ -50,6 +51,7 @@ function mostRepeated(counts, minimum) {
 // Only top-level stdout events describe the active run. Tool results may
 // themselves contain event objects copied from a different execution.
 function streamActivity(lines) {
+  const provider = providerObservations();
   let turns = 0;
   let reconnects = 0;
   let failedCommands = 0;
@@ -67,7 +69,10 @@ function streamActivity(lines) {
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
     const message = line.replace(/^\[STDOUT\]\s*/i, '');
-    if (!message.startsWith('{')) continue;
+    if (!message.startsWith('{')) {
+      provider.diagnostic(line);
+      continue;
+    }
     let event;
     try {
       event = JSON.parse(message);
@@ -88,6 +93,7 @@ function streamActivity(lines) {
         continue;
       }
     }
+    provider.stream(event);
     if (!(typeof event.type === 'string' && event.type.startsWith('item.')) && /"(?:command|cmd)"\s*:/.test(message)) legacy.push(message);
     if (event.type === 'error' && /^Reconnecting\.{3}\s+\d+\/\d+/.test(event.message)) reconnects++;
     if (event.type === 'item.completed' && ['command_execution', 'mcp_tool_call'].includes(event.item?.type)) {
@@ -128,7 +134,7 @@ function streamActivity(lines) {
   // Other tools emit unpaired commands. Keep their existing threshold.
   const unpaired = repeatedCount(legacy.join('\n'), /"(?:command|cmd)"\s*:\s*("(?:[^"\\\n]|\\.){1,500}"|\[[^\n]{1,500}?\])/g, 20);
   const repeatedCommands = [...mostRepeated(commands, 2), ...unpaired].sort((a, b) => b - a).slice(0, 3);
-  return { turns: Math.max(turns, assistantMessages, reportedTurns), repeatedCommands, reconnects, failedCommands, diagnostics: { failedTools, splitEvents, incompleteEvents, recoveredActions, unconfirmedActions: unresolved.size } };
+  return { provider: provider.summary(), turns: Math.max(turns, assistantMessages, reportedTurns), repeatedCommands, reconnects, failedCommands, diagnostics: { failedTools, splitEvents, incompleteEvents, recoveredActions, unconfirmedActions: unresolved.size } };
 }
 
 export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt) {
@@ -150,6 +156,7 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
   if (!available) return { available, signature, ...launch };
   const lines = text.split('\n').map(stripSessionLogPrefix);
   const activity = streamActivity(lines);
+  if (Object.keys(activity.provider).length) launch.providerEvidence = activity.provider;
   const output = lines.filter(line => !/^\s*(?:[[{}"\]]|[-+]\s)|"\w+"\s*:/.test(line));
   const plainTurns = output.reduce((maximum, line) => Math.max(maximum, Number(/Session num_turns:\s*(\d{1,8})\b/.exec(line)?.[1] ?? 0)), 0);
   const turns = Math.max(plainTurns, activity.turns);
@@ -164,7 +171,7 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
   if (attempt.stopOutcome || reason) launch.stopOutcome = attempt.stopOutcome || { reason };
   if (attempt.memoryReports) launch.memoryReports = attempt.memoryReports;
   const confirmed = attempt.exitCode === 0 && event?.phase === 'finished' && event.decision === 'success' && ['auto-merged', 'merged', 'mergeable'].includes(event.reason);
-  const providerRetries = new Set(output.filter(line => line.includes('responses_retry: retrying response stream'))).size;
+  const providerRetries = new Set(lines.filter(line => /^(?:\[STDERR\]\s*)?[^{}"\n]{0,300}responses_retry: retrying response stream/.test(line))).size;
   const retries = output.filter(line => /Retry \d+ in .{1,240}\((?:session preserved|resume requested)\b/.test(line)).length;
   const reconnects = activity.reconnects + output.filter(line => line.includes('Reconnecting... waiting for network')).length;
   const { repeatedCommands, failedCommands } = activity;

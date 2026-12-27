@@ -60,7 +60,9 @@ function incidentContext(task, attempt, evidence) {
   for (const [name, fields, source] of [
     ['cgroupMemory', ['limitBytes', 'peakBytes', 'oomEvents', 'oomKills'], attempt.cgroupMemory],
     ['exitEvidence', ['daemonRestart', 'mainOom'], attempt.exitEvidence],
-    ['Evidence', ['turns', 'retries', 'reconnects'], evidence],
+    ['Evidence', ['turns', 'retries', 'reconnects', 'providerRetries', 'githubRetries', 'githubRetryExhaustions', 'httpFallbacks'], evidence],
+    ['Provider observations', ['unknownTurnDrops', 'distinctDroppedTurns', 'distinctDroppedPairs', 'dropsDuringResume', 'statsigWarnings', 'analyticsWarnings', 'invalidCacheTtl', 'modelRefreshTimeouts', 'webSocketWarnings', 'requiredMcpWarnings', 'mcpWarnings', 'httpFallbackEvents', 'quotaFailureRecords', 'distinctQuotaFailures', 'laterTurnCompleted'], evidence.providerEvidence],
+    ['Tool observations', ['failedTools', 'splitEvents', 'incompleteEvents', 'recoveredActions', 'unconfirmedActions'], evidence.toolEvidence],
   ]) {
     const values = fields.filter(k => Number.isSafeInteger(source?.[k]) || typeof source?.[k] === 'boolean').map(k => k + '=' + source[k]);
     if (values.length) lines.push(name + ' ' + values.join(', '));

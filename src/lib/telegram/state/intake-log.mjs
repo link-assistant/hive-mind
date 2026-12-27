@@ -1,16 +1,13 @@
 /* eslint-disable no-await-in-loop -- cap both open file descriptors and I/O per reconciliation */
 import { open, constants, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { resolveBotLogDir } from './logger.mjs';
+import { resolveBotLogDir, retainedBotLogs } from './logger.mjs';
 
 // Logs can quote arbitrary messages. Only correlate with a receipt captured
 // directly from Telegram. Text, IDs, and even a complete quoted update are
 // never themselves authority for dispatch.
 export async function scanIntakeLog(db, bot, dir = resolveBotLogDir()) {
-  const names = (await readdir(dir))
-    .filter(name => /^(?:hive-)?telegram-bot(?:-[\dTZ-]+)?\.log(?:\.\d+)?$/.test(name))
-    .sort()
-    .reverse();
+  const names = retainedBotLogs(await readdir(dir));
   const cursor = db.prepare('SELECT position,stamp FROM scans WHERE bot=? AND file=?');
   const advance = db.prepare('INSERT OR REPLACE INTO scans VALUES(?,?,?,?)');
   let budget = 256 * 1024;

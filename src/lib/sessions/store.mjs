@@ -498,16 +498,17 @@ export async function getProtectedTaskContainerNames(store = createSessionStore(
  * Used by `hive-manager tasks report` and Telegram `/queue` recovery so
  * pre-container launch failures remain visible across restarts.
  *
- * @param {{ dir?: string, fsImpl?: typeof fs, limit?: number }} [options]
- * @returns {Promise<Array<{ sessionName: string, ts: string|null, status: 'launch-failed', exitCode: null, reason: string|null, tool: string|null, url: string|null, isolationBackend: string|null, startTime: string|null }>>}
+ * @param {{ dir?: string, fsImpl?: typeof fs, limit?: number, coverage?: object }} [options]
+ * @returns {Promise<Array<{ sessionName: string, ts: string|null, status: string, exitCode: number|null, reason: string|null, tool: string|null, url: string|null, isolationBackend: string|null, startTime: string|null }>>}
  */
-export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImpl = fs, limit = 100 } = {}) {
+export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImpl = fs, limit = 100, coverage = {} } = {}) {
   const eventsPath = path.join(dir, 'sessions-events.jsonl');
   const fsp = fsImpl.promises || fs.promises;
   let raw;
   try {
     raw = await fsp.readFile(eventsPath, 'utf8');
   } catch (error) {
+    coverage.state = error?.code === 'ENOENT' ? 'missing' : 'unreadable';
     if (error?.code === 'ENOENT') return [];
     console.warn('[sessions] History unavailable', error.code || 'read failed');
     return [];
@@ -553,8 +554,7 @@ export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImp
     }
   }
   if (malformed) console.warn('[sessions] Incomplete history, malformed records:', malformed);
-  if (Number.isInteger(limit) && limit >= 0 && launchFailed.length > limit) {
-    return launchFailed.slice(-limit);
-  }
-  return launchFailed;
+  const omitted = Number.isInteger(limit) && limit >= 0 ? Math.max(0, launchFailed.length - limit) : 0;
+  Object.assign(coverage, { state: malformed || omitted ? 'partial' : 'available', malformed, omitted });
+  return omitted ? launchFailed.slice(omitted) : launchFailed;
 }

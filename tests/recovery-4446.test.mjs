@@ -43,6 +43,33 @@ test('short confirmed success and duplicate retry lines', () => {
 });
 
 import { auditSegment, auditAttempts } from '../src/hive-manager/task/lib/incident-audit.mjs';
+test('audit covers verbose and structured bot logs and classifies incident excerpts without leaking their contents', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'audit-4446-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const lines = ['Operator authentication change could not be reconciled. stage=reconcile code=EINVAL', 'Operator authentication reconciliation recovered', 'execution status query failed (Process killed with SIGTERM)', 'execution /solve rejected: chat is stopped', 'Could not safely detect initial commit to revert', "the 'pre-commit' tool is not installed", 'browser_navigate failed Error: net::ERR_TIMED_OUT', 'analytics delivery failed', 'getChatMemberCount failed (no code): SECRET'];
+  await writeFile(join(dir, 'hive-telegram-bot.log'), lines.join('\n'));
+  await writeFile(join(dir, 'telegram-bot.log'), 'execution editMessageText failed (400): message is not modified');
+  await writeFile(join(dir, 'hive-telegram-bot.log.1'), 'getUpdates retry in 250ms');
+  const audit = await auditAttempts([{ uuid: 'execution', exitCode: 0 }], dir);
+  assert.equal(audit.coverage.botLogs, 3);
+  assert.deepEqual(audit.bot.find(log => log.observations?.provider).observations, { provider: 1, recovered: 1, monitoring: 1, expectedSkip: 1, history: 1, configuration: 1, tools: 1, telemetry: 1, membership: 1 });
+  assert.equal(audit.attempts[0].bot.length, 2);
+  assert.equal(audit.attempts[0].outcome, 'succeeded');
+  assert.doesNotMatch(JSON.stringify(audit), /SECRET/);
+});
+
+test('journal reports missing, malformed and truncated coverage separately from a clean history', async () => {
+  const read = async readFile => {
+    const coverage = {};
+    await readLaunchFailedEvents({ coverage, limit: 1, fsImpl: { promises: { readFile } } });
+    return coverage;
+  };
+  const failed = JSON.stringify({ type: 'complete', sessionName: 'one', status: 'failed', exitCode: 5 });
+  assert.deepEqual(await read(async () => [failed, '{', failed].join('\n')), { state: 'partial', malformed: 1, omitted: 1 });
+  assert.deepEqual(await read(async () => ''), { state: 'available', malformed: 0, omitted: 0 });
+  assert.deepEqual(await read(async () => Promise.reject(Object.assign(new Error('SECRET'), { code: 'ENOENT' }))), { state: 'missing' });
+});
+
 test('bounded audit separates warnings and missing evidence from execution outcomes', async () => {
   const log = auditSegment({ available: true, bounded: true, text: 'playwright failed SECRET\nplaywright failed SECRET\nmessage is not modified\nresponses_retry: retrying response stream' }, 'worker');
   assert.deepEqual(log.observations, { tools: 1, expectedSkip: 1, transportRetry: 1 });

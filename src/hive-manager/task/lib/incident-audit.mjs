@@ -1,25 +1,26 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { resolveBotLogDir } from '../../../lib/telegram/state/logger.mjs';
+import { resolveBotLogDir, retainedBotLogs } from '../../../lib/telegram/state/logger.mjs';
 import { taskAttempts, readSelectedAttempt } from './inspection.mjs';
 import { readAttemptEvidence } from './evidence.mjs';
 
 // Treat text as an observation. A warning (including a quoted test failure)
 // cannot change the outcome of an execution or establish a dependency defect.
 const categories = {
-  expectedSkip: /message is not modified|stopped chat|already connected|expected shutdown/i,
-  recovered: /accepted after \d+ retries|probe recovered|auth reconciliation recovered/i,
+  expectedSkip: /message is not modified|stopped chat|chat is stopped|already connected|expected shutdown/i,
+  recovered: /accepted after \d+ retries|probe recovered|auth(?:entication)? reconciliation recovered/i,
   awaitingLog: /awaiting log|(?:footer|live pr link).*ENOENT/i,
   transportRetry: /getUpdates retry|responses_retry:|retrying response stream/i,
-  delivery: /sendMessage failed|editMessageText failed|delivery failed/i,
-  provider: /subscription.*401|no usable windows|auth reconciliation|quota.*unavailable/i,
-  storage: /ENOSPC|EDQUOT|database is locked|unable to open database|disk quota exceeded/i,
   telemetry: /analytics.*fail|pricing.*unavailable|refresh.*models?.*time.*out/i,
-  monitoring: /monitor.*SIGTERM|docker stats.*timed out|missed heartbeat|guard.*stale/i,
-  history: /unknown turn|turn not found|initial commit.*detect/i,
+  membership: /(?:getChatMemberCount|getChatAdministrators) failed|could not verify membership/i,
+  delivery: /sendMessage failed|editMessageText failed|delivery failed/i,
+  provider: /subscription.*401|no usable windows|auth(?:entication)? reconciliation|authentication change could not be reconciled|quota.*unavailable/i,
+  storage: /ENOSPC|EDQUOT|database is locked|unable to open database|disk quota exceeded/i,
+  monitoring: /(?:monitor|status query failed).*SIGTERM|docker stats.*timed out|missed heartbeat|guard.*stale/i,
+  history: /unknown turn|turn not found|initial commit.*detect|could not safely detect initial commit/i,
   startup: /launch.failed|prepar.*failed|gate.*expired|unparseable configuration/i,
-  tools: /playwright.*(?:timeout|failed)|mcp_tool_call.*"status"\s*:\s*"failed"|execution context was destroyed/i,
-  configuration: /deprecated|pre-commit.*missing/i,
+  tools: /playwright.*(?:timeout|failed)|browser_\w+ failed|mcp_tool_call.*"status"\s*:\s*"failed"|execution context was destroyed/i,
+  configuration: /deprecated|pre-commit.*(?:missing|not installed)/i,
   transcript: /truncated|policy rejection|goal conflict|empty final message/i,
   command: /cannot find (?:package|module)|assertionerror|test failed|lint error|compilation failed|certificate verify failed/i,
   cleanup: /docker rm.*failed|waiting for container removal/i,
@@ -78,16 +79,13 @@ export async function auditAttempts(records, dir = resolveBotLogDir()) {
       attempts.push({ session: attempt.launchSession || task.options?.sessionName, execution: task.uuid, attempt: attempt.number, outcome, exitCode: attempt.exitCode, ...auditSegment(evidence, 'worker') });
     }
   }
-  const files = await readdir(dir).catch(() => []);
-  const names = files
-    .filter(name => /^telegram-bot(?:-[\dTZ-]+)?\.log$/.test(name))
-    .sort()
-    .reverse();
+  const files = await readdir(dir).catch(() => null);
+  const names = retainedBotLogs(files || []);
   const bot = [];
   for (const name of names.slice(0, 8)) {
     const segment = await readAttemptEvidence(join(dir, name), 0, Infinity, 512 * 1024);
     joinBot(segment, attempts);
     bot.push(auditSegment(segment, 'bot'));
   }
-  return { attempts, bot, coverage: { executionStore: records ? 'available' : 'unknown', botLogs: names.length, unreadLogs: names.length - bot.length, maxBytesPerSegment: 512 * 1024 } };
+  return { attempts, bot, coverage: { executionStore: records ? 'available' : 'unknown', botDirectory: files ? 'available' : 'unavailable', botLogs: names.length, unreadLogs: names.length - bot.length, maxBytesPerSegment: 512 * 1024 } };
 }

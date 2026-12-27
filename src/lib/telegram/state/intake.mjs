@@ -365,7 +365,7 @@ async function sendWithReceipt(receipt, api, method, payload, args, durable = tr
   }
 }
 
-export async function installIntake(bot, { dir, startedAt, allowed, logReceipt }) {
+export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, onPoll }) {
   const store = await openIntake(dir, { startedAt });
   const capture = updates => {
     const ids = store.capture(bot.botInfo.id, updates, bot.botInfo.username);
@@ -390,6 +390,7 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt }
     if (method === 'getUpdates') {
       try {
         capture(result);
+        onPoll?.();
       } catch (error) {
         console.error('[intake] Poll receipt persistence failed. Offset withheld.', sqliteCode(error) || error.code || error.name);
         throw error;

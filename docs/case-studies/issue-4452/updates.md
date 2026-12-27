@@ -1,0 +1,25 @@
+# Controlled root updates
+
+The 2.63.3 installation has Bash as PID 1 with a bot and tee pipeline. Ending a pipeline can end the root. Do not signal that bot to migrate. Check `command -v hive-manager`, `hive-manager deploy --help` and `hive-manager deploy --name hive-mind in-place status`. On a host missing the manager install a reviewed release containing this command with `npm install --global @link-assistant/hive-mind@VERSION` using Node 24.15 or later. Use the same version on the SSH host. Check the instance name, currently mounted state, workers, queued work, logs and credentials first.
+
+For an unsupervised deployment, pause intake, drain queue, retries, monitors and active tasks. Preserve worktrees, mounted state, history and the old image. Back up the state with writes stopped. Use the normal guarded replacement procedure once, retaining the original deployment flags, mounts and bot configuration, appending `apply -- hive-manager in-place supervise`. This custom startup is for a dedicated Telegram root. Configure via the environment or mounted files. It does not start an X bot or orchestrator sidecar. Never bypass exit 75. Recheck the process tree, state bind and status. A control socket error means no supervised replacement was attempted.
+
+## One operation from three locations
+
+Replace VERSION with an exact published version with controller protocol and state version 1. Use the same command suffix on any entry point.
+
+```sh
+hive-manager deploy --name hive-mind in-place plan VERSION
+hive-manager --host operator@docker-host deploy --name hive-mind in-place apply VERSION
+hive-manager in-place status
+hive-manager in-place verify
+hive-manager in-place rollback
+```
+
+The last three run as box inside the same root. Use the deploy prefix on the host. Plan reads installed versions and process counts. Unknown versions need a separate inventory. Apply stages the complete npm package and private dependencies in a new persistent directory with install scripts disabled. It probes the declared contract, Node engine, bot version, dry run and GitHub authentication. A controller needs a successful poll with durable intake, restored queue, dispatch and monitoring to report healthy. Verify repeats the probes. Independently use deploy smoke for each configured provider. Global CLI installations, the control client and the stable supervisor stay at the image version. New controller children use the staged package path. Detached workers retain their original paths. Docker workers use their configured image. Retain old installs for resume. Drain for incompatible state changes, worker image changes, runtime or global tool upgrades, helper services and sidecars.
+
+Only the supervisor owns the private socket and activation journal under the bot state directory. It refuses overlapping changes, requests a quiet point, stops polling and dispatch, waits for exit, then starts a single successor. It reuses durable intake receipts, queue snapshots, locks and monitored sessions. There is a polling gap. No live overlap is supported. Busy means retry later. A disconnected caller can reconnect with status. Never retry an ambiguous apply without inspecting status. Failed startup restores the previous controller after exit. No forced termination of a stuck process is attempted. Inspect the root logs on a deadline or offline state. The selected release changes by atomic rename after health confirmation. A restart reuses the last selection. Recreation requires the same state mount, compatible image and accessible release paths including the initial installation. For a damaged selection, drain, stop writes, back up the directory and restore a known compatible selection and installation before starting once.
+
+## Verification limits
+
+The subprocess test takes an exclusive polling lease, changes simulated task state between owners and exercises download, schema, crash, concurrency and rollback. Before production use, exercise Docker, Screen and tmux with real detached workers and the deployment's configured auth. Record container ID, PID 1 start time, bot and worker IDs, update receipts, queue order, message IDs, attempt counters, log positions and terminal events before and after each entry point. Complete a task and trigger recovery while switching. Disconnect the client, contend from another entry point and test broken candidates. Reject duplicate polls, 409s, duplicate launches, missing results and changed workers. The local test has no deployment socket or Telegram credentials and cannot certify those live invariants.

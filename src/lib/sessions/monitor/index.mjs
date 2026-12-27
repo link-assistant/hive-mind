@@ -1248,6 +1248,8 @@ async function resolvePullRequestUrlForSession(sessionInfo, { verbose = false, l
  * @param {number} intervalMs - Monitoring interval in milliseconds (default: 30000)
  * @returns {NodeJS.Timer} The interval timer (can be cleared with clearInterval)
  */
+export const monitoringBusy = () => Boolean(sessionsInFlight.size || dockerControlsInFlight.size || cpuPenaltyPassInFlight);
+
 export function startSessionMonitoring(bot, verbose = false, intervalMs = 30000, options = {}) {
   checkStoppedSession = name => monitorSessions(bot, verbose, { ...options, onlySession: name, cpuPenalty: null });
   const runMonitor = () => {

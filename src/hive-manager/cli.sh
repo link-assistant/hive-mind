@@ -23,6 +23,7 @@ usage() {
 Usage: hive-manager [--host HOST] [SSH options] COMMAND [ARGS]
 
   deploy                Configure, deploy and maintain a Hive Mind instance
+  in-place              Control the supervised bot inside this instance
   auth                  Sign in to Claude, Codex or GitHub without opening the agent UI
   cleanup               Reclaim stale task state, processes and Docker resources
   configure-claude      Apply or verify Hive Mind Claude settings
@@ -74,6 +75,7 @@ Usage: hive-manager deploy [OPTIONS] ACTION [ARGS]
   exec [--] COMMAND     Run a command as box in the instance
   auth PROVIDER [login|status]
                         Sign in or check login in the instance
+  in-place              Supervised bot status, plan VERSION, apply VERSION, verify or rollback
   update-dependencies   Preview or apply Bun global dependency updates as box
   global-tools          Audit or quarantine shared Claude and Codex extensions
   tool-services         Check or stop idle vendor helper processes
@@ -182,6 +184,7 @@ maintenance_spec() {
     proxy-pcap) bin=hive-manager; module=hive-manager/proxy/pcap.mjs ;;
     proxy-legacy) bin=hive-manager; module=hive-manager/proxy/legacy.mjs ;;
     audit-config) bin=hive-manager; module=hive-manager/audit-config.mjs ;;
+    in-place) bin=hive-manager; module=hive-manager/maintenance/in-place.mjs ;;
     update-dependencies) bin=hive-manager; module=hive-manager/maintenance/update-dependencies.mjs ;;
     task-control) bin=hive-manager; module=hive-manager/task/control.mjs ;;
     task-list) bin=hive-manager; module=hive-manager/task/list.mjs ;;

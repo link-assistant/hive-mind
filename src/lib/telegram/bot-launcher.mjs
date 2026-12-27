@@ -148,7 +148,7 @@ export async function launchBotWithRetry(bot, launchOptions, retryOptions = {}) 
     try {
       // Step 1: Delete webhook to prevent webhook/polling conflict
       if (verbose) console.log(`[VERBOSE] Launch attempt ${attempt}: deleting webhook...`);
-      await bot.telegram.deleteWebhook({ drop_pending_updates: true });
+      await bot.telegram.deleteWebhook({ drop_pending_updates: launchOptions?.dropPendingUpdates ?? true });
 
       if (verbose) console.log(`[VERBOSE] Launch attempt ${attempt}: starting polling...`);
 

@@ -237,7 +237,7 @@ const { installTelegramContextSafety } = await import('../lib/telegram/messages/
 const { installTelegramCommandRouting, TELEGRAM_ROUTING_UPDATES } = await import('../lib/telegram/messages/telegram-command-routing.mjs');
 const { registerTerminalWatchCommand, startAutoTerminalWatchForSession } = await import('../lib/telegram/commands/telegram-terminal-watch-command.mjs');
 const { launchBotWithRetry, logPollingStartupDiagnostics } = await import('../lib/telegram/bot-launcher.mjs');
-const { addSessionCompletionListener, trackSession, untrackSession, startSessionMonitoring, hasActiveSessionForUrlAsync, findStoppableSessionByUrl, findTrackedSessionByIdentifier, stopTrackedDockerSession, setSessionStore, setSessionLogger, resumeTrackedSessions, getActiveSessionCount, getActiveSessions } = await import('../lib/sessions/monitor/index.mjs');
+const { monitoringBusy, addSessionCompletionListener, trackSession, untrackSession, startSessionMonitoring, hasActiveSessionForUrlAsync, findStoppableSessionByUrl, findTrackedSessionByIdentifier, stopTrackedDockerSession, setSessionStore, setSessionLogger, resumeTrackedSessions, getActiveSessionCount, getActiveSessions } = await import('../lib/sessions/monitor/index.mjs');
 const { createBotLogger } = await import('../lib/telegram/state/logger.mjs');
 const { createSessionStore, resolveBotStateDir } = await import('../lib/sessions/store.mjs');
 const { createHeartbeat, resumeSessionsOnLaunch, createShutdownHandler } = await import('../lib/telegram/state/lifecycle.mjs');
@@ -276,7 +276,20 @@ const launchingUrls = createKeyClaims(); // /solve URLs between the duplicate ch
 installTelegramContextSafety(bot, { verbose: VERBOSE });
 // Track bot startup time (Unix seconds to match Telegram's message.date format)
 const BOT_START_TIME = Math.floor(Date.now() / 1000);
-const startIntake = config.dryRun ? null : await (await import('../lib/telegram/state/intake.mjs')).installIntake(bot, { dir: resolveBotStateDir(), startedAt: BOT_START_TIME, allowed: isTopicAuthorized, logReceipt: (bot, update) => botLogger.event('intake_received', { bot, update }) });
+let lastPoll = null;
+const startIntake = config.dryRun
+  ? null
+  : await (
+      await import('../lib/telegram/state/intake.mjs')
+    ).installIntake(bot, {
+      onPoll: () => {
+        lastPoll = Date.now();
+      },
+      dir: resolveBotStateDir(),
+      startedAt: BOT_START_TIME,
+      allowed: isTopicAuthorized,
+      logReceipt: (bot, update) => botLogger.event('intake_received', { bot, update }),
+    });
 const discoverTelegramPeers = installTelegramCommandRouting(bot, { stateDir: resolveBotStateDir(), configuredPeers: telegramPeerBots, verbose: VERBOSE, identity: { getVersion, startedAt: BOT_START_TIME }, onError: handleUpdateError });
 
 // Issue #1927: durable, timestamped bot log + durable session store. The logger
@@ -1257,6 +1270,28 @@ async function onBotLaunched() {
   startRouterMaintenanceOnce();
   if (!config.dryRun) mergedPullRequestSweeper ||= startMergedPullRequestSweeper({ scopes: [sweepScope({ author: '@me' })], logger: async message => console.log(message) });
   heartbeat.start();
+  if (process.connected && process.env.HIVE_CONTROLLER_PROTOCOL === '1') {
+    const version = await getVersion();
+    const health = () => {
+      if (!process.connected || isShuttingDown) return;
+      process.send({ type: 'health', version, lastPoll, dispatch: delegation.remoteOnly ? 'remote' : queue.isRunning, monitoring: Boolean(sessionMonitoringTimer), active: getActiveSessionCount(false) });
+    };
+    health();
+    setInterval(health, 2000).unref();
+    process.on('message', message => {
+      if (message !== 'handover') return;
+      if (monitoringBusy() || queue.processing.size || launchingUrls.size || otherDirectLaunches || handlerWatchdog.getStats().running || getBackgroundTaskStats().running) {
+        process.send({ type: 'busy' });
+        return;
+      }
+      void stopBot('SIGTERM').finally(() => {
+        if (process.connected) process.disconnect();
+      });
+    });
+    process.once('disconnect', () => {
+      if (!isShuttingDown) void stopBot('SIGTERM');
+    });
+  }
   if (VERBOSE) await logPollingStartupDiagnostics(bot);
 }
 

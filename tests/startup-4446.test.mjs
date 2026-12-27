@@ -381,3 +381,50 @@ test('queue restart preserves final request outcomes without counting pending or
   assert.equal(queue.failed[0].executionUuid, execution);
   assert.match(queue.failed[1].error, /exit.*1/i);
 });
+
+import { copyDockerGitConfig } from '../src/lib/docker/isolation/git-config.mjs';
+import { copyDockerProjectedFile } from '../src/lib/agents/tools/runtime/provider-projection.mjs';
+
+test('Git directory and provider installer refusals retain safe codes through a wrapper timeout', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-4446-config-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const env = { PATH: dir };
+  const file = { target: '/private-command', content: 'private-content' };
+  const verify = (stage, code) => error => {
+    const failure = gatedFailure({ stage, error }, 124, true);
+    assert.equal(failure.prior.code, code);
+    if (stage === 'git-config') assert.equal(failure.prior.syscall, 'fstat');
+    if (!code.startsWith('DOCKER_EXIT_')) assert.equal(failure.retryable, false);
+    assert.doesNotMatch(JSON.stringify(failure), /private-command|private-content/);
+    return true;
+  };
+  await assert.rejects(copyDockerGitConfig('task', { ...file, source: dir }, env), verify('git-config', 'EISDIR'));
+  await assert.rejects(copyDockerProjectedFile('task', file, env), verify('provider-config', 'ENOENT'));
+  await fs.writeFile(path.join(dir, 'docker'), '#!/bin/sh\n/bin/cat >/dev/null\nexit 17\n', { mode: 0o700 });
+  await assert.rejects(copyDockerProjectedFile('task', file, env), verify('provider-config', 'DOCKER_EXIT_17'));
+});
+
+test('storage validation diagnoses unsafe authentication, unsupported selectors and invalid fork policy', async t => {
+  const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-4446-invalid-'));
+  t.after(() => fs.rm(homeDir, { recursive: true, force: true }));
+  const check = (env, stage, code) =>
+    assert.rejects(prepareDockerIsolationHostPaths({ tool: 'codex', homeDir, sessionId: 'attempt', env }), error => {
+      const failure = preparationFailure(error.preparationStage, error, true);
+      assert.equal(failure.stage, stage);
+      assert.equal(failure.code, code);
+      assert.equal(failure.retryable, false);
+      return true;
+    });
+  await check({ CODEX_ROLLOUT_HOME: '/unsupported' }, 'projection', 'ENOTSUP');
+  await check({ HIVE_MIND_CODEX_SQLITE_MODE: 'unsupported' }, 'codex-state', 'EINVAL');
+  await fs.mkdir(codexStatePaths(homeDir).auth, { recursive: true, mode: 0o700 });
+  await fs.writeFile(path.join(codexStatePaths(homeDir).auth, 'unexpected'), 'private-content');
+  await check({}, 'operator-auth', 'UNSAFE_STORAGE');
+  await fs.unlink(path.join(codexStatePaths(homeDir).auth, 'unexpected'));
+  const { sqlite } = codexStatePaths(homeDir);
+  await fs.mkdir(sqlite, { recursive: true, mode: 0o700 });
+  const orphan = path.join(sqlite, 'custom_1.sqlite-wal');
+  await fs.writeFile(orphan, 'private-content');
+  await check({}, 'sqlite-fork', 'SQLITE_ORPHANED_SIDECAR');
+  assert.equal(await fs.readFile(orphan, 'utf8'), 'private-content');
+});

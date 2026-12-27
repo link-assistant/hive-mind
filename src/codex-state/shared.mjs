@@ -12,7 +12,7 @@ import { withSharedAuthRefreshLock } from '../lib/auth/shared-auth-refresh-lock.
 export const CODEX_AUTH_FILES = ['auth.json', 'auth.lock'];
 const routerAuthSuffixes = ['router-transaction.lock', 'router-rollback', 'router-commit'];
 const allowedAuthEntry = name => [...CODEX_AUTH_FILES, 'auth.json.lock', 'limit-waiters.json', 'limit-waiters.lock', ...routerAuthSuffixes.map(suffix => `auth.json.${suffix}`)].includes(name) || /^\.auth-[a-zA-Z0-9]+$/u.test(name) || /^\.auth\.json(?:\.router-(?:rollback|commit))?\.\d+\.[a-f0-9-]+\.tmp$/u.test(name);
-const authError = () => new Error('Shared Codex authentication has an unexpected file, link, or permission. Check the persisted .codex/.hive-mind-auth directory.');
+const authError = () => Object.assign(new Error('Shared Codex authentication has an unexpected file, link, or permission. Check the persisted .codex/.hive-mind-auth directory.'), { code: 'UNSAFE_STORAGE' });
 const inspect = file =>
   fs.lstat(file).catch(error => {
     if (error.code === 'ENOENT') return null;
@@ -83,7 +83,7 @@ export async function prepareCodexOperatorAuth(home, directory) {
   if ((await inspect(auth))?.isFile() && process.platform === 'linux') {
     const escaped = auth.replace(/[\t\n \\]/gu, char => `\\${char.charCodeAt(0).toString(8).padStart(3, '0')}`);
     const mounts = (await fs.readFile('/proc/self/mountinfo', 'utf8')).split('\n');
-    if (mounts.some(line => line.split(' ', 6)[4] === escaped)) throw new Error('Codex auth.json is mounted as a file. Persist the Codex home and shared auth directories to migrate atomic authentication.');
+    if (mounts.some(line => line.split(' ', 6)[4] === escaped)) throw Object.assign(new Error('Codex auth.json is mounted as a file. Persist the Codex home and shared auth directories to migrate atomic authentication.'), { code: 'ENOTSUP' });
   }
   await prepareStorageDirectory(directory);
   // Serialize the initial import and account replacement with stock writers:

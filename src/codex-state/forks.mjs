@@ -9,14 +9,14 @@ import { databaseName, ensureCodexHistory, repairHistory, restoreHistory, snapsh
 import { mergeDatabase } from './merge.mjs';
 
 export function forkPaths(sqlite, sessionId) {
-  if (!sessionId || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/u.test(sessionId)) throw new Error('Invalid Codex SQLite session ID.');
+  if (!sessionId || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/u.test(sessionId)) throw Object.assign(new Error('Invalid Codex SQLite session ID.'), { code: 'EINVAL' });
   const root = path.join(sqlite + '-forks', sessionId);
   return { root, baseline: path.join(root, 'base'), work: path.join(root, 'work') };
 }
 
 export function taskDatabaseDirectory(sqlite, sessionId, env) {
   const mode = env.HIVE_MIND_CODEX_SQLITE_MODE || 'fork';
-  if (!['fork', 'shared'].includes(mode)) throw new Error('Choose fork or shared for Codex SQLite storage.');
+  if (!['fork', 'shared'].includes(mode)) throw Object.assign(new Error('Choose fork or shared for Codex SQLite storage.'), { code: 'EINVAL' });
   return mode === 'shared' || !sessionId ? sqlite : forkPaths(sqlite, sessionId).work;
 }
 
@@ -24,7 +24,7 @@ async function databases(directory) {
   const files = new Set(await fs.readdir(directory));
   for (const file of files) {
     const name = file.replace(/-(?:wal|shm|journal)$/u, '');
-    if (name !== file && databaseName.test(name) && !files.has(name)) throw new Error('Orphaned Codex SQLite sidecar for ' + name);
+    if (name !== file && databaseName.test(name) && !files.has(name)) throw Object.assign(new Error('Orphaned Codex SQLite sidecar for ' + name), { code: 'SQLITE_ORPHANED_SIDECAR' });
   }
   return [...files].filter(name => databaseName.test(name)).sort();
 }

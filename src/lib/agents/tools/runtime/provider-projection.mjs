@@ -508,11 +508,11 @@ export async function copyDockerProjectedFile(container, { target, content }, en
     stdio: ['pipe', 'ignore', 'ignore'],
     signal: AbortSignal.timeout(30_000),
   });
-  try {
-    const [[code]] = await Promise.all([once(child, 'close'), pipeline(Readable.from([content]), child.stdin)]);
-    if (code === 0) return;
-  } catch {
-    // Docker may exit before reading the complete file. Keep the start gate closed.
-  }
-  throw new Error(`Docker could not install projected provider configuration at ${target}`);
+  // Docker may exit before draining stdin. Prefer its exit over a secondary
+  // broken pipe, and never include the destination or file content in errors.
+  const [exit, input] = await Promise.allSettled([once(child, 'close'), pipeline(Readable.from([content]), child.stdin)]);
+  if (exit.status === 'rejected') throw exit.reason;
+  const [code] = exit.value;
+  if (code !== 0) throw Object.assign(new Error('Docker could not install projected provider configuration'), { code: Number.isInteger(code) ? `DOCKER_EXIT_${code}` : 'PROVIDER_CONFIG' });
+  if (input.status === 'rejected') throw input.reason;
 }

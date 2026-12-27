@@ -40,7 +40,7 @@ const nativeStorageSelectors = new Map([
 function admitNativeStorageProjection(tool, env, useRouter) {
   if (!useRouter && nativeStorageSelectors.get(tool)?.some(name => env[name] !== undefined && !(tool === 'codex' && name === 'CODEX_AUTH_HOME'))) {
     // Unsupported selectors remain explicit, including an empty value.
-    throw new Error(`Selected native ${tool} storage cannot be projected into Docker task mounts; refusing credential/history fallback.`);
+    throw Object.assign(new Error(`Selected native ${tool} storage cannot be projected into Docker task mounts; refusing credential/history fallback.`), { code: 'ENOTSUP' });
   }
 }
 

@@ -70,6 +70,29 @@ test('paired quota records and a replay are distinct from fallback, turn recover
 
 import { createBotLogger } from '../src/lib/telegram/state/logger.mjs';
 import { observeRootOutput } from '../src/lib/telegram/state/root-events.mjs';
+import { observeMemory } from '../src/lib/sessions/memory-report.mjs';
+
+test('retain live OOM evidence and recovery phases without treating quoted errors as events', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'memory-'));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  const bot = createBotLogger({ dir, mirrorConsole: false, now: () => new Date('2026-12-26T00:05:15Z') });
+  const session = { executionUuid: 'worker-1' };
+  const output = [];
+  const logEvent = (type, data) => {
+    output.push(type);
+    bot.event(type, data);
+  };
+  for (const oomKills of [1, 1, 2]) observeMemory(session, { cgroupMemory: { oomKills } }, { running: true, logEvent });
+  bot.event('session_recovery_lifecycle', { executionUuid: 'worker-1', kind: 'container', attempt: 1, phase: 'running', reason: 'ECONNRESET PRIVATE' });
+  bot.event('unknown_event', { executionUuid: 'worker-1', reason: 'session_completed PRIVATE' });
+  await bot.flush();
+  const window = await correlatedEvents({ uuid: 'worker-1' }, { number: 2, startedAt: '2026-12-26T00:05:00Z', finishedAt: '2026-12-26T00:06:00Z' }, { dir });
+  const text = eventLines(window).join('\n');
+  assert.match(text, /owned session_recovery_lifecycle .*phase=running .*recovery=1/);
+  assert.deepEqual(output, ['session_oom_observed', 'session_oom_observed']);
+  assert.match(text, /owned session_oom_observed .*oomKills=2/);
+  assert.doesNotMatch(text, /session_completed|ECONNRESET|PRIVATE|worker-1/);
+});
 
 test('real controller writers correlate a queue launch and transport error across a boot', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'boot-'));

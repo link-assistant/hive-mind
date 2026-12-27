@@ -746,7 +746,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   // Acquire the warning before any lifecycle publisher can open a competing comment.
   const previousSample = sessionInfo.memoryReports?.at(-1);
   const sampleKey = JSON.stringify(previousSample);
-  const observation = stillRunning && sessionInfo.isolationBackend && observeMemory(sessionInfo, statusResult, { running: !launchUnobserved, attach: argsIncludeAttachLogs(sessionInfo.args) });
+  const observation = stillRunning && sessionInfo.isolationBackend && observeMemory(sessionInfo, statusResult, { logEvent, running: !launchUnobserved, attach: argsIncludeAttachLogs(sessionInfo.args) });
   if (observation && sampleKey !== JSON.stringify(observation)) persistSessionSnapshot(sessionName, sessionInfo);
   if (stillRunning) await reportRecoveryLifecycle({ bot, sessionName, sessionInfo, statusResult, options, verbose, lookupPullRequest: () => resolvePullRequestUrlForSession(sessionInfo, { verbose, lookupLinkedPullRequest: options.lookupLinkedPullRequest, statusResult, readFile: options.readFile }), persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent });
   if (stillRunning && sessionInfo?.command === 'fix' && !sessionInfo.recoveryLifecycle) await (options.reportFixProgress || reportFixProgress)({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
@@ -975,7 +975,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       const canRecover = !sessionInfo.stopRequestedByUser && !killReport.stopped;
       const shouldAttemptKillRecovery = canRecover && (killReport.killed || killReport.oomEventOnly) && !killReport.deliberateStop && !sessionInfo?.containerResourceLimitExceeded;
       const previousRecovery = (sessionInfo.memoryToolAttempts || 0) + (sessionInfo.killRecoveryAttempts || 0) - (sessionInfo.killRecoverySessionId ? 1 : 0);
-      const memory = observeMemory(sessionInfo, statusResult, { exitCode: finalExitCode, attach: argsIncludeAttachLogs(sessionInfo.args) && finalExitCode !== 0 });
+      const memory = observeMemory(sessionInfo, statusResult, { logEvent, exitCode: finalExitCode, attach: argsIncludeAttachLogs(sessionInfo.args) && finalExitCode !== 0 });
       const publicMemory = { ...options, pullRequestUrl: pullRequestUrl || startedPullRequestUrl(sessionInfo), persist: () => persistSessionSnapshot(sessionName, sessionInfo), verbose };
       if (memory) {
         if (killReport.skippedReason && !memory.warningUrl) memory.suppressed = true;

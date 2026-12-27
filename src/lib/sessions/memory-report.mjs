@@ -35,7 +35,7 @@ export function restartBody(item) {
   return lines.join('\n');
 }
 
-export function observeMemory(session, status, { running = false, exitCode = null, observedAt = session.oomEventObservedAt, attach = false, now = new Date().toISOString() } = {}) {
+export function observeMemory(session, status, { running = false, exitCode = null, observedAt = session.oomEventObservedAt, logEvent, attach = false, now = new Date().toISOString() } = {}) {
   const number = (session.memoryToolAttempts || 0) + (session.killRecoveryAttempts || 0) + (session.killRecoverySessionId ? 0 : 1);
   const previous = session.memoryReports?.at(-1);
   const current = previous?.number === number ? previous : null;
@@ -48,9 +48,10 @@ export function observeMemory(session, status, { running = false, exitCode = nul
     // Another kill in the same container belongs to the resumed tool.
     session.memoryKillBaseline = current.kills;
     session.memoryToolAttempts = (session.memoryToolAttempts || 0) + 1;
-    return observeMemory(session, status, { running, exitCode, observedAt: now, attach, now });
+    return observeMemory(session, status, { running, exitCode, observedAt: now, logEvent, attach, now });
   }
   if (!current && !main && !observedAt && Number.isSafeInteger(session.memoryKillBaseline) && kills <= session.memoryKillBaseline) return null;
+  const newObservation = !current || (main && !current.main) || (Number.isSafeInteger(kills) && kills > (current.kills ?? 0));
   const item = current || { number, observedAt: observedAt || now };
   if (!current) (session.memoryReports ??= []).push(item);
   if (Number.isSafeInteger(kills)) {
@@ -66,6 +67,7 @@ export function observeMemory(session, status, { running = false, exitCode = nul
     item.exitCode = exitCode;
     item.interrupted = item.main;
   }
+  if (newObservation) logEvent?.('session_oom_observed', { sessionId: session.sessionId, executionUuid: session.executionUuid || status?.uuid, memoryAttempt: number, oomKills: item.kills, main: item.main, running: item.running, exitCode: item.exitCode });
   return item;
 }
 

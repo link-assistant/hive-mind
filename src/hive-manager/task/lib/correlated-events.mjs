@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { retainedBotLogs, resolveBotLogDir } from '../../../lib/telegram/state/logger.mjs';
 import { readAttemptEvidence } from './evidence.mjs';
 
-// Only these event names and numeric observations cross the publication boundary.
+// Only these event names and allowlisted observations cross the publication boundary.
 // Neither the message, the identifiers used to join it, nor arbitrary metadata do.
-const categories = /\b(session_(?:tracked|killed|completed|completion_notified|resumed|launched)|intake_received|queue_(?:added|pending|dispatched|started|completed|failed)|handler_(?:slow|stalled|failed)|background_(?:started|failed)|transport_warning|bot_(?:starting|launched|started|stopped|shutdown)|orchestrator_(?:started|stopped|queued|completed|failed)|heartbeat|ECONNRESET|getUpdates|sendMessage|editMessageText|OOM|SIGTERM|SIGKILL|ERROR|WARN)\b/i;
-const lifecycle = /^(?:heartbeat|transport_warning|bot_|orchestrator_(?:started|stopped)|handler_|background_|getUpdates)/i;
+const categories = /\b(session_(?:tracked|untracked|killed|completed|completion_notified|completion_unlatched|resumed|explicitly_resumed|launched|persistence_failed|delivery_failed|stop_requested|stop_failed|stop_delivered|oom_observed|kill_recovery_decision|kill_recovery_launched|kill_not_recovered|kill_report_skipped|recovery_lifecycle)|sessions_resumed|intake_received|queue_(?:added|pending|dispatched|started|completed|failed)|handler_(?:slow|stalled|failed)|background_(?:started|failed)|transport_warning|bot_(?:starting|launched|started|stopped|shutdown)|orchestrator_(?:started|stopped|queued|completed|failed)|heartbeat|ECONNRESET|getUpdates|sendMessage|editMessageText|OOM|SIGTERM|SIGKILL|ERROR|WARN)\b/i;
+const lifecycle = /^(?:heartbeat|transport_warning|sessions_resumed|bot_|orchestrator_(?:started|stopped)|handler_|background_|getUpdates)/i;
 const timePattern = /^\[?(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z)\]?(?:\s|$)/;
 const maxEvents = 32;
 const maxFiles = 6;
@@ -30,7 +30,10 @@ function describe(line, task, attempt) {
   const message = line.slice(match[0].length).replace(/^(?:INFO|DEBUG|ERROR|WARN|VERBOSE)\s+/, '');
   const origin = /^\[(?:telegram-bot|orchestrator|root)@([0-9a-f]{8})\]\s+/.exec(message);
   const body = origin ? message.slice(origin[0].length) : message;
-  const event = categories.exec(body)?.[1] || categories.exec(line)?.[1];
+  // An exception, quoted transcript or URL in a payload cannot declare an event.
+  const tag = /^EVENT\s+(\S+)/.exec(body)?.[1];
+  const event = tag ? (categories.exec(tag)?.[1] === tag ? tag : null) : categories.exec(body)?.[1] || categories.exec(line)?.[1];
+  const recovery = /^session_(?:recovery_lifecycle|kill_recovery_|kill_not_recovered)/.test(event);
   const record = body.match(/^EVENT [a-z_]+\s+(\{.*\})$/);
   let data;
   if (record)
@@ -41,17 +44,28 @@ function describe(line, task, attempt) {
     }
   const sessionMatch = [task.sessionName, task.sessionId, task.options?.sessionName, attempt.sessionName].some(id => id && [data?.sessionName, data?.sessionId].includes(id));
   const queueMatch = task.queueId && data?.queueId === task.queueId;
-  const owned = Boolean(data && (data.executionUuid ? task.uuid === data.executionUuid : sessionMatch || queueMatch) && (data.attempt == null || data.attempt === attempt.number));
+  const owned = Boolean(data && (data.executionUuid ? task.uuid === data.executionUuid : sessionMatch || queueMatch) && (recovery || data.attempt == null || data.attempt === attempt.number));
   const related = [task.uuid, task.sessionId, task.sessionName, task.options?.sessionName, attempt.sessionName, task.issueUrl, task.prUrl, task.url, task.containerName, attempt.containerName, task.options?.containerName, task.queueId].some(value => matches(value, line)) || (matches(task.chatId, line) && (!task.threadId || matches(task.threadId, line)));
   const scope = owned ? 'owned' : related ? 'mention' : lifecycle.test(event) ? 'context' : null;
   const observation = { at, scope, event: event || 'activity' };
   if (origin) observation.boot = origin[1];
+  // Recovery numbering is separate from start-command's execution attempts.
+  if (event === 'session_recovery_lifecycle') {
+    if (['waiting', 'launching', 'running', 'completed', 'failed', 'stopped', 'cancelled', 'unknown', 'superseded'].includes(data?.phase)) observation.phase = data.phase;
+    if (['container', 'tool'].includes(data?.kind)) observation.kind = data.kind;
+  }
+  if (recovery && Number.isSafeInteger(data?.attempt)) observation.recovery = data.attempt;
+  if (event === 'session_oom_observed') {
+    if (Number.isSafeInteger(data?.memoryAttempt)) observation.memoryAttempt = data.memoryAttempt;
+    for (const key of ['main', 'running']) if (typeof data?.[key] === 'boolean') observation[key] = data[key];
+  }
   if (event === 'heartbeat') {
     if (Number.isSafeInteger(data?.handlers?.running)) observation.handlers = data.handlers.running;
     if (Number.isSafeInteger(data?.handlers?.background?.running)) observation.background = data.handlers.background.running;
   }
   if (event === 'transport_warning') Object.assign(observation, transportFields(data));
   for (const key of ['exitCode', 'activeSessions', 'attempt', 'running', 'failed', 'queued', 'processingCount', 'oomKills', 'botStartTime']) {
+    if (key === 'attempt' && recovery) continue;
     if (Number.isSafeInteger(data?.[key])) observation[key] = data[key];
   }
   return observation;

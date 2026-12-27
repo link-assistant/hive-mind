@@ -85,7 +85,14 @@ export async function publishMemoryReports(session, { pullRequestUrl, runCommand
       const body = kind === 'warning' ? warningBody(item) : restartBody(item);
       if (item[kind + 'Body'] === body) continue;
       const commentUrl = item[kind + 'Url'];
-      const posted = await publish({ pullRequestUrl: target, commentUrl, body, runCommand, verbose, fileSuffix: 'memory-' + globalThis.crypto.randomUUID() }).catch(error => ({ posted: false, error }));
+      const reconcile = Boolean(item[kind + 'Receipt']);
+      const receipt = (item[kind + 'Receipt'] ??= globalThis.crypto.randomUUID());
+      if (!commentUrl && !reconcile) {
+        item.pending = true;
+        item.target = target;
+        await persist();
+      }
+      const posted = await publish({ receipt, reconcile, pullRequestUrl: target, commentUrl, body, runCommand, verbose, fileSuffix: 'memory-' + globalThis.crypto.randomUUID() }).catch(error => ({ posted: false, error }));
       const url = posted.url || commentUrl;
       if (!posted.posted || !url?.startsWith(target + '#')) {
         item.pending = true;

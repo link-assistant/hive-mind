@@ -175,3 +175,43 @@ test('partial trace can finish after resume without consuming new output or bloc
   assert.equal(posts.size, 2);
   assert.match(posts.get(item.warningUrl), /partial trace/);
 });
+
+test('an ambiguous GitHub create is reconciled before retry after a restart', async () => {
+  const target = 'https://github.com/example/repo/pull/178';
+  const session = { resolvedPullRequestUrl: target, memoryReports: [{ number: 1, observedAt: '2026-12-27T01:00:00Z', running: true }] };
+  let creates = 0;
+  let edits = 0;
+  let snapshot;
+  let receipt;
+  const runCommand = async (_, args) => {
+    if (args[0] === 'pr') {
+      creates++;
+      receipt = JSON.parse(snapshot).memoryReports[0].warningReceipt;
+      return { code: 1, stderr: 'connection reset' };
+    }
+    if (args[1] === 'user') return { code: 0, stdout: '123' };
+    if (args.includes('--paginate')) {
+      assert.equal(args[1], 'repos/example/repo/issues/178/comments');
+      assert.ok(args.at(-1).includes(receipt));
+      assert.ok(args.at(-1).includes('.user.id == 123'));
+      return { code: 0, stdout: '78' };
+    }
+    assert.equal(args[1], 'repos/example/repo/issues/comments/78');
+    edits++;
+    return { code: 0, stdout: target + '#issuecomment-78' };
+  };
+  assert.equal(
+    await publishMemoryReports(session, {
+      runCommand,
+      persist: () => {
+        snapshot = JSON.stringify(session);
+      },
+    }),
+    false
+  );
+  const resumed = JSON.parse(snapshot);
+  assert.equal(await publishMemoryReports(resumed, { runCommand }), true);
+  assert.equal(resumed.memoryReports[0].warningUrl, target + '#issuecomment-78');
+  assert.equal(creates, 1);
+  assert.equal(edits, 1);
+});

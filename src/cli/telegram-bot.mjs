@@ -15,7 +15,6 @@ setupStdioLogInterceptor({
     if (rootLogger) observeRootOutput(rootLogger, chunk);
   },
 });
-// Early exit for --version (issue #1318: avoid dotenvx MISSING_ENV_FILE warnings)
 if (process.argv.includes('--version')) {
   const v = await import('../lib/version/index.mjs').then(m => m.getVersion()).catch(() => 'unknown');
   console.log(v);
@@ -31,7 +30,6 @@ const { getLinoYargsFactory, getenv, hideBin } = await import('../lib/cli/argume
 
 const dotenvxModule = await use('@dotenvx/dotenvx');
 const dotenvx = dotenvxModule.default || dotenvxModule;
-// Load .env/.lenv configuration (issue #1318)
 dotenvx.config({ quiet: true, ignore: ['MISSING_ENV_FILE'] });
 await loadLenvConfig({ override: true, quiet: true });
 
@@ -84,10 +82,8 @@ if (!config.dryRun) {
   await rememberInstalledCodexStock();
 }
 
-// Resolve final config values (CLI option > environment variable)
 const resolvedAllowedChats = config.allowedChats || getenv('TELEGRAM_ALLOWED_CHATS', '');
 const allowedChats = resolvedAllowedChats ? lino.parseNumericIds(resolvedAllowedChats) : null;
-// Parse allowed topics (chatId:topicId pairs in Links Notation)
 const resolvedAllowedTopics = config.allowedTopics || getenv('TELEGRAM_ALLOWED_TOPICS', '');
 const allowedTopics = resolvedAllowedTopics ? lino.parseLinks(resolvedAllowedTopics) : null;
 const telegramPeerBots = lino.parseLinks(config.peerBots);
@@ -111,7 +107,6 @@ const taskEnabled = config.task;
 const fixEnabled = config.fix;
 const organizeEnabled = config.organize;
 const authEnabled = config.auth;
-// Isolation mode (experimental): uses `$` from start-command with specified backend
 const ISOLATION_BACKEND = (config.isolation || getenv('TELEGRAM_ISOLATION', '')).trim().toLowerCase();
 const { initializeTelegramContainerResourceLimits, initializeTelegramDockerCpuPenalty } = await import('../lib/telegram/container-resource-limits.mjs');
 const CONTAINER_RESOURCE_LIMITS = initializeTelegramContainerResourceLimits(config, ISOLATION_BACKEND);
@@ -175,33 +170,11 @@ for (const { enabled, label, flag, overrides, createYargsConfig, dummyUrl } of [
   process.exit(1);
 }
 
-// Handle dry-run mode - exit after validation WITHOUT loading heavy dependencies
-// This significantly speeds up dry-run mode by skipping telegraf loading (~3-8 seconds)
-// See issue #801 for details
 if (config.dryRun) {
-  console.log('\n✅ Dry-run mode: All validations passed successfully!');
-  console.log('\nConfiguration summary:');
-  console.log('  Token:', BOT_TOKEN ? maskToken(BOT_TOKEN) : 'not set');
-  if (allowedChats && allowedChats.length > 0) {
-    console.log('  Allowed chats:', lino.format(allowedChats));
-  } else {
-    console.log('  Allowed chats: All (no restrictions)');
-  }
-  if (allowedTopics && allowedTopics.length > 0) {
-    console.log('  Allowed topics:', lino.formatLinks(allowedTopics));
-  }
-  console.log('  Commands enabled:', { solve: solveEnabled, hive: hiveEnabled, task: taskEnabled, fix: fixEnabled, organize: organizeEnabled, auth: authEnabled });
-  if (solveOverrides.length > 0) {
-    console.log('  Solve overrides:', lino.format(solveOverrides));
-  }
-  if (hiveOverrides.length > 0) {
-    console.log('  Hive overrides:', lino.format(hiveOverrides));
-  }
-  console.log('\n🎉 Bot configuration is valid. Exiting without starting the bot.');
+  const { printDryRun } = await import('../lib/telegram/dry-run.mjs');
+  printDryRun({ token: BOT_TOKEN, allowedChats, allowedTopics, commands: { solve: solveEnabled, hive: hiveEnabled, task: taskEnabled, fix: fixEnabled, organize: organizeEnabled, auth: authEnabled }, solveOverrides, hiveOverrides });
   process.exit(0);
 }
-// === HEAVY DEPENDENCIES LOADED BELOW (skipped in dry-run mode) ===
-// These imports are after dry-run check to speed up config validation. Telegraf can take 3-8s to load on cold start (issue #801).
 
 const { buildUserMention } = await import('../lib/telegram/buildUserMention.mjs');
 const { reportError, initializeSentry, addBreadcrumb } = await import('../lib/telemetry/sentry.mjs');
@@ -251,14 +224,11 @@ const { formatExecutingWorkSessionMessage, formatStartingWorkSessionMessage } = 
 const { buildTelegramHelpMessage, buildTelegramInfoBlock, buildSolveQueuedMessage, buildSolveWaitingForTasksMessage } = await import('../lib/telegram/messages/telegram-ui-messages.mjs');
 const { startFormalAiMaintenance } = await import('../lib/formal-ai/maintenance.mjs');
 const { startRouterMaintenance } = await import('../lib/router/maintenance.mjs');
-// Initialize Sentry for error tracking
 await initializeSentry({
   debug: VERBOSE,
   environment: process.env.NODE_ENV || 'production',
 });
 
-// Initialize i18n: pre-load every supported locale so per-user translations
-// can resolve synchronously from the cache when handling Telegram updates.
 const { initI18n, t, preloadAllLocales, resolveLocaleFromTelegramCtx } = await import('../lib/i18n/i18n.mjs');
 await initI18n();
 await preloadAllLocales();
@@ -1251,15 +1221,7 @@ async function onBotLaunched() {
   console.log('✅ SwarmMindBot is now running!');
   console.log('Press Ctrl+C to stop');
   botLogger.event('bot_launched', { pid: process.pid, botStartTime: BOT_START_TIME });
-  // Issue #1927 (requirements #2/#4): after a restart, reload sessions that were
-  // still being tracked when the previous process died and re-register them so
-  // the monitor resumes watching — and finally reports any that were killed while
-  // the bot was down. Done before starting the monitor so the first tick already
-  // sees the resumed sessions.
-  // Issue #2189: before replaying the durable store, let `$ --resume-all`
-  // settle the isolation backend's own record — a restart orphans the detached
-  // completion watchers, so an execution that ended while the bot was down has
-  // nobody left to write its exit.
+  // Reconcile detached workers before the first tick so crashes during downtime are reported (#1927, #2189).
   const replay = await resumeSessionsOnLaunch({
     resumeTrackedSessions: supervised ? options => resumeTrackedSessions({ ...options, strict: true }) : resumeTrackedSessions,
     reconcileIsolationSessions: typeof isolationRunner?.resumeAllIsolationSessions === 'function' ? ({ verbose }) => isolationRunner.resumeAllIsolationSessions({ verbose }) : null,
@@ -1286,28 +1248,10 @@ async function onBotLaunched() {
   if (!config.dryRun) mergedPullRequestSweeper ||= startMergedPullRequestSweeper({ scopes: [sweepScope({ author: '@me' })], logger: async message => console.log(message) });
   heartbeat.start();
   if (supervised) {
-    const { checkpointHandover } = await import('../lib/telegram/state/handover.mjs');
-    const version = await getVersion();
-    const health = () => {
-      if (!process.connected || isShuttingDown) return;
-      process.send({ type: 'health', version, lastPoll, dispatch: (instanceState.isDraining() || !instanceState.isIntakePaused()) && (delegation.remoteOnly ? 'remote' : queue.isRunning && Boolean(queue.executeCallback)), monitoring: Boolean(sessionMonitoringTimer), active: getActiveSessionCount(false) });
-    };
-    health();
-    setInterval(health, 2000).unref();
+    const { superviseController } = await import('../lib/telegram/state/handover.mjs');
+    const getHealth = () => ({ lastPoll, dispatch: (instanceState.isDraining() || !instanceState.isIntakePaused()) && (delegation.remoteOnly ? 'remote' : queue.isRunning && Boolean(queue.executeCallback)), monitoring: Boolean(sessionMonitoringTimer), active: getActiveSessionCount(false) });
     const busy = () => isShuttingDown || monitoringBusy() || queue.processing.size || launchingUrls.size || otherDirectLaunches || handlerWatchdog.getStats().running || getBackgroundTaskStats().running;
-    process.on('message', async message => {
-      if (message !== 'handover') return;
-      if (!(await checkpointHandover({ busy, instanceState, sessionStore, getActiveSessions })) || busy()) {
-        if (process.connected) process.send({ type: 'busy' });
-        return;
-      }
-      void stopBot('SIGTERM').finally(() => {
-        if (process.connected) process.disconnect();
-      });
-    });
-    process.once('disconnect', () => {
-      if (!isShuttingDown) void stopBot('SIGTERM');
-    });
+    superviseController({ version: await getVersion(), getHealth, busy, instanceState, sessionStore, getActiveSessions, stopBot, shuttingDown: () => isShuttingDown });
   }
   if (VERBOSE) await logPollingStartupDiagnostics(bot);
 }

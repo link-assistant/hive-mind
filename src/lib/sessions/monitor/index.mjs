@@ -44,11 +44,13 @@ import { formatSessionCompletionMessage, getSessionCompletionExitCode, classifyS
 import { notifySubscribers, getSubscriberCount } from '../../telegram/subscribers.mjs';
 import { safeSendMessage, safeEditMessageText } from '../../telegram/messages/telegram-safe-reply.mjs';
 import { buildResumeCommand, formatResumeSection } from '../resume.mjs';
-import { readLogMarkerLines, readLogTextBounded, scanLogTextChunks } from '../../logging/bounded-read.mjs';
+import { scanLogTextChunks } from '../../logging/bounded-read.mjs';
 import { reconcileStop } from '../stop-outcome.mjs';
 import { resolvePullRequestState, resolveFailedSessionPullRequestState } from '../../github/pulls/pr-state.mjs';
 import { buildCiStopExtraSection } from '../../telegram/ci-stop-telegram.mjs'; // Issue #4258: replay CI stops (Actions disabled, approval).
-import { sessionStartMs } from './stale-executing.mjs';
+import { restoreSessions } from './restore.mjs';
+import { buildDiskDiagnosticsExtraSection, buildSubscriptionBlockedExtraSection } from './diagnostic-sections.mjs';
+export { buildDiskDiagnosticsExtraSection, buildSubscriptionBlockedExtraSection };
 // Issue #2134: kill-cause diagnostics + the matching pull-request notice.
 import { captureAttemptLog } from '../../../recovery/attempt-log.mjs';
 import { argsIncludeAttachLogs, buildKillCompletionSections, announceKillOnPullRequest, hasContainerOomEvidence, startedPullRequestUrl } from './kill-sections.mjs';
@@ -420,8 +422,6 @@ function normalizeSessionUrl(url) {
   // Strip the fragment first, then any trailing slashes, so URLs that carry a fragment after a trailing slash (e.g. `.../issues/18/#comment`) normalize to the same value as the bare `.../issues/18`. Doing it in the other order would leave a dangling trailing slash. (Issue #1871.)
   return url.replace(/#.*$/, '').replace(/\/+$/, '').toLowerCase();
 }
-/** Marker prefix parsed by `parseDiskMarkers` (issue #1945/#1988), used to collect just those lines. */
-const DISK_MARKER_LINE_RE = /📊 \[DISK\] /;
 export function extractPullRequestUrlFromText(text, { owner = null, repo = null, provider = null } = {}) {
   const links = cloudItems(text).filter(link => link.type === 'pull');
   if (!provider || provider === 'github') {
@@ -453,78 +453,6 @@ async function resolvePullRequestUrlFromSessionLog(logPath, ctx, { verbose = fal
     return null;
   }
 }
-/**
- * Issue #1945/#1988: Parse `📊 [DISK]` repository-size checkpoint markers out
- * of the captured solve log, optionally add docker writable-layer sizes, and
- * build the Telegram extraSection. Returns an empty string if there is no
- * repository or docker filesystem data to show.
- */
-export async function buildDiskDiagnosticsExtraSection(logPath, { verbose = false, readFile = fs.readFile, isolationBackend = null, containerFilesystemStartBytes = null, containerFilesystemAfterBytes = null } = {}) {
-  if (!logPath && !Number.isFinite(containerFilesystemStartBytes) && !Number.isFinite(containerFilesystemAfterBytes)) return '';
-  try {
-    const diskLib = await import('../../cli/solve/disk-diagnostics.mjs');
-    let logText = '';
-    if (logPath) {
-      try {
-        // Issue #2189: `parseDiskMarkers` only ever looks at `📊 [DISK]` lines,
-        // so collect those lines instead of the whole transcript. Cost is one
-        // chunk plus a few kilobytes of markers, whatever the log's size.
-        logText = await readLogMarkerLines(logPath, DISK_MARKER_LINE_RE, { readFile, verbose });
-      } catch (readError) {
-        if (verbose) {
-          console.log(`[VERBOSE] Could not read session log ${logPath} for disk diagnostics: ${readError?.message || readError}`);
-        }
-      }
-    }
-    const parsed = diskLib.parseDiskMarkers(logText);
-    if (!parsed.afterClone && !parsed.afterAgent && !Number.isFinite(containerFilesystemStartBytes) && !Number.isFinite(containerFilesystemAfterBytes)) return '';
-    return diskLib.formatDiskDiagnosticsBlock(parsed, {
-      isolationBackend,
-      containerFilesystemStartBytes,
-      containerFilesystemAfterBytes,
-    });
-  } catch (error) {
-    if (verbose) {
-      console.log(`[VERBOSE] Could not inspect session log ${logPath} for disk diagnostics: ${error?.message || error}`);
-    }
-    return '';
-  }
-}
-/**
- * Issue #2161/#2267: Replay the subscription/access report from a failed solve
- * into the Telegram completion message. Successful sessions are never scanned:
- * their transcript may quote an older run's provider error.
- */
-export async function buildSubscriptionBlockedExtraSection(logPath, { verbose = false, readFile = fs.readFile, locale = null, outcome = null, expectedTool = null } = {}) {
-  if (!logPath) return '';
-  if (outcome && outcome.failed !== true) return '';
-  try {
-    let logText = '';
-    try {
-      // Issue #2189: the blocked report is printed as the run stops, so the
-      // bounded head+tail excerpt always contains it; the middle of a multi-
-      // gigabyte transcript never has to be resident to find it.
-      logText = await readLogTextBounded(logPath, { readFile, verbose });
-    } catch (readError) {
-      if (verbose) {
-        console.log(`[VERBOSE] Could not read session log ${logPath} for subscription block: ${readError?.message || readError}`);
-      }
-      return '';
-    }
-    const telegramLib = await import('../../telegram/subscription-block-telegram.mjs');
-    const parsed = telegramLib.parseSubscriptionBlockFromLog(logText, { expectedTool });
-    if (parsed) return telegramLib.formatSubscriptionBlockedSection(parsed, { locale });
-    if (expectedTool && expectedTool.toLowerCase() !== 'codex') return '';
-    const { historyGuidance, historyFailure } = await import('../../../codex-state/failure.mjs');
-    return historyGuidance(historyFailure(logText));
-  } catch (error) {
-    if (verbose) {
-      console.log(`[VERBOSE] Could not build subscription block section for ${logPath}: ${error?.message || error}`);
-    }
-    return '';
-  }
-}
-
 /** Preserve a forum topic when completion text overflows into follow-up messages. */
 export function buildSessionNotificationOptions(sessionInfo, verbose = false) {
   const options = { verbose };
@@ -1355,103 +1283,8 @@ export function startSessionMonitoring(bot, verbose = false, intervalMs = 30000,
   console.log(`📊 Session monitoring started (checking every ${intervalMs / 1000} seconds, storage: ${storage})`);
   return timer;
 }
-/**
- * Issue #1927 (requirements #2 and #4): after a bot restart, reload the sessions
- * that were still being tracked when the previous process died and re-register
- * them so {@link monitorSessions} resumes watching them to completion. The very
- * next monitor tick re-queries each session's status — so a session that was
- * *killed while the bot was down* is finally reported (via the log-footer /
- * backend-liveness cross-check in {@link getIsolationSessionState}) instead of
- * vanishing silently.
- *
- * Only sessions persisted by this bot are resumed (they carry the chatId /
- * messageId needed to notify). The durable snapshot already contains exactly the
- * sessions that had not completed when the previous process died, because
- * completed sessions are removed from it. As a guard we additionally skip any
- * record whose startTime is after the current bot start (it cannot belong to a
- * previous run), satisfying requirement #2's "started before bot start time".
- *
- * Issue #2189 asks for the other half of that sentence — "on startup resume all
- * still-running / interrupted commands". Both cases are handled here plus the
- * first monitor tick, which runs synchronously after this function:
- *
- *   - a session that is **still running** keeps running; re-registering it is
- *     exactly what resumes it, and the bot reports it when it ends;
- *   - a session that was **interrupted** (its backend is gone, or its log footer
- *     records a kill) is detected as finished on that first tick and, under the
- *     now-default `--on-session-kill=resume`, a recovery working session is
- *     started from its last tool session id — bounded by
- *     `--session-kill-resume-attempts`, whose counter is persisted, so a job
- *     that dies every time cannot be relaunched once per bot restart forever;
- *   - a session that was already **reported** before the previous process died
- *     carries the persisted `completionNotifiedAt` latch and is finalized
- *     silently, so a restart never re-notifies.
- *
- * @param {object} [options]
- * @param {object} [options.store] - Session store to load from (default: the store set via setSessionStore).
- * @param {number} [options.botStartTime] - Epoch seconds; only sessions started strictly before this are resumed. Defaults to now.
- * @param {boolean} [options.verbose]
- * @returns {Promise<{resumed: Array<{sessionName: string, sessionInfo: object}>, skipped: Array<{sessionName: string, reason: string}>}>}
- */
-export async function resumeTrackedSessions(options = {}) {
-  const { store = sessionStore, verbose = false, botStartTime = Math.floor(Date.now() / 1000) } = options;
-  const resumed = [];
-  const skipped = [];
-  if (!store) {
-    if (verbose) console.log('[VERBOSE] resumeTrackedSessions: no durable session store configured, nothing to resume');
-    return { resumed, skipped };
-  }
-  let persisted;
-  try {
-    persisted = options.strict ? await store.load({ strict: true }) : await store.load();
-  } catch (error) {
-    if (options.strict) throw error;
-    console.error(`[session-monitor] resumeTrackedSessions: could not load persisted sessions: ${error.message}`);
-    return { resumed, skipped };
-  }
-  for (const { sessionName, sessionInfo } of persisted) {
-    if (activeSessions.has(sessionName)) {
-      skipped.push({ sessionName, reason: 'already-tracked' });
-      continue;
-    }
-    // Requirement #2/#4: a session that started after this bot came up cannot be
-    // a leftover from a previous run, so never resume it here.
-    const startMs = sessionStartMs(sessionInfo);
-    if (startMs != null && startMs > botStartTime * 1000) {
-      skipped.push({ sessionName, reason: 'started-after-bot-start' });
-      if (verbose) console.log(`[VERBOSE] Skipping resume of ${sessionName}: started after bot start`);
-      continue;
-    }
-    if (sessionInfo.pauseState) {
-      if (sessionInfo.pauseState === 'resuming') sessionInfo.explicitResumePending = { resumeCount: 0 };
-      sessionInfo.stopRequestedByUser = true;
-      delete sessionInfo.pauseState;
-      delete sessionInfo.pauseRequestedBy;
-      delete sessionInfo.pausedAt;
-      persistSessionSnapshot(sessionName, sessionInfo);
-    }
-    activeSessions.set(sessionName, sessionInfo);
-    resumed.push({ sessionName, sessionInfo });
-    logEvent('session_resumed', {
-      sessionName,
-      url: sessionInfo.url || null,
-      command: sessionInfo.command || null,
-      sessionId: sessionInfo.sessionId || null,
-      startTime: sessionInfo.startTime instanceof Date ? sessionInfo.startTime.toISOString() : sessionInfo.startTime || null,
-    });
-    if (verbose) {
-      console.log(`[VERBOSE] Resumed tracking of session ${sessionName} (url: ${sessionInfo.url || 'n/a'}, command: ${sessionInfo.command || 'n/a'}, backend: ${sessionInfo.isolationBackend || 'screen'})`);
-    }
-  }
-  if (resumed.length > 0) {
-    // Issue #2189: say how many of these are already-reported leftovers, so the
-    // startup line is not read as "N sessions are still working".
-    const alreadyReported = resumed.filter(({ sessionInfo }) => isCompletionHandled(sessionInfo)).length;
-    console.log(`♻️  Resumed monitoring of ${resumed.length} session(s) from durable store after restart${alreadyReported > 0 ? ` (${alreadyReported} already reported, will be finalized silently)` : ''}`);
-  } else if (verbose) {
-    console.log('[VERBOSE] resumeTrackedSessions: no eligible sessions to resume');
-  }
-  return { resumed, skipped };
+export function resumeTrackedSessions(options = {}) {
+  return restoreSessions(options, { sessionStore, activeSessions, persistSessionSnapshot, logEvent });
 }
 // Issue #2175: the read-only registry queries live in their own module so this
 // file stays under the 1350-line early-warning threshold (see issue #1593).

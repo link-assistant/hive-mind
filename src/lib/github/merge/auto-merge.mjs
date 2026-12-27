@@ -13,97 +13,57 @@ import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
  *
  * @see https://github.com/link-assistant/hive-mind/issues/1190
  */
-// Check if use is already defined globally (when imported from solve.mjs)
-// If not, fetch it (when running standalone)
 if (typeof globalThis.use === 'undefined') {
   await ensureUseM();
 }
 const use = globalThis.use;
-// Use command-stream for consistent $ behavior across runtimes
 const { $: __rawDollar$ } = await use('command-stream');
 const { wrapDollarWithGhRetry } = await import('../rate-limit.mjs');
 const $ = wrapDollarWithGhRetry(__rawDollar$);
-// Import shared library functions
 const lib = await import('../../../lib.mjs');
 const { log, cleanErrorMessage, formatAligned, formatToolExecutionFailure, extractToolErrorCore, getLogFile } = lib;
-// Note: We don't use detectAndCountFeedback from lib/github/solve/feedback.mjs
-// because we have our own non-bot comment detection logic that's more
-// appropriate for auto-restart-until-mergeable mode
 const { reportError } = await import('../../telemetry/sentry.mjs');
 const { mergePullRequest, getDetailedCIStatus, rerunWorkflowRun, cancelWorkflowRun, getWorkflowRunsForSha, getWorkflowRunJobsCount, getAllActiveRepoRuns, checkCIConsensus } = await import('./merge.mjs');
 const { createStuckCiMonitor } = await import('./auto-merge-stuck-ci.mjs'); // Issue #4048: explain stuck CI waits, recover ghost runs
 const { createWatchProgress, createWatchStallGuard, runWatchWithProgress } = await import('../../cli/solve/watch-progress.mjs'); // Issue #4091: phase markers, stalled checks, final decision
-// Issue #2182: guard rails for this loop (wall-clock ceiling, draft self-heal,
-// classified merge failures). See lib/github/merge/auto-merge-guards.mjs.
 const autoMergeGuards = await import('./auto-merge-guards.mjs');
 const { announceUsageLimitWait, buildDeliberateDraftFeedback, DRAFT_RECHECK_DELAY_MS, evaluateWatchTimeout, resolveDraftBlocker, resolveMergeFailure, revertPlaceholderBeforeMerge } = autoMergeGuards;
-// Re-exported so callers and tests keep a single entry point for the watch loop.
 export const { DEFAULT_WATCH_TIMEOUT_HOURS, normalizeWatchTimeoutHours } = autoMergeGuards;
 const { sanitizeLogContent, attachLogToGitHub, getLastLogAttachOutcome, getToolDisplayName } = await import('../index.mjs');
 
-// Import shared utilities from the restart-shared module
 import * as restartShared from '../solve/restart-shared.mjs';
 const { checkPRMerged, checkForUncommittedChanges, getUncommittedChangesDetails, executeToolIteration, buildAutoRestartInstructions, buildUncommittedChangesFeedback, isUsageLimitReached } = restartShared;
-// Issue #1931: deleted/inaccessible repositories, PRs, issues, and branches
-// are terminal states for long-running watch loops, not retryable CI states.
 const { checkGitHubTerminalState } = await import('../terminal-state.mjs');
-// Issue #2144: these probes answer with a ~33 KB pull request and a full issue object on every
-// iteration; bind the quiet options to the injected `$` so the payloads stay out of the log.
 const { quietProbe } = await import('../../runtime/quiet-probe.mjs');
-// Issue #2144: a closed linked issue is NOT terminal — it can hold the final
-// automatic merge. Every stop of this loop is also published as a GitHub comment
-// stating exactly why it stopped.
 const { reportAutomationStop } = await import('../../automation/automation-stop-reporting.mjs');
-// Issue #2301: a failed AI session in this loop fails the run (see lib/automation/automation-failure.mjs).
 const { recordLoopToolFailure } = await import('../../automation/automation-failure.mjs');
-// Issue #2306: never auto-merge a pull request that leaves required issues open.
 const { checkClosingReferencesBeforeMerge } = await import('../solve/ensure-sub-issues.mjs');
-// Issue #2395: never auto-merge a pull request that is not linked to its issue; a breaker stop continues with feedback.
 const { ensureIssueLinkBeforeMerge } = await import('../pulls/pr-issue-link-merge-gate.mjs');
 const { isRestartWithFeedback, reportSessionStoppedForFeedback } = await import('./auto-merge-session-stop.mjs');
 import { captureAttemptLog } from '../../../recovery/attempt-log.mjs';
 const { resumeAfterToolKill } = await import('../../cli/solve/tool-kill-resume.mjs'); // Issue #2408
-// Import validation functions for time parsing (used for usage limit wait)
 const { calculateWaitTime } = await import('../../cli/solve/validation.mjs');
-// Import configuration (used for limit reset buffer and jitter)
 import { commitUncommittedChangesOnCriticalError, preservationNote, preserveFailedIteration } from '../../git/critical-error-commit.mjs';
 import { ciFailureRepeat, limitReset } from '../../config/config.mjs';
-// Import helper functions extracted for file size management (Issue #1593)
 const { checkForExistingComment, checkForNonBotComments, checkForIssueMetadataChanges, getMergeBlockers, logTerminalCiBlocker, shouldResetNoRunsCounter, trackAuthenticatedUserCommentsSince, nextMonotonicCheckTime } = await import('./auto-merge-helpers.mjs');
-// Issue #1769: cancelled/stale CI re-run failures need a human action stop, not polling forever.
 const { buildCancelledCIReviewComment, getRetriggerableWorkflowRuns, shouldStopForCancelledCIReview } = await import('../ci/cancelled-ci-rerun.mjs');
 
-// Issue #1625: Shared marker constants + posting/tracking helpers
 const { READY_FOR_REVIEW_MARKER, AUTO_RESUME_ON_LIMIT_RESET_MARKER, AUTO_RESTART_ON_LIMIT_RESET_MARKER, AUTO_RESTART_UNTIL_MERGEABLE_LOG_MARKER, AUTO_MERGED_MARKER, postTrackedComment } = await import('../comments/tool-comments.mjs');
-// Issue #2148: in-process usage-limit continuations bypass startWorkSession,
-// so post their session boundary explicitly before invoking `--resume`.
 const { postWorkSessionStartComment, SESSION_TYPES } = await import('../../cli/solve/session.mjs');
 const { buildReadyForReviewComment } = await import('../reviews/external-review-limit.mjs');
-// Issue #1728: Per-iteration working session summary attachment helper
-// Issue #1763: Per-iteration PR ↔ issue link verification (so a clobbered
-// PR body is restored before the next stop condition fires).
 const { maybeAttachWorkingSessionSummary, ensurePullRequestIssueLink } = await import('../solve/results.mjs');
-// Issue #1574: Interruptible sleep so CTRL+C is never blocked by a lingering timer
 const { interruptibleSleep, isShutdownInProgress, parkIfShuttingDown } = await import('../../runtime/interruptible-sleep.mjs');
 const { formatAutoIterationLimit, hasReachedAutoIterationLimit, normalizeAutoIterationLimit, shouldSyncBeforeRestart } = await import('../../automation/auto-iteration-limits.mjs');
-// Issue #2119: one auto-restart budget shared with lib/github/solve/watch.mjs (both loops run in one process).
 const autoRestartBudget = await import('../../automation/auto-restart-budget.mjs');
 const { beginAutoRestartBudget, consumeAutoRestartIteration, formatAutoRestartLabel, formatAutoRestartLimit, getRemainingAutoRestartIterations, hasExhaustedAutoRestartBudget } = autoRestartBudget;
 const { buildAutoRestartComment, failOnAutoRestartBudgetExhausted } = await import('../../automation/auto-restart-exhaustion.mjs');
 const { collectRestartEvidence, createCiFailureRepeatTracker, formatReasonWithEvidence } = await import('../../sessions/restart-evidence.mjs'); // Issue #2293: evidence for every restart reason
 const { handleBillingLimitBlocker } = await import('../../automation/billing-limit-stop.mjs');
-// Issue #2247 (H3): a restart is only worth its cost when the previous session
-// changed something. Five byte-identical sessions is a stall, not progress.
 const { failOnRepeatedCiFailure, stopWhenSessionRepeated } = await import('../../sessions/progress.mjs');
-// Issue #2839: every failing check must be fixed, pre-existing ones too; evidence spares the AI the diagnosis.
 const { buildCiFailureGuidance, buildPreExistingCiFeedback, detectPreExistingCiFailures } = await import('../ci/ci-pre-existing-failure.mjs');
-// Issue #2119: an empty pull request must not be reported as ready to merge.
 const { buildEmptyPullRequestBlocker, getPullRequestChangeStats } = await import('../pulls/pull-request-changes.mjs');
-// Issue #2263: a terminal session failure is a run-wide readiness veto (no draft heal, no later "Ready to merge").
 const { getPullRequestLeftInDraft } = await import('../pulls/pr-draft-state.mjs');
-// Issues #1895/#3355: mergePullRequest closes (or reports) the intended issues GitHub leaves open.
 const { appendIssueClosingSection, formatIssueClosingReport, issueClosingOptions } = await import('../issues/post-merge-issue-closing.mjs');
-// Issue #4082: unresolved review threads, merge prerequisites and a review window before readiness.
 const { createReviewGate, resolveReviewGateOptions } = await import('./auto-merge-review-gate.mjs');
 const { buildReadyCiLine, createReadyCommentState, postReadyStatusComment, resetReadyCommentState } = await import('./auto-merge-ready-comment.mjs');
 const shouldDeleteBranchAfterMerge = argv => argv.autoDeleteBranchOnMerge || argv.deleteBranchAfterMerge || false;

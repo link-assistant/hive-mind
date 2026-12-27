@@ -21,3 +21,24 @@ export async function checkpointHandover({ busy, instanceState, sessionStore, ge
     return false;
   }
 }
+
+export function superviseController({ version, getHealth, busy, instanceState, sessionStore, getActiveSessions, stopBot, shuttingDown }) {
+  const health = () => {
+    if (process.connected && !shuttingDown()) process.send({ type: 'health', version, ...getHealth() });
+  };
+  health();
+  setInterval(health, 2000).unref();
+  process.on('message', async message => {
+    if (message !== 'handover') return;
+    if (!(await checkpointHandover({ busy, instanceState, sessionStore, getActiveSessions })) || busy()) {
+      if (process.connected) process.send({ type: 'busy' });
+      return;
+    }
+    void stopBot('SIGTERM').finally(() => {
+      if (process.connected) process.disconnect();
+    });
+  });
+  process.once('disconnect', () => {
+    if (!shuttingDown()) void stopBot('SIGTERM');
+  });
+}

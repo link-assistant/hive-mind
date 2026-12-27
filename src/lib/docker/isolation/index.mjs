@@ -2,19 +2,7 @@ import { gateDiagnosis } from '../../cli/tasks/launch-failure.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { listRunningDockerNames, checkDockerContainerRunning, getDockerContainerWritableLayerSize } from './inventory.mjs';
 export { listRunningDockerNames, checkDockerContainerRunning, checkDockerContainerExists, parseDockerContainerWritableLayerSizeOutput, getDockerContainerWritableLayerSize } from './inventory.mjs';
-/**
- * Isolation Runner for Telegram bot
- *
- * Executes commands using the `$` CLI from start-command with isolation backends
- * (screen, tmux, docker). Uses GUIDs for unique session tracking and
- * `$ --status <uuid>` for reliable completion detection.
- *
- * Uses command-stream library to invoke the globally-installed `$` CLI,
- * following the same pattern as lib/agents/tools/claude.mjs, lib/agents/tools/agent.mjs, etc.
- *
- * @see https://github.com/link-foundation/start
- * @see https://github.com/link-assistant/hive-mind/issues/380
- */
+// Launch isolated workers through start-command and track each by its session UUID.
 import { probeCommand } from '../../runtime/probe-deadline.mjs';
 import crypto from 'crypto';
 import { routerHostingGrant, routerHostingEnv } from '../../router/hosting.mjs';

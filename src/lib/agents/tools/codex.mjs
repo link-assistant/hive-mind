@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { describeAgentLimit } from '../codex/agent-limit.mjs';
 import { supportsCodexFlags, nativeCodexFlags, reasoningFlags, tierFlags } from '../codex/cli-flags.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
@@ -642,6 +643,7 @@ const runTask = async (params, taskEnv) => {
       const verified = await verifyCapabilityExecutionCatalog({ capabilityPreflight, projectDir: tempDir, codexPath, env: codexEnv, log });
       Object.assign(capabilityPreflight, verified);
     }
+    if (capabilityPreflight?.agentLimit) await log(describeAgentLimit(capabilityPreflight.agentLimit));
     // Issue #2888: `codex exec resume` of a thread with no rollout in the
     // repository-scoped CODEX_HOME fails at once (a run in a new container);
     // start a new session on the same branch instead.

@@ -10,6 +10,7 @@
  *   secret values in CLI argv or verbose logs) and injects sanitized files
  *   via `docker exec -i` before releasing the task start gate.
  */
+import { routedAgentEnv } from '../../codex/agent-limit.mjs';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { constants, promises as fs } from 'node:fs';
@@ -30,7 +31,7 @@ import { detectOpenCodeV2, isOpenCodeV2, OPENCODE_CAPABILITY_FIELDS } from '../.
 
 const VALID_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 const MAX_PROJECTED_BYTES = 1024 * 1024;
-const RESERVED_ENV_NAMES = new Set(['HOME', 'PATH', 'NODE_OPTIONS', 'RUST_LOG', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR', 'HIVE_MIND_CLAUDE_AUTH_IDENTITY', 'CODEX_HOME', 'CODEX_SQLITE_HOME', 'CODEX_AUTH_HOME', 'HIVE_MIND_CODEX_AUTH_IDENTITY', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'HIVE_MIND_USE_ROUTER', 'HIVE_MIND_ROUTER_TOKEN', 'HIVE_MIND_ROUTER_URL', 'HIVE_MIND_SHARED_TOOL_DATA', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'DYLD_INSERT_LIBRARIES']);
+const RESERVED_ENV_NAMES = new Set(['HOME', 'PATH', 'NODE_OPTIONS', 'RUST_LOG', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR', 'HIVE_MIND_CLAUDE_AUTH_IDENTITY', 'CODEX_HOME', 'CODEX_SQLITE_HOME', 'CODEX_AUTH_HOME', 'HIVE_MIND_CODEX_AUTH_IDENTITY', 'HIVE_MIND_CODEX_SPAWN_LIMIT', 'HIVE_MIND_CODEX_V2_THREAD_LIMIT', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'HIVE_MIND_USE_ROUTER', 'HIVE_MIND_ROUTER_TOKEN', 'HIVE_MIND_ROUTER_URL', 'HIVE_MIND_SHARED_TOOL_DATA', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'DYLD_INSERT_LIBRARIES']);
 
 const CLAUDE_PROVIDER_ENV_KEYS = new Set(['API_TIMEOUT_MS', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_CODE_SUBAGENT_MODEL']);
 const CLAUDE_BEDROCK_ENV_KEYS = new Set(['AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'AWS_BEARER_TOKEN_BEDROCK', 'AWS_REGION', 'AWS_DEFAULT_REGION']);
@@ -218,26 +219,28 @@ async function planClaudeProjection({ env, homeDir, fsImpl }) {
 }
 
 async function planCodexProjection({ env, homeDir, fsImpl }) {
-  const codexHome = env.CODEX_HOME || path.join(homeDir, '.codex');
+  const codexHome = env.HIVE_MIND_PARENT_CODEX_HOME || env.CODEX_HOME || path.join(homeDir, '.codex');
   const copies = [];
   const envMap = Object.create(null);
   const envKeys = new Set(SHARED_OPENAI_PROVIDER_ENV_KEYS);
 
   const configText = await readRegularFileText(path.join(codexHome, 'config.toml'), fsImpl);
   if (configText !== null) {
+    let parsed;
     try {
-      const parsed = parseToml(configText, { integersAsBigInt: 'asNeeded' });
-      if (isPlainObject(parsed.model_providers)) {
-        for (const provider of Object.values(parsed.model_providers)) {
-          if (isPlainObject(provider) && isAllowedEnvName(provider.env_key)) envKeys.add(provider.env_key);
-        }
-      }
-      const sanitizedToml = sanitizeCodexOperatorConfig(configText);
-      copies.push({ target: path.posix.join(DOCKER_CONTAINER_HOME, '.codex', 'config.toml'), content: sanitizedToml });
+      parsed = parseToml(configText, { integersAsBigInt: 'asNeeded' });
     } catch {
-      // Malformed config.toml will be caught by config audit / preflight.
+      throw new ToolProviderProjectionError('Malformed Codex operator configuration');
     }
+    if (isPlainObject(parsed.model_providers)) {
+      for (const provider of Object.values(parsed.model_providers)) {
+        if (isPlainObject(provider) && isAllowedEnvName(provider.env_key)) envKeys.add(provider.env_key);
+      }
+    }
+    const sanitizedToml = sanitizeCodexOperatorConfig(configText);
+    copies.push({ target: path.posix.join(DOCKER_CONTAINER_HOME, '.codex', 'config.toml'), content: sanitizedToml });
   }
+  Object.assign(envMap, routedAgentEnv('', env));
   for (const key of envKeys) if (Object.hasOwn(env, key)) addEnvValue(envMap, key, env[key]);
   return { env: envMap, copies };
 }
@@ -477,10 +480,13 @@ async function planXdgConfigProjection({ tool, env, homeDir, fsImpl }) {
  * is streamed into the gated container via `docker exec -i`.
  */
 export async function planToolProviderProjection({ tool = 'claude', env = process.env, homeDir = os.homedir(), useRouter = false, nativeAuth = null, fsImpl = fs } = {}) {
-  if (useRouter) return { env: {}, envNames: [], copies: [] };
   const normalizedTool = String(tool || 'claude')
     .trim()
     .toLowerCase();
+  if (useRouter) {
+    const overrides = normalizedTool === 'codex' ? routedAgentEnv(await readRegularFileText(path.join(env.HIVE_MIND_PARENT_CODEX_HOME || env.CODEX_HOME || path.join(homeDir, '.codex'), 'config.toml'), fsImpl), env) : {};
+    return { env: overrides, envNames: Object.keys(overrides), copies: [] };
+  }
   let plan = { env: {}, copies: [] };
   if (normalizedTool === 'claude') plan = await planClaudeProjection({ env, homeDir, fsImpl });
   else if (normalizedTool === 'codex') plan = await planCodexProjection({ env, homeDir, fsImpl });

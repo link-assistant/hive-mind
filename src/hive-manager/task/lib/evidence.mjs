@@ -1,3 +1,4 @@
+import { readAgentLimit } from '../../../lib/agents/codex/agent-limit.mjs';
 import { sessionEvidence } from './session-evidence.mjs';
 import { providerObservations } from './worker-observations.mjs';
 import { stopCode } from '../../../lib/sessions/stop-outcome.mjs';
@@ -25,7 +26,15 @@ export async function readAttemptEvidence(file, start, end, maxBytes = evidenceB
     const excerpt = buffer.toString('utf8');
     const firstNewline = excerpt.indexOf('\n');
     const text = offset === start ? excerpt : firstNewline < 0 ? '' : excerpt.slice(firstNewline + 1);
-    return { available: true, bounded: offset > start || (Number.isFinite(end) && end > info.size), text };
+    // A long attempt can push preflight outside the log tail. Extract only
+    // typed configuration from the prefix, never failure markers or raw text.
+    let initialLimit;
+    if (offset > start) {
+      const prefix = Buffer.alloc(Math.min(128 * 1024, stop - start));
+      const read = await handle.read(prefix, 0, prefix.length, start);
+      for (const line of prefix.toString('utf8', 0, read.bytesRead).split('\n').slice(0, -1)) initialLimit = readAgentLimit(stripSessionLogPrefix(line)) ?? initialLimit;
+    }
+    return { available: true, bounded: offset > start || (Number.isFinite(end) && end > info.size), text, ...(initialLimit && { initialLimit }) };
   } catch {
     return { available: false };
   } finally {
@@ -138,7 +147,7 @@ function streamActivity(lines) {
   return { provider: provider.summary(), turns: Math.max(turns, assistantMessages, reportedTurns), repeatedCommands, reconnects, failedCommands, diagnostics: { failedTools, splitEvents, incompleteEvents, recoveredActions, unconfirmedActions: unresolved.size } };
 }
 
-export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt) {
+export function summarizeTaskEvidence({ available, bounded, text = '', initialLimit }, attempt) {
   const signature = classifyTaskFailure(attempt, text);
   const launchFailure = persistenceWarning(attempt.exitReason);
   const launch = {};
@@ -157,7 +166,12 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
   if (attempt.memoryReports) launch.memoryReports = sessionEvidence(attempt).memoryReports;
   if (attempt.stopOutcome) launch.stopOutcome = attempt.stopOutcome;
   if (!available) return { available, signature, ...launch };
+  if (initialLimit) launch.codexAgentLimit = initialLimit;
   const lines = text.split('\n').map(stripSessionLogPrefix);
+  for (const line of lines) {
+    const limit = readAgentLimit(line);
+    if (limit) launch.codexAgentLimit = limit;
+  }
   const activity = streamActivity(lines);
   if (Object.keys(activity.provider).length) launch.providerEvidence = activity.provider;
   const output = lines.filter(line => !/^\s*(?:[[{}"\]]|[-+]\s)|"\w+"\s*:/.test(line));

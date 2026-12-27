@@ -13,6 +13,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/3212
  */
 
+import { withAgentLimit } from '../agent-limit.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -97,7 +98,7 @@ export const pinFormalAiCodexHome = async ({ toolInvocation, capabilityPreflight
   const remoteSafeConfig = setTomlTableBoolean({ config: formalConfig, table: 'features', key: 'remote_plugin', value: false });
   // Issue #3785: plugins stay off unless the verified scope selected some.
   const safeFormalConfig = setTomlTableBoolean({ config: remoteSafeConfig, table: 'features', key: 'plugins', value: (capabilityPreflight.plugins?.length || 0) > 0 });
-  await fsImpl.writeFile(path.join(scopedCodexHome, 'config.toml'), safeFormalConfig);
+  await fsImpl.writeFile(path.join(scopedCodexHome, 'config.toml'), capabilityPreflight.agentLimit ? withAgentLimit(safeFormalConfig, capabilityPreflight.agentLimit) : safeFormalConfig);
   toolInvocation.env.CODEX_HOME = scopedCodexHome;
   await log(`   🧭 Formal AI config copied from ${formalCodexHome}`, { verbose: true });
   await log(`   🧭 Formal AI pinned to verified Codex capability state: ${scopedCodexHome}`, { verbose: true });

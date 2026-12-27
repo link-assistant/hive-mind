@@ -1,3 +1,4 @@
+import { describeAgentLimit } from '../../lib/agents/codex/agent-limit.mjs';
 import { correlatedEvents, eventLines } from './lib/correlated-events.mjs';
 import { launchIncidentLines } from './lib/launch-failures.mjs';
 import { launchSignature } from '../../lib/cli/tasks/launch-failure.mjs';
@@ -55,6 +56,7 @@ function incidentContext(task, attempt, evidence) {
   if (command && !evidence.launchFailure) lines.push('Command ' + command);
   const tool = evidence.child?.tool || task.options?.tool;
   if (/^(?:claude|codex|opencode|qwen code|gemini|agent)$/i.test(tool)) lines.push('Tool ' + tool);
+  if (evidence.codexAgentLimit) lines.push(describeAgentLimit(evidence.codexAgentLimit));
   if (evidence.child) lines.push('AI tool exit code ' + evidence.child.code);
   if (!evidence.launchFailure && /^(?:memory-exhaustion(?: \((?:cgroup-oom-killer|v8-heap-limit|docker-oom-killed)\))?|out-of-memory|signal \(SIG(?:KILL|ABRT|TERM|INT)(?:; cause unknown)?\))$/.test(attempt.exitReason)) lines.push('exitReason ' + attempt.exitReason);
   for (const [name, fields, source] of [

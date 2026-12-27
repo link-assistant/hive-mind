@@ -5,7 +5,7 @@ import { currentHost, conversationPath } from '../../git-hosting/context.mjs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describeDeferrals, ghJson, fetchPullRequestIssueScope, fetchRequiredIssueScope, isSameRepository, issueKey, missingIssueLinks, runLinkGh, splitPullRequestScope, splitRepairBlock } from '../issues/issue-link-verification.mjs';
+import { describeDeferrals, ghJson, fetchPullRequestIssueScope, primaryScope, isSameRepository, issueKey, missingIssueLinks, runLinkGh, splitPullRequestScope, splitRepairBlock } from '../issues/issue-link-verification.mjs';
 import { extractClosingIssueReferences, extractNegatedClosingReferences } from '../linking.mjs';
 import { buildIssueReference } from './pr-issue-linking.mjs';
 import { writeSanitizedPublicationFile } from '../../logging/sanitize/token-sanitization.mjs';
@@ -81,7 +81,18 @@ export async function repairRequiredIssueLinks({ owner, repo, issueNumber, prNum
       issueRef = buildIssueReference({ owner, repo, issueNumber, fork: argv.fork });
     }
     const foreign = [];
-    const scope = await fetchRequiredIssueScope({ owner, repo, issueNumber, run, foreign });
+    const scope = await primaryScope({ owner, repo, issueNumber, prNumber, run, foreign });
+    if (!scope.length) {
+      // Stale intake can point at a historical PR. Re-evaluate today's
+      // description without carrying that number into the repair block.
+      const snapshot = await fetchPullRequestIssueScope({ owner, repo, prNumber, run });
+      const refreshed = snapshot.primaryIssue?.number;
+      if (!refreshed || refreshed === Number(issueNumber)) return { checked: true, updated: false, body: snapshot.pr.body || '', issueRef: null, conflicts: [] };
+      issueNumber = refreshed;
+      issueRef = buildIssueReference({ owner, repo, issueNumber, fork: argv.fork });
+      scope.push(...snapshot.issues.filter(issue => !issue.reference));
+      foreign.push(...snapshot.subIssues);
+    }
     const readPull = async () => {
       const pr = await ghJson(run, ['api', `repos/${owner}/${repo}/pulls/${prNumber}`]);
       if (typeof pr.body !== 'string' && pr.body !== null) throw new Error('Invalid pull request body');

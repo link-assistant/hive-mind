@@ -270,7 +270,7 @@ async function isIssueTarget({ owner, repo, number }, run) {
   return true;
 }
 
-async function primaryScope({ owner, repo, issueNumber, prNumber, run, foreign }) {
+export async function primaryScope({ owner, repo, issueNumber, prNumber, run, foreign }) {
   if (!issueNumber || Number(issueNumber) === Number(prNumber)) return [];
   try {
     return await fetchRequiredIssueScope({ owner, repo, issueNumber, run, foreign });

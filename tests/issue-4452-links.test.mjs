@@ -16,6 +16,10 @@ test('Start #291 refreshes missing intake and excludes PRs from repair, verifica
   const repair = await repairRequiredIssueLinks(params);
   assert.equal(repair.checked, true, repair.error);
   assert.equal(repair.updated, false);
+  const stale = await repairRequiredIssueLinks({ ...params, issueNumber: 287, run: args => (args[1] === 'repos/' + slug + '/issues/287' ? { code: 0, stdout: JSON.stringify({ number: 287, pull_request: {} }) } : github.run(args)) });
+  assert.equal(stale.checked, true, stale.error);
+  assert.equal(stale.updated, false);
+  assert.notEqual(stale.issueRef, '#287');
   const { blocker, snapshot } = await checkIssueLinksBeforeMerge(params);
   assert.equal(blocker, null);
   assert.deepEqual(

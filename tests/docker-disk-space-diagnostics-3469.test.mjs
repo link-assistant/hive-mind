@@ -83,3 +83,22 @@ test('socket client measures both daemon stores, never its own mount or a host s
   assert.equal(warnings.length, 1);
   assert.match(warnings[0], /unknown.*mount denied/);
 });
+
+test('snapshot and recovery admission measure the daemon without relying on startup options', async () => {
+  let free = 12;
+  const getDollar =
+    async () =>
+    () =>
+    async (strings, ...args) => {
+      if (strings[0].startsWith('docker info')) return { code: 0, stdout: args[0].includes('Driver') ? 'overlayfs' : '/custom/docker' };
+      assert.match(strings[0], /^docker run --rm --pull=never/);
+      const space = args.includes('-Pi') ? free : args[0].includes('/var/lib/containerd') ? 1048576 : 2097152;
+      return { code: 0, stdout: 'fs\nroot 1 2 ' + space + ' 0% /disk' };
+    };
+  const opts = { containerized: true, requireRoot: true, getDollar };
+  const measured = await checkDockerDiskSpace(false, opts);
+  assert.equal(measured.availableGiB, 1);
+  assert.equal(measured.samples.length, 2);
+  free = 0;
+  assert.equal((await checkDockerDiskSpace(false, opts)).reason, 'inodes');
+});

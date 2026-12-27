@@ -1,7 +1,8 @@
 // Only the supervisor owns the selected release. A client disconnecting during
 // staging or cutover must never abandon the controller halfway through.
+import { runningTools, releaseInventory } from './controller-inventory.mjs';
 import { fork, execFile } from 'node:child_process';
-import { mkdtemp, readFile, rename, writeFile, readdir } from 'node:fs/promises';
+import { mkdtemp, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import semver from 'semver';
@@ -38,30 +39,13 @@ export async function checkRelease(root, version, args) {
   return meta.version;
 }
 
-export async function inventory(root) {
+export async function inventory(root, base = root, desired) {
   const tools = {};
-  for (const tool of ['node', 'bun', 'npm', 'gh', '$', 'codex', 'claude', 'agent', 'gemini', 'opencode']) {
+  for (const tool of ['node', 'bun', 'npm', 'gh', '$', 'codex', 'claude', 'agent', 'gemini', 'opencode', 'qwen', 'git', 'docker', 'tmux', 'screen', 'bash']) {
     const result = await exec(tool, ['--version'], probe).catch(() => null);
     tools[tool] = result?.stdout.match(/\b\d+\.\d+\.\d+[\w.-]*/)?.[0] || 'unknown';
   }
-  const processes = {};
-  const pids = {};
-  for (const name of await readdir('/proc').catch(() => [])) {
-    if (!/^\d+$/.test(name)) continue;
-    const comm = (await readFile('/proc/' + name + '/comm', 'utf8').catch(() => '')).trim();
-    const key = Object.hasOwn(tools, comm) ? comm : 'other';
-    if (key !== 'other') (pids[key] ||= []).push(Number(name));
-    processes[key] = (processes[key] || 0) + 1;
-  }
-  const deps = {};
-  for (const name of Object.keys((await read(join(root, 'package.json'))).dependencies || {})) {
-    for (const path of [join(root, 'node_modules', name), join(root, '../..', name)]) {
-      const meta = await read(join(path, 'package.json')).catch(() => null);
-      deps[name] = meta?.version || 'unknown';
-      if (meta) break;
-    }
-  }
-  return { tools, processes, pids, deps, externalProcesses: 'Running versions unknown unless reported by the controller. Drain and replace image for supervisor, global tools, helpers and runtimes.', workers: 'Existing workers retain their workspace and installation. New Docker workers use the configured worker image. Image version unknown until launch.' };
+  return { tools, ...(await runningTools(tools)), ...(await releaseInventory(root, base, desired)) };
 }
 
 export function createController({ dir, base, args = [], install = stage, check = checkRelease, launch = fork, inspect = inventory, deadline = 120000 }) {
@@ -150,11 +134,11 @@ export function createController({ dir, base, args = [], install = stage, check 
     phase = 'checking';
     let switched = false;
     try {
-      if (action === 'plan') return { ...status(), desired: version, components: 'bot, Hive Mind CLIs, manager and private dependencies on controller restart', ...(await inspect(selection.root)) };
+      if (action === 'plan') return { ...status(), desired: version, components: 'bot, Hive Mind CLIs, manager and private dependencies on controller restart', ...(await inspect(selection.root, base, version)) };
       if (action === 'verify') {
         await check(selection.root, selection.version, args);
         if (!healthy(child)) throw new Error('Controller unhealthy');
-        return { ...status(), ...(await inspect(selection.root)) };
+        return { ...status(), ...(await inspect(selection.root, base, version)) };
       }
       phase = 'staging';
       const candidate = action === 'apply' ? { root: await install(dir, version), version } : selection.previous;

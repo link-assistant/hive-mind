@@ -197,3 +197,28 @@ test('handover checks the durable attempt and refuses stale or missing monitors'
   await writeFile(sessionStore.snapshotPath, '{');
   assert.equal(await check(), false);
 });
+
+import { runningTools, releaseInventory } from '../src/hive-manager/maintenance/controller-inventory.mjs';
+
+test('inventory distinguishes a running executable from a replaced binary and separates release scopes', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'inventory-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(join(dir, 'package.json'), JSON.stringify({ version: '1.0.0' }));
+  await mkdir(join(dir, 'current'));
+  await writeFile(join(dir, 'current/package.json'), JSON.stringify({ version: '2.0.0', bin: { 'hive-manager': 'cli' }, dependencies: { other: '^1.0.0' } }));
+  await symlink(process.execPath, join(dir, 'node'));
+  for (const pid of ['100', '101']) {
+    await mkdir(join(dir, pid));
+    await writeFile(join(dir, pid, 'comm'), 'node');
+  }
+  await symlink(process.execPath, join(dir, '100/exe'));
+  const report = await runningTools({ node: '22.0.0' }, { proc: dir, path: dir });
+  assert.equal(report.runningVersions[100], '22.0.0');
+  assert.equal(report.runningVersions[101], 'unknown');
+  const release = await releaseInventory(join(dir, 'current'), dir, '3.0.0', { HIVE_MIND_DOCKER_ISOLATION_IMAGE_TAG: '1.0.0' });
+  assert.equal(release.releases.managerClient, '1.0.0');
+  assert.equal(release.releases.stagedManager, '2.0.0');
+  assert.equal(release.releases.desired, '3.0.0');
+  assert.equal(release.workers.newDockerImageTag, '1.0.0');
+  assert.equal(release.deps.other, 'unknown');
+});

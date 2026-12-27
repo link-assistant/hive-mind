@@ -69,7 +69,7 @@ export function joinBot(segment, attempts) {
     (target.bot ??= []).push(audit);
   }
 }
-export async function auditAttempts(records, dir = resolveBotLogDir()) {
+export async function auditAttempts(records, dir = resolveBotLogDir(), executionStore = records ? 'available' : 'unknown') {
   const attempts = [];
   for (const task of records || []) {
     const entries = taskAttempts(task);
@@ -87,5 +87,5 @@ export async function auditAttempts(records, dir = resolveBotLogDir()) {
     joinBot(segment, attempts);
     bot.push(auditSegment(segment, 'bot'));
   }
-  return { attempts, bot, coverage: { executionStore: records ? 'available' : 'unknown', botDirectory: files ? 'available' : 'unavailable', botLogs: names.length, unreadLogs: names.length - bot.length, maxBytesPerSegment: 512 * 1024 } };
+  return { attempts, bot, coverage: { executionStore, botDirectory: files ? 'available' : 'unavailable', botLogs: names.length, unreadLogs: names.length - bot.length, maxBytesPerSegment: 512 * 1024 } };
 }

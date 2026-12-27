@@ -205,3 +205,20 @@ test('two bot restarts edit all 14 original cards and skip a cancellation and a 
     restored.slice(2).map(item => item.id)
   );
 });
+
+function readManagerAudit(dir) {
+  const env = { HOME: dir, START_APP_FOLDER: dir, HIVE_MIND_LOG_DIR: dir, HIVE_MIND_STATE_DIR: dir, HIVE_MIND_CLINK: 'off', PATH: dir };
+  return JSON.parse(execFileSync(process.execPath, ['src/hive-manager/task/health.mjs', '--audit'], { env }));
+}
+
+test('audit distinguishes a missing execution store from an empty or unreadable one', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'execution-4446-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  assert.equal(readManagerAudit(dir).audit.coverage.executionStore, 'missing');
+  await writeFile(join(dir, 'executions.lino'), '[]');
+  assert.equal(readManagerAudit(dir).audit.coverage.executionStore, 'available');
+  await writeFile(join(dir, 'executions.lino'), '{"private":"SECRET"}');
+  const invalid = readManagerAudit(dir);
+  assert.equal(invalid.audit.coverage.executionStore, 'unreadable');
+  assert.doesNotMatch(JSON.stringify(invalid), /SECRET/);
+});

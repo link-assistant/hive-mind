@@ -1,3 +1,5 @@
+import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
+
 export const QueueItemStatus = {
   QUEUED: 'queued',
   WAITING: 'waiting',
@@ -16,7 +18,7 @@ export class SolveQueueItem {
     this.args = options.args;
     this.ctx = options.ctx;
     this.requester = options.requester;
-    this.infoBlock = options.infoBlock;
+    this.infoBlock = options.infoBlock || escapeMarkdown(options.url) || '';
     this.command = ['task', 'fix'].includes(options.command) ? options.command : 'solve';
     this.commandAlias = options.commandAlias || null; // #2109: retain Telegram spelling for resume guidance
     this.tool = options.tool || 'claude';

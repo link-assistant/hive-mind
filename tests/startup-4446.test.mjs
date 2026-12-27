@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startupClock, preparationFailure } from '../src/lib/docker/isolation/start-gate.mjs';
+import { launchRetryReason } from '../src/lib/queue/launch-retry.mjs';
 import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
 import { queueItemToTask, restoreQueuedTasks } from '../src/lib/telegram/state/instance-state.mjs';
 
@@ -44,6 +45,23 @@ for (const success of [true, false])
     assert.equal(q.completed.length, Number(success));
     assert.equal(q.failed.length, Number(!success));
   });
+
+test('a retry stays attached to its task when other items have different wait reasons', async () => {
+  const q = new SolveQueue({ autoStart: false });
+  q.getExternalProcessingSnapshot = async () => ({ items: [] });
+  const retry = q.enqueue({ url: 'https://github.com/a/b', args: [], tool: 'codex' });
+  retry.nextAttemptAt = Date.now() + 60000;
+  retry.launchHistory = ['copy (EIO)', 'sqlite-fork (SQLITE_BUSY)'];
+  retry.setWaiting('sqlite-fork (SQLITE_BUSY). Retry 2/5 at ' + new Date(retry.nextAttemptAt).toISOString());
+  q.enqueue({ url: 'https://github.com/a/c', args: [], tool: 'codex' }).setWaiting('Quota unavailable');
+  const saved = queueItemToTask(retry);
+  assert.equal(launchRetryReason(saved), retry.waitingReason);
+  assert.equal(launchRetryReason(saved, retry.nextAttemptAt), undefined);
+  assert.equal(launchRetryReason({ ...saved, launchHistory: ['private/path (EIO)'] }), undefined);
+  const status = await q.formatDetailedStatus();
+  assert.ok(status.includes(retry.waitingReason.replace('_', '\\_')), status);
+  assert.equal(status.split('Retry 2/5').length, 2);
+});
 
 test('cancelling during backoff invalidates even a stale dispatcher reference', async () => {
   let attempts = 0;

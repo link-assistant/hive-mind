@@ -14,7 +14,7 @@ test('recover-queue preserves 14 IDs, repository targets and distinct options-fi
   const start = '[VERBOSE] /queue: SolveQueue initialized with separate tool queues';
   const lines = [start];
   for (let i = 0; i < 14; i++) {
-    const url = 'https://github.com/org/r' + i + (i < 5 ? '/issues/7' : '');
+    const url = 'https://github.com/org/r_' + i + (i < 5 ? '/issues/7' : '');
     lines.push('[VERBOSE] /fix raw text: /fix —update-all-dependencies ' + url, '[VERBOSE] /queue: Enqueued: [solve-' + i + '] ' + url + ' (queued) to codex queue');
   }
   const file = join(dir, 'prev');
@@ -144,10 +144,18 @@ test('two bot restarts edit all 14 original cards and skip a cancellation and a 
   let receipts = await openIntake(dir);
   t.after(() => receipts.close());
   const edits = [];
-  const telegram = { restoreReceipt: id => receipts.restore(10, id), reconcileReceipts: tasks => receipts.reconcile(10, tasks), editMessageText: async (chat, message) => edits.push([chat, message]) };
+  const cards = [];
+  const telegram = {
+    restoreReceipt: id => receipts.restore(10, id),
+    reconcileReceipts: tasks => receipts.reconcile(10, tasks),
+    editMessageText: async (chat, message, _, text) => {
+      edits.push([chat, message]);
+      cards.push(text);
+    },
+  };
   const original = new SolveQueue({ autoStart: false });
   for (let i = 0; i < 14; i++) {
-    const url = 'https://github.com/org/r' + i + (i < 5 ? '/issues/7' : '');
+    const url = 'https://github.com/org/r_' + i + (i < 5 ? '/issues/7' : '');
     const command = i < 5 ? 'solve' : 'fix';
     const message = { chat: { id: -100 }, message_thread_id: 17 + i, from: { id: 3 }, message_id: i + 1, text: '/' + command + ' --tool codex ' + url, date: 100 };
     const update = { update_id: 100 + i, message };
@@ -159,6 +167,8 @@ test('two bot restarts edit all 14 original cards and skip a cancellation and a 
   }
   await state.update(draft => {
     draft.tasks = snapshotTasks({ queue: original });
+    // Older snapshots can lack the formatted request block.
+    for (const task of Object.values(draft.tasks)) delete task.infoBlock;
   });
   const restore = async () => {
     receipts.close();
@@ -181,6 +191,10 @@ test('two bot restarts edit all 14 original cards and skip a cancellation and a 
     edits,
     original.queues.codex.map(item => [-100, item.messageInfo.messageId])
   );
+  for (const [i, card] of cards.entries()) {
+    assert.doesNotMatch(card, /undefined/);
+    assert.ok(card.includes(restored[i].url.replace('_', '\\_')));
+  }
   assert.ok(queue.cancel(restored[0].id));
   const launched = restored[1];
   assert.ok(launched.ctx.intake.reserve(launched.id));

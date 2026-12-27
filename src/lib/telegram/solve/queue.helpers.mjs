@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
 import { isFormalAiTask } from '../../formal-ai/sidecar.mjs';
 import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
 
@@ -334,7 +335,7 @@ export function formatQueueToolSection({ tool, executing, paused = [], pendingIt
 
   // Pending list + the shared waiting reason once (when all items agree on it).
   block += formatQueuePendingItems({ items: pendingItems, locale, label: labels.pending });
-  const distinctReasons = [...new Set(pendingItems.map(item => item.waitingReason).filter(Boolean))];
+  const distinctReasons = [...new Set(pendingItems.map(item => !item.retryReason && item.waitingReason).filter(Boolean))];
   if (distinctReasons.length === 1) {
     block += `    ⏳ ${distinctReasons[0].replace(/\n+/g, '; ')}\n`;
   }
@@ -353,7 +354,7 @@ export function formatQueueToolSection({ tool, executing, paused = [], pendingIt
  *
  *   `• owner/repo#number (⏳ 5m 2s)`
  *
- * The per-item waiting *reason* is deliberately omitted here — it is almost
+ * Startup retries carry individual deadlines. Other waiting reasons are almost
  * always identical across pending items, so the caller shows it once for the
  * whole tool instead of repeating it on every line.
  *
@@ -373,6 +374,7 @@ export function formatQueuePendingItems({ items, max = Infinity, locale, label }
   let out = label ? `  *${label}* (${items.length}):\n` : '';
   for (const item of items.slice(0, max)) {
     out += `${itemIndent}• ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl)} (⏳ ${formatDuration(item.waitMs, { locale })})\n`;
+    if (item.retryReason) out += `${itemIndent}  ⏳ ${escapeMarkdown(item.retryReason)}\n`;
   }
   if (items.length > max) {
     out += `${itemIndent}  ... ${lt('queue_and_more', { count: items.length - max }, { locale })}\n`;

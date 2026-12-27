@@ -1,3 +1,4 @@
+import { launchRetryReason } from '../../lib/queue/launch-retry.mjs';
 import { recoveryVolumes } from '../../lib/docker/recovery-volumes.mjs';
 import { auditAttempts } from './lib/incident-audit.mjs';
 import { parseArgs } from 'node:util';
@@ -59,7 +60,7 @@ export async function taskHealth({ identifier, recheck, audit } = {}) {
     status: task.status,
     phase: task.phase,
     phaseAgeMs: age(task.phaseAt),
-    reason: task.phaseReason,
+    reason: launchRetryReason(task) ?? task.phaseReason,
     provider: task.provider,
     lastSuccessfulProbe: task.lastSuccessfulProbe,
     timezone: task.timezone,

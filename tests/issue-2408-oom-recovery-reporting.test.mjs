@@ -367,6 +367,8 @@ test('#4421 consecutive main OOMs close each recovery before the next, preservin
   options.exitFromLog = readSessionExitFromLog;
   options.backendAlive = async () => exitCode === null;
   options.runCommand = async (_, args) => {
+    if (args[1] === 'user') return { code: 0, stdout: '42' };
+    if (args.includes('--paginate')) return { code: 0, stdout: '' };
     // The first successful publication can be the accepted-launch edit,
     // after trackSession has already registered the replacement.
     if (!restarts.length) return { code: 1, stderr: 'GitHub unavailable' };

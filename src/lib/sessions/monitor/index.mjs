@@ -88,6 +88,7 @@ async function getIsolationRunner() {
 }
 // In-memory session store
 const activeSessions = new Map();
+const trackedExecutions = new WeakMap();
 // Issue #2408: sessions whose monitor pass is running right now (see monitorSessions).
 const sessionsInFlight = new Set();
 const dockerControlsInFlight = new Set();
@@ -174,7 +175,9 @@ export async function checkScreenSessionExists(sessionName) {
  * @param {boolean} verbose - Whether to log verbose output
  */
 export function trackSession(sessionName, sessionInfo, verbose = false) {
-  if (activeSessions.get(sessionName) === sessionInfo) return;
+  // Launch registration can mutate the same object in place. Persist the
+  // handoff and deliver pending controls even when the tracking event repeats.
+  const duplicate = activeSessions.get(sessionName) === sessionInfo && trackedExecutions.get(sessionInfo) === sessionInfo.executionUuid;
   activeSessions.set(sessionName, sessionInfo);
   if (sessionInfo.stopPending && !sessionInfo.launchPending) {
     setImmediate(() => {
@@ -193,6 +196,8 @@ export function trackSession(sessionName, sessionInfo, verbose = false) {
       console.error(`[session-monitor] Could not persist session ${sessionName}: ${error.message}`);
     }
   }
+  if (duplicate) return;
+  trackedExecutions.set(sessionInfo, sessionInfo.executionUuid);
   logEvent('session_tracked', {
     sessionName,
     mode,

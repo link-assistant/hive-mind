@@ -1061,7 +1061,7 @@ export class SolveQueue {
         } catch (editError) {
           // Log the edit failure for debugging
           // See: https://github.com/link-assistant/hive-mind/issues/1062
-          console.error(`[solve_queue] Secondary failure for item ${item.id}: ${diagnoseFailure('Telegram error notification', editError).message}`);
+          console.error(`[solve_queue] Failed to update error message for item ${item.id}: ${diagnoseFailure('Telegram error notification', editError).message}`);
         }
       }
     } finally {

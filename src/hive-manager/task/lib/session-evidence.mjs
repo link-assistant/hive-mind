@@ -29,10 +29,10 @@ export function sessionEvidence(info) {
   return record;
 }
 
-export function recordSession(map, info) {
+export function recordSession(map, info, delivery = false) {
   if (!taskUuidPattern.test(info.executionUuid)) return;
   const record = sessionEvidence(info);
-  if (Object.keys(record).length) map.set(info.executionUuid, record);
+  if (Object.keys(record).length) map.set(info.executionUuid, delivery ? { ...map.get(info.executionUuid), ...record } : record);
 }
 
 export function linkedTaskList(output, records) {

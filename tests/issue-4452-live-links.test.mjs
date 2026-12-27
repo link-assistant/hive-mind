@@ -78,9 +78,15 @@ test('manager keeps the verified pair and memory evidence when a session, contai
     assert.doesNotMatch(stdout, /PRIVATE|123456789/);
     return JSON.parse(stdout);
   };
+  // The eventual receipt arrived after the original worker had been removed.
+  store.deliveries.persist('worker', { executionUuid, resolvedPullRequestUrl, memoryReports: [{ ...memoryReports[0], startUrl: resolvedPullRequestUrl + '#issuecomment-4' }] });
+  store.deliveries.remove('worker');
+  store.persist('worker', { executionUuid: other.uuid, url: repo });
+  await store.flush();
   const list = await run('list', '--output-format', 'json');
   assert.equal(list.executions[0].issueUrl, resolvedIssueUrl);
   assert.equal(list.executions[1].prUrl, undefined);
+  assert.equal(list.executions[0].memoryReports[0].startUrl, resolvedPullRequestUrl + '#issuecomment-4');
   const [report] = await run('report', '--collect', resolvedPullRequestUrl);
   assert.equal(report.issueUrl, resolvedIssueUrl);
   assert.equal(report.prUrl, resolvedPullRequestUrl);

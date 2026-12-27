@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { quoteLinoScalar } from '../../lib/telegram/state/state-lino.mjs';
-import { readLaunchFailedEvents } from '../../lib/sessions/store.mjs';
+import { readLaunchFailedEvents, resolveBotStateDir } from '../../lib/sessions/store.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -19,6 +19,9 @@ async function loadList(args, timeout = 120_000) {
 async function launchFailedTasks(records, { sessionStoreDir, fsImpl } = {}) {
   // Older persistence failures still explain executions in the full store.
   const events = await readLaunchFailedEvents({ dir: sessionStoreDir, fsImpl, limit: Infinity, onTracked: info => recordSession(records, info) });
+  // A deferred delivery can be confirmed after removal. Its journal is
+  // evidence only and must never add an execution or replace its exit.
+  await readLaunchFailedEvents({ dir: resolve(sessionStoreDir ?? resolveBotStateDir(), 'deliveries'), fsImpl, limit: 0, onTracked: info => recordSession(records, info, true) });
   return events
     .filter((event, index) => index >= events.length - 100 || event.executionUuid || persistenceWarning(event.reason))
     .map(event => ({

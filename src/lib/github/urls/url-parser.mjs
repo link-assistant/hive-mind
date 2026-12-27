@@ -68,7 +68,7 @@ export function parseGitHubUrl(url, options = {}) {
   const hidden = describeHiddenCharacters(url);
   let repairs = [];
   // Trim whitespace and remove trailing slashes
-  let normalizedUrl = url.trim().replace(/\/+$/, '');
+  let normalizedUrl = stripTrailingSlashes(url.trim());
   if (recover) {
     const repaired = repairGitHubUrlText(normalizedUrl);
     repairs = repaired.repairs;
@@ -76,7 +76,7 @@ export function parseGitHubUrl(url, options = {}) {
       traceUrlRecovery('rejected', { original: url, error: repaired.rejection, repairs, hidden });
       return withRecoveryDiagnostics({ valid: false, error: repaired.rejection }, url, repairs, hidden);
     }
-    normalizedUrl = repaired.text.replace(/\/+$/, '');
+    normalizedUrl = stripTrailingSlashes(repaired.text);
     if (repairs.length > 0) traceUrlRecovery('repaired-text', { original: url, repaired: normalizedUrl, repairs, hidden });
   }
   // Check if this looks like a valid GitHub-related input Reject clearly invalid inputs (spaces in the URL, special chars at the start, etc.)
@@ -377,4 +377,10 @@ export function isGitHubUrlType(url, types) {
   if (!parsed.valid) return false;
   const typeArray = Array.isArray(types) ? types : [types];
   return typeArray.includes(parsed.type);
+}
+
+function stripTrailingSlashes(text) {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '/') end--;
+  return text.slice(0, end);
 }

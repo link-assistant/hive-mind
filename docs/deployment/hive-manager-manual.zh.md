@@ -156,6 +156,19 @@ restore="$HOME/.hive-mind-restored"
 
 对于 `tasks backup-container` 和 `tasks cleanup-backed-up`，先找出已退出且退出码非零的任务。将 Docker 标签与 `'$' --status UUID --output-format json` 中的执行 ID 和会话核对。较旧的无标签容器要把准确的 Docker ID、会话和退出码与当前记录或保存的尝试记录对照。绑定挂载和卷单独备份。
 
+即使设置了 `HIVE_MIND_KEEP_TASK_CONTAINER=never`，也必须先保存失败任务的工作。管理器在断网的临时容器中对私有导出文件运行 Git，为找到的每个工作区生成编号的 Git 包。`refs/hive-mind/backup/CONTAINER_ID` 指向保存未完成工作的提交，其两个父提交分别保留原本的本地 HEAD 和暂存树。干净的工作区直接保留 HEAD。管理器在空仓库中验证每个包。找不到工作区、写入中断或验证失败时会阻止删除。旧导出仍可读取，但清理前需要重新备份并验证。请将私有目录放在持久卷上并单独备份挂载点。`--reported` 也会在删除前在当前目录创建并验证备份。
+
+如果主机 PATH 中没有启动器，请使用部署容器内的 CLI。将 ROOT_CONTAINER 和 UUID 替换为容器名和会话或执行标识符。审计只读取日志末尾的有限内容。缺少日志或投递未经确认时，结果仍不确定。
+
+```bash
+docker exec ROOT_CONTAINER hive-manager tasks health --audit
+docker exec ROOT_CONTAINER hive-manager tasks lifecycle UUID
+```
+
+在审计结果中，通过 `receipts.recent[].launches` 或 `receipts.preview[].launches` 查找命令的会话和执行 UUID。每条回执最多显示六次启动记录。对照 `rows[].history[]` 查看各阶段耗时、清理结果以及启动等待超时前记录在 `prior` 中的错误。重启后，`/queue` 统计失败请求时会排除已有后续尝试的记录和待重试的请求。
+
+通过 `probes.pending` 和 `probes.failures` 查看停滞的扫描以及最近最多 32 条按操作和会话记录的失败信息。经过的时间以查看时刻为准。审计最多读取八个机器人日志，每次尝试和每个日志最多读取 512 KiB。如果 `audit.coverage.incomplete` 为 `true`，请保存其余日志，重试前核对事件记录和正在运行的工作进程。仅凭日志中的命令无法确认它是否执行或成功。
+
 ```bash
 task=FAILED_TASK_CONTAINER
 backup="$PWD/failed-task-backup"

@@ -117,12 +117,9 @@ assertEqual(valueAfter(overrideArgs, '--image'), 'local/hive-mind:dev', 'explici
 
 console.log('\n--- Completion detection uses docker inspect, not screen -ls ---');
 
-// checkDockerContainerRunning is the native-docker analogue of the screen -ls
-// fallback (issue #1545/#1914). For a container that does not exist it must
-// return false whether or not docker is installed (docker inspect exits non-zero
-// → caught; missing docker binary → caught). This exercises the real error path.
+// Missing Docker cannot prove that the container has disappeared.
 const bogusRunning = await checkDockerContainerRunning('hive-mind-nonexistent-container-1914', false);
-assertEqual(bogusRunning, false, 'checkDockerContainerRunning returns false for a non-existent container (docker inspect path)');
+assertEqual([false, null].includes(bogusRunning), true, 'a missing container is absent or unobservable');
 
 console.log(`\n${failed === 0 ? '✅' : '❌'} issue-1914 native docker isolation: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

@@ -97,7 +97,12 @@ for (const cancellation of ['deadline', 'abort']) {
       entered = true;
     });
     if (cancellation === 'abort') controller.abort();
-    await assert.rejects(pending, /shared authentication refresh lock/iu);
+    await assert.rejects(pending, error => {
+      assert.match(error.message, /shared authentication refresh lock/iu);
+      assert.equal(error.code, cancellation === 'deadline' ? 'ETIMEDOUT' : undefined);
+      assert.ok(!error.message.includes(directory));
+      return true;
+    });
     assert.equal(entered, false);
     assert.equal(owner.child.exitCode, null);
     owner.child.kill('SIGKILL');

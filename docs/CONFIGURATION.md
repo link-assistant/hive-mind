@@ -335,7 +335,7 @@ Use [solve orchestration](ORCHESTRATOR.md) to try a local sidecar with `--use-or
 | `TELEGRAM_SOLVE_RESPECT_BLOCKERS`               | false      | Experimental: solve commands respect GitHub blockers and open sub-issues, as with `--respect-blockers`       |
 | `TELEGRAM_BATCH_RESPECT_BLOCKERS`               | true       | A solve command with several links starts unblocked issues first and queues the others after their blockers  |
 | `TELEGRAM_CONTAINER_CPU`                        | (none)     | Docker task CPU limit as fixed cores (`1.5`) or host percentage (`50%`)                                      |
-| `TELEGRAM_CONTAINER_MEMORY`                     | 25%        | Docker task RAM limit as a size (`2GiB`) or host percentage (`25%`)                                          |
+| `TELEGRAM_CONTAINER_MEMORY`                     | 61.8034%   | Docker task RAM limit as a size (`2GiB`) or host percentage (`25%`)                                          |
 | `TELEGRAM_CONTAINER_DISK`                       | (none)     | Docker task writable-layer limit as a size (`20GB`) or available-disk percentage (`10%`)                     |
 | `TELEGRAM_CONTAINER_CPU_PENALTY`                | `true`     | Cap a Docker task that keeps all of its CPUs busy (issue #2801); `false` disables it                         |
 | `TELEGRAM_CONTAINER_CPU_PENALTY_CPUS`           | `2`        | CPUs a penalized Docker task is capped to                                                                    |

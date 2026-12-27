@@ -101,7 +101,7 @@ export const autoContinueWhenLimitResets = async (issueUrl, sessionId, argv, sho
     const nextAutoResumeIteration = currentAutoResumeIteration + 1;
     const resetTime = global.limitResetTime;
     const timezone = global.limitTimezone || null;
-    const baseWaitMs = calculateWaitTime(resetTime, timezone);
+    const baseWaitMs = resetTime ? calculateWaitTime(resetTime, timezone) : 60000;
 
     // Add buffer time after limit reset to account for server time differences
     // Default: 10 minutes (configurable via HIVE_MIND_LIMIT_RESET_BUFFER_MS)
@@ -120,12 +120,14 @@ export const autoContinueWhenLimitResets = async (issueUrl, sessionId, argv, sho
 
     // Format reset time with relative time and UTC for better user understanding
     // See: https://github.com/link-assistant/hive-mind/issues/1152
-    const formattedResetTime = formatResetTimeWithRelative(resetTime, timezone);
+    const formattedResetTime = resetTime ? formatResetTimeWithRelative(resetTime, timezone) : 'unknown';
 
+    const { emitSolveProgress } = await import('../../cli/solve/progress.mjs');
+    emitSolveProgress({ phase: watchAccess ? 'verifying' : 'waiting-limits', provider: argv.tool, since: new Date().toISOString(), timezone: resetTime ? 'UTC' : undefined, resetAt: resetTime ? new Date(Date.now() + baseWaitMs).toISOString() : undefined, nextCheck: new Date(Date.now() + (watchAccess ? Math.min(60000, baseWaitMs) : baseWaitMs + bufferMs + jitterMs)).toISOString(), reason: 'usage-limit' });
     if (watchAccess) {
       await log(`⏰ Waiting for verified Codex access. Reset check scheduled for ${formattedResetTime}.`);
       const { waitForCodexAccess } = await import('../../../codex-state/limit-recovery.mjs');
-      const decision = await waitForCodexAccess({ sessionId, iteration: currentAutoResumeIteration, waitMs: baseWaitMs, log });
+      const decision = await waitForCodexAccess({ sessionId, iteration: currentAutoResumeIteration, waitMs: baseWaitMs, resetKnown: Boolean(resetTime), log });
       if (decision !== 'resume') {
         await parkIfShuttingDown(log, reason => `🛑 ${reason} received — not resuming the session`);
         return await safeExit(decision === 'duplicate' ? 0 : 130, 'Codex wait cancelled or already claimed');
@@ -154,6 +156,7 @@ export const autoContinueWhenLimitResets = async (issueUrl, sessionId, argv, sho
     // Issue #4048: never resume a session while the interrupt handler is shutting down.
     await parkIfShuttingDown(log, reason => `🛑 ${reason} received — not resuming the session`);
 
+    emitSolveProgress({ phase: 'resuming', provider: argv.tool, reason: watchAccess ? 'verified-access' : 'reset-timer' });
     const actionType = isRestart ? 'Restarting' : 'Resuming';
     await log(watchAccess ? `✅ Codex access verified. ${actionType} session...` : `\n✅ Limit reset time reached (+ ${bufferMinutes} min buffer + ${jitterSeconds}s jitter)! ${actionType} session...`);
     await log(`   Current time: ${new Date().toLocaleTimeString()}`);

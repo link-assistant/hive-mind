@@ -3,6 +3,7 @@
  * Kept separate from the isolation runner so a resource-limit stop does not
  * need to load the complete runner and all of its task-launch dependencies.
  */
+import { probeCommand } from '../runtime/probe-deadline.mjs';
 import { execFile } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -74,7 +75,7 @@ export async function killDockerContainer(containerName, verbose = false) {
   if (!containerName) return { success: false, output: '', error: 'missing container name' };
   try {
     const $ = await getCommandStreamDollar();
-    const result = await $({ mirror: false, signal: AbortSignal.timeout(DOCKER_KILL_TIMEOUT_MS) })`docker kill ${containerName}`;
+    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_KILL_TIMEOUT_MS) })`docker kill ${containerName}`;
     if (result.code !== 0) return { success: false, error: result.stderr?.toString() || 'Docker kill failed' };
     if (verbose) console.log(`[VERBOSE] docker-container-control: docker kill '${containerName}' succeeded`);
     return { success: true, output: result.stdout?.toString() || result.stderr?.toString() || '', error: null };

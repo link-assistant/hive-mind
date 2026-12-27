@@ -10,12 +10,14 @@
  *
  * @see https://github.com/link-assistant/hive-mind/issues/1041
  */
+import { observeWork, boundedProbe } from '../../runtime/probe-deadline.mjs';
 import { getLimitCache } from '../../limits/index.mjs';
 export { formatDuration, getRunningAgentProcesses, getRunningClaudeProcesses, getRunningCodexProcesses, getRunningGeminiProcesses, getRunningProcesses, getRunningQwenProcesses } from './queue.helpers.mjs';
 import { linkedIssue, hostingQueues, collectExecutingItems, formatDuration, formatQueueToolSection, formatWaitingReason, getRunningAgentProcesses, getRunningClaudeProcesses, getRunningCodexProcesses, getRunningGeminiProcesses, getRunningProcesses, getRunningQwenProcesses, getRunningSessionItems, groupQueueItemsByTool, hydrateFailedQueueItems, normalizeQueueUrl, partitionQueueHistory, reportDequeueDecision } from './queue.helpers.mjs';
 import { readLaunchFailedEvents } from '../../sessions/store.mjs';
 export { QUEUE_CONFIG, THRESHOLD_STRATEGIES } from '../../queue/config.mjs';
 import { QUEUE_CONFIG } from '../../queue/config.mjs';
+import { launchRetryReason } from '../../queue/launch-retry.mjs';
 import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
 import { reserveStartSlotForQueue } from '../../queue/start-reservation.mjs';
 import { getQueueWorkSnapshot, readToolProcessSnapshot } from '../../queue/work.mjs';
@@ -30,14 +32,8 @@ import { SolveDependencyTracker } from './dependencies.mjs';
 import { installSolveQueueDependencyMethods } from './queue.dependencies.mjs';
 // Issue #2175: throttling decisions live in their own module to keep this file under the 1350-line warning threshold.
 import { checkApiLimits as checkApiLimitsImpl, checkSystemResources as checkSystemResourcesImpl, getLocale } from './queue.throttling.mjs';
-export const QueueItemStatus = {
-  QUEUED: 'queued',
-  WAITING: 'waiting',
-  STARTING: 'starting',
-  STARTED: 'started',
-  FAILED: 'failed',
-  CANCELLED: 'cancelled',
-};
+import { QueueItemStatus, SolveQueueItem } from './queue.item.mjs';
+export { QueueItemStatus };
 // Issue #4069: loaded on the first waiting task; `isSessionActive` must be synchronous.
 let sessionMonitorModule = null;
 function loadSessionMonitorModule() {
@@ -65,99 +61,6 @@ function buildQueueItemTelegramOptions(item, verbose) {
   return options;
 }
 /**
- * Queue item representing a /solve command request
- */
-class SolveQueueItem {
-  constructor(options) {
-    this.id = options.id || `solve-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`; // #4143: restored items keep their id
-    this.url = options.url;
-    this.args = options.args;
-    this.ctx = options.ctx;
-    this.requester = options.requester;
-    this.infoBlock = options.infoBlock;
-    this.command = ['task', 'fix'].includes(options.command) ? options.command : 'solve';
-    this.commandAlias = options.commandAlias || null; // #2109: retain Telegram spelling for resume guidance
-    this.tool = options.tool || 'claude';
-    // Issue #1983: preserve per-command isolation through queued execution.
-    this.perCommandIsolation = options.perCommandIsolation || null;
-    // Issue #1688: keep parsed URL context (owner/repo/number/type) so completion   notifications can look up linked PRs for issue URLs.
-    this.urlContext = options.urlContext || null;
-    // Issue #1688: requester user ID for /subscribe duplicate-suppression.
-    this.requesterUserId = options.ctx?.from?.id ?? null;
-    // Issue #594: --show-limits virtual option (hive-telegram-bot only).
-    this.showLimits = options.showLimits === true;
-    this.limitsAtStart = options.limitsAtStart || null;
-    this.locale = options.locale || null;
-    this.createdAt = options.createdAt ? new Date(options.createdAt) : new Date();
-    this.startedAt = null;
-    this.status = QueueItemStatus.QUEUED;
-    this.waitingReason = null;
-    this.error = null;
-    this.result = null;
-    this.sessionName = null;
-    // Issue #2823: how the detached session ended (set by recordSessionCompletion). STARTED only means the launch succeeded.
-    this.sessionOutcome = null;
-    // Message tracking - forget after STARTED
-    this.messageInfo = null; // { chatId, messageId, messageThreadId }
-    // Track when we last updated the Telegram message See: https://github.com/link-assistant/hive-mind/issues/1078
-    this.lastMessageUpdateTime = null;
-    // Issue #2571: what the Telegram message shows now, to skip edits that would not change it.
-    this.lastRenderedText = null;
-    this.lastRenderedPosition = null;
-    this.lastRenderedReason = null;
-  }
-  setWaiting(reason) {
-    this.status = QueueItemStatus.WAITING;
-    this.waitingReason = reason;
-  }
-  /**
-   * Update status to starting
-   */
-  setStarting() {
-    this.status = QueueItemStatus.STARTING;
-    this.startedAt = new Date();
-    this.waitingReason = null;
-  }
-  /**
-   * Update status to started and clear message tracking
-   * @param {string} sessionName - Session name for debugging
-   */
-  setStarted(sessionName) {
-    this.status = QueueItemStatus.STARTED;
-    this.sessionName = sessionName;
-    // Terminal status - forget message tracking
-    this.messageInfo = null;
-  }
-  /**
-   * Mark item as failed
-   * @param {Error|string} error - Error that occurred
-   */
-  setFailed(error) {
-    this.status = QueueItemStatus.FAILED;
-    this.error = error instanceof Error ? error.message : error;
-  }
-  /**
-   * Mark item as cancelled
-   */
-  setCancelled() {
-    this.status = QueueItemStatus.CANCELLED;
-  }
-  /**
-   * Get wait time in queue (ms)
-   */
-  getWaitTime() {
-    const endTime = this.startedAt || new Date();
-    return endTime - this.createdAt;
-  }
-  /**
-   * Format for display
-   * @returns {string}
-   */
-  toString() {
-    return `[${this.id}] ${this.url} (${this.status})`;
-  }
-}
-/**
  * Solve Queue - Producer/Consumer queue for /solve commands
  *
  * Uses separate queues for each tool type to ensure:
@@ -169,6 +72,7 @@ class SolveQueueItem {
  */
 export class SolveQueue {
   constructor(options = {}) {
+    this.probeTimeoutMs = options.probeTimeoutMs ?? 30000;
     this.verbose = options.verbose || false;
     this.executeCallback = options.executeCallback || null;
     this.messageUpdateCallback = options.messageUpdateCallback || null;
@@ -237,6 +141,7 @@ export class SolveQueue {
    */
   enqueueAfter(options, { targets, mode }) {
     const item = new SolveQueueItem(options);
+    item.ctx?.intake?.queue(item.id);
     item.setWaiting(options.waitingReason || null);
     item.dependencyMode = mode;
     this.dependencies.add(item, { targets, mode });
@@ -298,6 +203,7 @@ export class SolveQueue {
    */
   enqueue(options) {
     const item = new SolveQueueItem(options);
+    item.ctx?.intake?.queue(item.id);
     const toolQueue = this.getToolQueue(item.tool);
     toolQueue.push(item);
     this.stats.totalEnqueued++;
@@ -439,9 +345,10 @@ export class SolveQueue {
     const startableItems = [];
     // Record the decision for each tool and hosting provider (#2051).
     const headDiagnostics = [];
-    for (const [tool, toolQueue] of hostingQueues(this.queues)) {
+    for (const [tool, toolQueue, delayed] of hostingQueues(this.queues)) {
+      if (delayed) continue;
       // Check each host's oldest item for this tool.
-      const check = await this.canStartCommand({ tool, url: toolQueue[0].url, locale: toolQueue[0].locale || null });
+      const check = await this.canStartCommand({ tool, args: toolQueue[0].args, url: toolQueue[0].url, locale: toolQueue[0].locale || null });
       // Reject items that share these thresholds immediately (#1555).
       if (check.rejected) {
         await this.rejectAllItemsInQueue(tool, toolQueue, check.rejectReason);
@@ -584,6 +491,18 @@ export class SolveQueue {
    * @returns {Promise<{canStart: boolean, rejected?: boolean, rejectReason?: string, reason?: string, reasons?: string[], oneAtATime?: boolean}>}
    */
   async canStartCommand(options = {}) {
+    // Only race observations. Slot reservation and dispatch happen after
+    // this await, so a late result has no authority to launch a task.
+    try {
+      const signal = AbortSignal.timeout(this.probeTimeoutMs);
+      return await boundedProbe('admission', () => this.readAdmission(options, signal), signal);
+    } catch (error) {
+      if (error.name !== 'TimeoutError') throw error;
+      const reason = 'Admission checks timed out. Retrying.';
+      return { canStart: false, reason, reasons: [reason] };
+    }
+  }
+  async readAdmission(options, signal) {
     const tool = options.tool || 'claude';
     const locale = getLocale(options);
     const reasons = [];
@@ -602,6 +521,7 @@ export class SolveQueue {
     }
     // One deduplicated work snapshot drives all admission checks and display.
     const externalProcessing = await this.getExternalProcessingSnapshot([...Object.keys(this.queues), tool]);
+    signal.throwIfAborted();
     const claudeProcessCount = externalProcessing.byTool.claude || 0;
     const codexProcessCount = externalProcessing.byTool.codex || 0;
     const agentProcessCount = externalProcessing.byTool.agent || 0;
@@ -640,6 +560,7 @@ export class SolveQueue {
     // See: https://github.com/link-assistant/hive-mind/issues/1155
     // See: https://github.com/link-assistant/hive-mind/issues/1253 (strategies)
     const resourceCheck = await this.checkSystemResources(totalProcessing, { locale, pausedCount: externalProcessing.paused?.length || 0 });
+    signal.throwIfAborted();
     if (resourceCheck.rejected) {
       rejected = true;
       rejectReason = resourceCheck.rejectReason;
@@ -657,7 +578,7 @@ export class SolveQueue {
     // See: https://github.com/link-assistant/hive-mind/issues/1253 (strategies)
     const hasRunningToolProcess = (externalProcessing.byTool[tool] || 0) > 0;
     const toolProcessingCount = externalProcessing.byTool[tool] || 0;
-    const limitCheck = await this.checkApiLimits(hasRunningToolProcess, toolProcessingCount, tool, { locale, url: options.url, totalToolProcessing: toolProcessingCount });
+    const limitCheck = await this.checkApiLimits(hasRunningToolProcess, toolProcessingCount, tool, { locale, args: options.args, url: options.url, totalToolProcessing: toolProcessingCount });
     if (limitCheck.rejected) {
       rejected = true;
       rejectReason = limitCheck.rejectReason;
@@ -824,50 +745,59 @@ export class SolveQueue {
   async runConsumer() {
     this.log('Consumer started with separate tool queues');
     while (this.isRunning) {
-      // Check if all queues are empty
-      if (this.getTotalQueueLength() === 0 || this.isIntakePausedFn?.()) {
-        await this.sleep(QUEUE_CONFIG.CONSUMER_POLL_INTERVAL_MS);
-        continue;
-      }
-      const startableItems = await this.findStartableItems();
-      if (startableItems.length === 0) {
-        // No items can start - update all queued items with their tool-specific waiting reasons
-        await this.updateAllWaitingItems();
-        this.log(`Throttled: no items can start from any tool queue`);
-        await this.sleep(QUEUE_CONFIG.CONSUMER_POLL_INTERVAL_MS);
-        continue;
-      }
-      let started = false;
-      for (const startable of startableItems) {
-        const { tool } = startable;
-        const toolQueue = this.getToolQueue(tool);
-        const candidate = startable.item;
-        if (!toolQueue.includes(candidate)) continue;
-        // Share the direct-start lock: selection can race another admission
-        // while process/session discovery is awaiting I/O.
-        const reservation = await this.reserveStartSlot({ tool, locale: candidate.locale, url: candidate.url });
-        if (!reservation.startReserved) continue;
-        if (this.isIntakePausedFn?.() || !this.isRunning || !toolQueue.includes(candidate)) {
-          reservation.releaseStartReservation();
+      const finish = observeWork('consumer');
+      try {
+        // Check if all queues are empty
+        if (this.getTotalQueueLength() === 0 || this.isIntakePausedFn?.()) {
+          await this.sleep(QUEUE_CONFIG.CONSUMER_POLL_INTERVAL_MS);
           continue;
         }
-        const [item] = toolQueue.splice(toolQueue.indexOf(candidate), 1);
-        started = true;
-        // Update status to Starting
-        item.setStarting();
-        this.processing.set(item.id, item);
-        reservation.releaseStartReservation();
-        this.stats.totalStarted++;
-        await this.updateItemMessage(item, formatStartingWorkSessionMessage({ infoBlock: item.infoBlock, locale: item.locale }));
-        this.log(`Starting: ${item.toString()} from ${tool} queue`);
-        // Execute in background
-        this.executeItem(item).catch(error => {
-          console.error(`[solve_queue] Execution error for ${item.id}:`, error);
-        });
+        const startableItems = await this.findStartableItems();
+        if (startableItems.length === 0) {
+          // No items can start - update all queued items with their tool-specific waiting reasons
+          await this.updateAllWaitingItems();
+          this.log(`Throttled: no items can start from any tool queue`);
+          await this.sleep(QUEUE_CONFIG.CONSUMER_POLL_INTERVAL_MS);
+          continue;
+        }
+        let started = false;
+        for (const startable of startableItems) {
+          const { tool } = startable;
+          const toolQueue = this.getToolQueue(tool);
+          const candidate = startable.item;
+          if (!toolQueue.includes(candidate)) continue;
+          // Share the direct-start lock: selection can race another admission
+          // while process/session discovery is awaiting I/O.
+          const reservation = await this.reserveStartSlot({ tool, args: candidate.args, locale: candidate.locale, url: candidate.url });
+          if (!reservation.startReserved) continue;
+          if (this.isIntakePausedFn?.() || !this.isRunning || !toolQueue.includes(candidate)) {
+            reservation.releaseStartReservation();
+            continue;
+          }
+          const [item] = toolQueue.splice(toolQueue.indexOf(candidate), 1);
+          started = true;
+          // Update status to Starting
+          item.setStarting();
+          this.processing.set(item.id, item);
+          reservation.releaseStartReservation();
+          this.stats.totalStarted++;
+          await this.updateItemMessage(item, formatStartingWorkSessionMessage({ infoBlock: item.infoBlock, locale: item.locale }));
+          this.log(`Starting: ${item.toString()} from ${tool} queue`);
+          // Execute in background
+          this.executeItem(item).catch(error => {
+            console.error(`[solve_queue] Execution error for ${item.id}:`, error);
+          });
+        }
+        // A cancellation, drain or competing reservation can invalidate the
+        // whole selection. Yield to timers and I/O before checking it again.
+        if (!started && this.isRunning) await this.sleep(QUEUE_CONFIG.CONSUMER_POLL_INTERVAL_MS);
+      } catch (error) {
+        finish('error');
+        this.log(`Admission unavailable (${error.name}), retrying next tick`);
+        await this.sleep(QUEUE_CONFIG.CONSUMER_POLL_INTERVAL_MS);
+      } finally {
+        finish();
       }
-      // A cancellation, drain or competing reservation can invalidate the
-      // whole selection. Yield to timers and I/O before checking it again.
-      if (!started && this.isRunning) await this.sleep(QUEUE_CONFIG.CONSUMER_POLL_INTERVAL_MS);
     }
     this.log('Consumer stopped');
     this.consumerTask = null;
@@ -883,10 +813,10 @@ export class SolveQueue {
    */
   async updateAllWaitingItems() {
     const rateLimitedChats = new Set();
-    for (const [tool, toolQueue] of hostingQueues(this.queues)) {
+    for (const [tool, toolQueue, delayed] of hostingQueues(this.queues)) {
       // Apply rejection only to tasks checked against the same quotas.
       // See: https://github.com/link-assistant/hive-mind/issues/1555
-      const toolCheck = await this.canStartCommand({ tool, url: toolQueue[0].url, locale: toolQueue[0].locale || null });
+      const toolCheck = delayed ? {} : await this.canStartCommand({ tool, args: toolQueue[0].args, url: toolQueue[0].url, locale: toolQueue[0].locale || null });
       if (toolCheck.rejected) {
         await this.rejectAllItemsInQueue(tool, toolQueue, toolCheck.rejectReason);
         continue;
@@ -894,8 +824,8 @@ export class SolveQueue {
       for (let i = 0; i < toolQueue.length; i++) {
         const item = toolQueue[i];
         if (item.status === QueueItemStatus.QUEUED || item.status === QueueItemStatus.WAITING) {
-          const itemCheck = item.locale === (toolQueue[0]?.locale || null) ? toolCheck : await this.canStartCommand({ tool, url: item.url, locale: item.locale });
-          const waitReason = itemCheck.reason || lt('queue_waiting_in_queue', {}, { locale: item.locale });
+          const itemCheck = delayed || item.locale === (toolQueue[0]?.locale || null) ? toolCheck : await this.canStartCommand({ tool, args: item.args, url: item.url, locale: item.locale });
+          const waitReason = item.nextAttemptAt > Date.now() ? escapeMarkdown(launchRetryReason(item)) || item.waitingReason : itemCheck.reason || lt('queue_waiting_in_queue', {}, { locale: item.locale });
           item.setWaiting(waitReason);
           const position = this.getToolQueue(tool).indexOf(item) + 1;
           if (!position) continue;
@@ -984,30 +914,38 @@ export class SolveQueue {
     return item;
   }
   /** Keep a direct launch refusal in the same bounded history as queued failures. */
-  recordLaunchFailure({ sessionName, url, tool, error }) {
+  recordLaunchFailure({ sessionName, executionUuid, url, tool, error }) {
     const item = new SolveQueueItem({ url, tool });
     item.sessionName = sessionName;
+    item.executionUuid = executionUuid;
     item.setFailed(error);
     this.failed.push(item);
     while (this.failed.length > 100) this.failed.shift();
     this.stats.totalFailed++;
     this.reconcileDependencies();
   }
-  async hydrateRecentFailures(options = {}) {
-    const events = await readLaunchFailedEvents(options);
-    return hydrateFailedQueueItems({ queue: this, events, SolveQueueItemClass: SolveQueueItem });
+  async hydrateRecentFailures({ isQueued, ...options } = {}) {
+    const events = await readLaunchFailedEvents({ ...options, finalAttemptsOnly: true });
+    return hydrateFailedQueueItems({ queue: this, events, isQueued, SolveQueueItemClass: SolveQueueItem });
   }
   /**
    * Execute a queue item
    * @param {SolveQueueItem} item
    */
   async executeItem(item) {
+    if (item.launchInFlight || item.nextAttemptAt > Date.now() || item.status === QueueItemStatus.CANCELLED) return;
+    item.launchInFlight = true;
     try {
       if (this.executeCallback) {
+        if (item.ctx?.intake?.reserve?.(item.id) === false) {
+          this.log('Another consumer owns the launch for ' + item.id);
+          return;
+        }
         const result = await this.executeCallback(item);
+        item.executionUuid = result?.executionUuid;
         // Extract session name from result
         let sessionName = result?.sessionId || 'unknown';
-        if (result && result.output) {
+        if (!result?.sessionId && result?.output) {
           const sessionMatch = result.output.match(/session:\s*(\S+)/i) || result.output.match(/screen -R\s+(\S+)/);
           if (sessionMatch) sessionName = sessionMatch[1];
         }
@@ -1023,7 +961,30 @@ export class SolveQueue {
         // no such sessions. A refused launch is a failure of the queue item.
         const launchFailed = Boolean(result) && result.success === false;
         if (launchFailed) {
-          item.setFailed(result.error || result.output || 'the launch was refused before the container started');
+          const failure = result.preparation;
+          if (failure) {
+            const history = (item.launchHistory ||= []);
+            history.push(`${failure.stage} (${failure.code})`);
+            if (failure.retryable && failure.cleanup === 'verified' && history.length <= 5 && !result.cancelled && item.status !== QueueItemStatus.CANCELLED) {
+              item.sessionName = null;
+              item.nextAttemptAt = Date.now() + 15000 * 2 ** (history.length - 1);
+              item.setWaiting(escapeMarkdown(launchRetryReason(item)));
+              if (item.ctx?.intake?.backoff?.(item, result) === false) return;
+              this.processing.delete(item.id);
+              this.getToolQueue(item.tool).unshift(item);
+              try {
+                await this.publishRetry?.();
+              } catch (error) {
+                // A verified retry already has a durable receipt. Avoid recording
+                // a second terminal outcome while it remains in the queue.
+                this.log(`Retry snapshot unavailable (${error.name})`);
+              }
+              await this.updateItemMessage(item, `⏳ ${item.waitingReason}\n\n${item.infoBlock}`);
+              return;
+            }
+            if (history.length > 1) result.error += ` Attempts: ${history.join(', ')}.`;
+          }
+          item.setFailed(result.error || result.output || 'the launch was refused before the container started', result);
           item.sessionName = sessionName === 'unknown' ? null : sessionName;
           item.messageInfo = null; // terminal status — stop tracking the message
           this.stats.totalFailed++;
@@ -1031,6 +992,12 @@ export class SolveQueue {
         } else {
           // Update to Started status (terminal - forgets message tracking)
           item.setStarted(sessionName);
+          try {
+            item.ctx?.intake?.launch(sessionName, result?.executionUuid);
+          } catch (error) {
+            // The launch claim remains reserved. Never classify a running worker as failed.
+            console.error('[intake] Launch receipt could not be updated. Reconcile before retry.', error.code || error.name);
+          }
           this.stats.totalCompleted++;
         }
         // Final message update using saved messageInfo
@@ -1049,6 +1016,7 @@ export class SolveQueue {
                 // same way as a direct one — with its session UUID and a note
                 // that nothing was started, instead of a bare error dump.
                 const response = formatFailedLaunchMessage({
+                  executionUuid: result.executionUuid,
                   commandName: item.command || 'solve',
                   sessionName: sessionName === 'unknown' ? null : sessionName,
                   isolationBackend: result.isolationBackend || null,
@@ -1087,6 +1055,7 @@ export class SolveQueue {
         }
       }
     } finally {
+      delete item.launchInFlight;
       this.processing.delete(item.id);
       if (item.status === QueueItemStatus.STARTED) {
         this.completed.push(item);
@@ -1226,8 +1195,10 @@ export class SolveQueue {
       // executing is listed only under Processing, and a session that failed
       // after launch is listed under Failed.
       const { completed, failed, executingHidden } = partitionQueueHistory({ completed: completedByTool[tool] || [], failed: failedByTool[tool] || [], executing: [...executing, ...paused], locale });
-      if (executingHidden.length > 0 || failed.length !== (failedByTool[tool] || []).length) {
-        this.log(`Detailed status ${tool}: ${executing.length} executing, ${executingHidden.length} launched item(s) still executing hidden from Completed, ${completed.length} completed, ${failed.length} failed (${failed.length - (failedByTool[tool] || []).length} after launch)`);
+      const historical = failed.filter(item => item.historical).length;
+      if (executingHidden.length > 0 || historical || failed.length !== (failedByTool[tool] || []).length) {
+        const afterLaunch = failed.filter(item => item.sessionOutcome?.failed && item.sessionOutcome.status !== 'launch-failed').length;
+        this.log(`Detailed status ${tool}: ${executing.length} executing, ${executingHidden.length} launched item(s) still executing hidden from Completed, ${completed.length} completed, ${failed.length} failed (${afterLaunch} after launch, ${historical} restored)`);
       }
       totals.pending += pending;
       totals.processing += executing.length;
@@ -1235,7 +1206,7 @@ export class SolveQueue {
       totals.failed += failed.length;
       // Skip tools with nothing to show in any list.
       if (pending === 0 && executing.length === 0 && paused.length === 0 && completed.length === 0 && failed.length === 0) continue;
-      const pendingItems = toolQueue.map(item => ({ url: item.url, ...linkedIssue(item), waitMs: item.getWaitTime(), waitingReason: item.waitingReason }));
+      const pendingItems = toolQueue.map(item => ({ url: item.url, ...linkedIssue(item), waitMs: item.getWaitTime(), retryReason: launchRetryReason(item), waitingReason: item.waitingReason }));
       message += formatQueueToolSection({ tool, executing, paused, pendingItems, completed, failed, labels, max, locale });
     }
     message += this.formatWaitingForTasksSection({ locale }); // #4069: tasks that wait for other tasks

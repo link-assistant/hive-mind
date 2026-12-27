@@ -1,5 +1,6 @@
 /** @hive-mind-test-suite default */
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -46,4 +47,19 @@ test('a ready marker without the complete pinned executable refuses verification
   const f = await fixture(t);
   await fs.writeFile(path.join(f.source, '.hive-native-package.json'), '{"schema":1,"version":"0.65.0"}\n');
   await assert.rejects(verifyNativeGemini(f.source), error => /execution were refused/u.test(error.message) && !error.message.includes(f.root));
+});
+
+test('both packaged Gemini locks match the shared implementation used by the native experiments', async () => {
+  const root = new URL('../src/native-gemini/recipe/', import.meta.url);
+  const source = await fs.readFile(new URL('../src/lib/auth/shared-auth-refresh-lock.mjs', import.meta.url));
+  const { patches } = JSON.parse(await fs.readFile(new URL('manifest.json', root)));
+  const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+  for (const name of ['hive-gemini-git-lock.mjs', 'hive-shared-refresh-lock.mjs']) {
+    const entry = patches['bundle/' + name];
+    const payload = await fs.readFile(new URL(entry.payload, root));
+    assert.equal(entry.payloadSha256, digest(payload));
+    assert.equal(entry.sha256, digest(source));
+    assert.equal(entry.size, source.length);
+    assert.equal(JSON.parse(payload).lines.join(''), source.toString());
+  }
 });

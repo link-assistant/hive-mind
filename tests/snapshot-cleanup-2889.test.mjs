@@ -101,14 +101,14 @@ test('a timed-gate container is never started for pruning', async () => {
   assert.equal(handoff.pruned, false);
 });
 
-test('the snapshot stage is reported in Telegram with its size, even when unmeasured', async () => {
+test('the snapshot stage is reported in Telegram with its size, only when measured', async () => {
   const notices = [];
   const runner = fakeRunner({ freeGiB: 100 });
   await resumeKilledSessionInPlace({ sessionName: 'c1', sessionInfo: info('c1', 12), plan, runner, notify: async event => notices.push(event), snapshotGuard: { queue: createSnapshotQueue() } });
   assert.ok(notices.some(event => event.phase === 'launching' && /^Snapshotting 12\.0 GiB of c1 \(100\.0 GiB free, 34\.0 GiB needed\)/.test(event.reason || '')));
   const unmeasured = [];
-  await resumeKilledSessionInPlace({ sessionName: 'c2', sessionInfo: { ...info('c2'), containerFilesystemLastBytes: undefined }, plan, runner: { ...fakeRunner(), checkDockerDiskSpace: async () => null }, notify: async event => unmeasured.push(event), snapshotGuard: { queue: createSnapshotQueue() } });
-  assert.ok(unmeasured.some(event => /^Snapshotting c2 \(size not measured\)/.test(event.reason || '')));
+  await resumeKilledSessionInPlace({ sessionName: 'c2', sessionInfo: { ...info('c2'), containerFilesystemLastBytes: undefined }, plan, runner: { ...fakeRunner(), checkDockerDiskSpace: async () => null }, notify: async event => unmeasured.push(event), snapshotGuard: { queue: createSnapshotQueue(), waitMs: 0 } });
+  assert.ok(!unmeasured.some(event => /^Snapshotting c2 \(size not measured\)/.test(event.reason || '')));
 });
 
 test('the replaced original is removed only after the snapshot container started', async () => {

@@ -13,7 +13,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { buildDependabotPullRequestsSection, isMergeConflictError, mergeDependabotPullRequests, summarizeDependabotPullRequests } from '../src/lib/github/fix/dependabot-merge.mjs';
+import { parseFixProgressEvent, fixProgressLogLine, formatFixProgressStatus } from '../src/lib/cli/fix/progress.mjs';
+import { reconcileDependabot, buildDependabotPullRequestsSection, isMergeConflictError, mergeDependabotPullRequests, summarizeDependabotPullRequests } from '../src/lib/github/fix/dependabot-merge.mjs';
 import { checkSupersededByBase, collectDependencies, compareVersions, evaluateSupersession, parseDependencyLine, parseRequirement, parseUnifiedDiff, requirementSatisfies } from '../src/lib/github/fix/dependabot-superseded.mjs';
 
 const raw = new URL('../docs/case-studies/issue-3863/raw/', import.meta.url);
@@ -198,7 +199,7 @@ test('a conflicting pull request that is not superseded is recreated by Dependab
   const gh = fakeGh({
     prs,
     base: behind,
-    view: (number, calls) => (calls.some(call => call[2] === 'comment') ? { mergeable: 'MERGEABLE', headRefOid: 'recreated17' } : { mergeable: 'CONFLICTING' }),
+    view: (number, calls) => (calls.some(call => call[2] === 'comment') ? { mergeable: 'MERGEABLE', headRefOid: 'recreated17', mergeStateStatus: 'CLEAN', statusCheckRollup: [] } : { mergeable: 'CONFLICTING' }),
     merge: () => ({ code: 0, stdout: '', stderr: '' }),
   });
   let clock = 0;
@@ -234,11 +235,12 @@ test('the wait for Dependabot is bounded; unfinished recreations stay listed in 
     },
     now: () => clock,
     recreateTimeoutMs: 60000,
+    waitTimeoutMs: 60000,
     recreatePollMs: 15000,
   });
   assert.equal(result.pullRequests[0].outcome, 'recreate-requested');
   assert.equal(clock, 60000);
-  assert.equal(gh.named('view').length, 4, 'polled every 15s for 60s');
+  assert.equal(gh.named('view', call => !call.includes('comments')).length, 4, 'polled every 15s for 60s');
   const section = buildDependabotPullRequestsSection(result);
   assert.match(section, /\[#17\][^\n]*Dependabot was asked to recreate it \(`@dependabot recreate`\) but had not finished/);
   assert.match(section, /Do not rely on Dependabot to close them/);
@@ -260,4 +262,101 @@ test('--dry-run plans the closes and recreations without touching any pull reque
   for (const action of ['merge', 'close', 'comment']) assert.equal(gh.named(action).length, 0, action);
   assert.match(buildDependabotPullRequestsSection(result), /\(dry run\)[\s\S]*would be closed as superseded/);
   assert.match(summarizeDependabotPullRequests(result), /0 of 5 open pull request\(s\) would be merged, 5 would be closed as superseded/);
+});
+
+test('11 of 12 merged, PR 333 recreated after 207 seconds with new version and pending checks', async () => {
+  const [base] = await incidentPullRequests('MERGEABLE');
+  const prs = Array.from({ length: 12 }, (_, i) => ({ ...base, number: 322 + i, mergeable: i === 11 ? 'CONFLICTING' : 'MERGEABLE', headRefOid: 'old' + i }));
+  let time = 0;
+  const events = [];
+  const gh = fakeGh({
+    prs,
+    base: {},
+    view: () => (time < 207000 ? { mergeable: 'CONFLICTING' } : { title: 'Bump to v2', mergeable: 'MERGEABLE', mergeStateStatus: time < 234000 ? 'BLOCKED' : 'CLEAN', headRefOid: 'new333', statusCheckRollup: time < 234000 ? [{ status: 'IN_PROGRESS' }] : [{ status: 'COMPLETED', conclusion: 'SUCCESS' }] }),
+    merge: args => {
+      if (args[2] === '333') assert.ok(time >= 234000);
+      return { code: 0 };
+    },
+  });
+  const result = await mergeDependabotPullRequests({
+    repository,
+    run: gh.run,
+    now: () => time,
+    sleep: async ms => {
+      time += ms;
+    },
+    onProgress: event => events.push(event),
+    recreateTimeoutMs: 180000,
+    recreatePollMs: 15000,
+    checksPollMs: 27000,
+    waitTimeoutMs: 1800000,
+  });
+  assert.ok(events.some(e => e.merged === 11 && e.total === 12 && e.nextCheck === 207000 && e.deadline === 1800000));
+  assert.equal(gh.named('comment').length, 1);
+  assert.deepEqual(
+    gh
+      .named('merge')
+      .filter(args => args[3] === '333')
+      .map(args => args.at(-1)),
+    ['new333']
+  );
+  assert.equal(result.pullRequests.find(pr => pr.number === 333).title, 'Bump to v2');
+  assert.equal(events.at(-1).merged, 12);
+});
+
+test('late handoff checks refresh the issue inventory once and never bypass failed required checks', async () => {
+  const entry = { number: 333, baseRefName: 'main', headRefOid: 'old', requestedHead: 'old', outcome: 'recreate-requested' };
+  const result = { enabled: true, pullRequests: [entry], method: 'squash' };
+  let conclusion = 'FAILURE';
+  const gh = fakeGh({ prs: [entry], view: () => ({ title: 'Bump to 2', baseRefName: 'main', headRefOid: 'late', isDraft: false, mergeStateStatus: 'CLEAN', mergeable: 'MERGEABLE', statusCheckRollup: [{ name: 'required', status: 'COMPLETED', conclusion }] }), merge: () => ({ code: 0 }) });
+  const check = () => reconcileDependabot({ repository, result, run: gh.run });
+  await check();
+  assert.equal(gh.named('merge').length, 0);
+  conclusion = 'SUCCESS';
+  assert.equal(await check(), true);
+  assert.equal(await check(), false);
+  assert.equal(gh.named('merge').length, 1);
+  assert.equal(entry.title, 'Bump to 2');
+  assert.equal(gh.named('comment').length, 0);
+  const log = '   ' + fixProgressLogLine({ phase: 'waiting-for-ci', outstanding: [333] });
+  assert.match(formatFixProgressStatus(parseFixProgressEvent(log)), /Dependabot #333/);
+});
+
+test('handoff follows a newly numbered Dependabot PR on the same branch once', async () => {
+  const entry = { number: 333, headRefName: 'dependabot/npm/pkg', baseRefName: 'main', headRefOid: 'old', requestedHead: 'old', outcome: 'recreate-requested' };
+  const replacement = { ...entry, author: { login: 'app/dependabot' }, number: 334, title: 'Bump pkg from 1 to 3', headRefOid: 'new', mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', statusCheckRollup: [], isDraft: false, state: 'OPEN' };
+  const result = { enabled: true, pullRequests: [entry], method: 'squash' };
+  const gh = fakeGh({ prs: [{ ...entry }, replacement], base: {}, view: n => (n === 333 ? { state: 'CLOSED' } : replacement), merge: () => ({ code: 0 }) });
+  await reconcileDependabot({ repository, result, run: gh.run });
+  await reconcileDependabot({ repository, result, run: gh.run });
+  assert.equal(entry.replaces, 333);
+  assert.equal(entry.number, 334);
+  assert.equal(entry.outcome, 'merged');
+  assert.deepEqual(
+    gh.named('merge').map(args => args.at(-1)),
+    ['new']
+  );
+});
+
+test('a restart keeps the existing recreate request and its original deadline', async () => {
+  const [pr] = await incidentPullRequests('CONFLICTING');
+  const gh = fakeGh({ prs: [pr], base: {} });
+  const start = Date.parse('2026-12-26T12:00:00Z');
+  let time = start + 170000;
+  const run = (command, args) => {
+    if (args.includes('comments')) return { code: 0, stdout: new Date(start).toISOString() };
+    if (args[0] === 'api' && args[1].includes('/commits/')) return { code: 0, stdout: new Date(start - 1000).toISOString() };
+    return gh.run(command, args);
+  };
+  await mergeDependabotPullRequests({
+    repository,
+    run,
+    now: () => time,
+    sleep: async ms => {
+      time += ms;
+    },
+    waitTimeoutMs: 180000,
+  });
+  assert.equal(time, start + 180000);
+  assert.equal(gh.named('comment').length, 0);
 });

@@ -329,7 +329,7 @@ failed माना जाता है।
 | `TELEGRAM_SOLVE_RESPECT_BLOCKERS`               | false     | प्रायोगिक: solve commands GitHub blockers और खुले sub-issues का सम्मान करते हैं, `--respect-blockers` की तरह |
 | `TELEGRAM_BATCH_RESPECT_BLOCKERS`               | true      | कई links वाला solve command पहले unblocked issues शुरू करता है और बाकी को उनके blockers के बाद queue करता है |
 | `TELEGRAM_CONTAINER_CPU`                        | (कोई नहीं) | Docker task CPU limit: fixed cores (`1.5`) या host percentage (`50%`)                                 |
-| `TELEGRAM_CONTAINER_MEMORY`                     | 25%       | Docker task RAM limit: size (`2GiB`) या host percentage (`25%`)                                       |
+| `TELEGRAM_CONTAINER_MEMORY`                     | 61.8034%  | Docker task RAM limit: size (`2GiB`) या host percentage (`25%`)                                       |
 | `TELEGRAM_CONTAINER_DISK`                       | (कोई नहीं) | Docker task writable-layer limit: size (`20GB`) या available-disk percentage (`10%`)                  |
 | `TELEGRAM_CONTAINER_CPU_PENALTY`                | `true`    | सभी CPUs व्यस्त रखने वाले Docker task को limit करें (issue #2801); `false` इसे बंद करता है                     |
 | `TELEGRAM_CONTAINER_CPU_PENALTY_CPUS`           | `2`       | Penalized Docker task की CPU limit                                                                    |

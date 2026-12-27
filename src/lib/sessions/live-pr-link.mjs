@@ -1,3 +1,5 @@
+import { rememberFloodWait } from './delivery.mjs';
+import { currentProgress } from './current-progress.mjs';
 import { cloudItems } from '../git-hosting/hosts.mjs';
 /**
  * Show a work session's pull request link in its Telegram status message as
@@ -85,8 +87,9 @@ export function formatLivePullRequestMessage({ sessionName, sessionInfo }) {
   const locale = sessionInfo.locale || null;
   // Issue #3505: /fix keeps its own status line (its issue line is already in
   // the info block, under the repository).
-  if (sessionInfo.command === 'fix') return formatLaunchedFixMessage({ sessionName, sessionInfo, locale });
-  return formatExecutingWorkSessionMessage({ sessionName, executionUuid: sessionInfo.executionUuid || null, isolationBackend: sessionInfo.isolationBackend || null, infoBlock: sessionInfo.infoBlock || '', locale, header: sessionInfo.solveProgress?.header || null }); // Issue #4091: keep /solve's phase header.
+  const header = currentProgress(sessionInfo).header || sessionInfo.solveProgress?.header;
+  if (sessionInfo.command === 'fix' && !header) return formatLaunchedFixMessage({ sessionName, sessionInfo, locale });
+  return formatExecutingWorkSessionMessage({ sessionName, executionUuid: sessionInfo.executionUuid || null, isolationBackend: sessionInfo.isolationBackend || null, infoBlock: sessionInfo.infoBlock || '', locale, header: header || null }); // Issue #4091: keep /solve's phase header.
 }
 
 /**
@@ -100,13 +103,43 @@ export function formatLivePullRequestMessage({ sessionName, sessionInfo }) {
  *
  * @returns {Promise<string|null>} The PR URL when the reply was updated.
  */
-export async function reportLivePullRequestLink({ lookupIssue = lookupPullRequestIssue, completed = false, bot, sessionName, sessionInfo, statusResult = null, verbose = false, persist = () => {}, fsImpl = fsPromises, editMessage = safeEditMessageText } = {}) {
+export async function reportLivePullRequestLink({ lookupIssue = lookupPullRequestIssue, completed = false, bot, sessionName, sessionInfo, statusResult = null, verbose = false, persist = () => {}, fsImpl = fsPromises, editMessage = safeEditMessageText, now = Date.now() } = {}) {
   try {
     if (!sessionInfo || (sessionInfo.recoveryLifecycle && !sessionInfo.killRecoveryResumed)) return null;
+    const state = sessionInfo.livePullRequest || {};
+    const redraw = async url => {
+      if (completed || sessionInfo.stopDeliveredAt || sessionInfo.stopPending || sessionInfo.paused || sessionInfo.pausedAt || sessionInfo.completionStatus || sessionInfo.recoveryLifecycle || !bot?.telegram || !sessionInfo.messageId) return url;
+      // Save the delivery intent separately from the log cursor. On retry,
+      // render the current wait or execution header, never a saved message.
+      const link = (sessionInfo.livePullRequest ??= {});
+      link.pending = { url, next: Math.max(now, sessionInfo.telegramRetryAt || 0) };
+      persist();
+      if (link.pending.next > now) return null;
+      try {
+        await editMessage(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, formatLivePullRequestMessage({ sessionName, sessionInfo }), { locale: sessionInfo.locale || null, verbose });
+      } catch (error) {
+        if (!/message is not modified/i.test(error?.message || '')) {
+          rememberFloodWait(sessionInfo, error, now);
+          const code = error.response?.error_code;
+          if (code >= 400 && code < 500 && code !== 429) delete link.pending;
+          else link.pending.next = now + 1000 * Math.max(30, Number(error.response?.parameters?.retry_after) || 0);
+          link.delivery = 'unconfirmed';
+          persist();
+          console.warn('[live-pr-link] Telegram update failed', code || 'transport');
+          return null;
+        }
+      }
+      delete link.pending;
+      link.delivery = 'delivered';
+      link.deliveredAt = new Date(now).toISOString();
+      persist();
+      return url;
+    };
+    if (state.pending && !completed) return state.pending.next > now ? null : await redraw(state.pending.url);
     if (sessionInfo.urlContext?.type === 'pull') {
       const ctx = sessionInfo.urlContext;
-      if (!ctx.normalized || sessionInfo.stopDeliveredAt || (!completed && Date.now() - sessionInfo.issueCheckedAt < 60000)) return null;
-      sessionInfo.issueCheckedAt = Date.now();
+      if (!ctx.normalized || sessionInfo.stopDeliveredAt || (!completed && now - sessionInfo.issueCheckedAt < 60000)) return null;
+      sessionInfo.issueCheckedAt = now;
       const url = await lookupIssue(ctx);
       if (url === undefined) return null;
       const locale = sessionInfo.locale || null;
@@ -115,10 +148,8 @@ export async function reportLivePullRequestLink({ lookupIssue = lookupPullReques
       sessionInfo.resolvedIssueUrl = ctx.resolvedIssueUrl = url;
       sessionInfo.infoBlock = block;
       persist();
-      if (!completed && bot?.telegram && sessionInfo.messageId && !sessionInfo.recoveryLifecycle) await editMessage(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, formatLivePullRequestMessage({ sessionName, sessionInfo }), { locale, verbose });
-      return url;
+      return await redraw(url);
     }
-    const state = sessionInfo.livePullRequest || {};
     if (state.shownUrl) return null;
     const ctx = getSessionIssueContext(sessionInfo);
     const logPath = statusResult?.logPath || sessionInfo.logPath || null;
@@ -141,13 +172,7 @@ export async function reportLivePullRequestLink({ lookupIssue = lookupPullReques
     sessionInfo.livePullRequest = { offset: scan.offset, shownUrl: scan.url };
     persist();
     if (verbose) console.log(`[VERBOSE] [live-pr-link] ${sessionName}: found ${scan.url} in ${logPath}; adding it to the running status message`);
-    if (sessionInfo.recoveryLifecycle || !bot?.telegram || !sessionInfo.messageId) return scan.url;
-    try {
-      await editMessage(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, formatLivePullRequestMessage({ sessionName, sessionInfo }), { locale, verbose });
-    } catch (error) {
-      if (!/message is not modified/i.test(error?.message || '')) console.warn(`[live-pr-link] Telegram update failed for ${sessionName}: ${error?.message || error}`);
-    }
-    return scan.url;
+    return await redraw(scan.url);
   } catch (error) {
     if (verbose) console.log(`[VERBOSE] [live-pr-link] ${sessionName}: could not check the session log for its pull request: ${error?.message || error}`);
     return null;

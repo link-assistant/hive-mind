@@ -146,6 +146,9 @@ RUN git config --global user.name stale-image-account`
   });
   assert.equal(blocked.success, false);
   assert.match(blocked.error, /global Git config could not be copied/u);
+  assert.equal(blocked.preparation.stage, 'git-config');
+  assert.equal(blocked.preparation.code, 'EISDIR');
+  assert.equal(blocked.preparation.retryable, false);
   detachedSessions.add(blockedSession);
   await assert.rejects(docker(['container', 'inspect', blockedSession]), /no such container/iu);
 

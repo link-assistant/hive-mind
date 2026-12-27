@@ -85,7 +85,7 @@ function needsCheck(state, marker, now) {
   return state.changed || state.marker !== marker || ((state.leaseUntil || 0) <= now && (state.lease || now >= state.nextCheck || Object.values(state.tasks).some(task => !task.claimed && task.deadline > state.checkedAt && task.deadline <= now)));
 }
 
-export async function registerWait(directory, id, deadline, now = Date.now()) {
+export async function registerWait(directory, id, deadline, now = Date.now(), resetAt = deadline) {
   if (!/^[a-f0-9-]{36}\.\d+$/i.test(id) || !Number.isFinite(deadline)) throw new Error('Invalid Codex wait registration');
   await update(directory, async state => {
     for (const [key, task] of Object.entries(state.tasks)) if ((task.claimed || task.deadline) + 7 * 86400000 < now) delete state.tasks[key];
@@ -93,7 +93,7 @@ export async function registerWait(directory, id, deadline, now = Date.now()) {
     state.nextCheck ??= now + recheckMs;
     state.checkedAt ??= now - 1;
     if (!state.tasks[id] && deadline <= now) state.changed = true;
-    state.tasks[id] ??= { deadline };
+    state.tasks[id] ??= { deadline, since: now, resetAt };
   });
 }
 
@@ -102,17 +102,21 @@ export async function checkWait(directory, id, { verify = freshUsage, now = Date
   const task = snapshot.tasks[id];
   if (!task || task.claimed) return 'duplicate';
   const marker = await generation(directory);
-  if (task.ready == null && !needsCheck(snapshot, marker, now())) return 'waiting';
+  if (!task.recheck && task.ready == null && !needsCheck(snapshot, marker, now())) return 'waiting';
   const lease = randomUUID();
   const decision = await update(directory, state => {
     const current = state.tasks[id];
     if (!current || current.claimed) return 'duplicate';
-    if (needsCheck(state, marker, now())) {
+    const targeted = current.recheck && !needsCheck(state, marker, now());
+    if (targeted && state.leaseUntil > now()) return 'waiting';
+    if (targeted || needsCheck(state, marker, now())) {
+      delete current.recheck;
+      state.target = targeted ? id : null;
       state.lease = lease;
       state.leaseUntil = now() + 10000;
       state.marker = marker;
       state.changed = false;
-      for (const entry of Object.values(state.tasks)) delete entry.ready;
+      if (!targeted) for (const entry of Object.values(state.tasks)) delete entry.ready;
       return 'verify';
     }
     if (current.ready != null && now() >= current.ready) {
@@ -122,9 +126,11 @@ export async function checkWait(directory, id, { verify = freshUsage, now = Date
     return 'waiting';
   });
   if (decision !== 'verify') return decision;
+  let response;
   let verified = false;
   try {
-    verified = quotaUsable(await verify(directory));
+    response = await verify(directory);
+    verified = quotaUsable(response);
   } catch {
     /* No provider payload crosses this boundary. */
   }
@@ -136,11 +142,13 @@ export async function checkWait(directory, id, { verify = freshUsage, now = Date
       state.changed = true;
       return null;
     }
+    state.sample = { verified, category: verified ? 'usable' : response?.success ? 'quota' : ['auth', 'storage', 'temporary', 'rate_limited'].includes(response?.failureKind) ? response.failureKind : 'unknown', windows: ['currentSession', 'allModels'].map(name => response?.usage?.[name]?.percentage).map(value => (Number.isFinite(value) ? value : null)) };
     state.checkedAt = now();
+    if (response?.success) state.lastSuccessfulProbe = state.checkedAt;
     state.nextCheck = now() + recheckMs;
     state.generation++;
     const pending = Object.keys(state.tasks)
-      .filter(key => !state.tasks[key].claimed)
+      .filter(key => !state.tasks[key].claimed && (!state.target || key === state.target))
       .sort();
     if (verified)
       pending.forEach((key, index) => {
@@ -152,7 +160,7 @@ export async function checkWait(directory, id, { verify = freshUsage, now = Date
   return event?.verified ? checkWait(directory, id, { verify, now, log }) : 'waiting';
 }
 
-export async function waitForCodexAccess({ sessionId, iteration, waitMs, log, restore = false, onRestore, env = process.env, directory = recoveryDirectory(env), sleep = interruptibleSleep, verify }) {
+export async function waitForCodexAccess({ sessionId, iteration, waitMs, log, resetKnown = true, restore = false, onRestore, env = process.env, directory = recoveryDirectory(env), sleep = interruptibleSleep, verify }) {
   const session = [env.HIVE_MIND_PARENT_SESSION_ID?.replace(/(?:-resume-\d+)+$/, ''), sessionId].find(value => uuid.test(value));
   if (restore && !session) return 'none';
   let id = (session || randomUUID()) + '.' + iteration;
@@ -173,11 +181,25 @@ export async function waitForCodexAccess({ sessionId, iteration, waitMs, log, re
   const operator = !env.HIVE_MIND_PARENT_SESSION_ID && !env.CODEX_AUTH_HOME && !isRoutedCodex(env);
   if (operator) await reconcileOperatorAuth({ initialize: true });
   if (isRoutedCodex(env) && !env.HIVE_MIND_PARENT_SESSION_ID) await (await import('../lib/runtime/storage-directory.mjs')).prepareStorageDirectory(directory);
-  if (!restore) await registerWait(directory, id, Date.now() + waitMs);
+  if (!restore) await registerWait(directory, id, Date.now() + waitMs, Date.now(), resetKnown ? Date.now() + waitMs : null);
+  let lastCheck;
+  const { emitSolveProgress } = await import('../lib/cli/solve/progress.mjs');
   for (;;) {
     if (operator) await reconcileOperatorAuth();
     const decision = await checkWait(directory, id, { verify, log });
-    if (decision !== 'waiting') return decision;
+    if (decision !== 'waiting') {
+      if (restore && decision === 'resume') emitSolveProgress({ phase: 'resuming', provider: 'codex', reason: 'verified-access' });
+      return decision;
+    }
+    // Each waiter reports the elected verifier's result, even when the
+    // process that performed the check belongs to a different task.
+    const state = await readState(directory);
+    const wait = state.tasks[id];
+    if (wait && !wait.claimed && lastCheck !== state.checkedAt) {
+      lastCheck = state.checkedAt;
+      const iso = ms => (Number.isFinite(ms) ? new Date(ms).toISOString() : undefined);
+      emitSolveProgress({ phase: 'verifying', provider: 'codex', reason: state.sample?.category || 'usage-limit', since: iso(wait.since), resetAt: iso(wait.resetAt), nextCheck: iso(state.nextCheck), lastSuccessfulProbe: iso(state.lastSuccessfulProbe), timezone: 'UTC' });
+    }
     if ((await sleep(pollMs)).interrupted) return 'interrupted';
   }
 }
@@ -197,4 +219,24 @@ export async function restoreCodexWait(argv, log, safeExit) {
   });
   if (decision === 'resume') argv.autoResumeIteration = iteration + 1;
   else if (decision !== 'none') await safeExit(decision === 'duplicate' ? 0 : 130, 'Codex wait cancelled or already claimed');
+}
+
+// A manager must never consume a worker's one-shot resume claim.
+export async function inspectQuotaWaits(directory = recoveryDirectory()) {
+  const { generation, checkedAt, nextCheck, tasks, sample } = await readState(directory);
+  const rows = Object.entries(tasks).filter(([key]) => uuid.test(key.split('.')[0]));
+  return { source: isRoutedCodex(process.env) ? 'router' : process.env.CODEX_AUTH_HOME ? 'selected' : 'shared', generation, checkAgeMs: checkedAt ? Date.now() - checkedAt : null, nextCheck, sample, pending: rows.filter(([, task]) => !task.claimed).map(([key]) => key.split('.')[0]), claimed: rows.filter(([, task]) => task.claimed).length };
+}
+
+export async function requestQuotaRecheck(session, directory = recoveryDirectory()) {
+  if (!uuid.test(session)) throw new Error('Expected a session UUID');
+  return update(directory, state => {
+    const key = Object.keys(state.tasks)
+      .filter(key => key.startsWith(session + '.'))
+      .sort((a, b) => Number(b.split('.')[1]) - Number(a.split('.')[1]))[0];
+    const task = state.tasks[key];
+    if (!task || task.claimed || task.ready != null || task.recheck) return false;
+    task.recheck = true;
+    return true;
+  });
 }

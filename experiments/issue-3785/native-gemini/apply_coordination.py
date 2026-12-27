@@ -135,7 +135,7 @@ if hashlib.sha256((target.parent / "hive-read-credentials.mjs").read_bytes()).he
     raise SystemExit("Refusing changed inspected canonical credential reads.")
 transaction = engine.replace('../../src/lib/auth/shared-auth-refresh-lock.mjs', './hive-shared-refresh-lock.mjs')
 lock = (here.parents[2] / "src/lib/auth/shared-auth-refresh-lock.mjs").read_text()
-if hashlib.sha256(lock.encode()).hexdigest() != '6271784aa3773fc3a54056bf1ce8fd7b1f2da3a813e01537c47bcbc6d674c568':
+if hashlib.sha256(lock.encode()).hexdigest() != '10f8550203e4cdd9c047b206a529b3121f54cc65a8a6919427e0f0658e57189c':
     raise SystemExit("Refusing changed inspected refresh locking.")
 writers = (here / "writers.mjs").read_text().replace('../native-oauth-transaction.mjs', './hive-native-oauth-transaction.mjs').replace('../native-qwen/read_credentials.mjs', './hive-read-credentials.mjs').replace('./accounts.mjs', './hive-gemini-accounts.mjs')
 outputs = {

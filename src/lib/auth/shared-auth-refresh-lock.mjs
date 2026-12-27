@@ -37,14 +37,16 @@ function safeLockFile(info) {
  * GNU and BusyBox flock support this FD form; no PID/mtime stale-lock heuristic.
  */
 async function acquire(handle, waitMs, signal) {
-  const signals = [AbortSignal.timeout(waitMs), ...(signal ? [signal] : [])];
+  const deadline = AbortSignal.timeout(waitMs);
+  const signals = [deadline, ...(signal ? [signal] : [])];
   const child = spawn('flock', ['-x', '3'], { env: { PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'ignore', 'ignore', handle.fd], signal: AbortSignal.any(signals) });
-  let failed = false;
-  child.once('error', () => {
-    failed = true;
+  let failure;
+  child.once('error', error => {
+    failure = error;
   });
   const code = await new Promise(resolve => child.once('close', resolve));
-  if (failed || code !== 0) throw refused();
+  if (failure?.name === 'AbortError' && deadline.aborted && !signal?.aborted) throw Object.assign(refused(), { code: 'ETIMEDOUT' });
+  if (failure || code !== 0) throw refused();
 }
 
 export async function withSharedAuthRefreshLock({ directory, lockName = '.hive-mind-refresh.lock', waitMs = 60_000, signal } = {}, operation) {
@@ -71,9 +73,13 @@ export async function withSharedAuthRefreshLock({ directory, lockName = '.hive-m
     };
     await acquire(handle, waitMs, signal);
     await assertCurrent();
-  } catch {
+  } catch (error) {
     await handle?.close();
-    throw refused();
+    // Preserve only a safe failure category after the child and descriptor
+    // have been reaped. Explicit cancellation must never authorize retry.
+    const rejection = refused();
+    if (!signal?.aborted && ['ETIMEDOUT', 'EAGAIN', 'EBUSY', 'EIO', 'ESTALE', 'ENOSPC', 'EDQUOT', 'EROFS', 'EACCES', 'EPERM'].includes(error.code)) rejection.code = error.code;
+    throw rejection;
   }
   try {
     const result = await operation({ assertCurrent });

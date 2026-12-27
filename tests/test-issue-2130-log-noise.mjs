@@ -223,7 +223,7 @@ test('checkFileInBranch runs its existence probe silently', async () => {
 
 test('QUIET_PROBE captures the output it refuses to mirror', () => {
   // Dropping `capture` would silence the probe *and* its caller's answer.
-  assert.deepEqual({ ...QUIET_PROBE }, { mirror: false, capture: true });
+  assert.deepEqual({ ...QUIET_PROBE }, { mirror: false, capture: true, stdin: 'ignore', interactive: false });
 });
 
 test('quietProbe binds the quiet options to an option-callable $', () => {

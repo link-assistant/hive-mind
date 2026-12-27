@@ -348,7 +348,9 @@ with `HIVE_MIND_KEEP_TASK_CONTAINER=always|on-failure|never` (default:
 
 #### Docker task resource limits
 
-Telegram-launched Docker tasks have a default memory cap of 25% of host RAM.
+Managed Docker tasks default to 61.8034% of RAM. Percentage limits use the smallest known machine, Docker engine and visible ancestor capacity. Each limit is a ceiling. Leave aggregate admission checks enabled because concurrent tasks can exhaust the machine together.
+
+Set `TELEGRAM_CONTAINER_MEMORY_INITIAL_PERCENT`, `TELEGRAM_CONTAINER_MEMORY_FLOOR_PERCENT` (minimum 50), and `TELEGRAM_CONTAINER_MEMORY_STEP_PERCENT` (default 2) to tune automatic recovery after a confirmed OOM. Set `TELEGRAM_CONTAINER_MEMORY_ADAPTIVE=false` to disable reductions. Explicit limits stay fixed. To restore the previous static policy use `--container-memory 25%` or `TELEGRAM_CONTAINER_MEMORY=25%`. Inspect task policies and effective byte limits with `hive-manager tasks health`.
 CPU and disk limits are optional; override the memory cap as needed:
 
 ```bash

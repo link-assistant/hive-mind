@@ -29,8 +29,9 @@ import { createUpdateDependenciesIssue, prepareUpdateDependenciesIssue } from '.
 import { setupStdioLogInterceptor } from '../lib.mjs';
 import { resolveFixDependencyReporting } from '../lib/cli/fix/report-dependencies.mjs';
 import { commentCiWaitResult, waitForDefaultBranchCi } from '../lib/github/fix/ci-wait.mjs';
-import { fixProgressLogLine, formatDurationShort } from '../lib/cli/fix/progress.mjs';
-import { summarizeDependabotPullRequests } from '../lib/github/fix/dependabot-merge.mjs';
+import { createCiProgressReporter, fixProgressLogLine, formatDurationShort } from '../lib/cli/fix/progress.mjs';
+import { refreshTaskIssue } from '../lib/github/task/issue-creation.mjs';
+import { reconcileDependabot, outstandingDependabot, summarizeDependabotPullRequests } from '../lib/github/fix/dependabot-merge.mjs';
 
 setupStdioLogInterceptor();
 
@@ -166,7 +167,16 @@ async function main() {
   // Issue #3413: open Dependabot pull requests are merged (listed on --dry-run)
   // before the issue is prepared, without waiting for their CI/CD.
   const modeOptions = parsed.mode === FIX_MODE_UPDATE_ALL_DEPENDENCIES ? { reportDependenciesIssues: resolveFixDependencyReporting(parsed.passthrough), mergeDependabotPrs: parsed.mergeDependabotPrs, dependabotWaitTimeoutMs: Math.round(parsed.dependabotWaitTimeoutMinutes * 60 * 1000), dryRun: parsed.dryRun, verbose } : {};
-  const prepared = await handler.prepare({ repository, ...modeOptions, log: message => console.log(`   ${message}`) });
+  const log = message => console.log(message);
+  let prepared = await handler.prepare({ repository, ...modeOptions, log });
+  const pendingPulls = () => outstandingDependabot(prepared.dependabot).map(pr => pr.number);
+  const reconcile = async issue => {
+    if (!pendingPulls().length) return;
+    if (!(await reconcileDependabot({ repository, result: prepared.dependabot, log }))) return;
+    const previousBody = prepared.body;
+    prepared = await handler.prepare({ repository, ...modeOptions, dependabot: prepared.dependabot, log: issue ? null : log });
+    if (issue) await refreshTaskIssue({ repository, existing: issue, body: prepared.body, previousBody, log });
+  };
   for (const line of handler.summarize(prepared)) console.log(`   ${line}`);
 
   if (parsed.dryRun) {
@@ -177,6 +187,7 @@ async function main() {
   }
 
   console.log('\n📝 Creating issue (or reusing the open one of an earlier run)...');
+  await reconcile();
   const issue = await handler.create({
     repository,
     prepared,
@@ -203,18 +214,12 @@ async function main() {
   if (parsed.waitForCi) {
     const timeoutMs = Math.round(parsed.ciWaitTimeoutMinutes * 60 * 1000);
     console.log(`\n⏳ Waiting for CI/CD on ${branch || 'the default branch'} to finish before starting /solve (timeout: ${formatDurationShort(timeoutMs)}; pass --no-wait-for-ci to skip)...`);
-    let lastPendingKey = null;
     const result = await waitForDefaultBranchCi({
       repository,
       branch,
       timeoutMs,
       verbose,
-      onProgress: ({ pending, waitedMs }) => {
-        const pendingKey = pending.map(item => `${item.name}:${item.status}`).join(', ');
-        if (pendingKey !== lastPendingKey) console.log(`   CI/CD still running: ${pendingKey}`);
-        lastPendingKey = pendingKey;
-        console.log(fixProgressLogLine({ phase: 'waiting-for-ci', issueUrl: issue.url, branch, pending, waitedMs, timeoutMs }));
-      },
+      onProgress: createCiProgressReporter({ issueUrl: issue.url, branch, timeoutMs, outstanding: pendingPulls(), log }),
     });
     ciOutcome = result.outcome;
     ciWaitedMs = result.waitedMs;
@@ -225,7 +230,8 @@ async function main() {
       if (await commentCiWaitResult({ issueUrl: issue.url, branch, result })) console.log('   Posted the latest CI/CD results to the issue.');
     }
   }
-  console.log(fixProgressLogLine({ phase: 'solving', issueUrl: issue.url, branch, ciOutcome, waitedMs: ciWaitedMs }));
+  await reconcile(issue);
+  console.log(fixProgressLogLine({ outstanding: pendingPulls(), phase: 'solving', issueUrl: issue.url, branch, ciOutcome, waitedMs: ciWaitedMs }));
 
   const { routing } = await import('../orchestrator/lib/options.mjs');
   const { endpoint, args } = routing(solveArgs);
@@ -249,6 +255,7 @@ async function main() {
       else reject(new Error(describeChildExit({ command: 'solve', code, signal })));
     });
   });
+  await reconcile(issue);
 }
 
 main().catch(async error => {

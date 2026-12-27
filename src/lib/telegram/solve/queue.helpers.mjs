@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { taskUuidPattern } from '../../cli/tasks/launch-failure.mjs';
+import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
+import { isFormalAiTask } from '../../formal-ai/sidecar.mjs';
 import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
 
 import { processesForTool, readToolProcessSnapshot } from '../../queue/work.mjs';
@@ -11,12 +14,14 @@ export function* hostingQueues(queues) {
   for (const [tool, items] of Object.entries(queues)) {
     const groups = new Map();
     for (const item of items) {
-      const host = parseCloudUrl(item.url)?.provider ?? 'github';
+      const provider = parseCloudUrl(item.url)?.provider ?? 'github';
+      // A delayed retry has no current admission decision. Local inference
+      // must never share a hosted provider's quota rejection.
+      const host = item.nextAttemptAt > Date.now() ? 'backoff' : provider + (isFormalAiTask({ args: item.args }) ? '-local' : '');
       if (!groups.has(host)) groups.set(host, []);
       groups.get(host).push(item);
     }
-    if (groups.size === 1) yield [tool, items];
-    else for (const group of groups.values()) yield [tool, group];
+    for (const [key, group] of groups) yield [tool, groups.size === 1 ? items : group, key === 'backoff'];
   }
 }
 
@@ -87,9 +92,10 @@ export function formatQueueHistorySection({ items, emoji, label, max, locale, wi
     // Issue #3215: a solve that finished without changes is listed as done, but not as a success.
     const noChanges = item.sessionOutcome?.noChanges === true;
     section += `${indent}  ${noChanges ? '⚠️' : emoji} ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl)}`;
-    if (withError && item.sessionName) section += ` (\`${item.sessionName.replace(/[\r\n`]/g, '')}\`)`;
     if (withError && item.error) section += ` — ${escapeTopLevelMarkdown(item.error)}`;
     else if (noChanges) section += ` — ${escapeTopLevelMarkdown(lt('queue_no_changes', {}, { locale }))}`;
+    if (withError && item.sessionName) section += ` (\`${item.sessionName.replace(/[\r\n`]/g, '')}\`)`;
+    if (withError && item.executionUuid !== item.sessionName && taskUuidPattern.test(item.executionUuid)) section += ' (`' + item.executionUuid + '`)';
     section += '\n';
   }
   if (items.length > max) {
@@ -160,6 +166,7 @@ export function collectExecutingItems({ processingItems = [], sessionItems = [],
       // the generic "processing" label rendered by formatQueueProcessingItems.
       ...linkedIssue(session),
       queueStatus: null,
+      ...(session.progress?.phase && { progress: session.progress }),
       waitMs: startMs && !Number.isNaN(startMs) ? Math.max(0, now - startMs) : 0,
       ...(session.status === 'paused' ? { paused: true } : {}),
       recoveries: Number.isFinite(session.recoveries) ? session.recoveries : 0,
@@ -197,7 +204,7 @@ export function formatQueueExecutingItems({ items, max = Infinity, locale, label
   for (const item of items.slice(0, max)) {
     // Issue #2408: `🔁 N` marks work that was automatically recovered N times.
     const recovered = item.recoveries > 0 ? `, 🔁 ${item.recoveries}` : '';
-    out += `${itemIndent}• ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl)} (${item.paused ? '⏸' : '▶️'} ${formatDuration(item.waitMs, { locale })}${recovered})\n`;
+    out += `${itemIndent}• ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl)} (${item.paused ? '⏸' : item.progress?.header || (item.progress?.waiting ? '⏳' : '▶️')} ${formatDuration(item.waitMs, { locale })}${recovered})\n`;
   }
   if (items.length > max) {
     out += `${itemIndent}  ... ${lt('queue_and_more', { count: items.length - max }, { locale })}\n`;
@@ -294,7 +301,7 @@ export function partitionQueueHistory({ completed = [], failed = [], executing =
     if (!outcome && executingKeys.has(normalizeQueueUrl(item.url))) {
       executingHidden.push(item);
     } else if (outcome?.failed) {
-      failedAfterLaunch.push({ url: item.url, urlContext: item.urlContext, tool: item.tool, createdAt: item.createdAt, startedAt: item.startedAt, sessionOutcome: outcome, error: formatQueueSessionFailure(outcome, locale) });
+      failedAfterLaunch.push({ sessionName: item.sessionName, executionUuid: item.executionUuid, url: item.url, urlContext: item.urlContext, tool: item.tool, createdAt: item.createdAt, startedAt: item.startedAt, sessionOutcome: outcome, error: formatQueueSessionFailure(outcome, locale) });
     } else {
       done.push(item);
     }
@@ -324,12 +331,13 @@ export function formatQueueToolSection({ tool, executing, paused = [], pendingIt
   let block = `*${tool}*\n`;
 
   // Processing list.
-  block += formatQueueExecutingItems({ items: executing, locale, label: labels.processing });
+  block += formatQueueExecutingItems({ items: executing.filter(item => !item.progress?.waiting), locale, label: labels.processing });
+  block += formatQueueExecutingItems({ items: executing.filter(item => item.progress?.waiting), locale, label: labels.waiting || '⏳' });
   block += formatQueueExecutingItems({ items: paused, locale, label: labels.paused });
 
   // Pending list + the shared waiting reason once (when all items agree on it).
   block += formatQueuePendingItems({ items: pendingItems, locale, label: labels.pending });
-  const distinctReasons = [...new Set(pendingItems.map(item => item.waitingReason).filter(Boolean))];
+  const distinctReasons = [...new Set(pendingItems.map(item => !item.retryReason && item.waitingReason).filter(Boolean))];
   if (distinctReasons.length === 1) {
     block += `    ⏳ ${distinctReasons[0].replace(/\n+/g, '; ')}\n`;
   }
@@ -348,7 +356,7 @@ export function formatQueueToolSection({ tool, executing, paused = [], pendingIt
  *
  *   `• owner/repo#number (⏳ 5m 2s)`
  *
- * The per-item waiting *reason* is deliberately omitted here — it is almost
+ * Startup retries carry individual deadlines. Other waiting reasons are almost
  * always identical across pending items, so the caller shows it once for the
  * whole tool instead of repeating it on every line.
  *
@@ -368,6 +376,7 @@ export function formatQueuePendingItems({ items, max = Infinity, locale, label }
   let out = label ? `  *${label}* (${items.length}):\n` : '';
   for (const item of items.slice(0, max)) {
     out += `${itemIndent}• ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl)} (⏳ ${formatDuration(item.waitMs, { locale })})\n`;
+    if (item.retryReason) out += `${itemIndent}  ⏳ ${escapeMarkdown(item.retryReason)}\n`;
   }
   if (items.length > max) {
     out += `${itemIndent}  ... ${lt('queue_and_more', { count: items.length - max }, { locale })}\n`;
@@ -646,15 +655,20 @@ export function reportDequeueDecision(queue, headDiagnostics, selected) {
  * Hydrate SolveQueue.failed from persisted `launch-failed` audit events
  * so `/queue` preserves pre-container launch failures across bot restarts.
  */
-export function hydrateFailedQueueItems({ queue, events, SolveQueueItemClass }) {
+export function hydrateFailedQueueItems({ queue, events, SolveQueueItemClass, isQueued }) {
   if (!queue || !Array.isArray(events) || events.length === 0) return 0;
   const existingSessions = new Set(queue.failed.map(entry => entry.sessionName).filter(Boolean));
   let added = 0;
   for (const event of events) {
     if (!event?.sessionName || existingSessions.has(event.sessionName)) continue;
-    const item = new SolveQueueItemClass({ url: event.url || event.sessionName, tool: event.tool || 'claude' });
+    if (event.queueItemId && isQueued?.(event.queueItemId)) continue;
+    const item = new SolveQueueItemClass({ id: event.queueItemId, url: event.url || event.sessionName, tool: event.tool || 'claude' });
     item.sessionName = event.sessionName;
+    item.historical = true;
+    item.executionUuid = event.executionUuid;
     item.setFailed(event.reason || 'launch-failed');
+    if (Number.isInteger(event.exitCode)) item.sessionOutcome = { failed: true, exitCode: event.exitCode, status: event.status, sessionName: event.sessionName, finishedAt: event.ts ? new Date(event.ts) : null };
+    if (event.cleanup && item.sessionOutcome) item.error = formatQueueSessionFailure(item.sessionOutcome);
     const finishedAt = event.ts ? Date.parse(event.ts) : NaN;
     if (Number.isFinite(finishedAt)) item.completedAt = finishedAt;
     queue.failed.push(item);

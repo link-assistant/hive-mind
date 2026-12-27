@@ -614,7 +614,7 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
       try {
         const result = await originalCallApi.call(this, method, payload, ...rest);
         tracker.recordSuccess(pending);
-        if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} accepted; windows: ${formatWindows(pending.counts)}`);
+        if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} accepted${attempt ? ` after ${attempt} retries` : ''}; windows: ${formatWindows(pending.counts)}`);
         return result;
       } catch (error) {
         const observed = tracker.recordError(error, pending);
@@ -627,7 +627,7 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
           if (retry && priority !== TELEGRAM_PRIORITY_LOW && !signal?.aborted) {
             tracker.retriedRequests++;
             if (!transport) budget.remainingMs -= delay;
-            if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} retry in ${delay}ms`);
+            if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} retry in ${delay}ms (attempt ${attempt + 1}, ${transport ? 'transport' : 'server'})`);
             if (sleep === defaultSleep && signal?.addEventListener) await abortableSleep(delay, undefined, { signal });
             else await sleep(delay);
             throwIfAborted(signal);
@@ -636,13 +636,17 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
           }
           // Issue #2571: failed calls (e.g. "message is not modified") still count
           // against Telegram's windows, so make them visible next to the counts.
-          if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} failed (${error?.response?.error_code ?? error?.code ?? 'no code'}): ${error?.response?.description || error?.message}; windows: ${formatWindows(pending.counts)}`);
+          if (verbose) {
+            const status = error?.response?.error_code;
+            const reason = signal?.aborted ? 'expected shutdown' : status === 400 && /message is not modified/i.test(error.response.description) ? 'message is not modified' : Number.isInteger(status) ? 'HTTP ' + status : transport ? 'transport' : error?.name === 'AbortError' ? 'aborted' : 'unknown';
+            console.log(`[VERBOSE] Telegram Bot API ${method} failed (${reason}) attempt ${attempt + 1}; windows: ${formatWindows(pending.counts)}`);
+          }
           throw error;
         }
         const retryAfterMs = observed.retryAfterSeconds === null ? null : observed.retryAfterSeconds * SECOND_MS;
         const willRetry = priority !== TELEGRAM_PRIORITY_LOW && attempt < maxRetries && retryAfterMs !== null && retryAfterMs <= budget.remainingMs;
         console.warn(`[telegram-bot] Telegram Bot API rate limit: method=${observed.method} chat=${observed.chatId ?? 'unknown'} retry_after=${observed.retryAfterSeconds ?? 'unknown'}s window=${observed.ruleId ?? 'unattributed'} windows=${formatWindows(pending.counts)} priority=${priority} at=${new Date(observed.observedAt).toISOString()}${willRetry ? ' (will retry)' : ''}`);
-        if (verbose) console.error('[VERBOSE] Telegram Bot API 429 response:', JSON.stringify(error?.response || { message: error?.message }, null, 2));
+
         if (!willRetry) throw error;
         tracker.retriedRequests++;
       }

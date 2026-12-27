@@ -3,7 +3,7 @@ import { constants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-const unsafe = () => new Error('Storage directory path is unsafe or changed during preparation.');
+const unsafe = () => Object.assign(new Error('Storage directory path is unsafe or changed during preparation.'), { code: 'UNSAFE_STORAGE' });
 
 export async function prepareStorageDirectory(target, { io = fs } = {}) {
   if (!path.isAbsolute(target) || path.normalize(target) !== target || /[\0\r\n]/u.test(target)) throw unsafe();

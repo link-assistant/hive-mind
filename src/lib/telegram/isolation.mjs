@@ -1,3 +1,4 @@
+import { failedLaunchDetails, startupEvidence } from '../cli/tasks/launch-failure.mjs';
 /**
  * Per-command isolation support for Telegram bot commands.
  *
@@ -83,12 +84,16 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
       const sid = iso.runner.generateSessionId();
       const tool = item.tool || 'claude';
       item.sessionName = sid;
+      item.ctx?.intake?.identify?.(sid);
       const info = {
         chatId: item.ctx?.chat?.id,
         messageId: item.messageInfo?.messageId,
         messageThreadId: item.messageInfo?.messageThreadId ?? item.ctx?.message?.message_thread_id ?? null,
         startTime: new Date(),
         launchPending: true,
+        launchOwned: true,
+        queueItemId: item.id,
+        launchAttempt: (item.launchHistory?.length || 0) + 1,
         url: item.url,
         command: item.command || 'solve',
         commandAlias: item.commandAlias || null,
@@ -110,18 +115,20 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
         await onLaunching?.(item, sid, info);
         r = await iso.runner.executeWithIsolation(item.command || 'solve', item.args, { backend: iso.backend, sessionId: sid, tool, verbose, signal, stopPending: () => Boolean(info.stopPending || info.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, containerResourceLimits) });
       } finally {
-        if (!r?.success) untrackSession?.(sid, verbose, { reason: r?.error || 'Launch failed' });
+        delete info.launchOwned;
+        if (!r?.success) untrackSession?.(sid, verbose, failedLaunchDetails(r, r?.error || 'Launch failed'));
       }
       if (r.success) {
         delete info.launchPending;
         info.launchedAt = new Date().toISOString();
+        if (r.startupTimings) info.startup = startupEvidence({ timings: r.startupTimings });
         if (r.executionUuid) info.executionUuid = r.executionUuid;
         info.containerFilesystemStartBytes = Number.isFinite(r.containerFilesystemStartBytes) ? r.containerFilesystemStartBytes : null;
         info.containerResourceLimits = r.containerResourceLimits || null;
         trackSession(sid, info, verbose);
         await onLaunched?.(item, sid, info);
       }
-      return { ...r, sessionId: sid, isolationBackend: iso.backend, output: r.output || `session: ${sid}` };
+      return { ...r, cancelled: Boolean(signal?.aborted || info.stopPending || info.stopDeliveredAt), sessionId: sid, isolationBackend: iso.backend, output: r.output || `session: ${sid}` };
     }
     return fallbackCallback(item);
   };

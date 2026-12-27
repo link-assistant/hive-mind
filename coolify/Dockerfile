@@ -19,7 +19,7 @@
 #
 # Build: docker build -f coolify/Dockerfile -t konard/hive-mind .
 
-ARG FORMAL_AI_VERSION=0.359.10
+ARG FORMAL_AI_VERSION=0.359.11
 ARG HIVE_MIND_RUST_BUILDER_IMAGE=rust:1.100-slim-bookworm
 ARG HIVE_MIND_BOX_IMAGE=ghcr.io/link-foundation/box:2.10.7
 ARG HIVE_MIND_DOCKER_CLI_IMAGE=docker:29.10.2-cli
@@ -263,7 +263,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     gemini_version=$(node -p 'require("/tmp/hive-mind-source/src/native-gemini/recipe/manifest.json").version') && \
     PATH="$PATH:${HIVE_MIND_IMAGE_NATIVE_BIN}" \
     BUN_INSTALL=/home/box/.hive-native bun install --backend=copyfile -g "@openai/codex@${codex_version}" "@google/gemini-cli@${gemini_version}"
-ARG START_COMMAND_VERSION=1.0.4
+ARG START_COMMAND_VERSION=1.1.0
 
 # Agent must search without executing binaries from its shared data directory.
 # Use the architecture-matched executable supplied by the native adapter input.
@@ -304,7 +304,7 @@ ENV DISABLE_AUTOUPDATER=1
 ARG HIVE_MIND_AGENTIC_CLI_REFRESH=local
 ARG CLAUDE_CODE_VERSION=2.1.358
 ARG CODEX_CLI_VERSION=0.180.0
-ARG QWEN_CODE_VERSION=0.31.1
+ARG QWEN_CODE_VERSION=0.32.0
 ARG GEMINI_CLI_VERSION=0.74.1
 ARG OPENCODE_VERSION=2.6.7
 ARG COPILOT_CLI_VERSION=1.0.129

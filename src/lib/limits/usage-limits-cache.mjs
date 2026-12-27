@@ -1,6 +1,7 @@
 /**
  * Caching for the Claude and Codex usage APIs (issue #2571).
  */
+import { recordSample, selectAuthority } from './sample-health.mjs';
 import { lstat, open } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -91,55 +92,65 @@ export function limitsAuthenticationExpired(result) {
  * @param {Function} [params.validateCredentials] - Revalidate selected storage before using or publishing a result
  */
 export async function getCachedUsageLimits({ key, fetchLimits, credentialsPath, verbose, cache, ttlMs: usageTtlMs, validateCredentials }) {
-  if (validateCredentials && !(await validateCredentials())) return { success: false, failureKind: 'auth', error: 'Authentication storage is unavailable or unsafe.' };
+  if (validateCredentials && !(await validateCredentials())) {
+    selectAuthority(cache, key, null, null);
+    return recordSample(key, { success: false, failureKind: 'auth', storage: true, error: 'Authentication storage is unavailable or unsafe.' });
+  }
   let usageLimitsInFlight = usageLimitsInFlightByCache.get(cache);
   if (!usageLimitsInFlight) {
     usageLimitsInFlight = new Map();
     usageLimitsInFlightByCache.set(cache, usageLimitsInFlight);
   }
   // Never reuse another home/account's result, including in-flight requests.
+  const provider = key;
   key = `${key}:${resolve(credentialsPath)}`;
   const version = await credentialsVersion(credentialsPath);
   if (validateCredentials && !(await validateCredentials())) return changedLimitsAuthentication();
+  const selected = selectAuthority(cache, provider, key, version);
+  const sample = (result, until) => recordSample(provider, result, { source: credentialsPath.includes('/.hive-mind-auth/') ? 'shared' : 'local', generation: selected.generation, until });
   const minutes = Math.round(usageTtlMs / 60000);
   const cached = cache.get(key, usageTtlMs);
   if (cached && version !== null && cached.credentialsVersion === version && !limitsAuthenticationExpired(cached.result)) {
-    if (verbose) console.log(`[VERBOSE] /limits-cache: Using cached ${key} limits (TTL: ${minutes} minutes)`);
+    if (verbose) console.log(`[VERBOSE] /limits-cache: Using cached ${provider} limits (TTL: ${minutes} minutes)`);
     return cached.result;
   }
   const failure = cache.get(`${key}-failure`);
   if (failure) {
-    if (version === failure.credentialsVersion && !limitsAuthenticationExpired(failure.result)) {
-      if (verbose) console.log(`[VERBOSE] /limits-cache: Using cached ${key} ${failure.result.failureKind} failure (not calling the usage API again until ${new Date(failure.until).toISOString()})`);
+    if (version !== null && Date.now() < failure.until && version === failure.credentialsVersion && !limitsAuthenticationExpired(failure.result)) {
+      if (verbose) console.log(`[VERBOSE] /limits-cache: Using cached ${provider} ${failure.result.failureKind} failure (not calling the usage API again until ${new Date(failure.until).toISOString()})`);
       return failure.result;
     }
-    if (verbose) console.log(`[VERBOSE] /limits-cache: Credentials changed or expired since the ${key} failure, fetching again`);
+    if (verbose) console.log(`[VERBOSE] /limits-cache: Credentials changed or expired since the ${provider} failure, fetching again`);
     cache.delete(`${key}-failure`);
   }
-  const requestKey = `${key}:${version}`;
+  const requestKey = version === null ? Symbol() : `${key}:${selected.generation}`;
   if (usageLimitsInFlight.has(requestKey)) {
-    if (verbose) console.log(`[VERBOSE] /limits-cache: Joining in-flight ${key} limits request`);
+    if (verbose) console.log(`[VERBOSE] /limits-cache: Joining in-flight ${provider} limits request`);
     const result = await usageLimitsInFlight.get(requestKey);
-    return (await authenticationMatches(credentialsPath, version, validateCredentials)) && !limitsAuthenticationExpired(result) ? result : changedLimitsAuthentication();
+    return (await authenticationMatches(credentialsPath, version, validateCredentials)) && selected.valid() && !limitsAuthenticationExpired(result) ? result : changedLimitsAuthentication();
   }
-  if (verbose) console.log(`[VERBOSE] /limits-cache: Cache miss for ${key} limits, fetching from API...`);
+  if (verbose) console.log(`[VERBOSE] /limits-cache: Cache miss for ${provider} limits, fetching from API...`);
   const request = (async () => {
     // A retired request must neither reach the caller nor overwrite a newer
     // generation's cache entry, even when its HTTP response was successful.
     const result = await fetchLimits();
-    if (!(await authenticationMatches(credentialsPath, version, validateCredentials))) return changedLimitsAuthentication();
+    if (!(await authenticationMatches(credentialsPath, version, validateCredentials)) || !selected.valid()) return changedLimitsAuthentication();
     if (limitsAuthenticationExpired(result)) return changedLimitsAuthentication();
+    if (version === null) return sample(result.success ? changedLimitsAuthentication() : result);
+    let until = null;
     if (result.success) {
+      until = Date.now() + usageTtlMs;
       cache.set(key, { result, credentialsVersion: version }, usageTtlMs);
-    } else if (result.failureKind === 'rate_limited' || result.failureKind === 'auth') {
+    } else if (result.failureKind === 'rate_limited' || (result.failureKind === 'auth' && !result.storage)) {
       const ttlMs = Math.max(usageTtlMs, result.retryAfterMs || 0);
-      cache.set(`${key}-failure`, { result, credentialsVersion: version, until: Date.now() + ttlMs }, ttlMs);
-      if (verbose) console.log(`[VERBOSE] /limits-cache: Cached ${key} ${result.failureKind} failure for ${Math.round(ttlMs / 60000)} minutes${result.failureKind === 'auth' ? ' or until the credentials file changes' : ''}`);
+      until = Date.now() + ttlMs;
+      cache.set(`${key}-failure`, { result, credentialsVersion: version, until }, ttlMs);
+      if (verbose) console.log(`[VERBOSE] /limits-cache: Cached ${provider} ${result.failureKind} failure for ${Math.round(ttlMs / 60000)} minutes${result.failureKind === 'auth' ? ' or until the credentials file changes' : ''}`);
     } else if (verbose && result.failureKind === 'temporary') {
       // Issue #4053: a 5xx/timeout says nothing about the account, so the next /limits call asks again.
-      console.log(`[VERBOSE] /limits-cache: Not caching temporary ${key} failure (${result.httpStatus ? `HTTP ${result.httpStatus}` : result.cause || 'network'}); the next /limits call retries`);
+      console.log(`[VERBOSE] /limits-cache: Not caching temporary ${provider} failure (${result.httpStatus ? `HTTP ${result.httpStatus}` : result.cause || 'network'}); the next /limits call retries`);
     }
-    return result;
+    return sample(result, until);
   })();
   usageLimitsInFlight.set(requestKey, request);
   try {

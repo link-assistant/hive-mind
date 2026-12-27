@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { probeCommand } from '../runtime/probe-deadline.mjs';
 import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
 import { repositoryUrl as hostingRepositoryUrl, pullUrlFor as hostingPullUrl, issueUrlFor as hostingIssueUrl } from '../git-hosting/context.mjs';
 import { currentHost } from '../git-hosting/context.mjs';
@@ -376,6 +377,11 @@ const getLogUploadTerminalStatus = ({ errorMessage, errorDuringExecution, isUsag
  * heading.
  */
 export const buildUsageLimitSummary = ({ toolName, limitResetTime, sessionId, resumeCommand, isAutoResumeEnabled, autoResumeMode }) => {
+  if (isAutoResumeEnabled && /codex/i.test(toolName)) {
+    const action = autoResumeMode === 'restart' ? 'restart with fresh context' : 'resume with the previous context';
+    const estimate = limitResetTime ? formatResetTimeWithRelative(limitResetTime, global.limitTimezone || null) : null;
+    return '## ⏳ ' + USAGE_LIMIT_REACHED_MARKER + '\n\nWaiting for verified Codex access. The task will ' + action + ' once a fresh quota check succeeds.' + (estimate ? ' Reset estimate ' + estimate + '.' : ' Reset time unknown.');
+  }
   let summary = `## ⏳ ${USAGE_LIMIT_REACHED_MARKER}\n\nThe ${toolName} usage limit was reached, so this session stopped.`;
   const details = [];
   // Shows "in 14m (Feb 6, 3:00 PM UTC)" instead of just "4:00 PM" (issue #1236)
@@ -530,7 +536,7 @@ export async function attachLogToGitHub(options) {
   // Issue #4091: the size this upload covers (an interrupt uploads only what came after it), and a phase marker for the Telegram status.
   const coveredBytes = options?.logFile ? await statLogSize(options.logFile) : null;
   const progress = getLastSolveProgress();
-  if (progress && progress.phase !== 'finished') emitSolveProgress({ phase: 'uploading-log', since: new Date().toISOString() });
+  if (progress && !['waiting-limits', 'verifying', 'sleeping', 'finished'].includes(progress.phase)) emitSolveProgress({ phase: 'uploading-log', since: new Date().toISOString() });
   const attached = await attachLogToGitHubOnce(withLatestLogUsage(options), outcome);
   if (attached === true && coveredBytes != null) noteUploadedLogSize(options.logFile, coveredBytes);
   lastLogAttachOutcome = { attached: attached === true, failureCommentPosted: Boolean(options?.errorMessage) && !options?.isUsageLimit && (attached === true || outcome.uploadFailureCommentPosted) };
@@ -580,7 +586,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
   } = options;
   // Issue #4091: a pull request that is still monitored afterwards is not told the working session ended.
   const monitoringContinues = targetType === 'pr' && !errorMessage && !isUsageLimit && (options.monitoringContinues ?? monitoringFollowsSession());
-  const sessionEndFooter = buildSessionEndFooter({ monitoringContinues });
+  const sessionEndFooter = isUsageLimit && isAutoResumeEnabled ? '' : buildSessionEndFooter({ monitoringContinues });
   const targetName = targetType === 'pr' ? 'Pull Request' : 'Issue';
   let uploadPhaseEntered = false;
   // Issue #2301: every path that leaves the pull request without the log says so there, instead of posting nothing.
@@ -1139,7 +1145,7 @@ export const batchCheckPullRequestsForIssues = batchCheckPRs;
  */
 export async function ghPrView({ prNumber, owner, repo, signal = AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS), jsonFields = 'headRefName,body,number,mergeStateStatus,state,headRepositoryOwner' }) {
   try {
-    const prResult = await $({ ...QUIET_PROBE, signal })`gh pr view ${prNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
+    const prResult = await probeCommand($, { ...QUIET_PROBE, signal })`gh pr view ${prNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
     const stdout = prResult.stdout.toString();
     const stderr = prResult.stderr?.toString() ? prResult.stderr.toString() : '';
     const code = prResult.code || 0;
@@ -1179,7 +1185,7 @@ export async function ghPrView({ prNumber, owner, repo, signal = AbortSignal.tim
  */
 export async function ghIssueView({ issueNumber, owner, repo, jsonFields = 'number,title' }) {
   try {
-    const issueResult = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh issue view ${issueNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
+    const issueResult = await probeCommand($, { ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh issue view ${issueNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
     const stdout = issueResult.stdout.toString();
     const stderr = issueResult.stderr?.toString() ? issueResult.stderr.toString() : '';
     const code = issueResult.code || 0;
@@ -1252,7 +1258,7 @@ export async function handlePRNotFoundError({ prNumber, owner, repo, argv, shoul
 export async function detectRepositoryVisibility(owner, repo) {
   try {
     // Issue #1536: retry on transient network errors
-    const visibilityResult = await ghCmdRetry(() => $({ ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh api repos/${owner}/${repo} --jq .visibility`, { retryTruncatedReply: true, label: `visibility ${owner}/${repo}` });
+    const visibilityResult = await ghCmdRetry(() => probeCommand($, { ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh api repos/${owner}/${repo} --jq .visibility`, { retryTruncatedReply: true, label: `visibility ${owner}/${repo}` });
     if (visibilityResult.code === 0) {
       const visibility = visibilityResult.stdout.toString().trim();
       const isPublic = visibility === 'public';

@@ -128,7 +128,7 @@ export const attachRouterTaskContainer = async ({ router, sessionId, env = proce
 export const releaseRouterForTask = async ({ router, sessionId, env = process.env, verbose = false, log = logToConsole, release = releaseRouterSidecar } = {}) => {
   if (!router || router.external) return null;
   try {
-    return await release({ sessionId, env, verbose, log });
+    return await release({ sessionId, expectedTokenId: router.tokenId, env, verbose, log });
   } catch (error) {
     console.error(`[router-isolation] Could not release the router lease for '${sessionId}': ${error?.message || error}`);
     return null;

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { formatCost } from '../../github/cost-info.mjs';
 import { runAutonomousTask } from '../../cli/tasks/autonomous-task.mjs';
@@ -217,7 +218,7 @@ export const executeOpenCodeCommand = async params => runAutonomousTask('opencod
 
 const runTask = async (params, taskEnv) => {
   const { tempDir, branchName, prompt, systemPrompt: originalSystemPrompt, argv, log, formatAligned, getResourceSnapshot, forkedRepo, feedbackLines, opencodePath, $, waitForRetryDelay = waitWithCountdown } = params;
-  const systemPrompt = withGeolocationPolicy(originalSystemPrompt, argv);
+  const systemPrompt = withTaskMemory(withGeolocationPolicy(originalSystemPrompt, argv));
 
   // Retry configuration
   let retryCount = 0;

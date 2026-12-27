@@ -1,3 +1,4 @@
+import { recordResource } from './health.mjs';
 import { execFile } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 import { access, readFile, statfs } from 'node:fs/promises';
@@ -25,10 +26,10 @@ export function probes(scope, verbose) {
   async function trace(source, fn) {
     try {
       const raw = await fn();
-      if (verbose) console.error('[resources]', scope, source, source === '/proc/stat' ? raw.split('\n')[0] : raw.trim());
+      recordResource(scope, source, null, verbose);
       return raw.trim();
     } catch (error) {
-      if (verbose) console.error('[resources]', scope, source, error.code, error.stdout, source.startsWith('df ') ? error.stderr : undefined);
+      recordResource(scope, source, error, verbose);
       throw error;
     }
   }

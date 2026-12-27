@@ -36,6 +36,13 @@ export const LOG_LEVELS = ['debug', 'info', 'warn', 'error'];
 const DEFAULT_MAX_BYTES = 10 * 1024 * 1024; // 10 MiB per active file before rotating
 const DEFAULT_MAX_BACKUPS = 100; // keep up to 100 rotated logs (newest wins on prune)
 
+// Both structured and verbose logs may be retained in the bot log directory.
+// Keep the active files ahead of rotations even when the scan is bounded.
+export function retainedBotLogs(files) {
+  const active = name => Number(/^(?:hive-)?telegram-bot\.log$/.test(name));
+  return files.filter(name => /^(?:hive-)?telegram-bot(?:-[\dTZ-]+)?\.log(?:\.\d+)?$/.test(name)).sort((a, b) => active(b) - active(a) || b.localeCompare(a));
+}
+
 /**
  * Resolve the directory bot logs are written to. Honors HIVE_MIND_LOG_DIR, then
  * the start-command log root, then a stable per-user fallback. Never throws.

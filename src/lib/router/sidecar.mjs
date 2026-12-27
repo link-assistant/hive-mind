@@ -692,15 +692,16 @@ export const wireRouterTaskContainer = async ({ sessionId, tool = 'claude', base
  * Revoke this task's token, drop its lease, and stop the sidecar when it was the
  * last one (R5).
  *
- * @returns {Promise<{leaseCount: number, stopped: boolean}>}
+ * @returns {Promise<{leaseCount: number, stopped: boolean, revoked: boolean}>}
  */
-export const releaseRouterSidecar = async ({ sessionId, env = process.env, fsImpl = fs, run = execFileAsync, timeoutMs, log = null, verbose = false, lockOptions = {} } = {}) => {
-  if (!isRouterSidecarEnabled(env) || resolveRouterBaseUrl({ env }).external) return { leaseCount: 0, stopped: false };
+export const releaseRouterSidecar = async ({ sessionId, expectedTokenId, env = process.env, fsImpl = fs, run = execFileAsync, timeoutMs, log = null, verbose = false, lockOptions = {} } = {}) => {
+  if (!isRouterSidecarEnabled(env) || resolveRouterBaseUrl({ env }).external) return { leaseCount: 0, stopped: false, revoked: false };
 
   return withRouterSidecarLock(async () => {
     const state = await readRouterSidecarState({ env, fsImpl });
     const released = state.leases.find(lease => lease.sessionId === sessionId);
-    if (released) await finalizeEndedLease({ lease: released, env, run, timeoutMs, log, verbose });
+    if (expectedTokenId && released?.tokenId !== expectedTokenId) return { leaseCount: state.leases.length, stopped: false, revoked: false };
+    const { revoked } = released ? await finalizeEndedLease({ lease: released, env, run, timeoutMs, log, verbose }) : { revoked: false };
 
     const remaining = await reconcileSidecarLeases(
       state.leases.filter(lease => lease.sessionId !== sessionId),
@@ -710,10 +711,10 @@ export const releaseRouterSidecar = async ({ sessionId, env = process.env, fsImp
 
     if (remaining.length > 0) {
       if (verbose && log) await log(`[VERBOSE] ${LOG_PREFIX}: '${sessionId}' released; ${remaining.length} lease(s) still hold the sidecar up`);
-      return { leaseCount: remaining.length, stopped: false };
+      return { leaseCount: remaining.length, stopped: false, revoked };
     }
 
     const { stopped } = await stopRouterSidecar({ env, fsImpl, run, timeoutMs, log, verbose, reason: 'last task finished' });
-    return { leaseCount: 0, stopped };
+    return { leaseCount: 0, stopped, revoked };
   }, lockOptions);
 };

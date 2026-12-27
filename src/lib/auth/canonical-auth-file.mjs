@@ -54,8 +54,11 @@ export async function readCanonicalAuthFile(root, { configurationHome, expectedI
     if (BigInt(offset) !== before.size || revision(before) !== revision(await descriptor.stat({ bigint: true })) || revision(before) !== revision(await fs.lstat(anchored, { bigint: true }))) throw refused();
     await assertVisibleAuthority();
     return JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer.subarray(0, offset)));
-  } catch {
-    throw refused();
+  } catch (error) {
+    const rejection = refused();
+    if (['EINVAL', 'EIO', 'ESTALE', 'ENOENT', 'EBUSY', 'EAGAIN'].includes(error.code)) rejection.code = error.code;
+    if (error instanceof SyntaxError || error.code === 'ERR_ENCODING_INVALID_ENCODED_DATA') rejection.code = 'EINCOMPLETE';
+    throw rejection;
   } finally {
     try {
       await descriptor?.close();

@@ -63,6 +63,7 @@ async function runCompletedDockerSession({ status, exitCode, env = {} }) {
     statusProvider: async sessionId => ({
       exists: true,
       uuid: sessionId,
+      dockerState: 'exited',
       status,
       exitCode,
       startTime: '2026-06-24T10:00:00.000Z',
@@ -97,7 +98,7 @@ const ambiguousDockerAction = buildDockerTaskContainerCompletionAction({
   status: null,
 });
 assert(ambiguousDockerAction.applies === true && ambiguousDockerAction.shouldRemove === false, 'ambiguous docker completion keeps the container by default');
-assert(ambiguousDockerAction.extraSection.includes('docker rm -f ambiguous-docker-session'), 'ambiguous kept container message includes manual cleanup');
+assert(!ambiguousDockerAction.extraSection, 'no retention claim without evidence');
 
 const executedWithoutExitAction = buildDockerTaskContainerCompletionAction({
   sessionName: 'executed-without-exit',
@@ -116,7 +117,7 @@ assert(success.activeCount === 0, 'successful docker session is untracked after 
 const failure = await runCompletedDockerSession({ status: 'failed', exitCode: 2 });
 assert(failure.removals.length === 0, 'failed docker task is kept by default');
 assert(failure.edits[0].text.includes('*Docker container kept*'), 'failed docker task completion message says the container was kept');
-assert(failure.edits[0].text.includes(`docker rm -f ${failure.sessionName}`), 'failed docker task message includes cleanup command');
+assert(failure.edits[0].text.includes(`hive-manager tasks backup-container ${failure.sessionName}`), 'failed docker task message includes backup command');
 assert(failure.activeCount === 0, 'failed docker session is still completed in the monitor');
 
 const neverKeep = await runCompletedDockerSession({
@@ -124,8 +125,8 @@ const neverKeep = await runCompletedDockerSession({
   exitCode: 2,
   env: { HIVE_MIND_KEEP_TASK_CONTAINER: 'never' },
 });
-assert(neverKeep.removals.length === 1, 'HIVE_MIND_KEEP_TASK_CONTAINER=never removes failed containers too');
-assert(!neverKeep.edits[0].text.includes('Docker container kept'), 'never policy suppresses keep instructions');
+assert(neverKeep.removals.length === 0, 'never cannot bypass preservation for failures');
+assert(neverKeep.edits[0].text.includes('Docker container kept'), 'never policy explains blocked removal');
 
 const alwaysKeep = await runCompletedDockerSession({
   status: 'executed',

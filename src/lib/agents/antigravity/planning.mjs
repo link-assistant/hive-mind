@@ -1,3 +1,4 @@
+import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -42,7 +43,7 @@ export async function planTaskWithAntigravity({ argv, model, prompt, systemPromp
       formalAi = await resolveFormalAiToolExecution({ tool: 'antigravity', model, toolPath: env.ANTIGRAVITY_PATH || 'agy', workdir: cwd, log, verbose: argv.verbose, env: baseEnv });
       for (const name of ['GEMINI_API_KEY', 'GOOGLE_GEMINI_BASE_URL', 'AGY_ADC_AUTH', 'GOOGLE_APPLICATION_CREDENTIALS']) env[name] = formalAi.env[name];
     }
-    const instructions = withGeolocationPolicy(systemPrompt, argv);
+    const instructions = withTaskMemory(withGeolocationPolicy(systemPrompt, argv));
     const invocation = buildAntigravityPlanningInvocation({ model, userPrompt: prompt, env });
     await logFinalPrompts({
       log,

@@ -64,14 +64,17 @@ const installConfig = `
 export async function copyDockerGitConfig(container, { source, target }, env = process.env) {
   const input = await fs.open(source ?? '/dev/null', constants.O_RDONLY | constants.O_NONBLOCK);
   try {
-    if (source && !(await input.stat()).isFile()) throw new Error('Expected a regular global Git config file');
+    if (source) {
+      const stat = await input.stat();
+      if (!stat.isFile()) throw Object.assign(new Error('Expected a regular global Git config file'), { code: stat.isDirectory() ? 'EISDIR' : 'EINVAL', syscall: 'fstat' });
+    }
     const child = spawn('docker', ['exec', '-i', container, 'sh', '-c', installConfig, 'hive-gitconfig', target], {
       env,
       stdio: [input.fd, 'ignore', 'ignore'],
       signal: AbortSignal.timeout(30_000),
     });
     const [code] = await once(child, 'close');
-    if (code !== 0) throw new Error('Docker could not install the task Git config');
+    if (code !== 0) throw Object.assign(new Error('Docker could not install the task Git config'), { code: `DOCKER_EXIT_${code}` });
   } finally {
     await input.close();
   }

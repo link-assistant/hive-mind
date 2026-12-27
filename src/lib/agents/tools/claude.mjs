@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { claudeThinkingLabel, recordThinking } from '../effective-thinking.mjs';
 import { runAutonomousTask } from '../../cli/tasks/autonomous-task.mjs';
 import { buildGeolocationEnv, withGeolocationPolicy } from '../../prompts/geolocation-policy.mjs';
@@ -195,7 +196,7 @@ const runTask = async (params, taskEnv) => {
     // and issue body/title polling in setupBidirectionalHandler.
     issueNumber,
   } = params;
-  const systemPrompt = withGeolocationPolicy(originalSystemPrompt, argv);
+  const systemPrompt = withTaskMemory(withGeolocationPolicy(originalSystemPrompt, argv));
   const claudeAttribution = await createToolAttribution({ tool: 'claude', argv, repositoryPath: tempDir, issueNumber, prNumber, prUrl: params.prUrl, log, createAttributionSession: params.createAttributionSession }); // Issue #3279: `--tool agent`'s attribution, fed from stream-json
   let claudeBaseUrl = null; // Issue #3279: the endpoint Claude Code was pointed at, for pricing the served model
   const expectedBaseBranch = String(argv?.baseBranch || '').trim();

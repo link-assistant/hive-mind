@@ -101,7 +101,7 @@ function isZeroSha(value) {
  */
 function commitExists(ref) {
   try {
-    execSync(`git cat-file -e ${ref}^{commit}`, { stdio: 'ignore' });
+    execSync(`git cat-file -e ${ref}^{commit}`, { stdio: 'ignore', env: { ...process.env, GIT_NO_LAZY_FETCH: '1' } });
     return true;
   } catch {
     return false;
@@ -121,6 +121,13 @@ function ensureShaAvailable(sha, label) {
 
   if (commitExists(sha)) {
     return true;
+  }
+
+  // The reusable PR job has both parents of GitHub's merge commit. Widen
+  // to that diff instead of undoing the bounded checkout for a long push.
+  if (process.env.GITHUB_EVENT_NAME === 'pull_request' && process.env.GITHUB_ACTIONS === 'true' && exec('git rev-parse --is-shallow-repository') === 'true') {
+    console.log(`${label} commit ${sha} outside shallow checkout; comparing the full PR instead`);
+    return false;
   }
 
   console.log(`${label} commit ${sha} not available locally, attempting fetch...`);

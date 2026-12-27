@@ -28,7 +28,14 @@ jobs:
       run-checks: ${{ steps.changes.outputs.run-checks }}
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, fetch-depth: 0 }
+        with:
+          persist-credentials: false
+          # Keep the merge, both parents and recent PR updates. Older pushes
+          # use the whole merge diff without fetching every branch and tag.
+          fetch-depth: 8
+          sparse-checkout: |
+            scripts
+            src
       - name: "Detect changes (base: ${{ github.event.pull_request.base.sha }})"
         id: changes
         env:

@@ -14,13 +14,13 @@ import { getLinoYargsFactory } from '../../cli/arguments.mjs';
 import { createYargsConfig as createSolveYargsConfig, detectMalformedFlags } from '../../cli/solve/config.mjs';
 import { normalizeRouting } from '../../../orchestrator/lib/options.mjs';
 import { parseArgsWithYargs } from '../solve/command.mjs';
-import { FIX_MODES, parseFixRepository } from '../../cli/fix/args.mjs';
+import { FIX_MODES } from '../../cli/fix/args.mjs';
 import { getCommandTool, validateRuntimeModelInArgs } from '../messages/telegram-command-args.mjs';
 import { escapeMarkdown, escapeMarkdownKeepingCodeSpans } from '../messages/telegram-markdown.mjs';
 import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
 import { extractIsolationFromArgs, isValidPerCommandIsolation } from '../isolation.mjs';
 import { mergeArgsWithOverrides } from '../../cli/args-overrides.mjs';
-import { moveArgumentToFront, parseCommandArgs } from '../solve/command.mjs';
+import { buildFixCommandArgs } from './telegram-fix-args.mjs';
 import { safeReply as defaultSafeReply } from '../messages/telegram-safe-reply.mjs';
 import { partitionFixArgs } from '../../cli/fix/args.mjs';
 import { formatStartingWorkSessionMessage } from '../../logging/work-session-formatting.mjs';
@@ -34,35 +34,8 @@ export function getFixCommandNameFromText(text) {
   return FIX_COMMAND_NAMES.includes(command) ? command : null;
 }
 
-/**
- * `fix` requires a mode and `--ci-cd` was the only one for its first release,
- * so the chat command keeps implying it rather than making every user type it.
- * Any explicitly requested mode (e.g. `--update-all-dependencies`) wins: adding
- * `--ci-cd` on top would make the CLI reject the request as two modes at once.
- */
-export function applyFixCommandDefaults(args) {
-  const hasMode = FIX_MODES.some(mode => args.includes(mode.flag));
-  return hasMode ? args : [...args, '--ci-cd'];
-}
-
-export function findFixRepositoryArg(args) {
-  return args.find(arg => !arg.startsWith('-') && parseFixRepository(arg)) || null;
-}
-
 export const getFixToolFromArgs = getCommandTool;
-
-export function buildFixCommandArgs(text) {
-  const args = applyFixCommandDefaults(parseCommandArgs(text));
-  const repositoryRaw = findFixRepositoryArg(args);
-  const repository = repositoryRaw ? parseFixRepository(repositoryRaw) : null;
-  return {
-    // `fix` reads the repository from the first bare argument, so normalize the
-    // shorthand (`owner/repo`) to a full URL and move it to the front.
-    args: repository ? moveArgumentToFront(args, repository.url, value => parseFixRepository(value)?.url || value) : args,
-    repositoryRaw,
-    repository,
-  };
-}
+export { applyFixCommandDefaults, buildFixCommandArgs, findFixRepositoryArg } from './telegram-fix-args.mjs';
 
 /**
  * Options `/fix` consumes itself; everything else is forwarded to `/solve` and

@@ -127,6 +127,9 @@ export async function resolveOomKilledState(sessionName, sessionInfo, statusResu
 
   // 2. Liveness: an alive container cannot have had its command killed.
   const alive = statusResult?.dockerState === 'running' || (await probeBackendAlive(sessionName, sessionInfo, { verbose, runner, backendAlive }));
+  if (alive == null && sessionInfo?.isolationBackend === 'docker' && (backendAlive || runner?.checkBackendSessionAlive) && !['dead', 'exited', 'removed'].includes(statusResult?.dockerState)) {
+    return { running: true, exitCode: null, status: null, statusResult, deferred: true, unverifiedRunning: true };
+  }
   if (alive === true) {
     // Issue #2408: this branch runs on every 30 s poll for as long as the
     // container lives on (1,800 identical lines in one 15-hour session), so

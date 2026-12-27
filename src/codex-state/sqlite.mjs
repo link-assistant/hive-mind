@@ -14,7 +14,7 @@ export async function inspectFile(file) {
   const stat = await fs.lstat(file).catch(error => {
     if (error.code !== 'ENOENT') throw error;
   });
-  if (stat && (!stat.isFile() || stat.nlink !== 1)) throw new Error('Refusing an unsafe Codex SQLite file or sidecar.');
+  if (stat && (!stat.isFile() || stat.nlink !== 1)) throw Object.assign(new Error('Refusing an unsafe Codex SQLite file or sidecar.'), { code: 'UNSAFE_STORAGE' });
   return stat;
 }
 
@@ -39,7 +39,7 @@ export function openDatabase(file, readOnly = true) {
 }
 
 export function checkDatabase(db) {
-  if (db.prepare('PRAGMA quick_check(1)').get().quick_check !== 'ok') throw Object.assign(new Error('database disk image is malformed'), { errcode: 11 });
+  if (db.prepare('PRAGMA quick_check(1)').get().quick_check !== 'ok') throw Object.assign(new Error('database disk image is malformed'), { code: 'ERR_SQLITE_ERROR', errcode: 11 });
 }
 
 // Only for stopped task files and their private baseline. Any possible
@@ -66,7 +66,7 @@ export async function sameSnapshot(original, work) {
 
 export async function snapshot(file, destination) {
   const entries = await inspectSet(file);
-  if (entries[0]?.suffix !== '') throw new Error('Missing Codex SQLite source.');
+  if (entries[0]?.suffix !== '') throw Object.assign(new Error('Missing Codex SQLite source.'), { code: 'ENOENT' });
   const db = openDatabase(file);
   try {
     await backup(db, destination);

@@ -3,15 +3,13 @@ import { getenv } from '../cli/arguments.mjs';
 import { hasContainerResourceLimits, normalizeContainerResourceLimits } from '../docker/container-resource-limits.mjs';
 import { formatDockerCpuPenaltyConfig, normalizeDockerCpuPenaltyConfig } from '../docker/cpu-penalty.mjs';
 
-// Three concurrent tasks at this cap use at most 75% of host RAM. Docker
-// applies it before releasing each task's start gate; operators can override
-// it with --container-memory or TELEGRAM_CONTAINER_MEMORY (issue #2301).
-export const DEFAULT_DOCKER_TASK_MEMORY = '25%';
+import { DEFAULT_MEMORY_PERCENT, managedMemory } from '../docker/task-memory.mjs';
+export const DEFAULT_DOCKER_TASK_MEMORY = DEFAULT_MEMORY_PERCENT + '%';
 
 export function resolveTelegramContainerResourceLimits(config = {}, isolationBackend = '') {
   const limits = normalizeContainerResourceLimits({
     cpu: config.containerCpu || getenv('TELEGRAM_CONTAINER_CPU', ''),
-    memory: config.containerMemory || getenv('TELEGRAM_CONTAINER_MEMORY', '') || (isolationBackend === 'docker' ? DEFAULT_DOCKER_TASK_MEMORY : ''),
+    ...(isolationBackend === 'docker' ? managedMemory({ memory: config.containerMemory || getenv('TELEGRAM_CONTAINER_MEMORY', '') }) : { memory: config.containerMemory || getenv('TELEGRAM_CONTAINER_MEMORY', '') }),
     disk: config.containerDisk || getenv('TELEGRAM_CONTAINER_DISK', ''),
   });
   if (!hasContainerResourceLimits(limits)) return { limits, summary: null };

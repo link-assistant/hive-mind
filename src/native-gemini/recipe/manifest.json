@@ -55,9 +55,9 @@
     },
     "bundle/hive-gemini-git-lock.mjs": {
       "payload": "hive-gemini-git-lock.mjs.json",
-      "payloadSha256": "62e88dfd2ddef8b6c8170559caa2ba54aacbad2531499a7ad2ad68bef08b2d38",
-      "sha256": "6271784aa3773fc3a54056bf1ce8fd7b1f2da3a813e01537c47bcbc6d674c568",
-      "size": 4273
+      "payloadSha256": "76569df5e9c1c70a00e33b3a05982421bc9fdbb0affaca3d0205c5a54d1af036",
+      "sha256": "10f8550203e4cdd9c047b206a529b3121f54cc65a8a6919427e0f0658e57189c",
+      "size": 4803
     },
     "bundle/hive-gemini-git-objects.mjs": {
       "payload": "hive-gemini-git-objects.mjs.json",
@@ -139,9 +139,9 @@
     },
     "bundle/hive-shared-refresh-lock.mjs": {
       "payload": "hive-shared-refresh-lock.mjs.json",
-      "payloadSha256": "62e88dfd2ddef8b6c8170559caa2ba54aacbad2531499a7ad2ad68bef08b2d38",
-      "sha256": "6271784aa3773fc3a54056bf1ce8fd7b1f2da3a813e01537c47bcbc6d674c568",
-      "size": 4273
+      "payloadSha256": "76569df5e9c1c70a00e33b3a05982421bc9fdbb0affaca3d0205c5a54d1af036",
+      "sha256": "10f8550203e4cdd9c047b206a529b3121f54cc65a8a6919427e0f0658e57189c",
+      "size": 4803
     },
     "bundle/interactiveCli-AVD3AKNJ.js": {
       "payload": "interactiveCli-AVD3AKNJ.js.json",

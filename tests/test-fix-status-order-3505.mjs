@@ -78,12 +78,12 @@ await test('voice-simulator#7: every /fix status is valid Telegram Markdown (no 
   }
 });
 
-await test('the reply goes Starting → Waiting for CI/CD → Executing, one simple line each', async () => {
+await test('the reply goes Issue created → Waiting for CI/CD → Preparing solver → Executing, one simple line each', async () => {
   const bot = createMockBot();
   const sessionInfo = { command: 'fix', chatId: 1, messageId: 2, infoBlock: INFO_BLOCK, executionUuid: EXECUTION, isolationBackend: 'docker', logPath: '/fake/fix.log' };
   await replay(MARKERS, sessionInfo, bot);
   // The repeated CI poll changes nothing on screen, so it is not re-sent.
-  assert.deepEqual(bot.edits.map(header), ['🔄 Starting...', '⏳ Waiting for CI/CD on `main` branch to finish...', '🔄 Starting...', '⏳ Executing...']);
+  assert.deepEqual(bot.edits.map(header), ['📝 Issue created', '⏳ Waiting for CI/CD on `main` branch to finish...', '🔄 Preparing solver', '⏳ Executing...']);
   const waiting = bot.edits[1];
   assert.doesNotMatch(waiting, /Checks and release|in_progress|Running|Waited|⏱/, 'no pending run list and no timer');
   assert.equal(waiting.split('\n')[1], '', 'the waiting status is a single line');
@@ -181,7 +181,7 @@ await test('localized statuses keep the same order and stay valid Markdown', asy
     const sessionInfo = { command: 'fix', chatId: 1, messageId: 2, infoBlock: INFO_BLOCK, executionUuid: EXECUTION, isolationBackend: 'docker', logPath: '/fake/fix.log', locale };
     await replay(MARKERS, sessionInfo, bot);
     assert.equal(bot.edits.length, 4, locale);
-    assert.equal(header(bot.edits[0]), header(formatStartingWorkSessionMessage({ locale })), `${locale}: starts with the Starting header`);
+    for (const index of [0, 2]) assert.notEqual(header(bot.edits[index]), header(formatStartingWorkSessionMessage({ locale })), `${locale}: never reverts to Starting`);
     assert.match(header(bot.edits[1]), /`main`/, `${locale}: the waiting status names the branch`);
     assert.equal(header(bot.edits[3]), header(formatExecutingWorkSessionMessage({ locale })), `${locale}: ends on the Executing header`);
     for (const text of bot.edits) assertValidMarkdown(text, `${locale} ${header(text)}`);

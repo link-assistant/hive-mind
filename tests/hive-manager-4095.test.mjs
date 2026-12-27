@@ -35,13 +35,30 @@ test('failed Docker task cleanup checks the exact verified backup and protects c
   const task = '40950000-0000-4000-a000-000000000001';
   const id = 'a'.repeat(64);
   const inventory = `${id}|/failed|exited|27|2026-11-20T08:00:00Z|2026-11-20T08:15:00Z|${task}|failed`;
-  writeFileSync(join(cwd, 'files'), 'task evidence');
+  const root = join(cwd, 'tmp', 'gh-issue-solver-1234');
+  mkdirSync(root, { recursive: true });
+  const git = (...args) => {
+    const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  git('init', '-q');
+  writeFileSync(join(root, 'tracked'), 'base');
+  git('add', 'tracked');
+  git('-c', 'user.name=Test', '-c', 'user.email=test@localhost', 'commit', '-qm', 'local only');
+  const original = git('rev-parse', 'HEAD');
+  writeFileSync(join(root, 'tracked'), 'index');
+  git('add', 'tracked');
+  writeFileSync(join(root, 'tracked'), 'modified');
+  writeFileSync(join(root, 'new'), 'untracked');
   writeFileSync(join(cwd, 'inventory'), `${inventory}\n`);
   executable(
     'docker',
     `case "$1 $2" in
   'container inspect') [[ "\${!#}" == failed || "\${!#}" == ${id} ]]; cat inventory ;;
-  'container export') [[ "$3 $4" == '-- ${id}' ]]; tar -cf - files ;;
+  'container export') [[ "$3 $4" == '-- ${id}' ]]; tar -cf - tmp ;;
+  'inspect --format') echo sha256:${id} ;;
+  'run --rm') while [[ $1 != -ec ]]; do shift; done; TMPDIR=$PWD sh "$@" ;;
   'container rm') [[ "$3 $4" == '-- ${id}' ]]; printf '%s\\n' "$4" > removed ;;
   *) exit 88 ;;
 esac`
@@ -49,6 +66,13 @@ esac`
 
   const backup = standalone(['tasks', 'backup-container', 'failed', '--output', 'preserved folder']);
   assert.equal(backup.status, 0, backup.stderr);
+  assert.match(backup.stderr, /staged=1 unstaged=1 untracked=1/);
+  const bundle = join(cwd, 'preserved folder', '1.bundle');
+  git('fetch', bundle, 'refs/hive-mind/backup/' + id);
+  assert.equal(git('rev-parse', 'FETCH_HEAD^1'), original);
+  assert.equal(git('show', 'FETCH_HEAD:tracked'), 'modified');
+  assert.equal(git('show', 'FETCH_HEAD^2:tracked'), 'index');
+  assert.equal(git('show', 'FETCH_HEAD:new'), 'untracked');
   const cleanup = ['tasks', 'cleanup-backed-up', 'preserved folder'];
   const preview = run(cleanup);
   assert.equal(preview.status, 0, preview.stderr);
@@ -57,6 +81,10 @@ esac`
   assert.match(run([...cleanup, '--apply', '0'.repeat(64)]).stderr, /receipt changed/);
 
   const archive = join(cwd, 'preserved folder', 'filesystem.tar.gz');
+  const savedBundle = readFileSync(bundle);
+  writeFileSync(bundle, 'corrupt');
+  assert.match(run([...cleanup, '--apply', approval]).stderr, /changed Git checkpoint/);
+  writeFileSync(bundle, savedBundle);
   const savedArchive = readFileSync(archive);
   writeFileSync(archive, 'changed');
   assert.match(run([...cleanup, '--apply', approval]).stderr, /SHA-256 does not match/);
@@ -1213,7 +1241,9 @@ test('reported task removal requires a reviewed stopped container and JSON evide
   assert.equal(preview.status, 0, preview.stderr);
   const digest = preview.stdout.match(/sha256:[a-f0-9]{64}/)[0];
   assert.notEqual(run([...args, '--apply', 'wrong']).status, 0);
-  assert.equal(run([...args, '--apply', digest]).stdout.trim(), 'removed');
+  const noBackup = run([...args, '--apply', digest]);
+  assert.notEqual(noBackup.status, 0);
+  assert.doesNotMatch(noBackup.stdout, /removed/);
   const result = run(['tasks', 'report', '--collect', uuid], { environment: { GITHUB_TOKEN: 'false' } });
   assert.equal(JSON.parse(result.stdout).evidence.bounded, false);
   const { body } = JSON.parse(run(['tasks', 'report', '--incident', uuid]).stdout);

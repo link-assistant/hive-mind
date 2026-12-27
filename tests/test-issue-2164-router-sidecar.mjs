@@ -241,7 +241,11 @@ const { statSync } = await import('node:fs');
 const stateMode = statSync(`${stateDir}/router-sidecar.json`).mode & 0o777;
 assertEqual(stateMode, 0o600, 'the state file holding TOKEN_SECRET is owner-only');
 
+const staleRelease = await releaseRouterSidecar({ sessionId: 'session-one', expectedTokenId: 'other-attempt', env: testEnv, run: docker.run });
+assertEqual(staleRelease.leaseCount, 1, 'a stale cleanup cannot drop another attempt’s lease');
+assertEqual(staleRelease.revoked, false, 'a different grant cannot confirm cleanup');
 const released = await releaseRouterSidecar({ sessionId: 'session-one', env: testEnv, run: docker.run });
+assertEqual(released.revoked, true, 'grant revocation is confirmed to the launch cleanup');
 assertEqual(released.leaseCount, 0, 'releasing the last task leaves no leases');
 assertEqual(released.stopped, true, 'and stops the sidecar, so it only runs while a task needs it (R5)');
 assertEqual(

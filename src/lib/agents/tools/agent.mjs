@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { formatCost } from '../../github/cost-info.mjs';
 import { runAutonomousTask } from '../../cli/tasks/autonomous-task.mjs';
@@ -512,7 +513,7 @@ export const executeAgentCommand = async params => runAutonomousTask('agent', pa
 
 const runTask = async (params, taskEnv) => {
   const { tempDir, branchName, prompt, systemPrompt: originalSystemPrompt, argv, log, formatAligned, getResourceSnapshot, forkedRepo, feedbackLines, owner, repo, prNumber, issueNumber, prUrl, agentPath, $, calculatePricing = calculateAgentPricing, waitForRetryDelay = waitWithCountdown, createAttributionSession = resolveFormalAiAttributionSession } = params;
-  const systemPrompt = withGeolocationPolicy(originalSystemPrompt, argv);
+  const systemPrompt = withTaskMemory(withGeolocationPolicy(originalSystemPrompt, argv));
 
   // Issue #2229: commits authored by Formal AI carry the trailers and the
   // evidence bundle its self-hosting metric reads. Created once for the whole

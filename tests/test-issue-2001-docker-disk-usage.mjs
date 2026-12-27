@@ -173,7 +173,7 @@ await test('session monitor falls back to last Docker writable-layer sample', as
     });
 
     assert.equal(getActiveSessionCount(false), 0, 'completed session is removed after notification');
-    assert.equal(sizeCalls, 2, 'terminal pass retries a fresh writable-layer sample');
+    assert.equal(sizeCalls, 1, 'completion never waits for another writable-layer walk');
     assert.equal(edits.length, 1, 'completion message was edited once');
     assert.match(edits[0].text, /Container filesystem size:/);
     assert.match(edits[0].text, /On start:\s+52 KB/);

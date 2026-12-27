@@ -1,3 +1,4 @@
+import { correlatedEvents, eventLines } from './correlated-events.mjs';
 import { launchIncidentLines, mergeLaunchFailures, postStartFailure, validIncidentExit } from './launch-failures.mjs';
 import { memoryFailure } from '../../../lib/cli/tasks/failure-signature.mjs';
 import { historyGuidance } from '../../../codex-state/failure.mjs';
@@ -52,6 +53,7 @@ async function renderReport(entry, policy) {
   if (installedVersion) lines.push(`- Recorded Hive Mind version \`${recordedVersion(installedVersion)}\``);
   if (laterSucceeded === true) lines.push('- A later attempt of this execution succeeded');
   if (policy?.includeLogEvidence) lines.push('', logSummary(evidence));
+  lines.push(...eventLines(entry.controller));
   if (action === 'regression-issue') lines.push('', `Possible regression of https://github.com/${policy.destination}/issues/${route}.`);
   const title = await sanitizeForPublication(`[hive-manager] ${action === 'regression-issue' ? 'Possible regression' : 'Task failure'} ${id} (attempt ${attempt})`);
   const body = await sanitizeForPublication(`${lines.join('\n')}\n`);
@@ -123,6 +125,7 @@ export async function planIncidentBatch(tasks, options) {
       hostSignature,
       laterSucceeded: [...attempts.values()].some(next => next.number > attempt.number && next.status === 'executed' && next.exitCode === 0),
       evidence,
+      controller: await correlatedEvents(task, attempt),
     };
     if (policy) {
       entry.route = routedIssue(policy.routes, backend, attempt, hostSignature ?? evidence.signature);

@@ -13,6 +13,7 @@ function remoteItem(item) {
 // lookups. Never insert remote entries into the live consumer or state store.
 export function queueView(local, remote, remoteOnly = false) {
   const view = Object.create(local);
+  view.orchestratorStatus = 'online (' + remote.processing.length + ' processing, ' + remote.pending.length + ' queued)';
   view.queues = Object.fromEntries(Object.entries(local.queues).map(([tool, items]) => [tool, remoteOnly ? [] : [...items]]));
   view.processing = new Map(remoteOnly ? [] : local.processing);
   for (const item of remote.pending) (view.queues[item.tool] ??= []).push(remoteItem(item));
@@ -72,6 +73,7 @@ export function telegramRouting(config, send = submit, open = connect) {
         if (strict) throw error;
         console.error(`[orchestrator] Queue unavailable: ${error.message}`);
         const view = Object.create(local);
+        view.orchestratorStatus = 'unavailable';
         for (const method of ['formatStatus', 'formatDetailedStatus']) view[method] = async options => `${configured ? '' : await local[method](options)}\n⚠️ Orchestrator unavailable`;
         return view;
       }

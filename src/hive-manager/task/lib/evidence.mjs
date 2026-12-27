@@ -50,6 +50,8 @@ function mostRepeated(counts, minimum) {
 // themselves contain event objects copied from a different execution.
 function streamActivity(lines) {
   let turns = 0;
+  let reconnects = 0;
+  let failedCommands = 0;
   let turnOpen = false;
   let assistantMessages = 0;
   let reportedTurns = 0;
@@ -66,6 +68,8 @@ function streamActivity(lines) {
       continue;
     }
     if (!(typeof event.type === 'string' && event.type.startsWith('item.')) && /"(?:command|cmd)"\s*:/.test(message)) legacy.push(message);
+    if (event.type === 'error' && /^Reconnecting\.{3}\s+\d+\/\d+/.test(event.message)) reconnects++;
+    if (event.type === 'item.completed' && event.item?.type === 'command_execution' && Number.isInteger(event.item.exit_code) && event.item.exit_code !== 0) failedCommands++;
     if (event.type === 'assistant') assistantMessages++;
     if (Number.isSafeInteger(event.num_turns)) reportedTurns = Math.max(reportedTurns, event.num_turns);
     if (event.type === 'thread.started') {
@@ -95,7 +99,7 @@ function streamActivity(lines) {
   // Other tools emit unpaired commands. Keep their existing threshold.
   const unpaired = repeatedCount(legacy.join('\n'), /"(?:command|cmd)"\s*:\s*("(?:[^"\\\n]|\\.){1,500}"|\[[^\n]{1,500}?\])/g, 20);
   const repeatedCommands = [...mostRepeated(commands, 2), ...unpaired].sort((a, b) => b - a).slice(0, 3);
-  return { turns: Math.max(turns, assistantMessages, reportedTurns), repeatedCommands };
+  return { turns: Math.max(turns, assistantMessages, reportedTurns), repeatedCommands, reconnects, failedCommands };
 }
 
 export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt) {
@@ -123,12 +127,16 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
   }
   const noChanges = output.some(line => /^(?:\S+Z\s+)?\s*(?:💬 Posted:\s*)?No changes were produced\b/.test(line));
   const event = parseSolveProgressEvent(text);
-  const confirmed = attempt.exitCode === 0 && event?.phase === 'finished' && event.decision === 'success' && ['auto-merged', 'mergeable'].includes(event.reason);
+  const confirmed = attempt.exitCode === 0 && event?.phase === 'finished' && event.decision === 'success' && ['auto-merged', 'merged', 'mergeable'].includes(event.reason);
   const providerRetries = new Set(output.filter(line => line.includes('responses_retry: retrying response stream'))).size;
   const retries = output.filter(line => /Retry \d+ in .{1,240}\((?:session preserved|resume requested)\b/.test(line)).length;
-  const reconnects = output.filter(line => line.includes('Reconnecting... waiting for network')).length;
-  const { repeatedCommands } = activity;
+  const reconnects = activity.reconnects + output.filter(line => line.includes('Reconnecting... waiting for network')).length;
+  const { repeatedCommands, failedCommands } = activity;
+  const githubRetryExhaustions = output.filter(line => /\b(?:gh )?pr diff\b.{0,300}exhausted|exhausted.{0,200}\b(?:gh )?pr diff\b/i.test(line)).length;
+  const githubRetries = output.filter(line => /\bgh (?:pr|issue|api|run)\b.{0,300}retrying/i.test(line)).length;
+  const httpFallbacks = output.filter(line => /falling back to (?:http|https)/i.test(line)).length;
+  const progressIncomplete = !confirmed && lines.some(line => line.startsWith('[HIVE-MIND SOLVE]'));
   const repeatedToolCalls = repeatedCount(text, /"type"\s*:\s*"mcp_tool_call"[^\n]{0,200}?("server"\s*:\s*"[^"\n]{1,100}"[^\n]{0,100}?"tool"\s*:\s*"[^"\n]{1,200}"[^\n]{0,100}?"arguments"\s*:\s*\{[^{}\n]{0,300}\})/g, 20);
   const repeatedMessages = repeatedCount(text, /"type"\s*:\s*"(?:agent_message|text)"[^\n]{0,200}?"text"\s*:\s*"((?:[^"\\\n]|\\.){1,300})"/g, 10);
-  return { available, bounded, signature, ...launch, ...(child && { child }), ...(hasCodexUpdateFailure(text) && { codexUpdateFailed: true }), turns, noChanges, ...(providerRetries && { providerRetries }), ...(confirmed && { confirmedSuccess: true }), possibleFalseSuccess: attempt.exitCode === 0 && !confirmed && (noChanges || (turns >= 1 && turns <= 2)), retries, reconnects, repeatedCommands, repeatedToolCalls, repeatedMessages };
+  return { available, bounded, signature, ...launch, ...(child && { child }), ...(hasCodexUpdateFailure(text) && { codexUpdateFailed: true }), turns, noChanges, ...(providerRetries && { providerRetries }), ...(confirmed && { confirmedSuccess: true }), ...(failedCommands && { failedCommands }), ...(githubRetryExhaustions && { githubRetryExhaustions }), ...(githubRetries && { githubRetries }), ...(httpFallbacks && { httpFallbacks }), possibleFalseSuccess: attempt.exitCode === 0 && !confirmed && (noChanges || progressIncomplete), retries, reconnects, repeatedCommands, repeatedToolCalls, repeatedMessages };
 }

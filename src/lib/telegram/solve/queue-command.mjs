@@ -39,6 +39,10 @@ function commandText(key, params = {}, locale = null, fallback = key) {
  * @param {Function} options.getSolveQueue - Function to get the solve queue instance
  * @returns {{ handleSolveQueueCommand: Function }} The command handler for use in text fallback
  */
+export function controllerStatus(view, stats, at = new Date()) {
+  return ['Root bot responding at ' + at.toISOString(), 'Tracked sessions ' + stats.sessions + ' · active handlers ' + stats.handlers + ' · background jobs ' + stats.background, 'Orchestrator ' + (view.orchestratorStatus || 'no active connection'), 'Solve queue'].join('\n');
+}
+
 export function registerSolveQueueCommand(bot, options) {
   const { VERBOSE = false, isOldMessage, isForwardedOrReply, isGroupChat, isChatAuthorized, isTopicAuthorized, buildAuthErrorMessage, addBreadcrumb, getSolveQueue, safeReply, resolveLocale } = options;
 
@@ -92,7 +96,8 @@ export function registerSolveQueueCommand(bot, options) {
     // Shows per-queue breakdown with first 5 items per queue and human-readable times
     // Processing counts are actual running system processes (via pgrep)
     // See: https://github.com/link-assistant/hive-mind/issues/1267
-    const message = await solveQueue.formatDetailedStatus({ locale });
+    const summary = options.controllerStats ? controllerStatus(solveQueue, options.controllerStats()) + '\n' : '';
+    const message = summary + (await solveQueue.formatDetailedStatus({ locale }));
 
     // Issue #2823: a long status is split here, where its structure is known,
     // so every continuation message repeats its tool and list headers instead

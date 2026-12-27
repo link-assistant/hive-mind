@@ -1,3 +1,4 @@
+import { createBotLogger } from '../../lib/telegram/state/logger.mjs';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createLinoApp, accepted, LinoHttpError } from 'lino-rest-api';
@@ -123,6 +124,7 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
       entry.exitCode = code;
       history.set(id, entry);
       if (history.size > 100) history.delete(history.keys().next().value);
+      audit.event(entry.status === 'failed' ? 'orchestrator_failed' : 'orchestrator_completed', { id, url: job.url });
       console.log(`[orchestrator] ${command} ${id} ${entry.status}`);
     });
     return entry;
@@ -191,6 +193,7 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
           const options = { ...job, command, id: randomUUID(), infoBlock: job.url };
           const item = dependency ? queue.enqueueAfter(options, { targets, mode: dependency.mode }) : queue.enqueue(options);
           if (dependency) await queue.reconcileDependencies();
+          audit.event('orchestrator_queued', { id: item.id, url: item.url });
           console.log(`[orchestrator] Queued ${item.id} (${item.tool})`);
           return describe(item);
         });
@@ -204,7 +207,10 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
   await once(server, 'listening');
   const host = hostname === '0.0.0.0' ? '127.0.0.1' : hostname === '::' ? '::1' : hostname;
   address = `${host.includes(':') ? `[${host}]` : host}:${server.address().port}`;
+  const audit = createBotLogger({ baseName: 'orchestrator', mirrorConsole: false });
+  audit.event('orchestrator_started', { pid: process.pid });
   function close() {
+    audit.event('orchestrator_stopped', { pid: process.pid });
     if (shutdown.signal.aborted) return;
     clearInterval(timer);
     queue.stop();

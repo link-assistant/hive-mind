@@ -1,0 +1,42 @@
+/** @hive-mind-test-suite default */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { join } from 'node:path';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { controllerStatus } from '../src/lib/telegram/solve/queue-command.mjs';
+import { correlatedEvents, eventLines } from '../src/hive-manager/task/lib/correlated-events.mjs';
+import { summarizeTaskEvidence } from '../src/hive-manager/task/lib/evidence.mjs';
+import { formatLogLine } from '../src/lib/telegram/state/logger.mjs';
+
+test('controller excerpts use inclusive UTC bounds, distinguish mentions and withhold private payloads', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'controller-'));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  const task = { uuid: 'worker-1', sessionName: 'session-1' };
+  const attempt = { number: 1, startedAt: '2026-12-26T00:05:00Z', finishedAt: '2026-12-26T00:06:00Z' };
+  await writeFile(join(dir, 'telegram-bot-20261226.log'), ['2026-12-25T23:59:59Z INFO worker-1 SECRET', '2026-12-26T00:00:00Z INFO EVENT session_tracked {"sessionName":"session-1","token":"SECRET"}', 'bad-time INFO SECRET', '2026-12-26T00:11:00Z WARN another session mentioned worker-1 SECRET', '2026-12-26T00:11:00.001Z INFO worker-1 SECRET', '2026-12-26T00:04:00Z INFO EVENT session_completed {"sessionName":"session-10"}'].join('\n'));
+  await writeFile(join(dir, 'orchestrator.log'), '2026-12-26T00:06:00Z unrelated');
+  const result = await correlatedEvents(task, attempt, { dir });
+  assert.deepEqual(
+    result.sources[0].events.map(e => e.scope),
+    ['owned', 'mention']
+  );
+  assert.equal(result.sources[0].malformed, 1);
+  assert.equal(result.sources[1].state, 'no related entries');
+  assert.equal(result.sources[2].state, 'missing');
+  assert.doesNotMatch(JSON.stringify(result) + eventLines(result).join('\n'), /SECRET|session-1|worker-1/);
+  await writeFile(join(dir, 'root.log'), Array.from({ length: 40 }, (_, i) => '2026-12-26T00:06:' + String(i).padStart(2, '0') + 'Z heartbeat').join('\n'));
+  assert.equal((await correlatedEvents(task, attempt, { dir })).sources[2].truncated, true);
+  assert.match(formatLogLine('info', 'hello\nworld'), /\n\d{4}-.*Z INFO/);
+  assert.match(controllerStatus({ orchestratorStatus: 'online' }, { sessions: 0, handlers: 1, background: 2 }), /sessions 0 .*background jobs 2\nOrchestrator online/);
+});
+
+test('one turn is not delivery evidence and provider retries are distinct from failed tool calls', () => {
+  const text = ['{"type":"turn.started"}', '{"type":"error","message":"Reconnecting... 1/5"}', '{"type":"item.completed","item":{"type":"command_execution","exit_code":1,"command":"gh pr diff exhausted"}}', 'gh pr diff exhausted after 3 attempts'].join('\n');
+  const summary = summarizeTaskEvidence({ available: true, text }, { exitCode: 0 });
+  assert.equal(summary.possibleFalseSuccess, false);
+  assert.equal(summary.confirmedSuccess, undefined);
+  assert.equal(summary.failedCommands, 1);
+  assert.equal(summary.reconnects, 1);
+  assert.equal(summary.githubRetryExhaustions, 1);
+});

@@ -112,7 +112,8 @@ export function formatLogLine(level, message, meta, date = new Date()) {
   const lvl = String(level || 'info')
     .toUpperCase()
     .padEnd(5);
-  return `${formatLogTimestamp(date)} ${lvl} ${message}${serializeMeta(meta)}`;
+  const prefix = `${formatLogTimestamp(date)} ${lvl} `;
+  return prefix + String(message + serializeMeta(meta)).replace(/\r?\n/g, '\n' + prefix);
 }
 
 /**

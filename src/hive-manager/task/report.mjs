@@ -1,3 +1,4 @@
+import { correlatedEvents, eventLines } from './lib/correlated-events.mjs';
 import { launchIncidentLines } from './lib/launch-failures.mjs';
 import { launchSignature } from '../../lib/cli/tasks/launch-failure.mjs';
 import { historyGuidance } from '../../codex-state/failure.mjs';
@@ -94,6 +95,7 @@ async function incidentPreview(task, requestedAttempt, destination, explicitFoll
 ${exit ? exit + '\n' : ''}- ${historyGuidance(evidence.signature) || failureKind(attempt)}${evidence.signature ? `\n- ${launch ? 'Failure' : 'Log'} signature \`${evidence.signature}\`` : ''}${evidence.codexUpdateFailed ? '\n- Codex update failed during this attempt' : ''}${hostSignature ? `\n- Reviewed host journal correlation \`${hostSignature}\`` : ''}
 - ${launch ? 'Launch requested' : 'Started'} ${timestamp(attempt.startedAt)}
 - Finished ${timestamp(attempt.endTime ?? attempt.finishedAt)}${incidentContext(task, attempt, evidence)}
+${eventLines(await correlatedEvents(task, attempt)).join('\n')}
 
 Generated from ${launch ? 'launch evidence' : "start-command's execution record"} by Hive Mind Manager.
 `);

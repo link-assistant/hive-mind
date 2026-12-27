@@ -27,6 +27,8 @@ export async function trackedRecords({ report = false } = {}) {
     }
     if (!task) continue;
     task.sessionId = id;
+    // For matching only. Keep private routing data out of serialized reports.
+    if (report) Object.defineProperties(task, { chatId: { value: info.chatId, configurable: true }, threadId: { value: info.messageThreadId, configurable: true } });
     task.sessionName ??= sessionName;
     task.launchPending = Boolean(info.launchPending && !info.executionUuid);
     task.stopPending = Boolean(info.stopPending || (await pendingLaunchStop(id)));

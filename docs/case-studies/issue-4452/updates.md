@@ -20,6 +20,17 @@ The last three run as box inside the same root. Use the deploy prefix on the hos
 
 Only the supervisor owns the private socket and activation journal under the bot state directory. It refuses overlapping changes, requests a quiet point, stops polling and dispatch, waits for exit, then starts a single successor. It reuses durable intake receipts, queue snapshots, locks and monitored sessions. There is a polling gap. No live overlap is supported. Busy means retry after pending activity finishes. Drain legacy bare Screen workers before cutover. The supervisor refuses handover without a current persisted queue and a durable backend, session and matching attempt for each monitor. A disconnected caller can reconnect with status. Never retry an ambiguous apply without inspecting status. Failed startup restores the previous controller after exit. No forced termination of a stuck process is attempted. Inspect the root logs on a deadline or offline state. The selected release changes by atomic rename after health confirmation. A restart reuses the last selection. Recreation requires the same state mount, compatible image and accessible release paths including the initial installation. For a damaged selection, drain, stop writes, back up the directory and restore a known compatible selection and installation before starting once.
 
+## Local handover replay
+
+With start-command and the relevant backend on PATH, run these commands separately.
+
+```sh
+node experiments/issue-4452-handover.mjs screen
+node experiments/issue-4452-handover.mjs tmux
+```
+
+Both passed with start-command 1.0.4. A detached shell recorded its PID and progress while the supervisor changed controllers. The next owner restored the same execution UUID. The worker finished during rollback, between monitor passes. The restored owner observed the successful exit, edited the original message once and retired the snapshot. Each run uses a temporary state directory and a finite worker. The controller, session store, checkpoint, workers and monitor run locally. The exclusive polling lease, package staging, queue and Telegram edits use fixtures.
+
 ## Verification limits
 
 The subprocess test takes an exclusive polling lease, changes simulated task state between owners and exercises download, schema, crash, concurrency and rollback. Before production use, exercise Docker, Screen and tmux with real detached workers and the deployment's configured auth. Record container ID, PID 1 start time, bot and worker IDs, update receipts, queue order, message IDs, attempt counters, log positions and terminal events before and after each entry point. Complete a task and trigger recovery while switching. Disconnect the client, contend from another entry point and test broken candidates. Reject duplicate polls, 409s, duplicate launches, missing results and changed workers. The local test has no deployment socket or Telegram credentials and cannot certify those live invariants.

@@ -217,7 +217,7 @@ const executeToolIterationNow = async params => {
   // Issue #2313: after two identical sessions with the same input, the next input
   // must differ; and the input is recorded so "no progress" is only concluded
   // when a changed input still produced the same outcome.
-  const feedbackLines = params.codacy ? codacyFeedback({ owner, repo, prNumber }) : [...(params.feedbackLines || []), ...takeRepeatedSessionFeedback(), ...takeRepeatedToolCallFeedback()]; // Issue #2316: the breaker's reason
+  const feedbackLines = params.codacy ? withForkSecurityNote(params.argv, codacyFeedback({ owner, repo, prNumber })) : [...(params.feedbackLines || []), ...takeRepeatedSessionFeedback(), ...takeRepeatedToolCallFeedback()]; // Issue #2316: the breaker's reason
   noteSessionInput(feedbackLines);
 
   await recordResourceSnapshot({

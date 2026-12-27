@@ -1,5 +1,6 @@
-import { createServer, connect } from 'node:net';
-import { chmod, mkdir, rm } from 'node:fs/promises';
+import { serveController } from './controller-server.mjs';
+import { connect } from 'node:net';
+import { chmod, mkdir } from 'node:fs/promises';
 import { once } from 'node:events';
 import { join, resolve } from 'node:path';
 import { withStateLock } from '../../lib/runtime/state-lock.mjs';
@@ -12,25 +13,7 @@ const [action, ...args] = process.argv.slice(2);
 
 async function supervise() {
   const controller = createController({ dir, base: resolve(import.meta.dirname, '../../..'), args });
-  await rm(socket, { force: true });
-  const server = createServer(client => {
-    client.on('error', () => client.destroy());
-    let input = '';
-    client.setEncoding('utf8');
-    client.on('data', chunk => {
-      input += chunk;
-      if (input.length > 256) return client.destroy();
-      if (!input.includes('\n')) return;
-      client.pause();
-      const [verb, version] = input.trim().split(' ');
-      void controller.operate(verb, version).then(
-        data => client.end(JSON.stringify(data)),
-        e => client.end(JSON.stringify({ failed: e.message, ...controller.status() }))
-      );
-    });
-  });
-  server.listen(socket);
-  await once(server, 'listening');
+  const server = await serveController(controller, socket);
   const done = new Promise(resolveDone => {
     process.once('SIGTERM', resolveDone);
     process.once('SIGINT', resolveDone);
@@ -58,6 +41,7 @@ async function main() {
     await chmod(dir, 0o700);
     return withStateLock('supervisor', supervise, { mode: 'pid', timeoutMs: 0, heartbeatMs: 30000 });
   }
+  if (!['status', 'verify', 'plan', 'apply', 'rollback'].includes(action) || args.length !== (['plan', 'apply'].includes(action) ? 1 : 0)) throw new Error('Expected status, verify, rollback, plan VERSION or apply VERSION');
   const client = connect(socket);
   await once(client, 'connect');
   client.write([action, ...args].join(' ') + '\n');

@@ -84,3 +84,76 @@ test('single-owner activation, failed staging, crash rollback and journal recove
   );
   for (const row of owners.slice(1)) assert.deepEqual(row, { version: row.version, ...state });
 });
+
+import { serveController } from '../src/hive-manager/maintenance/controller-server.mjs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdir, symlink } from 'node:fs/promises';
+import { connect } from 'node:net';
+import { once } from 'node:events';
+
+test('host, SSH and container clients use one supervisor even after a caller exits', { timeout: 30000, skip: process.platform !== 'linux' }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'control-'));
+  const state = join(dir, 'controller');
+  await mkdir(state, { mode: 0o700 });
+  const socket = join(state, 'control.sock');
+  const manager = join(dir, 'hive-manager');
+  await symlink(join(process.cwd(), 'src/hive-manager/cli.sh'), manager);
+  await writeFile(join(dir, 'docker'), '#!/bin/bash\n[[ "$1 $2 $3 $4 $5" == "exec --user box -i hive-mind" ]] || exit 15\nshift 5\nexec "$@"\n', { mode: 0o700 });
+  await writeFile(join(dir, 'ssh'), '#!/bin/bash\n[[ "$1 $2 $3" == "-T -- test-host" ]] || exit 16\nexec bash -c "$4"\n', { mode: 0o700 });
+  const env = { PATH: dir + ':' + process.env.PATH, HOME: dir, HIVE_MIND_STATE_DIR: dir, npm_config_offline: 'true' };
+  const exec = async (...args) => JSON.parse((await promisify(execFile)(manager, args, { env })).stdout);
+  const stateData = { active: ['docker', 'screen', 'tmux', 'recovery-2'], queue: ['waiting'], completed: [] };
+  await writeFile(dir + '/state', JSON.stringify(stateData));
+  await writeFile(dir + '/package.json', '{"version":"1.0.0"}');
+  let release;
+  const stage = new Promise(resolve => {
+    release = resolve;
+  });
+  const controller = createController({
+    dir,
+    base: dir,
+    inspect: async () => ({}),
+    install: async (_, version) => {
+      if (version === '2.0.0') await stage;
+      return version;
+    },
+    check: async () => {},
+    launch: file => fork(new URL('../experiments/issue-4452-controller.mjs', import.meta.url), [dir, file.startsWith(dir) ? '1.0.0' : file.split('/')[0]], { execArgv: [] }),
+  });
+  const server = await serveController(controller, socket);
+  t.after(async () => {
+    release();
+    server.close();
+    await controller.shutdown();
+    await rm(dir, { recursive: true, force: true });
+  });
+  await controller.boot();
+  const inside = ['in-place'];
+  const host = ['deploy', '--name', 'hive-mind', ...inside];
+  const remote = ['--host', 'test-host', ...host];
+  for (const prefix of [inside, host, remote]) assert.equal((await exec(...prefix, 'status')).controller, controller.status().controller);
+  const client = connect(socket);
+  await once(client, 'connect');
+  const installing = once(client, 'close');
+  client.end('apply 2.0.0\n');
+  await installing;
+  assert.equal((await exec(...remote, 'status')).phase, 'staging');
+  await assert.rejects(exec(...host, 'apply', '2.1.0'), err => /busy/.test(err.stdout));
+  const completed = new Promise(resolve => {
+    const poll = setInterval(() => {
+      if (controller.status().phase === 'idle') {
+        clearInterval(poll);
+        resolve();
+      }
+    }, 10);
+    t.after(() => clearInterval(poll));
+  });
+  release();
+  await completed;
+  assert.equal((await exec(...inside, 'verify')).running.version, '2.0.0');
+  for (const prefix of [remote, host, inside]) {
+    assert.equal((await exec(...prefix, 'apply', '2.1.0')).running.version, '2.1.0');
+    assert.equal((await exec(...prefix, 'rollback')).running.version, '2.0.0');
+  }
+});

@@ -48,7 +48,7 @@ test('publication only commits its own session files and preserves evidence afte
   git('add', '--', stagedFile);
   const beforeStatus = git('status', '--porcelain', '--untracked-files=all');
   const beforeIndex = git('diff', '--cached');
-  const publish = (sessionId = 'test-session', branchName) =>
+  const publish = (sessionId = 'test-session', branchName, failReset = false) =>
     collectAndCommitDevelopmentLogArtifacts({
       enabled: true,
       repositoryPath,
@@ -62,6 +62,7 @@ test('publication only commits its own session files and preserves evidence afte
         ({ cwd }) =>
         async (strings, ...values) => {
           const [, ...args] = strings.flatMap((part, index) => [...part.trim().split(/\s+/).filter(Boolean), ...[values[index]].flat().filter(value => value !== undefined)]);
+          if (failReset && args[0] === 'reset') return { code: 128, stderr: 'Unable to update index' };
           const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
           return { code: result.status, stdout: result.stdout, stderr: result.stderr };
         },
@@ -128,4 +129,11 @@ test('publication only commits its own session files and preserves evidence afte
   assert.equal(redirected.skipped, 'error');
   assert.match(redirected.error.message, /Expected a regular directory/);
   assert.deepEqual(await readdir(outsideDirectory), []);
+  await writeFile(join(hooks, 'pre-commit'), '#!/bin/sh\necho "Hook error API_TOKEN=SYNTHETIC_SECRET_123456789" >&2\nexit 1\n');
+  const failed = await publish('unstage', undefined, true);
+  assert.equal(failed.discarded, false);
+  assert.match(failed.diagnosis.message, /Hook error/);
+  assert.doesNotMatch(failed.diagnosis.message, /SYNTHETIC_SECRET/);
+  assert.match(failed.diagnosis.secondary[0].message, /Unable to update index/);
+  assert.match(git('diff', '--cached', '--name-only'), /unstage/);
 });

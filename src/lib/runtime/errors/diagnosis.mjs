@@ -23,15 +23,23 @@ function identifier(value) {
 function evidenceFor(error) {
   const message = clean(typeof error === 'string' ? error : error.message);
   const stderr = clean(error.stderr);
-  const api = clean(error.response?.data?.message || error.response?.statusText);
+  const api = clean(error.response?.data?.message || (typeof error.response?.data === 'string' && error.response.data) || error.response?.statusText);
   const text = [...new Set([message, stderr, api].filter(v => v && v !== 'Error'))];
   const limit = Math.floor(512 / Math.max(1, text.length));
   const headers = error.response?.headers;
+  let requestId = error.requestId ?? headers?.['x-github-request-id'] ?? headers?.['x-request-id'];
+  if (requestId == null && typeof headers?.get === 'function') {
+    try {
+      requestId = headers.get('x-github-request-id') ?? headers.get('x-request-id');
+    } catch {
+      // An unreadable response header must not obscure the primary error.
+    }
+  }
   return {
     code: identifier(error.code ?? error.status ?? error.response?.status),
     exitCode: identifier(error.exitCode ?? (Number.isInteger(error.code) ? error.code : undefined)),
     signal: identifier(error.signal),
-    requestId: identifier(error.requestId ?? headers?.['x-github-request-id'] ?? headers?.['x-request-id'] ?? headers?.get?.('x-github-request-id')),
+    requestId: identifier(requestId),
     detail: text.map(v => v.slice(0, limit)).join(' — ') || 'No error text available',
     truncated: text.some(v => v.length > limit),
   };

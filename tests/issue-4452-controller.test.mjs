@@ -29,6 +29,7 @@ test('single-owner activation, failed staging, crash rollback and journal recove
   const state = { active: ['solve', 'recovery-2'], queue: ['waiting'], completed: [] };
   await writeFile(dir + '/package.json', '{"version":"1.0.0"}');
   await writeFile(dir + '/state', JSON.stringify(state));
+  let probes = 0;
   const setup = () =>
     createController({
       dir,
@@ -39,6 +40,7 @@ test('single-owner activation, failed staging, crash rollback and journal recove
         return v;
       },
       check: async root => {
+        if (root === '6.0.0' && ++probes === 2) throw Object.assign(new Error('health check refused', { cause: new Error('unknown reply') }), { stderr: 'access failed API_TOKEN=SYNTHETIC_SECRET_123456789' });
         if (root === '4.0.0') throw new Error('schema');
       },
       inspect: async () => ({}),
@@ -69,6 +71,10 @@ test('single-owner activation, failed staging, crash rollback and journal recove
   assert.equal((await operate('verify')).healthy, true);
   await assert.rejects(operate('apply', '3.0.0'), /activating/);
   assert.equal(controller.status().running.version, '2.0.0');
+  assert.equal(controller.status().diagnosis.causes[0].exitCode, 1);
+  await assert.rejects(operate('apply', '6.0.0'), /verifying.*health check refused.*access failed.*unknown reply/);
+  assert.equal(controller.status().diagnosis.restored, '2.0.0');
+  assert.doesNotMatch(JSON.stringify(controller.status()), /SYNTHETIC_SECRET/);
   await controller.shutdown();
   controller = setup();
   await controller.boot();
@@ -80,7 +86,7 @@ test('single-owner activation, failed staging, crash rollback and journal recove
     .map(line => JSON.parse(line));
   assert.deepEqual(
     owners.map(o => o.version),
-    ['1.0.0', '2.0.0', '2.0.0', '2.0.0', '1.0.0']
+    ['1.0.0', '2.0.0', '2.0.0', '6.0.0', '2.0.0', '2.0.0', '1.0.0']
   );
   for (const row of owners.slice(1)) assert.deepEqual(row, { version: row.version, ...state });
 });

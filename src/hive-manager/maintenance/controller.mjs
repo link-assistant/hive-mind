@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rename, writeFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import semver from 'semver';
+import { diagnoseFailure } from '../../lib/runtime/errors/diagnosis.mjs';
 import { assertGhAuthenticatedInToolEnv } from '../../lib/github/auth/tool-env-gh-auth.mjs';
 
 const exec = promisify(execFile);
@@ -69,8 +70,9 @@ export function createController({ dir, base, args = [], install = stage, check 
     child,
     phase = 'boot',
     error = null,
+    diagnosis = null,
     closing = false;
-  const status = () => ({ phase, error, supervisor: process.pid, selected: selection?.version, rollback: selection?.previous?.version, controller: child?.pid, running: child?.health, healthy: Boolean(healthy(child)) });
+  const status = () => ({ phase, error, diagnosis, supervisor: process.pid, selected: selection?.version, rollback: selection?.previous?.version, controller: child?.pid, running: child?.health, healthy: Boolean(healthy(child)) });
   const save = async next => {
     await writeFile(journal + '.tmp', JSON.stringify(next), { mode: 0o600, flush: true });
     await rename(journal + '.tmp', journal);
@@ -83,12 +85,12 @@ export function createController({ dir, base, args = [], install = stage, check 
         worker.off('exit', exit);
         worker.off('message', message);
         worker.off('error', failed);
-        if (reason) reject(new Error(reason));
+        if (reason) reject(reason instanceof Error ? reason : new Error(reason));
         else resolve();
       };
       const timer = setTimeout(() => finish('Controller deadline exceeded'), deadline);
-      const failed = () => finish('Controller process failed');
-      const exit = () => finish(ready ? 'Controller exited during startup' : null);
+      const failed = cause => finish(new Error('Controller process failed', { cause }));
+      const exit = (exitCode, signal) => finish(ready ? Object.assign(new Error('Controller exited during startup'), { exitCode, signal }) : null);
       const message = m => {
         if (m?.type === 'busy') finish('Controller busy. Retry after dispatch or monitoring settles.');
         else if (ready && healthy(worker)) finish();
@@ -164,18 +166,29 @@ export function createController({ dir, base, args = [], install = stage, check 
       switched = true;
       phase = 'activating';
       await start(candidate);
+      phase = 'verifying';
+      await check(candidate.root, candidate.version, args);
+      if (!healthy(child)) throw new Error('Lost controller health after activation');
       await save({ ...candidate, previous: { root: selection.root, version: selection.version } });
       error = null;
+      diagnosis = null;
     } catch (e) {
-      error = phase + ' failed (' + (e.code || e.name) + ')';
+      diagnosis = diagnoseFailure('Controller ' + phase, e);
+      error = diagnosis.message;
       if (switched && !closing) {
         phase = 'restoring';
-        await stop();
-        await start(selection);
+        try {
+          await stop();
+          await start(selection);
+          diagnosis.restored = selection.version;
+        } catch (rollbackError) {
+          diagnosis.secondary.push(diagnoseFailure('Controller rollback', rollbackError));
+          error += ' Rollback failed. Inspect the supervisor log before retrying.';
+        }
       }
       throw new Error(error, { cause: e });
     } finally {
-      phase = child ? 'idle' : 'offline';
+      phase = healthy(child) ? 'idle' : 'offline';
     }
     return status();
   }
@@ -201,7 +214,7 @@ export function createController({ dir, base, args = [], install = stage, check 
       await stop();
     },
     async watch() {
-      if (!closing && (phase === 'idle' || (phase === 'offline' && !child)) && !healthy(child))
+      if (!closing && (phase === 'idle' || phase === 'offline') && !healthy(child))
         await restore().catch(() => {
           phase = 'offline';
         });

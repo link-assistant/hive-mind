@@ -73,6 +73,24 @@ test('publication only commits its own session files and preserves evidence afte
   const metadataPath = join(sessionDirectory, 'metadata.json');
   const metadata = await readFile(metadataPath);
 
+  await writeFile(logFile, 'process output \n\n');
+  const compressedResult = await publish('whitespace');
+  assert.equal(compressedResult.committed, true);
+  assert.equal(gunzipSync(await readFile(join(repositoryPath, compressedResult.copiedLogRelativePath))).toString(), 'process output \n\n');
+  git('diff', '--check', 'HEAD^', 'HEAD');
+  await writeFile(logFile, 'a'.repeat(501 * 1024) + '\n');
+  const large = await publish('large');
+  assert.equal(large.committed, true);
+  assert.equal(large.copiedLogRelativePath, null);
+  assert.equal(large.omitted[0].reason, 'size-limit');
+  assert.equal(large.omitted[0].sha256.length, 64);
+  await writeFile(join(repositoryPath, '.gitignore'), 'ignored.txt\n**/sessions/ignored/\n');
+  assert.equal((await publish('ignored')).skipped, 'ignored');
+  await writeFile(join(repositoryPath, '.gitignore'), 'ignored.txt\n');
+  await writeFile(join(repositoryPath, '.pre-commit-config.yaml'), 'repos: [{repo: local, hooks: [{id: check-added-large-files, args: [--maxkb=2]}]}]\n');
+  await writeFile(logFile, 'z'.repeat(2100));
+  assert.equal((await publish('smaller')).omitted[0].bytes, 2100);
+  await rm(join(repositoryPath, '.pre-commit-config.yaml'));
   const hooks = join(root, 'hooks');
   await mkdir(hooks);
   await writeFile(join(hooks, 'pre-commit'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });

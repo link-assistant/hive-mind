@@ -1,3 +1,5 @@
+import { preparePublication } from './publication-policy.mjs';
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { isRecoveryWorkspaceBlocked } from '../../../recovery/workspace.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
@@ -399,6 +401,17 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
       }
     }
     sessionPrepared = true;
+    if ($) {
+      publicationPaths = await preparePublication(repositoryPath, $({ cwd: repositoryPath, signal: AbortSignal.timeout(30000) }), artifactRoot, artifacts);
+      if (!publicationPaths.length) {
+        await log?.('Development log skipped by target ignore policy');
+        await discardArtifacts();
+        return { skipped: 'ignored', committed: false, pushed: false };
+      }
+      await verifyDevelopmentLogFile(path.join(artifactRoot, artifacts.metadataRelativePath), artifacts.metadataRelativePath);
+      if (artifacts.omitted.length) await log?.('Development log contains a manifest for omitted files. No external artifact upload was confirmed.', { level: 'warning' });
+    }
+
     for (const relativePath of publicationPaths) {
       const destination = path.join(repositoryPath, relativePath);
       const previous = path.join(artifactRoot, `previous-${path.basename(relativePath)}`);
@@ -423,7 +436,7 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
     if (!$) return { ...artifacts, committed: false, pushed: false };
 
     stagingAttempted = true;
-    const addResult = await $({ cwd: repositoryPath })`git add -f -- ${publicationPaths}`;
+    const addResult = await $({ cwd: repositoryPath })`git add -- ${publicationPaths}`;
     if (addResult.code !== 0) {
       await log?.(`⚠️  Could not stage development log: ${commandOutput(addResult)}`, { level: 'warning' });
       await discardArtifacts();
@@ -441,6 +454,12 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
       return { ...artifacts, committed: false, pushed: false, discarded: true };
     }
 
+    const checked = await $({ cwd: repositoryPath, signal: AbortSignal.timeout(30000) })`git diff --cached --check -- ${publicationPaths}`;
+    if (checked.code !== 0) {
+      await log?.('Development log failed staged whitespace validation (exit ' + checked.code + '). Commit skipped.', { level: 'warning' });
+      await discardArtifacts();
+      return { ...artifacts, committed: false, pushed: false, discarded: true };
+    }
     const commitMessage = prNumber ? `Add development log for issue #${issueNumber} PR #${prNumber}` : `Add development log for issue #${issueNumber}`;
     const commitResult = await $({ cwd: repositoryPath })`git commit -m ${commitMessage} -- ${publicationPaths}`;
     if (commitResult.code !== 0) {
@@ -469,9 +488,10 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
     await log?.('✅ Development log pushed');
     return { ...artifacts, committed: true, pushed: true };
   } catch (error) {
-    await log?.(`⚠️  Development log collection failed: ${error.message}`, { level: 'warning' });
+    const diagnosis = diagnoseFailure('Development log collection', error);
+    await log?.('⚠️  ' + diagnosis.message, { level: 'warning' });
     const cleanup = await discardArtifacts();
-    return { skipped: 'error', error, discarded: cleanup.discarded };
+    return { skipped: 'error', error, diagnosis, discarded: cleanup.discarded };
   } finally {
     if (artifactRoot && !keepPreparation) await fs.rm(artifactRoot, { recursive: true, force: true });
   }

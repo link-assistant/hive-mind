@@ -390,6 +390,7 @@ try {
   phase = 'checkout validation';
   let cloneStatus = null;
   const defaultBranch = await verifyDefaultBranchAndStatus({
+    needsClone,
     tempDir,
     log,
     formatAligned,

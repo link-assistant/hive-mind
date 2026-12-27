@@ -56,6 +56,7 @@ test('failed Docker task cleanup checks the exact verified backup and protects c
     'docker',
     `case "$1 $2" in
   'container inspect') [[ "\${!#}" == failed || "\${!#}" == ${id} ]]; cat inventory ;;
+  'logs --timestamps') echo log-record ;;
   'container export') [[ "$3 $4" == '-- ${id}' ]]; tar -cf - tmp ;;
   'inspect --format') echo sha256:${id} ;;
   'run --rm') while [[ $1 != -ec ]]; do shift; done; TMPDIR=$PWD sh "$@" ;;
@@ -96,6 +97,10 @@ esac`
   assert.throws(() => readFileSync(join(cwd, 'removed')), { code: 'ENOENT' });
 
   writeFileSync(join(cwd, 'inventory'), `${inventory}\n`);
+  executable('$', `echo '{"uuid":"${task}","status":"executing"}'`);
+  assert.match(run([...cleanup, '--apply', approval]).stderr, /active or unknown/);
+  executable('$', `echo '{"uuid":"${task}","status":"executed"}'`);
+  assert.match(readFileSync(join(cwd, 'preserved folder', 'container.log'), 'utf8'), /log-record/);
   const apply = run([...cleanup, '--apply', approval]);
   assert.equal(apply.status, 0, apply.stderr);
   assert.equal(readFileSync(join(cwd, 'removed'), 'utf8').trim(), id);
@@ -103,8 +108,11 @@ esac`
   writeFileSync(join(cwd, 'inventory'), `${inventory.replace(`${task}|failed`, '|')}\n`);
   assert.match(run(['tasks', 'backup-container', 'failed', '--output', 'legacy']).stderr, /provide the exact stored execution/);
   executable('$', `printf '%s\\n' '{"uuid":"${task}","status":"executing","options":{"isolated":"docker"},"attemptHistory":[{"exitCode":27,"containerId":"${id}","sessionName":"failed"}]}'`);
+  git('clone', '-q', '--local', '.', 'nested');
+  writeFileSync(join(root, 'nested', 'untracked'), 'work');
   const legacy = run(['tasks', 'backup-container', 'failed', '--output', 'legacy', '--execution', task]);
   assert.equal(legacy.status, 0, legacy.stderr);
+  assert.match(readFileSync(join(cwd, 'legacy', 'inventory'), 'utf8'), /Nested HEAD .*entries 1/);
   assert.match(run(['tasks', 'cleanup-backed-up', 'legacy']).stdout, new RegExp(`Execution: ${task}`));
 });
 

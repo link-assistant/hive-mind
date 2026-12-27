@@ -183,19 +183,37 @@ test('handover checks the durable attempt and refuses stale or missing monitors'
   const sessionInfo = { sessionId: 'a', executionUuid: 'second', isolationBackend: 'docker' };
   const entry = { sessionName: 'worker', sessionInfo };
   let current = true;
-  const check = () => checkpointHandover({ sessionStore, busy: () => false, getActiveSessions: () => [entry], instanceState: { tick: async () => ({ state: {} }), checkpointCurrent: () => current } });
+  const reasons = [];
+  const check = () => checkpointHandover({ report: reason => reasons.push(reason), sessionStore, busy: () => false, getActiveSessions: () => [entry], instanceState: { tick: async () => ({ state: {} }), checkpointCurrent: () => current } });
   assert.equal(await check(), false);
   sessionStore.persist('worker', sessionInfo);
   assert.equal(await check(), true);
   current = false;
   assert.equal(await check(), false);
   current = true;
+  // A resume in the same execution still changes the attempt and receipts.
+  sessionInfo.launchAttempt = 2;
+  assert.equal(await check(), false);
+  sessionStore.persist('worker', sessionInfo);
+  assert.equal(await check(), true);
+  sessionInfo.memoryReports = [{ number: 1, warningReceipt: 'saved', startedAt: '2026-12-27T09:19:14Z' }];
+  assert.equal(await check(), false);
+  sessionStore.persist('worker', sessionInfo);
+  assert.equal(await check(), true);
+  sessionInfo.messageThreadId = 3;
+  assert.equal(await check(), false);
+  sessionStore.persist('worker', sessionInfo);
+  assert.equal(await check(), true);
   sessionInfo.executionUuid = 'third';
+  assert.equal(await check(), false);
+  delete sessionInfo.executionUuid;
+  sessionStore.persist('worker', sessionInfo);
   assert.equal(await check(), false);
   delete sessionInfo.isolationBackend;
   assert.equal(await check(), false);
   await writeFile(sessionStore.snapshotPath, '{');
   assert.equal(await check(), false);
+  assert.match(reasons.at(-1), /Handover checkpoint failed.*Could not read the bot session snapshot/);
 });
 
 import { runningTools, releaseInventory } from '../src/hive-manager/maintenance/controller-inventory.mjs';

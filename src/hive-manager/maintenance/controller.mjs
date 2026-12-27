@@ -76,7 +76,7 @@ export function createController({ dir, base, args = [], install = stage, check 
       const failed = cause => finish(new Error('Controller process failed', { cause }));
       const exit = (exitCode, signal) => finish(ready ? Object.assign(new Error('Controller exited during startup'), { exitCode, signal }) : null);
       const message = m => {
-        if (m?.type === 'busy') finish('Controller busy. Retry after dispatch or monitoring settles.');
+        if (m?.type === 'busy') finish(m.reason ? 'Controller retained ownership. ' + m.reason : 'Controller busy. Retry after dispatch or monitoring settles.');
         else if (ready && healthy(worker)) finish();
       };
       worker.on('message', message).once('exit', exit).once('error', failed);

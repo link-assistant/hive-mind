@@ -229,3 +229,19 @@ test('Router uses the same quota eligibility for both normal and temporary respo
     assert.match(retry, new RegExp(`${tool} \\(pending: 0, processing: 0\\)`));
   }
 });
+
+test('/limits separates credential read problems from provider rejection, without caching a failed read', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'quota-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const authPath = join(dir, 'auth.json');
+  await writeFile(authPath, '{"bad":"PRIVATE"');
+  const result = await getCachedCodexLimits(false, { authPath });
+  const queue = makeQueue({ byTool: { codex: 1 } });
+  const text = await render({ codex: result, claude: { ...unavailable, httpStatus: 401 }, antigravity: { success: false, failureKind: 'unavailable' } }, queue);
+  assert.match(text, /Authentication storage incomplete/);
+  assert.match(text, /claude auth login/);
+  assert.match(text, /codex \(pending: 0, processing: 1\)/);
+  assert.doesNotMatch(text, /PRIVATE|codex login|agy login|0% used/);
+  const retried = await getCachedCodexLimits(false, { authPath, fetchLimits: async () => ({ success: true }) });
+  assert.equal(retried.success, true);
+});

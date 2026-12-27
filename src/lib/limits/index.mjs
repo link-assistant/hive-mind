@@ -483,7 +483,8 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
     if (!credentials) {
       return {
         success: false,
-        error: 'Could not read Claude credentials. Make sure Claude is properly installed and authenticated.',
+        error: 'Could not read Claude credentials. Quota unknown.',
+        storage: true,
         failureKind: 'auth',
       };
     }
@@ -645,7 +646,8 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
     if (!auth) {
       return {
         success: false,
-        error: 'Could not read Codex authentication. Make sure Codex is properly installed and authenticated.',
+        error: 'Could not read Codex authentication. Quota unknown.',
+        storage: true,
         failureKind: 'auth',
       };
     }

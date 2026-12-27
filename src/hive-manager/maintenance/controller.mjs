@@ -15,6 +15,10 @@ const envFor = root => ({ ...process.env, PATH: [join(root, 'node_modules/.bin')
 const probe = { timeout: 30000, maxBuffer: 65536 };
 const healthy = child => child?.health && child.health.monitoring && child.health.dispatch && Date.now() - child.health.lastPoll < 90000 && Date.now() - child.updated < 15000;
 
+export function matchesVersion(reported, expected) {
+  return reported === expected || (typeof reported === 'string' && reported.startsWith(expected + '.') && /^[a-f0-9]{7,40}$/.test(reported.slice(expected.length + 1)));
+}
+
 export async function stage(dir, version) {
   const prefix = await mkdtemp(join(dir, 'release-'));
   await exec('npm', ['install', '--prefix', prefix, '--ignore-scripts', '--no-audit', '--no-fund', pkg + '@' + version], { timeout: 300000 });
@@ -27,7 +31,7 @@ export async function checkRelease(root, version, args) {
   if (meta.name !== pkg || (version && meta.version !== version) || !semver.satisfies(process.version, meta.engines.node) || contract.protocol !== 1 || contract.state !== 1) throw new Error('Incompatible release or state schema');
   const env = envFor(root);
   const result = await exec(process.execPath, [script(root), '--version'], { ...probe, env });
-  if (result.stdout.trim() !== meta.version) throw new Error('Bot version mismatch');
+  if (!matchesVersion(result.stdout.trim(), meta.version)) throw new Error('Bot version mismatch');
   await exec(process.execPath, [script(root), ...args, '--dry-run'], { ...probe, env });
   await assertGhAuthenticatedInToolEnv({ toolEnv: env, tool: 'controller', run: (file, argv, options) => exec(file, argv, { ...options, ...probe }) });
   return meta.version;
@@ -40,10 +44,12 @@ export async function inventory(root) {
     tools[tool] = result?.stdout.match(/\b\d+\.\d+\.\d+[\w.-]*/)?.[0] || 'unknown';
   }
   const processes = {};
+  const pids = {};
   for (const name of await readdir('/proc').catch(() => [])) {
     if (!/^\d+$/.test(name)) continue;
     const comm = (await readFile('/proc/' + name + '/comm', 'utf8').catch(() => '')).trim();
     const key = Object.hasOwn(tools, comm) ? comm : 'other';
+    if (key !== 'other') (pids[key] ||= []).push(Number(name));
     processes[key] = (processes[key] || 0) + 1;
   }
   const deps = {};
@@ -54,7 +60,7 @@ export async function inventory(root) {
       if (meta) break;
     }
   }
-  return { tools, processes, deps, externalProcesses: 'Running versions unknown unless reported by the controller. Drain and replace image for supervisor, global tools, helpers and runtimes.', workers: 'Existing workers retain their workspace and installation. New Docker workers use the configured worker image. Image version unknown until launch.' };
+  return { tools, processes, pids, deps, externalProcesses: 'Running versions unknown unless reported by the controller. Drain and replace image for supervisor, global tools, helpers and runtimes.', workers: 'Existing workers retain their workspace and installation. New Docker workers use the configured worker image. Image version unknown until launch.' };
 }
 
 export function createController({ dir, base, args = [], install = stage, check = checkRelease, launch = fork, inspect = inventory, deadline = 120000 }) {
@@ -94,10 +100,13 @@ export function createController({ dir, base, args = [], install = stage, check 
     const worker = launch(script(release.root), args, { env: { ...envFor(release.root), HIVE_CONTROLLER_PROTOCOL: '1' }, execArgv: [] });
     child = worker;
     worker.on('message', m => {
-      if (m?.type === 'health' && m.version === release.version) {
+      if (m?.type === 'health' && matchesVersion(m.version, release.version)) {
         worker.health = m;
         worker.updated = Date.now();
       }
+    });
+    worker.on('error', () => {
+      worker.health = null;
     });
     worker.once('exit', () => {
       if (child !== worker) return;
@@ -112,8 +121,12 @@ export function createController({ dir, base, args = [], install = stage, check 
   async function stop(handover = false) {
     if (!child) return;
     const worker = child;
+    if (handover && !worker.connected) throw new Error('Controller disconnected');
     const exited = wait(worker, false);
-    if (handover && worker.connected) worker.send('handover');
+    if (handover && worker.connected)
+      worker.send('handover', err => {
+        if (err && child === worker) worker.emit('error', err);
+      });
     else worker.kill('SIGTERM');
     await exited;
   }

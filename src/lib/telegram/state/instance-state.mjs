@@ -405,6 +405,7 @@ export function createBotInstanceState({ store, env = process.env, verbose = fal
       return previous;
     },
     tick,
+    checkpointCurrent: () => ready && !stopped && collect().signature === lastSignature,
     /** Final write with `stoppedAt`; queued tasks stay for the next instance. */
     async stop() {
       stopped = true;

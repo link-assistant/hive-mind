@@ -1333,14 +1333,20 @@ async function resolvePullRequestUrlForSession(sessionInfo, { verbose = false, l
  * @param {number} intervalMs - Monitoring interval in milliseconds (default: 30000)
  * @returns {NodeJS.Timer} The interval timer (can be cleared with clearInterval)
  */
-export const monitoringBusy = () => Boolean(sessionsInFlight.size || dockerControlsInFlight.size || cpuPenaltyPassInFlight);
+let runningTicks = 0;
+export const monitoringBusy = () => Boolean(runningTicks || sessionsInFlight.size || dockerControlsInFlight.size || cpuPenaltyPassInFlight);
 
 export function startSessionMonitoring(bot, verbose = false, intervalMs = 30000, options = {}) {
   checkStoppedSession = name => monitorSessions(bot, verbose, { ...options, onlySession: name, cpuPenalty: null });
   const runMonitor = () => {
-    monitorSessions(bot, verbose, options).catch(error => {
-      console.error(`[session-monitor] Session monitoring tick failed: ${error.message}`);
-    });
+    runningTicks++;
+    monitorSessions(bot, verbose, options)
+      .finally(() => {
+        runningTicks--;
+      })
+      .catch(error => {
+        console.error(`[session-monitor] Session monitoring tick failed: ${error.message}`);
+      });
   };
   const timer = scheduleMonitor(runMonitor, intervalMs, { sessions: activeSessions, getRunner: () => options.isolationRunner || getIsolationRunner(), stop: stopTrackedDockerSession, check: checkStoppedSession, busy: dockerControlsInFlight, signal: options.signal });
   runMonitor();
@@ -1396,8 +1402,9 @@ export async function resumeTrackedSessions(options = {}) {
   }
   let persisted;
   try {
-    persisted = await store.load();
+    persisted = options.strict ? await store.load({ strict: true }) : await store.load();
   } catch (error) {
+    if (options.strict) throw error;
     console.error(`[session-monitor] resumeTrackedSessions: could not load persisted sessions: ${error.message}`);
     return { resumed, skipped };
   }

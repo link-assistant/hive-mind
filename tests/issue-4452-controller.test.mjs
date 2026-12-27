@@ -157,3 +157,37 @@ test('host, SSH and container clients use one supervisor even after a caller exi
     assert.equal((await exec(...prefix, 'rollback')).running.version, '2.0.0');
   }
 });
+
+import { matchesVersion } from '../src/hive-manager/maintenance/controller.mjs';
+import { checkpointHandover } from '../src/lib/telegram/state/handover.mjs';
+import { createSessionStore } from '../src/lib/sessions/store.mjs';
+
+test('match the packaged release or the checkout with a Git revision only', () => {
+  for (const version of ['2.63.6', '2.63.6.7830d92db']) assert.ok(matchesVersion(version, '2.63.6'));
+  for (const version of ['2.63.60', '2.63.6.x', '2.63.6.7830d92db.extra', null]) assert.ok(!matchesVersion(version, '2.63.6'));
+});
+
+test('handover checks the durable attempt and refuses stale or missing monitors', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'handover-'));
+  const sessionStore = createSessionStore({ dir });
+  t.after(async () => {
+    await sessionStore.flush();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const sessionInfo = { sessionId: 'a', executionUuid: 'second', isolationBackend: 'docker' };
+  const entry = { sessionName: 'worker', sessionInfo };
+  let current = true;
+  const check = () => checkpointHandover({ sessionStore, busy: () => false, getActiveSessions: () => [entry], instanceState: { tick: async () => ({ state: {} }), checkpointCurrent: () => current } });
+  assert.equal(await check(), false);
+  sessionStore.persist('worker', sessionInfo);
+  assert.equal(await check(), true);
+  current = false;
+  assert.equal(await check(), false);
+  current = true;
+  sessionInfo.executionUuid = 'third';
+  assert.equal(await check(), false);
+  delete sessionInfo.isolationBackend;
+  assert.equal(await check(), false);
+  await writeFile(sessionStore.snapshotPath, '{');
+  assert.equal(await check(), false);
+});

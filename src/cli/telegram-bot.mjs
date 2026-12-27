@@ -275,7 +275,9 @@ const launchingUrls = createKeyClaims(); // /solve URLs between the duplicate ch
 // on the bot client (for background sends) and on each per-update context.
 installTelegramContextSafety(bot, { verbose: VERBOSE });
 // Track bot startup time (Unix seconds to match Telegram's message.date format)
-const BOT_START_TIME = Math.floor(Date.now() / 1000);
+const supervised = process.connected && process.env.HIVE_CONTROLLER_PROTOCOL === '1';
+const launchedAtMs = Date.now();
+const BOT_START_TIME = Math.floor(launchedAtMs / 1000);
 let lastPoll = null;
 const startIntake = config.dryRun
   ? null
@@ -1246,13 +1248,14 @@ async function onBotLaunched() {
   // settle the isolation backend's own record — a restart orphans the detached
   // completion watchers, so an execution that ended while the bot was down has
   // nobody left to write its exit.
-  await resumeSessionsOnLaunch({
-    resumeTrackedSessions,
+  const replay = await resumeSessionsOnLaunch({
+    resumeTrackedSessions: supervised ? options => resumeTrackedSessions({ ...options, strict: true }) : resumeTrackedSessions,
     reconcileIsolationSessions: typeof isolationRunner?.resumeAllIsolationSessions === 'function' ? ({ verbose }) => isolationRunner.resumeAllIsolationSessions({ verbose }) : null,
-    botStartTime: BOT_START_TIME,
+    botStartTime: supervised ? launchedAtMs / 1000 : BOT_START_TIME,
     verbose: VERBOSE,
     logger: botLogger,
   });
+  if (supervised && (replay.error || replay.reconciliation.error || replay.skipped.length)) throw new Error('Controller could not restore session state');
   if (isShuttingDown) return;
 
   // Issue #4143: restore subscribers and the queued tasks of the previous instance, then publish the state.
@@ -1270,18 +1273,20 @@ async function onBotLaunched() {
   startRouterMaintenanceOnce();
   if (!config.dryRun) mergedPullRequestSweeper ||= startMergedPullRequestSweeper({ scopes: [sweepScope({ author: '@me' })], logger: async message => console.log(message) });
   heartbeat.start();
-  if (process.connected && process.env.HIVE_CONTROLLER_PROTOCOL === '1') {
+  if (supervised) {
+    const { checkpointHandover } = await import('../lib/telegram/state/handover.mjs');
     const version = await getVersion();
     const health = () => {
       if (!process.connected || isShuttingDown) return;
-      process.send({ type: 'health', version, lastPoll, dispatch: delegation.remoteOnly ? 'remote' : queue.isRunning, monitoring: Boolean(sessionMonitoringTimer), active: getActiveSessionCount(false) });
+      process.send({ type: 'health', version, lastPoll, dispatch: (instanceState.isDraining() || !instanceState.isIntakePaused()) && (delegation.remoteOnly ? 'remote' : queue.isRunning && Boolean(queue.executeCallback)), monitoring: Boolean(sessionMonitoringTimer), active: getActiveSessionCount(false) });
     };
     health();
     setInterval(health, 2000).unref();
-    process.on('message', message => {
+    const busy = () => isShuttingDown || monitoringBusy() || queue.processing.size || launchingUrls.size || otherDirectLaunches || handlerWatchdog.getStats().running || getBackgroundTaskStats().running;
+    process.on('message', async message => {
       if (message !== 'handover') return;
-      if (monitoringBusy() || queue.processing.size || launchingUrls.size || otherDirectLaunches || handlerWatchdog.getStats().running || getBackgroundTaskStats().running) {
-        process.send({ type: 'busy' });
+      if (!(await checkpointHandover({ busy, instanceState, sessionStore, getActiveSessions })) || busy()) {
+        if (process.connected) process.send({ type: 'busy' });
         return;
       }
       void stopBot('SIGTERM').finally(() => {
@@ -1298,7 +1303,7 @@ async function onBotLaunched() {
 // Start completion polling before entering Telegraf long polling. The active
 // session map is empty until commands are received, but bot.launch() may stay
 // pending while polling is active.
-startSessionMonitoringOnce();
+if (!supervised) startSessionMonitoringOnce();
 launchBotWithRetry(
   bot,
   {

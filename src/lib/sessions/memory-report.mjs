@@ -90,7 +90,10 @@ export async function publishMemoryReports(session, { pullRequestUrl, runCommand
       if (!commentUrl && !reconcile) {
         item.pending = true;
         item.target = target;
-        await persist();
+        if ((await persist()) === false) {
+          delete item[kind + 'Receipt'];
+          return false;
+        }
       }
       const posted = await publish({ receipt, reconcile, pullRequestUrl: target, commentUrl, body, runCommand, verbose, fileSuffix: 'memory-' + globalThis.crypto.randomUUID() }).catch(error => ({ posted: false, error }));
       const url = posted.url || commentUrl;

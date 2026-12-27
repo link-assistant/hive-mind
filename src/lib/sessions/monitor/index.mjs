@@ -215,9 +215,10 @@ function isPersistableSession(sessionInfo) {
 function persistSessionSnapshot(sessionName, sessionInfo) {
   if (!sessionStore || activeSessions.get(sessionName) !== sessionInfo || !isPersistableSession(sessionInfo)) return;
   try {
-    sessionStore.persist(sessionName, sessionInfo);
+    return sessionStore.persist(sessionName, sessionInfo, { confirm: true });
   } catch (error) {
     logEvent('session_persistence_failed', { sessionName, diagnosis: diagnoseFailure('Session snapshot', error) });
+    return false;
   }
 }
 /**

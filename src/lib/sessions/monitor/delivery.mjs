@@ -24,7 +24,7 @@ export async function reconcileDeliveries(store, { resolveTarget, stopOptions, o
   try {
     for (const { sessionName, sessionInfo: info } of await store.load({ strict: true })) {
       if (active(sessionName)) continue;
-      const persist = () => store.persist(sessionName, info);
+      const persist = () => store.persist(sessionName, info, { confirm: true });
       try {
         const target = info.resolvedPullRequestUrl || (await resolveTarget(info));
         if (!target) continue;

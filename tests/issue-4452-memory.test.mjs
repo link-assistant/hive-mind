@@ -215,3 +215,13 @@ test('an ambiguous GitHub create is reconciled before retry after a restart', as
   assert.equal(creates, 1);
   assert.equal(edits, 1);
 });
+
+test('failure to write a new receipt prevents the external side effect', async () => {
+  const item = { number: 1, running: true };
+  const session = { resolvedPullRequestUrl: 'https://github.com/example/repo/pull/36', memoryReports: [item] };
+  const options = { persist: () => false, publish: () => assert.fail('untracked external write') };
+  assert.equal(await publishMemoryReports(session, options), false);
+  assert.equal(await publishMemoryReports(session, options), false);
+  assert.equal(item.pending, true);
+  assert.equal(item.warningReceipt, undefined);
+});

@@ -222,7 +222,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   // verify the cap from its own cgroup before executing any task code.
   if (command && sessionInfo.containerResourceLimits?.requested?.memory?.endsWith('%')) {
     if (!runner.applyDockerContainerResourceLimits) return { ...miss('limits-unverified'), error: 'Cannot reapply the recovery memory policy.' };
-    const applied = await runner.applyDockerContainerResourceLimits(decision.containerName, sessionInfo.containerResourceLimits.requested, { stopped: true });
+    const applied = await runner.applyDockerContainerResourceLimits(decision.containerName, sessionInfo.containerResourceLimits.requested, { stopped: true, memoryParents: sessionInfo.containerResourceLimits.memoryParents });
     if (!applied?.success || !applied.resolved?.memoryBytes) return { ...miss('limits-unverified'), error: 'Cannot apply the recovery memory policy.' };
     sessionInfo.containerResourceLimits = applied.resolved;
   }
@@ -283,7 +283,10 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
     const reapplied = await runner.applyDockerContainerResourceLimits(resumedContainer, requested);
     resourceLimitReapplyError = reapplied?.success ? null : reapplied?.error || 'unknown error';
     if (resourceLimitReapplyError) console.warn(`[session-kill-resume] Could not re-assert CPU/RAM limits on resumed container ${resumedContainer}: ${resourceLimitReapplyError}`);
-    else if (verbose) console.log(`[VERBOSE] In-place resume of ${sessionName}: CPU/RAM limits re-asserted on ${resumedContainer}`);
+    else {
+      if (reapplied.resolved) sessionInfo.containerResourceLimits = reapplied.resolved;
+      if (verbose) console.log(`[VERBOSE] In-place resume of ${sessionName}: CPU/RAM limits re-asserted on ${resumedContainer}`);
+    }
   }
   // A successful `$ --resume` means launch accepted; the shell can still die
   // immediately. Inspect the replacement, never the killed original's state.

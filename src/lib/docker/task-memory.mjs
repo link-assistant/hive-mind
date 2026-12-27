@@ -49,20 +49,36 @@ async function dockerRead(args) {
   return stdout.trim();
 }
 
+const readCgroupFile = path => readFile(path, 'utf8');
+
+async function readParent(file, read) {
+  if (!file.startsWith('/sys/fs/cgroup/') || file.includes('..') || !/\/memory\.(?:max|limit_in_bytes)$/.test(file)) throw new Error('Invalid parent cgroup');
+  const raw = (await read(file)).trim();
+  if (raw === 'max') return Infinity;
+  if (!/^\d+$/.test(raw) || !Number(raw)) throw new Error('Missing parent memory limit');
+  return Number(raw);
+}
+
 // Only trust a host cgroup path that belongs to this Docker container.
 // Skip the leaf itself (it may still carry the previous task limit).
-export async function ancestorLimits(pid, id, read = path => readFile(path, 'utf8')) {
+export async function ancestorLimits(pid, id, read = readCgroupFile, paths = []) {
   const limits = [];
-  if (!/^\d+$/.test(pid) || !/^\w{64}$/.test(id)) return limits;
+  if (!/^[1-9]\d*$/.test(pid) || !/^[a-f0-9]{64}$/.test(id)) return limits;
   try {
     for (const line of (await read('/proc/' + pid + '/cgroup')).split('\n')) {
       const [, controllers, path] = line.split(':');
       if (!path?.startsWith('/') || !path.includes(id) || path.includes('..') || (controllers && !controllers.split(',').includes('memory'))) continue;
-      let parent = dirname(path);
+      // The init process may itself be in a child scope below Docker.
+      const parts = path.split('/');
+      const leaf = parts.findIndex(part => part === id || part === 'docker-' + id + '.scope');
+      if (leaf < 1) continue;
+      let parent = parts.slice(0, leaf).join('/') || '/';
       while (parent !== '/') {
         const file = controllers ? 'memory.limit_in_bytes' : 'memory.max';
         try {
-          limits.push(Number(await read(join('/sys/fs/cgroup', controllers ? 'memory' : '', parent, file))));
+          const location = join('/sys/fs/cgroup', controllers ? 'memory' : '', parent, file);
+          limits.push(await readParent(location, read));
+          paths.push(location);
         } catch {
           /* no memory controller here */
         }
@@ -75,11 +91,28 @@ export async function ancestorLimits(pid, id, read = path => readFile(path, 'utf
   return limits;
 }
 
-export async function runtimeMemory(container, host, read = dockerRead) {
+export async function runtimeMemory(container, host, read = dockerRead, { memoryParents, readCgroup = readCgroupFile, remember } = {}) {
   const engine = Number(await read(['info', '--format', '{{.MemTotal}}']));
   if (!Number.isSafeInteger(engine) || engine <= 0) throw new Error('Docker engine memory capacity unavailable');
   const [pid, id] = (await read(['inspect', '--format', '{{.State.Pid}} {{.Id}}', container])).split(' ');
-  return effectiveMemory(host, engine, ...(await ancestorLimits(pid, id)));
+  // Docker returns PID 0 after exit. Retain only the control files we
+  // could actually read, and sample them again for this same container.
+  const paths = [];
+  const bounds = await ancestorLimits(pid, id, readCgroup, paths);
+  if (memoryParents) {
+    if (id !== memoryParents.id) throw new Error('Recovery container identity changed');
+    for (const file of memoryParents.paths) {
+      if (paths.includes(file)) continue;
+      try {
+        bounds.push(await readParent(file, readCgroup));
+        paths.push(file);
+      } catch {
+        throw new Error('Cannot verify the parent cgroup memory limit');
+      }
+    }
+  }
+  if (paths.length) remember?.({ id, paths });
+  return effectiveMemory(host, engine, ...bounds);
 }
 
 export const readLimit = 'cat /sys/fs/cgroup/memory.max 2>/dev/null || cat /sys/fs/cgroup/memory/memory.limit_in_bytes';

@@ -134,8 +134,18 @@ export async function applyDockerContainerResourceLimits(containerName, input = 
   try {
     const requested = normalizeContainerResourceLimits(input);
     const capacity = options.capacity || getContainerResourceCapacity(options);
-    if (requested.memory?.endsWith('%') && !options.capacity) capacity.memoryBytes = await runtimeMemory(containerName, capacity.memoryBytes, options.readDocker);
+    let memoryParents;
+    if (requested.memory?.endsWith('%') && !options.capacity) {
+      capacity.memoryBytes = await runtimeMemory(containerName, capacity.memoryBytes, options.readDocker, {
+        memoryParents: options.memoryParents,
+        readCgroup: options.readCgroup,
+        remember: parents => {
+          memoryParents = parents;
+        },
+      });
+    }
     const resolved = resolveContainerResourceLimits(requested, capacity);
+    if (memoryParents) resolved.memoryParents = memoryParents;
     if (resolved.memoryBytes) resolved.capacityBytes = capacity.memoryBytes;
     const args = buildDockerUpdateArgs(resolved);
     if (args.length === 0) return { success: true, error: null, resolved };

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { managedMemory, afterOom, effectiveMemory, ancestorLimits, verifiedLimit, runtimeMemory } from '../src/lib/docker/task-memory.mjs';
-import { resolveContainerResourceLimits } from '../src/lib/docker/container-resource-limits.mjs';
+import { applyDockerContainerResourceLimits, resolveContainerResourceLimits } from '../src/lib/docker/container-resource-limits.mjs';
 import { withTaskMemory } from '../src/lib/prompts/task-memory.mjs';
 import { measureRecoveryFreeBytes } from '../src/lib/sessions/kill/resume.disk-retry.mjs';
 import { waitForSnapshotDiskHeadroom } from '../src/lib/sessions/kill-recovery-snapshot-guard.mjs';
@@ -30,6 +30,8 @@ test('Docker capacity respects a resized engine and ancestor cap, ignoring task 
   const id = 'a'.repeat(64);
   const bounds = await ancestorLimits(1, id, file => (file === '/proc/1/cgroup' ? '0::/parent/' + id : file === '/sys/fs/cgroup/parent/memory.max' ? '400' : '100'));
   assert.equal(effectiveMemory(1000, 800, ...bounds), 400);
+  const nested = await ancestorLimits(1, id, file => (file === '/proc/1/cgroup' ? '0::/parent/docker-' + id + '.scope/init.scope' : file === '/sys/fs/cgroup/parent/memory.max' ? '400' : '100'));
+  assert.deepEqual(nested, [400]);
   for (const engine of [1024, 512]) assert.equal(await runtimeMemory('c', 2048, async args => (args[0] === 'info' ? engine : '0 ' + id)), engine);
   await assert.rejects(verifiedLimit('c', 2048, async () => 'max'));
   assert.equal(await verifiedLimit('c', 1048577, async () => '1048576'), 1048576);
@@ -117,4 +119,44 @@ test('a docker-start recovery resets the cgroup counter for the same container a
   assert.equal(observe(resumed, 2, 'session/2'), resumed);
   assert.equal(observe(resumed, 1, 'late', 3), resumed);
   assert.equal(observe(resumed, 3, 'session/2', 0), resumed);
+});
+
+test('a stopped container rechecks its own parent after a resize without using the old task cap', async () => {
+  const id = 'b'.repeat(64);
+  let parent = 4000,
+    pid = 123,
+    applied;
+  const apply = memoryParents =>
+    applyDockerContainerResourceLimits(
+      'task',
+      { memory: '50%' },
+      {
+        stopped: !pid,
+        memoryParents,
+        osImpl: { totalmem: () => 10000, availableParallelism: () => 2 },
+        readDocker: async ([command]) => ({ info: '8000', inspect: pid + ' ' + id, exec: String(applied) })[command],
+        readCgroup: async path => {
+          if (path === '/proc/123/cgroup') return '0::/workers/' + id;
+          if (path === '/sys/fs/cgroup/workers/memory.max' && parent) return String(parent);
+          throw new Error('inaccessible');
+        },
+        runDocker: async args => {
+          applied = Number(args[args.indexOf('--memory') + 1]);
+          return { success: true };
+        },
+      }
+    );
+  const initial = await apply();
+  assert.equal(initial.resolved.memoryBytes, 2000);
+  pid = 0;
+  parent = 6000;
+  const saved = JSON.parse(JSON.stringify(initial.resolved.memoryParents));
+  assert.equal((await apply({ ...saved, id: 'a'.repeat(64) })).success, false);
+  const resumed = await apply(saved);
+  assert.equal(resumed.resolved.memoryBytes, 3000);
+  parent = 2000;
+  assert.equal((await apply(resumed.resolved.memoryParents)).resolved.memoryBytes, 1000);
+  parent = null;
+  assert.equal((await apply(saved)).success, false);
+  assert.equal(applied, 1000);
 });

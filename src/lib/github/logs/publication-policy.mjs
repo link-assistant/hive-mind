@@ -1,3 +1,4 @@
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import fs from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -19,11 +20,17 @@ async function config(root, name) {
   }
 }
 
-export async function publicationLimit(root, run) {
+export async function publicationLimit(root, run, artifacts = {}) {
   const setting = Number(process.env.HIVE_MIND_DEVELOPMENT_LOG_MAX_KIB || 500);
   if (!Number.isSafeInteger(setting) || setting <= 0) throw new Error('Invalid HIVE_MIND_DEVELOPMENT_LOG_MAX_KIB');
   let limit = setting;
   const hooks = parse((await config(root, '.pre-commit-config.yaml')) ?? (await config(root, '.pre-commit-config.yml')) ?? '')?.repos || [];
+  // Recheck the configured tool after clone. A hook may run in its own
+  // environment, so keep this warning separate from Git's commit outcome.
+  if (hooks.length) {
+    const result = await run`pre-commit --version`.catch(error => error);
+    if (result.code !== 0) artifacts.hookWarnings = [diagnoseFailure('Development log pre-commit probe', result)];
+  }
   for (const repo of hooks)
     for (const hook of repo.hooks || []) {
       if (hook.id !== 'check-added-large-files') continue;
@@ -54,7 +61,7 @@ async function ignored(run, file) {
 export async function preparePublication(root, run, tree, artifacts) {
   const metadata = artifacts.metadataRelativePath;
   if (await ignored(run, metadata)) return [];
-  const limit = await publicationLimit(root, run);
+  const limit = await publicationLimit(root, run, artifacts);
   const paths = [metadata];
   const omitted = [];
   const select = async file => {

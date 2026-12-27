@@ -35,8 +35,7 @@ const MAX_HOOK_FILE_BYTES = 256 * 1024;
 
 const readText = path => {
   try {
-    const entry = statSync(path);
-    if (!entry.isFile() || entry.size > MAX_HOOK_FILE_BYTES) return '';
+    if (statSync(path).size > MAX_HOOK_FILE_BYTES) return '';
     return readFileSync(path, 'utf8');
   } catch {
     return '';

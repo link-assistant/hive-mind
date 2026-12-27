@@ -62,6 +62,7 @@ test('publication only commits its own session files and preserves evidence afte
         ({ cwd }) =>
         async (strings, ...values) => {
           const [, ...args] = strings.flatMap((part, index) => [...part.trim().split(/\s+/).filter(Boolean), ...[values[index]].flat().filter(value => value !== undefined)]);
+          if (strings[0] === 'pre-commit --version') return { code: 127, stderr: 'pre-commit missing' };
           if (strings[1] === ' --version' && values[0] === 'npm') return { code: 0, stdout: '11.21.3' };
           if (failReset && args[0] === 'reset') return { code: 128, stderr: 'Unable to update index' };
           const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -100,7 +101,9 @@ test('publication only commits its own session files and preserves evidence afte
   await writeFile(join(repositoryPath, '.gitignore'), 'ignored.txt\n');
   await writeFile(join(repositoryPath, '.pre-commit-config.yaml'), 'repos: [{repo: local, hooks: [{id: check-added-large-files, args: [--maxkb=2]}]}]\n');
   await writeFile(logFile, 'z'.repeat(2100));
-  assert.equal((await publish('smaller')).omitted[0].bytes, 2100);
+  const smaller = await publish('smaller');
+  assert.equal(smaller.omitted[0].bytes, 2100);
+  assert.match(smaller.hookWarnings[0].message, /pre-commit missing/);
   await rm(join(repositoryPath, '.pre-commit-config.yaml'));
   const remote = join(root, 'remote.git');
   git('init', '--bare', '-q', remote);

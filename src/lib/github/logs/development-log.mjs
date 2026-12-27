@@ -1,4 +1,3 @@
-import { detectGitHookProblems } from '../../git/hooks-preflight.mjs';
 import { preparePublication } from './publication-policy.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { isRecoveryWorkspaceBlocked } from '../../../recovery/workspace.mjs';
@@ -422,13 +421,7 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
         await discardArtifacts();
         return { skipped: 'ignored', committed: false, pushed: false };
       }
-      // A hook tool may have disappeared since clone. Report capability
-      // independently from the actual commit and leave installed hooks enabled.
-      const hooks = detectGitHookProblems(repositoryPath);
-      if (hooks.reasons.length) {
-        artifacts.hookWarnings = hooks.reasons.map(reason => diagnoseFailure('Development log hook preflight', reason));
-        for (const warning of artifacts.hookWarnings) await log?.(warning.message, { level: 'warning' });
-      }
+      for (const warning of artifacts.hookWarnings || []) await log?.(warning.message, { level: 'warning' });
       await verifyDevelopmentLogFile(path.join(artifactRoot, artifacts.metadataRelativePath), artifacts.metadataRelativePath);
       if (artifacts.omitted.length) await log?.('Development log contains a manifest for omitted files. No external artifact upload was confirmed.', { level: 'warning' });
     }

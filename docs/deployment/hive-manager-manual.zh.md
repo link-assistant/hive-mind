@@ -165,6 +165,10 @@ docker exec ROOT_CONTAINER hive-manager tasks health --audit
 docker exec ROOT_CONTAINER hive-manager tasks lifecycle UUID
 ```
 
+在审计结果中，通过 `receipts.recent[].launches` 或 `receipts.preview[].launches` 查找命令的会话和执行 UUID。每条回执最多显示六次启动记录。对照 `rows[].history[]` 查看各阶段耗时、清理结果以及启动等待超时前记录在 `prior` 中的错误。重启后，`/queue` 统计失败请求时会排除已有后续尝试的记录和待重试的请求。
+
+通过 `probes.pending` 和 `probes.failures` 查看停滞的扫描以及最近最多 32 条按操作和会话记录的失败信息。经过的时间以查看时刻为准。审计最多读取八个机器人日志，每次尝试和每个日志最多读取 512 KiB。如果 `audit.coverage.incomplete` 为 `true`，请保存其余日志，重试前核对事件记录和正在运行的工作进程。仅凭日志中的命令无法确认它是否执行或成功。
+
 ```bash
 task=FAILED_TASK_CONTAINER
 backup="$PWD/failed-task-backup"

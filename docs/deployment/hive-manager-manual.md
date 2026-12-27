@@ -155,6 +155,10 @@ docker exec ROOT_CONTAINER hive-manager tasks health --audit
 docker exec ROOT_CONTAINER hive-manager tasks lifecycle UUID
 ```
 
+In the audit output, follow a command from `receipts.recent[].launches` or `receipts.preview[].launches` to its session and execution UUIDs. Each receipt shows up to six launches. Compare them with `rows[].history[]` for stage timings, cleanup and any earlier error recorded in `prior` before the startup gate timed out. After a restart, `/queue` excludes superseded attempts and pending retries from failed requests.
+
+Check `probes.pending` and `probes.failures` for stalled scans and up to 32 recent failures by operation and session. Ages reflect inspection time. The audit reads up to 512 KiB per attempt and per bot log across up to eight bot logs. If `audit.coverage.incomplete` is true, preserve the remaining logs and check the journal and live workers before retrying. A command in a log alone proves neither execution nor success.
+
 ```bash
 task=FAILED_TASK_CONTAINER
 backup="$PWD/failed-task-backup"

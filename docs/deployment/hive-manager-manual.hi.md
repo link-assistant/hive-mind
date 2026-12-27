@@ -165,6 +165,10 @@ docker exec ROOT_CONTAINER hive-manager tasks health --audit
 docker exec ROOT_CONTAINER hive-manager tasks lifecycle UUID
 ```
 
+ऑडिट में `receipts.recent[].launches` या `receipts.preview[].launches` से कमांड के सत्र और निष्पादन के UUID खोजें। हर रसीद में अधिकतम छह लॉन्च दिखते हैं। `rows[].history[]` से उनका मिलान करके हर चरण का समय, सफ़ाई का नतीजा और स्टार्टअप की समय सीमा बीतने से पहले `prior` में दर्ज हुई त्रुटि देखें। रीस्टार्ट के बाद `/queue` पहले के प्रयासों और दोबारा चलने की प्रतीक्षा कर रहे अनुरोधों को विफल अनुरोधों की गिनती से बाहर रखता है।
+
+अटकी हुई जाँचों और ऑपरेशन व सत्र के अनुसार हाल की अधिकतम 32 विफलताओं के लिए `probes.pending` और `probes.failures` देखें। बीता समय निरीक्षण के समय गिना जाता है। ऑडिट प्रति प्रयास और अधिकतम आठ बॉट लॉग में से हर एक से 512 KiB तक पढ़ता है। यदि `audit.coverage.incomplete` का मान `true` है, तो बाकी लॉग सुरक्षित रखें और फिर से प्रयास करने से पहले जर्नल और चल रहे वर्कर जाँचें। केवल लॉग में कमांड दिखने से उसका चलना या सफल होना सिद्ध नहीं होता।
+
 ```bash
 task=FAILED_TASK_CONTAINER
 backup="$PWD/failed-task-backup"

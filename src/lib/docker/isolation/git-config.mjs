@@ -59,7 +59,7 @@ const installConfig = `
   trap 'rm -f -- "$staging"' EXIT
   cat > "$staging" || exit 73
   test "$(wc -c < "$staging")" -eq "$2" || exit 74
-  git config --no-includes --file "$staging" --list >/dev/null 2>&1 || exit 65
+  GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git config --no-includes --file "$staging" --list >/dev/null 2>&1 || exit 65
   mv -fT -- "$staging" "$1"
 `;
 
@@ -76,7 +76,7 @@ export async function copyDockerGitConfig(container, { source, target }, env = p
       signal: AbortSignal.timeout(30_000),
     });
     const [code] = await once(child, 'close');
-    if (code === 65) throw Object.assign(new Error('Git rejected the staged configuration. Preserve and validate the source before restoring a known-good copy. Authentication was not tested.'), { code: 'INVALID_GIT_CONFIG' });
+    if (code === 65) throw Object.assign(new Error('Git rejected the staged configuration. Use hive-manager audit-config git legacy or xdg to verify the source before restoring a known-good copy. Authentication was not tested.'), { code: 'INVALID_GIT_CONFIG' });
     if (code === 73 || code === 74) throw Object.assign(new Error('Task Git configuration staging write was incomplete. The source was left intact.'), { code: 'EIO', syscall: 'write' });
     if (code !== 0) throw Object.assign(new Error('Docker could not install the task Git config'), { code: `DOCKER_EXIT_${code}` });
   } finally {

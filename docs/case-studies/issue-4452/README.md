@@ -68,3 +68,11 @@ For [4427](https://github.com/link-assistant/hive-mind/issues/4427), the preserv
 Only the projection belongs here. Raw worker conversations, attachments, host details and chat identifiers are excluded. The deleted exports and the separate private archive are unavailable in this checkout.
 
 See the [verification ledger](verification.md) for the replay coverage and outstanding evidence for each workstream.
+
+### Independent workflow checks
+
+The [Actions evidence](../../../dev/log/issues/4452/pulls/4453/actions.json) records job identifiers, heads, completion times and the diagnostic locations in the downloaded job logs. The source logs contain private working material and are excluded.
+
+- For #4297 the parent 328dc50b6 passed Repository Quality. The next commit 077e2c8f0 changed only the generated JSONL, metadata and solver log. Job 151283141374 emitted 780 trailing whitespace diagnostics for solve.log beginning at line 199 and exited 2 on line 1760.
+- For #4448 job 160728165219 failed the large file hook at line 253. Lines 257 and 258 show the solver log at 576 KiB and the transcript at 1,912 KiB against a 500 KiB limit. Line 267 records exit 1.
+- For #4450 job 160902337816 on the exact UI head failed at release preflight. The job ended at 01:37:41 UTC on December 27, over seven hours before UI 359 was opened at 08:49:38 UTC. This disproves the reported zero for that revision. It does not establish which discovery request failed. The replay covers denied and truncated responses.

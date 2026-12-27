@@ -505,7 +505,7 @@ export async function getProtectedTaskContainerNames(store = createSessionStore(
  * @param {{ dir?: string, fsImpl?: typeof fs, limit?: number, coverage?: object }} [options]
  * @returns {Promise<Array<{ sessionName: string, ts: string|null, status: string, exitCode: number|null, reason: string|null, tool: string|null, url: string|null, isolationBackend: string|null, startTime: string|null }>>}
  */
-export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImpl = fs, limit = 100, coverage = {} } = {}) {
+export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImpl = fs, limit = 100, coverage = {}, includeCompleted = false } = {}) {
   const eventsPath = path.join(dir, 'sessions-events.jsonl');
   const fsp = fsImpl.promises || fs.promises;
   let raw;
@@ -535,13 +535,13 @@ export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImp
     if (!sessionName || !eventType) continue;
     if (eventType === 'track' && entry.sessionInfo && typeof entry.sessionInfo === 'object') {
       trackedBySession.set(sessionName, entry.sessionInfo);
-    } else if (eventType === 'complete' && (entry.status === 'launch-failed' || Number(entry.exitCode) > 0)) {
+    } else if (eventType === 'complete' && (includeCompleted || entry.status === 'launch-failed' || Number(entry.exitCode) > 0)) {
       const info = trackedBySession.get(sessionName);
       const rawReason = typeof entry.reason === 'string' && entry.reason.trim() ? entry.reason.trim() : null;
       const removed = rawReason === 'retained-container-removed';
       const postLaunch = removed && Number.isInteger(info?.completionExitCode);
       const exitCode = postLaunch ? info.completionExitCode : entry.exitCode;
-      if (removed && exitCode === 0) continue;
+      if (!includeCompleted && removed && exitCode === 0) continue;
       launchFailed.push({
         sessionName,
         ts: removed ? (info?.completionNotifiedAt ?? null) : (entry.ts ?? null),

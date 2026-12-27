@@ -1,3 +1,4 @@
+import { parseSolveProgressEvent } from '../../../lib/cli/solve/progress-event.mjs';
 import { persistenceWarning, startupEvidence } from '../../../lib/cli/tasks/launch-failure.mjs';
 import { readExitMarkers } from '../../../lib/runtime/child-exit.mjs';
 import { constants } from 'node:fs';
@@ -21,7 +22,7 @@ export async function readAttemptEvidence(file, start, end, maxBytes = evidenceB
     const excerpt = buffer.toString('utf8');
     const firstNewline = excerpt.indexOf('\n');
     const text = offset === start ? excerpt : firstNewline < 0 ? '' : excerpt.slice(firstNewline + 1);
-    return { available: true, bounded: offset > start, text };
+    return { available: true, bounded: offset > start || (Number.isFinite(end) && end > info.size), text };
   } catch {
     return { available: false };
   } finally {
@@ -54,7 +55,10 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
     if (command.includes('/tmp/hive-mind-disk-baseline-') && command.includes('while [ ! -e "$gate" ];') && launchFailure.running === false) launch.taskNeverStarted = true;
   }
   if (!available) return { available, signature, ...launch };
-  const output = text.split('\n').filter(line => !/^\s*(?:[[{}"\]]|[-+]\s)|"\w+"\s*:/.test(line));
+  const output = text
+    .split('\n')
+    .map(line => line.replace(/^(?:\d{4}-\d{2}-\d{2}T[\d:.]+Z +)?(?:\[(?:\d{4}-\d{2}-\d{2}T[\d:.]+Z|WARN|WARNING|ERROR|INFO)\] +)*/, ''))
+    .filter(line => !/^\s*(?:[[{}"\]]|[-+]\s)|"\w+"\s*:/.test(line));
   const plainTurns = output.reduce((maximum, line) => Math.max(maximum, Number(/Session num_turns:\s*(\d{1,8})\b/.exec(line)?.[1] ?? 0)), 0);
   const count = pattern => [...text.matchAll(pattern)].length;
   const turns = Math.max(plainTurns, count(/"type"\s*:\s*"turn\.started"/g), count(/"type"\s*:\s*"turn\.completed"/g), count(/"type"\s*:\s*"assistant"/g), Number(/"num_turns"\s*:\s*(\d{1,8})/.exec(text)?.[1] || 0));
@@ -64,7 +68,8 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
     if (turns || child) delete launch.taskNeverStarted;
   }
   const noChanges = output.some(line => /^(?:\S+Z\s+)?\s*(?:💬 Posted:\s*)?No changes were produced\b/.test(line));
-  const confirmed = text.split('\n').some(line => /^(?:\[[^\]]+\] )*\[HIVE-MIND SOLVE\] /.test(line) && /"decision"\s*:\s*"success"/.test(line) && /"reason"\s*:\s*"(?:auto-merged|mergeable)"/.test(line));
+  const event = parseSolveProgressEvent(text);
+  const confirmed = attempt.exitCode === 0 && event?.phase === 'finished' && event.decision === 'success' && ['auto-merged', 'mergeable'].includes(event.reason);
   const providerRetries = new Set(output.filter(line => line.includes('responses_retry: retrying response stream'))).size;
   const retries = output.filter(line => /Retry \d+ in .{1,240}\((?:session preserved|resume requested)\b/.test(line)).length;
   const reconnects = output.filter(line => line.includes('Reconnecting... waiting for network')).length;

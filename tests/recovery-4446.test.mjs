@@ -279,3 +279,80 @@ test('manager ages quota data on read and keeps a bounded, redacted provider tim
   assert.equal(probes.providers.codex.expired, true);
   assert.doesNotMatch(JSON.stringify(probes), /SECRET/);
 });
+
+test('only the latest valid terminal assessment confirms a short success, including Docker log prefixes', () => {
+  const at = '2026-12-25T22:02:35.741Z';
+  const solve = event => at + ' [INFO] [HIVE-MIND SOLVE] ' + JSON.stringify(event);
+  const success = { phase: 'finished', decision: 'success', reason: 'mergeable', at };
+  const check = text => summarizeTaskEvidence({ available: true, text: '{"type":"turn.started"}\n' + text }, { exitCode: 0 });
+  assert.equal(check(solve(success)).confirmedSuccess, true);
+  assert.equal(check(solve({ ...success, phase: 'watch' }).slice(at.length + 1)).possibleFalseSuccess, true);
+  assert.equal(check(solve({ ...success, at: '2026-12-25T22:03:00Z', decision: 'held' }) + '\n' + solve(success)).possibleFalseSuccess, true);
+  assert.equal(check('[HIVE-MIND SOLVE] {"decision":"success","reason":"mergeable"').possibleFalseSuccess, true);
+  const retry = '[2026-12-26T13:00:00Z] [WARN] codex_core::responses_retry: retrying response stream';
+  assert.equal(check(retry + '\n' + retry).providerRetries, 1);
+});
+
+test('audit attributes repeated tool output to a command, its exit and a later matching pass', () => {
+  const event = (id, command, exitCode, output) => JSON.stringify({ type: 'item.completed', item: { id, type: 'command_execution', command, exit_code: exitCode, aggregated_output: output } });
+  const failed = event('item_1', 'test SECRET', 1, 'Cannot find package SECRET');
+  const lines = [failed, failed, event('item_2', 'another', 2, 'Fatal: Compilation aborted'), event('item_3', 'test SECRET', 0, 'passed'), JSON.stringify({ type: 'item.completed', item: { id: '4', type: 'agent_message', text: 'Cannot find package SECRET' } }), 'analytics delivery failed', 'Codex public pricing estimate unavailable', 'failed to refresh available models: request timed out', 'policy rejection', 'ignored protocol echo', 'goal conflict', 'empty final message', 'Warning: truncated output', 'Playwright MCP probe: playwright rows=0', 'Playwright MCP registration succeeded and is now connected', 'browser_navigate failed Error: net::ERR_TIMED_OUT'];
+  const segment = auditSegment({ available: true, text: lines.join('\n') }, 'worker');
+  assert.equal(segment.repeated, 1);
+  assert.deepEqual(
+    segment.commands.map(c => [c.line, c.exitCode, c.laterPassLine]),
+    [
+      [1, 1, 4],
+      [3, 2, undefined],
+    ]
+  );
+  assert.deepEqual(segment.commands[0].signals, ['missingTool']);
+  assert.deepEqual(segment.commands[1].signals, ['compiler']);
+  assert.equal(segment.observations.command, 2);
+  for (const key of ['pricing', 'analytics', 'modelRefresh', 'policy', 'echo', 'goalConflict', 'emptyFinal', 'truncation', 'emptyProbe', 'registration', 'browserFailure']) assert.equal(segment.signals[key], 1, key);
+  assert.doesNotMatch(JSON.stringify(segment), /SECRET/);
+});
+
+test('a structured bot attempt joins the original session, without promoting a stop or expired log to success', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'attempts-4446-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const line = '2026 INFO  EVENT session_failure {"executionUuid":"record","attempt":1,"reason":"sendMessage failed SECRET"}';
+  await writeFile(join(dir, 'telegram-bot.log'), line);
+  await writeFile(join(dir, 'telegram-bot.log.1'), line);
+  const audit = await auditAttempts(
+    [
+      { uuid: 'record', options: { sessionName: 'second' }, status: 'stopped', exitCode: 0, attemptHistory: [{ number: 1, sessionName: 'first', exitCode: 1 }] },
+      { uuid: 'active', status: 'executing', exitCode: 0 },
+    ],
+    dir
+  );
+  assert.equal(audit.attempts[0].session, 'first');
+  assert.equal(audit.attempts[0].outcome, 'failed');
+  assert.equal(audit.attempts[0].bot.length, 1);
+  assert.equal(audit.attempts[1].outcome, 'stopped');
+  assert.equal(audit.attempts[2].outcome, 'executing');
+  assert.equal(audit.coverage.missingWorkerLogs, 3);
+  assert.doesNotMatch(JSON.stringify(audit), /SECRET/);
+});
+
+test('expired successful and failed executions retain their outcomes and show incomplete evidence', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'expired-4446-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(join(dir, 'executions.lino'), '');
+  const events = [0, 5].flatMap(exitCode => [
+    { type: 'track', sessionName: 's' + exitCode, sessionInfo: { executionUuid: 'e' + exitCode } },
+    { type: 'complete', sessionName: 's' + exitCode, status: 'executed', exitCode },
+  ]);
+  await writeFile(join(dir, 'sessions-events.jsonl'), events.map(e => JSON.stringify(e)).join('\n'));
+  const { audit, degraded } = readManagerAudit(dir);
+  assert.equal(degraded, true);
+  assert.equal(audit.coverage.incomplete, true);
+  assert.deepEqual(
+    audit.attempts.map(a => [a.execution, a.source, a.outcome, a.attempt]),
+    [
+      ['e0', 'journal', 'succeeded', null],
+      ['e5', 'journal', 'failed', null],
+    ]
+  );
+  assert.equal((await readLaunchFailedEvents({ dir })).length, 1);
+});

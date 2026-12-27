@@ -103,7 +103,7 @@ export async function taskHealth({ identifier, recheck, audit } = {}) {
     preview: task.source === 'queue' ? (['queued', 'waiting', 'waiting-for-tasks'].includes(task.status) && task.url && Array.isArray(task.args) ? 'restore candidate' : 'reconcile first') : undefined,
   }));
   const journal = {};
-  const history = await readLaunchFailedEvents({ coverage: journal, limit: audit ? Infinity : 100 });
+  const history = await readLaunchFailedEvents({ coverage: journal, includeCompleted: Boolean(audit), limit: audit ? Infinity : 100 });
   for (const record of records || []) {
     const row = rows.find(t => t.execution === record.uuid);
     const fields = { execution: record.uuid, executionStatus: record.status, exitCode: record.exitCode };
@@ -127,7 +127,8 @@ export async function taskHealth({ identifier, recheck, audit } = {}) {
   const queued = rows.filter(row => row.preview);
   const volumes = await recoveryVolumes();
   const receipts = intakeHealth(resolveBotStateDir());
-  return { ...(audit && { audit: await auditAttempts(records, undefined, executionStore) }), journal, volumes, receipts, source: snapshot.source, consistent: snapshot.consistent, coverageErrors: snapshot.errors.length, intake: intake.state, heartbeatAgeMs: age(instance.heartbeatAt), degraded: !snapshot.consistent || journal.state === 'unreadable' || Boolean(journal.malformed) || rows.some(row => row.stale) || probes?.resources?.some(r => r.code) || volumes.some(v => v.reason) || Boolean(receipts.pending || receipts.gaps?.length || receipts.outgoing || receipts.coverage) || stale || !probes || probes.degraded || probes.pending?.some(p => p.ageMs > 120000) || !docker || !records, probes, quota, queued: queued.length, oldestWaitMs: queued.reduce((n, row) => Math.max(n, row.ageMs || 0), 0), rows };
+  const report = audit && (await auditAttempts(records, undefined, executionStore, history));
+  return { ...(audit && { audit: report }), journal, volumes, receipts, source: snapshot.source, consistent: snapshot.consistent, coverageErrors: snapshot.errors.length, intake: intake.state, heartbeatAgeMs: age(instance.heartbeatAt), degraded: !snapshot.consistent || report?.coverage.incomplete || ['missing', 'unreadable'].includes(journal.state) || Boolean(journal.malformed) || rows.some(row => row.stale) || probes?.resources?.some(r => r.code) || volumes.some(v => v.reason) || Boolean(receipts.pending || receipts.gaps?.length || receipts.outgoing || receipts.coverage) || stale || !probes || probes.degraded || probes.pending?.some(p => p.ageMs > 120000) || !docker || !records, probes, quota, queued: queued.length, oldestWaitMs: queued.reduce((n, row) => Math.max(n, row.ageMs || 0), 0), rows };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

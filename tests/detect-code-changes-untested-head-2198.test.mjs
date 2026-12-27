@@ -301,6 +301,40 @@ for (const [name, stub, env] of [
   }
 }
 
+// The shared PR job timed out fetching all refs in run 52032053971. Exercise
+// its actual depth with a synthetic merge and a push beyond the shallow edge.
+{
+  const workflow = readFileSync(join(repoRoot, '.github/workflows/check-pr-update.yml'), 'utf8');
+  const depth = Number(workflow.match(/fetch-depth: (\d+)/)?.[1]);
+  assert.ok(depth >= 3 && depth <= 32, 'bound the PR checkout while retaining the merge, its parents and the previous head');
+  const { baseCommit, codeCommit, docsCommit, repoDir } = fixture();
+  const api = await stubApi({ totalCount: 1, workflowRuns: [successfulRun(codeCommit, baseCommit)], testedBase: baseCommit });
+  try {
+    const checkout = join(repoDir, 'checkout');
+    git(repoDir, ['init', '--initial-branch=main', checkout]);
+    git(checkout, ['remote', 'add', 'origin', repoDir]);
+    const detect = async head => {
+      const merge = git(repoDir, ['commit-tree', `${head}^{tree}`, '-p', baseCommit, '-p', head, '-m', 'merge']);
+      git(checkout, ['fetch', `--depth=${depth}`, 'origin', merge]);
+      git(checkout, ['checkout', '--detach', 'FETCH_HEAD']);
+      return run(checkout, { ...CI_ENV, GITHUB_ACTIONS: 'true', GITHUB_API_URL: api.url, GITHUB_BASE_SHA: baseCommit, GITHUB_BEFORE_SHA: codeCommit, GITHUB_AFTER_SHA: head, GITHUB_HEAD_SHA: head });
+    };
+    let head = docsCommit;
+    for (let i = 0; i < depth - 2; i++) head = git(repoDir, ['commit-tree', `${docsCommit}^{tree}`, '-p', head, '-m', 'extra commit']);
+    const full = await detect(head);
+    assert.match(full, /Comparing full PR merge/);
+    assert.match(full, /code=true/);
+    assert.doesNotMatch(full, /attempting fetch/);
+    const incremental = await detect(docsCommit);
+    assert.match(incremental, /Comparing PR head update/);
+    assert.match(incremental, /code=false/);
+    assert.match(incremental, /docs=true/);
+  } finally {
+    await api.close();
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+}
+
 // --- the workflow passes the context the lookup needs ------------------------
 
 const releaseWorkflow = readFileSync(join(repoRoot, '.github/workflows/release.yml'), 'utf8');

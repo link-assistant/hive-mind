@@ -1160,7 +1160,7 @@ export async function preflightDockerIsolation(options = {}) {
   const socketMounted = Boolean(await exists(sock));
   const imagePresent = Boolean(await checkImagePresent(image, verbose));
   const storageDriver = await checkStorageDriver(verbose);
-  const disk = await checkDiskSpace(verbose);
+  const disk = await checkDiskSpace(verbose, { image: imagePresent ? image : null, socketMounted, storageDriver, logger });
   const diskAvailableGiB = disk && Number.isFinite(disk.availableGiB) ? disk.availableGiB : null;
   // Unknown driver (probe returned null) is treated as ok — we only flag the
   // one driver known to overflow the disk, never block on missing information.

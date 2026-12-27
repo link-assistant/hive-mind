@@ -57,3 +57,27 @@ test('a readable df still reports the free space', async () => {
   assert.deepEqual(result, { availableGiB: 2, dataRoot: '/var/lib/docker' });
   assert.deepEqual(lines, ["[VERBOSE] isolation-runner: Docker data root '/var/lib/docker' has 2.0 GiB free"]);
 });
+
+test('socket client measures both daemon stores, never its own mount or a host state snapshot', async () => {
+  const commands = [];
+  const warnings = [];
+  let fail = false;
+  const getDollar =
+    async () =>
+    () =>
+    async (strings, ...values) => {
+      const command = strings.join(' ') + values.join(' ');
+      commands.push(command);
+      if (command.startsWith('docker info')) return { code: 0, stdout: '/var/lib/docker' };
+      if (fail) return { code: 1, stdout: 'fs\nroot 1 2 100 0% /', stderr: 'mount denied' };
+      return { code: 0, stdout: 'fs\nroot 1 2 ' + (command.includes('/var/lib/containerd') ? '1048576' : '2097152') + ' 0% /disk' };
+    };
+  const opts = { getDollar, socketMounted: true, containerized: true, storageDriver: 'overlayfs', image: 'task:local', logger: { warn: m => warnings.push(m) }, snapshot: () => ({ availableBytes: 999 }) };
+  assert.equal((await checkDockerDiskSpace(false, opts)).availableGiB, 1);
+  assert.equal(commands.length, 3);
+  for (const command of commands.slice(1)) assert.match(command, /^docker run --rm --pull=never --network none .*readonly/);
+  fail = true;
+  for (let i = 0; i < 2; i++) assert.equal(await checkDockerDiskSpace(false, opts), null);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /unknown.*mount denied/);
+});

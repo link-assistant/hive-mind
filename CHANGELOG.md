@@ -1,5 +1,13 @@
 # @link-assistant/hive-mind
 
+## 2.63.4
+
+### Patch Changes
+
+- 349fd27: Keep queue and stop scans moving when a probe stalls. Journal Telegram requests and launch attempts, verify hosted quota before dispatch and report task progress across retries and restarts.
+
+  Add manager diagnostics for launch failures, delivery, stale scans and missing evidence. Verify memory and storage before recovery and preserve failed checkouts before cleanup.
+
 ## 2.63.3
 
 ### Patch Changes

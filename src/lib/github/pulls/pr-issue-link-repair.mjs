@@ -5,7 +5,7 @@ import { currentHost, conversationPath } from '../../git-hosting/context.mjs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describeDeferrals, ghJson, fetchRequiredIssueScope, isSameRepository, issueKey, missingIssueLinks, runLinkGh, splitPullRequestScope, splitRepairBlock } from '../issues/issue-link-verification.mjs';
+import { describeDeferrals, ghJson, fetchPullRequestIssueScope, fetchRequiredIssueScope, isSameRepository, issueKey, missingIssueLinks, runLinkGh, splitPullRequestScope, splitRepairBlock } from '../issues/issue-link-verification.mjs';
 import { extractClosingIssueReferences, extractNegatedClosingReferences } from '../linking.mjs';
 import { buildIssueReference } from './pr-issue-linking.mjs';
 import { writeSanitizedPublicationFile } from '../../logging/sanitize/token-sanitization.mjs';
@@ -70,10 +70,16 @@ async function fetchRepairedIssueKeys({ owner, repo, prNumber, run }) {
 }
 
 export async function repairRequiredIssueLinks({ owner, repo, issueNumber, prNumber, argv = {}, run = runLinkGh, logger = async () => {} }) {
-  const issueRef = buildIssueReference({ owner, repo, issueNumber, fork: argv.fork });
+  let issueRef = buildIssueReference({ owner, repo, issueNumber, fork: argv.fork });
   let body = '';
   try {
-    if (!owner || !repo || !issueNumber || !prNumber) throw new Error('missing required pull request or issue data');
+    for (const [field, value] of Object.entries({ owner, repo, prNumber })) if (!value) throw new Error('Missing pull request field ' + field);
+    if (!issueNumber || Number(issueNumber) === Number(prNumber)) {
+      const snapshot = await fetchPullRequestIssueScope({ owner, repo, prNumber, run });
+      issueNumber = snapshot.primaryIssue?.number;
+      if (!issueNumber) return { checked: true, updated: false, body: snapshot.pr.body || '', issueRef: null, conflicts: [] };
+      issueRef = buildIssueReference({ owner, repo, issueNumber, fork: argv.fork });
+    }
     const foreign = [];
     const scope = await fetchRequiredIssueScope({ owner, repo, issueNumber, run, foreign });
     const readPull = async () => {

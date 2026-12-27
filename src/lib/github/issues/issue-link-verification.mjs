@@ -207,6 +207,7 @@ export async function fetchRequiredIssueScope({ owner, repo, issueNumber, run = 
     const parent = required[index];
     const endpoint = `repos/${parent.owner}/${parent.repo}/issues/${parent.number}`;
     const issue = await ghJson(run, ['api', endpoint]);
+    if (issue?.pull_request && index === 0) throw Object.assign(new Error(`${issueKey(parent)} is a pull request`), { code: 'PULL_REQUEST' });
     if (!issue || issue.pull_request || issue.number !== parent.number || (typeof issue.body !== 'string' && issue.body !== null)) throw new Error('Invalid source issue response');
     parent.issue = issue;
     const subIssues = await ghPaginated(run, `${endpoint}/sub_issues`);
@@ -257,6 +258,29 @@ export async function resolvePullRequestPrimaryIssue({ owner, repo, body, branch
   return issueNumber;
 }
 
+// A closing keyword in prose can precede a PR number. A missing or
+// inaccessible node is not evidence that it is safe to discard a requirement.
+async function isIssueTarget({ owner, repo, number }, run) {
+  if (currentHost().name !== 'github') return true;
+  const query = 'query($owner:String!,$repo:String!,$number:Int!) { repository(owner:$owner,name:$repo) { issueOrPullRequest(number:$number) { __typename } } }';
+  const response = await ghJson(run, ['api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${number}`]);
+  const type = response?.data?.repository?.issueOrPullRequest?.__typename;
+  if (type === 'PullRequest') return false;
+  if (type !== 'Issue') throw new Error(`Missing issueOrPullRequest.__typename for ${owner}/${repo}#${number}. Check repository access and target availability.`);
+  return true;
+}
+
+async function primaryScope({ owner, repo, issueNumber, prNumber, run, foreign }) {
+  if (!issueNumber || Number(issueNumber) === Number(prNumber)) return [];
+  try {
+    return await fetchRequiredIssueScope({ owner, repo, issueNumber, run, foreign });
+  } catch (error) {
+    if (error.code !== 'PULL_REQUEST' && !/HTTP 404/.test(error.message)) throw error;
+    if (await isIssueTarget({ owner, repo, number: issueNumber }, run)) throw error;
+    return [];
+  }
+}
+
 /**
  * Every issue a pull request must close: the primary issue's scope plus its own
  * positive references (marked `reference`). `subIssues` holds the scope's
@@ -267,13 +291,15 @@ export async function fetchPullRequestIssueScope({ owner, repo, prNumber, issueN
   if (!/^[a-f0-9]{40}$/i.test(pr?.head?.sha || '') || (typeof pr.body !== 'string' && pr.body !== null)) throw new Error('Invalid pull request response');
   // Recover an issue whose body reference was deleted, without confusing the PR
   // number with an issue number. Explicit issue context always takes precedence.
-  const references = extractClosingIssueReferences(pr.body);
+  const references = extractClosingIssueReferences(pr.body).map(ref => ({ owner: ref.owner || owner, repo: ref.repo || repo, number: Number(ref.number), reference: true }));
   issueNumber ||= await resolvePullRequestPrimaryIssue({ owner, repo, body: pr.body, branch: pr.head.ref, run });
   const subIssues = [];
-  const issues = issueNumber ? await fetchRequiredIssueScope({ owner, repo, issueNumber, run, foreign: subIssues }) : [];
-  for (const reference of references) {
-    const entry = { owner: reference.owner || owner, repo: reference.repo || repo, number: Number(reference.number), reference: true };
-    if (!issues.some(existing => issueKey(existing) === issueKey(entry))) issues.push(entry);
+  const issues = await primaryScope({ owner, repo, issueNumber, prNumber, run, foreign: subIssues });
+  const seen = new Set(issues.map(issueKey));
+  for (const entry of references) {
+    if (seen.has(issueKey(entry))) continue;
+    seen.add(issueKey(entry));
+    if (await isIssueTarget(entry, run)) issues.push(entry);
   }
   return { pr, prNumber: Number(prNumber), headSha: pr.head.sha, primaryIssue: issues[0]?.issue, issues, repository: { owner, repo }, subIssues };
 }
@@ -324,7 +350,7 @@ export async function splitForeignReferences({ issues, subIssues = [], head, rep
 }
 
 export function buildIssueLinkBlocker(details, reason) {
-  return { reason, message: 'Required issue links have not been verified for this pull request.', details, resolution: 'Add a positive closing reference (for example "Fixes #123") to the pull request description for every required issue, then re-run the command.' };
+  return { reason, message: 'Required issue links have not been verified for this pull request.', details, resolution: reason === 'issue_link_verification_failed' ? 'Check GitHub access and the missing field before retrying verification.' : 'Add a positive closing reference (for example "Fixes #123") to the pull request description for every required issue, then re-run the command.' };
 }
 
 function buildForeignClosingBlocker(details) {
@@ -354,9 +380,10 @@ export async function fetchClosingIssueReferences({ owner, repo, prNumber, run =
     return extractClosingIssueReferences(body).map(issue => issueKey({ owner: issue.owner || owner, repo: issue.repo || repo, number: issue.number }));
   }
   const pages = await ghJson(run, ['api', 'graphql', '--paginate', '--slurp', '-f', `query=${CLOSING_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${prNumber}`]);
+  if (!Array.isArray(pages) || !pages.length || pages.at(-1)?.data?.repository?.pullRequest?.closingIssuesReferences?.pageInfo?.hasNextPage) throw new Error('Incomplete GitHub closing issue references');
   return pages.flatMap(page => {
     const nodes = page?.data?.repository?.pullRequest?.closingIssuesReferences?.nodes;
-    if (page?.errors || !Array.isArray(nodes)) throw new Error('Cannot read GitHub closing issue references');
+    if (page?.errors || !Array.isArray(nodes) || nodes.some(node => !node?.repository?.nameWithOwner || !Number.isSafeInteger(node.number))) throw new Error('Cannot read GitHub closing issue references');
     return nodes.map(node => `${node.repository.nameWithOwner}#${node.number}`.toLowerCase());
   });
 }

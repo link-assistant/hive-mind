@@ -49,6 +49,7 @@ function fixture() {
     }
     assert.equal(args[0], 'api');
     assert.ok(responses.has(args[1]), `unexpected endpoint ${args[1]}`);
+    if (args.some(arg => arg.includes('issueOrPullRequest'))) return json({ data: { repository: { issueOrPullRequest: { __typename: 'Issue' } } } });
     if (args[1] === 'graphql' || args[1].endsWith('/sub_issues')) {
       assert.ok(args.includes('--paginate'));
       assert.ok(args.includes('--slurp'));

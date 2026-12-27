@@ -122,6 +122,7 @@ const defaultSleep = interruptibleDelay;
 /** Read an issue's state ('open' or 'closed') and its state reason. Anything else throws. */
 async function readIssueState(issue, run) {
   const source = await ghJson(run, ['api', `repos/${issue.owner}/${issue.repo}/issues/${issue.number}`]);
+  if (source?.pull_request) throw new Error(`${issueKey(issue)} is a pull request, refusing to close it`);
   if (source?.state !== 'open' && source?.state !== 'closed') throw new Error('Cannot verify the issue state after the merge');
   return { state: source.state, reason: source.state_reason || null };
 }

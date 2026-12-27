@@ -49,6 +49,7 @@ function fixture({ owner = 'o', repo = 'r', prNumber, tree, body, linked = [], i
     const endpoint = args[1];
     if (endpoint === `repos/${owner}/${repo}/issues/${prNumber}/comments`) return json([state.comments.map(text => ({ body: text }))]);
     const query = args.find(arg => String(arg).startsWith('query=')) || '';
+    if (args.some(arg => arg.includes('issueOrPullRequest'))) return json({ data: { repository: { issueOrPullRequest: { __typename: 'Issue' } } } });
     if (endpoint === 'graphql' && query.includes('userContentEdits')) {
       state.historyQueries++;
       const nodes = [...state.history].reverse().map(diff => ({ diff }));

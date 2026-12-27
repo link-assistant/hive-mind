@@ -37,6 +37,7 @@ function fixture({ owner, repo, prNumber, tree, body, linked = [], issues = {}, 
     }
     const endpoint = args[1];
     const query = args.find(arg => arg.startsWith('query=')) || '';
+    if (args.some(arg => arg.includes('issueOrPullRequest'))) return json({ data: { repository: { issueOrPullRequest: { __typename: 'Issue' } } } });
     if (endpoint === 'graphql' && query.includes('closedByPullRequestsReferences')) {
       state.claimQueries++;
       const nodes = {};

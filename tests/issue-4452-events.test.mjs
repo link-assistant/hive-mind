@@ -40,3 +40,11 @@ test('one turn is not delivery evidence and provider retries are distinct from f
   assert.equal(summary.reconnects, 1);
   assert.equal(summary.githubRetryExhaustions, 1);
 });
+
+test('bounded repair of a split completion does not consume another event or count a quoted result', () => {
+  const text = ['{"type":"item.completed","item":{"type":"mcp_tool_call","server":"playwright","tool":"navigate",', '2026-12-26T00:05:00Z [STDOUT] "status":"failed"}}', '{"type":"item.completed","item":', '{"type":"item.completed","item":{"type":"mcp_tool_call","server":"playwright","tool":"navigate","status":"completed"}}', '{"type":"item.completed","item":{"type":"command_execution","command":"probe","exit_code":1}}', 'echo {"type":"item.completed","item":{"type":"command_execution","command":"probe","exit_code":1}}'].join('\n');
+  const result = summarizeTaskEvidence({ available: true, text }, { exitCode: 0 });
+  assert.equal(result.failedCommands, 1);
+  assert.deepEqual(result.toolEvidence, { failedTools: 1, splitEvents: 1, incompleteEvents: 1, recoveredActions: 1, unconfirmedActions: 1 });
+  assert.equal(result.possibleFalseSuccess, false);
+});

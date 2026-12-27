@@ -52,24 +52,52 @@ function streamActivity(lines) {
   let turns = 0;
   let reconnects = 0;
   let failedCommands = 0;
+  let failedTools = 0;
+  let splitEvents = 0;
+  let incompleteEvents = 0;
+  const unresolved = new Set();
+  let recoveredActions = 0;
   let turnOpen = false;
   let assistantMessages = 0;
   let reportedTurns = 0;
   const legacy = [];
   const pending = new Set();
   const commands = new Map();
-  for (const line of lines) {
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
     const message = line.replace(/^\[STDOUT\]\s*/i, '');
     if (!message.startsWith('{')) continue;
     let event;
     try {
       event = JSON.parse(message);
     } catch {
-      continue;
+      if (!/^\{\s*"type"\s*:\s*"item\.completed"/.test(message)) continue;
+      const tail = lines[index + 1]?.replace(/^\[STDOUT\]\s*/i, '');
+      if (!tail || tail.startsWith('{') || message.length + tail.length > 262144) {
+        incompleteEvents++;
+        continue;
+      }
+      try {
+        event = JSON.parse(message + tail);
+        if (event.type !== 'item.completed' || !event.item) throw new Error('Invalid event');
+        index++;
+        splitEvents++;
+      } catch {
+        incompleteEvents++;
+        continue;
+      }
     }
     if (!(typeof event.type === 'string' && event.type.startsWith('item.')) && /"(?:command|cmd)"\s*:/.test(message)) legacy.push(message);
     if (event.type === 'error' && /^Reconnecting\.{3}\s+\d+\/\d+/.test(event.message)) reconnects++;
-    if (event.type === 'item.completed' && event.item?.type === 'command_execution' && Number.isInteger(event.item.exit_code) && event.item.exit_code !== 0) failedCommands++;
+    if (event.type === 'item.completed' && ['command_execution', 'mcp_tool_call'].includes(event.item?.type)) {
+      const item = event.item;
+      const key = item.command ? JSON.stringify(item.command) : item.tool ? JSON.stringify([item.server, item.tool, item.arguments]) : null;
+      if (item.status === 'failed' || (Number.isInteger(item.exit_code) && item.exit_code !== 0)) {
+        if (item.type === 'command_execution') failedCommands++;
+        else failedTools++;
+        if (key && unresolved.size < 4096) unresolved.add(key);
+      } else if (key && (item.exit_code === 0 || item.status === 'completed') && unresolved.delete(key)) recoveredActions++;
+    }
     if (event.type === 'assistant') assistantMessages++;
     if (Number.isSafeInteger(event.num_turns)) reportedTurns = Math.max(reportedTurns, event.num_turns);
     if (event.type === 'thread.started') {
@@ -99,7 +127,7 @@ function streamActivity(lines) {
   // Other tools emit unpaired commands. Keep their existing threshold.
   const unpaired = repeatedCount(legacy.join('\n'), /"(?:command|cmd)"\s*:\s*("(?:[^"\\\n]|\\.){1,500}"|\[[^\n]{1,500}?\])/g, 20);
   const repeatedCommands = [...mostRepeated(commands, 2), ...unpaired].sort((a, b) => b - a).slice(0, 3);
-  return { turns: Math.max(turns, assistantMessages, reportedTurns), repeatedCommands, reconnects, failedCommands };
+  return { turns: Math.max(turns, assistantMessages, reportedTurns), repeatedCommands, reconnects, failedCommands, diagnostics: { failedTools, splitEvents, incompleteEvents, recoveredActions, unconfirmedActions: unresolved.size } };
 }
 
 export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt) {
@@ -136,6 +164,8 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
   const retries = output.filter(line => /Retry \d+ in .{1,240}\((?:session preserved|resume requested)\b/.test(line)).length;
   const reconnects = activity.reconnects + output.filter(line => line.includes('Reconnecting... waiting for network')).length;
   const { repeatedCommands, failedCommands } = activity;
+  const counts = Object.fromEntries(Object.entries(activity.diagnostics).filter(([, n]) => n));
+  if (Object.keys(counts).length) launch.toolEvidence = counts;
   const githubRetryExhaustions = output.filter(line => /\b(?:gh )?pr diff\b.{0,300}exhausted|exhausted.{0,200}\b(?:gh )?pr diff\b/i.test(line)).length;
   const githubRetries = output.filter(line => /\bgh (?:pr|issue|api|run)\b.{0,300}retrying/i.test(line)).length;
   const httpFallbacks = output.filter(line => /falling back to (?:http|https)/i.test(line)).length;

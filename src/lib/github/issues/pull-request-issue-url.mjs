@@ -10,6 +10,9 @@ export async function pullRequestIssueUrl(context, data) {
   const { owner, repo } = context;
   if (typeof data?.body !== 'string') return undefined;
   return withTarget(context, async () => {
+    const refs = extractClosingIssueReferences(data.body);
+    const targets = new Set(refs.map(r => [(r.owner || owner).toLowerCase(), (r.repo || repo).toLowerCase(), r.number].join('/')));
+    if (targets.size > 1 || (!targets.size && data.closingIssuesReferences?.length > 1)) return undefined;
     const number = await resolvePullRequestPrimaryIssue({ owner, repo, body: data.body });
     if (number) return issueUrlFor(owner, repo, number);
     const foreign = extractClosingIssueReferences(data.body).find(ref => ref.owner && ref.repo);

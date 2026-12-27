@@ -68,7 +68,9 @@ async function excerpt(source, names, dir, task, attempt, start, end, missing) {
       if (!entry.scope || entry.at < start || entry.at > end) continue;
       if (unique.size >= maxEvents) {
         result.truncated = true;
-        continue;
+        const displaced = [...unique].find(([, old]) => old.scope === 'context' || (entry.scope === 'owned' && old.scope === 'mention'));
+        if (!displaced || entry.scope === 'context') continue;
+        unique.delete(displaced[0]);
       }
       unique.set(JSON.stringify(entry), entry);
     }

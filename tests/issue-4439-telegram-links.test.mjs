@@ -105,3 +105,8 @@ test('task list and status show both URLs to the requester', async () => {
     assert.deepEqual(replies.at(-1).split('\n').slice(-2), ['Issue: ' + local, 'Pull request: ' + pr]);
   }
 });
+
+test('multiple references do not establish the primary combined issue', async () => {
+  const refs = Array.from({ length: 14 }, (_, index) => ({ url: 'https://github.com/link-foundation/gh-manager/issues/' + (index + 42) }));
+  assert.equal(await pullRequestIssueUrl({ owner: 'link-foundation', repo: 'gh-manager' }, { body: '', closingIssuesReferences: refs }), undefined);
+});

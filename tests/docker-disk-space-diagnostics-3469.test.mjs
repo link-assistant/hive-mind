@@ -76,6 +76,9 @@ test('socket client measures both daemon stores, never its own mount or a host s
   assert.equal((await checkDockerDiskSpace(false, opts)).availableGiB, 1);
   assert.equal(commands.length, 3);
   for (const command of commands.slice(1)) assert.match(command, /^docker run --rm --pull=never --network none .*readonly/);
+  const ordinarySocket = await checkDockerDiskSpace(false, { ...opts, socketMounted: false });
+  assert.equal(ordinarySocket.source, 'docker-daemon');
+  assert.equal(ordinarySocket.availableGiB, 1);
   fail = true;
   assert.equal(await checkDockerDiskSpace(false, opts), null);
   await new Promise(resolve => setTimeout(resolve, 5));

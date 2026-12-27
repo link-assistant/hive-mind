@@ -72,7 +72,9 @@ async function daemonDisk($, root, image, storageDriver, logger, requireRoot) {
 export async function checkDockerDiskSpace(verbose = false, { requireRoot = false, image, socketMounted, containerized = inContainer, storageDriver, logger = console, getDollar = getCommandStreamDollar, snapshot = inContainer ? readHostSnapshot : null } = {}) {
   // Recovery and snapshot callers do not run startup preflight. Their local
   // mount namespace cannot prove the backing store, even if df succeeds.
-  const remote = (containerized && (socketMounted || requireRoot)) || /^(tcp|ssh|https?):/.test(process.env.DOCKER_HOST || '');
+  // socketMounted refers to the optional DinD passthrough socket. A regular
+  // worker with only /var/run/docker.sock still needs the daemon-side probe.
+  const remote = (containerized && (socketMounted || requireRoot || image !== undefined)) || /^(tcp|ssh|https?):/.test(process.env.DOCKER_HOST || '');
   if (remote && image === undefined && requireRoot) image = getDockerIsolationImage();
   async function fallback() {
     if (requireRoot || !snapshot) return null;

@@ -12,7 +12,7 @@ import os from 'os';
 // Import required modules
 const lib = await import('../src/lib.mjs');
 const { log, setLogFile, getAbsoluteLogPath } = lib;
-const exitHandler = await import('../src/exit-handler.lib.mjs');
+const exitHandler = await import('../src/lib/runtime/exit-handler.mjs');
 const { initializeExitHandler, installGlobalExitHandlers, safeExit, resetExitHandler } = exitHandler;
 
 async function testExitHandlerWithRename() {

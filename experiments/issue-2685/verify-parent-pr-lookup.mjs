@@ -1,6 +1,6 @@
 // Read-only live verification of the captured calculator incident; no solvers or mutations.
 import { writeFileSync } from 'node:fs';
-import { batchCheckPullRequestsForIssues } from '../../src/github.batch.lib.mjs';
+import { batchCheckPullRequestsForIssues } from '../../src/lib/github/batch.mjs';
 
 const numbers = [227, ...Array.from({ length: 18 }, (_, index) => 229 + index)];
 const closingLinks = await batchCheckPullRequestsForIssues('link-assistant', 'calculator', numbers);

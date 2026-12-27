@@ -14,7 +14,7 @@
  * @hive-mind-test-suite default
  */
 
-import { extractStopSessionId, registerStartStopCommands } from '../src/telegram-start-stop-command.lib.mjs';
+import { extractStopSessionId, registerStartStopCommands } from '../src/lib/telegram/commands/telegram-start-stop-command.mjs';
 import { makeAsserts, makeStubBot, makeStopCtx as makeCtx, makeStopOptions as makeOptions } from './test-telegram-stop-helpers.mjs';
 
 console.log('='.repeat(80));

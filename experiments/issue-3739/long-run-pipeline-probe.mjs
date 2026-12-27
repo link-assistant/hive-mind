@@ -29,10 +29,10 @@ const cases = {
   dots: fill('.'),
   'cyrillic-letters': fill('Ж', size / 2),
 };
-const core = await import('../../src/credential-sanitization-core.lib.mjs');
-const encoded = await import('../../src/encoded-credential-detection.lib.mjs');
-const stream = await import('../../src/log-sanitize-stream.lib.mjs');
-const tokens = await import('../../src/token-sanitization.lib.mjs');
+const core = await import('../../src/lib/logging/sanitize/credential-sanitization-core.mjs');
+const encoded = await import('../../src/lib/logging/sanitize/encoded-credential-detection.mjs');
+const stream = await import('../../src/lib/logging/sanitize-stream.mjs');
+const tokens = await import('../../src/lib/logging/sanitize/token-sanitization.mjs');
 const stages = {
   sanitizeCredentialText: text => core.sanitizeCredentialText(text),
   findCredentialResiduals: text => core.findCredentialResiduals(text),

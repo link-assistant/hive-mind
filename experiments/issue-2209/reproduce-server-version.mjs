@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer } from 'node:http';
-import { prepareFormalAiRuntime, resetFormalAiRuntimeCache } from '../../src/formal-ai-runtime.lib.mjs';
+import { prepareFormalAiRuntime, resetFormalAiRuntimeCache } from '../../src/lib/formal-ai/runtime.mjs';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'formal-ai-version-probe-'));
 let requests = 0;

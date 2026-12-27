@@ -17,7 +17,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { inspectPackageManager } from './check-package-manager.lib.mjs';
+import { inspectPackageManager } from './lib/check-package-manager.mjs';
 
 const projectRoot = resolve(process.argv[2] ?? join(fileURLToPath(new URL('.', import.meta.url)), '..'));
 

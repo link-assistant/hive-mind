@@ -16,9 +16,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { DISK_PHASE_AFTER_AGENT, DISK_PHASE_AFTER_CLONE, buildDiskMarker } from '../src/solve.disk-diagnostics.lib.mjs';
-import { RESOURCE_PHASE_SOLVE_EXIT, RESOURCE_PHASE_SOLVE_START, buildResourceMarker } from '../src/solve.resource-diagnostics.lib.mjs';
-import { __setIsolationRunnerForTests, buildDiskDiagnosticsExtraSection, getActiveSessionCount, monitorSessions, resetSessionMonitorForTests, trackSession } from '../src/session-monitor.lib.mjs';
+import { DISK_PHASE_AFTER_AGENT, DISK_PHASE_AFTER_CLONE, buildDiskMarker } from '../src/lib/cli/solve/disk-diagnostics.mjs';
+import { RESOURCE_PHASE_SOLVE_EXIT, RESOURCE_PHASE_SOLVE_START, buildResourceMarker } from '../src/lib/cli/solve/resource-diagnostics.mjs';
+import { __setIsolationRunnerForTests, buildDiskDiagnosticsExtraSection, getActiveSessionCount, monitorSessions, resetSessionMonitorForTests, trackSession } from '../src/lib/sessions/monitor/index.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -173,7 +173,7 @@ await test('session monitor falls back to last Docker writable-layer sample', as
     });
 
     assert.equal(getActiveSessionCount(false), 0, 'completed session is removed after notification');
-    assert.equal(sizeCalls, 2, 'terminal pass retries a fresh writable-layer sample');
+    assert.equal(sizeCalls, 1, 'completion never waits for another writable-layer walk');
     assert.equal(edits.length, 1, 'completion message was edited once');
     assert.match(edits[0].text, /Container filesystem size:/);
     assert.match(edits[0].text, /On start:\s+52 KB/);

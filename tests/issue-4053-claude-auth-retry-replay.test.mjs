@@ -18,7 +18,7 @@ process.env.HIVE_MIND_PROVIDER_STATUS_CHECK = 'false';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { SUBSCRIPTION_BLOCKED_MARKER, formatSubscriptionErrorReport } from '../src/subscription-error.lib.mjs';
+import { SUBSCRIPTION_BLOCKED_MARKER, formatSubscriptionErrorReport } from '../src/lib/limits/subscription-error.mjs';
 
 const { replay, SESSION_ID } = await import('../experiments/issue-3759/replay.mjs');
 

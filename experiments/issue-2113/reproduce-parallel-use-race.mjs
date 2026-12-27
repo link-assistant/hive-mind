@@ -36,7 +36,7 @@ const SPECIFIER = 'command-stream';
 
 if (process.argv[2] === '--child') {
   const mode = process.argv[3];
-  const { ensureUseM, fetchUseMCodeFromCdn } = await import('../../src/use-m-bootstrap.lib.mjs');
+  const { ensureUseM, fetchUseMCodeFromCdn } = await import('../../src/lib/runtime/modules/use-m-bootstrap.mjs');
 
   if (mode === 'raw') {
     // Model the pre-fix code path: the unguarded loader straight from the CDN.

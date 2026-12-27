@@ -5,7 +5,7 @@
  * Issue #1092: `-- model` does not produce error
  *
  * This script tests how different malformed arguments are parsed
- * and validates the actual detection function from option-suggestions.lib.mjs
+ * and validates the actual detection function from lib/cli/option-suggestions.mjs
  */
 
 import { fileURLToPath } from 'url';
@@ -15,7 +15,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 // Import the actual detection function
-const { detectMalformedFlags } = await import('../src/option-suggestions.lib.mjs');
+const { detectMalformedFlags } = await import('../src/lib/cli/option-suggestions.mjs');
 
 // Test scenarios to validate malformed argument patterns
 const testCases = [

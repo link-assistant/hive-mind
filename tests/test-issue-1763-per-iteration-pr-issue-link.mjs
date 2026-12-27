@@ -20,7 +20,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-import { ensureIssueLinkInPullRequestBody } from '../src/pr-issue-linking.lib.mjs';
+import { ensureIssueLinkInPullRequestBody } from '../src/lib/github/pulls/pr-issue-linking.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -55,17 +55,17 @@ async function readSource(relPath) {
 // the PR body.
 const iterationSites = [
   {
-    file: 'src/solve.watch.lib.mjs',
+    file: 'src/lib/github/solve/watch.mjs',
     description: 'watch / temporary-watch iteration loop',
     iterationContextMarker: 'Resuming watch mode',
   },
   {
-    file: 'src/solve.auto-merge.lib.mjs',
+    file: 'src/lib/github/merge/auto-merge.mjs',
     description: 'auto-restart-until-mergeable iteration loop',
     iterationContextMarker: 'Checking if PR is now mergeable',
   },
   {
-    file: 'src/solve.auto-ensure.lib.mjs',
+    file: 'src/lib/github/solve/auto-ensure.mjs',
     description: 'finalize requirements-check iteration loop',
     iterationContextMarker: 'FINALIZE iteration',
   },

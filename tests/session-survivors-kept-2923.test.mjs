@@ -7,7 +7,7 @@
  *
  * That server is Hive Mind's own task-owned Formal AI runtime: it is cached for
  * the next session (restart iterations, verification) and stopped when Hive Mind
- * exits (exit-handler.lib.mjs → stopFormalAiRuntimes). Reporting it as a leftover
+ * exits (lib/runtime/exit-handler.mjs → stopFormalAiRuntimes). Reporting it as a leftover
  * was a false positive that hides real leftovers (issue #2395).
  *
  * @hive-mind-test-suite default
@@ -18,7 +18,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { keepProcessAcrossSessions, logProcessesSurvivingSession, releaseKeptProcess } from '../src/session-survivors.lib.mjs';
+import { keepProcessAcrossSessions, logProcessesSurvivingSession, releaseKeptProcess } from '../src/lib/sessions/survivors.mjs';
 
 const TEMP_DIR = '/tmp/gh-issue-solver-1791563735645';
 const FORMAL_AI_SERVER = { pid: 1833, cwd: TEMP_DIR, command: 'formal-ai serve --agent-mode --host 127.0.0.1 --port 42375' };
@@ -71,7 +71,7 @@ test('a released server is reported again', async () => {
 });
 
 test('the Formal AI runtime marks the server it starts and releases it when it stops it', async () => {
-  const source = await readFile(new URL('../src/formal-ai-runtime.lib.mjs', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/lib/formal-ai/runtime.mjs', import.meta.url), 'utf8');
   assert.match(source, /keepProcessAcrossSessions\(server\.pid,/);
   assert.match(source, /releaseKeptProcess\(server\?\.pid\)/);
 });

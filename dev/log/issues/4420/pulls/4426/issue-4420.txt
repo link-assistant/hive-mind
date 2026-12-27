@@ -1,0 +1,48 @@
+title:	[Umbrella] Completed solve tasks must not fail solely because auto-merge is blocked by an already-closed issue
+state:	OPEN
+author:	konard (Konstantin Diachenko)
+labels:	bug, documentation, enhancement
+comments:	1
+assignees:
+projects:
+milestone:
+issue-type:	Bug
+parent:
+sub-issues:	link-assistant/hive-mind#4402, link-assistant/hive-mind#4403
+sub-issues-completed:	0/2
+blocked-by:
+blocking:
+number:	4420
+--
+## Goal
+
+Fix both recent cases below and this umbrella itself in a single pull request, so completed work is not reported as a failed task when the only auto-merge blocker is that the linked issue is already closed.
+
+## Scope and evidence
+
+- #4402 — execution `3cf2c388-2865-4bec-8d4d-07aae105c70f`, `ui` #337: PR #341 was ready with passing checks, but auto-merge reported `Issue #337 has been closed. (issue_closed)` and the task exited 1.
+- #4403 — execution `b0f6da2f-af88-4ad2-a2ff-700570db38e1`, `ui` #336: PR #340 was ready with passing checks, but auto-merge reported `Issue #336 has been closed. (issue_closed)` and the task exited 1.
+
+Both target issues were closed before the task ran. The solver still created a follow-up PR and then failed only when auto-merge refused to merge because the linked issue was closed. The failure is a closed-issue state-handling bug, not a failed solution.
+
+## Requirements
+
+- Handle `issue_closed` as a non-fatal auto-merge condition for an otherwise-complete, ready PR with a clear operator-facing status.
+- Avoid turning the task into an exit-1 failure solely because the linked issue is already closed.
+- Preserve the working PR/branch and keep the PR notice actionable.
+- Add regression tests covering an already-closed issue before solve and auto-merge blocked by `issue_closed`.
+- Keep unrelated auto-merge and task-failure causes out of this umbrella.
+
+## Sub-issues to fix in the same pull request
+
+- #4402
+- #4403
+
+## Definition of done
+
+- [ ] One pull request fixes this umbrella and every sub-issue above.
+- [ ] The pull request closes this umbrella and #4402, #4403.
+- [ ] Regression tests cover closed-issue detection and the auto-merge `issue_closed` path.
+- [ ] Completed work is not reported as a task failure solely because the linked issue is closed.
+
+<sub>Umbrella issue</sub>

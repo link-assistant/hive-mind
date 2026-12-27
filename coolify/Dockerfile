@@ -19,7 +19,7 @@
 #
 # Build: docker build -f coolify/Dockerfile -t konard/hive-mind .
 
-ARG FORMAL_AI_VERSION=0.359.9
+ARG FORMAL_AI_VERSION=0.359.11
 ARG HIVE_MIND_RUST_BUILDER_IMAGE=rust:1.100-slim-bookworm
 ARG HIVE_MIND_BOX_IMAGE=ghcr.io/link-foundation/box:2.10.7
 ARG HIVE_MIND_DOCKER_CLI_IMAGE=docker:29.10.2-cli
@@ -37,19 +37,21 @@ ARG FORMAL_AI_VERSION
 # in, OPENSSL_STATIC links libssl into the binary and the copy into the Ubuntu
 # 24.04 runtime below stays independent of the runtime's OpenSSL soname; when
 # openssl-sys is absent both are inert (see docs/case-studies/issue-2146).
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends curl pkg-config libssl-dev && \
+RUN apt-get update --error-on=any -o Acquire::Retries=3 && \
+    apt-get install -o Acquire::Retries=3 -y --no-install-recommends curl pkg-config libssl-dev && \
     rm -rf /var/lib/apt/lists/*
 ENV OPENSSL_STATIC=1
-COPY scripts/install-image-formal-ai.sh /tmp/install-image-formal-ai.sh
-RUN sh /tmp/install-image-formal-ai.sh "${FORMAL_AI_VERSION}"
+COPY scripts/install-image-crate.sh /tmp/install-image-crate.sh
+RUN sh /tmp/install-image-crate.sh formal-ai "${FORMAL_AI_VERSION}"
 
 # Issue #4143: link-cli (`clink`) keeps the binary doublets copy of the bot
 # state (hive-mind-state.links, transactions log on) next to the indented
 # hive-mind-state.lino file. Without it the bot runs .lino-only.
 FROM ${HIVE_MIND_RUST_BUILDER_IMAGE} AS link-cli-builder
-ARG LINK_CLI_VERSION=3.6.2
-RUN cargo install link-cli --version "${LINK_CLI_VERSION}" --locked
+ARG LINK_CLI_VERSION=3.8.0
+RUN apt-get update --error-on=any -o Acquire::Retries=3 && apt-get install -o Acquire::Retries=3 -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+COPY scripts/install-image-crate.sh /tmp/install-image-crate.sh
+RUN sh /tmp/install-image-crate.sh link-cli "${LINK_CLI_VERSION}"
 
 FROM ghcr.io/jqlang/jq:1.8.2@sha256:b9c68867e5766576263a222e91db3de422d802069c7af70440e667a95344e486 AS jq-distribution
 
@@ -73,7 +75,7 @@ ENV FORMAL_AI_INSTALL_GRANT=workspace
 # Formal AI reads issue PNG attachments with Tesseract (formal-ai#1697).
 ENV FORMAL_AI_ATTACHMENT_OCR_LANGUAGES=eng+rus
 USER root
-COPY scripts/install-image-formal-ai-ocr.sh /tmp/install-image-formal-ai-ocr.sh
+COPY scripts/install-image-ubuntu.sh scripts/install-image-formal-ai-ocr.sh /tmp/
 RUN sh /tmp/install-image-formal-ai-ocr.sh
 USER box
 # Release builds pass the exact published package version here. Bake it as the
@@ -190,8 +192,8 @@ COPY --from=jq-distribution /AUTHORS /COPYING /usr/local/share/doc/hive-mind/jq/
 # pointing at browsers the image does not have), then every other version
 # directory is removed. `.node-bin`, `nvm use default` and a bare `node` then
 # all resolve to the same, newest runtime (issue #2187, item A).
-ARG HIVE_MIND_NODE_VERSION=26.15.0
-ARG HIVE_MIND_BUN_VERSION=1.4.5
+ARG HIVE_MIND_NODE_VERSION=26.15.1
+ARG HIVE_MIND_BUN_VERSION=1.5.0
 RUN set -e && \
     . "$NVM_DIR/nvm.sh" && \
     PREVIOUS_GLOBAL_LIB="$(dirname "$(dirname "$(command -v node)")")/lib/node_modules" && \
@@ -213,7 +215,7 @@ RUN set -e && \
       echo "Removing superseded node $(basename "$version_dir")"; \
       rm -rf "$version_dir"; \
     done && \
-    curl -fsSL https://bun.sh/install | bash -s "bun-v${HIVE_MIND_BUN_VERSION}" && \
+    curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 https://bun.sh/install -o /tmp/install-bun.sh && bash /tmp/install-bun.sh "bun-v${HIVE_MIND_BUN_VERSION}" && rm /tmp/install-bun.sh && \
     node --version && \
     npm --version && \
     "$BUN_INSTALL/bin/bun" --version
@@ -247,8 +249,8 @@ RUN mkdir -p /home/box/.local/bin && \
       aarch64) OPAM_ARCH="arm64" ;; \
       *)       OPAM_ARCH="$ARCH" ;; \
     esac && \
-    OPAM_TAG=$(curl -fsSIL -o /dev/null -w '%{url_effective}' https://github.com/ocaml/opam/releases/latest | sed 's|.*/||') && \
-    curl -fsSL "https://github.com/ocaml/opam/releases/download/${OPAM_TAG}/opam-${OPAM_TAG}-${OPAM_ARCH}-linux" -o /home/box/.local/bin/opam && \
+    OPAM_TAG=$(curl -fsSIL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 -o /dev/null -w '%{url_effective}' https://github.com/ocaml/opam/releases/latest | sed 's|.*/||') && \
+    curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 "https://github.com/ocaml/opam/releases/download/${OPAM_TAG}/opam-${OPAM_TAG}-${OPAM_ARCH}-linux" -o /home/box/.local/bin/opam && \
     chmod +x /home/box/.local/bin/opam
 
 # --- AI-specific packages installation ---
@@ -261,7 +263,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     gemini_version=$(node -p 'require("/tmp/hive-mind-source/src/native-gemini/recipe/manifest.json").version') && \
     PATH="$PATH:${HIVE_MIND_IMAGE_NATIVE_BIN}" \
     BUN_INSTALL=/home/box/.hive-native bun install --backend=copyfile -g "@openai/codex@${codex_version}" "@google/gemini-cli@${gemini_version}"
-ARG START_COMMAND_VERSION=1.0.0
+ARG START_COMMAND_VERSION=1.1.1
 
 # Agent must search without executing binaries from its shared data directory.
 # Use the architecture-matched executable supplied by the native adapter input.
@@ -275,6 +277,8 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 # Note: start-command provides `$` CLI for isolation modes (--isolation screen/tmux/docker)
 # The Box base image includes screen. For tmux/docker isolation, ensure they are
 # available in the base image or install them separately.
+# The source mount excludes node_modules. Probe the installed manager and its sanitizer.
+COPY --chmod=0755 scripts/docker-hive-source.sh /usr/local/bin/hive-source
 RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     if [ "${HIVE_MIND_INSTALL_SOURCE}" = "true" ]; then \
       HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" bash /tmp/hive-mind-source/scripts/install-image-package.sh /tmp/hive-mind-source; \
@@ -287,8 +291,8 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     bun install --backend=copyfile -g @link-assistant/claude-profiles && \
     bun install --backend=copyfile -g "start-command@${START_COMMAND_VERSION}" && \
     bash /tmp/hive-mind-source/src/hive-manager/task/apply-start-command-fixes.sh "$BUN_INSTALL/install/global/node_modules/start-command" && \
-    node /tmp/hive-mind-source/experiments/issue-4271/start-command-list.mjs "$BUN_INSTALL/install/global/node_modules/start-command" /tmp/hive-mind-source/src/hive-manager/task/repair-records.mjs && \
-    bun install --backend=copyfile -g gh-setup-git-identity@0.9.0 && \
+    bun /tmp/hive-mind-source/experiments/issue-4271/start-command-list.mjs "$BUN_INSTALL/install/global/node_modules/start-command" "$(hive-source)/hive-manager/task/repair-records.mjs" && \
+    bun install --backend=copyfile -g gh-setup-git-identity@0.10.5 && \
     bun install --backend=copyfile -g gh-pull-all && \
     bun install --backend=copyfile -g gh-load-issue && \
     bun install --backend=copyfile -g gh-load-pull-request && \
@@ -298,13 +302,13 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 # Claude's native installer provides the binary used by explicit `claude update`.
 ENV DISABLE_AUTOUPDATER=1
 ARG HIVE_MIND_AGENTIC_CLI_REFRESH=local
-ARG CLAUDE_CODE_VERSION=2.1.346
-ARG CODEX_CLI_VERSION=0.177.4
-ARG QWEN_CODE_VERSION=0.30.0
-ARG GEMINI_CLI_VERSION=0.73.0
-ARG OPENCODE_VERSION=2.5.1
-ARG COPILOT_CLI_VERSION=1.0.125
-ARG AGENT_CLI_VERSION=0.29.0
+ARG CLAUDE_CODE_VERSION=2.1.358
+ARG CODEX_CLI_VERSION=0.180.0
+ARG QWEN_CODE_VERSION=0.32.0
+ARG GEMINI_CLI_VERSION=0.74.1
+ARG OPENCODE_VERSION=2.6.7
+ARG COPILOT_CLI_VERSION=1.0.129
+ARG AGENT_CLI_VERSION=0.30.0
 ENV HIVE_MIND_CLAUDE_CODE_VERSION="${CLAUDE_CODE_VERSION}" \
     HIVE_MIND_CODEX_CLI_VERSION="${CODEX_CLI_VERSION}" \
     HIVE_MIND_COPILOT_CLI_VERSION="${COPILOT_CLI_VERSION}" \
@@ -313,7 +317,7 @@ ENV HIVE_MIND_CLAUDE_CODE_VERSION="${CLAUDE_CODE_VERSION}" \
     HIVE_MIND_OPENCODE_VERSION="${OPENCODE_VERSION}" \
     HIVE_MIND_AGENT_CLI_VERSION="${AGENT_CLI_VERSION}"
 RUN printf 'Installing agentic CLIs (%s)\n' "$HIVE_MIND_AGENTIC_CLI_REFRESH" && \
-    curl -fsSL https://claude.ai/install.sh -o /tmp/claude-code-install.sh && \
+    curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 https://claude.ai/install.sh -o /tmp/claude-code-install.sh && \
     bash /tmp/claude-code-install.sh "${CLAUDE_CODE_VERSION}" && \
     rm /tmp/claude-code-install.sh && \
     bun install --backend=copyfile -g "@openai/codex@${CODEX_CLI_VERSION}" "@qwen-code/qwen-code@${QWEN_CODE_VERSION}" \
@@ -324,16 +328,16 @@ RUN --network=none --mount=type=bind,source=.,target=/tmp/hive-mind-source,reado
 
 # Google's native installer verifies its platform-specific release checksum.
 # The session parent must belong to box before Docker mounts its children.
-RUN curl -fsSL https://antigravity.google/cli/install.sh -o /tmp/install-antigravity.sh && \
+RUN curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 https://antigravity.google/cli/install.sh -o /tmp/install-antigravity.sh && \
     bash /tmp/install-antigravity.sh --dir /home/box/.local/bin && \
     rm /tmp/install-antigravity.sh && \
     install -d -m 0700 /home/box/.gemini/antigravity-cli && \
     agy --version && agy --help 2>&1 | grep -q -- '--input-format'
 
 # Verify and activate the adapters from the installed Hive Mind package.
-RUN --network=none node "$(dirname "$(readlink -f "$(command -v hive)")")/install-native-gemini.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/gemini"
+RUN --network=none node "$(hive-source)/install-native-gemini.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/gemini"
 RUN --network=none if [ "${HIVE_MIND_BUILD_CUSTOM_CODEX}" = "true" ]; then \
-      HIVE_MIND_NATIVE_CODEX_DEBUG=1 node "$(dirname "$(readlink -f "$(command -v hive)")")/install-native-codex.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/codex"; \
+      HIVE_MIND_NATIVE_CODEX_DEBUG=1 node "$(hive-source)/install-native-codex.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/codex"; \
     fi
 COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/codex
 COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/gemini
@@ -344,13 +348,17 @@ COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/opencode
 # The MCP package exposes its own executable.
 RUN npm install -g @playwright/mcp@latest --no-fund
 
+# Resolve the browser with Box's pinned Playwright, independently of MCP's revision.
+RUN chromium="$(node -p "require('$(npm root -g)/@playwright/test').chromium.executablePath()")" && \
+    test -x "$chromium" && ln -s "$chromium" /home/box/.local/bin/hive-mind-chromium
+
 # Verify both the Playwright CLI fallback and the locally installed MCP package.
 RUN playwright --version && \
     npx --no-install @playwright/mcp --help | grep -q -- '--headless'
 
 # Configure Playwright MCP for Claude CLI — fail the build if registration fails (issue #1514)
 RUN if command -v claude &>/dev/null; then \
-      claude mcp add playwright -s user -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080; \
+      claude mcp add playwright -s user -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080 --executable-path /home/box/.local/bin/hive-mind-chromium; \
     fi
 
 # Issue #2190: keep the global Codex configuration minimal. Codex syncs the
@@ -376,7 +384,7 @@ RUN if command -v codex &>/dev/null; then \
 # Discard build-time arg0 helpers before Codex tries to rename lower-layer directories.
 RUN if command -v codex &>/dev/null; then \
       rm -rf -- "$HOME/.codex/tmp/arg0-linux" && \
-      codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080 && \
+      codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080 --executable-path /home/box/.local/bin/hive-mind-chromium && \
       rm -rf -- "$HOME/.codex/tmp/arg0-linux"; \
     fi
 
@@ -394,6 +402,10 @@ RUN if command -v claude >/dev/null 2>&1; then \
       ! echo "$CODEX_MCP_OUTPUT" | grep -Eiq 'playwright.*(pending|disabled|failed|error|disconnected|not[-_[:space:]]+connected|unavailable|timed[-_[:space:]]+out|(^|[^[:alnum:]_-])timeout($|[^[:alnum:]_-]))' && \
       rm -rf -- "$HOME/.codex/tmp/arg0-linux"; \
     fi
+
+# A connected MCP server can still fail on first navigation. Gate publication on a real page load.
+RUN --mount=type=bind,source=scripts/verify-playwright-mcp.mjs,target=/tmp/verify-playwright-mcp.mjs,readonly \
+    timeout -k 5s 90s node /tmp/verify-playwright-mcp.mjs && rm -rf -- "$HOME/.codex/tmp/arg0-linux"
 
 # --- Disable noisy/unused Claude Code features and tools (issue #1627, issue #1642) ---
 # Autonomous headless hive-mind runs never benefit from tools that wait for
@@ -455,7 +467,7 @@ RUN echo "[user]" > /home/box/.gitconfig && \
     echo "  directory = *" >> /home/box/.gitconfig
 
 # Required installed-package baseline before deployment; no provider access.
-RUN --network=none HIVE_MIND_AGENT_RUNTIME_DEBUG=1 HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" node "$(dirname "$(readlink -f "$(command -v hive)")")/verify-agent-runtime.mjs" --verify-image-versions
+RUN --network=none HIVE_MIND_AGENT_RUNTIME_DEBUG=1 HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" node "$(hive-source)/verify-agent-runtime.mjs" --verify-image-versions
 
 # Runtime configuration
 ENV NODE_ENV=production

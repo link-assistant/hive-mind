@@ -38,13 +38,13 @@ function runTest(name, testFn) {
   }
 }
 
-const solveContent = readFileSync(`${srcDir}/solve.mjs`, 'utf8');
+const solveContent = readFileSync(`${srcDir}/cli/solve.mjs`, 'utf8');
 // Issue #2175: the fork-detection paths themselves moved out of solve.mjs into
-// solve.mode.lib.mjs so solve.mjs stays under the 1350-line CI warning
+// lib/cli/solve/mode.mjs so solve.mjs stays under the 1350-line CI warning
 // threshold. solve.mjs still computes the skipForkForPrivateUpstream flag and
 // passes it in, so the flag tests below still read solve.mjs while the
 // structural fork-detection tests read the module that now holds those paths.
-const modeContent = readFileSync(`${srcDir}/solve.mode.lib.mjs`, 'utf8');
+const modeContent = readFileSync(`${srcDir}/lib/cli/solve/mode.mjs`, 'utf8');
 
 // Test 1: solve.mjs computes a single visibility-aware bypass flag
 runTest('solve.mjs computes skipForkForPrivateUpstream flag', () => {
@@ -115,11 +115,10 @@ runTest('bypass leaves forkOwner null', () => {
   }
 });
 
-// Test 9: maintainer-modify check requires a fork and a normal work session
-runTest('maintainer-modify check requires forkOwner and skips command preparation', () => {
-  const occurrences = modeContent.split('if (!prepareOnly && forkOwner && argv.allowToPushToContributorsPullRequestsAsMaintainer && argv.autoFork)').length - 1;
-  if (occurrences < 2) {
-    throw new Error('maintainer-modify branch does not require forkOwner in both fork-detection paths');
+// Test 9: #4323 separates clone routing from permission to update a fork PR.
+runTest('both private and public clone paths reach the shared session guard', () => {
+  if (modeContent.indexOf('await guardForkSession(') < modeContent.lastIndexOf('if (skipForkForPrivateUpstream)')) {
+    throw new Error('Fork session guard must cover both clone paths');
   }
 });
 

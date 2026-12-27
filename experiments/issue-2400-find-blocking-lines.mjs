@@ -3,7 +3,7 @@
 // sanitizer refuses to publish. Run it from a checkout of the version under test.
 // Usage: node experiments/issue-2400-find-blocking-lines.mjs <file> [max]
 import fs from 'node:fs/promises';
-import { sanitizeForPublication } from '../src/token-sanitization.lib.mjs';
+import { sanitizeForPublication } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 const [file, max = '20'] = process.argv.slice(2);
 const lines = (await fs.readFile(file, 'utf8')).split('\n');

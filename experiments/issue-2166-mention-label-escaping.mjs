@@ -6,8 +6,8 @@
  * Run: `node experiments/issue-2166-mention-label-escaping.mjs`
  */
 
-import { buildUserMention } from '../src/buildUserMention.lib.mjs';
-import { parseTelegramLegacyMarkdown } from '../src/telegram-markdown-validator.lib.mjs';
+import { buildUserMention } from '../src/lib/telegram/buildUserMention.mjs';
+import { parseTelegramLegacyMarkdown } from '../src/lib/telegram/messages/telegram-markdown-validator.mjs';
 for (const u of [
   { id: 1, username: 'my_cool_bot' },
   { id: 2, first_name: 'John_Doe' },

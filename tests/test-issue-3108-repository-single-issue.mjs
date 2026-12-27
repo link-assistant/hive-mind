@@ -17,10 +17,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { selectSingleIssueTarget } from '../src/solve.repository-mode.lib.mjs';
-import { prepareRepositoryModeIssue, resolveRepositoryModeTarget } from '../src/solve.repository-mode.run.lib.mjs';
-import { checkRepositoryModeWork, preflightRepositoryTarget, redirectRepositoryArgsToSingleIssue, replyIfRepositoryHasNoWork } from '../src/telegram-solve-repository-preflight.lib.mjs';
-import { parseGitHubUrl } from '../src/github-url-parser.lib.mjs';
+import { selectSingleIssueTarget } from '../src/lib/github/repositories/repository-mode.mjs';
+import { prepareRepositoryModeIssue, resolveRepositoryModeTarget } from '../src/lib/github/repositories/repository-mode.run.mjs';
+import { checkRepositoryModeWork, preflightRepositoryTarget, redirectRepositoryArgsToSingleIssue, replyIfRepositoryHasNoWork } from '../src/lib/telegram/solve/repository-preflight.mjs';
+import { parseGitHubUrl } from '../src/lib/github/urls/url-parser.mjs';
 
 const OWNER = 'link-foundation';
 const REPO = 'lino-objects-codec';
@@ -175,17 +175,19 @@ test('the redirect is skipped when it cannot be applied safely', () => {
 });
 
 test('Telegram applies the redirect after the no-work check and before queueing or launching', async () => {
-  const source = await readFile(new URL('../src/telegram-bot.mjs', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/cli/telegram-bot.mjs', import.meta.url), 'utf8');
   const preflight = source.indexOf('const repositoryPreflight = await preflightRepositoryTarget');
   const redirect = source.indexOf('redirectRepositoryArgsToSingleIssue({', preflight);
   const normalizedUrl = source.indexOf('const normalizedUrl = validation.parsed.canonical', redirect);
   // Issue #4069: the duplicate check also skips the tasks an /after command waits for.
-  const queueCheck = source.indexOf('solveQueue.findLaunchConflict(normalizedUrl', redirect);
-  const launch = source.indexOf("executeAndUpdateMessage(ctx, startingMessage, 'solve'", redirect);
+  const queueCheck = source.indexOf('.findLaunchConflict(normalizedUrl, waitTargets)', redirect);
+  const delegate = source.indexOf("delegation.delegate('solve', injectLanguageIfMissing(args,", redirect);
+  const launch = source.indexOf('solveQueue.enqueue(itemOptions)', redirect);
 
   assert.ok(preflight > 0, 'the repository preflight must be wired into /solve');
   assert.ok(redirect > preflight, 'the single-issue redirect must follow the preflight');
   assert.ok(normalizedUrl > redirect, 'the echoed URL must be computed from the redirected target');
-  assert.ok(queueCheck > redirect, 'duplicate detection must use the issue URL');
+  assert.ok(queueCheck > normalizedUrl, 'duplicate detection must use the issue URL');
+  assert.ok(delegate > queueCheck && delegate < launch, 'orchestration must receive the redirected arguments after duplicate detection and before local launch');
   assert.ok(launch > redirect, 'the session must receive the redirected arguments');
 });

@@ -18,8 +18,8 @@
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
-import { watchTerminalLogSession } from '../src/telegram-terminal-watch-command.lib.mjs';
-import { registerLogCommand } from '../src/telegram-log-command.lib.mjs';
+import { watchTerminalLogSession } from '../src/lib/telegram/commands/telegram-terminal-watch-command.mjs';
+import { registerLogCommand } from '../src/lib/telegram/commands/telegram-log-command.mjs';
 
 let passed = 0;
 let failed = 0;

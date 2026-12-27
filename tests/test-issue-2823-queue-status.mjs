@@ -27,11 +27,11 @@
  */
 
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
-import { SolveQueue, QueueItemStatus, resetSolveQueue } from '../src/telegram-solve-queue.lib.mjs';
-import { formatQueueItemLink, formatQueueSessionFailure, partitionQueueHistory } from '../src/telegram-solve-queue.helpers.lib.mjs';
-import { splitQueueStatusMessage } from '../src/telegram-solve-queue-status-split.lib.mjs';
-import { addSessionCompletionListener, monitorSessions, resetSessionMonitorForTests, trackSession } from '../src/session-monitor.lib.mjs';
-import { preloadAllLocales } from '../src/i18n.lib.mjs';
+import { SolveQueue, QueueItemStatus, resetSolveQueue } from '../src/lib/telegram/solve/queue.mjs';
+import { formatQueueItemLink, formatQueueSessionFailure, partitionQueueHistory } from '../src/lib/telegram/solve/queue.helpers.mjs';
+import { splitQueueStatusMessage } from '../src/lib/telegram/solve/queue-status-split.mjs';
+import { addSessionCompletionListener, monitorSessions, resetSessionMonitorForTests, trackSession } from '../src/lib/sessions/monitor/index.mjs';
+import { preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
 
 await preloadAllLocales();
 

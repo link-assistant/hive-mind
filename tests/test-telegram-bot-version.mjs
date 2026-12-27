@@ -16,7 +16,7 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const projectRoot = join(__dirname, '..');
-const telegramBotPath = join(projectRoot, 'src', 'telegram-bot.mjs');
+const telegramBotPath = join(projectRoot, 'src', 'cli/telegram-bot.mjs');
 
 console.log('='.repeat(80));
 console.log('Unit Tests: Telegram Bot --version Output (Issue #1318)');

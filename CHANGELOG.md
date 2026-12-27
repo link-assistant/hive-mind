@@ -1,5 +1,192 @@
 # @link-assistant/hive-mind
 
+## 2.63.5
+
+### Patch Changes
+
+- 1980a7d: Resolve official model names and metadata for Antigravity selectors, pass model IDs with native reasoning effort where supported, and report estimated session costs including thinking and cached tokens.
+
+## 2.63.4
+
+### Patch Changes
+
+- 349fd27: Keep queue and stop scans moving when a probe stalls. Journal Telegram requests and launch attempts, verify hosted quota before dispatch and report task progress across retries and restarts.
+
+  Add manager diagnostics for launch failures, delivery, stale scans and missing evidence. Verify memory and storage before recovery and preserve failed checkouts before cleanup.
+
+## 2.63.3
+
+### Patch Changes
+
+- 09cf977: Verify Docker task status and repair using Hive Manager with its runtime dependencies in standard, DinD, Coolify and E2E builds.
+- 6aade1c: Queue Telegram work consistently, make targeted stops prompt and observable, reuse open issue pull requests, and recover Codex waits on verified access changes. Count work across resumed sessions, show linked issues in Telegram, and use the PR head repository for screenshot links.
+
+## 2.63.2
+
+### Patch Changes
+
+- 42033ed: Protect Codex SQLite task data across concurrent merges, failed Docker launches, removal and resume. Keep Docker status polling from starving launch saves in the bundled start-command.
+
+## 2.63.1
+
+### Patch Changes
+
+- c21c7e5: Count a failed Docker launch once, explain post-start persistence errors in task reports and incidents, and reconcile stale launch reservations in the bundled start-command CLI.
+
+## 2.63.0
+
+### Minor Changes
+
+- 8f5dc44: Resolve installed runtime scripts from both supported Hive launcher layouts in the standard, Docker-in-Docker and Coolify images. Check these paths before building images.
+- 39772f6: Support GitLab and Bitbucket links in Hive Mind alongside GitHub. Group CLI entry points, command libraries and agent integrations under src/cli, src/lib/cli and src/lib/agents.
+
+## 2.62.1
+
+### Patch Changes
+
+- 9d571fd: Group GitHub operations under src/lib/github and organize internal modules by feature. Keep the existing CLI commands and package entry points.
+
+## 2.62.0
+
+### Minor Changes
+
+- c7ca648: Allow automatic merges for completed and duplicate issues by default. Hold merges for issues closed as not planned. Each reason has its own setting. A ready pull request held solely because the issue is closed now finishes successfully and stays available for review.
+- 24a704a: Preserve interrupted Git work and distinguish live index writers from abandoned locks on recovery. Report each OOM restart and its outcome separately, attach missing attempt logs when enabled, and allow five automatic recoveries by default.
+- a698de2: Retry interrupted transfers for up to 24 hours by default. Keep incomplete checkouts separate from recovery, and include sanitized Git errors in failure notifications. Set `HIVE_MIND_NETWORK_RETRY_BUDGET_MS` to change the wait or disable network retries with zero.
+
+## 2.61.0
+
+### Minor Changes
+
+- 0ab0460: Add an optional experimental hive-x-bot interface that queues GitHub issues and pull requests through the orchestrator and replies once on completion.
+- 21e8f67: Support recorded Docker resume repair with start-command 1.0.3 and 1.0.4 and verify the image launcher before release.
+- 8f85d0c: Fix Telegram polling after transient connection errors when Telegraf passes an abort signal without `throwIfAborted()`. Stop retries if polling is cancelled during backoff.
+
+## 2.60.7
+
+### Patch Changes
+
+- 8a33f65: Preserve git transfer diagnostics across interrupted clones, recognize GitHub EOF responses and retry transient network failures in solve, review and repository utilities.
+
+## 2.60.6
+
+### Patch Changes
+
+- 4833033: Preserve unpushed commits when a task fails, even with a clean working tree. Report the commit SHAs and where the work was saved in failure comments.
+
+## 2.60.5
+
+### Patch Changes
+
+- b0d933b: Start the CLI with locally installed, pinned dependencies even when both CDNs are down. Retry transient connection failures during standalone startup, service requests and downloads while respecting cancellation and avoiding duplicate writes.
+
+## 2.60.4
+
+### Patch Changes
+
+- c7ea791: Isolate Codex SQLite per task, merge completed work into the operator store, quarantine corrupt history before resume and include recovery guidance in failure reports.
+
+## 2.60.3
+
+### Patch Changes
+
+- cc1629f: Use the preinstalled Chromium executable for Playwright MCP in task images and verify browser navigation before publishing them.
+
+## 2.60.2
+
+### Patch Changes
+
+- 79b73bb: Verify the writable Hive Mind state bind during deployment and doctor checks, diagnose unbacked Docker solve locks at startup, and support migration from legacy host files or a stopped container.
+
+## 2.60.1
+
+### Patch Changes
+
+- 784ce73: Bound GitHub waits during task reporting, refresh incident lock heartbeats and recover interrupted publications by their exact attempt marker.
+
+## 2.60.0
+
+### Minor Changes
+
+- 5576f3f: Add default, minimum and auto thinking policies and show the effective effort in Solution Draft Logs, including retries on fallback models.
+
+## 2.59.1
+
+### Patch Changes
+
+- 2830a81: Report survived container OOM events consistently in Telegram and GitHub. Keep recovery on the original PR and checkout, prevent concurrent solves, and distinguish operator stops and prior attempts in task reports.
+
+## 2.59.0
+
+### Minor Changes
+
+- fab1d2e: Add an optional LINO orchestrator for resource-aware solve queues, upstream load balancing and paced or bulk Hive submissions. Use `--use-orchestrator` from the CLI or Telegram. Deploy with Telegram as the default root process or set `HIVE_MIND_MASTER=orchestrator` for a dedicated API with a Telegram sidecar.
+- 7a85512: Keep OCR and native build prerequisites installable when unrelated package mirrors are out of sync. Refresh pinned image tools and npm dependencies.
+- b0a4bf7: Prefer the newest visible GPT-6.3+ Astra over Codex configuration pins, including custom provider pins. Preserve explicit requests and Telegram or API deployment defaults. Simplify session reports, distinguish public estimates from provider charges, flag model and compaction differences, and count unique Codex compaction boundaries.
+
+## 2.58.0
+
+### Minor Changes
+
+- 5ad5ec7: Use Codex by default for solve, fix, hive, task, organize and Telegram model listings. Select Claude explicitly with --tool claude.
+
+## 2.57.0
+
+### Minor Changes
+
+- 4aa12e7: Stop before working on an outside fork without maintainer edits, notify maintainers of manual options and risks, and add an explicit unsafe admin merge option for named pull requests.
+- 4e9b01e: Use scoped CPU time, memory and usable disk capacity for /limits and queue admission. Add a host metrics helper and enforce minimum disk space during one-at-a-time operation.
+
+## 2.56.0
+
+### Minor Changes
+
+- 09284f2: Use GPT-6.3 Astra by default for Codex. Keep explicit choices and configured provider models, use Sol on older installations, and skip unavailable automatic fallbacks.
+
+## 2.55.0
+
+### Minor Changes
+
+- 6e79dac: Add local deployments, isolated shared auth, host diagnostics and reviewed proxy experiments to hive-manager.
+
+## 2.54.9
+
+### Patch Changes
+
+- 7bcd715: Retry GitHub reads after EOF, distinguish unavailable merge permissions from denied access, and report stopped auto-merge and inconclusive verification in session logs and Telegram.
+
+## 2.54.8
+
+### Patch Changes
+
+- e73bd1d: Clean up autonomous CLI workers, reconcile queue counts, keep unavailable providers visible and report configured compaction and Codex sub-session evidence.
+
+## 2.54.7
+
+### Patch Changes
+
+- 6d1a93c: Repair yanked Serde pins in image builds and CI, and reject incomplete npm audit reports.
+- 1649074: Verify each native Claude client completes a shared refresh in Docker, including recovery from a refused expired request.
+
+## 2.54.6
+
+### Patch Changes
+
+- 1fa227b: Preserve Antigravity work and continue after quota resets. Apply Antigravity account quota thresholds to the Telegram solve queue and hold tasks when either quota window is exhausted. Restore Codex usage bars for operator-managed authentication.
+- 4c8fe58: Validate Antigravity models before launching work, resolve family aliases such as `hydrogen` with the requested thinking level, and disable the native background updater in headless runs.
+
+## 2.54.5
+
+### Patch Changes
+
+- 138e822: Resolve Codex defaults, aliases, and capacity fallbacks using the custom provider configured in Codex. Validate models before cloning and pass concrete provider model IDs from Telegram to isolated tasks.
+
+## 2.54.4
+
+### Patch Changes
+
+- 2d6d94a: Keep agent sessions running when terminal sanitization withholds output, recognize sanitizer failures in task reports, and stop Codex subprocesses when stream handling aborts. Update the sanitizer to preserve long Codex JSON output containing escaped quotes and percent signs.
+
 ## 2.54.3
 
 ### Patch Changes
@@ -4380,7 +4567,7 @@ message cannot be modified`, permanently poisoning the on-disk session — so an
 
   Two combining root causes:
   1. **`getActiveRepoWorkflows()` swallowed exceptions** in
-     [`src/github-merge.lib.mjs`](./src/github-merge.lib.mjs) and returned
+     [`src/github-merge.lib.mjs`](./src/lib/github/merge/merge.mjs) and returned
      `[]`. Rate-limit responses became "this repo has no workflows", which the
      merge gate treated as "no CI configured, safe to merge".
   2. **No gh API call site had rate-limit retry**. The existing
@@ -4391,13 +4578,13 @@ message cannot be modified`, permanently poisoning the on-disk session — so an
 
   Fix:
   - **New rate-limit module**
-    [`src/github-rate-limit.lib.mjs`](./src/github-rate-limit.lib.mjs) with
+    [`src/github-rate-limit.lib.mjs`](./src/lib/github/rate-limit.mjs) with
     `isRateLimitError`, `parseRateLimitReset`, `fetchNextRateLimitReset`,
     `computeRateLimitWait`, `ghWithRateLimitRetry`, `execGhWithRetry`,
     `wrapDollarWithGhRetry`. Applies the issue's policy:
     `wait = (resetTime − now) + bufferMs (10 min) + random(0..jitterMs) (0..5 min)`,
     reusing `limitReset.bufferMs` / `limitReset.jitterMs` from
-    [`src/config.lib.mjs`](./src/config.lib.mjs) (introduced in #1236).
+    [`src/config.lib.mjs`](./src/lib/config/config.mjs) (introduced in #1236).
   - **Propagate errors instead of swallowing**. `getActiveRepoWorkflows()`
     no longer wraps the gh call in try/catch that returns `[]`. Errors bubble
     up; the merge gate sees the failure and stops.
@@ -4413,14 +4600,14 @@ message cannot be modified`, permanently poisoning the on-disk session — so an
   - **Marker imports** in 17 callee files that receive `$` as a parameter,
     declaring rate-limit awareness for the ESLint rule.
   - **Queue threshold lowered** from 75% to 50% in
-    [`src/queue-config.lib.mjs`](./src/queue-config.lib.mjs).
+    [`src/queue-config.lib.mjs`](./src/lib/queue/config.mjs).
   - **Custom ESLint rule**
     [`eslint-rules/no-direct-gh-exec.mjs`](./eslint-rules/no-direct-gh-exec.mjs)
     flags any unsafe `gh` exec call site; files that import a known-safe
     wrapper are exempted at file scope.
 
   Tests:
-  - [`tests/github-rate-limit.test.mjs`](./tests/github-rate-limit.test.mjs)
+  - [`tests/github-rate-limit.test.mjs`](./tests/github/rate-limit.test.mjs)
     — 22 unit tests covering `isRateLimitError` (primary, secondary,
     abuse-detection, stderr, cause-chain), `parseRateLimitReset` (header
     variants), `computeRateLimitWait` (future / null / past reset, jitter
@@ -4494,9 +4681,9 @@ skipComments: false`. Now `npm run lint` catches the failure locally before
   ```
 
   Two compounding root causes in
-  [`src/github-merge.lib.mjs`](./src/github-merge.lib.mjs)
+  [`src/github-merge.lib.mjs`](./src/lib/github/merge/merge.mjs)
   `getActiveBranchRuns()` (and the parallel
-  [`src/github-merge-repo-actions.lib.mjs`](./src/github-merge-repo-actions.lib.mjs)
+  [`src/github-merge-repo-actions.lib.mjs`](./src/lib/github/merge/repo-actions.mjs)
   `getAllActiveRepoRuns()` introduced by issue #1503):
   1. **No `maxBuffer` override on `gh api --paginate --slurp`.** Node's default
      `child_process.exec` buffer is 1 MB; the unfiltered `actions/runs` response
@@ -4888,14 +5075,14 @@ skipComments: false`. Now `npm run lint` catches the failure locally before
   Resolves the four "strange things" the issue reported by changing both the
   public-pricing math and the rendered output:
   - **R1 — `$0.040000` residual eliminated.** `calculateModelCost`
-    ([`src/claude.lib.mjs`](./src/claude.lib.mjs)) now bills Anthropic
+    ([`src/claude.lib.mjs`](./src/lib/agents/tools/claude.mjs)) now bills Anthropic
     server-side tools. `web_search` is charged at the documented
     $10 / 1 000 requests rate (= $0.01 / req) via the new constants module
-    [`src/anthropic-server-tool-pricing.lib.mjs`](./src/anthropic-server-tool-pricing.lib.mjs).
+    [`src/anthropic-server-tool-pricing.lib.mjs`](./src/lib/agents/claude/pricing/server-tool-pricing.mjs).
     For the issue's PR #1707 run that comes out to exactly the previously-shown
     $0.040000 / +0.16% delta, so the public-pricing total now reconciles with
     Anthropic's reported `total_cost_usd`. `accumulateModelUsage`
-    ([`src/claude.budget-stats.lib.mjs`](./src/claude.budget-stats.lib.mjs))
+    ([`src/claude.budget-stats.lib.mjs`](./src/lib/agents/claude/runtime/budget-stats.mjs))
     also picks up `usage.server_tool_use.web_search_requests` from JSONL.
   - **R2 — Haiku sub-session line includes input information.** Sub-agent
     models never appear as the responding model in the parent JSONL, so
@@ -4923,7 +5110,7 @@ skipComments: false`. Now `npm run lint` catches the failure locally before
   (PR-comment renderer) share the helper, so the two paths render identically.
 
   Also adds **`dumpBudgetTrace`**
-  ([`src/claude.budget-stats.lib.mjs`](./src/claude.budget-stats.lib.mjs)),
+  ([`src/claude.budget-stats.lib.mjs`](./src/lib/agents/claude/runtime/budget-stats.mjs)),
   a verbose-only structured per-model trace (peak request, cumulative
   input/cache_write 5m+1h split/cache_read/output, server-tool counts with
   implied dollar cost, public and Anthropic-reported costs, and the data

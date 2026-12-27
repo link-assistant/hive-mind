@@ -27,9 +27,9 @@ import os from 'os';
 import path from 'path';
 import { promises as fs } from 'fs';
 
-import { classifyCloneError, cleanPartialClone } from '../src/solve.repository.lib.mjs';
+import { classifyCloneError, cleanPartialClone } from '../src/lib/github/repositories/repository.mjs';
 import { isTransientNetworkError } from '../src/lib.mjs';
-import { verifyDefaultBranchAndStatus } from '../src/solve.repo-setup.lib.mjs';
+import { verifyDefaultBranchAndStatus } from '../src/lib/github/repositories/repo-setup.mjs';
 
 let passed = 0;
 const check = (label, condition) => {
@@ -67,7 +67,8 @@ check('isTransientNetworkError: ignores 404', isTransientNetworkError({ message:
 // 3. cleanPartialClone — empties a directory in place (does not remove it).
 // ---------------------------------------------------------------------------
 {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'issue-1957-clean-'));
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'issue-1957-clean-'));
+  const dir = path.join(root, 'repo');
   await fs.mkdir(path.join(dir, '.git'), { recursive: true });
   await fs.writeFile(path.join(dir, '.git', 'HEAD'), 'ref: refs/heads/main');
   await fs.writeFile(path.join(dir, 'partial.txt'), 'leftover');
@@ -82,7 +83,8 @@ check('isTransientNetworkError: ignores 404', isTransientNetworkError({ message:
   await fs.rm(dir, { recursive: true, force: true });
 
   // Non-existent directory must not throw.
-  await cleanPartialClone(path.join(os.tmpdir(), 'issue-1957-does-not-exist-xyz'));
+  await cleanPartialClone(dir);
+  await fs.rm(root, { recursive: true, force: true });
   check('cleanPartialClone tolerates a missing directory', true);
 }
 

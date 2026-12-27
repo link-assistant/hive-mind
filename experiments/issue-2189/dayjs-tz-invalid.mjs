@@ -1,6 +1,6 @@
 /**
  * Issue #2189 / R25: dayjs 1.11.22 and 1.11.23 both fix the timezone plugin.
- * src/usage-limit.lib.mjs parses agent-supplied text with `dayjs.tz(value, …)`,
+ * src/lib/limits/usage-limit.mjs parses agent-supplied text with `dayjs.tz(value, …)`,
  * so "invalid value" is a reachable input, not a hypothetical one.
  *
  * Prints what the installed dayjs does with an unparseable value: an Invalid

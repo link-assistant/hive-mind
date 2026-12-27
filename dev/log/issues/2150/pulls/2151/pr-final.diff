@@ -45549,7 +45549,7 @@ index 000000000..d3bee331a
 +
 +
 +--- Test: Issue #487: Exact command with --dry-run ---
-+Command: hive-telegram-bot --token 8490528355:AAFPBDyYA8pPB1Uzl9eD7wbt9Gsj1LAaOEM --allowed-chats (-1002975819706 -1002861722681) --no-hive --solve-overrides (
++Command: hive-telegram-bot --token [REDACTED] --allowed-chats (-1002975819706 -1002861722681) --no-hive --solve-overrides (
 +  --auto-continue
 +  --attach-logs
 +  --verbose
@@ -58515,7 +58515,7 @@ index 000000000..b6e3a803f
 +
 +
 +--- Test: Issue #487: Exact command with --dry-run ---
-+Command: hive-telegram-bot --token 8490528355:AAFPBDyYA8pPB1Uzl9eD7wbt9Gsj1LAaOEM --allowed-chats (-1002975819706 -1002861722681) --no-hive --solve-overrides (
++Command: hive-telegram-bot --token [REDACTED] --allowed-chats (-1002975819706 -1002861722681) --no-hive --solve-overrides (
 +  --auto-continue
 +  --attach-logs
 +  --verbose

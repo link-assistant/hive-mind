@@ -9,9 +9,9 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1688
  */
 
-import { addSubscriber, removeSubscriber, isSubscribed, getSubscriberCount, notifySubscribers, resetSubscribersForTests } from '../src/telegram-subscribers.lib.mjs';
-import { appendPullRequestLine, formatSessionCompletionMessage } from '../src/work-session-formatting.lib.mjs';
-import { trackSession, monitorSessions, resetSessionMonitorForTests, getActiveSessionCount, extractPullRequestUrlFromText } from '../src/session-monitor.lib.mjs';
+import { addSubscriber, removeSubscriber, isSubscribed, getSubscriberCount, notifySubscribers, resetSubscribersForTests } from '../src/lib/telegram/subscribers.mjs';
+import { appendPullRequestLine, formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
+import { trackSession, monitorSessions, resetSessionMonitorForTests, getActiveSessionCount, extractPullRequestUrlFromText } from '../src/lib/sessions/monitor/index.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';

@@ -1,8 +1,8 @@
 // Smoke-test the use-m pins refreshed in PR #2851 (command-stream 2.0.2, links-notation 0.25.2).
-import { ensureUseM } from '../../src/use-m-bootstrap.lib.mjs';
+import { ensureUseM } from '../../src/lib/runtime/modules/use-m-bootstrap.mjs';
 const use = await ensureUseM();
 const { $ } = await use('command-stream@2.0.2');
-const { QUIET_PROBE } = await import('../../src/quiet-probe.lib.mjs');
+const { QUIET_PROBE } = await import('../../src/lib/runtime/quiet-probe.mjs');
 const ok = await $({ mirror: false })`echo hello`;
 console.log('ok', ok.code, JSON.stringify(ok.stdout.toString()));
 const bad = await $(QUIET_PROBE)`sh -c 'echo oops >&2; exit 3'`;

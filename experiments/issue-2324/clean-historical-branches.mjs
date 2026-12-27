@@ -1,6 +1,6 @@
 /** Remove only the three named recovery artifacts, preserving every other tree entry. */
 import { writeFile } from 'node:fs/promises';
-import { ghApi, ghList } from '../../scripts/github-actions.lib.mjs';
+import { ghApi, ghList } from '../../src/lib/github/automation/actions.mjs';
 const repositories = ['konard/test-hello-world-019fb330-fa49-7c9d-a664-b7ea33bb698a', 'konard/test-hello-world-019fb330-00e1-73b9-955e-f357a1600d5b', 'konard/test-hello-world-019fb331-c107-78c7-8ff6-9f127a3c593c'];
 const results = [];
 for (const repository of repositories) {

@@ -7,9 +7,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { DRAFT_STEP, evaluateDraftHealth, findRepeatedFailure, isExecutedAttempt } from '../scripts/formal-ai-draft-health.lib.mjs';
-import { DRAFT_DECISION_CODES, createdDraftPullRequestNumber, isAttemptPullRequest } from '../scripts/formal-ai-draft.lib.mjs';
-import { parseDraftOutcome } from '../scripts/formal-ai-draft-outcome.lib.mjs';
+import { DRAFT_STEP, evaluateDraftHealth, findRepeatedFailure, isExecutedAttempt } from '../src/lib/github/automation/formal-ai-draft-health.mjs';
+import { DRAFT_DECISION_CODES, createdDraftPullRequestNumber, isAttemptPullRequest } from '../src/lib/github/automation/formal-ai-draft.mjs';
+import { parseDraftOutcome } from '../src/lib/github/automation/release/formal-ai-draft-outcome.mjs';
 
 const script = fileURLToPath(new URL('../scripts/formal-ai-draft.mjs', import.meta.url));
 const repository = 'link-assistant/hive-mind';
@@ -151,7 +151,7 @@ test('a successful process with a diagnostics-only PR receives no implementation
 
 test('a draft diff on a moving base remains unverified', { timeout: 30_000 }, () => {
   const pr = pullRequest(81, 'issue-4072-draft', { baseRefOid: 'b'.repeat(40), headRefOid: 'a'.repeat(40), changedFiles: 1 });
-  const result = runDraft({ after: [pr], files: ['src/fix.mjs'], baseAfterFiles: 'c'.repeat(40), created: 81, verbose: true });
+  const result = runDraft({ after: [pr], files: ['src/cli/fix.mjs'], baseAfterFiles: 'c'.repeat(40), created: 81, verbose: true });
   assert.equal(result.status, 1, result.stdout + result.stderr);
   const outcome = parseDraftOutcome(/^draft_outcome=(.*)$/m.exec(result.output)?.[1]);
   assert.equal(outcome.primary.code, 'unverified_effect');
@@ -161,7 +161,7 @@ test('a draft diff on a moving base remains unverified', { timeout: 30_000 }, ()
 
 test('a process success with verified implementation paths can proceed to review', { timeout: 30_000 }, () => {
   const pr = pullRequest(81, 'issue-4072-draft', { baseRefOid: 'b'.repeat(40), headRefOid: 'a'.repeat(40), changedFiles: 1 });
-  const result = runDraft({ after: [pr], files: ['src/fix.mjs'], created: 81 });
+  const result = runDraft({ after: [pr], files: ['src/cli/fix.mjs'], created: 81 });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const outcome = parseDraftOutcome(/^draft_outcome=(.*)$/m.exec(result.output)?.[1]);
   assert.equal(outcome.primary.code, 'implementation_present');

@@ -47,6 +47,8 @@ jobs:
         run: bash scripts/docker-pr-build.sh "$IMAGE_VARIANT"
       - name: Verify system & development tools in the running container
         if: ${{ !inputs.coolify }}
+        env:
+          HIVE_MIND_CI_VERBOSE: ${{ vars.HIVE_MIND_CI_VERBOSE || 'false' }}
         run: bash scripts/docker-pr-verify-containers.sh "$IMAGE_VARIANT"
       - name: Preserve synthetic tool-data gate diagnostics
         if: ${{ failure() && !inputs.coolify }}

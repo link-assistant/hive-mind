@@ -1,5 +1,5 @@
 // Issue #2293: what failOnRepeatedCiFailure does against a fake `gh`/`git`.
-import { failOnRepeatedCiFailure, getNoProgressFailure, resetNoProgressFailure } from '../../src/session-progress.lib.mjs';
+import { failOnRepeatedCiFailure, getNoProgressFailure, resetNoProgressFailure } from '../../src/lib/sessions/progress.mjs';
 const calls = [];
 const $ = (options, ...rest) => {
   const run = async (strings, ...values) => {

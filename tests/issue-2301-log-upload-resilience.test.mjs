@@ -13,10 +13,10 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { splitLogIntoLineAlignedParts, summarizeUploadFailure, uploadLogWithGhUploadLog } from '../src/log-upload.lib.mjs';
-import { buildLogUploadFailureComment, formatLogLinkLines, postLogUploadFailureComment } from '../src/log-upload-failure.lib.mjs';
-import { attachLogToGitHub } from '../src/github.lib.mjs';
-import { isToolGeneratedComment, LOG_UPLOAD_FAILED_MARKER } from '../src/tool-comments.lib.mjs';
+import { splitLogIntoLineAlignedParts, summarizeUploadFailure, uploadLogWithGhUploadLog } from '../src/lib/github/logs/log-upload.mjs';
+import { buildLogUploadFailureComment, formatLogLinkLines, postLogUploadFailureComment } from '../src/lib/github/logs/log-upload-failure.mjs';
+import { attachLogToGitHub } from '../src/lib/github/index.mjs';
+import { isToolGeneratedComment, LOG_UPLOAD_FAILED_MARKER } from '../src/lib/github/comments/tool-comments.mjs';
 
 // The failing run's gh-upload-log output, trimmed (see docs/case-studies/issue-2301).
 const HTTP_408_OUTPUT = `Options: {

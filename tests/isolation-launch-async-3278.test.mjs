@@ -10,10 +10,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { installGitPushGuard } from '../src/git-push-guard.lib.mjs';
-import { planDockerGitConfig } from '../src/isolation-runner.git-config.lib.mjs';
-import { getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/isolation-runner.lib.mjs';
-import { getRouterCredentialMounts } from '../src/router-sidecar.lib.mjs';
+import { installGitPushGuard } from '../src/lib/git/push-guard.mjs';
+import { planDockerGitConfig } from '../src/lib/docker/isolation/git-config.mjs';
+import { getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/lib/docker/isolation/index.mjs';
+import { getRouterCredentialMounts } from '../src/lib/router/sidecar.mjs';
 
 const SYNC_NAMES = ['existsSync', 'statSync', 'accessSync', 'mkdirSync', 'writeFileSync', 'chmodSync', 'readFileSync'];
 

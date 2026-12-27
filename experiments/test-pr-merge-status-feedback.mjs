@@ -9,7 +9,7 @@
  * 3. PR state and merge status are NOT reported when in good states
  */
 
-import { detectAndCountFeedback } from '../src/solve.feedback.lib.mjs';
+import { detectAndCountFeedback } from '../src/lib/github/solve/feedback.mjs';
 
 console.log('🧪 Test: PR and Merge Status Feedback (Issue #320)');
 console.log('================================================\n');

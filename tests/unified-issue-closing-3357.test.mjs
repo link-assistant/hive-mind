@@ -16,10 +16,10 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createFakeGitHub } from '../experiments/issue-3354/fake-github.mjs';
-import { runCloseLinkedIssues } from '../src/close-linked-issues.lib.mjs';
-import { fetchRequirementSources } from '../src/issue-completion.lib.mjs';
-import { createRequirementsReportTemplate, formatRequirementsReport } from '../src/issue-requirements.lib.mjs';
-import { sweepMergedPullRequests } from '../src/merged-pr-sweeper.lib.mjs';
+import { runCloseLinkedIssues } from '../src/lib/github/issues/close-linked-issues.mjs';
+import { fetchRequirementSources } from '../src/lib/github/issues/completion.mjs';
+import { createRequirementsReportTemplate, formatRequirementsReport } from '../src/lib/github/issues/issue-requirements.mjs';
+import { sweepMergedPullRequests } from '../src/lib/github/pulls/merged-pr-sweeper.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const experiments = join(root, 'experiments', 'issue-3354');
@@ -107,20 +107,20 @@ test('the merged-PR sweeper and close-linked-issues give the same result, withou
 
 test('every closing path goes through closeIntendedIssuesAfterMerge; the old implementations are gone', async () => {
   const source = name => readFile(join(root, 'src', name), 'utf8');
-  for (const name of ['github-merge.lib.mjs', 'solve.auto-merge.lib.mjs', 'solve.auto-merge-attempt.lib.mjs', 'telegram-merge-queue.lib.mjs', 'merged-pr-sweeper.lib.mjs', 'close-linked-issues.lib.mjs', 'post-merge-issue-closing.lib.mjs', 'github-issue-auto-close.lib.mjs', 'issue-link-verification.lib.mjs']) {
+  for (const name of ['lib/github/merge/merge.mjs', 'lib/github/merge/auto-merge.mjs', 'lib/github/merge/auto-merge-attempt.mjs', 'lib/telegram/merge/queue.mjs', 'lib/github/pulls/merged-pr-sweeper.mjs', 'lib/github/issues/close-linked-issues.mjs', 'lib/github/issues/post-merge-issue-closing.mjs', 'lib/github/issues/issue-auto-close.mjs', 'lib/github/issues/issue-link-verification.mjs']) {
     const text = await source(name);
     for (const removed of ['closeLinkedIssuesAfterMerge', 'closeLinkedIssueIfNotAutoClosed', 'ensureLinkedIssueClosedAfterMerge', 'github-merge-issue-close']) assert.ok(!text.includes(removed), `${name} still mentions ${removed}`);
     assert.ok(!text.includes('extractLinkedIssueNumber('), `${name} picks one issue with extractLinkedIssueNumber`);
   }
   // Solve merges through mergePullRequest with the shared switches and reports its result.
-  for (const name of ['solve.auto-merge.lib.mjs', 'solve.auto-merge-attempt.lib.mjs']) {
+  for (const name of ['lib/github/merge/auto-merge.mjs', 'lib/github/merge/auto-merge-attempt.mjs']) {
     const text = await source(name);
     assert.match(text, /mergePullRequest\(owner, repo, prNumber, \{[^}]*\.\.\.issueClosingOptions\(argv\) \}/, name);
     assert.match(text, /appendIssueClosingSection\(/, name);
   }
-  assert.match(await source('github-merge.lib.mjs'), /closeIssuesAfterMerge\(links\.snapshot/);
-  assert.match(await source('merged-pr-sweeper.lib.mjs'), /closeIntendedIssuesAfterMerge\(/);
+  assert.match(await source('lib/github/merge/merge.mjs'), /closeIssuesAfterMerge\(links\.snapshot/);
+  assert.match(await source('lib/github/pulls/merged-pr-sweeper.mjs'), /closeIntendedIssuesAfterMerge\(/);
   // The remaining extractLinkedIssueNumber callers pick a primary issue or sync labels; none closes issues.
   const callers = execFileSync('git', ['grep', '-l', 'extractLinkedIssueNumber(', '--', 'src'], { cwd: root, encoding: 'utf8' }).trim().split('\n').sort();
-  assert.deepEqual(callers, ['src/github-linking.lib.mjs', 'src/github-merge-ready-sync.lib.mjs']);
+  assert.deepEqual(callers, ['src/lib/github/linking.mjs', 'src/lib/github/merge/ready-sync.mjs']);
 });

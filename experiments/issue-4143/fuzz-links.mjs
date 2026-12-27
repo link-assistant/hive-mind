@@ -3,8 +3,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createLinksStore, decodeDoublets, encodeDoublets } from '../../src/bot-state-links.lib.mjs';
-import { normalizeStringTree, stringTreesEqual } from '../../src/bot-state-lino.lib.mjs';
+import { createLinksStore, decodeDoublets, encodeDoublets } from '../../src/lib/telegram/state/state-links.mjs';
+import { normalizeStringTree, stringTreesEqual } from '../../src/lib/telegram/state/state-lino.mjs';
 const alphabet = ['a', 'x', '0', ' ', '"', '(', ')', ':', '\n', '-', '_', '.', '~', 'é', '#'];
 let seed = Number(process.argv[2] || 1);
 const rnd = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;

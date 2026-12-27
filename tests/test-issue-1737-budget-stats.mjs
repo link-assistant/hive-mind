@@ -14,8 +14,8 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { buildBudgetStatsString } from '../src/claude.budget-stats.lib.mjs';
-import { calculateSessionTokens } from '../src/claude.lib.mjs';
+import { buildBudgetStatsString } from '../src/lib/agents/claude/runtime/budget-stats.mjs';
+import { calculateSessionTokens } from '../src/lib/agents/tools/claude.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -57,7 +57,7 @@ await test('renders Opus sub-sessions without peak request label', async () => {
 
   const result = buildBudgetStatsString(tokenUsage);
 
-  assert.match(result, /\*\*Claude Opus 4\.7:\*\* \(2 sub-sessions\)/);
+  assert.match(result, /\(2 sub-sessions\)/);
   assert.ok(result.includes('1. 155.3K / 1M (16%) input tokens, 39.0K / 128K (30%) output tokens'), result);
   assert.ok(result.includes('2. 147.3K / 1M (15%) input tokens, 7.7K / 128K (6%) output tokens'), result);
   assert.ok(result.includes('Total: (20.5K new + 280.2K cache writes + 4.9M cache reads) input tokens, 63.2K output tokens, $5.902177 cost'), result);

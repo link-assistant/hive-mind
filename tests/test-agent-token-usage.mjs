@@ -11,8 +11,8 @@
  * - Issue #1250 fix: streaming accumulation handles concatenated JSON
  */
 
-import { parseAgentTokenUsage, createAgentTokenUsage, accumulateAgentStepFinishUsage } from '../src/agent.lib.mjs';
-import { buildCostInfoString } from '../src/github-cost-info.lib.mjs';
+import { parseAgentTokenUsage, createAgentTokenUsage, accumulateAgentStepFinishUsage } from '../src/lib/agents/tools/agent.mjs';
+import { buildCostInfoString } from '../src/lib/github/cost-info.mjs';
 
 // Test framework
 let testsPassed = 0;
@@ -234,6 +234,9 @@ runTest('sums cost from multiple steps', () => {
   const result = parseAgentTokenUsage(output);
 
   assertEqual(result.totalCost, 0.003, 'Should sum costs');
+  assertEqual(result.providerTotalCostUSD, 0.003, 'All steps have prices');
+  const partial = parseAgentTokenUsage(output.replace('"cost":0.001,', ''));
+  assertEqual(partial.providerTotalCostUSD, null, 'A partial sum cannot be compared to the full estimate');
 });
 
 runTest('sums decimal costs without binary floating-point drift', () => {
@@ -252,6 +255,7 @@ runTest('handles zero cost (free models)', () => {
   const result = parseAgentTokenUsage(output);
 
   assertEqual(result.totalCost, 0, 'Should sum to zero for free models');
+  assertEqual(result.providerTotalCostUSD, 0, 'Explicit zero is a reported total');
 });
 
 // ==== Real-world format test ====
@@ -533,7 +537,7 @@ runTest('Regression: mixed stdout/stderr streaming accumulation', () => {
   // Simulate stderr tokens (same format, different source)
   const stderrEvents = [{ type: 'step_finish', part: { cost: 0, tokens: { input: 300, output: 150 } } }];
 
-  // Process all events (both streams call the same accumulator in agent.lib.mjs)
+  // Process all events (both streams call the same accumulator in lib/agents/tools/agent.mjs)
   for (const event of [...stdoutEvents, ...stderrEvents]) {
     accumulate(event);
   }

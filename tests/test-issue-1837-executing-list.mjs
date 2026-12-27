@@ -14,9 +14,9 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1837
  */
 
-import { trackSession, resetSessionMonitorForTests, getRunningSessionItems, NON_ISOLATION_SESSION_TIMEOUT_MS } from '../src/session-monitor.lib.mjs';
-import { SolveQueue, resetSolveQueue } from '../src/telegram-solve-queue.lib.mjs';
-import { collectExecutingItems } from '../src/telegram-solve-queue.helpers.lib.mjs';
+import { trackSession, resetSessionMonitorForTests, getRunningSessionItems, NON_ISOLATION_SESSION_TIMEOUT_MS } from '../src/lib/sessions/monitor/index.mjs';
+import { SolveQueue, resetSolveQueue } from '../src/lib/telegram/solve/queue.mjs';
+import { collectExecutingItems } from '../src/lib/telegram/solve/queue.helpers.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #1837: executing-task list');

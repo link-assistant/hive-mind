@@ -9,8 +9,8 @@
  */
 
 import assert from 'node:assert/strict';
-import { SolveQueue, resetSolveQueue } from '../src/telegram-solve-queue.lib.mjs';
-import { resetLimitCache } from '../src/limits.lib.mjs';
+import { SolveQueue, resetSolveQueue } from '../src/lib/telegram/solve/queue.mjs';
+import { resetLimitCache } from '../src/lib/limits/index.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

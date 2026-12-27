@@ -12,7 +12,7 @@ console.log('Current process.argv:', process.argv);
 
 try {
   // Import hive.mjs - this should NOT execute the main logic
-  const hiveModule = await import('../src/hive.mjs');
+  const hiveModule = await import('../src/cli/hive.mjs');
   console.log('✅ Successfully imported hive.mjs with telegram-bot args');
   console.log('✅ createYargsConfig is available:', typeof hiveModule.createYargsConfig === 'function');
   console.log('✅ No argument parsing error occurred');

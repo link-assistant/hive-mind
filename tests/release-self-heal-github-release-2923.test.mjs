@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { decideRelease, githubReleaseExists } from '../scripts/check-release-needed.lib.mjs';
+import { decideRelease, githubReleaseExists } from '../src/lib/github/automation/check-release-needed.mjs';
 
 const silent = { log() {}, warn() {} };
 const decide = ({ releases, changesetCount = 0, version = '2.35.1' }) => decideRelease({ changesetCount, version, isPublished: async () => true, hasGithubRelease: async candidate => (releases === null ? null : releases.includes(candidate)), logger: silent });

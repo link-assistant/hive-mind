@@ -1,0 +1,13 @@
+✔ Dockerfile runs all three installed helpers from the resolved source directory (0.551459ms)
+✔ Dockerfile.dind runs all three installed helpers from the resolved source directory (0.572292ms)
+✔ coolify/Dockerfile runs all three installed helpers from the resolved source directory (0.115875ms)
+✔ image tools resolve through a global hive symlink to ./src/cli/hive.mjs (4.66275ms)
+✔ image tools resolve through a global hive symlink to src/hive.mjs (3.302792ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 41.232208

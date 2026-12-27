@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { withSharedAuthRefreshLock } from '../src/shared-auth-refresh-lock.lib.mjs';
+import { withSharedAuthRefreshLock } from '../src/lib/auth/shared-auth-refresh-lock.mjs';
 
 const helper = fileURLToPath(new URL('../experiments/issue-3785/shared-refresh-lock-worker.mjs', import.meta.url));
 const workers = new Map();
@@ -97,7 +97,12 @@ for (const cancellation of ['deadline', 'abort']) {
       entered = true;
     });
     if (cancellation === 'abort') controller.abort();
-    await assert.rejects(pending, /shared authentication refresh lock/iu);
+    await assert.rejects(pending, error => {
+      assert.match(error.message, /shared authentication refresh lock/iu);
+      assert.equal(error.code, cancellation === 'deadline' ? 'ETIMEDOUT' : undefined);
+      assert.ok(!error.message.includes(directory));
+      return true;
+    });
     assert.equal(entered, false);
     assert.equal(owner.child.exitCode, null);
     owner.child.kill('SIGKILL');

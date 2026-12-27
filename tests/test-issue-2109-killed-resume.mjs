@@ -16,12 +16,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { monitorSessions, resetSessionMonitorForTests, trackSession } from '../src/session-monitor.lib.mjs';
-import { buildResumeCommand, readLastSessionIdFromLog } from '../src/session-resume.lib.mjs';
-import { serializeSessionInfo } from '../src/session-store.lib.mjs';
-import { buildExecuteAndUpdateMessage } from '../src/telegram-command-execution.lib.mjs';
-import { createIsolationAwareQueueCallback } from '../src/telegram-isolation.lib.mjs';
-import { createQueueExecuteCallback, SolveQueue } from '../src/telegram-solve-queue.lib.mjs';
+import { monitorSessions, resetSessionMonitorForTests, trackSession } from '../src/lib/sessions/monitor/index.mjs';
+import { buildResumeCommand, readLastSessionIdFromLog } from '../src/lib/sessions/resume.mjs';
+import { serializeSessionInfo } from '../src/lib/sessions/store.mjs';
+import { buildExecuteAndUpdateMessage } from '../src/lib/telegram/messages/telegram-command-execution.mjs';
+import { createIsolationAwareQueueCallback } from '../src/lib/telegram/isolation.mjs';
+import { createQueueExecuteCallback, SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
 import { assert, getFailCount, printSummary } from './test-helpers.mjs';
 
 console.log('Testing issue #2109: safe killed-session resume instructions');

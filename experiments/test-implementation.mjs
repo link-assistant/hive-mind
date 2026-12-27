@@ -12,7 +12,7 @@ const __dirname = dirname(__filename);
 const projectRoot = join(__dirname, '..');
 
 // Import the rate limit detection function
-const githubLib = await import(join(projectRoot, 'github.lib.mjs'));
+const githubLib = await import(join(projectRoot, 'lib/github/index.mjs'));
 const { isRateLimitError } = githubLib;
 
 console.log('🧪 Testing Rate Limit Detection Function');
@@ -83,11 +83,11 @@ console.log(`\n📊 Rate Limit Detection Tests: ${allTestsPassed ? '✅ All Pass
 console.log('\n🧪 Testing Page Size Implementation');
 console.log('==================================\n');
 
-// Read the github.lib.mjs file to verify page size logic
+// Read the lib/github/index.mjs file to verify page size logic
 import { readFileSync } from 'fs';
 
 try {
-  const githubLibContent = readFileSync(join(projectRoot, 'github.lib.mjs'), 'utf8');
+  const githubLibContent = readFileSync(join(projectRoot, 'lib/github/index.mjs'), 'utf8');
 
   console.log('Checking page size implementation:');
 
@@ -115,7 +115,7 @@ try {
     allTestsPassed = false;
   }
 } catch (error) {
-  console.log(`  ❌ Failed to read github.lib.mjs: ${error.message}`);
+  console.log(`  ❌ Failed to read lib/github/index.mjs: ${error.message}`);
   allTestsPassed = false;
 }
 

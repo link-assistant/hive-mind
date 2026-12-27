@@ -8,9 +8,9 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { buildRouterTaskEnv } from '../../src/router-isolation.lib.mjs';
-import { ROUTER_ROUTE_DIALECTS } from '../../src/router-routes.lib.mjs';
-import { startRouterAuthGuard } from '../../src/router-auth-guard.lib.mjs';
+import { buildRouterTaskEnv } from '../../src/lib/router/isolation.mjs';
+import { ROUTER_ROUTE_DIALECTS } from '../../src/lib/router/routes.mjs';
+import { startRouterAuthGuard } from '../../src/lib/router/auth-guard.mjs';
 
 if (process.argv[2] === '--child') {
   const home = process.argv[3];

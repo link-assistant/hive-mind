@@ -2,7 +2,7 @@
 
 /**
  * Writes the localized sales-script flowcharts (issue #4236) to docs/assets/sales-script:
- *   sales-script.<lang>.svg  1200 × 1200 vector generated from scripts/sales-script-diagram.lib.mjs
+ *   sales-script.<lang>.svg  1200 × 1200 vector generated from scripts/lib/sales-script-diagram.mjs
  *   sales-script.<lang>.png  2400 × 2400 render of that SVG made with headless Chrome
  *   manifest.json            SHA-256 of every SVG and the PNG rendered from it
  *
@@ -27,7 +27,7 @@ import { mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { SALES_SCRIPT_ASSET_DIR, SALES_SCRIPT_LANGUAGES, SALES_SCRIPT_PNG_SCALE, SALES_SCRIPT_SIZE, buildSalesScriptSvg, readPngSize, salesScriptAssetName } from './sales-script-diagram.lib.mjs';
+import { SALES_SCRIPT_ASSET_DIR, SALES_SCRIPT_LANGUAGES, SALES_SCRIPT_PNG_SCALE, SALES_SCRIPT_SIZE, buildSalesScriptSvg, readPngSize, salesScriptAssetName } from './lib/sales-script-diagram.mjs';
 
 const REQUIRED_FONTS = {
   en: ['DejaVu Sans'],

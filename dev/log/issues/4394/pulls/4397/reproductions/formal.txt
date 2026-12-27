@@ -1,0 +1,30 @@
+✔ an issue with an open PR at the end of the image pull skips Docker and GitHub mutations (100.867541ms)
+✔ a concurrent PR that the failed attempt did not create gets no finalization or outputs (104.755709ms)
+✔ only the PR created by solve is drafted and labelled, even on failure with another new PR (190.045417ms)
+✔ a successful process with a diagnostics-only PR receives no implementation credit (240.851375ms)
+✔ a draft diff on a moving base remains unverified (179.293458ms)
+✔ a process success with verified implementation paths can proceed to review (178.298667ms)
+✔ a PR reported by solve that predates the attempt is left alone (98.393792ms)
+✔ the attempt fails closed when the open-PR census is unavailable (65.581208ms)
+✔ the creation report must name a new open PR on the issue branch in the current repository (0.508709ms)
+✔ the health check treats occupancy as a policy skip and counts only launched attempts (0.219625ms)
+✔ the event decision and dry run do not check live occupancy (55.556291ms)
+✔ October 30 replay keeps the missing effect, exit 5, external 403 and Actions evidence (0.758667ms)
+✔ health groups the capability gap even when optional upload results differ (0.758834ms)
+✔ task and verification outcomes stay distinct from process and publication (0.212042ms)
+✔ a successful candidate can recover from intermediate compile and runtime errors (0.05025ms)
+✔ Formal AI #1485 deferral stays before effects and does not count as execution (0.191042ms)
+✔ only a same-source continuation with passing independent checks gets no-op acceptance (0.539875ms)
+✔ job lookup binds the numeric job to the current runner and run attempt (0.229291ms)
+✔ the direct Formal AI workflow entry point publishes a consumable draft record (71.416459ms)
+✔ artifact staging only sends recognized logs through the sanitizer (304.867376ms)
+✔ December 17 diagnostics retain the evidence-only stop without crediting implementation (0.320583ms)
+✔ a no-change exit retains the draft planner stop even if GitHub has no stable diff yet (0.250041ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1669.099792

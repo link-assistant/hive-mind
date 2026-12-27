@@ -1,0 +1,21 @@
+issue	execution_or_session_prefix	attempt	time_UTC	observation
+3435	d5173fa1	original	21:45:36	Claude 137, solve 1
+3435	1a664acf	recovery	21:47:26	retry exited 127
+3435	1a664acf	recovery	21:47:38	stale launch comment arrived 12s later
+3532	16c0000f	recovery	2026-10-18T15:03:20Z	docker-start reused a84a2357
+3532	16c0000f	recovery	2026-10-18T15:06:42Z	reported dead despite actual success at 17:23:56
+4261	667779fa	1	2026-12-09T14:45:29Z	tsc heap abort quoted inside earlier tool result
+4261	667779fa	1	2026-12-09T15:06:16Z	cgroup 26 events and 5 kills, Claude 137, solve 1
+4261	a2917610	1	2026-12-09T15:09:08Z	fresh fallback, second PR opened
+4261	a2917610	1	2026-12-09T15:24:39Z	child OOM, work continued
+4261	a2917610	1	2026-12-09T18:00:14Z	stop requested
+4261	a2917610	1	2026-12-09T18:00:25Z	exit 137 during pre-commit with 21 modified and 6 untracked files
+4261	a2917610	1	2026-12-09T18:05:10Z	Telegram completion after 9.4 MB log upload
+4293	7bd07310	1	2026-12-13T16:07:58Z	first bot observation, earlier phase sample at 15:22:22
+4293	7bd07310	1	2026-12-13T17:16:41Z	end, 16 events and 5 kills
+4334	a0fd949a	1	2026-12-16T17:06:31Z	mainOom and exit 137, historical interrupt text inside JSON
+4339	f62023bb	2	2026-12-16T17:08:10Z	same container, new clone overlooked old edits
+4333	a0fd949a	2	2026-12-16T17:16:12Z	EEXIST in Codex execution home, exit 1
+4341	a0fd949a	2	2026-12-16T17:16:12Z	latest failure hid attempt 1 OOM
+4347	e2d07cc8	1	2026-12-17T14:54:56.000Z	start-command first observed cgroup OOM
+4347	e2d07cc8	1	2026-12-17T14:55:14.960Z	bot observation, 3 events and 2 kills, final exit 0

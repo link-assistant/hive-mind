@@ -11,7 +11,7 @@
  * Usage: node experiments/issue-2130/probe-pwd.mjs [cwd]
  */
 
-import { ensureUseM } from '../../src/use-m-bootstrap.lib.mjs';
+import { ensureUseM } from '../../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 const use = await ensureUseM();
 const { $ } = await use('command-stream');

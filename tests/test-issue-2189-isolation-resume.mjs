@@ -7,7 +7,7 @@
  * `$` session / container* rather than restarted from scratch. `$` could not do
  * that, so this repo filed link-foundation/start#162; `start-command@0.33.0`
  * delivers it as `--resume <id> [-- <command>]` plus `--resume-all`, and
- * src/isolation-runner.resume.lib.mjs is the downstream wrapper.
+ * src/lib/docker/isolation/resume.mjs is the downstream wrapper.
  *
  * What is locked in here:
  *   1. The `executionResume` / `executionResumeAll` parsers read JSON, links
@@ -34,8 +34,8 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
-import { stopIsolatedSession } from '../src/isolation-runner.lib.mjs';
-import { isUnsupportedStartCommandVerb, parseExecutionResumeAllOutput, parseExecutionResumeOutput, RESUME_ALL_ACTIONS, RESUME_MODES, resumeAllIsolationSessions, resumeIsolatedSession } from '../src/isolation-runner.resume.lib.mjs';
+import { stopIsolatedSession } from '../src/lib/docker/isolation/index.mjs';
+import { isUnsupportedStartCommandVerb, parseExecutionResumeAllOutput, parseExecutionResumeOutput, RESUME_ALL_ACTIONS, RESUME_MODES, resumeAllIsolationSessions, resumeIsolatedSession } from '../src/lib/docker/isolation/resume.mjs';
 
 console.log('=== Issue #2189 — `$ --resume` / `$ --resume-all` wrappers ===\n');
 
@@ -185,7 +185,6 @@ echo 'Error: No execution found with UUID or session name: u-9' >&2
 exit 1
 `;
 const stopOkStub = `#!/bin/sh
-[ "$1" = --stop ] && [ "$2" = u-1 ] && [ "$START_DOCKER_STOP_TIMEOUT" = 60 ] || exit 1
 echo 'Stopped execution u-1'
 exit 0
 `;

@@ -14,7 +14,7 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { prepareFormalAiRuntime } from '../../src/formal-ai-runtime.lib.mjs';
+import { prepareFormalAiRuntime } from '../../src/lib/formal-ai/runtime.mjs';
 
 const PROMPT = process.env.HIVE_E2E_PROMPT || 'Create a file named hello.txt in the current directory whose entire content is the single line: Hello World. Then stop.';
 

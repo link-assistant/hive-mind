@@ -35,11 +35,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { classifyDockerRegistryError, ensureFormalAiSidecarImage, resolveFormalAiSidecarImageCandidates } from '../src/formal-ai-image.lib.mjs';
-import { acquireFormalAiSidecarForTask } from '../src/formal-ai-isolation.lib.mjs';
-import { FORMAL_AI_SIDECAR_CONTAINER_NAME, acquireFormalAiSidecar, writeFormalAiSidecarState } from '../src/formal-ai-sidecar.lib.mjs';
-import { updateFormalAiSidecarWhenIdle } from '../src/formal-ai-updater.lib.mjs';
-import { FORMAL_AI_BOOTSTRAP_VERSION, FORMAL_AI_MINIMUM_VERSION } from '../src/formal-ai-version.lib.mjs';
+import { classifyDockerRegistryError, ensureFormalAiSidecarImage, resolveFormalAiSidecarImageCandidates } from '../src/lib/formal-ai/image.mjs';
+import { acquireFormalAiSidecarForTask } from '../src/lib/formal-ai/isolation.mjs';
+import { FORMAL_AI_SIDECAR_CONTAINER_NAME, acquireFormalAiSidecar, writeFormalAiSidecarState } from '../src/lib/formal-ai/sidecar.mjs';
+import { updateFormalAiSidecarWhenIdle } from '../src/lib/formal-ai/updater.mjs';
+import { FORMAL_AI_BOOTSTRAP_VERSION, FORMAL_AI_MINIMUM_VERSION } from '../src/lib/formal-ai/version.mjs';
 import { createDockerSimulator } from './formal-ai-docker-simulator.mjs';
 
 const PUBLISHED_IMAGE = `ghcr.io/link-assistant/formal-ai:${FORMAL_AI_BOOTSTRAP_VERSION}`;
@@ -259,8 +259,11 @@ const fastSidecar = { healthAttempts: 2, healthDelayMs: 0, sleepImpl: async () =
   await writeFormalAiSidecarState({ lastUsedAt: new Date().toISOString() }, { env });
   const docker = createDockerSimulator({ images: { 'ghcr.io/link-assistant/formal-ai:latest': 'sha256:old' }, pullError: 'dial tcp 140.82.121.33:443: i/o timeout' });
   const logs = [];
-  const result = await updateFormalAiSidecarWhenIdle({ env, run: docker.run, log: async line => logs.push(line), healthAttempts: 2, healthDelayMs: 0, sleepImpl: async () => {} });
+  // The simulator always times out. Give this update less time than the
+  // first network backoff so it reports the failure to the next cycle.
+  const result = await updateFormalAiSidecarWhenIdle({ env, run: docker.run, pullTimeoutMs: 200, log: async line => logs.push(line), healthAttempts: 2, healthDelayMs: 0, sleepImpl: async () => {} });
 
+  assert.equal(docker.calls.filter(call => call.startsWith('pull ')).length, 1);
   assert.equal(result.classification, 'network');
   assert.equal(result.permanent, false);
   const warning = logs.find(line => line.includes('Could not pull'));

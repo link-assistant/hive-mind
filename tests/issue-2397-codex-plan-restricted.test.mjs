@@ -15,9 +15,9 @@
  */
 
 import assert from 'node:assert/strict';
-import { detectSubscriptionError, formatSubscriptionErrorSummary, SUBSCRIPTION_ERROR_KINDS } from '../src/subscription-error.lib.mjs';
+import { detectSubscriptionError, formatSubscriptionErrorSummary, SUBSCRIPTION_ERROR_KINDS } from '../src/lib/limits/subscription-error.mjs';
 import { extractToolErrorCore, formatToolExecutionFailure } from '../src/lib.mjs';
-import { isUsageLimitError } from '../src/usage-limit.lib.mjs';
+import { isUsageLimitError } from '../src/lib/limits/usage-limit.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -43,7 +43,7 @@ test('the Codex ChatGPT-account model rejection is classified as plan restricted
 });
 
 test('solve.mjs failure path classifies the rendered tool failure the same way', () => {
-  // Mirrors src/solve.mjs: detectSubscriptionError({ message: extractToolErrorCore(...) || toolFailureMessage, tool }).
+  // Mirrors src/cli/solve.mjs: detectSubscriptionError({ message: extractToolErrorCore(...) || toolFailureMessage, tool }).
   const toolResult = { success: false, errorInfo: { message: CODEX_MESSAGE } };
   const toolFailureMessage = formatToolExecutionFailure({ tool: 'codex', toolResult });
   assert.equal(toolFailureMessage, `CODEX execution failed with ${CODEX_MESSAGE}`);

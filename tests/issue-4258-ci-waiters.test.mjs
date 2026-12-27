@@ -13,17 +13,17 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { waitForCommitCI } from '../src/github-merge-ci.lib.mjs';
-import { waitForBranchCI } from '../src/github-merge-ci-wait.lib.mjs';
-import { selectPendingRuns, waitForDefaultBranchCi } from '../src/fix.ci-wait.lib.mjs';
-import { evaluateBranchCIHealth } from '../src/github-branch-ci-health.lib.mjs';
-import { checkWorkflowApprovalStatus } from '../src/contributing-guidelines.lib.mjs';
-import { checkCIConsensus } from '../src/github-merge-repo-actions.lib.mjs';
-import { RUN_KINDS, decideGhostRunStop } from '../src/github-ci-unstarted-runs.lib.mjs';
-import { createStuckCiMonitor } from '../src/solve.auto-merge-stuck-ci.lib.mjs';
-import { ACTIONS_STATES } from '../src/ci-state/lib/actions-availability.mjs';
+import { waitForCommitCI } from '../src/lib/github/merge/ci.mjs';
+import { waitForBranchCI } from '../src/lib/github/merge/ci-wait.mjs';
+import { selectPendingRuns, waitForDefaultBranchCi } from '../src/lib/github/fix/ci-wait.mjs';
+import { evaluateBranchCIHealth } from '../src/lib/github/ci/branch-ci-health.mjs';
+import { checkWorkflowApprovalStatus } from '../src/lib/github/repositories/contributing-guidelines.mjs';
+import { checkCIConsensus } from '../src/lib/github/merge/repo-actions.mjs';
+import { RUN_KINDS, decideGhostRunStop } from '../src/lib/github/ci/ci-unstarted-runs.mjs';
+import { createStuckCiMonitor } from '../src/lib/github/merge/auto-merge-stuck-ci.mjs';
+import { ACTIONS_STATES } from '../src/lib/github/ci/actions-availability.mjs';
 import { CI_STOP_REASONS, TERMINAL_CI_BLOCKER_TYPES, buildActionsDisabledBlocker, buildApprovalRequiredBlocker, findTerminalCiBlocker } from '../src/ci-state/lib/decision.mjs';
-import { describeStopReason } from '../src/automation-stop-reporting.lib.mjs';
+import { describeStopReason } from '../src/lib/automation/automation-stop-reporting.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const mangoDir = join(root, 'dev/log/issues/4258/pulls/4259/github/mango_ba_prompts');
@@ -264,13 +264,13 @@ test('decideGhostRunStop: bounded, and never while a re-trigger is in flight or 
 // ---------------------------------------------------------------- streaming vs restart parity
 
 test('parity: the streaming handler and the restart loop treat the same blockers as terminal', () => {
-  const autoMerge = readFileSync(join(root, 'src/solve.auto-merge.lib.mjs'), 'utf8');
-  const bidirectional = readFileSync(join(root, 'src/bidirectional-interactive.lib.mjs'), 'utf8');
-  const helpers = readFileSync(join(root, 'src/solve.auto-merge-helpers.lib.mjs'), 'utf8');
+  const autoMerge = readFileSync(join(root, 'src/lib/github/merge/auto-merge.mjs'), 'utf8');
+  const bidirectional = readFileSync(join(root, 'src/lib/github/comments/bidirectional-interactive.mjs'), 'utf8');
+  const helpers = readFileSync(join(root, 'src/lib/github/merge/auto-merge-helpers.mjs'), 'utf8');
   assert.match(autoMerge, /const terminalCiBlocker = await logTerminalCiBlocker\(blockers, 'auto-restart-until-mergeable'\);/, 'the restart loop asks for a terminal CI blocker');
   assert.match(autoMerge, /if \(terminalCiBlocker\) return await stopWatch\(terminalCiBlocker\.type/, 'the restart loop stops on it');
   assert.match(helpers, /const blocker = findTerminalCiBlocker\(blockers\);/, 'the helper uses the shared decision');
-  assert.match(bidirectional, /import \{ TERMINAL_CI_BLOCKER_TYPES \} from '\.\/ci-state\/lib\/decision\.mjs'/);
+  assert.match(bidirectional, /import \{ TERMINAL_CI_BLOCKER_TYPES \} from '\.\.\/\.\.\/\.\.\/ci-state\/lib\/decision\.mjs'/);
   assert.match(bidirectional, /TERMINAL_CI_BLOCKER_TYPES\.includes\(b\.type\)/, 'the streaming handler forwards a terminal CI blocker');
   assert.match(bidirectional, /b\.type !== 'billing_limit'/, 'the streaming handler forwards a billing limit');
   assert.deepEqual([...TERMINAL_CI_BLOCKER_TYPES].sort(), [CI_STOP_REASONS.ACTIONS_DISABLED, CI_STOP_REASONS.APPROVAL_REQUIRED].sort());

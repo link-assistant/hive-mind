@@ -1,5 +1,5 @@
 // Quick check: checkWorkflowApprovalStatus judges the HEAD commit's runs only.
-import { checkWorkflowApprovalStatus } from '../src/contributing-guidelines.lib.mjs';
+import { checkWorkflowApprovalStatus } from '../src/lib/github/repositories/contributing-guidelines.mjs';
 const runs = [
   { name: 'CI', status: 'action_required', conclusion: null, event: 'pull_request' },
   { name: 'Lint', status: 'completed', conclusion: 'action_required', event: 'pull_request_target' },

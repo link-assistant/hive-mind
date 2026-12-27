@@ -1,13 +1,13 @@
 // Smoke test: verify all 6 prompt builders include the work-language directive
 process.env.NODE_PATH = './node_modules';
 
-import { setLocale, setWorkLocale, t, initI18n } from '../src/i18n.lib.mjs';
-import { buildSystemPrompt as buildClaude } from '../src/claude.prompts.lib.mjs';
-import { buildSystemPrompt as buildAgent } from '../src/agent.prompts.lib.mjs';
-import { buildSystemPrompt as buildCodex } from '../src/codex.prompts.lib.mjs';
-import { buildSystemPrompt as buildGemini } from '../src/gemini.prompts.lib.mjs';
-import { buildSystemPrompt as buildOpencode } from '../src/opencode.prompts.lib.mjs';
-import { buildSystemPrompt as buildQwen } from '../src/qwen.prompts.lib.mjs';
+import { setLocale, setWorkLocale, t, initI18n } from '../src/lib/i18n/i18n.mjs';
+import { buildSystemPrompt as buildClaude } from '../src/lib/prompts/claude.mjs';
+import { buildSystemPrompt as buildAgent } from '../src/lib/prompts/agent.mjs';
+import { buildSystemPrompt as buildCodex } from '../src/lib/prompts/codex.mjs';
+import { buildSystemPrompt as buildGemini } from '../src/lib/prompts/gemini.mjs';
+import { buildSystemPrompt as buildOpencode } from '../src/lib/prompts/opencode.mjs';
+import { buildSystemPrompt as buildQwen } from '../src/lib/prompts/qwen.mjs';
 
 const argv = {
   branchName: 'issue-1-test',

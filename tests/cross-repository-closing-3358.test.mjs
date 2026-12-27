@@ -9,8 +9,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createFakeGitHub } from '../experiments/issue-3354/fake-github.mjs';
-import { checkIssueLinksBeforeMerge } from '../src/issue-link-verification.lib.mjs';
-import { closeIntendedIssuesAfterMerge, fetchMergedPullRequestSnapshot, issueClosingOptions } from '../src/post-merge-issue-closing.lib.mjs';
+import { checkIssueLinksBeforeMerge } from '../src/lib/github/issues/issue-link-verification.mjs';
+import { closeIntendedIssuesAfterMerge, fetchMergedPullRequestSnapshot, issueClosingOptions } from '../src/lib/github/issues/post-merge-issue-closing.mjs';
 
 const SHA = 'd'.repeat(40);
 const context = { owner: 'link-assistant', repo: 'hive-mind', prNumber: 900 };

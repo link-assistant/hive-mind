@@ -31,9 +31,9 @@
  * @see https://github.com/link-foundation/start/issues/162
  */
 
-import { planSameContainerResume, resumeKilledSessionInPlace, IN_PLACE_SKIP_REASONS } from '../src/session-kill-resume.in-place.lib.mjs';
-import { recoverKilledSession, KILL_RESUME_ATTEMPTS_FIELD } from '../src/session-kill-resume.lib.mjs';
-import { RESUME_MODES } from '../src/isolation-runner.resume.lib.mjs';
+import { planSameContainerResume, resumeKilledSessionInPlace, IN_PLACE_SKIP_REASONS } from '../src/lib/sessions/kill/resume.in-place.mjs';
+import { recoverKilledSession, KILL_RESUME_ATTEMPTS_FIELD } from '../src/lib/sessions/kill/resume.mjs';
+import { RESUME_MODES } from '../src/lib/docker/isolation/resume.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #2189: a killed session is resumed in its own container');

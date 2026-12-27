@@ -8,10 +8,10 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
-import { resolveClaudeAuthorityCredentialsPath } from '../src/claude-auth-authority.lib.mjs';
-import { formatCodexLimitsSection, formatUsageMessage, getCachedClaudeLimits, getCachedCodexLimits, getLimitCache, resolveLimitsCredentialPaths, resetLimitCache } from '../src/limits.lib.mjs';
-import { DISPLAY_THRESHOLDS, QUEUE_CONFIG, resolveWeeklyQueueThreshold } from '../src/queue-config.lib.mjs';
-import { checkApiLimits, checkSystemResources } from '../src/telegram-solve-queue.throttling.lib.mjs';
+import { resolveClaudeAuthorityCredentialsPath } from '../src/lib/agents/claude/auth/authority.mjs';
+import { formatCodexLimitsSection, formatUsageMessage, getCachedClaudeLimits, getCachedCodexLimits, getLimitCache, resolveLimitsCredentialPaths, resetLimitCache } from '../src/lib/limits/index.mjs';
+import { DISPLAY_THRESHOLDS, QUEUE_CONFIG, resolveWeeklyQueueThreshold } from '../src/lib/queue/config.mjs';
+import { checkApiLimits, checkSystemResources } from '../src/lib/telegram/solve/queue.throttling.mjs';
 
 const fixtureHome = await mkdtemp(join(tmpdir(), 'queue-thresholds-4190-'));
 after(() => rm(fixtureHome, { recursive: true, force: true }));
@@ -36,10 +36,12 @@ const expectedMetrics = {
   claudeWeekly: 'CLAUDE_WEEKLY',
   codex5Hour: 'CODEX_5_HOUR_SESSION',
   codexWeekly: 'CODEX_WEEKLY',
+  antigravity5Hour: 'ANTIGRAVITY_5_HOUR_SESSION',
+  antigravityWeekly: 'ANTIGRAVITY_WEEKLY',
   githubApi: 'GITHUB_API',
 };
 
-test('six defaults are 61.8% and both weekly fallbacks are 97%', () => {
+test('short window and resource defaults are 61.8% and weekly fallbacks are 97%', () => {
   assert.deepEqual(Object.keys(QUEUE_CONFIG.thresholds).sort(), Object.keys(expectedMetrics).sort());
   for (const [metric, alias] of Object.entries(expectedMetrics)) {
     const weekly = metric.endsWith('Weekly');
@@ -56,13 +58,15 @@ test('links notation and environment overrides take precedence over the default 
       '--input-type=module',
       '-e',
       `
-    import { QUEUE_CONFIG, DISPLAY_THRESHOLDS, resolveWeeklyQueueThreshold } from './src/queue-config.lib.mjs';
+    import { QUEUE_CONFIG, DISPLAY_THRESHOLDS, resolveWeeklyQueueThreshold } from './src/lib/queue/config.mjs';
     console.log(JSON.stringify({
       disk: QUEUE_CONFIG.thresholds.disk, diskDisplay: DISPLAY_THRESHOLDS.DISK,
       github: QUEUE_CONFIG.thresholds.githubApi, legacyGithub: QUEUE_CONFIG.GITHUB_API_THRESHOLD,
       ram: QUEUE_CONFIG.thresholds.ram,
       claudeWeekly: resolveWeeklyQueueThreshold('claude', 500),
       codexWeekly: resolveWeeklyQueueThreshold('codex', 100),
+      antigravity5Hour: QUEUE_CONFIG.thresholds.antigravity5Hour,
+      antigravityWeekly: QUEUE_CONFIG.thresholds.antigravityWeekly,
     }));`,
     ],
     {
@@ -71,13 +75,17 @@ test('links notation and environment overrides take precedence over the default 
       timeout: 10000,
       env: {
         ...process.env,
-        HIVE_MIND_QUEUE_CONFIG: '((disk (61.8% reject)) (claude-weekly (0% reject)))',
+        HIVE_MIND_QUEUE_CONFIG: '((disk (61.8% reject)) (claude-weekly (0% reject)) (antigravity-weekly (80% reject)))',
         HIVE_MIND_DISK_THRESHOLD: '0.8',
         HIVE_MIND_GITHUB_API_THRESHOLD: '0.5',
         HIVE_MIND_GITHUB_API_STRATEGY: 'dequeue-one-at-a-time',
         HIVE_MIND_CLAUDE_WEEKLY_THRESHOLD: '0.8',
         HIVE_MIND_CODEX_WEEKLY_THRESHOLD: '0.75',
         HIVE_MIND_CODEX_WEEKLY_STRATEGY: 'enqueue',
+        HIVE_MIND_ANTIGRAVITY_5_HOUR_SESSION_THRESHOLD: '0.55',
+        HIVE_MIND_ANTIGRAVITY_5_HOUR_SESSION_STRATEGY: 'enqueue',
+        HIVE_MIND_ANTIGRAVITY_WEEKLY_THRESHOLD: '0.75',
+        HIVE_MIND_ANTIGRAVITY_WEEKLY_STRATEGY: 'enqueue',
       },
     }
   );
@@ -91,6 +99,8 @@ test('links notation and environment overrides take precedence over the default 
     ram: { value: 0.618, strategy: 'enqueue' },
     claudeWeekly: { value: 0, strategy: 'reject' },
     codexWeekly: { value: 0.75, strategy: 'enqueue' },
+    antigravity5Hour: { value: 0.55, strategy: 'enqueue' },
+    antigravityWeekly: { value: 0.8, strategy: 'reject' },
   });
 });
 
@@ -215,3 +225,17 @@ for (const { name, tool, auth, plan, fiveHour, monthlyUsd, threshold } of [
     assert.equal(request.mock.callCount(), 3, 'Admission reused the three usage samples');
   });
 }
+
+test('unverified Codex admission preserves the dated blocker until a usable weekly meter returns', async () => {
+  const admit = async result => {
+    resetLimitCache();
+    await getCachedCodexLimits(false, { fetchLimits: async () => result });
+    getLimitCache().set('github', { success: true, githubRateLimit: { usedPercentage: 0 } });
+    return checkApiLimits(queue, false, 0, 'codex', english);
+  };
+  const weekly = { success: true, usage: { allModels: { percentage: 5 } } };
+  assert.equal((await admit({ ...weekly, additionalRateLimits: [{ limitReached: true }] })).ok, false);
+  assert.match((await admit({ success: false, failureKind: 'auth' })).reasons.join(' '), /last blocked at/);
+  assert.equal((await admit({ success: true, usage: {} })).ok, false);
+  assert.equal((await admit(weekly)).ok, true);
+});

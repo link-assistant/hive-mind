@@ -13,13 +13,13 @@
 
 import nodeAssert from 'node:assert/strict';
 import { test, asyncTest, printSummary, getFailCount } from './test-helpers.mjs';
-import { buildSystemPrompt as buildClaudeSystemPrompt, buildUserPrompt as buildClaudeUserPrompt } from '../src/claude.prompts.lib.mjs';
-import { buildSystemPrompt as buildCodexSystemPrompt, buildUserPrompt as buildCodexUserPrompt } from '../src/codex.prompts.lib.mjs';
-import { buildSystemPrompt as buildGeminiSystemPrompt, buildUserPrompt as buildGeminiUserPrompt } from '../src/gemini.prompts.lib.mjs';
-import { buildSystemPrompt as buildOpenCodeSystemPrompt, buildUserPrompt as buildOpenCodeUserPrompt } from '../src/opencode.prompts.lib.mjs';
-import { buildSystemPrompt as buildAgentSystemPrompt, buildUserPrompt as buildAgentUserPrompt } from '../src/agent.prompts.lib.mjs';
-import { buildSystemPrompt as buildQwenSystemPrompt, buildUserPrompt as buildQwenUserPrompt } from '../src/qwen.prompts.lib.mjs';
-import { buildPullRequestBaseBranchInterventionMessage, detectForbiddenPullRequestBaseChangeCommand, ensurePullRequestBaseBranch, extractToolCommandTextsFromStreamEvent, getExpectedPullRequestBaseBranch } from '../src/solve.pr-base-guard.lib.mjs';
+import { buildSystemPrompt as buildClaudeSystemPrompt, buildUserPrompt as buildClaudeUserPrompt } from '../src/lib/prompts/claude.mjs';
+import { buildSystemPrompt as buildCodexSystemPrompt, buildUserPrompt as buildCodexUserPrompt } from '../src/lib/prompts/codex.mjs';
+import { buildSystemPrompt as buildGeminiSystemPrompt, buildUserPrompt as buildGeminiUserPrompt } from '../src/lib/prompts/gemini.mjs';
+import { buildSystemPrompt as buildOpenCodeSystemPrompt, buildUserPrompt as buildOpenCodeUserPrompt } from '../src/lib/prompts/opencode.mjs';
+import { buildSystemPrompt as buildAgentSystemPrompt, buildUserPrompt as buildAgentUserPrompt } from '../src/lib/prompts/agent.mjs';
+import { buildSystemPrompt as buildQwenSystemPrompt, buildUserPrompt as buildQwenUserPrompt } from '../src/lib/prompts/qwen.mjs';
+import { buildPullRequestBaseBranchInterventionMessage, detectForbiddenPullRequestBaseChangeCommand, ensurePullRequestBaseBranch, extractToolCommandTextsFromStreamEvent, getExpectedPullRequestBaseBranch } from '../src/lib/github/pulls/pr-base-guard.mjs';
 
 const promptBuilders = {
   claude: { buildSystemPrompt: buildClaudeSystemPrompt, buildUserPrompt: buildClaudeUserPrompt },

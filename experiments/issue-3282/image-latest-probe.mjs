@@ -1,6 +1,6 @@
 /* global console */
 // Which tag does the freshness gate's registry resolver pick for each image Hive Mind pins outside Dockerfiles?
-import { resolveContainerLatest, resolveGitHubLatest } from '../../scripts/dependency-freshness.lib.mjs';
+import { resolveContainerLatest, resolveGitHubLatest } from '../../src/lib/github/automation/dependency-freshness.mjs';
 
 for (const [name, current] of [
   ['ghcr.io/link-assistant/router', '0.125.4'],

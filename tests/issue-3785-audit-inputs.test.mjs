@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm, symlink, link, stat } from 'no
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { runAgentConfigAudit } from '../src/agent-config-audit.lib.mjs';
+import { runAgentConfigAudit } from '../src/lib/agents/config/audit.mjs';
 
 async function fixture(t) {
   const home = await mkdtemp(path.join(tmpdir(), 'hive-3785-audit-'));

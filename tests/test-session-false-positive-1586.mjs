@@ -12,7 +12,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1586
  */
 
-import { trackSession, hasActiveSessionForUrl, getActiveSessionCount, NON_ISOLATION_SESSION_TIMEOUT_MS } from '../src/session-monitor.lib.mjs';
+import { trackSession, hasActiveSessionForUrl, getActiveSessionCount, NON_ISOLATION_SESSION_TIMEOUT_MS } from '../src/lib/sessions/monitor/index.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #1586: False positive active session detection');

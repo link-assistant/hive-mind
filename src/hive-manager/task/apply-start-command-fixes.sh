@@ -9,17 +9,25 @@ fi
 
 directory=$(cd -- "$1" && pwd -P)
 version=$(node -p 'const p = require(process.argv[1]); if (p.name !== "start-command") process.exit(1); p.version' "$directory/package.json")
-case "$version" in
-  0.48.0 | 1.0.0) ;;
-  *)
-    printf 'The Hive Mind start-command backport targets 0.48.0 and 1.0.0. Leaving %s as installed.\n' "$version" >&2
-    exit 0
-    ;;
-esac
+# These 1.0 releases need the same cleanup and exit-evidence backport.
+if [[ $version == 1.0.1 || $version == 1.0.2 ]]; then version=1.0.0; fi
+if [[ $version == 1.1.1 ]]; then version=1.1.0; fi
+if [[ $version == 1.0.4 || $version == 1.1.0 ]]; then
+  cp -- "$(dirname -- "${BASH_SOURCE[0]}")/lib/"{pending-launch,store-observations}.mjs "$directory/src/lib/"
+elif [[ $version != 0.48.0 && $version != 1.0.0 ]]; then
+  printf 'No Hive Mind start-command patch for version %s.\n' "$version" >&2
+  exit 0
+fi
 
 patch="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/start-command-$version.patch"
 GIT_CEILING_DIRECTORIES="$(dirname -- "$directory")"
 export GIT_CEILING_DIRECTORIES
-if ! git -C "$directory" apply --reverse --check "$patch" >/dev/null 2>&1; then
-  git -C "$directory" apply "$patch"
+apply_once() {
+  if ! git -C "$directory" apply --reverse --check "$1" >/dev/null 2>&1; then
+    git -C "$directory" apply "$1"
+  fi
+}
+apply_once "$patch"
+if [[ $version == 1.0.4 ]]; then
+  apply_once "${patch%.patch}-store.patch"
 fi

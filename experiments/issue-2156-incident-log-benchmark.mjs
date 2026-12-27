@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
+import { sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
 const text = readFileSync('/tmp/incident-2156.log', 'utf8');
 console.log('bytes', text.length, 'lines', text.split('\n').length);
 let t = Date.now();

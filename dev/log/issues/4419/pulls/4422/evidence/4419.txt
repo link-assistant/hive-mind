@@ -1,0 +1,63 @@
+title:	[Umbrella] Repository setup and clone transient failures abort solve tasks before work starts
+state:	OPEN
+author:	konard (Konstantin Diachenko)
+labels:
+comments:	1
+assignees:
+projects:
+milestone:
+issue-type:
+parent:
+sub-issues:	link-assistant/hive-mind#4401, link-assistant/hive-mind#4404, link-assistant/hive-mind#4405
+sub-issues-completed:	0/3
+blocked-by:
+blocking:
+number:	4419
+--
+## Goal
+
+Fix all repository setup/clone failures listed as sub-issues and this umbrella itself in a single pull request, so transient GitHub/network failures during repository setup are retried or reported honestly instead of aborting tasks before any work starts.
+
+## Scope and evidence
+
+All three recent failures stopped during repository setup before a usable workspace existed:
+
+- #4401 — `meta-language` #240: `git clone` failed with `fatal: early EOF` / `fatal: fetch-pack: invalid index-pack output`; the workspace directory was empty. The failure surfaced as "Repository setup failed".
+- #4404 — `lino-schema` #1: the task stopped during repository setup with an empty workspace and no uncommitted changes to preserve.
+- #4405 — `net-probe` PR #10: `git clone` failed with `gnutls_handshake() failed: The TLS connection was non-properly terminated`; the failure surfaced as "Repository setup failed".
+
+These are transient network/TLS failures during repository setup, not model or user-code failures. Empty failed clones must not be mistaken for clean workspaces or preserved work.
+
+## Requirements
+
+- Retry transient clone/fetch TLS, EOF, and index-pack failures with bounded backoff and actionable diagnostics.
+- Preserve the real underlying error in the task failure issue/PR comment instead of only "Repository setup failed".
+- Ensure an empty failed clone cannot be mistaken for a clean workspace or trigger recovery on incomplete state.
+- Add regression tests/fixtures for early EOF, TLS handshake termination, and invalid index-pack responses.
+- Keep unrelated task-failure causes out of this umbrella.
+
+## Sub-issues to fix in the same pull request
+
+- #4401
+- #4404
+- #4405
+
+## Definition of done
+
+- [ ] The same pull request fixes this umbrella and every sub-issue above.
+- [ ] The pull request closes this umbrella and #4401, #4404, #4405.
+- [ ] Regression tests cover all three failure modes.
+- [ ] No uncommitted work or partial workspace from a failed clone is silently discarded.
+
+<sub>Umbrella issue</sub>
+
+https://github.com/link-assistant/hive-mind/issues/4419#issuecomment-7935144067
+If that is network related, we should keep waiting for network in all places up 24 hours by default, and it must be configurable in all places.
+
+We need to download all logs and data related about the issue to this repository, make sure we compile that data to `./dev/log/issues/{i-id}/pulls/{p-id}` folder, and use it to do deep case study analysis (also make sure to search online for additional facts and data), in which we will reconstruct timeline/sequence of events, list of each and all requirements from the issue, find root causes of the each problem, and propose possible solutions and solution plans for each requirement (we should also check known existing components/libraries, that solve similar problem or can help in solutions).
+
+If there is not enough data to find actual root cause, add debug output and verbose mode if not present, that will allow us to find root cause on next iteration.
+
+If issue related to any other repository/project, where we can report issues on GitHub, please do so. Each issue must contain reproducible examples, workarounds and suggestions for fix the issue in code. Also double check to fully apply requirements to entire codebase, so if we have issue in multiple places, it should be fixed in all them.
+
+Please plan and execute everything in this single pull request and a single working session, you have unlimited time and context, as context auto-compacts and you can continue indefinitely, until each and every requirement fully addressed, and everything is totally done.

@@ -20,12 +20,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { initI18n, preloadAllLocales } from '../src/i18n.lib.mjs';
-import { isExecutingSessionStatus, isTerminalSessionStatus } from '../src/session-status.lib.mjs';
-import { isUnknownDockerExitCode, withStatusQueryError } from '../src/isolation-runner.parsers.lib.mjs';
-import { __setIsolationRunnerForTests, getActiveSessionCount, getIsolationSessionStateForTests, monitorSessions, resetSessionMonitorForTests, trackSession } from '../src/session-monitor.lib.mjs';
-import { STATUS_QUERY_ERROR_LIMIT, parseDockerContainerState } from '../src/session-monitor.status-query.lib.mjs';
-import { serializeSessionInfo } from '../src/session-store.lib.mjs';
+import { initI18n, preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
+import { isExecutingSessionStatus, isTerminalSessionStatus } from '../src/lib/sessions/status.mjs';
+import { isUnknownDockerExitCode, withStatusQueryError } from '../src/lib/docker/isolation/parsers.mjs';
+import { __setIsolationRunnerForTests, getActiveSessionCount, getIsolationSessionStateForTests, monitorSessions, resetSessionMonitorForTests, trackSession } from '../src/lib/sessions/monitor/index.mjs';
+import { STATUS_QUERY_ERROR_LIMIT, parseDockerContainerState } from '../src/lib/sessions/monitor/status-query.mjs';
+import { serializeSessionInfo } from '../src/lib/sessions/store.mjs';
 
 await initI18n('en');
 await preloadAllLocales();
@@ -188,6 +188,7 @@ test('end to end: status query keeps failing, container gone, kill reported and 
   const options = {
     dockerContainerSizeProvider: async () => 1e9,
     hostDiskProvider: async () => ({ bavail: 120, blocks: 192, bsize: 1e9 }),
+    lookupIssue: async () => undefined,
     lookupLinkedPullRequest: async () => 'https://github.com/link-foundation/meta-language/pull/196',
     lookupPullRequestState: async () => ({ merged: false, mergedAt: null }),
     env: { HIVE_MIND_SESSION_KILL_RESUME_DELAY: '0' },

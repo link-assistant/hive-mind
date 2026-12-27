@@ -39,23 +39,23 @@ This is the robust way to "send CTRL+C to solve" without command-stream aborting
 
 ## Components
 
-1. **src/working-session.lib.mjs** (new): module state + API:
+1. **src/lib/sessions/working-session.mjs** (new): module state + API:
    `configureWorkingSession({enabled,log})`, `beginWorkingSession()`, `endWorkingSession()`,
    `isWorkingSessionActive()`, `isFlagEnabled()`, `requestShutdown(signal)` →
    `{first:boolean}`, `isShutdownRequested()`, `getShutdownSignal()`, plus command-stream
    SIGINT neutralize/force helpers (`neutralizeCommandStreamSigint`, `forceKillActiveChildren`).
-2. **src/solve.config.lib.mjs**: add boolean option (default false). Auto-forwarded by hive via
+2. **src/lib/solve/config.mjs**: add boolean option (default false). Auto-forwarded by hive via
    SOLVE_OPTION_DEFINITIONS (no hive.mjs option-list change needed).
 3. **src/solve.mjs**: `configureWorkingSession` at startup; wrap the AI dispatch (705-814) with
    `beginWorkingSession()`/`endWorkingSession()`; after the session, if shutdown was requested,
    auto-commit (already done by interrupt path) and `safeExit`.
-4. **src/exit-handler.lib.mjs**: make SIGINT + SIGTERM handlers session-aware:
+4. **src/lib/runtime/exit-handler.mjs**: make SIGINT + SIGTERM handlers session-aware:
    - protected session active + flag: 1st signal → `requestShutdown` + log (defer, no exit);
      2nd → force-kill AI child + interrupt(auto-commit) + exit 130.
    - otherwise: SIGINT unchanged; SIGTERM now runs interrupt(auto-commit) too.
-5. **src/interruptible-sleep.lib.mjs**: also resolve early on SIGTERM (idle/CI-wait paths must be
+5. **src/lib/runtime/interruptible-sleep.mjs**: also resolve early on SIGTERM (idle/CI-wait paths must be
    immediately interruptible by the forwarded signal).
-6. **src/hive.mjs / hive.shutdown.lib.mjs**: on 1st interrupt, send SIGTERM to each in-flight
+6. **src/hive.mjs / lib/hive/shutdown.mjs**: on 1st interrupt, send SIGTERM to each in-flight
    solve **process** (forward CTRL+C) instead of only waiting; still wait for workers to finish.
    On 2nd interrupt, force-kill (escalate).
 

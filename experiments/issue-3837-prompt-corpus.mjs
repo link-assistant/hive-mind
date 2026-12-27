@@ -6,8 +6,8 @@ import { Buffer } from 'node:buffer';
 import process from 'node:process';
 import console from 'node:console';
 import './issue-3837-installed-dependencies.mjs';
-import { initI18n } from '../src/i18n.lib.mjs';
-import { promptText } from '../src/prompt-text.lib.mjs';
+import { initI18n } from '../src/lib/i18n/i18n.mjs';
+import { promptText } from '../src/lib/prompts/prompt-text.mjs';
 
 await initI18n('en');
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -15,7 +15,7 @@ const base = { owner: 'example', repo: 'project', issueNumber: 1, prNumber: 2, b
 const all = { ...base, workspaceTmpDir: '/tmp/logs', modelSupportsVision: true, forkedRepo: 'fork/project', forkActionsUrl: 'https://github.com/fork/project/actions', prUrl: 'https://github.com/example/project/pull/2', isContinueMode: true, feedbackLines: ['Payload: $& {{branchName}} `echo no`'], argv: { fork: true, baseBranch: 'develop', promptPlaywrightMcp: true, promptEnsureAllRequirementsAreMet: true, promptArchitectureCare: true, useHandoff: true, updateAllDependencies: true, reportDependenciesIssues: true, deepAnalysis: true, developmentLog: true } };
 const corpus = [];
 for (const backend of ['agent', 'claude', 'codex', 'gemini', 'opencode', 'qwen']) {
-  const builders = await import(`../src/${backend}.prompts.lib.mjs`);
+  const builders = await import(`../src/lib/prompts/${backend}.mjs`);
   for (const [profile, params] of [
     ['default', base],
     ['all-options', all],

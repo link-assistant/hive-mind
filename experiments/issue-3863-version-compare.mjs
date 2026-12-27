@@ -1,5 +1,5 @@
 // Prints parseVersion/compareVersions for a few tricky versions (issue #3863).
-import { compareVersions, parseVersion } from '../src/fix.dependabot-superseded.lib.mjs';
+import { compareVersions, parseVersion } from '../src/lib/github/fix/dependabot-superseded.mjs';
 
 for (const [a, b] of [
   ['5.0.0rc1', '5.0.0'],

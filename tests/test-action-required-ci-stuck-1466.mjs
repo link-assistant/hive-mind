@@ -60,7 +60,7 @@ console.log('===================================================================
  * Simulates the fixed getMergeBlockers logic specifically for the path:
  * no_checks → mergeable → has workflows → check workflow runs
  *
- * This mirrors the actual logic in src/solve.auto-merge.lib.mjs after the fix.
+ * This mirrors the actual logic in src/lib/github/merge/auto-merge.mjs after the fix.
  */
 function simulateWorkflowRunCheck({ workflowRuns }) {
   const blockers = [];
@@ -220,7 +220,7 @@ test('Completed with success but no check-runs → race condition (success means
 
 test('Completed with failure but no check-runs → simulator returns race condition (1466 layer only)', () => {
   // Note: This simulator only models the issue #1466 layer of detection.
-  // The real getMergeBlockers() in src/solve.auto-merge-helpers.lib.mjs adds an
+  // The real getMergeBlockers() in src/lib/github/merge/auto-merge-helpers.mjs adds an
   // additional check (issue #1690): when a failed completed run has zero jobs,
   // it's an invalid workflow file and should restart the AI as a real ci_failure.
   // See tests/test-invalid-workflow-file-1690.mjs for the integrated behavior.

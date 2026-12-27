@@ -4,8 +4,8 @@
  * Tests for inline image display in --interactive-mode (Issue #1843).
  *
  * Covers:
- *  - the payload extractor / helpers in interactive-image-upload.lib.mjs
- *  - the redaction / embed helpers in interactive-mode.shared.lib.mjs
+ *  - the payload extractor / helpers in lib/github/comments/interactive-image-upload.mjs
+ *  - the redaction / embed helpers in lib/github/comments/interactive-mode.shared.mjs
  *  - createImageUploader: hidden custom-ref creation (once), Git Data API upload,
  *    commit-SHA ?raw=true URL, content-hash de-duplication, disabled + failure degradation
  *  - handleToolResult / handleCodexMcpToolCall: embed images, never leak base64,
@@ -22,10 +22,10 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const srcDir = join(__dirname, '..', 'src');
 
-const uploadLib = await import(join(srcDir, 'interactive-image-upload.lib.mjs'));
-const sharedLib = await import(join(srcDir, 'interactive-mode.shared.lib.mjs'));
-const interactiveLib = await import(join(srcDir, 'interactive-mode.lib.mjs'));
-const sanitizeLib = await import(join(srcDir, 'token-sanitization.lib.mjs'));
+const uploadLib = await import(join(srcDir, 'lib/github/comments/interactive-image-upload.mjs'));
+const sharedLib = await import(join(srcDir, 'lib/github/comments/interactive-mode.shared.mjs'));
+const interactiveLib = await import(join(srcDir, 'lib/github/comments/interactive-mode.mjs'));
+const sanitizeLib = await import(join(srcDir, 'lib/logging/sanitize/token-sanitization.mjs'));
 
 const { extractImagePayload, isImageNode, extensionForMediaType, buildRawBlobUrl, createImageUploader, DEFAULT_MEDIA_REF_NAMESPACE, buildMediaRef } = uploadLib;
 const { redactImageData, createRedactedRawJsonSection, formatImageEmbeds, formatBytes } = sharedLib;

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Issue #2119: `--jq '... == "${x}"'` inside a command-stream template.
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 const use = await ensureUseM();
 const { $ } = await use('command-stream');
 const login = 'konard';

@@ -1,0 +1,135 @@
+import { failedLaunchDetails, startupEvidence } from '../cli/tasks/launch-failure.mjs';
+/**
+ * Per-command isolation support for Telegram bot commands.
+ *
+ * Extracts --isolation <backend> from user args in /solve and /hive commands,
+ * so it can be used for execution isolation (via $ CLI from start-command)
+ * instead of being forwarded to solve/hive as an unknown argument.
+ *
+ * @see https://github.com/link-assistant/hive-mind/issues/1534
+ * @see https://github.com/link-assistant/hive-mind/pull/390
+ */
+
+import { selectContainerResourceLimitsForBackend } from '../docker/container-resource-limits.mjs';
+
+const VALID_ISOLATION_BACKENDS = ['screen', 'tmux', 'docker'];
+
+/**
+ * Extract --isolation <backend> from args array.
+ * Returns { backend: string|null, filteredArgs: string[] }.
+ * The --isolation flag is a per-command execution option (not a solve/hive option),
+ * so it must be stripped before passing args to solve/hive validation and execution.
+ */
+export function extractIsolationFromArgs(args) {
+  const filteredArgs = [];
+  let backend = null;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--isolation' && i + 1 < args.length) {
+      backend = args[i + 1].trim().toLowerCase();
+      i++; // Skip the value
+    } else if (args[i].startsWith('--isolation=')) {
+      backend = args[i].substring('--isolation='.length).trim().toLowerCase();
+    } else {
+      filteredArgs.push(args[i]);
+    }
+  }
+  return { backend, filteredArgs };
+}
+
+/**
+ * Validate an isolation backend value.
+ * @param {string} backend
+ * @returns {boolean}
+ */
+export function isValidPerCommandIsolation(backend) {
+  return VALID_ISOLATION_BACKENDS.includes(backend);
+}
+
+/**
+ * Get the effective isolation backend and runner for a command execution.
+ * Per-command isolation takes precedence over bot-level ISOLATION_BACKEND.
+ *
+ * @param {string|null} perCommandIsolation - Per-command --isolation value from user args
+ * @param {string} botIsolationBackend - Bot-level ISOLATION_BACKEND
+ * @param {object|null} botIsolationRunner - Bot-level isolation runner module
+ * @param {boolean} verbose - Enable verbose logging
+ * @returns {Promise<{backend: string, runner: object}|null>}
+ */
+export async function resolveIsolation(perCommandIsolation, botIsolationBackend, botIsolationRunner, verbose = false) {
+  const effectiveBackend = perCommandIsolation || botIsolationBackend;
+  if (!effectiveBackend) return null;
+
+  let runner = botIsolationRunner;
+  if (!runner) {
+    try {
+      runner = await import('../docker/isolation/index.mjs');
+      if (verbose) console.log('[VERBOSE] Dynamically imported isolation-runner for per-command isolation');
+    } catch (e) {
+      console.error(`[telegram-bot] Failed to import isolation-runner: ${e.message}`);
+      return null;
+    }
+  }
+
+  return { backend: effectiveBackend, runner };
+}
+
+/**
+ * Create a queue execute callback that supports per-command isolation.
+ * Falls back to the provided fallback callback when no isolation is active.
+ */
+export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolationRunner, trackSession, fallbackCallback, verbose, containerResourceLimits = null, untrackSession = null, { signal, onLaunching, onLaunched } = {}) {
+  return async item => {
+    const iso = await resolveIsolation(item.perCommandIsolation, botIsolationBackend, botIsolationRunner, verbose);
+    if (iso) {
+      const sid = iso.runner.generateSessionId();
+      const tool = item.tool || 'claude';
+      item.sessionName = sid;
+      item.ctx?.intake?.identify?.(sid);
+      const info = {
+        chatId: item.ctx?.chat?.id,
+        messageId: item.messageInfo?.messageId,
+        messageThreadId: item.messageInfo?.messageThreadId ?? item.ctx?.message?.message_thread_id ?? null,
+        startTime: new Date(),
+        launchPending: true,
+        launchOwned: true,
+        queueItemId: item.id,
+        launchAttempt: (item.launchHistory?.length || 0) + 1,
+        url: item.url,
+        command: item.command || 'solve',
+        commandAlias: item.commandAlias || null,
+        isolationBackend: iso.backend,
+        sessionId: sid,
+        tool,
+        infoBlock: item.infoBlock,
+        args: item.args?.slice(),
+        urlContext: item.urlContext || null,
+        ...(item.urlContext?.resolvedIssueUrl && { resolvedIssueUrl: item.urlContext.resolvedIssueUrl }),
+        requesterUserId: item.requesterUserId ?? null,
+        locale: item.locale,
+        showLimits: item.showLimits,
+        limitsAtStart: item.limitsAtStart,
+      };
+      if (untrackSession) trackSession(sid, info, verbose);
+      let r;
+      try {
+        await onLaunching?.(item, sid, info);
+        r = await iso.runner.executeWithIsolation(item.command || 'solve', item.args, { backend: iso.backend, sessionId: sid, tool, verbose, signal, stopPending: () => Boolean(info.stopPending || info.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, containerResourceLimits) });
+      } finally {
+        delete info.launchOwned;
+        if (!r?.success) untrackSession?.(sid, verbose, failedLaunchDetails(r, r?.error || 'Launch failed'));
+      }
+      if (r.success) {
+        delete info.launchPending;
+        info.launchedAt = new Date().toISOString();
+        if (r.startupTimings) info.startup = startupEvidence({ timings: r.startupTimings });
+        if (r.executionUuid) info.executionUuid = r.executionUuid;
+        info.containerFilesystemStartBytes = Number.isFinite(r.containerFilesystemStartBytes) ? r.containerFilesystemStartBytes : null;
+        info.containerResourceLimits = r.containerResourceLimits || null;
+        trackSession(sid, info, verbose);
+        await onLaunched?.(item, sid, info);
+      }
+      return { ...r, cancelled: Boolean(signal?.aborted || info.stopPending || info.stopDeliveredAt), sessionId: sid, isolationBackend: iso.backend, output: r.output || `session: ${sid}` };
+    }
+    return fallbackCallback(item);
+  };
+}

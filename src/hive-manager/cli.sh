@@ -34,6 +34,8 @@ Usage: hive-manager [--host HOST] [SSH options] COMMAND [ARGS]
   archive-sessions      Stage sanitized sessions associated with a public repository
   archive-publish       Publish a reviewed session archive to GitHub
   archive-overview      Render a source inventory from local archive manifests
+  import-lenv FILE DIR  Validate legacy configuration (use --apply to write)
+  proxy-matrix FILE     Review or run known-good proxy trials
   proxy-test            Verify Telegram text and media on a client network
   proxy-pcap            Summarize and compare bounded proxy packet captures
   close-linked-issues   Reconcile issues linked from merged pull requests
@@ -61,6 +63,9 @@ Usage: hive-manager deploy [OPTIONS] ACTION [ARGS]
                         refuses while the instance runs tasks (exit 75)
   rollback              Switch back to the previous container
   recover               Complete or undo an interrupted rollout
+  host-report           Sample Linux CPU, cgroups and blocked output as JSON
+  interactive-login PROVIDER  Sign in with an attached terminal
+  smoke TOOL [MODEL]    Check github, claude or codex without printing output
   auto-fix              Preview, apply or check profile-scoped operations recovery
   status | logs         Show instance status or stream Docker logs
   start | stop | restart
@@ -72,7 +77,9 @@ Usage: hive-manager deploy [OPTIONS] ACTION [ARGS]
   update-dependencies   Preview or apply Bun global dependency updates as box
   global-tools          Audit or quarantine shared Claude and Codex extensions
   tool-services         Check or stop idle vendor helper processes
-  doctor                Check host disk space and instance/runtime status
+  doctor                Check disk space, persistent state bind and runtime status
+  migrate-state host|container
+                        Copy legacy host or stopped container state into STATE_DIR/hive
   diagnose [--since TIME | --task UUID [--attempt NUMBER]] [--resources] [--process PID]
                         Show host resources, container exit facts and optional journal evidence
   disk [--budget SECONDS | --docker-summary]
@@ -96,6 +103,14 @@ Usage: hive-manager deploy [OPTIONS] ACTION [ARGS]
                         Run a maintenance command inside the instance
 
 Options (before ACTION):
+  --local               Linux/macOS defaults, socket for plain, shell helper
+  --shell-helper-path PATH|none
+  --isolation-mode dood|dind   Select socket or privileged inner daemon
+  --auth-overlay TOOL/DIR Add an audited directory to a shared root (repeatable)
+  --auth-mode host|separate    Default agent credentials (GitHub stays separate)
+  --gh-auth, --claude-auth, --claude-json-auth, --codex-auth, --antigravity-auth
+                        Each accepts host, separate or an absolute path
+  --timeout SECONDS     Deadline for interactive-login PROVIDER or smoke TOOL [MODEL]
   --profile FILE        Read target deployment options as key=value lines
   --name NAME           Container name (default: hive-mind)
   --state-dir PATH      Persistent state (default: ~/.hive-mind on the target)
@@ -142,7 +157,7 @@ over_ssh() {
       remote+=" $(shell_quote "HIVE_MANAGER_PACKAGE_DIAGNOSTICS=$HIVE_MANAGER_PACKAGE_DIAGNOSTICS")"
     fi
   fi
-  remote+=' bash -c'
+  remote+=' env HIVE_MANAGER_REMOTE=1 bash -c'
   for word in "$BASH_EXECUTION_STRING" hive-manager "$@"; do
     remote+=" $(shell_quote "$word")"
   done
@@ -160,11 +175,15 @@ maintenance_spec() {
     archive-sessions) bin=hive-manager; module=hive-manager/archive/sessions.mjs ;;
     archive-publish) bin=hive-manager; module=hive-manager/archive/publish.mjs ;;
     archive-overview) bin=hive-manager; module=hive-manager/archive/overview.mjs ;;
+    import-lenv) bin=hive-manager; module=hive-manager/legacy-profile.mjs ;;
+    host-report) bin=hive-manager; module=hive-manager/host-report.mjs ;;
+    proxy-matrix) bin=hive-manager; module=hive-manager/proxy/matrix.mjs ;;
     proxy-test) bin=hive-manager; module=hive-manager/proxy/test.mjs ;;
     proxy-pcap) bin=hive-manager; module=hive-manager/proxy/pcap.mjs ;;
     proxy-legacy) bin=hive-manager; module=hive-manager/proxy/legacy.mjs ;;
     audit-config) bin=hive-manager; module=hive-manager/audit-config.mjs ;;
     update-dependencies) bin=hive-manager; module=hive-manager/maintenance/update-dependencies.mjs ;;
+    task-control) bin=hive-manager; module=hive-manager/task/control.mjs ;;
     task-list) bin=hive-manager; module=hive-manager/task/list.mjs ;;
     task-report) bin=hive-manager; module=hive-manager/task/report.mjs ;;
     task-report-batch) bin=hive-manager; module=hive-manager/task/report-batch.mjs ;;
@@ -173,6 +192,7 @@ maintenance_spec() {
     task-recover-failed) bin=hive-manager; module=hive-manager/task/recover-failed.mjs ;;
     task-recover-queue) bin=hive-manager; module=hive-manager/task/recover-queue.mjs ;;
     task-repair-records) bin=hive-manager; module=hive-manager/task/repair-records.mjs ;;
+    task-health) bin=hive-manager; module=hive-manager/task/health.mjs ;;
     task-lifecycle) bin=hive-manager; module=hive-manager/task/lifecycle.mjs ;;
     close-linked-issues) bin=close-linked-issues; module=close-linked-issues.mjs ;;
     *) return 1 ;;
@@ -191,7 +211,7 @@ package_source() {
     esac
   done
   source_dir=${entry%/*}
-  if [[ $entry == */hive-manager/cli.sh ]]; then
+  if [[ $entry == */hive-manager/cli.sh || $entry == */cli/hive.mjs ]]; then
     source_dir=${source_dir%/*}
   fi
   [[ -f $source_dir/../package.json && -f $source_dir/hive.mjs ]] || return 1
@@ -305,6 +325,23 @@ run_host_maintenance() {
   run_host_python "maintenance/$action.py" "$@" --container "$name"
 }
 
+# BEGIN src/lib/github/manager/commands.sh
+# shellcheck shell=bash
+# Bundled in hive-manager/cli.sh for curl and SSH. Keep arguments as arrays.
+github_manager_command() {
+  case "$1" in
+    login) github_command=(env GH_BROWSER=true gh-setup-git-identity --web --skip-ssh-key) ;;
+    # github-retry-ok: interactive status reports the provider response and exit status directly
+    status) github_command=(gh auth status --hostname github.com) ;;
+    # github-retry-ok: a smoke probe measures one live API request
+    smoke) github_command=(gh api rate_limit) ;;
+    *) return 1 ;;
+  esac
+  # Return the command to the caller through its local array.
+  (( ${#github_command[@]} ))
+}
+# END src/lib/github/manager/commands.sh
+
 auth_args() {
   if [[ ! ${1-} || $1 == --help || $1 == -h || ${2-} == --help || ${2-} == -h ]]; then
     cat <<'HELP'
@@ -327,9 +364,10 @@ HELP
     'codex status') auth_command=(codex login status) ;;
     'antigravity login'|'agy login') auth_command=(agy) ;;
     'antigravity status'|'agy status') auth_command=(agy usage) ;;
-    'github login') auth_command=(env GH_BROWSER=true gh-setup-git-identity --web --skip-ssh-key) ;;
-    # github-retry-ok: interactive status reports the provider response and exit status directly
-    'github status') auth_command=(gh auth status --hostname github.com) ;;
+    'github login'|'github status')
+      local github_command=()
+      github_manager_command "${2-login}"
+      auth_command=("${github_command[@]}") ;;
     *) fail "Unknown auth provider or action. Run hive-manager auth --help." ;;
   esac
 }
@@ -338,7 +376,7 @@ task_args() {
   local action=${1-}
   if [[ ! $action || $action == --help || $action == -h ]]; then
     printf 'Usage: hive-manager tasks ACTION [ARGS]\n\n'
-    printf 'Inspect: list, status, attach, report, report-batch, lifecycle, check-browser, check-uploads, recover-queue\n'
+    printf 'Inspect: list, status, attach, report, report-batch, health, lifecycle, check-browser, check-uploads, recover-queue\n'
     printf 'Manage: resume, resume-all, recover-failed, repair-records, stop, terminate, pause, unpause, alias, rename\n'
     printf 'Maintain: cleanup-dry-run, cleanup, backup-container, cleanup-backed-up, upload-log\n'
     return
@@ -390,6 +428,81 @@ task_backup_identity() {
   printf '%s|%s|%s|%s|%s|%s\n' "$id" "$name" "$uuid" "$code" "$started" "$finished"
 }
 
+# Only run Git against the exported task in an isolated disposable container.
+# Never start the failed task or load its Git configuration into the manager.
+task_checkpoint() {
+  local image root count=0
+  image=$(docker inspect --format '{{.Image}}' -- "$1") || return
+  [[ $image =~ ^sha256:[a-f0-9]{64}$ ]] || fail "Task image unavailable"
+  tar -tzf "$2/filesystem.tar.gz" | awk -F/ '$1=="tmp" && $2~/^(gh-issue-solver-|gh-pr-reviewer-|hive-mind-repository-mode-)/ && $2~/^[a-zA-Z0-9_.-]+$/ {print $1"/"$2}' | sort -u >"$2/workspaces" || return
+  while read -r root; do
+    count=$(( count + 1 ))
+    docker run --rm -i --network none --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --pids-limit 64 --memory 512m --entrypoint sh "$image" -ec '
+      export HOME=$(mktemp -d)
+      cd "$HOME"
+      tar --no-same-owner -xzf - -- "$1"
+      cd "$1"
+      test -d .git && test ! -L .git || exit 1
+      export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null
+      head=$(git rev-parse --verify HEAD)
+      git status --porcelain --untracked-files=all >"$HOME/status"
+      staged=$(git diff --cached --name-only | wc -l)
+      tracked=$(git diff --name-only | wc -l)
+      untracked=$(git ls-files --others --exclude-standard | wc -l)
+      printf "HEAD %s staged=%s unstaged=%s untracked=%s\\n" "$head" "$staged" "$tracked" "$untracked" >&2
+      if test -s "$HOME/status"; then
+        export GIT_AUTHOR_NAME=Hive GIT_COMMITTER_NAME=Hive GIT_AUTHOR_EMAIL=hive@localhost GIT_COMMITTER_EMAIL=hive@localhost
+        index=$(git commit-tree "$(git write-tree)" -p "$head" -m "Interrupted index")
+        git add -A -- .
+        work=$(git commit-tree "$(git write-tree)" -p "$head" -p "$index" -m "Interrupted worktree")
+        git update-ref "refs/hive-mind/backup/$2" "$work"
+      fi
+      git bundle create "$HOME/task.bundle" --all HEAD
+      cd "$HOME"
+      git init --bare -q verify
+      cd verify
+      git bundle verify ../task.bundle >/dev/null 2>&1
+      # github-retry-ok: offline verification reads only the local bundle in this sandbox.
+      git fetch -q --update-head-ok ../task.bundle "+refs/*:refs/*" HEAD
+      git cat-file -e "$head^{commit}"
+      git fsck --connectivity-only >/dev/null
+      cat ../task.bundle
+    ' sh "$root" "$1" <"$2/filesystem.tar.gz" >"$2/$count.bundle" || fail "Could not preserve the Git workspace. Keep the failed task."
+    [[ -s $2/$count.bundle ]] || fail "Empty task checkpoint"
+  done <"$2/workspaces"
+  (( count > 0 )) || fail "No supported task checkout found. Keep the container and verify mounted or missing workspaces."
+  (cd "$2" && sha256sum -- *.bundle workspaces >checkpoints)
+}
+
+
+# Bind review to a single stopped filesystem and its exact lifetime.
+task_cleanup_reported() {
+  local uuid=$1 container identity digest
+  [[ $uuid =~ ^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$ ]] || fail "Specify the complete execution UUID."
+  require '$'
+  require docker
+  require jq
+  require sha256sum
+  container=$('$' --status "$uuid" --output-format json | jq -er --arg uuid "$uuid" '
+    select(.uuid==$uuid and .status=="executed" and .options.isolated=="docker") |
+    (.options.containerId // .processIds.containerId) | select(test("^[a-f0-9]{64}$"))') || fail "Cannot identify a stopped Docker execution."
+  identity=$(task_backup_identity "$container" "$uuid") || fail "Cannot verify the stopped container. Check Docker access or run hive-manager deploy tasks inside the bot deployment."
+  [[ ${identity%%|*} == "$container" ]] || fail "Docker identity changed."
+  digest=$(printf '%s\n' "$identity" | sha256sum) || return
+  digest=sha256:${digest%% *}
+  if [[ $# == 2 ]]; then
+    printf 'Reported task %s. Stopped container %s requires a verified backup before removal.\n' "$uuid" "$container"
+    printf 'To remove it, run hive-manager tasks cleanup %s --reported --apply %s\n' "$uuid" "$digest"
+    return
+  fi
+  [[ $# == 4 && $3 == --apply && $4 == "$digest" ]] || fail "Container changed or digest mismatch. Preview again."
+  local directory="backup-$uuid-${container:0:12}" approval
+  task_container_backup "$container" --execution "$uuid" --output "$directory" || return
+  [[ $(task_backup_identity "$container" "$uuid") == "$identity" ]] || fail "Container changed during backup"
+  approval=$(sha256sum <"$directory/receipt.txt") || return
+  task_cleanup_backed_up "$directory" --apply "${approval%% *}"
+}
+
 task_container_backup() (
   if [[ ${1-} == --help || ${1-} == -h ]]; then
     printf 'Usage: hive-manager tasks backup-container CONTAINER --output NEW_DIRECTORY [--execution UUID]\n'
@@ -422,8 +535,15 @@ task_container_backup() (
   docker container export -- "${identity%%|*}" | gzip -n >"$stage/filesystem.tar.gz" || fail "Could not export the stopped task filesystem"
   tar -tzf "$stage/filesystem.tar.gz" >/dev/null || fail "The exported filesystem archive could not be read"
   [[ $(task_backup_identity "${identity%%|*}" "$execution") == "$identity" ]] || fail "The task container changed during backup"
+  if ! (task_checkpoint "${identity%%|*}" "$stage"); then
+    mv -nT -- "$stage" "$output" || return
+    fail "Incomplete preservation. Inspect the private export at $output. Cleanup is blocked."
+  fi
+  [[ $(task_backup_identity "${identity%%|*}" "$execution") == "$identity" ]] || fail "Task changed while checkpointing"
   digest=$(sha256sum <"$stage/filesystem.tar.gz") || return
-  printf 'hive-manager-task-backup-v1\n%s\n%s\n' "$identity" "${digest%% *}" >"$stage/receipt.txt"
+  local checkpoint
+  checkpoint=$(sha256sum <"$stage/checkpoints") || return
+  printf 'hive-manager-task-backup-v2\n%s\n%s\n%s\n' "$identity" "${digest%% *}" "${checkpoint%% *}" >"$stage/receipt.txt"
   mv -nT -- "$stage" "$output" || return
   [[ ! -e $stage ]] || fail "Backup output already exists: $output"
   printf 'Verified flattened task filesystem export: %s\n' "$output"
@@ -435,7 +555,7 @@ task_cleanup_backed_up() {
     printf 'Verify a flattened filesystem export before removing the stopped container.\n'
     return
   fi
-  local directory=${1-} approval=${3-} sum receipt output identity id name execution marker archive_digest extra
+  local directory=${1-} approval=${3-} sum receipt output identity id name execution marker archive_digest checkpoint extra
   [[ $directory && ( $# == 1 || ( $# == 3 && $2 == --apply && $approval =~ ^[a-f0-9]{64}$ ) ) ]] || fail "Supply a backup directory and optionally --apply with the reviewed SHA-256"
   require docker
   require sha256sum
@@ -446,14 +566,16 @@ task_cleanup_backed_up() {
   sum=${sum%% *}
   [[ ! $approval || $approval == "$sum" ]] || fail "The reviewed task backup receipt changed"
   {
-    if ! IFS= read -r marker || ! IFS= read -r identity || ! IFS= read -r archive_digest; then
+    if ! IFS= read -r marker || ! IFS= read -r identity || ! IFS= read -r archive_digest || ! IFS= read -r checkpoint; then
       fail "Invalid task backup receipt"
     fi
     if IFS= read -r extra || [[ $extra ]]; then fail "Invalid task backup receipt"; fi
   } <"$receipt"
-  [[ $marker == hive-manager-task-backup-v1 && $archive_digest =~ ^[a-f0-9]{64}$ ]] || fail "Invalid task backup receipt"
+  [[ $marker == hive-manager-task-backup-v2 && $archive_digest =~ ^[a-f0-9]{64}$ ]] || fail "Invalid task backup receipt"
   output=$(sha256sum <"$directory/filesystem.tar.gz") || return
   [[ ${output%% *} == "$archive_digest" ]] || fail "The saved filesystem SHA-256 does not match the receipt"
+  output=$(sha256sum <"$directory/checkpoints") || return
+  [[ ${output%% *} == "$checkpoint" ]] && (cd "$directory" && sha256sum --check --strict --status checkpoints) || fail "Missing or changed Git checkpoint"
   IFS='|' read -r id name execution _ <<<"$identity"
   [[ $id =~ ^[a-f0-9]{64}$ && $(task_backup_identity "$id" "$execution") == "$identity" ]] || fail "The stopped task container does not match the backup receipt"
   output=$(sha256sum <"$receipt") || return
@@ -514,12 +636,67 @@ inside() {
   exec docker exec "${flags[@]}" "$name" "$@"
 }
 
+verify_state_mount() {
+  local actual expected
+  expected=$(realpath "$state_dir/hive" 2>/dev/null) || expected=""
+  actual=$(docker container inspect --format '{{range .Mounts}}{{if eq .Destination "/home/box/.hive-mind"}}{{println .Type .RW .Source}}{{else if or (eq .Destination "/home/box/.hive-mind/state") (eq .Destination "/home/box/.hive-mind/state/solve-locks")}}{{println "shadowed"}}{{end}}{{end}}' "$1") || return 1
+  if [[ ! -d $state_dir/hive || ! $expected || $actual != "bind true $expected" ]]; then
+    printf 'Expected writable bind %s -> /home/box/.hive-mind covering state/solve-locks. Check --state-dir. For overlay or legacy state, stop the bot, back up and run deploy migrate-state host or container before redeploying.\n' "${expected:-$state_dir/hive}" >&2
+    return 1
+  fi
+  printf 'Verified writable bind %s -> /home/box/.hive-mind\n' "$expected"
+}
+
+migrate_state() {
+  [[ $# == 1 && ( $1 == host || $1 == container ) ]] || fail "Expected migrate-state host or container"
+  lock_deployment
+  local id item stage found=0
+  local instances
+  instances=$(docker container ls -a --no-trunc --format '{{.ID}} {{.Names}}')
+  id=$(awk -v name="$name" '$2 == name {print $1}' <<< "$instances")
+  if [[ $id ]]; then
+    [[ $(docker container inspect --format '{{.State.Running}}' "$id") == false ]] || fail "Stop $name before migrating state"
+  fi
+  [[ ! -e $state_dir/hive && ! -L $state_dir/hive ]] || fail "Refusing to overwrite $state_dir/hive. Back up and reconcile existing state first."
+  (umask 077 && mkdir -p -- "$state_dir")
+  (
+    umask 077
+    stage=$(mktemp -d "$state_dir/.migrate.XXXXXX")
+    trap 'rm -rf -- "$stage"' EXIT
+    mkdir "$stage/hive"
+    if [[ $1 == container ]]; then
+      [[ $id ]] || fail "Container not found: $name"
+      docker cp "$id:/home/box/.hive-mind/." "$stage/hive/"
+    else
+      for item in state logs merged-pr-sweeper.json; do
+        [[ ! -L $state_dir/$item ]] || fail "Unsafe legacy state: $item"
+        if [[ -e $state_dir/$item ]]; then
+          cp -Rp "$state_dir/$item" "$stage/hive/"
+          found=1
+        fi
+      done
+      (( found )) || fail "No legacy host state found"
+    fi
+    # Match init_state ownership without changing the original files.
+    [[ $stage != *','* && $stage != *'"'* && $stage != *$'\n'* ]] || fail "Unsupported characters in state directory"
+    docker run --pull never --rm --network none --user root --entrypoint bash \
+      --mount "type=bind,source=$stage,target=/mnt" "$image" -ec 'chmod 700 /mnt/hive && chown -Rh box:box /mnt/hive'
+    if [[ $OSTYPE == darwin* ]]; then
+      mv -n "$stage/hive" "$state_dir/"
+    else
+      mv -nT -- "$stage/hive" "$state_dir/hive"
+    fi
+    [[ ! -e $stage/hive ]] || fail "State appeared during migration"
+  )
+  printf 'Copied %s state to %s/hive. Originals retained. Redeploy and run deploy doctor.\n' "$1" "$state_dir"
+}
+
 init_state() {
   (umask 077 && mkdir -p -- "$state_dir")
   (
     local item stage
     local missing=()
-    for item in claude codex gemini antigravity antigravity-config qwen agent agent-config opencode opencode-config agents gh git hive start-command start-logs; do
+    for item in claude codex gemini antigravity antigravity-config qwen agent agent-config opencode opencode-config agents gh git hive start-command start-logs "${overlays[@]}"; do
       if [[ ! -e $state_dir/$item && ! -L $state_dir/$item ]]; then
         missing+=("$item")
       else
@@ -559,22 +736,74 @@ init_state() {
         chown -R box:box /mnt/*
       '
     for item in "${missing[@]}"; do
-      mv -nT -- "$stage/$item" "$state_dir/$item"
+      if [[ $OSTYPE == darwin* ]]; then
+        mv -n "$stage/$item" "$state_dir/"
+      else
+        mv -nT -- "$stage/$item" "$state_dir/$item"
+      fi
       [[ ! -e $stage/$item ]] || fail "State appeared during initialization: $state_dir/$item"
     done
   )
 }
 
+auth_mount() {
+  local key=$1 setting=$2 target=$3 directory overlay source
+  shift 3
+  case "$setting" in
+    separate) source=$state_dir/$key ;;
+    host) source=$HOME/$target ;;
+    /*) source=$setting ;;
+    *) fail "Use host, separate or an absolute path for $key" ;;
+  esac
+  [[ $source != *[,$'\n''"']* && $source != / ]] || fail "Invalid auth path"
+  if [[ $setting != separate ]]; then
+    if [[ $key == claude.json ]]; then
+      [[ -f $source ]] || fail "Missing shared Claude file"
+    else
+      [[ -d $source ]] || fail "Missing shared $key directory"
+    fi
+  fi
+  admission_flags+=(--mount "type=bind,source=$source,target=/home/box/$target")
+  if [[ $setting == separate ]]; then return; fi
+  local extra
+  for extra in "${extra_overlays[@]}"; do
+    if [[ $extra == "$key/"* && " $* " != *" ${extra#*/} "* ]]; then set -- "$@" "${extra#*/}"; fi
+  done
+  for directory in "$@"; do
+    overlay=overlay-$key-$directory
+    [[ ! -L $source/$directory && ! -L $state_dir/$overlay ]] || fail "Unsafe auth overlay"
+    overlays+=("$overlay")
+    admission_flags+=(--mount "type=bind,source=$state_dir/$overlay,target=/home/box/$target/$directory")
+  done
+}
+
+local_helper() {
+  [[ $helper != none ]] || return 0
+  local marker='# Generated by hive-manager' temp
+  [[ $helper == /* && ! -L $helper ]] || fail "Unsafe shell helper path"
+  if [[ -e $helper ]]; then
+    [[ -f $helper ]] && grep -Fxq "$marker" "$helper" || fail "Refusing to overwrite an unmanaged helper"
+  fi
+  if [[ ${1-} == check ]]; then return; fi
+  if (( dry_run )); then printf 'Shell helper %s\n' "$helper"; return; fi
+  (umask 077
+    mkdir -p -- "${helper%/*}"
+    temp=$(mktemp "$helper.XXXXXX")
+    trap 'rm -f -- "$temp"' EXIT
+    printf '#!/usr/bin/env bash\n%s\nexec docker --host %q exec -it --user box %q bash "$@"\n' "$marker" "$DOCKER_HOST" "$name" > "$temp"
+    chmod 700 "$temp"
+    mv -f -- "$temp" "$helper"
+  )
+}
+
 deployment_args() {
-  local source
+  local source hive_source=$state_dir/hive
+  if [[ -d $hive_source ]]; then hive_source=$(realpath "$hive_source"); fi
+  [[ $hive_source != *','* && $hive_source != *'"'* && $hive_source != *$'\n'* ]] || fail "Unsupported characters in Hive state path"
   [[ $state_dir != *','* && $state_dir != *'"'* && $state_dir != *$'\n'* ]] || fail "Unsupported characters in state directory"
   admission_flags=(
     --user box
-    --mount "type=bind,source=$state_dir/claude,target=/home/box/.claude"
-    --mount "type=bind,source=$state_dir/claude.json,target=/home/box/.claude.json"
-    --mount "type=bind,source=$state_dir/codex,target=/home/box/.codex"
     --mount "type=bind,source=$state_dir/gemini,target=/home/box/.gemini"
-    --mount "type=bind,source=$state_dir/antigravity,target=/home/box/.gemini/antigravity-cli"
     --mount "type=bind,source=$state_dir/antigravity-config,target=/home/box/.config/antigravity"
     --mount "type=bind,source=$state_dir/qwen,target=/home/box/.qwen"
     --mount "type=bind,source=$state_dir/agent,target=/home/box/.local/share/link-assistant-agent"
@@ -582,13 +811,18 @@ deployment_args() {
     --mount "type=bind,source=$state_dir/opencode,target=/home/box/.local/share/opencode"
     --mount "type=bind,source=$state_dir/opencode-config,target=/home/box/.config/opencode"
     --mount "type=bind,source=$state_dir/agents,target=/home/box/.agents"
-    --mount "type=bind,source=$state_dir/gh,target=/home/box/.config/gh"
     --mount "type=bind,source=$state_dir/git,target=/home/box/.config/git"
-    --mount "type=bind,source=$state_dir/hive,target=/home/box/.hive-mind"
+    --mount "type=bind,source=$hive_source,target=/home/box/.hive-mind"
     --mount "type=bind,source=$state_dir/start-command,target=/home/box/.start-command"
     --mount "type=bind,source=$state_dir/start-logs,target=/tmp/start-command/logs"
     --env GIT_CONFIG_GLOBAL=/home/box/.config/git/config
   )
+  auth_mount claude "${claude_auth:-$agent_default}" .claude agents plugins skills commands rules output-styles
+  auth_mount claude.json "${claude_json_auth:-$agent_default}" .claude.json
+  auth_mount codex "${codex_auth:-$agent_default}" .codex plugins .tmp skills prompts
+  # github-retry-ok: gh is a directory key here
+  auth_mount gh "${gh_auth:-separate}" .config/gh
+  auth_mount antigravity "${antigravity_auth:-${auth_mode:-separate}}" .gemini/antigravity-cli plugins extensions skills agents commands
   if [[ $variant == plain && ! $socket ]]; then
     admission_flags+=(--env TELEGRAM_ISOLATION=screen)
   fi
@@ -609,9 +843,10 @@ deployment_args() {
     docker_args+=(--privileged --mount "type=volume,source=$name-dind-data,target=/var/lib/docker")
   fi
   if [[ $socket ]]; then
-    [[ -S $socket && $socket != *','* && $socket != *'"'* ]] || fail "Invalid Docker socket: $socket"
+    [[ ( -S $socket || ( $local_mode == 1 && $dry_run == 1 ) ) && $socket != *','* && $socket != *'"'* ]] || fail "Invalid Docker socket: $socket"
     local group
-    group=$(stat -c '%g' -- "$socket" 2>/dev/null || stat -f '%g' "$socket")
+    group=0
+    if [[ -S $socket ]]; then group=$(stat -c '%g' -- "$socket" 2>/dev/null || stat -f '%g' "$socket"); fi
     docker_args+=(--group-add "$group")
     if [[ $variant == dind ]]; then
       docker_args+=(--mount "type=bind,source=$socket,target=/var/run/host-docker.sock,readonly")
@@ -651,6 +886,24 @@ image_repository() {
   printf '%s' "$reference"
 }
 
+# Preserve live pull progress and the original exit status on exhaustion.
+pull_image_with_retry() {
+  local attempt status diagnostic
+  for attempt in 1 2 3; do
+    if diagnostic=$(docker pull "$1" 2>&1 >&3); then status=0; else status=$?; fi
+    if [[ $diagnostic ]]; then printf '%s\n' "$diagnostic" >&2; fi
+    if (( status == 0 || status >= 126 )); then return "$status"; fi
+    case "${diagnostic,,}" in
+      *unauthorized*|*denied*|*"manifest unknown"*|*"invalid reference"*|*x509:*) return "$status" ;;
+    esac
+    if (( attempt < 3 )); then
+      printf 'hive-manager: pull failed, retrying in %ss\n' "$attempt" >&2
+      sleep "$attempt"
+    fi
+  done
+  return "$status"
+} 3>&1
+
 # Issue #4144: Hive Mind reads HIVE_MIND_DOCKER_ISOLATION_IMAGE_TAG as a tag and
 # combines it with its own repository, so the manager passes the full reference
 # in HIVE_MIND_DOCKER_ISOLATION_IMAGE instead. By default tasks use the image of
@@ -672,7 +925,7 @@ pin_task_image() {
   [[ $candidate != "$image" ]] || return 0
   candidate_id=$(docker image inspect --format '{{.Id}}' "$candidate" 2>/dev/null) || candidate_id=''
   if [[ ! $candidate_id ]] && (( may_pull )); then
-    if docker pull "$candidate" >&2; then
+    if pull_image_with_retry "$candidate" >&2; then
       candidate_id=$(docker image inspect --format '{{.Id}}' "$candidate" 2>/dev/null) || candidate_id=''
       if [[ $candidate_id && $candidate_id != "$id" ]]; then
         # Do not keep an unrelated image that merely shares the release tag.
@@ -708,7 +961,7 @@ select_task_image() {
   fi
   [[ $task_image =~ ^[^[:space:]-][^[:space:]]*$ ]] || fail "Invalid task image: $task_image"
   if (( may_pull )) && [[ $task_image != "$image" ]]; then
-    docker pull "$task_image" >&2
+    pull_image_with_retry "$task_image" >&2
   fi
 }
 
@@ -783,11 +1036,12 @@ activate_candidate() {
 # from the container's /proc so the check needs no ps on either side.
 # Queued requests that have not started live only in the bot's memory.
 running_tasks_script='
-const { execFileSync } = require("node:child_process");
+(async () => {
+const run = require("node:util").promisify(require("node:child_process").execFile);
 const { readdirSync, readFileSync } = require("node:fs");
-const list = extra => JSON.parse(execFileSync("$", ["--list", ...extra, "--output-format", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024, timeout: 120000 }));
+const list = async extra => JSON.parse((await run("$", ["--list", ...extra, "--output-format", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024, timeout: 5000, killSignal: "SIGKILL" })).stdout);
 let data;
-try { data = list(["--running"]); } catch { data = list([]); }
+try { data = await list(["--running"]); } catch { data = await list([]); }
 const text = (value, size = 160) => String(value ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, size);
 for (const item of data?.executions ?? []) {
   if (item?.status !== "executing" && item?.paused !== true) continue;
@@ -800,6 +1054,7 @@ for (const pid of readdirSync("/proc").filter(entry => /^[0-9]+$/.test(entry))) 
   try { argv = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").filter(Boolean); } catch { continue; }
   if (argv.slice(0, 3).some(word => commands.test(word.split("/").pop()))) console.log(`process ${pid}: ${text(argv.join(" "), 200)}`);
 }
+})().catch(() => { process.exitCode = 1; });
 '
 
 running_tasks() {
@@ -861,16 +1116,61 @@ discard_container() {
   fi
 }
 
+# Runs inside the root container. Keep its primary command in the foreground
+# and restart only the X client if it exits. Docker's init owns both lifetimes.
+run_with_x_bot() {
+  if [[ $1 == orchestrator && ! ${HIVE_ORCHESTRATOR_TOKEN:-} ]]; then
+    HIVE_ORCHESTRATOR_TOKEN=$(node -p 'require("node:crypto").randomUUID()') || exit 1
+    export HIVE_ORCHESTRATOR_TOKEN
+  fi
+  # Leave completed work available for at least one full X polling cycle.
+  if [[ ${X_USE_ORCHESTRATOR:-} == local && ! ${HIVE_ORCHESTRATOR_IDLE_SECONDS:-} ]]; then
+    [[ ${X_POLL_INTERVAL:-60} =~ ^[0-9]+$ ]] || exit 1
+    export HIVE_ORCHESTRATOR_IDLE_SECONDS=$((10#${X_POLL_INTERVAL:-60} + 120))
+  fi
+  (
+    unset TELEGRAM_BOT_TOKEN HIVE_MIND_CONFIGURATION_FILE
+    trap 'kill -TERM "$child" 2>/dev/null || true; exit 0' TERM HUP INT
+    while true; do
+      hive-x-bot & child=$!
+      wait "$child" || true
+      echo '[x-bot] Exited, restarting in 30 seconds' >&2
+      sleep 30 & child=$!
+      wait "$child" || exit 1
+    done
+  ) &
+  unset X_ACCESS_TOKEN X_BOT_ENABLED
+  exec "$@"
+}
+
 apply_deployment() {
-  local docker_args admission_flags startup=("$@")
+  local docker_args admission_flags startup=("$@") x_bot=''
   if (( setup )); then
     (( $# == 0 )) || fail "Choose --setup or a custom startup command"
     startup=(sleep infinity)
   elif (( $# == 0 )); then
     [[ $env_file || $bot_config ]] || fail "Supply --bot-config, --env-file, a startup command, or --setup"
-    startup=(hive-telegram-bot)
+    case $(env_file_value HIVE_MIND_MASTER || printf telegram) in
+      telegram) startup=(hive-telegram-bot) ;;
+      orchestrator)
+        [[ $variant == dind || $socket ]] || fail "An orchestrator with a Telegram sidecar needs --variant dind or --docker-socket"
+        startup=(orchestrator --telegram-sidecar)
+        ;;
+      *) fail "HIVE_MIND_MASTER must be telegram or orchestrator" ;;
+    esac
+    if [[ $(env_file_value X_BOT_ENABLED || true) == true ]]; then
+      x_bot=true
+      if [[ ${startup[0]} == hive-telegram-bot ]] && ! env_file_value X_USE_ORCHESTRATOR >/dev/null; then
+        [[ $variant == dind || $socket ]] || fail "Set X_USE_ORCHESTRATOR=HOST:PORT or use --variant dind or --docker-socket"
+        x_bot=local
+      fi
+    fi
   fi
   deployment_args
+  if [[ $x_bot == local ]]; then
+    docker_args+=(--env X_USE_ORCHESTRATOR=local)
+  fi
+  if [[ $variant == dind || $socket ]]; then docker_args+=(--env HIVE_ORCHESTRATOR_INSTANCE="$name"); fi
 
   if (( dry_run )); then
     # Preview with images already present on the target; apply pulls first.
@@ -885,6 +1185,7 @@ apply_deployment() {
     printf 'Docker options:'
     printf ' %q' "${docker_args[@]}"
     printf '\nStartup executable: %q\n' "${startup[0]}"
+    if [[ $x_bot ]]; then printf 'Experimental sidecar: hive-x-bot\n'; fi
     if (( force )); then printf 'Running tasks: replace anyway (--force)\n'
     elif (( wait_seconds )); then printf 'Running tasks: wait up to %s seconds, then refuse\n' "$wait_seconds"
     else printf 'Running tasks: refuse\n'; fi
@@ -907,7 +1208,7 @@ apply_deployment() {
     # Check before pulling so a busy instance is refused without a download.
     if [[ $old_running == true ]]; then wait_for_idle "$old" early; fi
   fi
-  if (( pull_image )); then docker pull "$image"; fi
+  if (( pull_image )); then pull_image_with_retry "$image"; fi
   image_id=$(docker image inspect --format '{{.Id}}' "$image")
   local task_image='' task_image_id=''
   select_task_image "$pull_image"
@@ -917,6 +1218,12 @@ apply_deployment() {
     task_image_id=$(docker image inspect --format '{{.Id}}' "$task_image" 2>/dev/null) || task_image_id=''
   fi
   task_image_args
+  if [[ ! -e $state_dir/hive && ( -e $state_dir/state || -e $state_dir/logs || -e $state_dir/merged-pr-sweeper.json ) ]]; then
+    fail "Legacy state found. Back up, stop the bot and run deploy migrate-state host before applying."
+  fi
+  if [[ $old && ! -e $state_dir/hive ]]; then
+    fail "Existing instance has no state at $state_dir/hive. Check --state-dir or stop the bot, back up and run deploy migrate-state container before applying."
+  fi
   init_state
 
   # Validate stock binaries and the image baseline without mounting live state.
@@ -924,12 +1231,17 @@ apply_deployment() {
   docker run --pull never --rm --network none --user box --entrypoint bash "$image_id" -c '
     set -e
     hive_source=$(readlink -f "$(command -v hive)")
-    verifier=${hive_source%/*}/verify-agent-runtime.mjs
+    hive_source=${hive_source%/*}
+    verifier=${hive_source%/cli}/verify-agent-runtime.mjs
     if [[ -f $verifier ]]; then exec node "$verifier"; fi
     exec hive --version
   '
-  if [[ ${startup[0]} == hive-telegram-bot ]]; then
+  if [[ ${startup[0]} == hive-telegram-bot || ${startup[1]:-} == --telegram-sidecar ]]; then
     docker run --pull never --rm --network none "${admission_flags[@]}" --entrypoint hive-telegram-bot "$image_id" --dry-run
+  fi
+  if [[ $x_bot ]]; then
+    docker run --pull never --rm --network none "${admission_flags[@]}" --entrypoint hive-x-bot "$image_id" --check-config
+    startup=(bash -c "$(declare -f run_with_x_bot)"$'\nrun_with_x_bot "$@"' hive-manager "${startup[@]}")
   fi
 
   # Check again just before stopping it: tasks may start during the pull.
@@ -938,6 +1250,10 @@ apply_deployment() {
     --label io.github.link-assistant.hive-manager.predecessor="$old" \
     --label io.github.link-assistant.hive-manager.predecessor-running="$old_running" \
     "$image_id" "${startup[@]}")
+  if ! verify_state_mount "$candidate"; then
+    docker rm "$candidate" >/dev/null
+    fail "Candidate failed state mount verification"
+  fi
   activate_candidate "$name" "$candidate" "$old" "$old_running"
   if [[ $old ]]; then
     # Retain the previous rollback until the candidate starts.
@@ -1106,12 +1422,14 @@ doctor() {
   df -h -- "$probe_path"
   docker version --format 'Docker server {{.Server.Version}}'
   deploy_status
+  verify_state_mount "$name"
   if container_running "$name"; then
     docker exec --user box "$name" bash -c '
       set -e
       hive_source=$(readlink -f "$(command -v hive)")
       hive --version
-      verifier=${hive_source%/*}/verify-agent-runtime.mjs
+      hive_source=${hive_source%/*}
+      verifier=${hive_source%/cli}/verify-agent-runtime.mjs
       if [[ -f $verifier ]]; then
         flags=()
         if [[ -S /var/run/docker.sock ]] || grep -q " /home/box/.hive-mind " /proc/self/mountinfo 2>/dev/null; then
@@ -1929,7 +2247,7 @@ proxy_deploy() {
       candidate_name=$proxy.candidate
       staged=$(proxy_find "$candidate_name") || return
       [[ ! $staged ]] || fail "Reserved proxy name exists: $candidate_name"
-      if (( pull_image )) && [[ ! ( $old && ! $owner && $action == apply ) ]]; then docker pull "$proxy_image"; fi
+      if (( pull_image )) && [[ ! ( $old && ! $owner && $action == apply ) ]]; then pull_image_with_retry "$proxy_image"; fi
       proxy_image_id=$(docker image inspect --format '{{.Id}}' "$proxy_image") || return
       candidate=$(docker create --name "$candidate_name" --pull never --label io.github.link-assistant.hive-manager.proxy="$name" \
         --restart unless-stopped --ulimit nofile=524288:524288 --env "WORKERS=$workers" \
@@ -1953,6 +2271,18 @@ load_deploy_profile() {
     line=${line%$'\r'}
     case "$line" in
       ''|'#'*) ;;
+      local=true) local_mode=1 ;;
+      local=false) local_mode=0 ;;
+      auth-overlay=*) extra_overlays+=("${line#*=}") ;;
+      auth-mode=*) auth_mode=${line#*=} ;;
+      gh-auth=*) gh_auth=${line#*=} ;;
+      claude-auth=*) claude_auth=${line#*=} ;;
+      claude-json-auth=*) claude_json_auth=${line#*=} ;;
+      codex-auth=*) codex_auth=${line#*=} ;;
+      antigravity-auth=*) antigravity_auth=${line#*=} ;;
+      isolation-mode=*) isolation_mode=${line#*=} ;;
+      shell-helper-path=*) helper=${line#*=} ;;
+      timeout=*) timeout=${line#*=} ;;
       name=*) name=${line#*=} ;;
       state-dir=*) state_dir=$(profile_path "$base" "${line#*=}") ;;
       variant=*) variant=${line#*=} ;;
@@ -1980,15 +2310,28 @@ profile_path() {
 
 deploy() {
   local name=hive-mind state_dir='' variant=plain image='' env_file='' bot_config='' socket='' tool_policy=''
+  local local_mode=0 overlays=() extra_overlays=() agent_default extra
+  local auth_mode='' gh_auth='' claude_auth='' claude_json_auth='' codex_auth='' antigravity_auth='' isolation_mode='' helper='' timeout=''
   local requested_task_image=''
   local setup=0 pull_image=1 dry_run=0 tty=0 adopt=0 force=0 wait_seconds=0 keep_rollback=1 apply_option=''
   while (( $# )); do
     case "$1" in
       -h|--help) deploy_usage; return ;;
-      --profile|--name|--state-dir|--variant|--image|--task-image|--env-file|--bot-config|--docker-socket|--tool-policy)
+      --local) local_mode=1; shift ;;
+      --auth-overlay|--auth-mode|--gh-auth|--claude-auth|--claude-json-auth|--codex-auth|--antigravity-auth|--isolation-mode|--shell-helper-path|--timeout|--profile|--name|--state-dir|--variant|--image|--task-image|--env-file|--bot-config|--docker-socket|--tool-policy)
         need_value "$@"
         case "$1" in
           --profile) load_deploy_profile "$2" ;;
+          --auth-overlay) extra_overlays+=("$2") ;;
+          --auth-mode) auth_mode=$2 ;;
+          --gh-auth) gh_auth=$2 ;;
+          --claude-auth) claude_auth=$2 ;;
+          --claude-json-auth) claude_json_auth=$2 ;;
+          --codex-auth) codex_auth=$2 ;;
+          --antigravity-auth) antigravity_auth=$2 ;;
+          --isolation-mode) isolation_mode=$2 ;;
+          --shell-helper-path) helper=$2 ;;
+          --timeout) timeout=$2 ;;
           --name) name=$2 ;;
           --state-dir) state_dir=$2 ;;
           --variant) variant=$2 ;;
@@ -2019,17 +2362,59 @@ deploy() {
   local action=$1
   shift
   [[ $name =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || fail "Invalid container name: $name"
+  if (( local_mode )); then
+    [[ $action != reboot ]] || fail "Reboot unavailable in local mode"
+    state_dir=${state_dir:-${HIVE_MIND_STATE_DIR:-}}
+  fi
   state_dir=$(absolute_path "${state_dir:-$HOME/.hive-mind}")
   state_dir=${state_dir%/}
   [[ $state_dir ]] || fail "State directory cannot be the filesystem root"
+  [[ ! $auth_mode || $auth_mode == host || $auth_mode == separate ]] || fail "Invalid auth mode"
+  for extra in "${extra_overlays[@]}"; do
+    [[ $extra =~ ^(claude|codex|antigravity)/[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]] || fail "Invalid extra auth overlay"
+  done
+  agent_default=${auth_mode:-separate}
+  if (( local_mode )); then
+    [[ ! ${HIVE_MANAGER_REMOTE:-} ]] || fail "Local mode cannot use SSH"
+    case "$OSTYPE" in
+      darwin*)
+        [[ $action != proxy ]] || fail "Local MTProxy requires Linux"
+        agent_default=${auth_mode:-host} ;;
+      linux*) ;;
+      *) fail "Local mode requires Linux or macOS" ;;
+    esac
+    helper=${helper:-${HIVE_MIND_SHELL_HELPER_PATH:-$HOME/.local/bin/hive-mind-shell}}
+    if [[ ! $isolation_mode ]]; then
+      if [[ $variant == dind ]]; then isolation_mode=dind; else isolation_mode=dood; fi
+    fi
+  fi
+  case "$isolation_mode" in
+    dood) [[ $variant == plain ]] || fail "dood requires plain"; socket=${socket:-/var/run/docker.sock} ;;
+    dind) [[ $variant == dind && ! $socket ]] || fail "dind requires dind variant without a socket" ;;
+    '') ;;
+    *) fail "Invalid isolation mode" ;;
+  esac
   [[ $socket != -* ]] || fail "Invalid Docker socket: $socket"
   if [[ $socket ]]; then socket=$(absolute_path "$socket"); fi
+  if (( local_mode )); then
+    [[ ! ${DOCKER_HOST:-} || $DOCKER_HOST == unix:///* ]] || fail "Local mode requires a Unix Docker endpoint"
+    # Both the deployment and its generated helper must ignore remote contexts.
+    unset DOCKER_CONTEXT
+    if [[ $socket ]]; then DOCKER_HOST=unix://$socket; fi
+    export DOCKER_HOST=${DOCKER_HOST:-unix:///var/run/docker.sock}
+  fi
   case "$variant" in
     plain) image=${image:-konard/hive-mind:latest} ;;
     dind) image=${image:-konard/hive-mind-dind:latest} ;;
     *) fail "Unknown image variant: $variant" ;;
   esac
   [[ $image != -* ]] || fail "Invalid image: $image"
+  if (( dry_run )) && [[ $action == proxy ]]; then
+    case "${!#}" in
+      apply|update|remove|stop|accept|rollback) proxy_deploy "$@"; return ;;
+      *) fail "Use trial-plan or cleanup-plan for reviewed proxy operations" ;;
+    esac
+  fi
   if (( dry_run )) && [[ $action != apply && $action != update ]]; then
     fail "--dry-run is available for deploy apply and update"
   fi
@@ -2052,8 +2437,36 @@ deploy() {
         *) restore_state "$@" ;;
       esac
       return ;;
+    interactive-login|smoke)
+      timeout=${timeout:-120}
+      [[ $timeout =~ ^[1-9][0-9]{0,2}$ ]] || fail "Expected timeout 1..999"
+      if [[ $action == interactive-login ]]; then
+        [[ -t 0 && -t 1 && $# == 1 ]] || fail "Interactive login requires a TTY and provider"
+        local auth_command=()
+        auth_args "$1" login
+        (( ${#auth_command[@]} )) || fail "Expected provider"
+        tty=1
+        inside timeout -k 5 "$timeout" "${auth_command[@]}"
+      fi
+      [[ $# -ge 1 && $# -le 2 && ${2-default} =~ ^[a-zA-Z0-9][a-zA-Z0-9._/-]*$ ]] || fail "Expected smoke TOOL [MODEL]"
+      local probe=() model=()
+      if [[ $2 ]]; then model=(--model "$2"); fi
+      case "$1" in
+        github)
+          local github_command=()
+          github_manager_command smoke
+          probe=("${github_command[@]}") ;;
+        claude) probe=(claude -p "${model[@]}" 'Reply OK') ;;
+        codex) probe=(codex exec --skip-git-repo-check --sandbox read-only "${model[@]}" 'Reply OK') ;;
+        *) fail "Expected github, claude or codex" ;;
+      esac
+      docker exec --user box "$name" timeout -k 5 "$timeout" "${probe[@]}" >/dev/null 2>&1 || fail "Smoke probe failed or timed out"
+      printf 'Smoke probe passed\n'; return ;;
+    host-report) run_maintenance host-report "$socket" "$@" ;;
     diagnose) require docker; diagnose "$@"; return ;;
-    auto-fix) run_maintenance deploy-auto-fix "$name" "$state_dir" "$socket" "$variant" "$@" ;;
+    auto-fix)
+      if [[ $# == 1 && $1 == --disk-report ]]; then run_maintenance deploy-storage disk "$socket" "$name" "$state_dir"; fi
+      run_maintenance deploy-auto-fix "$name" "$state_dir" "$socket" "$variant" "$@" ;;
     reboot)
       [[ $# == 1 && $1 == --confirm ]] || fail "Usage: deploy reboot --confirm"
       require systemctl
@@ -2101,13 +2514,16 @@ deploy() {
       if (( ! dry_run )); then require docker; fi
       if [[ ${1-} == -- ]]; then shift
       elif (( $# )); then fail "Pass the startup command after --"; fi
-      apply_deployment "$@" ;;
+      if (( local_mode )); then local_helper check; fi
+      apply_deployment "$@"
+      if (( local_mode )); then local_helper; fi ;;
+    migrate-state) require docker; migrate_state "$@" ;;
     prepare|rollback|recover|status|doctor|start|stop|restart|remove)
       (( $# == 0 )) || fail "Unexpected arguments for deploy $action"
       require docker
       case "$action" in
         prepare)
-          docker pull "$image"
+          pull_image_with_retry "$image"
           local task_image=''
           select_task_image 1
           if [[ $task_image ]]; then
@@ -2131,7 +2547,7 @@ deploy() {
         preserve-layer) run_maintenance deploy-storage preserve "$socket" "$name" "$state_dir" "${@:2}" ;;
         cleanup-preserved) run_maintenance deploy-storage cleanup-preserved "$socket" "$name" "$state_dir" "${@:2}" ;;
       esac
-      case "${1-}" in report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|lifecycle|backup-container|cleanup-backed-up) require docker; inside hive-manager tasks "$@" ;; esac
+      case "${1-}" in stop|status|report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|health|lifecycle|backup-container|cleanup-backed-up|cleanup|cleanup-dry-run) require docker; inside hive-manager tasks "$@" ;; esac
       local task_command=()
       task_args "$@"
       if (( ${#task_command[@]} )); then require docker; inside "${task_command[@]}"; fi ;;
@@ -2163,6 +2579,7 @@ main() {
     esac
   done
   if (( $# == 0 )) || [[ $1 == -h || $1 == --help ]]; then usage; return; fi
+  if [[ $host && $1 == deploy && ${2-} == --local ]]; then fail "Local mode cannot use SSH"; fi
   if [[ $host ]]; then over_ssh "$@"; fi
   [[ ${#ssh_options[@]} == 0 && $ssh_terminal == -T ]] || fail "SSH options require --host"
   case "$1" in
@@ -2178,7 +2595,16 @@ main() {
     tasks)
       shift
       case "${1-}" in
-        report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|lifecycle) run_maintenance "task-$1" "${@:2}" ;;
+        status|stop) run_maintenance task-control "$@" ;;
+        report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|health|lifecycle) run_maintenance "task-$1" "${@:2}" ;;
+        cleanup|cleanup-dry-run)
+          if [[ ${2-} == --help ]]; then
+            printf 'For a reported failed task, preview removal with backup with hive-manager tasks cleanup UUID --reported\n'
+            printf 'For Docker socket access, use hive-manager deploy tasks cleanup in the bot deployment.\n'
+          elif [[ ${3-} == --reported ]]; then
+            [[ $1 == cleanup || $# == 3 ]] || fail "Cannot apply during a dry run."
+            task_cleanup_reported "${@:2}"; return
+          fi ;;
         backup-container) task_container_backup "${@:2}"; return ;;
         cleanup-backed-up) task_cleanup_backed_up "${@:2}"; return ;;
       esac

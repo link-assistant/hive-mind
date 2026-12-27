@@ -68,7 +68,7 @@ console.log('Parsed result:', JSON.stringify(parsed2, null, 2));
 
 console.log('\n---\n');
 
-// Test the parseStringValues function from lino.lib.mjs
+// Test the parseStringValues function from lib/config/lino.mjs
 function parseStringValues(input) {
   if (!input) return [];
 

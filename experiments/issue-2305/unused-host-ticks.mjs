@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { runFormalAiMaintenanceTick } from '../../src/formal-ai-maintenance.lib.mjs';
+import { runFormalAiMaintenanceTick } from '../../src/lib/formal-ai/maintenance.mjs';
 import { createDockerSimulator } from '../../tests/formal-ai-docker-simulator.mjs';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hive-2305-'));

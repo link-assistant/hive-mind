@@ -1,0 +1,3 @@
+export const readArchiveMetadata = (run, repository) => run('gh', ['api', '--hostname', 'github.com', `repos/${repository}`, '--jq', '{full_name, visibility, default_branch}'], { timeout: 15_000, maxBuffer: 4096 });
+export const readArchiveVisibility = (execFileAsync, repository) => execFileAsync('gh', ['api', '--hostname', 'github.com', `repos/${repository}`, '--jq', '.visibility'], { timeout: 15_000, maxBuffer: 4096 });
+export const createArchive = (run, destination, visibility) => run('gh', ['repo', 'create', destination, `--${visibility}`, '--add-readme', '--description', 'Reviewed Hive Mind session archives'], { env: { ...process.env, GH_HOST: 'github.com' }, timeout: 30_000, maxBuffer: 4096 });

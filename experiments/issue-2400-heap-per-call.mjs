@@ -2,7 +2,7 @@
 // Issue #2400: does calling sanitizeForPublication many times grow the heap?
 // Usage: node --expose-gc experiments/issue-2400-heap-per-call.mjs <file> [lines]
 import fs from 'node:fs/promises';
-import { sanitizeForPublication } from '../src/token-sanitization.lib.mjs';
+import { sanitizeForPublication } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 const [file, limit = '4000'] = process.argv.slice(2);
 const lines = (await fs.readFile(file, 'utf8')).split('\n').slice(0, Number(limit));

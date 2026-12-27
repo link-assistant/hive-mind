@@ -11,8 +11,8 @@
  */
 
 import assert from 'node:assert/strict';
-import { SolveQueue, QueueItemStatus, resetSolveQueue } from '../src/telegram-solve-queue.lib.mjs';
-import { resetLimitCache } from '../src/limits.lib.mjs';
+import { SolveQueue, QueueItemStatus, resetSolveQueue } from '../src/lib/telegram/solve/queue.mjs';
+import { resetLimitCache } from '../src/lib/limits/index.mjs';
 
 // Test utilities
 let testsPassed = 0;

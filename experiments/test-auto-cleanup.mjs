@@ -28,7 +28,7 @@ function countTempDirs() {
 // Test 1: Check that --help shows the --auto-cleanup option
 console.log('Test 1: Verify --auto-cleanup option exists in help');
 try {
-  const helpOutput = execSync('./src/solve.mjs --help', { encoding: 'utf8' });
+  const helpOutput = execSync('./src/cli/solve.mjs --help', { encoding: 'utf8' });
   if (helpOutput.includes('--auto-cleanup')) {
     console.log('✅ --auto-cleanup option found in help');
     if (helpOutput.includes('--no-auto-cleanup')) {
@@ -51,7 +51,7 @@ console.log('This will be verified through config loading...');
 // We can't easily test this without actually running solve.mjs
 try {
   const { readFileSync } = await import('fs');
-  const configContent = readFileSync('./src/solve.config.lib.mjs', 'utf8');
+  const configContent = readFileSync('./src/lib/cli/solve/config.mjs', 'utf8');
   if (configContent.includes('default: undefined')) {
     console.log('✅ Default value set to undefined in config (visibility-based)');
   } else {
@@ -76,7 +76,7 @@ console.log('');
 console.log('Test 4: Code inspection of cleanupTempDirectory');
 try {
   const { readFileSync } = await import('fs');
-  const repoLibContent = readFileSync('./src/solve.repository.lib.mjs', 'utf8');
+  const repoLibContent = readFileSync('./src/lib/github/repositories/repository.mjs', 'utf8');
 
   if (repoLibContent.includes('argv.autoCleanup')) {
     console.log('✅ cleanupTempDirectory uses argv.autoCleanup');
@@ -96,7 +96,7 @@ console.log('');
 console.log('Test 5: Code inspection of exit-handler integration');
 try {
   const { readFileSync } = await import('fs');
-  const exitHandlerContent = readFileSync('./src/exit-handler.lib.mjs', 'utf8');
+  const exitHandlerContent = readFileSync('./src/lib/runtime/exit-handler.mjs', 'utf8');
 
   if (exitHandlerContent.includes('cleanupFunction')) {
     console.log('✅ exit-handler accepts cleanup function');
@@ -110,7 +110,7 @@ try {
     console.log('❌ SIGINT handler does NOT call cleanup function');
   }
 
-  const solveContent = readFileSync('./src/solve.mjs', 'utf8');
+  const solveContent = readFileSync('./src/cli/solve.mjs', 'utf8');
   if (solveContent.includes('cleanupWrapper')) {
     console.log('✅ solve.mjs creates cleanup wrapper');
   } else {
@@ -131,7 +131,7 @@ console.log('');
 console.log('Test 6: Code inspection of resume recommendation logic');
 try {
   const { readFileSync } = await import('fs');
-  const resultsLibContent = readFileSync('./src/solve.results.lib.mjs', 'utf8');
+  const resultsLibContent = readFileSync('./src/lib/github/solve/results.mjs', 'utf8');
 
   if (resultsLibContent.includes('argv.autoCleanup === false')) {
     console.log('✅ Resume recommendation checks argv.autoCleanup');
@@ -154,7 +154,7 @@ console.log('  All code inspections completed successfully');
 console.log('  To test runtime behavior, run solve.mjs with a real issue');
 console.log('');
 console.log('  Examples:');
-console.log('    ./src/solve.mjs <public-repo-issue-url>        # Auto-cleanup disabled (default for public)');
-console.log('    ./src/solve.mjs <private-repo-issue-url>       # Auto-cleanup enabled (default for private)');
-console.log('    ./src/solve.mjs <issue-url> --auto-cleanup     # Explicit auto-cleanup (always clean)');
-console.log('    ./src/solve.mjs <issue-url> --no-auto-cleanup  # Keep directory (always keep)');
+console.log('    ./src/cli/solve.mjs <public-repo-issue-url>        # Auto-cleanup disabled (default for public)');
+console.log('    ./src/cli/solve.mjs <private-repo-issue-url>       # Auto-cleanup enabled (default for private)');
+console.log('    ./src/cli/solve.mjs <issue-url> --auto-cleanup     # Explicit auto-cleanup (always clean)');
+console.log('    ./src/cli/solve.mjs <issue-url> --no-auto-cleanup  # Keep directory (always keep)');

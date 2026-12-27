@@ -11,9 +11,9 @@
  */
 
 import assert from 'node:assert/strict';
-import { SolveQueue, resetSolveQueue, formatDuration } from '../src/telegram-solve-queue.lib.mjs';
-import { formatWaitingReason } from '../src/telegram-solve-queue.helpers.lib.mjs';
-import { preloadAllLocales } from '../src/i18n.lib.mjs';
+import { SolveQueue, resetSolveQueue, formatDuration } from '../src/lib/telegram/solve/queue.mjs';
+import { formatWaitingReason } from '../src/lib/telegram/solve/queue.helpers.mjs';
+import { preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
 
 await preloadAllLocales();
 
@@ -215,7 +215,7 @@ await asyncTest('formatDetailedStatus lists all pending items per queue (issue #
 console.log('\n📋 Used Label Tests\n');
 
 await asyncTest('formatUsageMessage shows used label on progress bars below threshold', async () => {
-  const { formatUsageMessage } = await import('../src/limits.lib.mjs');
+  const { formatUsageMessage } = await import('../src/lib/limits/index.mjs');
 
   const usage = {
     currentSession: {
@@ -267,7 +267,7 @@ await asyncTest('formatUsageMessage shows used label on progress bars below thre
 });
 
 await asyncTest('formatUsageMessage shows warning emoji on progress bars at/above threshold', async () => {
-  const { formatUsageMessage } = await import('../src/limits.lib.mjs');
+  const { formatUsageMessage } = await import('../src/lib/limits/index.mjs');
 
   const usage = {
     currentSession: {

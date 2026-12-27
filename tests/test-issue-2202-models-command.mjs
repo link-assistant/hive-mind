@@ -24,16 +24,16 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { describeFreshnessResult, ensureAgenticCliFreshness, parseTaskRef, resolveFreshnessTools } from '../src/agentic-cli-freshness.lib.mjs';
-import { listAgenticCliUpdateTargets } from '../src/agentic-cli-updater.lib.mjs';
-import { buildSolveArgs, partitionFixArgs } from '../src/fix.ci-cd.lib.mjs';
-import { getSolvePassthroughOptionNames } from '../src/hive.config.lib.mjs';
-import { SOLVE_OPTION_DEFINITIONS } from '../src/solve.config.lib.mjs';
-import { parseTaskArguments } from '../src/task.config.lib.mjs';
-import { parseHiveModelsArgs, runHiveModels } from '../src/hive-models.lib.mjs';
-import { MODEL_CATALOGUE_TOOLS } from '../src/model-catalogue.lib.mjs';
-import { describeCatalogueSources, formatAge, formatModelCatalogueTelegram, formatModelCatalogueText, formatModelSpec, formatTokenCount, groupHeading } from '../src/model-catalogue-render.lib.mjs';
-import { parseModelsCommandArgs, registerModelsCommand } from '../src/telegram-models-command.lib.mjs';
+import { describeFreshnessResult, ensureAgenticCliFreshness, parseTaskRef, resolveFreshnessTools } from '../src/lib/agents/cli/agentic-cli-freshness.mjs';
+import { listAgenticCliUpdateTargets } from '../src/lib/agents/cli/agentic-cli-updater.mjs';
+import { buildSolveArgs, partitionFixArgs } from '../src/lib/cli/fix/ci-cd.mjs';
+import { getSolvePassthroughOptionNames } from '../src/lib/cli/hive/config.mjs';
+import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
+import { parseTaskArguments } from '../src/lib/cli/tasks/config.mjs';
+import { parseHiveModelsArgs, runHiveModels } from '../src/lib/cli/hive/models.mjs';
+import { MODEL_CATALOGUE_TOOLS } from '../src/lib/models/catalogue.mjs';
+import { describeCatalogueSources, formatAge, formatModelCatalogueTelegram, formatModelCatalogueText, formatModelSpec, formatTokenCount, groupHeading } from '../src/lib/models/catalogue-render.mjs';
+import { parseModelsCommandArgs, registerModelsCommand } from '../src/lib/telegram/commands/telegram-models-command.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -277,7 +277,7 @@ await checkAsync('an unparseable command line exits non-zero', async () => {
 console.log('\n--- R5: the Telegram /models command ---');
 
 check('the chat argument forms all mean the same thing', () => {
-  assert.deepEqual(parseModelsCommandArgs('/models').tools, ['claude'], 'a bare /models answers the default tool');
+  assert.deepEqual(parseModelsCommandArgs('/models').tools, ['codex'], 'a bare /models answers the default tool');
   assert.deepEqual(parseModelsCommandArgs('/models --tool codex').tools, ['codex']);
   assert.deepEqual(parseModelsCommandArgs('/models --tool=codex').tools, ['codex']);
   assert.deepEqual(parseModelsCommandArgs('/models codex').tools, ['codex'], 'a chat is not a shell');
@@ -354,7 +354,7 @@ await checkAsync('a broken catalogue is reported in chat rather than crashing th
     env: {},
   });
   await handleModelsCommand(makeCtx());
-  assert.match(replies.at(-1), /Could not build the claude catalogue: no router/);
+  assert.match(replies.at(-1), /Could not build the codex catalogue: no router/);
 });
 
 console.log('\n--- R6: check for a newer CLI before answering or starting work ---');
@@ -483,10 +483,10 @@ check('/solve, /hive and /task expose the same opt-out', () => {
 check('the run excludes its own task from the idle gate', () => {
   // A regression here is silent: the check would still run, find the calling
   // solve in the process list, and defer every single time.
-  const solve = fs.readFileSync(new URL('../src/solve.mjs', import.meta.url), 'utf8');
+  const solve = fs.readFileSync(new URL('../src/cli/solve.mjs', import.meta.url), 'utf8');
   assert.match(solve, /await ensureAgenticCliFreshness\(.*ignoreTasks: \[issueUrl\]/, 'solve must not count itself as a busy task');
   assert.match(solve, /!prepareOnly && argv\.toolUpdate !== false/, 'a dry run must not install anything');
-  const task = fs.readFileSync(new URL('../src/task.mjs', import.meta.url), 'utf8');
+  const task = fs.readFileSync(new URL('../src/cli/task.mjs', import.meta.url), 'utf8');
   assert.match(task, /ensureAgenticCliFreshness\(/, 'task drives a CLI too');
   assert.match(task, /!argv\.dryRun && argv\.toolUpdate !== false/, 'a task dry run drives no CLI, so it installs nothing either');
 });

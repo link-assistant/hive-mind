@@ -2,7 +2,7 @@
 // Issue #2615: run the relations planner on a saved snapshot of link-assistant/calculator.
 // Usage: node experiments/issue-2615-plan-calculator-fixture.mjs [path-to-snapshot.json]
 import { readFileSync } from 'node:fs';
-import { normalizeIssueRelations, planIssueQueue, describeWaitReasons } from '../src/hive.issue-relations.lib.mjs';
+import { normalizeIssueRelations, planIssueQueue, describeWaitReasons } from '../src/lib/github/hive/issue-relations.mjs';
 
 const path = process.argv[2] || new URL('../docs/case-studies/issue-2615/data/calculator-open-issues-relations.json', import.meta.url);
 const snapshot = JSON.parse(readFileSync(path, 'utf8'));

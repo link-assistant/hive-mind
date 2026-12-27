@@ -5,7 +5,7 @@
 //   before the fix: 3 runs -> 3 combined issues (like #181, #183, #185)
 //   after the fix:  3 runs -> 1 combined issue, every issue attached once
 import { readFile } from 'node:fs/promises';
-import { resolveRepositoryModeTarget } from '../src/solve.repository-mode.run.lib.mjs';
+import { resolveRepositoryModeTarget } from '../src/lib/github/repositories/repository-mode.run.mjs';
 
 const URL_ = 'https://github.com/link-foundation/browser-commander';
 const issues = new Map();

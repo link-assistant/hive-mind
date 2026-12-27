@@ -1,0 +1,89 @@
+✖ Dockerfile runs all three installed helpers from the resolved source directory (0.790041ms)
+✖ Dockerfile.dind runs all three installed helpers from the resolved source directory (0.494583ms)
+✖ coolify/Dockerfile runs all three installed helpers from the resolved source directory (0.131584ms)
+✔ image tools resolve through a global hive symlink to ./src/cli/hive.mjs (4.544291ms)
+✔ image tools resolve through a global hive symlink to src/hive.mjs (2.502375ms)
+✖ the E2E manager has its local dependencies before the status probe (3.688083ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 2
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 42.104833
+
+✖ failing tests:
+
+test at tests/image-launcher-4430.test.mjs:17:3
+✖ Dockerfile runs all three installed helpers from the resolved source directory (0.790041ms)
+  AssertionError [ERR_ASSERTION]: install hive-source before testing Hive Manager
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798210674234/tests/image-launcher-4430.test.mjs:21:12)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.start (node:internal/test_runner/test:1306:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:363:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/image-launcher-4430.test.mjs:17:3
+✖ Dockerfile.dind runs all three installed helpers from the resolved source directory (0.494583ms)
+  AssertionError [ERR_ASSERTION]: install hive-source before testing Hive Manager
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798210674234/tests/image-launcher-4430.test.mjs:21:12)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1018:18)
+      at Test.postRun (node:internal/test_runner/test:1588:19)
+      at Test.run (node:internal/test_runner/test:1511:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:363:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/image-launcher-4430.test.mjs:17:3
+✖ coolify/Dockerfile runs all three installed helpers from the resolved source directory (0.131584ms)
+  AssertionError [ERR_ASSERTION]: install hive-source before testing Hive Manager
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798210674234/tests/image-launcher-4430.test.mjs:21:12)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1018:18)
+      at Test.postRun (node:internal/test_runner/test:1588:19)
+      at Test.run (node:internal/test_runner/test:1511:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/image-launcher-4430.test.mjs:40:1
+✖ the E2E manager has its local dependencies before the status probe (3.688083ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+
+    assert.ok(install >= 0 && probe > install)
+
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798210674234/tests/image-launcher-4430.test.mjs:44:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1018:18)
+      at Test.postRun (node:internal/test_runner/test:1588:19)
+      at Test.run (node:internal/test_runner/test:1511:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

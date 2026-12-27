@@ -1,0 +1,22 @@
+## 🚨 Solution Draft Failed
+
+The automated solver stopped while continuing this existing pull request, so the failure details are posted here for review.
+
+### Failure
+- **Repository**: `link-foundation/net-probe`
+- **Pull request**: #10
+- **Linked issue**: #9
+- **Tool**: `codex`
+- **Requested model**: `gpt-6.3-astra`
+
+**Reason**
+```text
+Repository setup failed
+```
+
+### What you can do
+- Repository owner path: remove, rename, archive, initialize, or otherwise repair the affected fork or repository in GitHub, then rerun the solver.
+- External-owner path: ask a Hive Mind administrator to handle manual recreation or fix of the repository and rerun the solver.
+- Repository deletion can require a separate GitHub account or token with repository deletion permission; Hive Mind does not rely on that permission by default.
+
+Log attachment was attempted but failed. Check the solver terminal log for details.

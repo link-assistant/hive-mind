@@ -11,7 +11,7 @@ import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { executeWithIsolation, findStartCommandBinary, isTerminalSessionStatus } from '../src/isolation-runner.lib.mjs';
+import { executeWithIsolation, findStartCommandBinary, isTerminalSessionStatus } from '../src/lib/docker/isolation/index.mjs';
 
 const run = promisify(execFile);
 const docker = async args => (await run('docker', args)).stdout.trim();
@@ -29,8 +29,9 @@ const makeHome = async name => {
 
 async function waitForDetachedSessions() {
   if (!detachedSessions.size) return;
-  const { resolve } = createRequire(await fs.realpath(await findStartCommandBinary()));
-  const { ExecutionStore, LockManager } = await import(pathToFileURL(resolve('start-command/execution-store')).href);
+  const require = createRequire(await fs.realpath(await findStartCommandBinary()));
+  const executionStore = await import(pathToFileURL(require.resolve('start-command/execution-store')).href);
+  const { ExecutionStore, LockManager } = executionStore.default ?? executionStore;
   const store = new ExecutionStore({ appFolder, useLinks: false });
   const lock = new LockManager(store.lockFilePath);
   const pending = new Set(detachedSessions);
@@ -145,6 +146,9 @@ RUN git config --global user.name stale-image-account`
   });
   assert.equal(blocked.success, false);
   assert.match(blocked.error, /global Git config could not be copied/u);
+  assert.equal(blocked.preparation.stage, 'git-config');
+  assert.equal(blocked.preparation.code, 'EISDIR');
+  assert.equal(blocked.preparation.retryable, false);
   detachedSessions.add(blockedSession);
   await assert.rejects(docker(['container', 'inspect', blockedSession]), /no such container/iu);
 

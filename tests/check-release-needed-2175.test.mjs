@@ -23,7 +23,7 @@
 
 import assert from 'node:assert/strict';
 
-import { countChangesets, decideRelease, emitDecision, readPackageInfo } from '../scripts/check-release-needed.lib.mjs';
+import { countChangesets, decideRelease, emitDecision, readPackageInfo } from '../src/lib/github/automation/check-release-needed.mjs';
 
 const silent = { log() {} };
 

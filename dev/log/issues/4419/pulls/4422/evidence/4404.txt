@@ -1,0 +1,32 @@
+title:	[hive-manager] Task failure 8da835a1-1043-4449-a046-001a12e21600 (attempt 1)
+state:	OPEN
+author:	konard (Konstantin Diachenko)
+labels:
+comments:	0
+assignees:
+projects:
+milestone:
+issue-type:
+parent:	link-assistant/hive-mind#4419
+sub-issues:
+sub-issues-completed:
+blocked-by:
+blocking:
+number:	4404
+--
+<!-- hive-manager-task: 8da835a1-1043-4449-a046-001a12e21600/1 -->
+## Task failure
+
+- Execution `8da835a1-1043-4449-a046-001a12e21600`
+- Attempt 1
+- Backend `docker`
+- Exit code 1
+- Nonzero exit code
+- Started 2026-12-20T03:26:46.640Z
+- Finished 2026-12-20T03:27:48.589Z
+- Command solve
+- cgroupMemory limitBytes=2079809536, peakBytes=357552128, oomEvents=0, oomKills=0
+- exitEvidence daemonRestart=false, mainOom=false
+- Evidence turns=0, retries=0, reconnects=0
+
+Generated from start-command's execution record by Hive Mind Manager.

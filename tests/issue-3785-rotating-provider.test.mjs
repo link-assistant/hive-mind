@@ -7,13 +7,13 @@ import net from 'node:net';
 import process from 'node:process';
 import { setTimeout } from 'node:timers';
 import { test } from 'node:test';
-import { createRotatingProvider } from '../scripts/verify-mounted-claude-refresh.mjs';
+import { assertSharedRefresh, createRotatingProvider } from '../scripts/verify-mounted-claude-refresh.mjs';
 
-const message = (port, generation) =>
+const message = (port, generation, peer) =>
   fetch(`http://127.0.0.1:${port}/v1/messages`, {
     method: 'POST',
     headers: { Authorization: `Bearer SYNTHETIC-ACCESS-G${generation}`, 'Content-Type': 'application/json' },
-    body: '{}',
+    body: JSON.stringify({ prompt: `SYNTHETIC-REFRESH-SHARED-${peer}-3785` }),
     signal: AbortSignal.timeout(5000),
   });
 
@@ -60,4 +60,32 @@ test('a reset refused CONNECT tunnel does not crash the gate provider', { timeou
   }
   await new Promise(resolve => setTimeout(resolve, 200));
   assert.deepEqual(uncaught, [], 'A peer reset on a refused tunnel must not be an unhandled provider error.');
+});
+
+test('shared refresh requires every peer to recover from its own refused predecessor (#4304)', { timeout: 10000 }, async t => {
+  const { server, state } = createRotatingProvider({});
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  state.expect(0);
+  state.expireAccess(0);
+  state.exchanges.push(0);
+  const outputs = Array.from({ length: 3 }, () => ({ stdout: '{"type":"result","is_error":false}' }));
+  for (const [peer, generation] of [
+    [1, 0],
+    [0, 1],
+    [1, 1],
+    [2, 1],
+  ]) {
+    const response = await message(server.address().port, generation, peer);
+    assert.equal(response.status, generation ? 200 : 401);
+    await response.text();
+  }
+  assertSharedRefresh(state, outputs);
+  const clean = { ...state, rejected: [], sharedRequests: state.sharedRequests.slice(1) };
+  assertSharedRefresh(clean, outputs);
+  for (const override of [{ exchanges: [0, 0] }, { models: [0, 1, 1] }, { sharedRequests: state.sharedRequests.slice(1) }, { sharedRequests: [...state.sharedRequests].reverse() }, { sharedRequests: state.sharedRequests.map(request => ({ ...request, peer: '0' })) }, { rejected: [0, 0], sharedRequests: [state.sharedRequests[0], ...state.sharedRequests] }]) {
+    assert.throws(() => assertSharedRefresh({ ...state, ...override }, outputs), assert.AssertionError);
+  }
+  assert.throws(() => assertSharedRefresh(state, [{ code: 1 }, ...outputs.slice(1)]), /exited unsuccessfully/);
+  assert.throws(() => assertSharedRefresh(state, [{ stdout: '{"type":"result","is_error":true}' }, ...outputs.slice(1)]), /did not complete/);
 });

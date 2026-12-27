@@ -29,7 +29,7 @@
  */
 
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
-import { versionAndCommit } from '../scripts/version-and-commit.lib.mjs';
+import { versionAndCommit } from '../scripts/lib/version-and-commit.mjs';
 
 console.log('=== Issue #2189 — @changesets/cli 3.0 exits 1 with no changesets ===\n');
 

@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import * as manager from '../src/hive-manager/index.mjs';
 import { summarizeTaskEvidence } from '../src/hive-manager/task/lib/evidence.mjs';
-import { buildPrePullRequestFailureActionSection } from '../src/solve.pre-pr-failure-notifier.lib.mjs';
+import { buildPrePullRequestFailureActionSection } from '../src/lib/cli/solve/pre-pr-failure-notifier.mjs';
 
 const attempts = JSON.parse(await readFile(new URL('../docs/case-studies/issue-4052/attempts.json', import.meta.url), 'utf8'));
 const followUpAttempts = JSON.parse(await readFile(new URL('../docs/case-studies/issue-4136/attempts.json', import.meta.url), 'utf8'));
@@ -50,7 +50,7 @@ test('ignores quoted output and stale verdicts and preserves infrastructure evid
   assert.equal(evidence(`${detail}\n${terminal}`).signature, 'tool-failure');
   assert.equal(evidence(`${loopStop}\n${detail}`).signature, undefined);
   assert.equal(evidence('❌ Authentication error').signature, 'authentication');
-  assert.equal(evidence('❌ AI session failed (tool_failure)', { oomKilled: true }).signature, undefined);
+  assert.equal(evidence('❌ AI session failed (tool_failure)', { oomKilled: true }).signature, 'cgroup-oom');
   assert.equal(evidence('Codex exited with exit code 137', { oomKilled: true }).signature, 'codex-oom');
 });
 

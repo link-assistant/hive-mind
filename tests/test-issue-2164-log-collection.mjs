@@ -12,9 +12,9 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2164
  */
 
-import { buildRouterVolumeExportArgs, collectRouterLogs, describeSystemLogLocations, resolveSessionConsoleLogPath } from '../src/router-logs.lib.mjs';
-import { ROUTER_DATA_MOUNT, ROUTER_DATA_VOLUME_NAME, ROUTER_SIDECAR_CONTAINER_NAME } from '../src/router-isolation.lib.mjs';
-import { resolveLogPath } from '../src/telegram-log-command.lib.mjs';
+import { buildRouterVolumeExportArgs, collectRouterLogs, describeSystemLogLocations, resolveSessionConsoleLogPath } from '../src/lib/router/logs.mjs';
+import { ROUTER_DATA_MOUNT, ROUTER_DATA_VOLUME_NAME, ROUTER_SIDECAR_CONTAINER_NAME } from '../src/lib/router/isolation.mjs';
+import { resolveLogPath } from '../src/lib/telegram/commands/telegram-log-command.mjs';
 
 let passed = 0;
 let failed = 0;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { matchGitNetworkCommand, wrapDollarWithGitRetry } from '../src/git-retry.lib.mjs';
-import { describeTransientError, parseGitHubRequestId } from '../src/transient-errors.lib.mjs';
+import { matchGitNetworkCommand, wrapDollarWithGitRetry } from '../src/lib/git/retry.mjs';
+import { describeTransientError, parseGitHubRequestId } from '../src/lib/runtime/errors/transient-errors.mjs';
 
 assert.equal(matchGitNetworkCommand('git push origin foo 2>&1'), 'push');
 assert.equal(matchGitNetworkCommand('git -C /tmp/x fetch upstream'), 'fetch');
@@ -38,7 +38,7 @@ assert.equal(res2.code, 1);
 assert.equal(calls2, 1);
 
 // gh $ wrapper also handles git now
-const { wrapDollarWithGhRetry } = await import('../src/github-rate-limit.lib.mjs');
+const { wrapDollarWithGhRetry } = await import('../src/lib/github/rate-limit.mjs');
 let calls3 = 0;
 const $3 = wrapDollarWithGhRetry(
   (s, ...v) => {

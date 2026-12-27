@@ -1,11 +1,11 @@
 // Smoke-test the use-m pins refreshed in PR #3191 for the freshness gate
 // (command-stream 2.4.0, links-notation 0.26.0): the SIGTERM exit chunk (143)
 // and `pid` (#3015), plain/failing commands, argument quoting, and the
-// links-notation Parser that src/lenv-reader.lib.mjs and src/lino.lib.mjs use.
-import { ensureUseM } from '../../src/use-m-bootstrap.lib.mjs';
+// links-notation Parser that src/lib/config/lenv-reader.mjs and src/lib/config/lino.mjs use.
+import { ensureUseM } from '../../src/lib/runtime/modules/use-m-bootstrap.mjs';
 const use = await ensureUseM();
 const { $ } = await use('command-stream@2.4.0');
-const { QUIET_PROBE } = await import('../../src/quiet-probe.lib.mjs');
+const { QUIET_PROBE } = await import('../../src/lib/runtime/quiet-probe.mjs');
 const cmd = $({ mirror: false })`sh -c 'echo "{\"type\":\"result\"}"; sleep 30'`;
 let pid = null;
 setTimeout(() => {

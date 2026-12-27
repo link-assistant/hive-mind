@@ -1,5 +1,5 @@
 // Exercise the real cleanup logic with GitHub API responses and no network.
-import { cleanupStaleFixtures } from '../../scripts/cleanup-task-fixtures.lib.mjs';
+import { cleanupStaleFixtures } from '../../src/lib/github/automation/fixtures/cleanup-task-fixtures.mjs';
 const repository = 'fixture/task';
 const base = 'e2e/hello-world/1/agent-formal-ai';
 const head = 'issue-1-fixture';
@@ -9,8 +9,12 @@ await cleanupStaleFixtures({
   log() {},
   warn() {},
   list: async endpoint => {
-    if (endpoint.includes('/branches?')) return [{ name: base, commit: { sha: 'fixture' } }];
-    if (endpoint.includes('/pulls?')) return endpoint.includes('state=all') ? [{ number: 1, state: 'closed', base: { ref: base }, head: { ref: head, repo: { full_name: repository } } }] : [];
+    if (endpoint.includes('/branches?'))
+      return [
+        { name: base, commit: { sha: 'fixture' } },
+        { name: head, commit: { sha: 'solver' } },
+      ];
+    if (endpoint.includes('/pulls?')) return endpoint.includes('state=all') ? [{ number: 1, state: 'closed', base: { ref: base }, head: { ref: head, sha: 'solver', repo: { full_name: repository } } }] : [];
     return [];
   },
   api: async (endpoint, options) => {

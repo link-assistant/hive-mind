@@ -4,8 +4,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { getCachedClaudeLimits, getCachedCodexLimits, getClaudeUsageLimits, getCodexUsageLimits, getClaudeSubscriptionInfo, resetLimitCache } from '../src/limits.lib.mjs';
-import { getCachedUsageLimits } from '../src/usage-limits-cache.lib.mjs';
+import { getCachedClaudeLimits, getCachedCodexLimits, getClaudeUsageLimits, getCodexUsageLimits, getClaudeSubscriptionInfo, resetLimitCache } from '../src/lib/limits/index.mjs';
+import { getCachedUsageLimits } from '../src/lib/limits/usage-limits-cache.mjs';
 
 async function fixture(t, selected = false) {
   resetLimitCache();

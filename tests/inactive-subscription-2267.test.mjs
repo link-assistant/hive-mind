@@ -9,12 +9,12 @@
  */
 
 import assert from 'node:assert/strict';
-import { buildExecuteAndUpdateMessage } from '../src/telegram-command-execution.lib.mjs';
-import { buildSessionNotificationOptions, buildSubscriptionBlockedExtraSection } from '../src/session-monitor.lib.mjs';
-import { parseSubscriptionBlockFromLog, formatSubscriptionBlockedSection } from '../src/subscription-block-telegram.lib.mjs';
-import { detectSubscriptionError, formatSubscriptionErrorReport } from '../src/subscription-error.lib.mjs';
-import { safeEditMessageText } from '../src/telegram-safe-reply.lib.mjs';
-import { createQueueExecuteCallback } from '../src/telegram-solve-queue.lib.mjs';
+import { buildExecuteAndUpdateMessage } from '../src/lib/telegram/messages/telegram-command-execution.mjs';
+import { buildSessionNotificationOptions, buildSubscriptionBlockedExtraSection } from '../src/lib/sessions/monitor/index.mjs';
+import { parseSubscriptionBlockFromLog, formatSubscriptionBlockedSection } from '../src/lib/telegram/subscription-block-telegram.mjs';
+import { detectSubscriptionError, formatSubscriptionErrorReport } from '../src/lib/limits/subscription-error.mjs';
+import { safeEditMessageText } from '../src/lib/telegram/messages/telegram-safe-reply.mjs';
+import { createQueueExecuteCallback } from '../src/lib/telegram/solve/queue.mjs';
 
 let passed = 0;
 let failed = 0;

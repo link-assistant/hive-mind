@@ -62,7 +62,7 @@ const testCases = [
   },
 ];
 
-// Test logic (extracted from solve.repository.lib.mjs)
+// Test logic (extracted from lib/github/repositories/repository.mjs)
 function testForkNaming(argv, owner, repo, currentUser) {
   const standardForkName = `${currentUser}/${repo}`;
   const prefixedForkName = `${currentUser}/${owner}-${repo}`;

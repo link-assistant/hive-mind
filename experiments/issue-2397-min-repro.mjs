@@ -1,8 +1,8 @@
 // Minimal reproducers for issue #2397: sanitizeCredentialText is not idempotent
 // for `key=>value` / `key => value` with a short (<=12 char) value, so the
 // residual scan in sanitizeForPublication fires on already-sanitized output.
-import { sanitizeCredentialText, findCredentialResiduals } from '../src/credential-sanitization-core.lib.mjs';
-import tsl from '../src/token-sanitization.lib.mjs';
+import { sanitizeCredentialText, findCredentialResiduals } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
+import tsl from '../src/lib/logging/sanitize/token-sanitization.mjs';
 const cases = [
   'secret=>LH5qO6yo',
   'const f = token => !token;',

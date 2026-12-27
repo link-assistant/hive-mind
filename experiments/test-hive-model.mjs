@@ -18,7 +18,7 @@ testModels.forEach(model => {
   const child = spawn(
     'node',
     [
-      join(__dirname, 'src/hive.mjs'),
+      join(__dirname, 'src/cli/hive.mjs'),
       'https://github.com/suenot/hyperliquid-c',
       '--tool',
       'claude',

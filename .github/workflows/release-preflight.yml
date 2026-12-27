@@ -11,7 +11,7 @@ name: Release Preflight
 # because a login proves nothing: ghcr.io hands a push-scoped token to any
 # credential it accepts, and docker.io answers an anonymous push-scope request
 # with 200 and silently narrows the scope to pull. See
-# scripts/registry-probe.lib.mjs for the measurements behind that.
+# scripts/lib/registry-probe.mjs for the measurements behind that.
 #
 # It lives in its own file, called from release.yml, because release.yml is
 # line-limited (scripts/check-file-line-limits.sh, issue #1593).

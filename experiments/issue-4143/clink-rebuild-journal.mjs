@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { createLinksStore, parseDoubletsExport, countLiveLinks } from '../../src/bot-state-links.lib.mjs';
+import { createLinksStore, parseDoubletsExport, countLiveLinks } from '../../src/lib/telegram/state/state-links.mjs';
 const clink = process.env.HIVE_MIND_CLINK || 'clink';
 console.log(execFileSync(clink, ['--version']).toString().trim());
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-rebuild-'));

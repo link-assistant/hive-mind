@@ -7,7 +7,7 @@ if (typeof globalThis.use === 'undefined') {
 }
 
 // Import the fixed ghPrView
-const { ghPrView, ghIssueView } = await import('../src/github.lib.mjs');
+const { ghPrView, ghIssueView } = await import('../src/lib/github/index.mjs');
 
 console.log('=== Test 1: ghPrView with PR that has "Could not resolve" in body ===');
 const result = await ghPrView({

@@ -1,18 +1,18 @@
 /** @hive-mind-test-suite default,pr-essential */
 import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { validateCodexLaunchModel } from '../src/codex-launch-model.lib.mjs';
-import { mapModelToId, resolveCodexReasoningEffort } from '../src/codex.options.lib.mjs';
-import { getBundledReasoningCapabilities, normalizeCodexReasoningCapabilities } from '../src/model-reasoning.lib.mjs';
+import { validateCodexLaunchModel } from '../src/lib/agents/codex/launch-model.mjs';
+import { mapModelToId, resolveCodexReasoningEffort } from '../src/lib/agents/codex/runtime/options.mjs';
+import { getBundledReasoningCapabilities, normalizeCodexReasoningCapabilities } from '../src/lib/models/reasoning.mjs';
 import { getRuntimeModelAlias } from '../src/models/aliases.mjs';
 import { isModelCompatibleWithTool, resolveDefaultFallbackModel, validateModelName, validateRuntimeModelName } from '../src/models/index.mjs';
-import { validateRuntimeModelInArgs } from '../src/telegram-command-args.lib.mjs';
-import { normalizeThinkLevel } from '../src/think-level.lib.mjs';
+import { validateRuntimeModelInArgs } from '../src/lib/telegram/messages/telegram-command-args.mjs';
+import { normalizeThinkLevel } from '../src/lib/agents/think-level.mjs';
 
 test('Astra version spellings work with direct and routed Codex validation, mapping and fallback', async () => {
   for (const prefix of ['', 'openai.', 'openai/']) {
@@ -45,7 +45,7 @@ test('persistent effort survives both bundled and Codex catalogue resolution', (
 });
 
 test('detached attach-logs output includes the warning without a countdown', () => {
-  const validation = new URL('../src/solve.validation.lib.mjs', import.meta.url);
+  const validation = new URL('../src/lib/cli/solve/validation.mjs', import.meta.url);
   const result = spawnSync(process.execPath, ['--input-type=module', '--eval', `import { showAttachLogsWarning } from ${JSON.stringify(validation.href)}; await showAttachLogsWarning(true);`], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout + result.stderr, /SECURITY WARNING: --attach-logs is ENABLED/u);
@@ -70,7 +70,7 @@ test('a known missing Codex model is rejected where the task will run', async ()
       assert.ok(argv.includes('--network=none'));
       return catalogue('0.175.0', 'gpt-6.2-astra');
     }
-    assert.match(argv.at(-1), /agentic-cli-freshness\.lib\.mjs/u);
+    assert.match(argv.at(-1), /agentic-cli-freshness\.mjs/u);
     throw new Error('stock discovery rejected by the image updater');
   };
   assert.match(await validateCodexLaunchModel({ ...base, run }), /could not pass the update or catalogue probe in the task image/u);
@@ -93,14 +93,18 @@ test('a known missing Codex model is rejected where the task will run', async ()
   );
 });
 
-test('the task image probe reads the catalogue after the image updater succeeds', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'hive-image-catalogue-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const env = { PATH: `${dir}:${process.env.PATH}`, TMPDIR: dir, FIXTURE_DIR: dir };
-  await writeFile(join(dir, 'solve'), '#!/bin/sh\nexit 1\n', { mode: 0o700 });
-  await writeFile(
-    join(dir, 'codex'),
-    `#!/bin/sh
+for (const launcher of ['solve.mjs', 'cli/solve.mjs']) {
+  test(`the task image probe refreshes the catalogue with src/${launcher} installed`, async t => {
+    const dir = await mkdtemp(join(tmpdir(), 'hive-image-catalogue-'));
+    await mkdir(join(dir, 'lib/agents/cli'), { recursive: true });
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const env = { PATH: `${dir}:${process.env.PATH}`, TMPDIR: dir, FIXTURE_DIR: dir };
+    await mkdir(join(dir, 'cli'));
+    await writeFile(join(dir, launcher), '#!/bin/sh\nexit 1\n', { mode: 0o700 });
+    await symlink(launcher, join(dir, 'solve'));
+    await writeFile(
+      join(dir, 'codex'),
+      `#!/bin/sh
 [ -d "$CODEX_HOME" ] || exit 1
 if [ "$1" = --version ]; then
   echo 'codex-cli 0.175.0'
@@ -110,20 +114,21 @@ else
   echo '{"models":[{"slug":"gpt-6.2-astra"}]}'
 fi
 `,
-    { mode: 0o700 }
-  );
-  await writeFile(
-    join(dir, 'agentic-cli-freshness.lib.mjs'),
-    `import { writeFile } from 'node:fs/promises';
+      { mode: 0o700 }
+    );
+    await writeFile(
+      join(dir, 'lib/agents/cli/agentic-cli-freshness.mjs'),
+      `import { writeFile } from 'node:fs/promises';
 export async function ensureAgenticCliFreshness({ tools, force }) {
   if (!force || tools.join() !== 'codex' || !process.env.HOME.startsWith(process.env.FIXTURE_DIR + '/')) throw new Error('Incorrect probe environment');
   await writeFile(process.env.FIXTURE_DIR + '/updated', '');
   return { status: 'checked', failed: [] };
 }`
-  );
-  const run = async (binary, args, options) => {
-    assert.equal(binary, 'docker');
-    return promisify(execFile)('/bin/sh', args.slice(args.indexOf('-ec')), { ...options, env });
-  };
-  assert.equal(await validateCodexLaunchModel({ model: 'gpt-6-3-astra', image: 'example/task:fixture', env, run, readConfigured: async () => undefined }), null);
-});
+    );
+    const run = async (binary, args, options) => {
+      assert.equal(binary, 'docker');
+      return promisify(execFile)('/bin/sh', args.slice(args.indexOf('-ec')), { ...options, env });
+    };
+    assert.equal(await validateCodexLaunchModel({ model: 'gpt-6-3-astra', image: 'example/task:fixture', env, run, readConfigured: async () => undefined }), null);
+  });
+}

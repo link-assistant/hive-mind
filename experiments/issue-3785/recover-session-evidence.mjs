@@ -4,8 +4,8 @@ import { pipeline } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
 import { readFile, writeFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { sanitizeForPublication } from '../../src/token-sanitization.lib.mjs';
-import { sanitizeLogFileToFile, findResidualCredentialBlock } from '../../src/log-sanitize-stream.lib.mjs';
+import { sanitizeForPublication } from '../../src/lib/logging/sanitize/token-sanitization.mjs';
+import { sanitizeLogFileToFile, findResidualCredentialBlock } from '../../src/lib/logging/sanitize-stream.mjs';
 
 const [sourcePath, destPath] = process.argv.slice(2);
 if (!sourcePath || !destPath) throw new Error('Provide source log and temporary sanitized destination.');

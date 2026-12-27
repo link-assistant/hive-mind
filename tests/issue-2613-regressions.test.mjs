@@ -10,11 +10,11 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { execVersionCommand, VERSION_COMMAND_CONCURRENCY } from '../src/version-command.lib.mjs';
-import { uploadLogWithGhUploadLog } from '../src/log-upload.lib.mjs';
-import { publishLogToPullRequestBranch } from '../src/log-upload-branch.lib.mjs';
-import { resolveStartupLogDirectory } from '../src/solve.bootstrap.lib.mjs';
-import { buildSolveArgv, labelDraftPullRequest } from '../scripts/formal-ai-draft.lib.mjs';
+import { execVersionCommand, VERSION_COMMAND_CONCURRENCY } from '../src/lib/version/command.mjs';
+import { uploadLogWithGhUploadLog } from '../src/lib/github/logs/log-upload.mjs';
+import { publishLogToPullRequestBranch } from '../src/lib/github/logs/log-upload-branch.mjs';
+import { resolveStartupLogDirectory } from '../src/lib/cli/solve/bootstrap.mjs';
+import { buildSolveArgv, labelDraftPullRequest } from '../src/lib/github/automation/formal-ai-draft.mjs';
 
 const execFileAsync = promisify(execFile);
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -254,7 +254,7 @@ test('solve --log-dir writes startup and parsing diagnostics in the requested di
     await fs.mkdir(emptyPath);
     const { stdout: globalModules } = await execFileAsync('npm', ['root', '-g']);
     await fs.writeFile(path.join(emptyPath, 'npm'), `#!/bin/sh\nif [ "$1 $2" = 'root -g' ]; then echo '${globalModules.trim()}'; else exit 1; fi\n`, { mode: 0o755 });
-    await assert.rejects(execFileAsync(process.execPath, [path.join(root, 'src/solve.mjs'), 'https://github.com/o/r/issues/1', '--log-dir', logDir, '--verbose', '--definitely-invalid-option'], { cwd: directory, env: { ...process.env, PATH: emptyPath }, maxBuffer: 1024 * 1024 }), { code: 1 });
+    await assert.rejects(execFileAsync(process.execPath, [path.join(root, 'src/cli/solve.mjs'), 'https://github.com/o/r/issues/1', '--log-dir', logDir, '--verbose', '--definitely-invalid-option'], { cwd: directory, env: { ...process.env, PATH: emptyPath }, maxBuffer: 1024 * 1024 }), { code: 1 });
     const logs = await fs.readdir(logDir).catch(() => []);
     assert.equal(logs.length, 1, 'the directory bind-mounted by Formal AI Draft must contain its log');
     const content = await fs.readFile(path.join(logDir, logs[0]), 'utf8');
@@ -264,7 +264,7 @@ test('solve --log-dir writes startup and parsing diagnostics in the requested di
 
     const blockedDirectory = path.join(directory, 'not-a-directory');
     await fs.writeFile(blockedDirectory, 'ordinary file');
-    await assert.rejects(execFileAsync(process.execPath, [path.join(root, 'src/solve.mjs'), 'https://github.com/o/r/issues/1', '--log-dir', blockedDirectory, '--definitely-invalid-option'], { cwd: directory, env: { ...process.env, PATH: emptyPath }, maxBuffer: 1024 * 1024 }), { code: 1 });
+    await assert.rejects(execFileAsync(process.execPath, [path.join(root, 'src/cli/solve.mjs'), 'https://github.com/o/r/issues/1', '--log-dir', blockedDirectory, '--definitely-invalid-option'], { cwd: directory, env: { ...process.env, PATH: emptyPath }, maxBuffer: 1024 * 1024 }), { code: 1 });
     const fallbackLog = (await fs.readdir(directory)).find(name => /^solve-.*\.log$/.test(name));
     assert.ok(fallbackLog, 'an unusable log directory must retain startup diagnostics in the working directory');
     const fallbackContent = await fs.readFile(path.join(directory, fallbackLog), 'utf8');

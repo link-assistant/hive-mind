@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Test suite for telegram-solve-queue.lib.mjs
+ * Test suite for lib/telegram/solve/queue.mjs
  * Tests the producer/consumer queue for /solve commands
  *
  * @see https://github.com/link-assistant/hive-mind/issues/1041
@@ -18,11 +18,11 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 // Import the queue library
-const queueLibPath = join(__dirname, '..', 'src', 'telegram-solve-queue.lib.mjs');
+const queueLibPath = join(__dirname, '..', 'src', 'lib/telegram/solve/queue.mjs');
 const { SolveQueue, getSolveQueue, resetSolveQueue, getRunningClaudeProcesses, QUEUE_CONFIG, QueueItemStatus } = await import(queueLibPath);
 
 // Import the limits library
-const limitsLibPath = join(__dirname, '..', 'src', 'limits.lib.mjs');
+const limitsLibPath = join(__dirname, '..', 'src', 'lib/limits/index.mjs');
 const { CACHE_TTL, getLimitCache, resetLimitCache } = await import(limitsLibPath);
 
 let testsPassed = 0;
@@ -536,7 +536,7 @@ await runTestAsync('checkApiLimits allows one command when limit >= threshold bu
 
 // Summary
 console.log('\n' + '='.repeat(50));
-console.log(`Test Results for telegram-solve-queue.lib.mjs:`);
+console.log(`Test Results for lib/telegram/solve/queue.mjs:`);
 console.log(`  ✅ Passed: ${testsPassed}`);
 console.log(`  ❌ Failed: ${testsFailed}`);
 console.log(`  Platform: ${process.platform}`);

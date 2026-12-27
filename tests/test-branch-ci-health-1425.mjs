@@ -47,14 +47,14 @@ async function asyncTest(name, fn) {
 
 console.log('\n📋 Issue #1425: checkBranchCIHealth return shape tests\n');
 
-await asyncTest('checkBranchCIHealth is exported from github-merge-ci.lib.mjs', async () => {
-  const module = await import('../src/github-merge-ci.lib.mjs');
+await asyncTest('checkBranchCIHealth is exported from lib/github/merge/ci.mjs', async () => {
+  const module = await import('../src/lib/github/merge/ci.mjs');
   assert.ok(typeof module.checkBranchCIHealth === 'function', 'checkBranchCIHealth should be exported as a function');
 });
 
-await asyncTest('checkBranchCIHealth is re-exported from github-merge.lib.mjs', async () => {
-  const module = await import('../src/github-merge.lib.mjs');
-  assert.ok(typeof module.checkBranchCIHealth === 'function', 'checkBranchCIHealth should be re-exported from github-merge.lib.mjs');
+await asyncTest('checkBranchCIHealth is re-exported from lib/github/merge/merge.mjs', async () => {
+  const module = await import('../src/lib/github/merge/merge.mjs');
+  assert.ok(typeof module.checkBranchCIHealth === 'function', 'checkBranchCIHealth should be re-exported from lib/github/merge/merge.mjs');
 });
 
 // ============================================================================
@@ -67,7 +67,7 @@ console.log('\n📋 Issue #1425: checkBranchCIHealth logic unit tests\n');
  * Simulate the fixed checkBranchCIHealth logic inline to test the decision tree
  * without making real API calls.
  *
- * This mirrors the logic in src/github-merge-ci.lib.mjs:checkBranchCIHealth
+ * This mirrors the logic in src/lib/github/merge/ci.mjs:checkBranchCIHealth
  */
 function simulateCheckBranchCIHealth({ headSha, runsForHeadSha }) {
   if (!headSha) {

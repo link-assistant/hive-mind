@@ -20,7 +20,7 @@ const path = (await use('path')).default;
 const os = (await use('os')).default;
 
 // Import the function we're testing
-const { cleanupClaudeFile } = await import('../src/solve.results.lib.mjs');
+const { cleanupClaudeFile } = await import('../src/lib/github/solve/results.mjs');
 
 // Create a test repository
 const createTestRepo = async () => {

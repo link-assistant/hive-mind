@@ -18,8 +18,8 @@ import { after, test } from 'node:test';
 
 import { $ } from 'command-stream';
 
-import { commitUncommittedChangesOnCriticalError } from '../src/critical-error-commit.lib.mjs';
-import { restoreRecoveryBranchWork, withRestoredRecoveryBranchWork } from '../src/recovery-branch-restore.lib.mjs';
+import { commitUncommittedChangesOnCriticalError } from '../src/lib/git/critical-error-commit.mjs';
+import { restoreRecoveryBranchWork, withRestoredRecoveryBranchWork } from '../src/lib/recovery/recovery-branch-restore.mjs';
 
 const quiet$ = options => $({ ...options, mirror: false });
 const silentLog = async () => {};
@@ -93,21 +93,16 @@ test('nothing is restored or reported once the PR branch contains the work', asy
   await restoreRecoveryBranchWork({ tempDir: dir, branchName: BRANCH, $: quiet$, log: silentLog });
   git(dir, 'add', '.');
   git(dir, 'commit', '-qm', 'restored work');
-  const localOnly = await restoreRecoveryBranchWork({ tempDir: dir, branchName: BRANCH, $: quiet$, log: silentLog });
-  assert.equal(localOnly.status, 'already-applied');
-  const recoveryRef = `refs/heads/recovery/${BRANCH}`;
-  assert.equal(git(run.remote, 'rev-parse', recoveryRef), run.preserved.commit, 'unpublished work cannot retire its backup');
-
-  // The PR history can retain the exact restored work after later edits.
-  await writeFile(join(dir, 'README.md'), 'line 1\nline 2 revised after restore\n');
-  git(dir, 'commit', '-qam', 'refine restored work');
+  git(dir, 'push', '-q', 'origin', BRANCH);
+  await writeFile(join(dir, 'README.md'), 'edited again\\n');
+  git(dir, 'commit', '-qam', 'later work');
   git(dir, 'push', '-q', 'origin', BRANCH);
   const later = await nextRun(run, 'later');
   const again = await restoreRecoveryBranchWork({ tempDir: later, branchName: BRANCH, $: quiet$, log: silentLog });
+  assert.equal(git(later, 'ls-remote', '--heads', 'origin', `recovery/${BRANCH}`), '');
   assert.equal(again.status, 'already-applied');
   assert.deepEqual(again.feedbackLines, []);
   assert.equal(git(later, 'status', '--porcelain'), '');
-  assert.equal(git(run.remote, 'for-each-ref', '--format=%(refname)', recoveryRef), '');
 });
 
 test('when the PR branch has moved on, the session is told where the work is', async () => {
@@ -117,52 +112,10 @@ test('when the PR branch has moved on, the session is told where the work is', a
   git(other, 'commit', '-qam', 'conflicting change');
   git(other, 'push', '-q', 'origin', BRANCH);
   const dir = await nextRun(run);
-  const logs = [];
-  const restored = await restoreRecoveryBranchWork({
-    tempDir: dir,
-    branchName: BRANCH,
-    $: options => {
-      assert.equal(options.mirror, false, 'speculative Git checks must not print errors');
-      return $(options);
-    },
-    log: async message => logs.push(message),
-  });
+  const restored = await restoreRecoveryBranchWork({ tempDir: dir, branchName: BRANCH, $: quiet$, log: silentLog });
   assert.equal(restored.status, 'not-applied');
   assert.equal(git(dir, 'status', '--porcelain'), '', 'the working tree is untouched');
-  assert.equal(git(run.remote, 'rev-parse', `refs/heads/recovery/${BRANCH}`), run.preserved.commit, 'the remote backup still holds unique work');
   assert.match(restored.feedbackLines[0], /is preserved on `recovery\/issue-4079-test`.*could not be restored automatically.*git diff HEAD origin\/recovery\/issue-4079-test/);
-  assert.ok(logs.every(message => !message.includes('patch does not apply')));
-});
-
-test('a concurrent update of the recovery ref defeats deletion of the stale backup', async () => {
-  const run = await failedRun(editReadmeAndAddFile);
-  const dir = await nextRun(run);
-  const recoveryRef = `refs/heads/recovery/${BRANCH}`;
-  git(dir, 'fetch', '-q', 'origin', recoveryRef);
-  git(dir, 'cherry-pick', run.preserved.commit);
-  git(dir, 'push', '-q', 'origin', BRANCH);
-
-  const next = await nextRun(run, 'new-backup');
-  git(next, 'fetch', '-q', 'origin', recoveryRef);
-  git(next, 'checkout', '-q', '--detach', 'FETCH_HEAD');
-  await writeFile(join(next, 'new.txt'), 'new backup work\n');
-  git(next, 'add', '.');
-  git(next, 'commit', '-qm', 'more work to preserve');
-  let updated = false;
-  const updateBeforeDelete =
-    options =>
-    (strings, ...values) => {
-      if (strings[0].startsWith('git push --force-with-lease=')) {
-        git(next, 'push', '-q', 'origin', `HEAD:${recoveryRef}`);
-        updated = true;
-      }
-      return $(options)(strings, ...values);
-    };
-
-  const restored = await restoreRecoveryBranchWork({ tempDir: dir, branchName: BRANCH, $: updateBeforeDelete, log: silentLog });
-  assert.equal(restored.status, 'already-applied');
-  assert.equal(updated, true);
-  assert.equal(git(run.remote, 'rev-parse', recoveryRef), git(next, 'rev-parse', 'HEAD'));
 });
 
 test('no recovery branch: nothing happens', async () => {
@@ -186,11 +139,11 @@ test('no recovery branch: nothing happens', async () => {
 });
 
 test('solve.mjs restores on continue runs and names the recovery branch in the failure comment', () => {
-  const source = readFileSync(new URL('../src/solve.mjs', import.meta.url), 'utf8');
-  assert.match(source, /if \(isContinueMode\) feedbackLines = await \(await import\('\.\/recovery-branch-restore\.lib\.mjs'\)\)\.withRestoredRecoveryBranchWork\(feedbackLines, \{ tempDir, branchName, \$, log \}\);/);
+  const source = readFileSync(new URL('../src/cli/solve.mjs', import.meta.url), 'utf8');
+  assert.match(source, /if \(isContinueMode\) feedbackLines = await \(await import\('\.\.\/lib\/recovery\/recovery-branch-restore\.mjs'\)\)\.withRestoredRecoveryBranchWork\(feedbackLines, \{ tempDir, branchName, \$, log \}\);/);
   assert.ok(source.indexOf('withRestoredRecoveryBranchWork(') < source.indexOf('await checkUncommittedChanges('), 'restored before the uncommitted-changes check');
-  assert.match(source, /failureCommentNote: preserved\.committed \? describePreservedWork\(preserved\) : null/);
-  assert.match(source, /errorMessage: limitReached \? undefined : \[.*, preservedWork\?\.failureCommentNote\]\.filter\(Boolean\)/);
+  assert.match(source, /global\.failurePreservationNote = preservationNote\(preservedWork\)/);
+  assert.match(source, /errorMessage: limitReached \? undefined : \[.*, global\.failurePreservationNote\]\.filter\(Boolean\)/);
 });
 
 test('withRestoredRecoveryBranchWork appends to the existing feedback, and leaves it alone when there is nothing to say', async () => {

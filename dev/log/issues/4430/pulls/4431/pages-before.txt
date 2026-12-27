@@ -1,0 +1,72 @@
+✖ health checks distinguish an empty page from missing or malformed GitHub pages (0.885417ms)
+✖ missing Actions pages cannot trigger a successful local fallback (0.165292ms)
+✖ partial GraphQL data cannot be mistaken for an empty fixture inventory (0.209042ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 0
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 62.539958
+
+✖ failing tests:
+
+test at tests/ci-pagination-4430.test.mjs:8:1
+✖ health checks distinguish an empty page from missing or malformed GitHub pages (0.885417ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /GitHub/. Input:
+
+  'TypeError: actions.listRecords is not a function'
+
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798012322652/tests/ci-pagination-4430.test.mjs:9:92)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.start (node:internal/test_runner/test:1306:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:363:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: TypeError: actions.listRecords is not a function
+        at file:///tmp/gh-issue-solver-1798012322652/tests/ci-pagination-4430.test.mjs:9:113
+        at getActual (node:assert:580:5)
+        at strict.throws (node:assert:728:24)
+        at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798012322652/tests/ci-pagination-4430.test.mjs:9:92)
+        at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+        at Test.run (node:internal/test_runner/test:1446:25)
+        at Test.start (node:internal/test_runner/test:1306:17)
+        at startSubtestAfterBootstrap (node:internal/test_runner/harness:363:17),
+    expected: /GitHub/,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests/ci-pagination-4430.test.mjs:16:1
+✖ missing Actions pages cannot trigger a successful local fallback (0.165292ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception.
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798012322652/tests/ci-pagination-4430.test.mjs:17:44)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1018:18)
+      at Test.postRun (node:internal/test_runner/test:1588:19)
+      at Test.run (node:internal/test_runner/test:1511:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:363:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /GitHub/,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests/ci-pagination-4430.test.mjs:20:1
+✖ partial GraphQL data cannot be mistaken for an empty fixture inventory (0.209042ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798012322652/tests/ci-pagination-4430.test.mjs:24:5)
+      at async Test.run (node:internal/test_runner/test:1453:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /GraphQL/,
+    operator: 'rejects',
+    diff: 'simple'
+  }

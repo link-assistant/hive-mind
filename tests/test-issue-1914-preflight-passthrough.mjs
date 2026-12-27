@@ -28,7 +28,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1879
  */
 
-import { preflightDockerIsolation, resolveHostDockerSock, checkDockerImagePresent } from '../src/isolation-runner.lib.mjs';
+import { preflightDockerIsolation, resolveHostDockerSock, checkDockerImagePresent } from '../src/lib/docker/isolation/index.mjs';
 
 let passed = 0;
 let failed = 0;

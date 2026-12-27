@@ -4,13 +4,13 @@
  *
  * These three concerns — heartbeat, resume-on-launch, and shutdown — were inline
  * in telegram-bot.mjs (the untestable entrypoint). Extracting them into
- * bot-lifecycle.lib.mjs lets us assert the behaviour directly with injected
+ * lib/telegram/state/lifecycle.mjs lets us assert the behaviour directly with injected
  * logger / process / console / timer doubles, with zero production change.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/1927
  */
 
-import { createHeartbeat, resumeSessionsOnLaunch, createShutdownHandler } from '../src/bot-lifecycle.lib.mjs';
+import { createHeartbeat, resumeSessionsOnLaunch, createShutdownHandler } from '../src/lib/telegram/state/lifecycle.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #1927: bot lifecycle helpers');

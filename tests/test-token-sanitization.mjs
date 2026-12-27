@@ -12,7 +12,7 @@
  */
 
 // Import the functions we need to test
-import { isSafeToken, isHexInSafeContext, sanitizeLogContent } from '../src/token-sanitization.lib.mjs';
+import { isSafeToken, isHexInSafeContext, sanitizeLogContent } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 import { maskToken } from '../src/lib.mjs';
 
 // Test framework

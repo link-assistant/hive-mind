@@ -1,0 +1,26 @@
+✖ the real detector requires image checks for packaged runtime and gate updates (923.427959ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 982.8555
+
+✖ failing tests:
+
+test at tests/issue-3785-image-gate-selection.test.mjs:13:1
+✖ the real detector requires image checks for packaged runtime and gate updates (923.427959ms)
+  AssertionError [ERR_ASSERTION]: Dockerfile.e2e
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1797727054762/tests/issue-3785-image-gate-selection.test.mjs:73:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1453:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:363:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'Detecting file changes for CI/CD...\n\nComparing full PR: 17b89bb2b7ff3ec65530d59e8e7811757426a7af..ac361a4d1817634cf1817f74b82064672c66cab5\nChanged files:\n  Dockerfile.e2e\n\nrun-checks=true\nmjs=false\npackage=false\ndocs=false\nworkflow=false\ndocker=false\nhelm=false\ncompare-base=17b89bb2b7ff3ec65530d59e8e7811757426a7af\n\nFiles considered as code changes:\n  (none)\n\nFiles NOT considered as code changes:\n  Dockerfile.e2e\n\ncode=false\n\nChange detection completed.\n',
+    expected: /^docker=true$/mu,
+    operator: 'match',
+    diff: 'simple'
+  }

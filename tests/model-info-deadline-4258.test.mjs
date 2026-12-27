@@ -9,11 +9,17 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { after, test } from 'node:test';
+import { gzipSync } from 'node:zlib';
 
-import { fetchModelsDevApi, MODELS_DEV_TIMEOUT_MS } from '../src/model-info.lib.mjs';
+import { fetchModelsDevApi, MODELS_DEV_TIMEOUT_MS } from '../src/lib/models/info.mjs';
 
 const sockets = new Set();
 const server = http.createServer((req, res) => {
+  if (req.url === '/gzip' || req.url === '/invalid-gzip') {
+    res.writeHead(200, { 'content-encoding': 'gzip' });
+    res.end(req.url === '/gzip' ? gzipSync(JSON.stringify({ accepted: req.headers['accept-encoding'] })) : 'invalid');
+    return;
+  }
   if (req.url === '/stall-headers') return; // never answers
   if (req.url === '/stall-body') {
     res.writeHead(200, { 'content-type': 'application/json' });
@@ -58,6 +64,11 @@ test('an HTTP error is a failure, not a parse attempt', { timeout: 5_000 }, asyn
 test('a complete answer is parsed', { timeout: 5_000 }, async () => {
   const data = await fetchFrom('/ok', 2_000);
   assert.deepEqual(data.anthropic.models['claude-x'].modalities.input, ['text', 'image']);
+});
+
+test('requests and parses a compressed catalogue within the same deadline', { timeout: 5_000 }, async () => {
+  assert.deepEqual(await fetchFrom('/gzip', 2_000), { accepted: 'gzip' });
+  await assert.rejects(fetchFrom('/invalid-gzip', 2_000), { code: 'Z_DATA_ERROR' });
 });
 
 test('a get that throws at once rejects at once and leaves no timer behind', { timeout: 5_000 }, async () => {

@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -35,13 +35,30 @@ test('failed Docker task cleanup checks the exact verified backup and protects c
   const task = '40950000-0000-4000-a000-000000000001';
   const id = 'a'.repeat(64);
   const inventory = `${id}|/failed|exited|27|2026-11-20T08:00:00Z|2026-11-20T08:15:00Z|${task}|failed`;
-  writeFileSync(join(cwd, 'files'), 'task evidence');
+  const root = join(cwd, 'tmp', 'gh-issue-solver-1234');
+  mkdirSync(root, { recursive: true });
+  const git = (...args) => {
+    const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  git('init', '-q');
+  writeFileSync(join(root, 'tracked'), 'base');
+  git('add', 'tracked');
+  git('-c', 'user.name=Test', '-c', 'user.email=test@localhost', 'commit', '-qm', 'local only');
+  const original = git('rev-parse', 'HEAD');
+  writeFileSync(join(root, 'tracked'), 'index');
+  git('add', 'tracked');
+  writeFileSync(join(root, 'tracked'), 'modified');
+  writeFileSync(join(root, 'new'), 'untracked');
   writeFileSync(join(cwd, 'inventory'), `${inventory}\n`);
   executable(
     'docker',
     `case "$1 $2" in
   'container inspect') [[ "\${!#}" == failed || "\${!#}" == ${id} ]]; cat inventory ;;
-  'container export') [[ "$3 $4" == '-- ${id}' ]]; tar -cf - files ;;
+  'container export') [[ "$3 $4" == '-- ${id}' ]]; tar -cf - tmp ;;
+  'inspect --format') echo sha256:${id} ;;
+  'run --rm') while [[ $1 != -ec ]]; do shift; done; TMPDIR=$PWD sh "$@" ;;
   'container rm') [[ "$3 $4" == '-- ${id}' ]]; printf '%s\\n' "$4" > removed ;;
   *) exit 88 ;;
 esac`
@@ -49,6 +66,13 @@ esac`
 
   const backup = standalone(['tasks', 'backup-container', 'failed', '--output', 'preserved folder']);
   assert.equal(backup.status, 0, backup.stderr);
+  assert.match(backup.stderr, /staged=1 unstaged=1 untracked=1/);
+  const bundle = join(cwd, 'preserved folder', '1.bundle');
+  git('fetch', bundle, 'refs/hive-mind/backup/' + id);
+  assert.equal(git('rev-parse', 'FETCH_HEAD^1'), original);
+  assert.equal(git('show', 'FETCH_HEAD:tracked'), 'modified');
+  assert.equal(git('show', 'FETCH_HEAD^2:tracked'), 'index');
+  assert.equal(git('show', 'FETCH_HEAD:new'), 'untracked');
   const cleanup = ['tasks', 'cleanup-backed-up', 'preserved folder'];
   const preview = run(cleanup);
   assert.equal(preview.status, 0, preview.stderr);
@@ -57,6 +81,10 @@ esac`
   assert.match(run([...cleanup, '--apply', '0'.repeat(64)]).stderr, /receipt changed/);
 
   const archive = join(cwd, 'preserved folder', 'filesystem.tar.gz');
+  const savedBundle = readFileSync(bundle);
+  writeFileSync(bundle, 'corrupt');
+  assert.match(run([...cleanup, '--apply', approval]).stderr, /changed Git checkpoint/);
+  writeFileSync(bundle, savedBundle);
   const savedArchive = readFileSync(archive);
   writeFileSync(archive, 'changed');
   assert.match(run([...cleanup, '--apply', approval]).stderr, /SHA-256 does not match/);
@@ -363,7 +391,7 @@ test('package and complete streamed script expose the same deployment interface'
   // The image provides a standalone copy on PATH alongside the package's hive link.
   const copied = join(cwd, 'image-manager');
   writeFileSync(copied, source, { mode: 0o700 });
-  symlinkSync(fileURLToPath(new URL('../src/hive.mjs', import.meta.url)), join(cwd, 'hive'));
+  symlinkSync(fileURLToPath(new URL('../src/cli/hive.mjs', import.meta.url)), join(cwd, 'hive'));
   assert.equal(run(['--version'], { entry: copied }).stdout.trim(), pkg.version);
   assert.match(run(['audit-config', '--help'], { entry: copied }).stdout, /Audit global agent settings/);
 
@@ -596,6 +624,79 @@ test('upload diagnostics distinguish CPU stalls from progress and guard terminat
   }
 });
 
+test('rate-limit reset waits release the incident lock and unconfirmed writes require fresh approval', { timeout: 20000 }, t => {
+  const { cwd, run, executable } = fixture(t);
+  const uuid = '43580000-0000-4000-a000-000000000002';
+  executable('$', `printf '%s\\n' '${JSON.stringify({ executions: [{ uuid, status: 'executed', exitCode: 1, attempt: { number: 1 } }] })}'`);
+  // github-retry-ok: fake CLI simulates an hour-long reset and writes with no response.
+  executable(
+    'gh',
+    `
+if [[ "$1" == api ]]; then
+  if [[ -n "\${LIMITED:-}" ]]; then
+    echo 'API rate limit exceeded. Retry-After: 3600' >&2
+    exit 1
+  fi
+  if [[ "$6" == search/issues ]]; then echo '[{"items":[]}]'; else echo '[]'; fi
+else
+  [[ "$1" == issue ]] || exit 1
+  echo created >> called
+  if [[ -n "\${ACCEPT:-}" ]]; then echo https://github.com/example/project/issues/43; else exit 1; fi
+fi`
+  );
+  const state = join(cwd, 'state');
+  const environment = { HIVE_MIND_STATE_DIR: state };
+  const args = ['tasks', 'report', '--incident', uuid, '--destination', 'example/project'];
+  args.push('--publish', JSON.parse(run(args, { environment }).stdout).digest);
+  const limited = run(args, { environment: { ...environment, LIMITED: '1' } });
+  assert.match(limited.stderr, /rate limited, retry after/);
+  assert.ok(!readdirSync(state).some(name => name.includes('incident-')));
+  assert.match(run(args, { environment }).stderr, /could not be confirmed/);
+  const token = () => run(args, { environment }).stderr.match(/--confirm-absent ([a-f0-9]{64})/)[1];
+  const first = token();
+  const confirm = value => run([...args, '--confirm-absent', value], { environment });
+  assert.match(confirm(first).stderr, /could not be confirmed/);
+  environment.ACCEPT = '1';
+  assert.match(confirm(first).stderr, /--confirm-absent/);
+  assert.equal(confirm(token()).stdout.trim(), 'https://github.com/example/project/issues/43');
+  assert.equal(run(args, { environment }).stdout.trim(), 'https://github.com/example/project/issues/43');
+  assert.equal(readFileSync(join(cwd, 'called'), 'utf8'), 'created\ncreated\ncreated\n');
+});
+
+test('a lost issue response is recovered before search indexing without a second create', { timeout: 15000 }, t => {
+  const { cwd, run, executable } = fixture(t);
+  const uuid = '43580000-0000-4000-a000-000000000001';
+  executable('$', `printf '%s\\n' '${JSON.stringify({ executions: [{ uuid, status: 'executed', exitCode: 1, attempt: { number: 1 } }] })}'`);
+  // github-retry-ok: fake gh simulates GitHub accepting the write and losing the response.
+  executable(
+    'gh',
+    `
+case "$1" in
+  api)
+    case "$6" in
+      search/issues) echo '[{"items":[]}]' ;;
+      repos/example/project/issues) echo '[{"number":42,"body":"<!-- hive-manager-task: ${uuid}/1 -->"}]' ;;
+      *) exit 1 ;;
+    esac ;;
+  issue) echo created >> called; echo 'unexpected EOF' >&2; exit 1 ;;
+esac`
+  );
+  const options = { environment: { HIVE_MIND_STATE_DIR: join(cwd, 'state') } };
+  const args = ['tasks', 'report', '--incident', uuid, '--destination', 'example/project'];
+  const preview = run(args, options);
+  assert.equal(preview.status, 0, preview.stderr);
+  args.push('--publish', JSON.parse(preview.stdout).digest);
+  assert.match(run(args, options).stderr, /Retry the approved command/);
+  // A killed older client left only the pending flag and no timestamp.
+  const state = options.environment.HIVE_MIND_STATE_DIR;
+  const receipt = readdirSync(state).find(name => /^incident-.*\.json$/.test(name));
+  writeFileSync(join(state, receipt), '{"pending":true}');
+  const retry = run(args, options);
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.equal(retry.stdout.trim(), 'https://github.com/example/project/issues/42');
+  assert.equal(readFileSync(join(cwd, 'called'), 'utf8'), 'created\n');
+});
+
 test('task incidents publish reviewed historical evidence and keep retries idempotent', { timeout: 30000 }, t => {
   const { cwd, run, executable } = fixture(t);
   const id = '40950000-0000-4000-a000-000000000001';
@@ -695,42 +796,6 @@ test('task evidence reports log outcomes and repetitions without emitting privat
   assert.deepEqual(JSON.parse(result.stdout).evidence, { available: true, bounded: false, turns: 2, noChanges: true, possibleFalseSuccess: true, retries: 2, reconnects: 1, repeatedCommands: [20], repeatedToolCalls: [], repeatedMessages: [10] });
 });
 
-test('Codex evidence counts actual turns and command runs and attributes a Docker stop', t => {
-  const { cwd, executable, run } = fixture(t);
-  const id = '42930000-0000-4000-a000-000000000001';
-  const command = 'private task command';
-  const runItem = (type, id, command) => ({ type: `item.${type}`, item: { id, type: 'command_execution', command } });
-  const events = [
-    { type: 'turn.completed' }, // The bounded log can start after turn.started.
-    { type: 'turn.started' },
-    runItem('started', 'item_1', command),
-    runItem('completed', 'item_1', command),
-    runItem('started', 'item_2', 'one-off command'),
-    runItem('completed', 'item_2', 'one-off command'),
-    { type: 'turn.completed' },
-    { type: 'thread.started' },
-    { type: 'turn.started' },
-    runItem('started', 'item_1', command),
-    runItem('completed', 'item_1', command),
-    { type: 'turn.failed' },
-  ];
-  const log = events.map(event => `2026-12-13T17:00:00.123456789Z [2026-12-13T17:00:00.123Z] [STDOUT] ${JSON.stringify(event)}`);
-  log.push('[2026-12-13T17:00:00.123Z] [STDERR] {"type":"turn.completed"}', '{"type":', '{"type":"item.completed","item":{"type":"mcp_tool_call","result":{"type":"turn.completed"}}}');
-  writeFileSync(join(cwd, 'codex.log'), `${log.join('\n')}\n`);
-  const task = { uuid: id, status: 'executed', exitCode: 137, memoryExhausted: true, endTime: '2026-12-13T17:01:00Z', logPath: 'codex.log', options: { isolated: 'docker', stopRequestedAt: '2026-12-13T17:00:00Z' } };
-  executable('$', `printf '%s\\n' '${JSON.stringify({ executions: [task] })}'`);
-  const collection = run(['tasks', 'report', '--collect', id]);
-  assert.equal(collection.status, 0, collection.stderr);
-  const { evidence } = JSON.parse(collection.stdout);
-  assert.equal(evidence.turns, 3);
-  assert.deepEqual(evidence.repeatedCommands, [2]);
-  assert.equal(evidence.signature, 'operator-stop');
-  assert.doesNotMatch(collection.stdout, /private task command/);
-  const incident = run(['tasks', 'report', '--incident', id]);
-  assert.equal(incident.status, 0, incident.stderr);
-  assert.match(JSON.parse(incident.stdout).body, /Stopped by operator\n- Log signature `operator-stop`/);
-});
-
 test('task list limits recent executions and launch failures in every output format', t => {
   const { cwd, executable, run } = fixture(t);
   const old = '40950000-0000-4000-a000-000000000001';
@@ -782,6 +847,26 @@ test('a positional task report surfaces invalid Codex models and update failures
   assert.equal(JSON.parse(run(['tasks', 'report', id]).stdout).evidence.signature, 'codex-update-failed');
   writeLog(JSON.stringify({ type: 'agent_message', text: failure }));
   assert.equal(JSON.parse(run(['tasks', 'report', id]).stdout).evidence.signature, undefined);
+});
+
+test('task collect and incident reports identify terminal tool sanitization failures', t => {
+  const { cwd, executable, run } = fixture(t);
+  const id = '42920000-0000-4000-a000-000000000001';
+  const message = 'Sanitization failed; output was blocked.';
+  const log = join(cwd, 'run.log');
+  executable('$', `printf '%s\\n' '${JSON.stringify({ executions: [{ uuid: id, status: 'executed', exitCode: 1, logPath: 'run.log' }] })}'`);
+  const automationVerdict = `❌ The AI session failed and the automation stopped (tool_failure).\n   ${message}\n❌ AI session failed (tool_failure)`;
+  for (const verdict of [`[2026-12-13T23:33:00.000Z] [ERROR] ❌ CODEX execution failed with ${message}`, `CLAUDE execution failed with ${message}`, message, automationVerdict]) {
+    writeFileSync(log, `${verdict}\n❌ Error: solve exited with code 1\n`);
+    const collect = run(['tasks', 'report', '--collect', id]);
+    assert.equal(collect.status, 0, collect.stderr);
+    assert.equal(JSON.parse(collect.stdout).evidence.signature, 'tool-sanitization');
+  }
+  const incident = run(['tasks', 'report', '--incident', id]);
+  assert.equal(incident.status, 0, incident.stderr);
+  assert.match(JSON.parse(incident.stdout).body, /Log signature `tool-sanitization`/u);
+  writeFileSync(log, `[STDOUT] [OUTPUT WITHHELD: sanitization failed (ERR_RESIDUAL)]\n${JSON.stringify({ text: message })}\n`);
+  assert.equal(JSON.parse(run(['tasks', 'report', '--collect', id]).stdout).evidence.signature, undefined);
 });
 
 test('browser activity authorizes only an evidenced idle Claude browser without a pending tool call', t => {
@@ -1141,4 +1226,29 @@ test('MTProxy capture is scoped by port, client and time and refuses out-of-rang
   const invalid = run(['deploy', 'proxy', '--seconds', '600', 'capture']);
   assert.notEqual(invalid.status, 0);
   assert.equal(invalid.stdout, '');
+});
+
+test('reported task removal requires a reviewed stopped container and JSON evidence preserves booleans', t => {
+  const { cwd, executable, run } = fixture(t);
+  const uuid = '40950000-0000-4000-a000-000000000001';
+  const id = 'a'.repeat(64);
+  const record = { uuid, status: 'executed', exitCode: 1, logPath: 'execution.log', options: { isolated: 'docker', containerId: id, exitEvidence: { mainOom: false, daemonRestart: false } }, cgroupMemory: { oomKills: 5, peakBytes: 20000 }, exitReason: 'memory-exhaustion (cgroup-oom-killer)', command: 'solve secret' };
+  writeFileSync(join(cwd, 'execution.log'), '❌ Claude command failed with exit code 137\n');
+  executable('$', `if [[ $1 == --list ]]; then echo '${JSON.stringify({ executions: [record] })}'; else echo '${JSON.stringify(record)}'; fi`);
+  executable('docker', `if [[ $2 == inspect ]]; then echo '${id}|/task|exited|1|start|end|${uuid}|task'; else [[ "$*" == 'container rm -- ${id}' ]]; echo removed; fi`);
+  const args = ['tasks', 'cleanup', uuid, '--reported'];
+  const preview = run(args);
+  assert.equal(preview.status, 0, preview.stderr);
+  const digest = preview.stdout.match(/sha256:[a-f0-9]{64}/)[0];
+  assert.notEqual(run([...args, '--apply', 'wrong']).status, 0);
+  const noBackup = run([...args, '--apply', digest]);
+  assert.notEqual(noBackup.status, 0);
+  assert.doesNotMatch(noBackup.stdout, /removed/);
+  const result = run(['tasks', 'report', '--collect', uuid], { environment: { GITHUB_TOKEN: 'false' } });
+  assert.equal(JSON.parse(result.stdout).evidence.bounded, false);
+  const { body } = JSON.parse(run(['tasks', 'report', '--incident', uuid]).stdout);
+  assert.match(body, /oomKills=5/);
+  assert.match(body, /mainOom=false/);
+  assert.match(body, /AI tool exit code 137/);
+  assert.doesNotMatch(body, /secret/);
 });

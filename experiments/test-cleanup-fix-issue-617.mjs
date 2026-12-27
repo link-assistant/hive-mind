@@ -20,7 +20,7 @@ const path = await use('path');
 const os = await use('os');
 
 // Import the function we're testing
-const resultsLib = await import('../src/solve.results.lib.mjs');
+const resultsLib = await import('../src/lib/github/solve/results.mjs');
 const { cleanupClaudeFile } = resultsLib;
 
 const lib = await import('../src/lib.mjs');

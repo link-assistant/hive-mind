@@ -12,8 +12,8 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2164
  */
 
-import { buildRouterCodexConfig, buildRouterGitConfigEntries, buildRouterTaskEnv, buildRouterTaskWiringScript, describeRouterCoverageGaps, getInternalRouterBaseUrl, getRouterSuppressedCredentialPaths, isRouterEnabled, normalizeRouterBaseUrl, resolveRouterBaseUrl, resolveRouterGhHost, resolveRouterGitHubRouting, ROUTER_CA_BUNDLE_CONTAINER_PATH, ROUTER_CA_CONTAINER_PATH, ROUTER_GITHUB_API_HOST, ROUTER_SIDECAR_IMAGE, ROUTER_SIDECAR_PORT, ROUTER_TLS_DNS_NAMES } from '../src/router-isolation.lib.mjs';
-import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts, prepareDockerIsolationStart } from '../src/isolation-runner.lib.mjs';
+import { buildRouterCodexConfig, buildRouterGitConfigEntries, buildRouterTaskEnv, buildRouterTaskWiringScript, describeRouterCoverageGaps, getInternalRouterBaseUrl, getRouterSuppressedCredentialPaths, isRouterEnabled, normalizeRouterBaseUrl, resolveRouterBaseUrl, resolveRouterGhHost, resolveRouterGitHubRouting, ROUTER_CA_BUNDLE_CONTAINER_PATH, ROUTER_CA_CONTAINER_PATH, ROUTER_GITHUB_API_HOST, ROUTER_SIDECAR_IMAGE, ROUTER_SIDECAR_PORT, ROUTER_TLS_DNS_NAMES } from '../src/lib/router/isolation.mjs';
+import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts, prepareDockerIsolationStart } from '../src/lib/docker/isolation/index.mjs';
 import assert from 'node:assert/strict';
 
 let passed = 0;
@@ -50,7 +50,7 @@ const TASK_TOKEN = 'la_sk_x';
 
 const HOME = '/home/box';
 // Issue #2190: the split layout — credential file + session directories, never the whole application directory.
-const hostPaths = new Set([`${HOME}/.config/gh`, `${HOME}/.gitconfig`, `${HOME}/.config/git/config`, `${HOME}/.codex/.hive-mind-sqlite`, `${HOME}/.codex/.hive-mind-audit`, `${HOME}/.codex/.hive-mind-auth`, `${HOME}/.codex/sessions`, `${HOME}/.codex/archived_sessions`, `${HOME}/.codex/thread-writer-locks`, `${HOME}/.codex/rollout-migrations`, `${HOME}/.claude/.credentials.json`, `${HOME}/.claude/projects`, `${HOME}/.claude/sessions`]);
+const hostPaths = new Set([`${HOME}/.codex/.hive-mind-router-limits`, `${HOME}/.config/gh`, `${HOME}/.gitconfig`, `${HOME}/.config/git/config`, `${HOME}/.codex/.hive-mind-sqlite`, `${HOME}/.codex/.hive-mind-audit`, `${HOME}/.codex/.hive-mind-auth`, `${HOME}/.codex/sessions`, `${HOME}/.codex/archived_sessions`, `${HOME}/.codex/thread-writer-locks`, `${HOME}/.codex/rollout-migrations`, `${HOME}/.claude/.credentials.json`, `${HOME}/.claude/projects`, `${HOME}/.claude/sessions`]);
 const existsAll = candidate => hostPaths.has(candidate);
 const mountPairs = mounts => mounts.map(mount => `${mount.source}:${mount.target}`);
 // Matched as a whole hostname rather than with `includes`: a substring test on a
@@ -166,6 +166,7 @@ assertEqual(
   false,
   'no Codex credentials or operator skills reach the routed container'
 );
+assertEqual(routedCodexMounts.includes(`${HOME}/.codex/.hive-mind-router-limits:${HOME}/.codex/.hive-mind-router-limits`), true, 'routed Codex tasks share wait events independently of operator credentials');
 assertEqual(routedCodexMounts.includes(`${HOME}/.codex/sessions:${HOME}/.codex/sessions`), true, 'routed Codex sessions remain shared');
 assertEqual(routedCodexMounts.includes(`${HOME}/.config/git:${HOME}/.config/git`), true, 'the Git config directory is available to routed tasks');
 

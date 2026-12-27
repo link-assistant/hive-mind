@@ -34,7 +34,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1480 (related: multi-layer defense)
  */
 
-import { shouldResetNoRunsCounter } from '../src/solve.auto-merge-helpers.lib.mjs';
+import { shouldResetNoRunsCounter } from '../src/lib/github/merge/auto-merge-helpers.mjs';
 
 // ANSI color codes for terminal output
 const GREEN = '\x1b[32m';

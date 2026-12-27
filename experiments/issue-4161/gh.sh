@@ -9,8 +9,8 @@ case "$1 $2" in
   'auth token') exit 1 ;;
   'issue view') printf '%s\n' '{"number":16,"title":"Fixture issue","state":"OPEN"}'; exit 0 ;;
   'pr view')
-    if [ "$SOLVE_FIXTURE_CASE" = fork-pull ]; then
-      printf '%s\n' '{"number":17,"headRefName":"contributor-work","baseRefName":"main","body":"Fixes #16","state":"OPEN","mergeStateStatus":"CLEAN","isDraft":false,"headRepositoryOwner":{"login":"contributor"},"headRepository":{"name":"renamed"}}'
+    if [ "$SOLVE_FIXTURE_CASE" = fork-pull ] || [ "$SOLVE_FIXTURE_CASE" = denied-fork ]; then
+      printf '%s\n' '{"number":17,"headRefName":"contributor-work","baseRefName":"main","body":"Fixes #16","state":"OPEN","mergeStateStatus":"CLEAN","isDraft":false,"headRepositoryOwner":{"login":"contributor"},"headRepository":{"name":"renamed"},"isCrossRepository":true,"maintainerCanModify":false}'
     else
       printf '%s\n' '{"number":17,"headRefName":"issue-16-abcd1234","baseRefName":"main","body":"Fixes #16","state":"OPEN","mergeStateStatus":"CLEAN","isDraft":false,"headRepositoryOwner":{"login":"fixture"},"headRepository":{"name":"repo"}}'
     fi
@@ -28,6 +28,12 @@ esac
 
 if [ "$1" = api ]; then
   shift
+  if [ "$SOLVE_FIXTURE_CASE" = denied-fork ] && [ "$*" = "repos/fixture/repo/issues/17/comments -X POST --input -" ]; then
+    cat >> "$SOLVE_FIXTURE_COMMANDS"
+    printf '\n' >> "$SOLVE_FIXTURE_COMMANDS"
+    printf '%s\n' '{"id":4323}'
+    exit 0
+  fi
   # GraphQL reads use POST transport. Only a query operation belongs here.
   if [ "$1" = graphql ] && [ "$2" = -f ]; then
     case "$3" in

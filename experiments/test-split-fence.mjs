@@ -1,4 +1,4 @@
-import { splitTelegramMessageText, parseCodeFence } from '../src/telegram-safe-reply.lib.mjs';
+import { splitTelegramMessageText, parseCodeFence } from '../src/lib/telegram/messages/telegram-safe-reply.mjs';
 
 function check(name, cond) {
   console.log(`${cond ? '✅' : '❌'} ${name}`);

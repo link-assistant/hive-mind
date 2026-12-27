@@ -17,14 +17,14 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { detectSubscriptionError, formatSubscriptionDetectionLine, formatSubscriptionErrorReport, isEdgeBlockedResponse, SUBSCRIPTION_BLOCKED_MARKER } from '../src/subscription-error.lib.mjs';
-import { classifyRetryableError, createTransientRetryBudget } from '../src/tool-retry.lib.mjs';
-import { buildAuthFailureClaim, createAuthFailureRetry } from '../src/auth-failure-retry.lib.mjs';
-import { formatProviderStatusSummary, parseStatuspageSummary, fetchProviderStatus, clearProviderStatusCache } from '../src/provider-status.lib.mjs';
-import { describeLimitsFailure, isTemporaryLimitsHttpStatus, temporaryLimitsFailure } from '../src/limits-unavailable.lib.mjs';
-import { formatSubscriptionBlockedSection, parseSubscriptionBlockFromLog } from '../src/subscription-block-telegram.lib.mjs';
-import { displayableSubscriptionStatus } from '../src/limits-subscription.lib.mjs';
-import { getCachedCodexLimits, resetLimitCache } from '../src/limits.lib.mjs';
+import { detectSubscriptionError, formatSubscriptionDetectionLine, formatSubscriptionErrorReport, isEdgeBlockedResponse, SUBSCRIPTION_BLOCKED_MARKER } from '../src/lib/limits/subscription-error.mjs';
+import { classifyRetryableError, createTransientRetryBudget } from '../src/lib/agents/tools/runtime/retry.mjs';
+import { buildAuthFailureClaim, createAuthFailureRetry } from '../src/lib/auth/auth-failure-retry.mjs';
+import { formatProviderStatusSummary, parseStatuspageSummary, fetchProviderStatus, clearProviderStatusCache } from '../src/lib/agents/tools/provider-status.mjs';
+import { describeLimitsFailure, isTemporaryLimitsHttpStatus, temporaryLimitsFailure } from '../src/lib/limits/unavailable.mjs';
+import { formatSubscriptionBlockedSection, parseSubscriptionBlockFromLog } from '../src/lib/telegram/subscription-block-telegram.mjs';
+import { displayableSubscriptionStatus } from '../src/lib/limits/subscription.mjs';
+import { getCachedCodexLimits, resetLimitCache } from '../src/lib/limits/index.mjs';
 
 const dataDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'case-studies', 'issue-4053', 'data');
 const CLOUDFLARE_MESSAGE = 'Failed to authenticate. API Error: 403 Attention Required! | Cloudflare';
@@ -237,12 +237,13 @@ test('/limits: a Router 503 is reported as temporary and retried on the next cal
   resetLimitCache();
   const options = { authPath: join(root, 'missing-auth.json') };
   const first = await getCachedCodexLimits(false, options);
+  assert.equal(requests, 3, 'one lookup retries the 503 twice');
   const second = await getCachedCodexLimits(false, options);
   assert.equal(first.success, false);
   assert.equal(first.failureKind, 'temporary');
   assert.match(describeLimitsFailure(first), /Codex limits are temporarily unavailable \(HTTP 503\)\. They will be retried on the next \/limits call\./);
   assert.equal(second.failureKind, 'temporary');
-  assert.equal(requests, 2, 'temporary failures are not cached');
+  assert.equal(requests, 6, 'temporary failures are not cached');
 });
 
 test('subscription heading no longer shows a bare "(active)" status', () => {

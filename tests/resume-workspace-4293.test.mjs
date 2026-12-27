@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 // Use the installed dependencies and keep this regression independent of the registry.
 globalThis.use = name => import(name.replace(/@\d[^/]*$/, ''));
-const { setupTempDirectory } = await import('../src/solve.repository.lib.mjs');
+const { setupTempDirectory } = await import('../src/lib/github/repositories/repository.mjs');
 
 test('resume allocates a checkout without looking for a log beside the installed solve script', async t => {
   const messages = [];
@@ -19,10 +19,6 @@ test('resume allocates a checkout without looking for a log beside the installed
     await access(result.tempDir);
     assert.equal(result.isResuming, resume);
     assert.equal(result.needsClone, true);
-    assert.doesNotMatch(messages.join('\n'), /Session log.*not found/);
-    assert.equal(
-      messages.some(line => line.includes('Claude Code sessions are tied to working directory paths')),
-      tool === 'claude'
-    );
+    assert.doesNotMatch(messages.join('\n'), /Session log.*not found|Claude Code sessions are tied/);
   }
 });

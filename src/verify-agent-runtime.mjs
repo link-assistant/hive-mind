@@ -6,14 +6,14 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
-import { CODEX_STOCK_SKILLS } from './codex-stock-skills.lib.mjs';
-import { executeVersionProbe, probeEnvironment, withRuntimeProbe } from './agent-runtime-probe.lib.mjs';
-import { probeCodexStock } from './codex-runtime-probe.lib.mjs';
-import { runAgentConfigAudit } from './agent-config-audit.lib.mjs';
-import { verifyNativeGeminiCommand } from './native-gemini-command.lib.mjs';
-import { isStockCodexAllowed, verifyNativeCodexCommand, verifyStockCodexCommand } from './native-codex-command.lib.mjs';
-import { parseCliVersion, rememberInstalledCodexStock } from './agentic-cli-updater.lib.mjs';
-import { agentCliPrunesOrphanSnapshots } from './agent.version-gates.lib.mjs';
+import { CODEX_STOCK_SKILLS } from './lib/agents/codex/stock/skills.mjs';
+import { executeVersionProbe, probeEnvironment, withRuntimeProbe } from './lib/agents/runtime-probe.mjs';
+import { probeCodexStock } from './lib/agents/codex/runtime-probe.mjs';
+import { runAgentConfigAudit } from './lib/agents/config/audit.mjs';
+import { verifyNativeGeminiCommand } from './lib/agents/native/native-gemini-command.mjs';
+import { isStockCodexAllowed, verifyNativeCodexCommand, verifyStockCodexCommand } from './lib/agents/native/native-codex-command.mjs';
+import { parseCliVersion, rememberInstalledCodexStock } from './lib/agents/cli/agentic-cli-updater.mjs';
+import { agentCliPrunesOrphanSnapshots } from './lib/agents/version-gates.mjs';
 
 const require = createRequire(import.meta.url);
 const geminiRecipe = require('./native-gemini/recipe/manifest.json');
@@ -21,10 +21,10 @@ const geminiRecipe = require('./native-gemini/recipe/manifest.json');
 export async function verifyToolDataRuntimeVersions({ homeDir, cwd, agentCommand = 'agent', opencodeCommand = 'opencode', geminiCommand = 'gemini', qwenCommand = 'qwen', rgCommand = 'rg', searchPath, env = {}, verifyImageVersions = false }) {
   const rolling = env.HIVE_MIND_IMAGE_NATIVE_BIN && !verifyImageVersions;
   for (const [command, expected] of [
-    [agentCommand, env.HIVE_MIND_AGENT_CLI_VERSION ?? '0.29.0'],
-    [opencodeCommand, env.HIVE_MIND_OPENCODE_VERSION ?? '2.5.1'],
+    [agentCommand, env.HIVE_MIND_AGENT_CLI_VERSION ?? '0.30.0'],
+    [opencodeCommand, env.HIVE_MIND_OPENCODE_VERSION ?? '2.6.7'],
     [geminiCommand, env.HIVE_MIND_GEMINI_CLI_VERSION ?? geminiRecipe.version],
-    [qwenCommand, env.HIVE_MIND_QWEN_CODE_VERSION ?? '0.30.0'],
+    [qwenCommand, env.HIVE_MIND_QWEN_CODE_VERSION ?? '0.32.0'],
   ]) {
     const { stdout } = await executeVersionProbe(command, { env: probeEnvironment(homeDir, searchPath), cwd, maxBuffer: 64 * 1024 });
     const version = command === opencodeCommand ? stdout.trim().replace(/^opencode v/u, '') : stdout.trim();
@@ -75,17 +75,21 @@ export async function verifyDoodMountBacking({ homeDir = os.homedir(), mountInfo
     if (!socket || (!mountPoints.has(socket) && !mountPoints.has(socket.replace(/^\/var\/run\//u, '/run/')))) return;
   }
 
+  const state = path.posix.resolve(homeDir, '.hive-mind');
   const isBacked = target => {
     for (let candidate = target; candidate !== '/'; candidate = path.posix.dirname(candidate)) {
       const filesystem = mountPoints.get(candidate);
+      if (filesystem === 'overlay' && target.startsWith(state)) return false;
       if (filesystem) return filesystem !== 'tmpfs' && filesystem !== 'ramfs';
     }
     return false;
   };
   const required = [...REQUIRED_DOOD_MOUNT_RELATIVE_PATHS.map(rel => path.posix.resolve(homeDir, rel)), '/tmp/start-command/logs'];
+  required.push(path.posix.join(state, 'state/solve-locks'));
   const missing = required.filter(target => !isBacked(target));
   if (missing.length > 0) {
-    throw new Error(`Missing DooD mounts for official app folders: ${missing.join(', ')}`);
+    const guidance = missing.some(target => target.startsWith(state)) ? ' Bind <state-dir>/hive at /home/box/.hive-mind. Back up legacy state and use hive-manager deploy migrate-state host or container before redeploying.' : '';
+    throw new Error(`Missing DooD mounts for official app folders: ${missing.join(', ')}${guidance}`);
   }
 }
 

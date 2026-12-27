@@ -1,27 +1,32 @@
 /** @hive-mind-test-suite default,pr-essential */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { test } from 'node:test';
+import { beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { command as createCommand } from 'command-stream';
-import { buildAntigravityInvocation, prepareAntigravityPlaywright, readAntigravityCapabilities, readAntigravityProgress, runAntigravitySession } from '../src/antigravity.lib.mjs';
-import { getLiveInputCapability } from '../src/live-input-capabilities.lib.mjs';
+import { buildAntigravityInvocation, prepareAntigravityPlaywright, readAntigravityCapabilities, readAntigravityProgress, runAntigravitySession } from '../src/lib/agents/tools/antigravity.mjs';
+import { getLiveInputCapability } from '../src/lib/agents/tools/runtime/live-input-capabilities.mjs';
 import { validateRuntimeModelName } from '../src/models/index.mjs';
-import { buildRouterToolServiceUrl, ROUTER_ROUTE_DIALECTS } from '../src/router-routes.lib.mjs';
-import { buildRouterTaskEnv } from '../src/router-isolation.lib.mjs';
-import { buildAntigravityPlanningInvocation, planTaskWithAntigravity } from '../src/antigravity-planning.lib.mjs';
-import { resolveFormalAiToolExecution } from '../src/formal-ai.lib.mjs';
-import { inspectRouterTaskEnvironment } from '../src/router-task-auth.lib.mjs';
-import { withGeolocationPolicy } from '../src/geolocation-policy.lib.mjs';
-import { createInteractiveHandler, isInteractiveModeSupported } from '../src/interactive-mode.lib.mjs';
-import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts } from '../src/isolation-runner.lib.mjs';
-import { buildOrganizationInvocation, parseOrganizationClassifierOutput, runOrganizationClassifier } from '../src/organize.ai.lib.mjs';
-import { getCachedAntigravityLimits } from '../src/limits.lib.mjs';
-import { captureLimitsSnapshot, formatLimitsDeltaBlock, formatLimitsSnapshotBlock } from '../src/telegram-show-limits.lib.mjs';
+import { buildRouterToolServiceUrl, ROUTER_ROUTE_DIALECTS } from '../src/lib/router/routes.mjs';
+import { buildRouterTaskEnv } from '../src/lib/router/isolation.mjs';
+import { buildAntigravityPlanningInvocation, planTaskWithAntigravity } from '../src/lib/agents/antigravity/planning.mjs';
+import { resolveFormalAiToolExecution } from '../src/lib/formal-ai/index.mjs';
+import { inspectRouterTaskEnvironment } from '../src/lib/router/task-auth.mjs';
+import { withGeolocationPolicy } from '../src/lib/prompts/geolocation-policy.mjs';
+import { createInteractiveHandler, isInteractiveModeSupported } from '../src/lib/github/comments/interactive-mode.mjs';
+import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts } from '../src/lib/docker/isolation/index.mjs';
+import { buildOrganizationInvocation, parseOrganizationClassifierOutput, runOrganizationClassifier } from '../src/lib/organize/ai.mjs';
+import { getCachedAntigravityLimits } from '../src/lib/limits/index.mjs';
+import { captureLimitsSnapshot, formatLimitsDeltaBlock, formatLimitsSnapshotBlock } from '../src/lib/telegram/show-limits.mjs';
+import { mockModelsDev } from '../experiments/issue-4278/models-dev.mjs';
+
+beforeEach(t => {
+  mockModelsDev(t);
+});
 
 const fixture = fileURLToPath(new URL('../experiments/issue-4243/fake-agy.mjs', import.meta.url));
 const help = '--dangerously-skip-permissions\n --effort\n --settings\n --print\n --conversation\n --add-dir\n --output-format text, json, stream-json';
@@ -45,20 +50,36 @@ test('a shared restart keeps the native adapter when agent-commander is requeste
   const directory = await mkdtemp(join(tmpdir(), 'hive-agy-restart-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const executable = join(directory, 'fake-agy.mjs');
-  await writeFile(executable, `#!/usr/bin/env node\nif (process.argv.includes('--help')) console.log(${JSON.stringify(`${help}\n --input-format`)});\nelse await import(${JSON.stringify(new URL('../experiments/issue-4243/fake-agy.mjs', import.meta.url).href)});\n`, { mode: 0o700 });
-  const restartModule = new URL('../src/solve.restart-shared.lib.mjs', import.meta.url).href;
+  const resetAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  const fake = `#!/usr/bin/env node
+if (process.argv.includes('--help')) console.log(${JSON.stringify(`${help}\n --input-format`)});
+else if (process.argv[2] === 'usage') console.log(${JSON.stringify(`Gemini Models\tWeekly Limit Remaining\t0%\t${resetAt}`)});
+else {
+  if (process.env.AGY_FIXTURE_SCENARIO) process.argv.push('--fixture', process.env.AGY_FIXTURE_SCENARIO);
+  await import(${JSON.stringify(new URL('../experiments/issue-4243/fake-agy.mjs', import.meta.url).href)});
+}
+`;
+  await writeFile(executable, fake, { mode: 0o700 });
+  const restartModule = new URL('../src/lib/github/solve/restart-shared.mjs', import.meta.url).href;
   const script = `
     import assert from 'node:assert/strict';
     globalThis.use = name => import(name.replace(/@[^/]+$/, ''));
     const { executeToolIteration } = await import(${JSON.stringify(restartModule)});
-    const result = await executeToolIteration({
+    const params = {
       argv: { tool: 'antigravity', model: 'auto', useAgentCommander: true, playwrightMcp: false },
       issueUrl: 'https://github.com/hive-fixture/example/issues/1',
       tempDir: ${JSON.stringify(directory)},
       feedbackLines: ['Use the native restart fixture.'],
-    });
+    };
+    const result = await executeToolIteration(params);
     assert.ok(result.success, result.errorInfo?.message);
     assert.equal(result.sessionId, 'fixture-session');
+    delete process.env.GEMINI_API_KEY;
+    process.env.AGY_FIXTURE_SCENARIO = 'quota-no-reset';
+    const limited = await executeToolIteration(params);
+    assert.equal(limited.limitReached, true);
+    assert.equal(limited.sessionId, 'fixture-session');
+    assert.equal(limited.limitResetTime, ${JSON.stringify(resetAt)});
   `;
   await promisify(execFile)(process.execPath, ['--input-type=module', '--eval', script], { env: { ...process.env, ANTIGRAVITY_PATH: executable, HIVE_MIND_USE_ROUTER: '0', HIVE_MIND_LOG_DIR: directory }, timeout: 8000 });
 });
@@ -70,6 +91,21 @@ test('uses autonomous duplex JSON and preserves prompt bytes and conversation id
   assert.equal(result.resultSummary, prompt);
   assert.equal(result.sessionId, 'existing-id');
   assert.equal(result.resultModelUsage['gemini-fixture'].inputTokens, 2);
+});
+
+test('Antigravity routes structured and text quota failures into limit recovery', { timeout: 5000 }, async () => {
+  const before = Date.now();
+  const structured = await run({ scenario: 'quota' });
+  const text = await run({ scenario: 'quota-text', capability: await detect('--dangerously-skip-permissions\n --print\n --output-format text') });
+  assert.equal(structured.result.sessionId, 'fixture-session');
+  assert.equal(text.result.sessionId, null);
+  for (const { result } of [structured, text]) {
+    assert.equal(result.success, false);
+    assert.equal(result.limitReached, true);
+    assert.match(result.errorInfo.message, /Individual quota reached/);
+    assert.ok(Date.parse(result.limitResetTime) >= before + 11_157_000);
+    assert.ok(Date.parse(result.limitResetTime) <= Date.now() + 11_157_000);
+  }
 });
 
 test('serializes feedback turns and takes cumulative usage from the terminal result', { timeout: 5000 }, async () => {
@@ -230,7 +266,7 @@ test('reads the native step list and keeps failed or skipped steps visible', asy
 });
 
 test('exposes native models, same-process input, and Gemini router protocol', async () => {
-  assert.deepEqual(await validateRuntimeModelName('custom-model/high', 'antigravity'), { valid: true, mappedModel: 'custom-model/high', has1mSuffix: false, source: 'bundled' });
+  assert.deepEqual(await validateRuntimeModelName('custom-model/high', 'antigravity', { availableModels: null }), { valid: true, mappedModel: 'custom-model/high', has1mSuffix: false, source: 'provider' });
   assert.equal(getLiveInputCapability('antigravity').mode, 'stream');
   const route = { baseUrl: 'http://router.test', tool: 'antigravity' };
   const { canonical, legacy } = ROUTER_ROUTE_DIALECTS;

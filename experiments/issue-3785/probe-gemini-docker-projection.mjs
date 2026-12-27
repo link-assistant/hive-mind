@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import process from 'node:process';
 import { URL, pathToFileURL } from 'node:url';
-const implementation = process.env.GEMINI_DOCKER_PROBE_MODULE ? pathToFileURL(path.resolve(process.env.GEMINI_DOCKER_PROBE_MODULE)) : new URL('../../src/isolation-runner.lib.mjs', import.meta.url);
+const implementation = process.env.GEMINI_DOCKER_PROBE_MODULE ? pathToFileURL(path.resolve(process.env.GEMINI_DOCKER_PROBE_MODULE)) : new URL('../../src/lib/docker/isolation/index.mjs', import.meta.url);
 const { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } = await import(implementation);
 
 const targets = { auth: '/home/box/.hive-mind/canonical/gemini-auth', history: '/home/box/.hive-mind/canonical/gemini-history' };

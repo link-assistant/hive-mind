@@ -7,24 +7,26 @@ export class HiveManagerError extends Error {
 
 export interface TaskAttemptRecord {
   status?: string;
+  sessionName?: string;
+  exitReason?: string | null;
+  launchSession?: string;
   exitCode?: number | null;
   startedAt?: string | null;
   endTime?: string | null;
   finishedAt?: string | null;
   logOffset?: number | null;
   command?: string;
-  exitReason?: string | null;
-  stopRequestedAt?: string | null;
   oomKilled?: boolean;
   memoryExhausted?: boolean;
 }
 
 export interface TaskRecord extends TaskAttemptRecord {
   uuid: string;
+  session?: string;
   startTime?: string | null;
   paused?: boolean;
   logPath?: string | null;
-  options?: { isolated?: string; resumeCount?: number | string; recoveryAttempts?: number | string; stopRequestedAt?: string | null };
+  options?: { isolated?: string; sessionName?: string; launchPending?: boolean; resumeCount?: number | string; recoveryAttempts?: number | string };
   attempt?: { number?: number; startedAt?: string | null; logOffset?: number | null };
   attemptHistory?: readonly (TaskAttemptRecord & { number: number })[];
 }
@@ -34,22 +36,22 @@ export interface TaskReportOptions {
 }
 
 export interface TaskReport {
-  counts: { running: number; paused: number; succeeded: number; failed: number; unknown: number };
-  failures: { id: string; exitCode: number | null; finishedAt: string | null; memoryExhausted: boolean; reason: string | null }[];
+  counts: { running: number; paused: number; succeeded: number; failed: number; stopped?: number; unknown: number };
+  failures: { id: string; attempt?: number; exitCode: number | null; finishedAt: string | null; memoryExhausted: boolean; reason: string | null }[];
 }
 
 export interface TaskFailureGroups {
   groups: {
     backend: 'docker' | 'screen' | 'tmux' | 'ssh' | 'local';
     kind: string;
-    exitCode: number;
+    exitCode: number | null;
     signature?: TaskFailureSignature;
     count: number;
     latest: { id: string; attempt: number; finishedAt: string } | null;
   }[];
 }
 
-export type TaskFailureSignature = 'operator-stop' | 'alias-127' | 'codex-no-rollout' | 'stream-close-timeout' | 'codex-oom' | 'repository-empty' | 'repository-permission' | 'checkout-dirty' | 'auto-restart-limit' | 'no-progress' | 'same-ci-failure' | 'authentication' | 'codex-max-output-tokens' | 'tool-content-policy' | 'tool-failure';
+export type TaskFailureSignature = 'launch-failed' | 'launch-persistence-failed' | 'docker-mount-backing' | 'router-sidecar-launch' | 'alias-127' | 'codex-thread-history-corrupt' | 'codex-thread-history-notadb' | 'codex-no-rollout' | 'stream-close-timeout' | 'operator-stop' | 'memory-exhaustion' | 'cgroup-oom' | 'claude-oom' | 'agent-oom' | 'gemini-oom' | 'opencode-oom' | 'qwen-code-oom' | 'codex-oom' | 'repository-empty' | 'repository-network' | 'repository-tls' | 'repository-early-eof' | 'repository-invalid-index-pack' | 'repository-incomplete' | 'repository-clone' | 'repository-permission' | 'checkout-dirty' | 'auto-restart-limit' | 'no-progress' | 'same-ci-failure' | 'authentication' | 'codex-max-output-tokens' | 'tool-content-policy' | 'tool-sanitization' | 'tool-failure';
 
 export interface TaskSelection {
   uuid: string;
@@ -73,6 +75,10 @@ export interface TaskEvidence {
     available: boolean;
     signature?: TaskFailureSignature;
     bounded?: boolean;
+    child?: { tool: string; code: number };
+    launchFailure?: { code: 'LAUNCH_PERSISTENCE_FAILED'; uuid?: string; containerName?: string; running?: boolean; error?: string };
+    taskNeverStarted?: boolean;
+    zeroTurns?: boolean;
     turns?: number;
     noChanges?: boolean;
     possibleFalseSuccess?: boolean;
@@ -210,7 +216,7 @@ export interface IncidentPublicationPolicy {
   destination: string;
   visibility: 'public' | 'private';
   allow: readonly IncidentAction[];
-  routes?: readonly { backend: 'docker' | 'screen' | 'tmux' | 'ssh' | 'local'; kind: string; exitCode: number; issue: number; signature?: string }[];
+  routes?: readonly { backend: 'docker' | 'screen' | 'tmux' | 'ssh' | 'local'; kind: string; exitCode: number | null; issue: number; signature?: string }[];
   includeLogEvidence?: boolean;
 }
 
@@ -222,7 +228,8 @@ export interface IncidentBatchEntry {
   id: string;
   attempt: number;
   backend: 'docker' | 'screen' | 'tmux' | 'ssh' | 'local';
-  exitCode: number;
+  status?: 'launch-failed';
+  exitCode: number | null;
   memoryExhausted: boolean;
   startedAt: string;
   finishedAt: string;
@@ -263,3 +270,5 @@ export interface IncidentBatchResult {
 
 export function planIncidentBatch(tasks: readonly TaskRecord[], options: { selection: IncidentBatchSelection; policy?: IncidentPublicationPolicy; legacyLedger?: IncidentLegacyLedger }): Promise<IncidentBatchPlan>;
 export function applyIncidentBatch(plan: IncidentBatchPlan, options: { approve: string; legacyLedger?: IncidentLegacyLedger }): Promise<IncidentBatchResult>;
+
+export function runHiveManager(args: readonly string[], options?: Pick<import('node:child_process').SpawnOptions, 'env' | 'stdio' | 'signal'>): import('node:child_process').ChildProcess;

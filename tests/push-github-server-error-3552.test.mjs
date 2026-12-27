@@ -25,13 +25,13 @@
 
 import assert from 'node:assert/strict';
 
-import { describeTransientError, isGitHubServerError, isTransientNetworkError } from '../src/transient-errors.lib.mjs';
-import { wrapDollarWithGitRetry } from '../src/git-retry.lib.mjs';
-import { wrapDollarWithGhRetry } from '../src/github-rate-limit.lib.mjs';
-import { buildPushRejectionExplanation, classifyPushRejection, handleRejectedPushForAutoPr } from '../src/solve.branch-divergence.lib.mjs';
-import { buildPrePullRequestFailureActionSection } from '../src/solve.pre-pr-failure-notifier.lib.mjs';
-import { isNonFastForward, pushWithRebaseRetry } from '../scripts/version-and-commit.lib.mjs';
-import { pushWithTransientRetry } from '../scripts/helm-release.lib.mjs';
+import { describeTransientError, isGitHubServerError, isTransientNetworkError } from '../src/lib/runtime/errors/transient-errors.mjs';
+import { wrapDollarWithGitRetry } from '../src/lib/git/retry.mjs';
+import { wrapDollarWithGhRetry } from '../src/lib/github/rate-limit.mjs';
+import { buildPushRejectionExplanation, classifyPushRejection, handleRejectedPushForAutoPr } from '../src/lib/github/repositories/branch-divergence.mjs';
+import { buildPrePullRequestFailureActionSection } from '../src/lib/cli/solve/pre-pr-failure-notifier.mjs';
+import { isNonFastForward, pushWithRebaseRetry } from '../scripts/lib/version-and-commit.mjs';
+import { pushWithTransientRetry } from '../scripts/lib/helm-release.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -235,6 +235,10 @@ await test('helm gh-pages push: a GitHub server error is retried, a permission e
   const recovered = await run([serverError, { code: 0 }]);
   assert.equal(recovered.result.code, 0);
   assert.equal(recovered.commands.length, 2);
+  const interrupted = { code: 128, stderr: 'fatal: early EOF' };
+  const later = await run([interrupted, interrupted, interrupted, { code: 0 }]);
+  assert.equal(later.result.code, 0);
+  assert.equal(later.commands.length, 4);
   const exhausted = await run([serverError]);
   assert.match(exhausted.error.message, /git push origin HEAD:gh-pages/);
   assert.equal(exhausted.commands.length, 3);

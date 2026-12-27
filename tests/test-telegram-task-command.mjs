@@ -5,8 +5,8 @@
  */
 
 import assert from 'assert/strict';
-import { applyTaskCommandDefaults, buildTaskCiCdCommandArgs, buildTaskCommandArgs, findTaskIssueUrl, getTaskCommandNameFromText, getTaskToolFromArgs, registerTaskCommands } from '../src/telegram-task-command.lib.mjs';
-import { buildTaskIssueTitle, parseTaskIssueCreationInput, resolveTaskIssueCreationInput, stripTaskCommandPrefix } from '../src/task.issue-creation.lib.mjs';
+import { applyTaskCommandDefaults, buildTaskCiCdCommandArgs, buildTaskCommandArgs, findTaskIssueUrl, getTaskCommandNameFromText, getTaskToolFromArgs, registerTaskCommands } from '../src/lib/telegram/commands/telegram-task-command.mjs';
+import { buildTaskIssueTitle, parseTaskIssueCreationInput, resolveTaskIssueCreationInput, stripTaskCommandPrefix } from '../src/lib/github/task/issue-creation.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -61,7 +61,8 @@ await test('pull request URLs are not accepted as task issue URL', () => {
 await test('tool can be parsed from task command arguments', () => {
   assert.equal(getTaskToolFromArgs([issueUrl, '--tool', 'codex']), 'codex');
   assert.equal(getTaskToolFromArgs([issueUrl, '--tool=agent']), 'agent');
-  assert.equal(getTaskToolFromArgs([issueUrl]), 'claude');
+  assert.equal(getTaskToolFromArgs([issueUrl]), 'codex');
+  assert.equal(getTaskToolFromArgs([issueUrl, '--tool=claude']), 'claude');
 });
 
 const repoUrl = 'https://github.com/link-assistant/hive-mind';
@@ -159,7 +160,7 @@ await test('combining two different repositories still reports a conflict', () =
   });
   const parsed = parseTaskIssueCreationInput(input);
   assert.equal(parsed.valid, false);
-  assert.match(parsed.error, /Only one GitHub repository/);
+  assert.match(parsed.error, /Only one repository/);
 });
 
 await test('inline /task issue creation strips command prefix', () => {
@@ -193,7 +194,7 @@ await test('task issue creation replies with the created issue URL', async () =>
     safeReply: async () => {
       throw new Error('safeReply should not be used for valid issue creation');
     },
-    executeAndUpdateMessage: async () => {
+    submitWork: async () => {
       throw new Error('split task execution should not run for issue creation');
     },
     createTaskIssue: async issue => {
@@ -258,7 +259,7 @@ await test('/task --ci-cd creates the standard CI/CD issue without starting /fix
     safeReply: async () => {
       throw new Error('safeReply should not be used for valid CI/CD issue creation');
     },
-    executeAndUpdateMessage: async (...args) => executions.push(args),
+    submitWork: async (...args) => executions.push(args),
     createCiCdIssue: async options => {
       generated.push(options);
       return { url: 'https://github.com/link-assistant/hive-mind/issues/2123' };
@@ -306,7 +307,7 @@ await test('handleTaskCommand creates issue when replying with repo and issue te
     safeReply: async () => {
       throw new Error('safeReply should not be used for valid issue creation');
     },
-    executeAndUpdateMessage: async () => {
+    submitWork: async () => {
       throw new Error('split task execution should not run for issue creation');
     },
     createTaskIssue: async issue => {
@@ -360,7 +361,7 @@ function buildTaskHarness(overrides = {}) {
     safeReply: async (_ctx, text) => {
       calls.replies.push(text);
     },
-    executeAndUpdateMessage: async () => {
+    submitWork: async () => {
       calls.executed.push(true);
     },
     createTaskIssue: async issue => {
@@ -398,7 +399,7 @@ await test('forwarded /split (split mode) is ignored — no execution', async ()
 });
 
 await test('/split forwards a versioned Codex model for launch-time validation', async () => {
-  const { handleTaskCommand, calls } = buildTaskHarness({ executeAndUpdateMessage: async (_ctx, _message, _command, args) => calls.executed.push(args) });
+  const { handleTaskCommand, calls } = buildTaskHarness({ submitWork: async (_ctx, _message, _command, args) => calls.executed.push(args) });
   await handleTaskCommand(buildTaskCtx({ text: `/split ${issueUrl} --tool codex --model gpt-99-10-sol` }));
   assert.deepEqual(calls.executed, [[issueUrl, '--tool', 'codex', '--model', 'gpt-99-10-sol', '--split']]);
 });

@@ -3,7 +3,7 @@
 // counts and prefixes only, never a value.
 // Usage: node experiments/issue-3739-known-local-collectors.mjs
 import { knownSecretsFromGitHubAuth, knownSecretsFromGitHubConfig } from '@link-foundation/sensitive-data-sanitizer';
-import { getGitHubTokensFromCommand, getGitHubTokensFromFiles } from '../src/token-sanitization.lib.mjs';
+import { getGitHubTokensFromCommand, getGitHubTokensFromFiles } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 const describe = values => `${values.length} value(s) ${values.map(value => `${value.slice(0, 4)}…(${value.length})`).join(', ')}`;
 const attempt = async fn => {

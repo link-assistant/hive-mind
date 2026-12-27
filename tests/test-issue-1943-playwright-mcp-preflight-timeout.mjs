@@ -36,7 +36,7 @@ globalThis.use = async name => {
   return await import(packageName);
 };
 
-const { ensureConnectedPlaywrightMcpServer, getPlaywrightMcpListTimeoutSeconds, PLAYWRIGHT_MCP_LIST_TIMEOUT_SECONDS_DEFAULT } = await import('../src/playwright-mcp.lib.mjs');
+const { ensureConnectedPlaywrightMcpServer, getPlaywrightMcpListTimeoutSeconds, PLAYWRIGHT_MCP_LIST_TIMEOUT_SECONDS_DEFAULT } = await import('../src/lib/playwright/mcp.mjs');
 
 // A timed-out `claude mcp list` is reported by `timeout` as a non-zero exit
 // (124) and command-stream surfaces a null result when it rejects. Reproduce
@@ -146,7 +146,7 @@ await asyncTest('Issue #1943: a pending registration is still left untouched (is
 });
 
 await asyncTest('Issue #1943: solve.mjs still wires the local Playwright MCP preflight before the working session', async () => {
-  const solveSource = await fsModule.promises.readFile(new URL('../src/solve.mjs', import.meta.url), 'utf-8');
+  const solveSource = await fsModule.promises.readFile(new URL('../src/cli/solve.mjs', import.meta.url), 'utf-8');
   assert.ok(solveSource.includes('ensureSolvePlaywrightMcpReady'), 'solve.mjs should keep running the preflight');
   assert.ok(solveSource.includes("await safeExit(1, 'Playwright MCP preflight failed')"), 'solve.mjs should still abort when the package itself is unavailable');
 });

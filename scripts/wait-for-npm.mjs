@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
-import { pinnedVariantSpecs, waitUntilInstallable } from './npm-installable.lib.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
+import { pinnedVariantSpecs, waitUntilInstallable } from './lib/npm-installable.mjs';
 import { runCommand, sleep } from './publish-to-npm.mjs';
 
 /**

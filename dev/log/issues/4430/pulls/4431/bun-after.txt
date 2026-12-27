@@ -1,0 +1,6 @@
+{"layout":"Dockerfile","stockMetadataLinks":1,"nativePayloadLinks":1}
+PASS: Dockerfile installs real-Bun packages with independent bytes and activates the verified native generation idempotently.
+{"layout":"Dockerfile.dind","stockMetadataLinks":1,"nativePayloadLinks":1}
+PASS: Dockerfile.dind installs real-Bun packages with independent bytes and activates the verified native generation idempotently.
+{"layout":"coolify/Dockerfile","stockMetadataLinks":1,"nativePayloadLinks":1}
+PASS: coolify/Dockerfile installs real-Bun packages with independent bytes and activates the verified native generation idempotently.

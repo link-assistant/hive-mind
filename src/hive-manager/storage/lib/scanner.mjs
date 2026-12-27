@@ -50,7 +50,7 @@ try {
 
 export async function pinnedScanner(directory, check, { aptArchivesOnly = false } = {}) {
   const archive = join(directory, 'dss.tgz');
-  await output('curl', ['--disable', '--fail', '--silent', '--show-error', '--proto', '=https', '--max-filesize', '1048576', '--output', archive, `https://registry.npmjs.org/disk-space-saviour/-/disk-space-saviour-${dssRelease}.tgz`], { ms: 30_000, check });
+  await output('curl', ['--disable', '--fail', '--silent', '--show-error', '--retry', '2', '--retry-all-errors', '--connect-timeout', '5', '--max-time', '8', '--proto', '=https', '--max-filesize', '1048576', '--output', archive, `https://registry.npmjs.org/disk-space-saviour/-/disk-space-saviour-${dssRelease}.tgz`], { ms: 30_000, check });
   const digest = createHash('sha512').update(readFileSync(archive)).digest('base64');
   if (digest !== dssSha512) throw new Error('Disk-space-saviour archive failed its integrity check.');
   await output('tar', ['-xzf', archive, '-C', directory, '--no-same-owner', '--no-same-permissions', 'package/src'], { check });

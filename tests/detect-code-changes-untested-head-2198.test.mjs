@@ -14,7 +14,7 @@
  * the code jobs because the newest push changed no code. The PR head is green
  * and the code in it has never been through the suite. That happened on this
  * very PR: run 33886267473 was cancelled at `237acd2d` (which extracted
- * `src/agent.version-gates.lib.mjs`) and run 33886365226 at the docs commit
+ * `src/lib/agents/version-gates.mjs`) and run 33886365226 at the docs commit
  * after it reported success with `test-suites` and `check-file-line-limits`
  * skipped.
  *
@@ -295,6 +295,40 @@ for (const [name, stub, env] of [
     });
     assert.match(output, /code=true/, 'with no base SHA to widen to, the incremental range is kept -- never replaced by something narrower');
     assert.match(output, / {2}src\/feature\.mjs/, `the code commit ${codeCommit.slice(0, 7)} is inside the range and must be reported`);
+  } finally {
+    await api.close();
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+}
+
+// The shared PR job timed out fetching all refs in run 52032053971. Exercise
+// its actual depth with a synthetic merge and a push beyond the shallow edge.
+{
+  const workflow = readFileSync(join(repoRoot, '.github/workflows/check-pr-update.yml'), 'utf8');
+  const depth = Number(workflow.match(/fetch-depth: (\d+)/)?.[1]);
+  assert.ok(depth >= 3 && depth <= 32, 'bound the PR checkout while retaining the merge, its parents and the previous head');
+  const { baseCommit, codeCommit, docsCommit, repoDir } = fixture();
+  const api = await stubApi({ totalCount: 1, workflowRuns: [successfulRun(codeCommit, baseCommit)], testedBase: baseCommit });
+  try {
+    const checkout = join(repoDir, 'checkout');
+    git(repoDir, ['init', '--initial-branch=main', checkout]);
+    git(checkout, ['remote', 'add', 'origin', repoDir]);
+    const detect = async head => {
+      const merge = git(repoDir, ['commit-tree', `${head}^{tree}`, '-p', baseCommit, '-p', head, '-m', 'merge']);
+      git(checkout, ['fetch', `--depth=${depth}`, 'origin', merge]);
+      git(checkout, ['checkout', '--detach', 'FETCH_HEAD']);
+      return run(checkout, { ...CI_ENV, GITHUB_ACTIONS: 'true', GITHUB_API_URL: api.url, GITHUB_BASE_SHA: baseCommit, GITHUB_BEFORE_SHA: codeCommit, GITHUB_AFTER_SHA: head, GITHUB_HEAD_SHA: head });
+    };
+    let head = docsCommit;
+    for (let i = 0; i < depth - 2; i++) head = git(repoDir, ['commit-tree', `${docsCommit}^{tree}`, '-p', head, '-m', 'extra commit']);
+    const full = await detect(head);
+    assert.match(full, /Comparing full PR merge/);
+    assert.match(full, /code=true/);
+    assert.doesNotMatch(full, /attempting fetch/);
+    const incremental = await detect(docsCommit);
+    assert.match(incremental, /Comparing PR head update/);
+    assert.match(incremental, /code=false/);
+    assert.match(incremental, /docs=true/);
   } finally {
     await api.close();
     rmSync(repoDir, { recursive: true, force: true });

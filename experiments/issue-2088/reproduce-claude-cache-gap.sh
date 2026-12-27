@@ -17,7 +17,7 @@
 #   FACT 3  Re-running `claude plugin install` re-materializes the payload.
 #
 # FACT 2 is the same defect the Codex preflight repairs, which is why
-# src/agent-plugin-cache.lib.mjs keeps the repair primitive CLI-agnostic
+# src/lib/agents/plugin-cache.mjs keeps the repair primitive CLI-agnostic
 # (CLAUDE_PLUGIN_CLI vs CODEX_PLUGIN_CLI) instead of hard-coding Codex verbs.
 #
 # Not covered here: probing the skills the model actually receives. Claude Code

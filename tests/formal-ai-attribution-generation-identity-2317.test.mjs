@@ -25,8 +25,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { collectModelIdentities, createFormalAiAttributionSession } from '../src/formal-ai-attribution.lib.mjs';
-import { createJsonStreamScanner } from '../src/json-stream.lib.mjs';
+import { collectModelIdentities, createFormalAiAttributionSession } from '../src/lib/formal-ai/attribution.mjs';
+import { createJsonStreamScanner } from '../src/lib/runtime/json-stream.mjs';
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCALA_LOG = path.join(repoRoot, 'docs/case-studies/issue-2320/logs/scala-agent.log');

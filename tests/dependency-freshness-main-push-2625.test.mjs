@@ -17,7 +17,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { formatFreshnessReport, freshnessEnforcement } from '../scripts/dependency-freshness.lib.mjs';
+import { formatFreshnessReport, freshnessEnforcement } from '../src/lib/github/automation/dependency-freshness.mjs';
 
 assert.equal(freshnessEnforcement('pull_request'), 'fail');
 assert.equal(freshnessEnforcement('merge_group'), 'fail');
@@ -27,13 +27,13 @@ assert.equal(freshnessEnforcement('push'), 'warn');
 assert.equal(freshnessEnforcement('workflow_dispatch'), 'warn');
 assert.equal(freshnessEnforcement('schedule'), 'warn');
 
-const stale = [{ location: 'src/use-with-retry.lib.mjs#USE_M_PACKAGE_VERSIONS', name: 'command-stream', current: '1.6.2', latest: '2.0.0', policy: 'exact' }];
+const stale = [{ location: 'src/lib/runtime/modules/use-with-retry.mjs#USE_M_PACKAGE_VERSIONS', name: 'command-stream', current: '1.6.2', latest: '2.0.0', policy: 'exact' }];
 const errors = [{ location: 'Dockerfile:48', name: 'link-foundation/box', error: '403' }];
 
 {
   const report = formatFreshnessReport({ stale, errors, mode: 'fail' });
   assert.equal(report.exitCode, 1);
-  assert.match(report.lines.join('\n'), /^STALE src\/use-with-retry\.lib\.mjs#USE_M_PACKAGE_VERSIONS: command-stream 1\.6\.2 -> 2\.0\.0 \(exact\)$/m);
+  assert.match(report.lines.join('\n'), /^STALE src\/lib\/runtime\/modules\/use-with-retry\.mjs#USE_M_PACKAGE_VERSIONS: command-stream 1\.6\.2 -> 2\.0\.0 \(exact\)$/m);
   assert.match(report.lines.join('\n'), /^ERROR Dockerfile:48: link-foundation\/box: 403$/m);
   assert.match(report.lines.join('\n'), /Dependency freshness failed: 1 stale, 1 unresolved\./);
 }
@@ -41,7 +41,7 @@ const errors = [{ location: 'Dockerfile:48', name: 'link-foundation/box', error:
 {
   const report = formatFreshnessReport({ stale, errors, mode: 'warn' });
   assert.equal(report.exitCode, 0, 'a push to main must not skip tests and the release');
-  assert.match(report.lines.join('\n'), /^::warning title=Stale dependency::src\/use-with-retry\.lib\.mjs#USE_M_PACKAGE_VERSIONS: command-stream 1\.6\.2 -> 2\.0\.0 \(exact\)$/m);
+  assert.match(report.lines.join('\n'), /^::warning title=Stale dependency::src\/lib\/runtime\/modules\/use-with-retry\.mjs#USE_M_PACKAGE_VERSIONS: command-stream 1\.6\.2 -> 2\.0\.0 \(exact\)$/m);
   assert.match(report.lines.join('\n'), /^::warning title=Unresolved dependency::Dockerfile:48: link-foundation\/box: 403$/m);
   assert.match(report.summary, /command-stream/);
 }

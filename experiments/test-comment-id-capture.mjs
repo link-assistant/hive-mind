@@ -16,7 +16,7 @@ const OWNER = 'link-assistant';
 const REPO = 'hive-mind';
 const PR_NUMBER = 846;
 
-// Simulate the postComment logic from interactive-mode.lib.mjs
+// Simulate the postComment logic from lib/github/comments/interactive-mode.mjs
 async function postComment(body, verbose = true) {
   try {
     console.log(`\n📝 Posting comment...`);

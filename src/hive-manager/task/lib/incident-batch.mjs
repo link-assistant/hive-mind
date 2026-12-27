@@ -1,9 +1,12 @@
+import { launchIncidentLines, mergeLaunchFailures, postStartFailure, validIncidentExit } from './launch-failures.mjs';
+import { memoryFailure } from '../../../lib/cli/tasks/failure-signature.mjs';
+import { historyGuidance } from '../../../codex-state/failure.mjs';
 import { createHash } from 'node:crypto';
 import { attemptEvidence, failureKind, taskBackend, timestamp, validateTaskUuid } from './inspection.mjs';
 import { maxIncidents, normalizeSelection, positiveAttempt, recordedVersion, selectIncidents } from './incident-selection.mjs';
 import { routedIssue, validateHostSignature, validateIncidentRoutes } from './incident-routes.mjs';
-import { batchPublicationState, postIncident, readSinglePublication } from './incident-publication.mjs';
-import { findReport, githubIssueJson, indexLegacyLedger, matchLedgerReport, readIssue, reportUrl, reviewClosedRoute } from './issue-history.mjs';
+import { batchPublicationState, postIncident, readSinglePublication } from '../../../lib/github/manager/incident-publication.mjs';
+import { findReport, requireDestination, indexLegacyLedger, matchLedgerReport, readIssue, reportUrl, reviewClosedRoute } from '../../../lib/github/manager/issue-history.mjs';
 
 const actions = ['comment', 'create-issue', 'regression-issue'];
 const schema = 1;
@@ -19,13 +22,6 @@ function normalizePolicy(policy) {
   }
   if (!Array.isArray(routes) || routes.length > maxIncidents) throw new Error(`Supply at most ${maxIncidents} incident routes.`);
   return { destination: destination.toLowerCase(), visibility, allow, routes: validateIncidentRoutes(routes), includeLogEvidence };
-}
-
-async function requireDestination({ destination, visibility }) {
-  const repo = await githubIssueJson([`repos/${destination}`]);
-  if (repo.full_name?.toLowerCase() !== destination || repo.visibility !== visibility) {
-    throw new Error('The GitHub repository or its visibility differs from the approved publication policy.');
-  }
 }
 
 function marker(entry) {
@@ -44,12 +40,13 @@ function logSummary(evidence) {
 }
 
 async function renderReport(entry, policy) {
-  const { sanitizeForPublication } = await import('../../../token-sanitization.lib.mjs');
+  const { sanitizeForPublication } = await import('../../../lib/logging/sanitize/token-sanitization.mjs');
   const { id, attempt, backend, exitCode, startedAt, finishedAt, installedVersion, hostSignature, laterSucceeded, evidence, action, route } = entry;
   const signature = typeof evidence?.signature === 'string' && /^[a-z0-9-]{1,50}$/.test(evidence.signature) ? evidence.signature : undefined;
-  const classification = failureKind({ exitCode, oomKilled: entry.memoryExhausted === true }, signature);
+  const classification = historyGuidance(signature) || (evidence?.launchFailure ? postStartFailure : failureKind({ exitCode, status: entry.status, oomKilled: entry.memoryExhausted === true }));
   const reportMarker = marker(entry);
-  const lines = [reportMarker, '## Task failure', '', `- Execution \`${id}\``, `- Attempt ${attempt}`, `- Backend \`${backend}\``, `- Exit code ${exitCode}`, `- ${classification}`, `- Started ${timestamp(startedAt)}`, `- Finished ${timestamp(finishedAt)}`];
+  const launch = evidence?.launchFailure || entry.status === 'launch-failed';
+  const lines = [reportMarker, '## Task failure', '', `- ${entry.status === 'launch-failed' ? 'Session' : 'Execution'} \`${id}\``, `- Attempt ${attempt}`, `- Backend \`${backend}\``, ...(launch ? launchIncidentLines(evidence, exitCode) : [`- Exit code ${exitCode}`]), `- ${classification}`, `- ${launch ? 'Launch requested' : 'Started'} ${timestamp(startedAt)}`, `- Finished ${timestamp(finishedAt)}`];
   if (signature) lines.push(`- Failure signature \`${signature}\``);
   if (hostSignature) lines.push(`- Reviewed host journal correlation \`${hostSignature}\``);
   if (installedVersion) lines.push(`- Recorded Hive Mind version \`${recordedVersion(installedVersion)}\``);
@@ -102,7 +99,7 @@ function planDigest(plan) {
 
 export async function planIncidentBatch(tasks, options) {
   const selection = normalizeSelection(options?.selection);
-  const candidates = selectIncidents(tasks, selection);
+  const candidates = selectIncidents(Array.isArray(tasks) ? mergeLaunchFailures(tasks) : tasks, selection);
   const policy = normalizePolicy(options?.policy);
   const usesLegacyLedger = options?.legacyLedger !== undefined;
   const index = usesLegacyLedger ? indexLegacyLedger(options.legacyLedger) : null;
@@ -117,8 +114,9 @@ export async function planIncidentBatch(tasks, options) {
       id,
       attempt: attempt.number,
       backend,
-      exitCode: attempt.exitCode,
-      memoryExhausted: attempt.oomKilled === true || attempt.memoryExhausted === true,
+      ...(attempt.status === 'launch-failed' && { status: attempt.status }),
+      exitCode: attempt.exitCode ?? null,
+      memoryExhausted: memoryFailure(attempt),
       startedAt: timestamp(attempt.startedAt),
       finishedAt: timestamp(attempt.endTime ?? attempt.finishedAt),
       installedVersion,
@@ -127,7 +125,7 @@ export async function planIncidentBatch(tasks, options) {
       evidence,
     };
     if (policy) {
-      entry.route = routedIssue(policy.routes, backend, attempt, hostSignature ?? evidence.signature, evidence.signature);
+      entry.route = routedIssue(policy.routes, backend, attempt, hostSignature ?? evidence.signature);
       const state = await batchPublicationState(policy.destination, marker(entry)).read();
       Object.assign(entry, await reconcile(entry, policy, index, state));
     }
@@ -140,7 +138,7 @@ export async function planIncidentBatch(tasks, options) {
 
 function validateEntry(entry) {
   validateTaskUuid(entry?.id);
-  if (entry.id !== entry.id.toLowerCase() || !positiveAttempt(entry.attempt) || !positiveAttempt(entry.exitCode) || !['docker', 'screen', 'tmux', 'ssh', 'local'].includes(entry.backend) || (entry.route !== undefined && !positiveAttempt(entry.route))) {
+  if (entry.id !== entry.id.toLowerCase() || !positiveAttempt(entry.attempt) || !validIncidentExit(entry.evidence?.launchFailure ? postStartFailure : failureKind(entry), entry.exitCode) || !['docker', 'screen', 'tmux', 'ssh', 'local'].includes(entry.backend) || (entry.route !== undefined && !positiveAttempt(entry.route))) {
     throw new Error('The saved plan contains an invalid incident entry.');
   }
   validateHostSignature(entry.hostSignature, entry.backend, entry.exitCode);

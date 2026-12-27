@@ -17,7 +17,7 @@ console.log('🧪 Testing GitHub token masking false positive prevention (Issue 
 import { maskToken } from '../src/lib.mjs';
 // Token sanitization functions can be imported from either location
 // Using the dedicated module for clarity
-import { isSafeToken, isHexInSafeContext, sanitizeLogContent } from '../src/token-sanitization.lib.mjs';
+import { isSafeToken, isHexInSafeContext, sanitizeLogContent } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

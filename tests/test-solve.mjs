@@ -11,7 +11,7 @@ import { dirname, join } from 'path';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
-const solvePath = join(__dirname, '..', 'src', 'solve.mjs');
+const solvePath = join(__dirname, '..', 'src', 'cli/solve.mjs');
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -87,7 +87,7 @@ runTest('solve.mjs --help', () => {
     throw new Error('--help should show proper usage information');
   }
 
-  if (!output.includes('The GitHub issue URL to solve')) {
+  if (!output.includes('GitHub, GitLab or Bitbucket repository, issue')) {
     throw new Error('--help should show positional argument description');
   }
 
@@ -105,7 +105,7 @@ runTest('solve.mjs -h', () => {
     throw new Error('-h should show proper usage information');
   }
 
-  if (!output.includes('The GitHub issue URL to solve')) {
+  if (!output.includes('GitHub, GitLab or Bitbucket repository, issue')) {
     throw new Error('-h should show positional argument description');
   }
 

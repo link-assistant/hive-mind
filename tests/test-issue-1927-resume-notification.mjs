@@ -15,7 +15,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
-import { trackSession, monitorSessions, resetSessionMonitorForTests } from '../src/session-monitor.lib.mjs';
+import { trackSession, monitorSessions, resetSessionMonitorForTests } from '../src/lib/sessions/monitor/index.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #1927: resume command in killed-session notification');

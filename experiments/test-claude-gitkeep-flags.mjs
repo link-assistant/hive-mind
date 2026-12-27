@@ -19,7 +19,7 @@ async function test(description, argv, expectedClaudeFile, expectedGitkeepFile, 
     const testArgs = [...argv, '--only-prepare-command'];
 
     try {
-      const { stdout, stderr } = await execFile('node', ['src/solve.mjs', ...testArgs], {
+      const { stdout, stderr } = await execFile('node', ['src/cli/solve.mjs', ...testArgs], {
         cwd: '/tmp/gh-issue-solver-1764808073828',
         timeout: 5000,
       });

@@ -15,7 +15,7 @@
 
 import assert from 'node:assert/strict';
 import { test, printSummary, getFailCount } from './test-helpers.mjs';
-import { buildSystemPrompt } from '../src/claude.prompts.lib.mjs';
+import { buildSystemPrompt } from '../src/lib/prompts/claude.mjs';
 
 const params = {
   owner: 'link-assistant',

@@ -12,10 +12,12 @@
  * introduced after this release gets its alias without a code change.
  *
  * This is a leaf module with no imports so ./catalog.mjs and
- * ../codex.options.lib.mjs can use it without the `use-m` bootstrap.
+ * ../lib/agents/codex/runtime/options.mjs can use it without the `use-m` bootstrap.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/2591
  */
+
+import { ANTIGRAVITY_MODEL_TIERS, parseAntigravityModelId } from '../lib/agents/antigravity/runtime.mjs';
 
 // gpt-<generation>-<family>: gpt-6-astra, gpt-6.1-sol, gpt-5.6-terra
 const CODEX_FAMILY_MODEL_PATTERN = /^gpt-(\d+(?:\.\d+)*)-([a-z]+)$/;
@@ -134,6 +136,31 @@ export const deriveQwenFamilyAliases = models => {
   return aliases;
 };
 
+/** Match shorthand to the newest named Gemini family or its advertised tier. */
+export const deriveAntigravityFamilyAliases = (models, { preferredTier } = {}) => {
+  const families = new Map();
+  for (const id of toModelIdList(models)) {
+    const model = parseAntigravityModelId(id);
+    if (!model) continue;
+    const key = model.base.toLowerCase();
+    if (!families.has(key)) families.set(key, { ...model, tiers: new Map() });
+    const entry = families.get(key);
+    if (model.tier) entry.tiers.set(model.tier, id);
+    else entry.base = id;
+  }
+
+  const aliases = new Map();
+  // Process versions oldest first so the latest family wins each shorthand.
+  for (const { base, family, tiers } of [...families.values()].sort((left, right) => compareNumericVersions(left.version, right.version))) {
+    const tier = preferredTier === 'minimum' ? ANTIGRAVITY_MODEL_TIERS.find(level => tiers.has(level)) : preferredTier;
+    const mapped = tiers.get(tier) ?? base;
+    aliases.set(base.toLowerCase(), mapped);
+    aliases.set(family, mapped);
+    for (const [tier, id] of tiers) aliases.set(`${family}-${tier}`, id);
+  }
+  return Object.fromEntries(aliases);
+};
+
 /** The Claude families named by a set of model IDs (opus, sonnet, haiku, fable, mythos, ...). */
 export const listClaudeFamilies = models => [
   ...new Set(
@@ -154,7 +181,7 @@ export const expandClaudeVersionShorthand = (model, families = []) => {
   return `claude-${match[1]}-${match[2]}${match[3] === undefined ? '' : `-${match[3]}`}`;
 };
 
-export const deriveFamilyAliasesForTool = (tool, models) => {
+export const deriveFamilyAliasesForTool = (tool, models, options) => {
   switch (String(tool || '').toLowerCase()) {
     case 'codex':
       return deriveCodexFamilyAliases(models);
@@ -162,6 +189,8 @@ export const deriveFamilyAliasesForTool = (tool, models) => {
       return deriveClaudeFamilyAliases(models);
     case 'qwen':
       return deriveQwenFamilyAliases(models);
+    case 'antigravity':
+      return deriveAntigravityFamilyAliases(models, options);
     default:
       return {};
   }

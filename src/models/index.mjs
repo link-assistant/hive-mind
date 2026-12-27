@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { ensureUseM } from '../use-m-bootstrap.lib.mjs';
-import { fetchModelsDevApi as fetchSharedModelsDevApi } from '../model-info.lib.mjs';
+import { ensureUseM } from '../lib/runtime/modules/use-m-bootstrap.mjs';
+import { fetchModelsDevApi as fetchSharedModelsDevApi, lookupModelInfo } from '../lib/models/info.mjs';
 
 /**
  * Unified models module for hive-mind
@@ -9,7 +9,7 @@ import { fetchModelsDevApi as fetchSharedModelsDevApi } from '../model-info.lib.
  * Consolidates the former:
  * - model-mapping.lib.mjs (model data, maps, tool-model functions)
  * - model-validation.lib.mjs (validation, fuzzy matching, 1M context)
- * - model-info.lib.mjs (display names, models.dev API, PR comment helpers)
+ * - lib/models/info.mjs (display names, models.dev API, PR comment helpers)
  *
  * @see https://github.com/link-assistant/hive-mind/issues/1473
  */
@@ -24,7 +24,11 @@ if (typeof globalThis.use === 'undefined') {
 }
 
 import { log } from '../lib.mjs';
-import { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_SUPPORTED_TOOLS, isFormalAiModel } from '../formal-ai-model.lib.mjs';
+import { antigravityModelId, antigravitySelector, isAntigravityTool, parseAntigravityModelId, resolveAntigravityEffort, validateAntigravityEffort } from '../lib/agents/antigravity/runtime.mjs';
+import { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_SUPPORTED_TOOLS, isFormalAiModel } from '../lib/formal-ai/model.mjs';
+import { isRouterEnabled } from '../lib/router/isolation.mjs';
+import { getConfiguredCodexProvider } from './codex-provider.mjs';
+import { isPreferredCodexModel, resolveProviderAlias, selectCodexDefault, selectConfiguredCodexDefault, selectConfiguredCodexFallback, validateConfiguredCodexModel } from './codex-selection.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -33,18 +37,18 @@ const execFileAsync = promisify(execFile);
 // Defined in a leaf module so callers that only need the identity check (the
 // Formal AI sidecar lifecycle, issue #2146) do not have to import this catalogue
 // and its `use-m` bootstrap. Re-exported here so the public surface is unchanged.
-export { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_PROVIDER_MODEL_ID, canonicalFormalAiModel, isFormalAiModel } from '../formal-ai-model.lib.mjs';
+export { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_PROVIDER_MODEL_ID, canonicalFormalAiModel, isFormalAiModel } from '../lib/formal-ai/model.mjs';
+export { selectLatestCodexSolModel } from './codex-selection.mjs';
 
 // The bundled catalogue itself lives in ./catalog.mjs (issue #2202); everything
 // it exports is re-exported here, so `src/models/index.mjs` remains the single
 // import site for callers. The named import is what the functions below read —
 // `export *` re-exports without binding the names locally.
 export * from './catalog.mjs';
-import { AGENT_LEGACY_MODELS, AGENT_MODELS, agentModels, antigravityModels, CLAUDE_FAMILIES, CLAUDE_MODELS, claudeModels, CODEX_CURRENT_MODELS, CODEX_HIDDEN_MODELS, CODEX_MODEL_VARIANTS, CODEX_MODELS, defaultModels, GEMINI_LEGACY_MODELS, GEMINI_MODELS, geminiModels, MODELS_SUPPORTING_1M_CONTEXT, OPENCODE_LEGACY_MODELS, OPENCODE_MODELS, opencodeModels, QWEN_LEGACY_MODELS, QWEN_MODELS, qwenModels } from './catalog.mjs';
+import { AGENT_LEGACY_MODELS, AGENT_MODELS, agentModels, antigravityModels, CLAUDE_FAMILIES, CLAUDE_MODELS, claudeModels, CODEX_CURRENT_MODELS, CODEX_HIDDEN_MODELS, CODEX_MODEL_VARIANTS, CODEX_MODELS, defaultModels, GEMINI_LEGACY_MODELS, GEMINI_MODELS, geminiModels, MODELS_SUPPORTING_1M_CONTEXT, OPENCODE_LEGACY_MODELS, OPENCODE_MODELS, opencodeModels, QWEN_LEGACY_MODELS, QWEN_MODELS, qwenModels, resolveCodexModelId } from './catalog.mjs';
 // "Latest version" aliases derived from model IDs (issue #2591).
 export { clearRuntimeModelAliases, deriveClaudeFamilyAliases, deriveCodexFamilyAliases, deriveFamilyAliasesForTool, deriveQwenFamilyAliases, expandClaudeVersionShorthand, getRuntimeModelAlias, listClaudeFamilies, registerRuntimeModelAlias, traceModelResolution } from './aliases.mjs';
-import { codexVersionMatches, codexVersionSpelling, compareNumericVersions, deriveFamilyAliasesForTool, expandClaudeVersionShorthand, findCodexModelId, getRuntimeModelAlias, registerRuntimeModelAlias, traceModelResolution } from './aliases.mjs';
-import { resolveCodexModelId } from './catalog.mjs';
+import { codexVersionMatches, codexVersionSpelling, deriveFamilyAliasesForTool, expandClaudeVersionShorthand, findCodexModelId, getRuntimeModelAlias, registerRuntimeModelAlias, traceModelResolution } from './aliases.mjs';
 
 // ─── MODEL MAPPING FUNCTIONS ─────────────────────────────────────────────────
 
@@ -84,12 +88,6 @@ export const getDefaultModelForTool = tool => {
 };
 let installedCodexCatalogue;
 const installedCodexHiddenModels = new Set();
-// Issue #2290: the preferred default is discovered from the installed Codex
-// catalogue. This chain is only consulted when that catalogue exposes no Sol
-// model at all, and remains ordered by capability rather than release number.
-const CODEX_DEFAULT_FALLBACK_CHAIN = ['gpt-6.1-terra', 'openai.gpt-6.1-terra', 'gpt-5.6-terra', 'openai.gpt-5.6-terra', 'gpt-5.5', 'openai.gpt-5.5', 'gpt-6-luna', 'openai.gpt-6-luna', 'gpt-5.4', 'openai.gpt-5.4', 'gpt-5.2', 'gpt-5.6-luna', 'openai.gpt-5.6-luna', 'gpt-5.5-mini', 'gpt-5.4-mini', 'gpt-5.3-codex', 'gpt-5.3-codex-spark', 'gpt-5.2-codex', 'gpt-5.5-nano', 'gpt-5.4-nano'];
-
-const CODEX_SOL_PATTERN = /^(?:(openai)[/.])?gpt-(\d+(?:[.-]\d+)*)-sol$/i;
 export const isVersionedCodexModel = model => typeof model === 'string' && /^(?:(?:[\w.-]+\/|openai\.))?gpt-\d+(?:[.-]\d+)*(?:-[a-z][a-z0-9.-]*)?$/iu.test(model);
 
 /** Re-read the live catalogue after the CLI has been replaced. */
@@ -97,13 +95,6 @@ export const invalidateInstalledCodexModels = () => {
   installedCodexCatalogue = undefined;
   installedCodexHiddenModels.clear();
 };
-
-/** The newest Sol ID advertised by a Codex catalogue, without a bundled allowlist. */
-export const selectLatestCodexSolModel = (models = []) =>
-  [...new Set(Array.isArray(models) ? models.filter(model => typeof model === 'string') : [])]
-    .map(model => ({ model, match: model.match(CODEX_SOL_PATTERN) }))
-    .filter(candidate => candidate.match)
-    .sort((left, right) => compareNumericVersions(right.match[2].replaceAll('-', '.'), left.match[2].replaceAll('-', '.')) || Number(Boolean(left.match[1])) - Number(Boolean(right.match[1])))[0]?.model ?? null;
 
 export const getInstalledCodexModels = async () => {
   const now = Date.now();
@@ -137,6 +128,8 @@ export const getInstalledCodexModels = async () => {
   return installedCodexCatalogue.models;
 };
 
+const eligibleCodexIds = (models, options) => normalizeRuntimeModelIds(models.filter(model => model?.visibility !== 'hide')).filter(id => options.useRouter || options.availableCodexModels !== undefined || !installedCodexHiddenModels.has(id));
+
 export const resolveRuntimeDefaultModel = async (tool, options = {}) => {
   const toolName = (tool || 'claude').toString().toLowerCase();
   const preferredDefault = defaultModels[toolName] || defaultModels.claude;
@@ -145,6 +138,10 @@ export const resolveRuntimeDefaultModel = async (tool, options = {}) => {
     return preferredDefault;
   }
 
+  options = { ...options, useRouter: isRouterEnabled(options) };
+  const provider = await configuredCodexProviderFor(options);
+  if (provider) return selectConfiguredCodexDefault(provider);
+
   const availableCodexModels = options.availableCodexModels === undefined ? await discoverRuntimeModels('codex', options) : options.availableCodexModels;
 
   if (!Array.isArray(availableCodexModels)) {
@@ -152,14 +149,20 @@ export const resolveRuntimeDefaultModel = async (tool, options = {}) => {
     return preferredDefault;
   }
 
-  const eligible = normalizeRuntimeModelIds(availableCodexModels.filter(model => model?.visibility !== 'hide')).filter(model => options.useRouter || options.availableCodexModels !== undefined || !installedCodexHiddenModels.has(model));
-  const selected = selectLatestCodexSolModel(eligible) ?? CODEX_DEFAULT_FALLBACK_CHAIN.find(model => eligible.includes(model));
-  const bareSelected = selected?.replace(/^openai[/.]/i, '');
-  if (bareSelected !== preferredDefault && (!bareSelected || selectLatestCodexSolModel([preferredDefault, bareSelected]) === preferredDefault)) {
-    const message = selected ? `Codex default model "${preferredDefault}" is missing from the installed CLI catalogue (codex debug models). Using "${selected}".` : `Codex default model "${preferredDefault}" is missing from the installed CLI catalogue (codex debug models). The catalogue has no configured fallback.`;
-    await (options.log ?? log)(message, { level: 'warn' });
+  const eligible = eligibleCodexIds(availableCodexModels, options);
+  let selected = selectCodexDefault(eligible, options.useRouter ? null : options.configuredModel);
+  if (!options.useRouter && !options.configuredModel && !isPreferredCodexModel(selected)) {
+    const { readConfiguredProviderModel } = await import('../lib/agents/tools/runtime/provider-projection.mjs');
+    const pin = await readConfiguredProviderModel('codex', { ...options, includeStandalonePin: true });
+    if (pin) selected = selectCodexDefault(eligible, pin);
   }
-  return selected ?? preferredDefault;
+  traceModelResolution('Codex default', { selected, preferredDefault, routed: options.useRouter });
+  if (!isPreferredCodexModel(selected)) {
+    const source = options.useRouter ? 'router catalogue' : 'installed CLI catalogue (codex debug models)';
+    const fallback = selected ? `Using "${selected}".` : 'The catalogue has no configured fallback.';
+    await (options.log ?? log)(`Codex default model "${preferredDefault}" is missing from the ${source}. ${fallback}`, { level: 'warn' });
+  }
+  return selected;
 };
 
 /**
@@ -168,7 +171,7 @@ export const resolveRuntimeDefaultModel = async (tool, options = {}) => {
  * @param {string} model - The model name or alias
  * @returns {string} The full model ID
  */
-export const mapModelForTool = (tool, model) => {
+export const mapModelForTool = (tool, model, options = {}) => {
   // An alias validation resolved against a live catalogue (issue #2591).
   const runtimeAlias = getRuntimeModelAlias(tool, model);
   if (runtimeAlias) return runtimeAlias;
@@ -181,6 +184,14 @@ export const mapModelForTool = (tool, model) => {
       return opencodeModels[model] || model;
     case 'codex':
       return resolveCodexModelId(model);
+    case 'antigravity': {
+      if (typeof model !== 'string') return model;
+      if (isFormalAiModel(model)) return FORMAL_AI_MODEL_ALIAS;
+      if (model.toLowerCase() === 'auto') return 'auto';
+      const liveModelIds = normalizeRuntimeModelIds(options.availableModels);
+      const modelIds = liveModelIds.length ? liveModelIds : Object.values(antigravityModels);
+      return resolveAntigravitySelector(model, modelIds, options)?.mappedModel ?? model;
+    }
     case 'gemini':
       return geminiModels[model] || model;
     case 'qwen':
@@ -270,7 +281,7 @@ export const primaryModelNames = {
   codex: [...listCodexModelNames(), FORMAL_AI_MODEL_ALIAS],
   agent: [defaultModels.agent, 'big-pickle', 'gpt-5-nano', FORMAL_AI_MODEL_ALIAS],
   qwen: ['qwen3-coder-plus', 'coder-model', 'max', 'plus', 'flash', FORMAL_AI_MODEL_ALIAS],
-  antigravity: ['auto', 'gemini-4-neon-high', 'gemini-3.8-flash-medium'],
+  antigravity: ['auto', 'hydrogen', 'gemini-4-hydrogen-high', 'gemini-4-neon-high', 'gemini-3.8-flash-medium'],
   gemini: ['flash', 'pro', 'flash-lite', 'auto', FORMAL_AI_MODEL_ALIAS],
 };
 
@@ -344,6 +355,10 @@ export const getAvailableModelNames = (tool, { availableModels = null } = {}) =>
   if (tool === 'codex') {
     const live = normalizeRuntimeModelIds(availableModels);
     return [...listCodexModelNames(live.length > 0 ? live : CODEX_CURRENT_MODELS, [...CODEX_HIDDEN_MODELS, ...installedCodexHiddenModels]), FORMAL_AI_MODEL_ALIAS];
+  }
+  if (tool === 'antigravity') {
+    const live = normalizeRuntimeModelIds(availableModels);
+    if (live.length) return [...new Set([...live, ...Object.keys(deriveFamilyAliasesForTool(tool, live)), 'auto', FORMAL_AI_MODEL_ALIAS])];
   }
   const modelMap = getValidationModelMapForTool(tool);
   // Get unique short names (aliases) - exclude full model IDs that contain '/' or long claude- prefixed IDs
@@ -533,11 +548,6 @@ export const validateModelName = (model, tool = 'claude') => {
     };
   }
 
-  // Antigravity's account, effort and custom model identifiers are resolved
-  // by the installed CLI. Let it report unsupported ids using its own list.
-  if (tool === 'antigravity' && !has1mSuffix && /^[a-z0-9][a-z0-9._:/-]*$/i.test(baseModel) && !isFormalAiModel(baseModel)) {
-    return { valid: true, mappedModel: baseModel, has1mSuffix: false };
-  }
   return buildUnrecognizedModelResult(model, tool);
 };
 
@@ -572,7 +582,7 @@ const normalizeRuntimeModelIds = models => {
 };
 
 const listMergedLiveModelIds = merged => normalizeRuntimeModelIds([...(merged?.bundledAndLive ?? []), ...(merged?.liveOnly ?? [])]);
-const directLiveSources = { qwen: ['qwen-cli'], gemini: ['gemini-cli'], opencode: ['opencode-zen'], agent: ['opencode-zen', 'kilo-gateway'] };
+const directLiveSources = { qwen: ['qwen-cli'], gemini: ['gemini-cli'], antigravity: ['antigravity-cli'], opencode: ['opencode-zen'], agent: ['opencode-zen', 'kilo-gateway'] };
 
 const looksLikeDirectProviderModelId = (model, tool) => {
   if (typeof model !== 'string' || model.length > 200 || !/^[a-z0-9][a-z0-9._:/-]*$/i.test(model)) return false;
@@ -588,6 +598,8 @@ const looksLikeDirectProviderModelId = (model, tool) => {
       return /^[a-z0-9._-]+\/[a-z0-9][a-z0-9._:-]*$/i.test(model);
     case 'gemini':
       return normalized.startsWith('gemini-');
+    case 'antigravity':
+      return normalized.startsWith('gemini-') || /^[a-z0-9._-]+\/[a-z0-9][a-z0-9._:/-]*$/i.test(model);
     case 'qwen':
       return normalized.startsWith('qwen');
     default:
@@ -603,13 +615,62 @@ const looksLikeDirectProviderModelId = (model, tool) => {
  * The installed Codex CLI is authoritative for Codex; Claude's live sources may
  * be partial, so they are merged with the bundled IDs (issue #2591).
  */
-const resolveLiveFamilyAlias = (baseModel, toolName, liveModelIds) => {
-  if (liveModelIds.length === 0 || (toolName !== 'codex' && toolName !== 'claude')) return null;
+const resolveLiveFamilyAlias = (baseModel, toolName, liveModelIds, options) => {
+  if (liveModelIds.length === 0 || !['codex', 'claude', 'antigravity'].includes(toolName)) return null;
   const prefix = toolName === 'codex' ? (baseModel.match(/^openai[/.]/i)?.[0] ?? '') : '';
   const alias = baseModel.slice(prefix.length).toLowerCase();
   const models = toolName === 'claude' ? [...Object.values(CLAUDE_MODELS), ...liveModelIds] : liveModelIds;
-  const modelId = deriveFamilyAliasesForTool(toolName, models)[alias];
+  const aliases = deriveFamilyAliasesForTool(toolName, toolName === 'codex' ? models.map(codexVersionSpelling) : models, options);
+  const canonical = Object.hasOwn(aliases, alias) ? aliases[alias] : null;
+  const modelId = toolName === 'codex' && canonical ? (findCodexModelId(canonical, liveModelIds) ?? canonical) : canonical;
   return modelId ? { alias, modelId, mappedModel: `${prefix.toLowerCase()}${modelId}` } : null;
+};
+
+const resolveAntigravitySelector = (selector, modelIds, options) => {
+  const model = antigravitySelector(selector);
+  const normalized = model.toLowerCase();
+  const exact = modelIds.find(id => id.toLowerCase() === normalized);
+  if (exact) {
+    const parsed = parseAntigravityModelId(exact);
+    if (!parsed || parsed.tier) return { mappedModel: exact, exact: true };
+  }
+  const parsed = parseAntigravityModelId(model);
+  if (options.useRouter && parsed?.tier) {
+    // agy sends the base ID to the router and applies the tier in its request.
+    const routedBase = modelIds.find(id => id.toLowerCase() === parsed.base.toLowerCase());
+    if (routedBase) return { mappedModel: `${routedBase}-${parsed.tier}`, exact: false };
+  }
+  const effort = resolveAntigravityEffort(options);
+  const alias = resolveLiveFamilyAlias(model, 'antigravity', modelIds, { preferredTier: effort === 'max' ? 'xhigh' : (effort ?? 'minimum') });
+  if (alias) return { mappedModel: alias.mappedModel, exact: exact === alias.mappedModel };
+  return exact ? { mappedModel: exact, exact: true } : null;
+};
+
+const validateAntigravityRuntimeModel = (model, staticValidation, liveModelIds, options) => {
+  const { baseModel, has1mSuffix } = parseModelWith1mSuffix(model);
+  if (typeof baseModel !== 'string' || !baseModel || has1mSuffix) return staticValidation;
+  const live = liveModelIds.length > 0;
+  const modelIds = live ? liveModelIds : Object.values(antigravityModels);
+  const selection = resolveAntigravitySelector(baseModel, modelIds, options);
+  if (!selection) {
+    if (live) return buildUnrecognizedModelResult(model, 'antigravity', liveModelIds);
+    if (looksLikeDirectProviderModelId(baseModel, 'antigravity')) return { valid: true, mappedModel: baseModel, has1mSuffix: false, source: 'provider' };
+    return staticValidation;
+  }
+
+  const { mappedModel, exact } = selection;
+  const effort = resolveAntigravityEffort({ ...options, model: mappedModel });
+  const effortError = validateAntigravityEffort({ model, mappedModel, effort, liveModelIds, useRouter: options.useRouter });
+  if (effortError) return effortError;
+  traceModelResolution(live ? 'antigravity live' : 'antigravity bundled', { model, mappedModel, effort });
+  return { valid: true, mappedModel, has1mSuffix: false, source: live ? (exact ? 'live' : 'live-alias') : 'bundled' };
+};
+
+const configuredCodexProviderFor = options => {
+  if (options.useRouter) return null;
+  if (options.codexProvider !== undefined) return options.codexProvider;
+  if (options.availableModels !== undefined || options.availableCodexModels !== undefined) return null;
+  return getConfiguredCodexProvider(options);
 };
 
 const discoverRuntimeModels = async (toolName, options) => {
@@ -618,13 +679,17 @@ const discoverRuntimeModels = async (toolName, options) => {
 
   if (options.useRouter || options.loadCatalogue) {
     try {
-      const getCatalogue = options.getCatalogue ?? (await import('../model-catalogue.lib.mjs')).getMergedModelCatalogue;
+      const getCatalogue = options.getCatalogue ?? (await import('../lib/models/catalogue.mjs')).getMergedModelCatalogue;
       const sourceIds = options.useRouter ? ['router'] : directLiveSources[toolName];
       const merged = await getCatalogue({ tool: toolName, ...(sourceIds && { sourceIds }), ...(options.catalogueOptions ?? {}), ...(options.useRouter && { sourceIds }) });
       if (options.useRouter && merged?.catalogue) {
         const router = merged.catalogue.sources?.find(source => source.id === 'router');
         if (router?.stale) await (options.log ?? log)('Using a cached router model catalogue because live discovery is unavailable.', { level: 'warn' });
-        return router?.status === 'ok' ? normalizeRuntimeModelIds(router.models) : null;
+        return router?.status === 'ok' ? router.models : null;
+      }
+      if (toolName === 'antigravity' && merged?.catalogue) {
+        const source = merged.catalogue.sources?.find(entry => entry.id === 'antigravity-cli');
+        return source?.status === 'ok' && !source.stale ? normalizeRuntimeModelIds(source.models) : null;
       }
       discovered.push(...listMergedLiveModelIds(merged));
     } catch (error) {
@@ -646,35 +711,57 @@ const discoverRuntimeModels = async (toolName, options) => {
  */
 export const validateRuntimeModelName = async (model, tool = 'claude', options = {}) => {
   const toolName = String(tool || 'claude').toLowerCase();
+  if (toolName === 'codex') options = { ...options, useRouter: isRouterEnabled(options) };
+  const directCodex = toolName === 'codex' && !options.useRouter;
+  const stockModelName = value => (directCodex && typeof value === 'string' ? value.replace(/^openai[/.](?=gpt-)/iu, '') : value);
+  let staticValidation = validateModelName(stockModelName(model), toolName);
+  if (staticValidation.valid && isFormalAiModel(staticValidation.mappedModel)) {
+    if (options.providerOnly) return { valid: false, message: 'Choose a fallback model from the configured Codex provider. Formal AI uses its own provider.' };
+    return { ...staticValidation, source: 'bundled' };
+  }
+
+  if (toolName === 'antigravity' && staticValidation.mappedModel === 'auto') return { ...staticValidation, source: 'bundled' };
+  if (toolName === 'codex') {
+    const provider = await configuredCodexProviderFor(options);
+    if (provider) return validateConfiguredCodexModel(model, provider, staticValidation.mappedModel);
+  }
+
   let configuredModel = options.configuredModel;
   if (!options.useRouter && configuredModel === undefined && options.deferCodexAvailability) {
-    const { readConfiguredProviderModel } = await import('../tool-provider-projection.lib.mjs');
+    const { readConfiguredProviderModel } = await import('../lib/agents/tools/runtime/provider-projection.mjs');
     configuredModel = await readConfiguredProviderModel(toolName, options);
   }
-  if (typeof model === 'string' && model === configuredModel && !options.useRouter) {
-    // The operator's provider can serve IDs absent from public CLI catalogues.
+  if (toolName === 'codex' && typeof model === 'string' && model.toLowerCase() === 'default') {
+    model = await resolveRuntimeDefaultModel(toolName, { ...options, configuredModel, codexProvider: null, availableCodexModels: options.availableModels });
+    if (!model) return { valid: false, message: 'No eligible default model in the Codex catalogue. Choose an available model with --model.' };
+    staticValidation = validateModelName(stockModelName(model), toolName);
+  }
+  if (typeof model === 'string' && toolName !== 'antigravity' && model === configuredModel && !options.useRouter) {
     return { valid: true, mappedModel: model, has1mSuffix: /\[1m\]$/iu.test(model), source: 'operator-config' };
   }
-  const directCodex = toolName === 'codex' && !options.useRouter;
-  const lookupModel = directCodex && typeof model === 'string' ? model.replace(/^openai[/.](?=gpt-)/iu, '') : model;
-  const staticValidation = validateModelName(lookupModel, toolName);
-  if (staticValidation.valid && isFormalAiModel(staticValidation.mappedModel)) return { ...staticValidation, source: 'bundled' };
 
   const { baseModel, has1mSuffix } = parseModelWith1mSuffix(model);
   // Queues and orchestrators can run with an older CLI than the eventual task.
   // The actual launch checks its catalogue after CLI refresh.
   if (options.deferCodexAvailability && !options.useRouter && options.availableModels === undefined && toolName === 'codex' && !has1mSuffix && isVersionedCodexModel(baseModel)) return { valid: true, mappedModel: baseModel, has1mSuffix: false, source: 'deferred' };
-  const loadCatalogue = options.loadCatalogue || (!staticValidation.valid && Boolean(directLiveSources[toolName]));
+  const loadCatalogue = options.loadCatalogue || toolName === 'antigravity' || (!staticValidation.valid && Boolean(directLiveSources[toolName]));
   const availableModels = options.availableModels === undefined ? await discoverRuntimeModels(toolName, { ...options, loadCatalogue }) : options.availableModels;
   const liveModelIds = normalizeRuntimeModelIds(availableModels);
+  if (toolName === 'codex' && Array.isArray(availableModels)) options.onCodexModels?.(eligibleCodexIds(availableModels, options));
+  if (toolName === 'antigravity') return validateAntigravityRuntimeModel(model, staticValidation, liveModelIds, options);
   const suffix = has1mSuffix ? '[1m]' : '';
 
   if (toolName === 'codex' && !has1mSuffix && typeof baseModel === 'string') {
-    const lookupId = directCodex ? baseModel.replace(/^openai[/.](?=gpt-)/iu, '') : baseModel;
+    const lookupId = stockModelName(baseModel);
     const exact = findCodexModelId(lookupId, liveModelIds);
     if (exact) {
+      if (codexVersionSpelling(exact) !== exact) registerRuntimeModelAlias('codex', exact, exact);
       if (exact.toLowerCase() !== lookupId.toLowerCase()) registerRuntimeModelAlias('codex', lookupId, exact);
       return { valid: true, mappedModel: exact, has1mSuffix: false, source: 'live' };
+    }
+    if (options.useRouter) {
+      const routedAlias = resolveProviderAlias(baseModel, liveModelIds);
+      if (routedAlias) return { valid: true, mappedModel: routedAlias, has1mSuffix: false, source: 'live-alias' };
     }
     const equivalent = codexVersionMatches(lookupId, liveModelIds);
     if (equivalent.length > 1) return { valid: false, message: `Ambiguous Codex model "${model}". Use an exact model ID: ${equivalent.join(', ')}.` };
@@ -693,6 +780,7 @@ export const validateRuntimeModelName = async (model, tool = 'claude', options =
     const fallback = bundledId && bundledId !== liveAlias.modelId && !liveModelIds.includes(bundledId) && deriveFamilyAliasesForTool('codex', [bundledId, liveAlias.modelId])[liveAlias.alias] === bundledId;
     if (fallback || !staticValidation.valid || staticValidation.mappedModel !== mappedModel) {
       registerRuntimeModelAlias(toolName, liveAlias.alias, liveAlias.modelId);
+      if (toolName === 'codex' && codexVersionSpelling(mappedModel) !== mappedModel) registerRuntimeModelAlias(toolName, mappedModel, mappedModel);
       traceModelResolution('live alias', { tool: toolName, model, mappedModel: liveAlias.mappedModel, bundled: staticValidation.mappedModel ?? null });
       const warning = fallback ? `Codex model "${bundledId}" for alias "${model}" is missing from the installed CLI catalogue (codex debug models). Using "${liveAlias.mappedModel}".` : undefined;
       return { valid: true, mappedModel, has1mSuffix, source: 'live-alias', ...(warning && { warning }) };
@@ -883,6 +971,9 @@ export const getToolDisplayName = tool => {
       return 'OpenCode';
     case 'agent':
       return 'Agent CLI';
+    case 'agent-commander':
+      return 'Agent Commander';
+    case 'agy':
     case 'antigravity':
       return 'Google Antigravity CLI';
     case 'gemini':
@@ -921,32 +1012,7 @@ export const fetchModelInfoForComment = async modelId => {
     const apiData = await fetchModelsDevApi();
     if (!apiData) return null;
 
-    const lookupId = modelId.includes('/') ? modelId.split('/').pop() : modelId;
-    if (apiData.anthropic?.models?.[lookupId]) {
-      const modelInfo = { ...apiData.anthropic.models[lookupId] };
-      modelInfo.provider = apiData.anthropic.name || 'Anthropic';
-      return modelInfo;
-    }
-
-    for (const provider of Object.values(apiData)) {
-      if (provider.models && provider.models[lookupId]) {
-        const modelInfo = { ...provider.models[lookupId] };
-        modelInfo.provider = provider.name || provider.id;
-        return modelInfo;
-      }
-    }
-
-    if (lookupId !== modelId) {
-      for (const provider of Object.values(apiData)) {
-        if (provider.models && provider.models[modelId]) {
-          const modelInfo = { ...provider.models[modelId] };
-          modelInfo.provider = provider.name || provider.id;
-          return modelInfo;
-        }
-      }
-    }
-
-    return null;
+    return lookupModelInfo(apiData, modelId);
   } catch {
     return null;
   }
@@ -974,25 +1040,21 @@ const normalizeForComparison = modelId => {
  */
 const doesRequestedMatchActual = (requestedModel, actualModelId, tool) => {
   if (!requestedModel || !actualModelId) return false;
+  if (isAntigravityTool(tool)) {
+    const requested = antigravityModelId(resolveModelId(requestedModel, 'antigravity')).toLowerCase();
+    return requested === 'auto' || requested === antigravityModelId(actualModelId).toLowerCase();
+  }
   const resolvedRequested = resolveModelId(requestedModel, tool);
-  const normResolved = normalizeForComparison(resolvedRequested);
-  const normActual = normalizeForComparison(actualModelId);
-  if (normResolved === normActual) return true;
-  if (normActual.startsWith(normResolved) || normResolved.startsWith(normActual)) return true;
-  return false;
+  const normalize = value => {
+    const id = normalizeForComparison(value);
+    if (tool === 'codex') return codexVersionSpelling(id.replace(/^openai[/.]/u, ''));
+    // Claude sometimes appends a release date. A shorter version prefix
+    // alone is insufficient (for example Opus 5 and 5.5 are distinct).
+    return id.replace(/^(claude-.*)-\d{8}$/u, '$1');
+  };
+  return normalize(requestedModel) === normalize(actualModelId) || normalize(resolvedRequested) === normalize(actualModelId);
 };
 
-/**
- * Build model information string for PR/issue comments.
- *
- * @param {Object} options - Model info options
- * @param {string|null} options.requestedModel - The model requested via --model flag
- * @param {string|null} options.tool - The tool used (claude, agent, opencode, codex, qwen, gemini)
- * @param {Object|null} options.pricingInfo - Pricing info from tool result
- * @param {Object|null} options.modelInfo - Pre-fetched model metadata from models.dev
- * @param {Array<{modelId: string, modelInfo: Object|null}>|null} options.modelsUsed - Actual models used from CLI JSON output
- * @returns {string} Formatted markdown string for model info section
- */
 /**
  * Compute the share (0-100) of total output tokens that a given model produced.
  * Used to report how much of the run actually ran on the fallback model, so the
@@ -1017,103 +1079,50 @@ const computeOutputTokenSharePercent = (modelUsage, modelId) => {
 };
 
 export const buildModelInfoString = ({ requestedModel = null, tool = null, pricingInfo = null, modelInfo = null, modelsUsed = null, thinkingInfo = null, fallbackModel = null, modelUsage = null, actualModelUnknownReason = null } = {}) => {
-  const hasRequested = requestedModel !== null && requestedModel !== undefined;
-  const hasModelsUsed = Array.isArray(modelsUsed) && modelsUsed.length > 0;
-  const hasModelInfo = modelInfo !== null;
-  const hasPricingModel = pricingInfo?.modelId || pricingInfo?.modelName;
+  const [main, ...additional] = modelsUsed || [];
+  const antigravity = isAntigravityTool(tool);
+  if (antigravity) modelInfo ??= main?.modelInfo ?? pricingInfo?.modelInfo;
+  const officialId = meta => antigravity && (meta?.canonical_model_id || meta?.id);
+  const id = officialId(modelInfo) || main?.modelId || modelInfo?.id || pricingInfo?.modelId;
+  const priceName = !main || id === pricingInfo?.modelId ? pricingInfo?.modelName : null;
+  const name = (priceName !== id && priceName) || main?.modelInfo?.name || modelInfo?.name || priceName;
+  if (!requestedModel && !id && !name) return '';
 
-  if (!hasRequested && !hasModelsUsed && !hasModelInfo && !hasPricingModel) return '';
+  const toolName = tool && getToolDisplayName(tool);
+  let info = '\n\n### 🤖 **Models used:**';
+  if (toolName) info += `\n- Tool: ${toolName}`;
 
-  let info = '\n\n### \uD83E\uDD16 **Models used:**';
-  if (tool) {
-    info += `\n- Tool: ${getToolDisplayName(tool)}`;
+  const mismatch = requestedModel && id && !doesRequestedMatchActual(requestedModel, id, tool);
+  if (requestedModel && (!id || mismatch)) {
+    const unknown = !id && !name ? ` (actual model unknown — ${actualModelUnknownReason || 'not reported by the tool'})` : '';
+    const resolved = resolveModelId(requestedModel, tool);
+    const alias = resolved && resolved.toLowerCase() !== requestedModel.toLowerCase() ? ` (\`${resolved}\`)` : '';
+    info += `\n- Requested${unknown}: \`${requestedModel}\`${alias}`;
   }
 
-  if (hasRequested) {
-    // Issue #1949: the bare alias (e.g. "opus") is ambiguous \u2014 show the full model
-    // ID it resolves to so reviewers know exactly which model ran, e.g.
-    // "Requested: `opus` (`claude-opus-4-8`)". When the alias already equals its
-    // resolved ID (or cannot be resolved) we just print the alias once.
-    // Issue #2840: that resolution is the bundled catalogue's view of the alias, not
-    // a report from the tool. When nothing reported the model that ran, say so on
-    // this line instead of presenting the guess as the bold "Model:" below.
-    const actualUnknown = !hasModelsUsed && !hasModelInfo && !hasPricingModel && actualModelUnknownReason;
-    const requestedLabel = actualUnknown ? `Requested (actual model unknown \u2014 ${actualModelUnknownReason})` : 'Requested';
-    const resolvedRequested = resolveModelId(requestedModel, tool);
-    if (resolvedRequested && String(resolvedRequested).toLowerCase() !== String(requestedModel).toLowerCase()) {
-      info += `\n- ${requestedLabel}: \`${requestedModel}\` (\`${resolvedRequested}\`)`;
-    } else {
-      info += `\n- ${requestedLabel}: \`${requestedModel}\``;
-    }
+  const modelLabel = (label, displayName, modelId) => {
+    const distinct = displayName && displayName !== modelId;
+    return distinct ? `**${label}${displayName}**${modelId ? ` (\`${modelId}\`)` : ''}` : `**${label}\`${modelId}\`**`;
+  };
+  if (id || name) {
+    info += `\n- ${modelLabel(additional.length ? 'Main model: ' : 'Model: ', name, id)}`;
+    const provider = modelInfo?.provider || pricingInfo?.provider;
+    if (provider && !toolName?.toLowerCase().includes(provider.toLowerCase())) info += `\n- Provider: ${provider}`;
+    if (antigravity && modelInfo?.limit?.context) info += `\n- Context window: ${modelInfo.limit.context.toLocaleString('en-US')} tokens`;
+    if (modelInfo?.knowledge) info += `\n- Knowledge cutoff: ${modelInfo.knowledge}`;
   }
 
-  // Issue #1949: surface the requested thinking level alongside the model so the
-  // comment records how deeply the model was asked to think (null = tool default).
-  if (thinkingInfo) {
-    info += `\n- Thinking level: ${thinkingInfo}`;
+  if (mismatch) {
+    const fallback = fallbackModel && doesRequestedMatchActual(fallbackModel, id, tool);
+    const share = computeOutputTokenSharePercent(modelUsage, main?.modelId ?? id);
+    const explanation = fallback ? 'The requested model was unavailable (at capacity). The tool automatically fell back to the model shown.' : 'The main model does not match the requested model.';
+    info += `\n- ⚠️ **Warning**: ${explanation}${share == null ? '' : ` It produced ${share}% of output tokens.`}`;
   }
-
-  if (hasModelsUsed) {
-    const [mainEntry, ...supportingEntries] = modelsUsed;
-    const mainModelId = mainEntry.modelId;
-    const mainModelMeta = mainEntry.modelInfo;
-
-    const mainMatches = hasRequested ? doesRequestedMatchActual(requestedModel, mainModelId, tool) : true;
-
-    const mainModelName = mainModelMeta?.name || mainModelId;
-    const modelLabel = supportingEntries.length > 0 ? 'Main model' : 'Model';
-
-    // Issue #2037: A mismatch between the requested model and the model that
-    // actually ran happens when the run was downgraded to the configured fallback
-    // model (e.g. Codex reported the requested `gpt-5.6-sol` was "at capacity", so
-    // the retry loop switched to `gpt-5.6-terra`). Even though the fallback did its
-    // job, the user did *not* get the model they asked for in full detail, so this
-    // is still surfaced as a \u26A0\uFE0F warning (Issue #2037 review) \u2014 but a
-    // clearer one that explains it was an automatic capacity fallback rather than an
-    // unexplained mismatch. When output-token data is available we also report the
-    // share of output tokens produced by the fallback model, so expectations are set
-    // precisely.
-    const matchesFallback = hasRequested && !mainMatches && fallbackModel ? doesRequestedMatchActual(fallbackModel, mainModelId, tool) : false;
-
-    if (mainMatches) {
-      info += `\n- **${modelLabel}: ${mainModelName}** (\`${mainModelId}\`)`;
-    } else {
-      info += `\n- **${modelLabel}: ${mainModelName}** (\`${mainModelId}\`)`;
-      if (hasRequested) {
-        const sharePercent = computeOutputTokenSharePercent(modelUsage, mainModelId);
-        const shareSuffix = sharePercent !== null ? ` (fallback model produced ${sharePercent}% of output tokens)` : '';
-        if (matchesFallback) {
-          info += `\n- \u26A0\uFE0F **Warning**: Requested model \`${requestedModel}\` was unavailable (at capacity); automatically fell back to \`${mainModelId}\`${shareSuffix}`;
-        } else {
-          info += `\n- \u26A0\uFE0F **Warning**: Main model \`${mainModelId}\` does not match requested model \`${requestedModel}\`${shareSuffix}`;
-        }
-      }
-    }
-
-    if (supportingEntries.length > 0) {
-      info += '\n- **Additional models:**';
-      for (const entry of supportingEntries) {
-        const name = entry.modelInfo?.name || entry.modelId;
-        info += `\n  *  **${name}** (\`${entry.modelId}\`)`;
-      }
-    }
-  } else if (hasModelInfo) {
-    const mainModelName = modelInfo.name || (pricingInfo?.modelId ? pricingInfo.modelId : null) || 'Unknown';
-    info += `\n- Model: ${mainModelName}`;
-    if (modelInfo.id) info += ` (ID: \`${modelInfo.id}\`)`;
-    if (modelInfo.provider) info += `\n- Provider: ${modelInfo.provider}`;
-    if (modelInfo.knowledge) info += `\n- Knowledge cutoff: ${modelInfo.knowledge}`;
-  } else if (hasPricingModel) {
-    const modelId = pricingInfo.modelId || null;
-    const modelName = pricingInfo.modelName || modelId || 'Unknown';
-    if (modelId && modelId !== modelName) {
-      info += `\n- Model: ${modelName} (ID: \`${modelId}\`)`;
-    } else {
-      info += `\n- Model: ${modelName}`;
-    }
-    if (pricingInfo.provider) info += `\n- Provider: ${pricingInfo.provider}`;
+  if (thinkingInfo) info += `\n- Thinking level: ${thinkingInfo}`;
+  if (additional.length) {
+    info += '\n- **Additional models:**';
+    for (const entry of additional) info += `\n  *  ${modelLabel('', entry.modelInfo?.name, officialId(entry.modelInfo) || entry.modelId)}`;
   }
-
   return info;
 };
 /**
@@ -1151,8 +1160,7 @@ export const defaultFallbackModels = {
     // Claude Mythos 5.1 (invite only) falls back to the generally available
     // Mythos-class model, which the `fable` alias now resolves to (Issue #2202).
     'claude-mythos-5-1': 'fable',
-    // Opus 5.5 is the current pinned Opus ID. The bare `opus` default is kept
-    // rolling for direct Claude Code runs (Issue #2290).
+    'claude-opus-5-6': 'opus-5',
     'claude-opus-5-5': 'opus-5',
     // Claude Opus 5 falls back to the prior Opus generation (Issue #2096).
     'claude-opus-5': 'opus-4-8',
@@ -1161,6 +1169,7 @@ export const defaultFallbackModels = {
     // Claude Sonnet 5 falls back to the prior Sonnet generation (Issue #2003).
     'claude-sonnet-5': 'sonnet-4-6',
     // Sonnet 5.5 and Haiku 5.5 step down one generation (Issue #2771).
+    'claude-sonnet-5-6': 'sonnet-5',
     'claude-sonnet-5-5': 'sonnet-5',
     'claude-haiku-5-5': 'haiku-4-5',
   },
@@ -1189,10 +1198,10 @@ export const defaultFallbackModels = {
     'openai.gpt-6.1-sol': 'openai.gpt-6-sol',
     'gpt-6.2-sol': 'gpt-6.1-sol',
     'openai.gpt-6.2-sol': 'openai.gpt-6.1-sol',
-    'gpt-6.3-astra': 'gpt-6.2-sol',
-    'openai.gpt-6.3-astra': 'openai.gpt-6.2-sol',
     'gpt-6.2-astra': 'gpt-6.2-sol',
     'openai.gpt-6.2-astra': 'openai.gpt-6.2-sol',
+    'gpt-6.3-astra': 'gpt-6.2-sol',
+    'openai.gpt-6.3-astra': 'openai.gpt-6.2-sol',
     'gpt-5.6-sol': 'gpt-5.6-terra',
     'gpt-5.6-terra': 'gpt-5.5',
     'gpt-5.6-luna': 'gpt-5.5',
@@ -1213,12 +1222,26 @@ export const resolveDefaultFallbackModel = (tool, model) => {
   if (!model) return null;
 
   const toolName = (tool || 'claude').toString().toLowerCase();
-  const resolvedModel = resolveModelId(model, toolName);
+  const resolved = resolveModelId(model, toolName);
+  const resolvedModel = toolName === 'codex' && typeof resolved === 'string' ? codexVersionSpelling(resolved) : resolved;
   if (toolName === 'codex' && typeof resolvedModel === 'string' && resolvedModel.startsWith('openai/')) {
     return defaultFallbackModels.codex[resolvedModel.replace(/^openai\//u, 'openai.')]?.replace(/^openai\./u, 'openai/') ?? null;
   }
   return defaultFallbackModels[toolName]?.[resolvedModel] || null;
 };
+
+// Skip missing hops on sparse installations without weakening explicit pins.
+export function resolveAvailableCodexFallback(model, ids) {
+  let candidate = resolveDefaultFallbackModel('codex', model);
+  while (candidate && ids) {
+    const advertised = findCodexModelId(candidate, ids) ?? findCodexModelId(candidate.replace(/^openai[/.]/, ''), ids);
+    if (advertised) return advertised;
+    candidate = resolveDefaultFallbackModel('codex', candidate);
+  }
+  return candidate;
+}
+
+export const resolveConfiguredCodexFallbackModel = (provider, model, previousModels = []) => selectConfiguredCodexFallback(provider, model, previousModels, defaultFallbackModels.codex);
 
 /**
  * Fetch model info and build the complete model information string for PR comments.
@@ -1246,10 +1269,17 @@ export const getModelInfoForComment = async ({ requestedModel = null, tool = nul
   }
 
   const modelsUsed = [];
-  for (const modelId of modelIds) {
+  for (const modelId of new Set(modelIds)) {
     let meta = null;
     try {
-      meta = await fetchModelInfoForComment(modelId);
+      if (isAntigravityTool(tool)) {
+        const base = antigravityModelId(modelId);
+        if (modelsUsed.some(entry => antigravityModelId(entry.modelId) === base)) continue;
+        const usage = modelUsage?.[modelId] ?? modelUsage?.[base];
+        if (!isFormalAiModel(base) && base !== 'auto') meta = Object.hasOwn(usage ?? {}, 'modelInfo') ? usage.modelInfo : await fetchModelInfoForComment(base);
+      } else {
+        meta = await fetchModelInfoForComment(modelId);
+      }
     } catch {
       await log('  \u26A0\uFE0F  Could not fetch model info from models.dev', { verbose: true });
     }

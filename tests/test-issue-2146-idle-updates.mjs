@@ -22,9 +22,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { AGENTIC_CLI_TARGETS, listAgenticCliUpdateTargets, parseCliVersion, readAgenticCliState, updateAgenticClisWhenIdle } from '../src/agentic-cli-updater.lib.mjs';
-import { FORMAL_AI_MEMORY_PATH, FORMAL_AI_MEMORY_VOLUME_NAME, FORMAL_AI_SIDECAR_CONTAINER_NAME, readFormalAiSidecarState, writeFormalAiSidecarState } from '../src/formal-ai-sidecar.lib.mjs';
-import { isFormalAiAutoUpdateEnabled, parseJsonBlock, resolveFormalAiUpdateImage, updateFormalAiSidecarWhenIdle } from '../src/formal-ai-updater.lib.mjs';
+import { AGENTIC_CLI_TARGETS, listAgenticCliUpdateTargets, parseCliVersion, readAgenticCliState, updateAgenticClisWhenIdle } from '../src/lib/agents/cli/agentic-cli-updater.mjs';
+import { FORMAL_AI_MEMORY_PATH, FORMAL_AI_MEMORY_VOLUME_NAME, FORMAL_AI_SIDECAR_CONTAINER_NAME, readFormalAiSidecarState, writeFormalAiSidecarState } from '../src/lib/formal-ai/sidecar.mjs';
+import { isFormalAiAutoUpdateEnabled, parseJsonBlock, resolveFormalAiUpdateImage, updateFormalAiSidecarWhenIdle } from '../src/lib/formal-ai/updater.mjs';
 import { createDockerSimulator } from './formal-ai-docker-simulator.mjs';
 
 const UPDATE_IMAGE = 'ghcr.io/link-assistant/formal-ai:latest';

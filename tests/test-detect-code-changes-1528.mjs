@@ -9,7 +9,7 @@
  * types like .gitkeep are naturally excluded without explicit rules.
  */
 
-import { isExcludedFromCodeChanges, matchesPattern } from '../scripts/detect-code-changes.mjs';
+import { codePattern, isExcludedFromCodeChanges, matchesPattern } from '../scripts/detect-code-changes.mjs';
 import { execFileSync } from 'child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
@@ -100,9 +100,6 @@ function createRepoWithCodeThenMetadataUpdate() {
   return { baseCommit, codeCommit, metadataCommit, repoDir };
 }
 
-// The code pattern used in detect-code-changes.mjs for positive matching
-const codePattern = /\.(mjs|js|json|yml|yaml)$|\.github\/workflows\//;
-
 /**
  * Helper: simulate the full two-step code detection pipeline.
  * 1. Filter out excluded files (isExcludedFromCodeChanges)
@@ -159,7 +156,7 @@ runTest('.gitkeep in subdirectory is NOT excluded by isExcludedFromCodeChanges',
 });
 
 runTest('src/*.mjs files are NOT excluded', () => {
-  assertEqual(isExcludedFromCodeChanges('src/solve.mjs'), false);
+  assertEqual(isExcludedFromCodeChanges('src/cli/solve.mjs'), false);
 });
 
 runTest('tests/*.mjs files are NOT excluded', () => {
@@ -195,7 +192,7 @@ runTest('helm/Chart.yaml is NOT excluded', () => {
 console.log('\n--- matchesPattern (codePattern positive matching) ---\n');
 
 runTest('.mjs files match code pattern', () => {
-  assertEqual(matchesPattern('src/solve.mjs', codePattern), true);
+  assertEqual(matchesPattern('src/cli/solve.mjs', codePattern), true);
 });
 
 runTest('.js files match code pattern', () => {
@@ -231,7 +228,7 @@ runTest('Dockerfile does NOT match code pattern', () => {
   assertEqual(matchesPattern('Dockerfile', codePattern), false);
 });
 
-runTest('.sh files do NOT match code pattern', () => {
+runTest('syntax wrapper uses the workflow gate instead of the code gate', () => {
   assertEqual(matchesPattern('scripts/check-mjs-syntax.sh', codePattern), false);
 });
 
@@ -258,9 +255,9 @@ runTest('.gitkeep in subdirectory produces no code files', () => {
 });
 
 runTest('mixed .gitkeep + code change correctly detects code files', () => {
-  const codeFiles = getCodeChangedFiles(['.gitkeep', 'src/solve.mjs', 'README.md']);
+  const codeFiles = getCodeChangedFiles(['.gitkeep', 'src/cli/solve.mjs', 'README.md']);
   assertEqual(codeFiles.length, 1, `Expected 1 code file, got ${codeFiles.length}: ${codeFiles.join(', ')}`);
-  assertEqual(codeFiles[0], 'src/solve.mjs');
+  assertEqual(codeFiles[0], 'src/cli/solve.mjs');
 });
 
 runTest('docs-only change produces no code files', () => {
@@ -306,10 +303,10 @@ runTest('experiments/ .mjs files are excluded despite matching code pattern exte
 });
 
 runTest('realistic mixed change set is correctly classified', () => {
-  const changedFiles = ['.gitkeep', 'src/solve.mjs', 'package.json', 'README.md', 'docs/guide.md', '.changeset/fix.md', 'data/records.json', 'experiments/spike.mjs', '.github/workflows/release.yml'];
+  const changedFiles = ['.gitkeep', 'src/cli/solve.mjs', 'package.json', 'README.md', 'docs/guide.md', '.changeset/fix.md', 'data/records.json', 'experiments/spike.mjs', '.github/workflows/release.yml'];
   const codeFiles = getCodeChangedFiles(changedFiles);
   assertEqual(codeFiles.length, 3, `Expected 3 code files, got ${codeFiles.length}: ${codeFiles.join(', ')}`);
-  assertEqual(codeFiles.includes('src/solve.mjs'), true, 'should include src/solve.mjs');
+  assertEqual(codeFiles.includes('src/cli/solve.mjs'), true, 'should include src/cli/solve.mjs');
   assertEqual(codeFiles.includes('package.json'), true, 'should include package.json');
   assertEqual(codeFiles.includes('.github/workflows/release.yml'), true, 'should include workflow file');
 });

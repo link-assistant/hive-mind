@@ -17,7 +17,7 @@ RUN bun install -g @link-assistant/claude-profiles
 RUN bun install -g opencode-ai
 
 # Install Lean (via elan)
-RUN curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolchain stable
+RUN curl --retry 3 --retry-connrefused https://elan.lean-lang.org/elan-init.sh -sSf -o /tmp/elan-init.sh && sh /tmp/elan-init.sh -y --default-toolchain stable
 ENV PATH="/home/gitpod/.elan/bin:${PATH}"
 
 # Install Opam and Rocq (Coq theorem prover)

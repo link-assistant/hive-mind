@@ -26,9 +26,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { assertSupportedFormalAiBackend, buildFormalAiSidecarProvenanceEnv, prepareFormalAiRuntime, probeFormalAiBackend, readFormalAiSidecarProvenance, resetFormalAiRuntimeCache, FORMAL_AI_HEALTH_PATH, FORMAL_AI_SIDECAR_PROVENANCE_ENV } from '../src/formal-ai-runtime.lib.mjs';
-import { buildFormalAiTaskEnv } from '../src/formal-ai-isolation.lib.mjs';
-import { FORMAL_AI_MINIMUM_VERSION } from '../src/formal-ai-version.lib.mjs';
+import { assertSupportedFormalAiBackend, buildFormalAiSidecarProvenanceEnv, prepareFormalAiRuntime, probeFormalAiBackend, readFormalAiSidecarProvenance, resetFormalAiRuntimeCache, FORMAL_AI_HEALTH_PATH, FORMAL_AI_SIDECAR_PROVENANCE_ENV } from '../src/lib/formal-ai/runtime.mjs';
+import { buildFormalAiTaskEnv } from '../src/lib/formal-ai/isolation.mjs';
+import { FORMAL_AI_MINIMUM_VERSION } from '../src/lib/formal-ai/version.mjs';
 
 const WRAPPER_VERSION = FORMAL_AI_MINIMUM_VERSION;
 /** Quote a constant for literal use inside a regular expression. */

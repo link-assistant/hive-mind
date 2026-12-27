@@ -33,11 +33,11 @@ async function runTestAsync(name, testFn) {
 }
 
 // Import the queue library for testing executeItem error handling
-const queueLibPath = join(__dirname, '..', 'src', 'telegram-solve-queue.lib.mjs');
+const queueLibPath = join(__dirname, '..', 'src', 'lib/telegram/solve/queue.mjs');
 const { SolveQueue, resetSolveQueue, QueueItemStatus } = await import(queueLibPath);
 
 // Import limits library to reset cache
-const limitsLibPath = join(__dirname, '..', 'src', 'limits.lib.mjs');
+const limitsLibPath = join(__dirname, '..', 'src', 'lib/limits/index.mjs');
 const { resetLimitCache } = await import(limitsLibPath);
 
 // Test 1: Verify executeItem catches editMessageText errors and logs them

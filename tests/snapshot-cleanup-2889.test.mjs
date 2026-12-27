@@ -10,12 +10,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { resumeKilledSessionInPlace } from '../src/session-kill-resume.in-place.lib.mjs';
-import { recoverKilledSession } from '../src/session-kill-resume.lib.mjs';
-import { RESUME_MODES } from '../src/isolation-runner.resume.lib.mjs';
-import { createSnapshotQueue } from '../src/kill-recovery-snapshot-guard.lib.mjs';
-import { applyDockerTaskContainerCompletionAction, buildDockerTaskContainerCompletionAction } from '../src/session-monitor.lib.mjs';
-import { CACHEDIR_TAG_SIGNATURE, buildSnapshotCachePruneScript, describeDockerTaskLaunch, parseSnapshotCachePruneOutput, pruneStoppedContainerCaches, removeReplacedResumeOriginal, removeSnapshotImages, snapshotImagesForContainer } from '../src/kill-recovery-snapshot-cleanup.lib.mjs';
+import { resumeKilledSessionInPlace } from '../src/lib/sessions/kill/resume.in-place.mjs';
+import { recoverKilledSession } from '../src/lib/sessions/kill/resume.mjs';
+import { RESUME_MODES } from '../src/lib/docker/isolation/resume.mjs';
+import { createSnapshotQueue } from '../src/lib/sessions/kill-recovery-snapshot-guard.mjs';
+import { applyDockerTaskContainerCompletionAction, buildDockerTaskContainerCompletionAction } from '../src/lib/sessions/monitor/index.mjs';
+import { CACHEDIR_TAG_SIGNATURE, buildSnapshotCachePruneScript, describeDockerTaskLaunch, parseSnapshotCachePruneOutput, pruneStoppedContainerCaches, removeReplacedResumeOriginal, removeSnapshotImages, snapshotImagesForContainer } from '../src/lib/sessions/kill-recovery-snapshot-cleanup.mjs';
 
 const GIB = 1024 ** 3;
 const URL = 'https://github.com/link-assistant/router/issues/727';
@@ -74,7 +74,8 @@ test('a container with a command handoff resumes with docker start: no queue, no
   assert.equal(queued, 0);
   assert.ok(!runner.calls.includes('disk'));
   assert.ok(!runner.calls.some(call => call.startsWith('prune') || call.startsWith('remove-original')));
-  assert.ok(notices.some(event => /Attempting to resume using the stopped container c1/.test(event.reason || '')));
+  assert.ok(notices.some(event => /Waiting for launch confirmation/i.test(event.reason || '')));
+  assert.ok(!notices.some(event => /docker start.*no snapshot/i.test(event.reason || '')));
 });
 
 test('a legacy fail-closed container is pruned before the snapshot and the freed space counts', async () => {
@@ -100,14 +101,14 @@ test('a timed-gate container is never started for pruning', async () => {
   assert.equal(handoff.pruned, false);
 });
 
-test('the snapshot stage is reported in Telegram with its size, even when unmeasured', async () => {
+test('the snapshot stage is reported in Telegram with its size, only when measured', async () => {
   const notices = [];
   const runner = fakeRunner({ freeGiB: 100 });
   await resumeKilledSessionInPlace({ sessionName: 'c1', sessionInfo: info('c1', 12), plan, runner, notify: async event => notices.push(event), snapshotGuard: { queue: createSnapshotQueue() } });
   assert.ok(notices.some(event => event.phase === 'launching' && /^Snapshotting 12\.0 GiB of c1 \(100\.0 GiB free, 34\.0 GiB needed\)/.test(event.reason || '')));
   const unmeasured = [];
-  await resumeKilledSessionInPlace({ sessionName: 'c2', sessionInfo: { ...info('c2'), containerFilesystemLastBytes: undefined }, plan, runner: { ...fakeRunner(), checkDockerDiskSpace: async () => null }, notify: async event => unmeasured.push(event), snapshotGuard: { queue: createSnapshotQueue() } });
-  assert.ok(unmeasured.some(event => /^Snapshotting c2 \(size not measured\)/.test(event.reason || '')));
+  await resumeKilledSessionInPlace({ sessionName: 'c2', sessionInfo: { ...info('c2'), containerFilesystemLastBytes: undefined }, plan, runner: { ...fakeRunner(), checkDockerDiskSpace: async () => null }, notify: async event => unmeasured.push(event), snapshotGuard: { queue: createSnapshotQueue(), waitMs: 0 } });
+  assert.ok(!unmeasured.some(event => /^Snapshotting c2 \(size not measured\)/.test(event.reason || '')));
 });
 
 test('the replaced original is removed only after the snapshot container started', async () => {

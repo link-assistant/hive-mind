@@ -1,0 +1,47 @@
+✔ syntax gate rejects empty inventories and nested errors, ignoring untracked output (123.175458ms)
+✔ size gate checks every workflow, counts an unterminated last line and ignores generated files (65.745292ms)
+✔ workflow helpers load without contacting dependency CDNs (22.777917ms)
+✔ each pipeline status gate covers every other job (55.794792ms)
+✔ health checks distinguish an empty page from missing or malformed GitHub pages (0.696709ms)
+✔ missing Actions pages cannot trigger a successful local fallback (0.066958ms)
+✔ partial GraphQL data cannot be mistaken for an empty fixture inventory (0.180542ms)
+✔ an absent REST timestamp never qualifies a fixture for deletion (0.23375ms)
+✔ mandatory cleanup cannot report success without finishing the inventory (0.129417ms)
+✔ a blanket deletion ruleset retains every owned branch with a constant number of API calls (1.872083ms)
+✔ only stale fixture branches are owned, and GraphQL substring matches are ignored (0.258791ms)
+✔ a ruleset with exclusions is not blanket: branches are checked one by one, the ruleset is read once (1.025334ms)
+✔ a ruleset the token can always bypass is not blanket, and branches are deleted (0.086167ms)
+✔ without rulesets the stale branches are deleted (0.065417ms)
+✔ a failing GraphQL lookup falls back to one REST commit lookup per fixture branch (0.14025ms)
+✔ no GraphQL client falls back to one REST commit lookup per fixture branch (0.057042ms)
+✔ the time budget ends the run cleanly and says so (0.335875ms)
+✔ verbose mode logs every API call; it is off by default (0.215458ms)
+✔ progress is logged so a slow run is never silent (0.402459ms)
+✔ helpers fail safe (0.257166ms)
+✔ the workflow serialises runs and passes the budget and verbose switches (0.209625ms)
+✔ the GitHub answer for a deletion rule is recognised, nothing else is (0.391583ms)
+✔ branches protected by a deletion rule are retained without a doomed DELETE and the run succeeds (0.751292ms)
+✔ a rule that cannot be detected beforehand is still classified from the DELETE answer (0.132792ms)
+✔ required branch deletion fails with instructions while a dry run can preview the same ruleset (0.817875ms)
+✔ an unreadable rules API falls back to attempting the DELETE (0.166ms)
+✔ a token that may always bypass the rule deletes the branches (0.151666ms)
+✔ other DELETE failures remain fatal (0.179958ms)
+✔ organization rules count as binding without a readable bypass (0.073208ms)
+✔ the warning stays short when hundreds of branches are retained (0.132125ms)
+ℹ tests 30
+ℹ suites 0
+ℹ pass 30
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 382.572459
+✔ stale cleanup also removes the task head after its pull request was closed (21.989167ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 66.327417

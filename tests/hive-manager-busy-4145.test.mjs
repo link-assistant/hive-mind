@@ -39,12 +39,18 @@ const save = () => fs.writeFileSync('docker.json', JSON.stringify(state));
 const find = key => state.containers.find(c => c.id === key || c.name === key);
 const last = args.at(-1);
 const [command, sub] = args;
-if (command === 'container' && sub === 'inspect') {
+if (command === 'container' && sub === 'ls') {
+  for (const c of state.containers) console.log(c.id, c.name);
+} else if (command === 'cp') {
+  if (sub !== 'id-old:/home/box/.hive-mind/.') process.exit(1);
+  fs.writeFileSync(path.join(last, 'overlay'), 'saved');
+} else if (command === 'container' && sub === 'inspect') {
   const format = args[args.indexOf('--format') + 1];
   const c = find(last);
   if (!c) process.exit(1);
   if (format === '{{.Id}}') console.log(c.id);
   else if (format === '{{.State.Running}}') console.log(String(c.running));
+  else if (format.includes('.Mounts')) console.log(state.mount ?? 'bind true ' + fs.realpathSync('state/hive'));
   else if (format === '{{.Image}}') console.log(c.image);
   else if (format.includes('hive-manager.instance')) console.log(c.owner);
   else if (format.includes('.State.Health')) console.log(c.running ? 'running' : 'exited');
@@ -54,7 +60,7 @@ else if (command === 'image' && sub === 'rm') {
   if (state.containers.some(c => c.image === last)) process.exit(1);
   state.removedImages.push(last);
   save();
-} else if (command === 'pull' || command === 'run') {
+} else if (command === 'pull' || command === 'run' || command === 'version') {
 } else if (command === 'create') {
   const name = args[args.indexOf('--name') + 1];
   const c = { id: 'id-' + state.containers.length + '-' + name, name, running: false, owner: 'hive-mind', image: 'sha256:new' };
@@ -71,6 +77,7 @@ else if (command === 'image' && sub === 'rm') {
   state.containers = state.containers.filter(c => c !== find(last));
   save();
 } else if (command === 'exec') {
+  if (args.includes('bash')) process.exit(0);
   if (fs.existsSync('exec-fails')) process.exit(126);
   const node = args.indexOf('node');
   const script = args[node + 2].replaceAll('/proc', path.resolve('proc'));
@@ -92,10 +99,11 @@ const executions = listings[Math.min(calls, listings.length - 1)];
 console.log(JSON.stringify({ count: executions.length, executions }));
 `;
 
-function fixture(t, { listings = [[]], processes = {}, rollback = false } = {}) {
+function fixture(t, { listings = [[]], processes = {}, rollback = false, legacy = false } = {}) {
   const cwd = mkdtempSync(join(tmpdir(), 'hive-manager-4145-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   mkdirSync(join(cwd, 'runtime'), { mode: 0o700 });
+  if (!legacy) mkdirSync(join(cwd, 'state/hive'), { recursive: true });
   mkdirSync(join(cwd, 'bin'));
   writeFileSync(join(cwd, 'docker'), fakeDocker, { mode: 0o700 });
   writeFileSync(join(cwd, 'bin', '$'), fakeStart, { mode: 0o700 });
@@ -226,4 +234,50 @@ test('task and rollback options are validated and shown in the dry run, includin
   assert.match(run(['--profile', 'profile', '--keep-rollback', '--dry-run', 'apply']).stdout, /Running tasks: refuse\nRollback: keep hive-mind.rollback\n$/);
   // A profile setting does not restrict other actions.
   assert.doesNotMatch(run(['--profile', 'profile', 'status']).stderr, /available for deploy apply/);
+});
+
+test('deploy rejects a wrong state bind before stopping the old bot and doctor diagnoses missing backing (#4363)', t => {
+  const { cwd, run, docker, names } = fixture(t);
+  const mount = value => writeFileSync(join(cwd, 'docker.json'), JSON.stringify({ ...docker(), mount: value }));
+  mount('bind true /wrong');
+  assert.match(run(['--force', 'apply']).stderr, /Expected writable bind/);
+  assert.deepEqual(names(), ['hive-mind=id-old:running']);
+  const source = join(cwd, 'state/hive');
+  for (const value of ['', 'overlay true /', 'volume true ' + source, 'bind false ' + source, 'bind true /wrong', 'bind true ' + source + '\nshadowed']) {
+    mount(value);
+    const result = run(['doctor']);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /solve-locks.*migrate-state/);
+  }
+  mount(undefined);
+  const healthy = run(['doctor']);
+  assert.equal(healthy.status, 0, healthy.stderr);
+});
+
+test('migrate-state copies legacy host files once and preserves originals (#4363)', t => {
+  const { cwd, run } = fixture(t, { legacy: true });
+  const root = join(cwd, 'state');
+  mkdirSync(join(root, 'state/solve-locks'), { recursive: true });
+  mkdirSync(join(root, 'logs'));
+  const files = ['state/solve-locks/lock', 'logs/session', 'merged-pr-sweeper.json'];
+  for (const file of files) writeFileSync(join(root, file), file);
+  assert.match(run(['--force', 'apply']).stderr, /migrate-state host/);
+  assert.match(run(['migrate-state', 'host']).stderr, /Stop hive-mind/);
+  assert.equal(run(['stop']).status, 0);
+  const result = run(['migrate-state', 'host']);
+  assert.equal(result.status, 0, result.stderr);
+  for (const file of files) {
+    assert.equal(readFileSync(join(root, file), 'utf8'), file);
+    assert.equal(readFileSync(join(root, 'hive', file), 'utf8'), file);
+  }
+  assert.match(run(['migrate-state', 'host']).stderr, /Refusing to overwrite/);
+});
+
+test('migrate-state can recover the stopped root container overlay (#4363)', t => {
+  const { cwd, run } = fixture(t, { legacy: true });
+  assert.match(run(['--force', 'update']).stderr, /migrate-state container/);
+  assert.equal(run(['stop']).status, 0);
+  const result = run(['migrate-state', 'container']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(join(cwd, 'state/hive/overlay'), 'utf8'), 'saved');
 });

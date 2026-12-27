@@ -1,0 +1,8 @@
+Two Hive Mind draft runs reached different terminal states without producing an implementation. The workflow correctly returned exit 5 in both cases.
+
+- [Run 49287249132](https://github.com/link-assistant/hive-mind/actions/runs/49287249132) for link-assistant/hive-mind#4301 stopped at EvidenceCollected with NoChangeRecipe after reading only formal-ai-draft.yml and cleanup-test-repos.yml. The task also requires inspection of other workflows and scripts.
+- [Run 49217920343](https://github.com/link-assistant/hive-mind/actions/runs/49217920343) for link-assistant/hive-mind#4299 stopped at UnresolvedReferences. Artifact names such as event.json were sought as repository files and some evidence was inaccessible. No repository file was read.
+
+To reproduce, replay the public issue text against the corresponding Hive Mind revision (fa07ae6 or 7e495e3) using solve --tool agent --model formal-ai --attach-logs --verbose in an isolated test repository. A smaller regression fixture can pair a CI log with a Cargo yanked warning and a Dockerfile that installs the affected tool via a helper script. Expect the planner to follow that reference and verify the actual lock before proposing a change. A second fixture can mention an unavailable external event.json alongside an independently verifiable source requirement.
+
+Workaround for contributors is to use a separate solver branch and retain the original failed draft as evidence. Please distinguish optional artifact references from repository paths, continue independent source analysis when one artifact is unavailable, and follow workflow-to-script bindings before declaring that a recipe is unavailable. Keep incomplete work explicitly unsuccessful. Related work in link-assistant/hive-mind#4303.

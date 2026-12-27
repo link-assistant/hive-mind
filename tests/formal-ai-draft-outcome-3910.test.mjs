@@ -6,10 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { draftRunLinks, stageDraftEvidence } from '../scripts/formal-ai-draft-evidence.lib.mjs';
-import { findRepeatedFailure, formatRepeatedFailureReport, runOutcomeFromAnnotations } from '../scripts/formal-ai-draft-health.lib.mjs';
-import { draftChangeEvidence, FINAL_OUTCOME_ANNOTATION, makeDraftOutcome, OUTCOME_ANNOTATION, OUTCOME_FILE, parseDraftOutcome, withActionsEvidence } from '../scripts/formal-ai-draft-outcome.lib.mjs';
-import { DRAFT_FAILURE_ANNOTATION_TITLE } from '../scripts/formal-ai-draft.lib.mjs';
+import { draftRunLinks, stageDraftEvidence } from '../src/lib/github/automation/release/formal-ai-draft-evidence.mjs';
+import { findRepeatedFailure, formatRepeatedFailureReport, runOutcomeFromAnnotations } from '../src/lib/github/automation/formal-ai-draft-health.mjs';
+import { draftChangeEvidence, FINAL_OUTCOME_ANNOTATION, makeDraftOutcome, OUTCOME_ANNOTATION, OUTCOME_FILE, parseDraftOutcome, withActionsEvidence } from '../src/lib/github/automation/release/formal-ai-draft-outcome.mjs';
+import { DRAFT_FAILURE_ANNOTATION_TITLE } from '../src/lib/github/automation/formal-ai-draft.mjs';
 
 const run = 'https://github.com/link-assistant/hive-mind/actions/runs/41081977243';
 const job = `${run}/job/124153176671`;
@@ -124,8 +124,8 @@ test('only a same-source continuation with passing independent checks gets no-op
   const diagnostics = ['.gitkeep', '.formal-ai/general-change-plan.lino', 'dev/log/solve.log', 'report.log.gz', 'metadata.json'];
   const change = draftChangeEvidence(diagnostics);
   assert.equal(change, 'diagnostics_only');
-  assert.equal(draftChangeEvidence([...diagnostics, 'src/fix.mjs']), 'implementation_diff');
-  assert.equal(draftChangeEvidence(['src/fix.mjs', 'src/fix.mjs']), null);
+  assert.equal(draftChangeEvidence([...diagnostics, 'src/cli/fix.mjs']), 'implementation_diff');
+  assert.equal(draftChangeEvidence(['src/cli/fix.mjs', 'src/cli/fix.mjs']), null);
 
   const input = { process: processResult(5), change, verification };
   assert.equal(makeDraftOutcome(input).primary.code, 'no_requested_implementation');
@@ -166,7 +166,7 @@ test('the direct Formal AI workflow entry point publishes a consumable draft rec
     const finalize = new URL('../scripts/formal-ai-draft-evidence.mjs', import.meta.url);
     await mkdir(bin);
     await writeFile(event, JSON.stringify({ action: 'opened', issue: { number: 3863, html_url: target, labels: [], user: { login: 'someone', type: 'User' } } }));
-    await writeFile(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n', { mode: 0o755 });
+    await writeFile(join(bin, 'gh'), '#!/bin/sh\necho "[[]]"\n', { mode: 0o755 });
     await writeFile(join(bin, 'docker'), '#!/bin/sh\nif [ "$1" = run ]; then cp "$DRAFT_REPLAY_FIXTURE" "$FORMAL_AI_DRAFT_LOG_DIR/solve-fixture.log"; exit 5; fi\n', { mode: 0o755 });
     const env = {
       ...process.env,
@@ -218,5 +218,36 @@ test('artifact staging only sends recognized logs through the sanitizer', async 
     await assert.rejects(readFile(join(destination, 'attempt.stdout.log')), { code: 'ENOENT' });
   } finally {
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('December 17 diagnostics retain the evidence-only stop without crediting implementation', () => {
+  const log = '[2026-12-17T15:28:02.391Z] [INFO]     "text": "Not completed: ' + target + '. The session stopped at `EvidenceCollected` and changed no repository file.\\n\\nNarrowest open gap: `RequestedInterfaceAbsent`."';
+  const input = { target, log, process: processResult(5), change: 'diagnostics_only', session: { terminalState: null } };
+  const outcome = makeDraftOutcome(input);
+  assert.equal(outcome.primary.code, 'no_requested_implementation');
+  assert.equal(outcome.task.acceptance, 'rejected');
+  assert.deepEqual(outcome.solver, { terminalState: 'evidence_collected', source: 'legacy-log' });
+  assert.equal(makeDraftOutcome({ ...input, target: target + '0' }).solver.terminalState, null);
+  assert.equal(makeDraftOutcome({ ...input, session: { terminalState: 'blocked' } }).solver.terminalState, 'blocked');
+  assert.equal(makeDraftOutcome({ ...input, change: 'implementation_diff', process: processResult(0) }).solver.terminalState, null);
+});
+
+test('a no-change exit retains the draft planner stop even if GitHub has no stable diff yet', () => {
+  for (const [stop, terminalState] of [
+    ['ExternalEvidenceUnavailable', 'external_evidence_unavailable'],
+    ['IncompleteSourceObservation', 'incomplete_source_observation'],
+    ['UnresolvedReferences', 'unresolved_references'],
+  ]) {
+    const log = '[2026-12-20T00:12:14.977Z] [INFO]     "text": "Not completed: ' + target + '. The session stopped at `' + stop + '` and changed no repository file.\\n"\n⚠️  Finished without changes';
+    const input = { target, log, process: processResult(5), change: null, session: { terminalState: null } };
+    const outcome = makeDraftOutcome(input);
+    assert.deepEqual(outcome.solver, { terminalState, source: 'legacy-log' });
+    assert.equal(outcome.task.change, null);
+    assert.equal(outcome.task.acceptance, 'rejected');
+    assert.equal(outcome.primary.code, 'no_requested_implementation');
+    assert.equal(makeDraftOutcome({ ...input, target: target + '0' }).solver.terminalState, null);
+    assert.equal(makeDraftOutcome({ ...input, change: 'implementation_diff' }).solver.terminalState, null);
+    assert.equal(makeDraftOutcome({ ...input, process: processResult(0) }).solver.terminalState, null);
   }
 });

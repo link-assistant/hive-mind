@@ -4,8 +4,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { mapDockerMountSources, resolveDockerIsolationMountSources } from '../src/docker-mount-namespace.lib.mjs';
-import { buildDockerIsolationStartArgs, executeWithIsolation } from '../src/isolation-runner.lib.mjs';
+import { mapDockerMountSources, resolveDockerIsolationMountSources } from '../src/lib/docker/mount-namespace.mjs';
+import { buildDockerIsolationStartArgs, executeWithIsolation } from '../src/lib/docker/isolation/index.mjs';
 
 const diagnostic = 'Docker mount backing could not be verified. Persist the source in a root-container bind or volume visible to the selected local daemon before launching a task.';
 const sourceDiagnostic = source => diagnostic.replace('verified.', `verified for source ${JSON.stringify(source)}.`);
@@ -150,7 +150,7 @@ test('the launcher builder uses attested sources and preserves mount flags', asy
   );
 });
 
-let binaryLookups = 0;
+const commands = [];
 for (const credentialState of ['valid', 'dangling', 'inline OpenCode override']) {
   test(`production launch reports preparation failures with ${credentialState} credentials`, { timeout: 5000 }, async t => {
     const dangling = credentialState === 'dangling';
@@ -168,16 +168,18 @@ for (const credentialState of ['valid', 'dangling', 'inline OpenCode override'])
     const oldPath = process.env.PATH;
     const oldError = console.error;
     const oldWarn = console.warn;
-    const previousLookups = binaryLookups;
+    const before = commands.length;
     const messages = [];
     try {
       process.env.PATH = bin;
       globalThis.use = async () => ({
-        $: () => async strings => {
-          binaryLookups++;
-          assert.equal(strings[0], 'which $');
-          return { stdout: '/synthetic/start-command' };
-        },
+        $:
+          options =>
+          async (strings, ...args) => {
+            commands.push([String.raw(strings, ...args), options.stdin]);
+            if (strings[0] === 'which $') return { stdout: '/synthetic/start-command' };
+            return { code: 0, stdout: '' };
+          },
       });
       console.error = (...args) => messages.push(args.join(' '));
       console.warn = () => {};
@@ -185,14 +187,26 @@ for (const credentialState of ['valid', 'dangling', 'inline OpenCode override'])
       if (inlineOverride) env.OPENCODE_AUTH_CONTENT = 'synthetic-inline-secret';
       const result = await executeWithIsolation('solve', [], { backend: 'docker', homeDir: value.root, tool: inlineOverride ? 'opencode' : 'codex', sessionId: 'synthetic-refused', env });
       assert.equal(result.success, false);
-      assert.equal(binaryLookups, previousLookups + 1, 'only the binary lookup runs; no task command is invoked');
+      assert.deepEqual(
+        commands.slice(before),
+        [
+          ['which $', 'ignore'],
+          ['docker ps --format {{.Names}}', 'ignore'],
+        ],
+        'only binary lookup and read-only cleanup verification run, never the task command'
+      );
+      const stage = inlineOverride ? 'provider-projection' : 'mounts';
+      const code = inlineOverride ? 'PROVIDER_CONFIG' : 'MOUNT_BACKING';
+      assert.deepEqual(result.preparation, { stage, code, cleanup: 'verified', retryable: false });
+      const evidence = `Stage ${stage} (${code}), cleanup verified, retryable false.`;
+      assert.ok(result.error.includes(evidence));
       if (inlineOverride) {
         assert.match(result.error, /Task provider preparation failed\. OPENCODE_AUTH_CONTENT can replace shared OpenCode credentials/u);
         assert.ok(messages.some(message => message.includes(result.error)));
         assert.doesNotMatch(messages.join(''), /synthetic-inline-secret/u);
         return;
       }
-      const reason = `Task mount preparation failed. ${diagnostic}`;
+      const reason = `Task mount preparation failed. ${diagnostic} ${evidence}`;
       if (dangling) {
         assert.ok(result.error.startsWith(reason));
         assert.ok(result.error.includes(`Native credential file ${operatorAuth} is a dangling symlink.`));

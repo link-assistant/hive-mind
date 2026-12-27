@@ -16,8 +16,8 @@
  * @see https://github.com/link-foundation/start
  */
 
-import { parseSessionStatusOutput } from '../src/isolation-runner.lib.mjs';
-import { decideLogDestination } from '../src/telegram-log-command.lib.mjs';
+import { parseSessionStatusOutput } from '../src/lib/docker/isolation/index.mjs';
+import { decideLogDestination } from '../src/lib/telegram/commands/telegram-log-command.mjs';
 
 let passed = 0;
 let failed = 0;

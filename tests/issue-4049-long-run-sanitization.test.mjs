@@ -17,11 +17,11 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { __runScannersForTests as scanners, findDecodableRuns, findWrappedBase64Runs } from '../src/encoded-credential-detection.lib.mjs';
-import { findCredentialFindings, loadSensitiveDataSanitizer, sanitizeWithPolicy, UPSTREAM } from '../src/sensitive-data-sanitizer.lib.mjs';
-import { sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
-import { sanitizeForPublication } from '../src/token-sanitization.lib.mjs';
-import { sanitizeLogFileToFile } from '../src/log-sanitize-stream.lib.mjs';
+import { __runScannersForTests as scanners, findDecodableRuns, findWrappedBase64Runs } from '../src/lib/logging/sanitize/encoded-credential-detection.mjs';
+import { findCredentialFindings, loadSensitiveDataSanitizer, sanitizeWithPolicy, UPSTREAM } from '../src/lib/logging/sanitize/sensitive-data-sanitizer.mjs';
+import { sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
+import { sanitizeForPublication } from '../src/lib/logging/sanitize/token-sanitization.mjs';
+import { sanitizeLogFileToFile } from '../src/lib/logging/sanitize-stream.mjs';
 
 const MiB = 1024 * 1024;
 const SECRET = ['xx', 'private', 'value', '0123456789'].join('-');

@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { runAgentConfigAudit } from '../../src/agent-config-audit.lib.mjs';
+import { runAgentConfigAudit } from '../../src/lib/agents/config/audit.mjs';
 
 const execute = promisify(execFile);
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-managed-native-'));

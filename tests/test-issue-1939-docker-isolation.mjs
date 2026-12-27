@@ -22,8 +22,8 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1860
  */
 
-import { ensureHostGitIdentityForIsolation, getDockerIsolationAuthMounts, hostHasMountableGitIdentity, isUnknownDockerExitCode } from '../src/isolation-runner.lib.mjs';
-import { __setIsolationRunnerForTests, getIsolationSessionStateForTests } from '../src/session-monitor.lib.mjs';
+import { ensureHostGitIdentityForIsolation, getDockerIsolationAuthMounts, hostHasMountableGitIdentity, isUnknownDockerExitCode } from '../src/lib/docker/isolation/index.mjs';
+import { __setIsolationRunnerForTests, getIsolationSessionStateForTests } from '../src/lib/sessions/monitor/index.mjs';
 
 let passed = 0;
 let failed = 0;

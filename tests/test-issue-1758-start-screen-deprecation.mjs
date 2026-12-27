@@ -3,9 +3,9 @@
  * Regression test for the start-screen deprecation banner introduced in #1758.
  *
  * Verifies:
- *   1. `./src/start-screen.mjs --help` writes the deprecation banner to stderr.
+ *   1. `./src/cli/start-screen.mjs --help` writes the deprecation banner to stderr.
  *   2. The banner is suppressed when HIVE_MIND_SUPPRESS_DEPRECATIONS=1.
- *   3. `executeStartScreen()` from telegram-command-execution.lib.mjs prints
+ *   3. `executeStartScreen()` from lib/telegram/messages/telegram-command-execution.mjs prints
  *      its own banner once per process.
  *
  * Uses --help / no-arg invocations to avoid touching real screen sessions.
@@ -21,7 +21,7 @@ import { dirname, join } from 'node:path';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const repoRoot = join(__dirname, '..');
-const startScreenPath = join(repoRoot, 'src', 'start-screen.mjs');
+const startScreenPath = join(repoRoot, 'src', 'cli/start-screen.mjs');
 
 let passed = 0;
 let failed = 0;
@@ -74,7 +74,7 @@ console.log('='.repeat(70));
 // 4. Library-level deprecation warning
 {
   const probe = `
-    import { executeStartScreen } from '${join(repoRoot, 'src', 'telegram-command-execution.lib.mjs').replace(/\\/g, '\\\\')}';
+    import { executeStartScreen } from '${join(repoRoot, 'src', 'lib/telegram/messages/telegram-command-execution.mjs').replace(/\\/g, '\\\\')}';
     // Force the which-lookup to fail to keep the test offline-safe.
     process.env.PATH = '/nonexistent';
     await executeStartScreen('solve', ['https://example.com'], { verbose: false });

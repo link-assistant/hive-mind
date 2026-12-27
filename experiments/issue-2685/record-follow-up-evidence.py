@@ -19,10 +19,10 @@ assert "ℹ tests 37" in (SOURCE / "focused-final.log").read_text()
 assert "ℹ fail 0" in (SOURCE / "focused-final.log").read_text()
 
 commands = {
-    "parent-pr-before": ("node --test tests/github-parent-pr-2685.test.mjs (before the fix)", 1),
+    "parent-pr-before": ("node --test tests/github/parent-pr-2685.test.mjs (before the fix)", 1),
     "rest-before": ("node --test --test-name-pattern=parent-prs-rest tests/hive-outcomes-2685.test.mjs (before correcting REST pagination)", 1),
     "rest-invalid-cli": ("gh api repos/link-assistant/calculator/issues/230/timeline --paginate --slurp --jq '.' (expected CLI rejection)", 1),
-    "focused-final": ("node --test tests/github-parent-pr-2685.test.mjs tests/hive-outcomes-2685.test.mjs", 0),
+    "focused-final": ("node --test tests/github/parent-pr-2685.test.mjs tests/hive-outcomes-2685.test.mjs", 0),
     "default-suite": ("npm test -- --continue-on-failure", 0),
     "github-integration": ("node scripts/run-tests.mjs --suite github-integration", 0),
     "lint-final": ("npm run lint", 0),
@@ -42,8 +42,8 @@ commands = {
     "draft-prs": ("node tests/test-issue-1760-draft-linked-prs.mjs", 0),
     "solution-reporting": ("node tests/solution-draft-listing-2160.test.mjs", 0),
     "live-lookup": ("node experiments/issue-2685/verify-parent-pr-lookup.mjs", 0),
-    "hive-help": ("./src/hive.mjs --help", 0),
-    "hive-version": ("./src/hive.mjs --version", 0),
+    "hive-help": ("./src/cli/hive.mjs --help", 0),
+    "hive-version": ("./src/cli/hive.mjs --version", 0),
 }
 
 

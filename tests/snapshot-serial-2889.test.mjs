@@ -5,10 +5,10 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resumeKilledSessionInPlace, IN_PLACE_SKIP_REASONS } from '../src/session-kill-resume.in-place.lib.mjs';
-import { recoverKilledSession } from '../src/session-kill-resume.lib.mjs';
-import { RESUME_MODES } from '../src/isolation-runner.resume.lib.mjs';
-import { createSnapshotQueue, evaluateSnapshotDiskHeadroom, formatSnapshotDiskWait, SNAPSHOT_DISK_RESERVE_BYTES } from '../src/kill-recovery-snapshot-guard.lib.mjs';
+import { resumeKilledSessionInPlace, IN_PLACE_SKIP_REASONS } from '../src/lib/sessions/kill/resume.in-place.mjs';
+import { recoverKilledSession } from '../src/lib/sessions/kill/resume.mjs';
+import { RESUME_MODES } from '../src/lib/docker/isolation/resume.mjs';
+import { createSnapshotQueue, evaluateSnapshotDiskHeadroom, formatSnapshotDiskWait, SNAPSHOT_DISK_RESERVE_BYTES } from '../src/lib/sessions/kill-recovery-snapshot-guard.mjs';
 
 const GIB = 1024 ** 3;
 const URL = 'https://github.com/link-assistant/router/issues/724';
@@ -86,10 +86,11 @@ test('a snapshot waits for disk and proceeds once space appears', async () => {
   assert.equal(runner.state.resumed.length, 1);
 });
 
-test('unmeasured free space keeps the previous behaviour; an unmeasured layer must still leave the reserve', async () => {
+test('unmeasured free space blocks the snapshot; an unmeasured layer must still leave the reserve', async () => {
   const runner = fakeRunner();
-  const result = await resumeKilledSessionInPlace({ sessionName: 'x', sessionInfo: info('x'), plan, runner, snapshotGuard: { queue: createSnapshotQueue() } });
-  assert.equal(result.resumed, true);
+  const result = await resumeKilledSessionInPlace({ sessionName: 'x', sessionInfo: info('x'), plan, runner, snapshotGuard: { queue: createSnapshotQueue(), waitMs: 0 } });
+  assert.equal(result.resumed, false);
+  assert.equal(result.unverifiedDisk, true);
   assert.equal(evaluateSnapshotDiskHeadroom({ writableBytes: 5 * GIB, availableBytes: null }).ok, true);
   // Issue #2889: 1 byte free used to pass because the layer size was unknown.
   const nearlyFull = evaluateSnapshotDiskHeadroom({ writableBytes: null, availableBytes: 1 });
@@ -115,16 +116,15 @@ test('through recoverKilledSession, a disk refusal reports why and starts fresh'
   });
   assert.equal(recovered.resumed, true);
   assert.equal(recovered.inPlace, false);
-  assert.match(recovered.resumeDetail, /Waiting for disk.*fresh container without the previous container’s workspace or build caches/);
+  const note = events.find(event => event.stage === 'accepted')?.reason;
+  assert.match(note, /In-place resume unavailable.*Fresh container fresh uses published work.*Unpushed edits and caches/);
+  assert.equal(tracked[0].data.recoveryContext.note, note);
   assert.equal(tracked[0].name, 'fresh');
   assert.ok(events.some(event => /Not snapshotting router-725: Waiting for disk/.test(event.reason || '')));
 });
 
 test('accepted Docker recovery reports the mode returned by the launcher', async () => {
-  for (const [mode, detail] of [
-    [RESUME_MODES.DOCKER_START, /reused the stopped Docker container via docker start/],
-    [RESUME_MODES.DOCKER_SNAPSHOT, /started a Docker container from a snapshot/],
-  ]) {
+  for (const mode of [RESUME_MODES.DOCKER_START, RESUME_MODES.DOCKER_SNAPSHOT]) {
     const runner = fakeRunner({ freeGiB: 500 });
     runner.inspectDockerTaskLaunch = async () => ({ commandHandoff: true });
     runner.resumeIsolatedSession = async () => ({ success: true, mode, sessionName: mode === RESUME_MODES.DOCKER_START ? 'router-725' : 'router-725-resume-1' });
@@ -141,7 +141,8 @@ test('accepted Docker recovery reports the mode returned by the launcher', async
       trackSession: () => {},
       onLifecycle: async event => events.push(event),
     });
-    assert.match(recovered.resumeDetail, detail);
-    assert.equal(events.find(event => event.stage === 'accepted')?.reason, recovered.resumeDetail);
+    assert.equal(recovered.inPlace, true);
+    assert.ok(events.find(event => event.stage === 'accepted')?.reason.includes(`Resume accepted (${mode})`));
+    assert.ok(events.every(event => !event.reason?.includes('no snapshot needed')));
   }
 });

@@ -9,7 +9,7 @@
  * all. The analysis below decides per call site instead:
  *
  *   1. Is this a GitHub operation? `classifyGitHubCommand` from
- *      src/github-operation-retry.lib.mjs is the single definition - the same
+ *      src/lib/github/operation-retry.mjs is the single definition - the same
  *      function the runtime wrappers use to decide what to retry.
  *   2. Is it retried? Yes when any of:
  *      - it runs inside a function handed to a retry helper
@@ -35,10 +35,10 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
-import { classifyGitHubCommand } from '../src/github-operation-retry.lib.mjs';
+import { classifyGitHubCommand } from '../src/lib/github/operation-retry.mjs';
 
 /** Functions whose function-valued arguments run under the shared retry loop. */
-export const RETRY_HELPER_NAMES = new Set(['ghWithRateLimitRetry', 'execGhWithRetry', 'execSyncWithRetry', 'ghRetry', 'ghCmdRetry', 'gitCmdRetry', 'retryGitHubOperation', 'retryGitHubOperationSync']);
+export const RETRY_HELPER_NAMES = new Set(['retryFreshClone', 'ghWithRateLimitRetry', 'execGhWithRetry', 'execSyncWithRetry', 'ghRetry', 'ghCmdRetry', 'gitCmdRetry', 'retryGitHubOperation', 'retryGitHubOperationSync']);
 
 /** Factories that return an executor which retries the GitHub operations it starts. */
 export const WRAP_FACTORY_NAMES = new Set(['wrapDollarWithGhRetry', 'wrapDollarWithGitRetry', 'wrapRunnerWithGitHubRetry', 'wrapRunnerWithTransientRetry']);
@@ -85,7 +85,7 @@ const staticText = node => {
  * Leading static argv of an args node (`['api', x, '--paginate']` -> `['api', '__interpolated__', '--paginate']`).
  * Resolves an identifier to its `const` array initialiser. Returns null when unknown.
  */
-const staticArgv = (node, scopeOf) => {
+export const staticArgv = (node, scopeOf) => {
   if (!node) return null;
   if (node.type === 'Identifier') {
     const variable = findVariable(scopeOf(node), node.name);

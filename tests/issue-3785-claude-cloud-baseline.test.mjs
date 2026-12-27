@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { runAgentConfigAudit } from '../src/agent-config-audit.lib.mjs';
-import { ensureClaudeQuietConfig, buildClaudeQuietEnv } from '../src/claude-quiet-config.lib.mjs';
-import { resolveSettingsPath } from '../src/configure-claude.lib.mjs';
+import { runAgentConfigAudit } from '../src/lib/agents/config/audit.mjs';
+import { ensureClaudeQuietConfig, buildClaudeQuietEnv } from '../src/lib/agents/claude/quiet-config.mjs';
+import { resolveSettingsPath } from '../src/lib/agents/claude/configure-claude.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -74,7 +74,7 @@ test('configure-claude resolves the same selected native directory as admission'
 test('the configure command writes only its selected disposable home', { timeout: 5000 }, async t => {
   const { home, config } = await fixture(t);
   const alternate = path.join(home, 'effective');
-  await promisify(execFile)(process.execPath, [fileURLToPath(new URL('../src/configure-claude.mjs', import.meta.url))], {
+  await promisify(execFile)(process.execPath, [fileURLToPath(new URL('../src/cli/configure-claude.mjs', import.meta.url))], {
     env: { PATH: process.env.PATH, HOME: home, CLAUDE_CONFIG_DIR: alternate },
     maxBuffer: 64 * 1024,
   });

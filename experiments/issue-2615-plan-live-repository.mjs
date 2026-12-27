@@ -3,7 +3,7 @@
 // Usage: node experiments/issue-2615-plan-live-repository.mjs link-assistant/calculator
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { createIssueRelationsFetcher, planIssueQueue, describeWaitReasons } from '../src/hive.issue-relations.lib.mjs';
+import { createIssueRelationsFetcher, planIssueQueue, describeWaitReasons } from '../src/lib/github/hive/issue-relations.mjs';
 
 const execFileAsync = promisify(execFile);
 const repo = process.argv[2] || 'link-assistant/calculator';

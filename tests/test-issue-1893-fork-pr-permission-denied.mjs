@@ -26,7 +26,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { isPermissionDeniedPushError, shouldPushDefaultBranchToFork, classifyPushRejection } from '../src/solve.branch-divergence.lib.mjs';
+import { isPermissionDeniedPushError, shouldPushDefaultBranchToFork, classifyPushRejection } from '../src/lib/github/repositories/branch-divergence.mjs';
 
 // The exact output observed in the failure log attached to issue #1893.
 const permissionDeniedOutput = `To https://github.com/skulidropek/formal-ai.git

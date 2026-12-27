@@ -8,6 +8,7 @@
 #
 # Inputs (environment):
 #   NEEDS_JSON      toJSON(needs) (required)
+#   REQUIRED_SUCCESS_JOBS  space-separated jobs that must not be missing or skipped
 #   IS_MAIN         "true" on refs/heads/main in the release workflow
 #   ALLOW_COMMIT_SUPERSESSION  "true" where a newer commit can cancel this run
 #   RUN_SHA         the commit this run tests (the PR head for pull requests)
@@ -26,16 +27,6 @@ git_remote="${GIT_REMOTE:-origin}"
 verbose="${PIPELINE_STATUS_VERBOSE:-0}"
 
 trace() { [ "$verbose" = "1" ] && echo "[pipeline-status] $*" >&2 || true; }
-
-select_by_result() {
-  NEEDS_JSON="$NEEDS_JSON" WANT_RESULT="$1" node --input-type=module -e '
-    const needs = JSON.parse(process.env.NEEDS_JSON);
-    const jobs = Object.entries(needs)
-      .filter(([, value]) => value.result === process.env.WANT_RESULT)
-      .map(([name]) => name);
-    console.log(jobs.join(", "));
-  '
-}
 
 # Succeeds only when the ref has moved past the commit this run tests.
 run_is_superseded() {
@@ -57,23 +48,34 @@ run_is_superseded() {
   [ "$head" != "$RUN_SHA" ]
 }
 
-# Issue #4029: any result other than success, skipped, failure or cancelled
-# (e.g. "abandoned" for a job that never got a runner, seen in
-# js-ai-driven-development-pipeline-template run 42674292671) means the job
-# did not prove anything, so the gate fails closed instead of passing.
-select_unknown_results() {
-  NEEDS_JSON="$NEEDS_JSON" node --input-type=module -e '
-    const known = new Set(["success", "skipped", "failure", "cancelled"]);
-    const jobs = Object.entries(JSON.parse(process.env.NEEDS_JSON))
-      .filter(([, value]) => !known.has(value?.result))
-      .map(([name, value]) => `${name} (${value?.result ?? "no result"})`);
-    console.log(jobs.join(", "));
-  '
-}
-
-failed="$(select_by_result failure)"
-cancelled="$(select_by_result cancelled)"
-unknown="$(select_unknown_results)"
+# Parse once and check the parser exit status before reading the groups.
+# An empty context cannot prove success, even with no required jobs listed.
+summary="$(node --input-type=module -e '
+  const needs = JSON.parse(process.env.NEEDS_JSON);
+  const validId = name => /^[A-Za-z_][A-Za-z0-9_-]*$/.test(name);
+  if (!needs || typeof needs !== "object" || Array.isArray(needs) || !Object.keys(needs).length || !Object.keys(needs).every(validId)) {
+    console.error("Invalid NEEDS_JSON: expected a nonempty map of job IDs to results");
+    process.exit(1);
+  }
+  const failed = [], cancelled = [], unknown = [];
+  for (const [name, job] of Object.entries(needs)) {
+    const result = job?.result;
+    if (result === "failure") failed.push(name);
+    else if (result === "cancelled") cancelled.push(name);
+    else if (result !== "success" && result !== "skipped") {
+      const reason = result == null ? "no result" : typeof result === "string" && validId(result) ? result : "invalid result";
+      unknown.push(name + " (" + reason + ")");
+    }
+  }
+  const required = (process.env.REQUIRED_SUCCESS_JOBS ?? "").split(/\s+/).filter(Boolean);
+  const missing = required.filter(name => !Object.hasOwn(needs, name) || needs[name]?.result === "skipped");
+  for (const group of [failed, cancelled, unknown, missing]) console.log(group.join(", "));
+')"
+mapfile -t groups <<< "$summary"
+failed="${groups[0]}"
+cancelled="${groups[1]:-}"
+unknown="${groups[2]:-}"
+missing="${groups[3]:-}"
 
 echo "Failed jobs:    ${failed:-<none>}"
 echo "Cancelled jobs: ${cancelled:-<none>}"
@@ -106,6 +108,12 @@ if [ -n "$cancelled" ]; then
     echo "::error::Pipeline has cancelled jobs: ${cancelled}, but no newer commit superseded this run. A job that hits 'timeout-minutes' is reported as cancelled; see its log."
     status=1
   fi
+fi
+
+# Supersession can also skip downstream jobs. Never excuse a real failure.
+if [ "$superseded" = "false" ] && [ -n "$missing" ]; then
+  echo "::error::Missing or skipped required jobs: ${missing}"
+  status=1
 fi
 
 if [ "$status" -eq 0 ]; then

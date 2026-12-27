@@ -14,11 +14,11 @@
  * Usage: node examples/issue-4069-after-enqueue.mjs
  */
 
-import { normalizeIssueRelations } from '../src/hive.issue-relations.lib.mjs';
-import { initI18n } from '../src/i18n.lib.mjs';
-import { createItemTarget, DEPENDENCY_MODE } from '../src/telegram-solve-dependencies.lib.mjs';
-import { orderBatchByBlockers, planBlockerWait } from '../src/telegram-solve-blockers.lib.mjs';
-import { SolveQueue } from '../src/telegram-solve-queue.lib.mjs';
+import { normalizeIssueRelations } from '../src/lib/github/hive/issue-relations.mjs';
+import { initI18n } from '../src/lib/i18n/i18n.mjs';
+import { createItemTarget, DEPENDENCY_MODE } from '../src/lib/telegram/solve/dependencies.mjs';
+import { orderBatchByBlockers, planBlockerWait } from '../src/lib/telegram/solve/blockers.mjs';
+import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
 
 await initI18n('en');
 

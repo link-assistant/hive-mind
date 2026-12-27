@@ -25,11 +25,11 @@
  * @see https://github.com/link-foundation/start/issues/176
  */
 
-import { planSameContainerResume, resumeKilledSessionInPlace, startCommandResumeKeepsResourceLimits, getCarriedContainerDiskUsage, IN_PLACE_SKIP_REASONS } from '../src/session-kill-resume.in-place.lib.mjs';
-import { recoverKilledSession } from '../src/session-kill-resume.lib.mjs';
-import { enforceContainerDiskLimitForSession } from '../src/container-resource-monitor.lib.mjs';
-import { parseStartCommandVersion } from '../src/start-command-cli.lib.mjs';
-import { RESUME_MODES } from '../src/isolation-runner.resume.lib.mjs';
+import { planSameContainerResume, resumeKilledSessionInPlace, startCommandResumeKeepsResourceLimits, getCarriedContainerDiskUsage, IN_PLACE_SKIP_REASONS } from '../src/lib/sessions/kill/resume.in-place.mjs';
+import { recoverKilledSession } from '../src/lib/sessions/kill/resume.mjs';
+import { enforceContainerDiskLimitForSession } from '../src/lib/docker/container-resource-monitor.mjs';
+import { parseStartCommandVersion } from '../src/lib/cli/start-command-cli.mjs';
+import { RESUME_MODES } from '../src/lib/docker/isolation/resume.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #2408: resource-limited sessions resume in place on start-command >= 0.35.0');
@@ -93,6 +93,7 @@ assert(getCarriedContainerDiskUsage(limitedSession({ containerFilesystemInherite
 console.log('\n3. The resume itself');
 const runner = makeRunner();
 const inPlace = await resumeKilledSessionInPlace({ sessionName: SESSION, sessionInfo: limitedSession(), plan, runner });
+assert(runner.calls.resume[0].options.command.includes('memory.max') && runner.calls.resume[0].options.command.includes(String(LIMITS.memoryBytes)), 'the replacement verifies the explicit cap before executing the solver');
 assert(inPlace.resumed === true && inPlace.executionUuid === UUID, 'the limited session is resumed in place under the same execution UUID');
 assert(runner.calls.reapply.length === 1 && runner.calls.reapply[0].name === `${SESSION}-resume-1`, 'CPU/RAM limits are re-asserted on the snapshot-derived container');
 assert(runner.calls.reapply[0].requested.memory === '4GiB', 'the originally requested limits are the ones re-asserted');

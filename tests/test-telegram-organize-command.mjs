@@ -3,7 +3,7 @@
 /** @hive-mind-test-suite default */
 
 import assert from 'node:assert/strict';
-import { parseOrganizeRequest, registerOrganizeCommand } from '../src/telegram-organize-command.lib.mjs';
+import { parseOrganizeRequest, registerOrganizeCommand } from '../src/lib/telegram/commands/telegram-organize-command.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -36,7 +36,7 @@ await test('parser accepts inline and replied repository URLs plus operator note
 
 await test('parser rejects issue URLs, conflicting repositories, and unknown options', () => {
   assert.match(parseOrganizeRequest({ commandText: '/organize https://github.com/octo-org/project/issues/1' }).error, /repository URL/i);
-  assert.match(parseOrganizeRequest({ commandText: `/organize ${repoUrl}`, replyText: 'https://github.com/other/project' }).error, /one GitHub repository/i);
+  assert.match(parseOrganizeRequest({ commandText: `/organize ${repoUrl}`, replyText: 'https://github.com/other/project' }).error, /one repository/i);
   assert.match(parseOrganizeRequest({ commandText: `/organize ${repoUrl} --close` }).error, /unknown option/i);
 });
 

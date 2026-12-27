@@ -6,7 +6,7 @@ import { mkdtemp, writeFile, rm, rename, stat, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { formatUsageMessage, formatCodexLimitsSection, getClaudeSubscriptionInfo, getClaudeUsageLimits, getCodexSubscriptionInfo, getCodexUsageLimits, getCachedCodexLimits, getCachedCodexSubscription, resolveLimitsCredentialPaths, resetLimitCache } from '../src/limits.lib.mjs';
+import { formatUsageMessage, formatCodexLimitsSection, getClaudeSubscriptionInfo, getClaudeUsageLimits, getCodexSubscriptionInfo, getCodexUsageLimits, getCachedCodexLimits, getCachedCodexSubscription, resolveLimitsCredentialPaths, resetLimitCache } from '../src/lib/limits/index.mjs';
 
 test('Claude authentication error has its own section without subscription metadata', () => {
   const codex = formatCodexLimitsSection(null, 'Codex authentication expired.', { subscription: { planType: 'pro' } });

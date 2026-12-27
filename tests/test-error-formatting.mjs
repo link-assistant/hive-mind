@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * Unit tests for src/error-formatting.lib.mjs (issue #2092).
+ * Unit tests for src/lib/runtime/errors/error-formatting.mjs (issue #2092).
  *
  * @hive-mind-test-suite default
  */
 
 import assert from 'node:assert/strict';
-import { formatFatalError } from '../src/error-formatting.lib.mjs';
+import { formatFatalError } from '../src/lib/runtime/errors/error-formatting.mjs';
 
 let passed = 0;
 let failed = 0;

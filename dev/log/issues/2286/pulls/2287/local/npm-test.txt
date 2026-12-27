@@ -14468,7 +14468,7 @@ Testing telegram-bot --dry-run mode...
 
 
 --- Test: Issue #487: Exact command with --dry-run ---
-Command: hive-telegram-bot --token 8490528355:AAFPBDyYA8pPB1Uzl9eD7wbt9Gsj1LAaOEM --allowed-chats (-1002975819706 -1002861722681) --no-hive --solve-overrides (
+Command: hive-telegram-bot --token [REDACTED] --allowed-chats (-1002975819706 -1002861722681) --no-hive --solve-overrides (
   --auto-continue
   --attach-logs
   --verbose

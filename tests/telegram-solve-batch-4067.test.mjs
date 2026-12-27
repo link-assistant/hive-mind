@@ -9,13 +9,13 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { parseGitHubUrl } from '../src/github.lib.mjs';
-import { initI18n } from '../src/i18n.lib.mjs';
-import { mentionsGitHubHost } from '../src/telegram-message-filters.lib.mjs';
-import { cleanNonPrintableChars } from '../src/telegram-markdown.lib.mjs';
-import { parseCommandArgs } from '../src/telegram-solve-command.lib.mjs';
-import { describeInvalidBatchLink, extractGitHubTargetLinks, getReplyLinkText, pickSolveBatchDelayMs, planSolveTargets, runSolveBatch, SOLVE_BATCH_DELAY_MAX_MS, SOLVE_BATCH_DELAY_MIN_MS, SOLVE_REJECT_SCOPE, summarizeRejection } from '../src/telegram-solve-batch.lib.mjs';
-import { validateTelegramGitHubUrl } from '../src/telegram-url-validation.lib.mjs';
+import { parseGitHubUrl } from '../src/lib/github/index.mjs';
+import { initI18n } from '../src/lib/i18n/i18n.mjs';
+import { mentionsGitHubHost } from '../src/lib/telegram/messages/telegram-message-filters.mjs';
+import { cleanNonPrintableChars } from '../src/lib/telegram/messages/telegram-markdown.mjs';
+import { parseCommandArgs } from '../src/lib/telegram/solve/command.mjs';
+import { describeInvalidBatchLink, extractGitHubTargetLinks, getReplyLinkText, pickSolveBatchDelayMs, planSolveTargets, runSolveBatch, SOLVE_BATCH_DELAY_MAX_MS, SOLVE_BATCH_DELAY_MIN_MS, SOLVE_REJECT_SCOPE, summarizeRejection } from '../src/lib/telegram/solve/batch.mjs';
+import { validateTelegramGitHubUrl } from '../src/lib/telegram/url-validation.mjs';
 
 await initI18n('en');
 
@@ -212,7 +212,7 @@ test('the summary is translated', async () => {
 });
 
 test('the bot routes /solve through the batch planner instead of refusing several links', async () => {
-  const source = await readFile(new URL('../src/telegram-bot.mjs', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/cli/telegram-bot.mjs', import.meta.url), 'utf8');
   assert.match(source, /planSolveTargets\(/);
   assert.match(source, /runSolveBatch\(/);
   assert.match(source, /async function launchSolveTarget\(ctx, userArgs, \{[^}]*reject = null \}\)/);

@@ -19,16 +19,19 @@ async function start(t, { gate = 0, hive = 0, auth = 0, url = 'https://github.co
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-deploy-admission-'));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
   const trace = path.join(directory, 'trace');
+  await fs.mkdir(path.join(directory, 'src/cli'), { recursive: true });
+  await fs.writeFile(path.join(directory, 'src/cli/hive.mjs'), '#!/bin/sh\nexit 99\n', { mode: 0o755 });
+  await fs.symlink('src/cli/hive.mjs', path.join(directory, 'hive'));
+  await fs.symlink(new URL('../scripts/docker-hive-source.sh', import.meta.url), path.join(directory, 'hive-source'));
   // All external startup operations are mocked. Never read an operator home,
   // execute a native CLI or contact a provider in this wiring regression.
   const mocks = `
     cd() { builtin cd "$FIXTURE_DIR"; }
     gh() { return "$AUTH_STATUS"; }
-    hive() { return 0; }
     node() {
       case "$1" in
-        */verify-agent-runtime.mjs) echo gate >> "$TRACE"; return "$GATE_STATUS" ;;
-        hive.mjs) echo hive >> "$TRACE"; return "$HIVE_STATUS" ;;
+        "$FIXTURE_DIR/src/verify-agent-runtime.mjs") echo gate >> "$TRACE"; return "$GATE_STATUS" ;;
+        "$FIXTURE_DIR/src/cli/hive.mjs") echo hive >> "$TRACE"; return "$HIVE_STATUS" ;;
         *) return 99 ;;
       esac
     }
@@ -36,7 +39,7 @@ async function start(t, { gate = 0, hive = 0, auth = 0, url = 'https://github.co
   `;
   let code = 0;
   try {
-    await execute('bash', ['-c', `${mocks}\n${payload}`], {
+    await execute('bash', ['-c', `${mocks}\n${payload.replace('export PATH="', 'export PATH="$FIXTURE_DIR:')}`], {
       env: { PATH: process.env.PATH, HOME: directory, FIXTURE_DIR: directory, TRACE: trace, GATE_STATUS: String(gate), HIVE_STATUS: String(hive), AUTH_STATUS: String(auth), GITHUB_URL: url },
       maxBuffer: 64 * 1024,
     });

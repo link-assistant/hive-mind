@@ -1,8 +1,8 @@
 // Test the exact error scenario for issue #1102
 // This replicates the error message that gets sent to Telegram
 
-import { parseGitHubUrl } from '../../src/github.lib.mjs';
-import { escapeMarkdown } from '../../src/telegram-markdown.lib.mjs';
+import { parseGitHubUrl } from '../../src/lib/github/index.mjs';
+import { escapeMarkdown } from '../../src/lib/telegram/messages/telegram-markdown.mjs';
 
 function validateGitHubUrl(args, options = {}) {
   const { allowedTypes = ['issue', 'pull'], commandName = 'solve' } = options;

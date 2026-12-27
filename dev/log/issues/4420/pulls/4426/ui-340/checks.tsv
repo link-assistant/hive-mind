@@ -1,0 +1,66 @@
+Check Links	2026-12-20T08:55:51Z	2026-12-20T08:56:06Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216247/job/156145772537
+Detect Changes	2026-12-20T08:58:42Z	2026-12-20T08:58:48Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216255/job/156145773268
+Build documentation site	2026-12-20T08:54:56Z	2026-12-20T08:55:35Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216302/job/156145773168
+quality / Plan Kotlin checks	2026-12-20T08:55:13Z	2026-12-20T08:55:19Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216309/job/156145773210
+Asset records and REUSE	2026-12-20T08:55:37Z	2026-12-20T08:56:07Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216358/job/156145773139
+CodeQL (javascript-typescript)	2026-12-20T09:01:45Z	2026-12-20T09:04:18Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216264/job/156145773378
+root / detect	2026-12-20T08:56:27Z	2026-12-20T08:56:33Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216315/job/156145773271
+UI tests (Playwright + axe)	2026-12-20T08:55:04Z	2026-12-20T09:07:24Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216438/job/156145773360
+CodeQL (actions)	2026-12-20T08:56:04Z	2026-12-20T08:57:02Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216264/job/156145773095
+Deploy GitHub Pages	2026-12-20T08:55:36Z	2026-12-20T08:55:35Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216302/job/156146579932
+quality / JVM, JS and Wasm tests	2026-12-20T08:55:20Z	2026-12-20T08:55:20Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216309/job/156146505190
+root / external-links	2026-12-20T08:52:45Z	2026-12-20T08:52:44Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216315/job/156145774618
+Pipeline Status	2026-12-20T08:56:09Z	2026-12-20T08:56:26Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216247/job/156146720703
+Check for Manual Version Changes	2026-12-20T08:56:06Z	2026-12-20T08:56:13Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216255/job/156145773008
+Pipeline Status	2026-12-20T08:58:09Z	2026-12-20T08:58:19Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216358/job/156146726572
+Dependency Graph Prerequisite	2026-12-20T08:54:45Z	2026-12-20T08:54:52Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216264/job/156145772724
+quality / Android host tests	2026-12-20T08:55:20Z	2026-12-20T08:55:19Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216309/job/156146505648
+Release Preflight	2026-12-20T08:55:25Z	2026-12-20T08:55:59Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216255/job/156145772630
+Pipeline Status	2026-12-20T08:56:57Z	2026-12-20T08:57:05Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216302/job/156146579328
+Audit npm lock (.)	2026-12-20T09:00:06Z	2026-12-20T09:00:32Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216264/job/156145773236
+root / quality	2026-12-20T08:57:32Z	2026-12-20T08:57:41Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216315/job/156146848952
+Audit npm lock (examples/deepcase)	2026-12-20T09:00:33Z	2026-12-20T09:00:46Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216264/job/156145773146
+Audit npm lock (examples/universal-app)	2026-12-20T08:59:11Z	2026-12-20T08:59:28Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216264/job/156145773148
+Audit npm lock (examples/react)	2026-12-20T08:58:51Z	2026-12-20T08:59:09Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216264/job/156145773179
+Audit npm lock (examples/react-native)	2026-12-20T09:02:30Z	2026-12-20T09:02:38Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216264/job/156145773498
+Audit npm lock (examples/vue)	2026-12-20T08:59:56Z	2026-12-20T09:00:04Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216264/job/156145773227
+Audit npm lock (.github/actions/artifact-transport)	2026-12-20T08:58:46Z	2026-12-20T08:59:05Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216264/job/156145773221
+quality / iOS simulator tests	2026-12-20T08:55:20Z	2026-12-20T08:55:19Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216309/job/156146505180
+root / workflows	2026-12-20T08:56:34Z	2026-12-20T08:56:33Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216315/job/156146850652
+Synced client against released clink	2026-12-20T08:57:55Z	2026-12-20T09:01:24Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216255/job/156145772999
+Dependency Review	2026-12-20T09:03:46Z	2026-12-20T09:03:58Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216264/job/156146372044
+Test Compilation	2026-12-20T08:58:48Z	2026-12-20T08:58:48Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216255/job/156147473910
+quality / ui-kotlin desktop tests	2026-12-20T08:55:20Z	2026-12-20T08:55:19Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216309/job/156146505405
+root / docs	2026-12-20T08:56:34Z	2026-12-20T08:56:33Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216315/job/156146850736
+Pipeline Status	2026-12-20T09:07:47Z	2026-12-20T09:07:55Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216264/job/156149130809
+Check File Line Limits	2026-12-20T08:58:48Z	2026-12-20T08:58:48Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216255/job/156147474394
+quality / ui-kotlin signed publication and desktop consumer	2026-12-20T08:55:20Z	2026-12-20T08:55:19Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216309/job/156146505691
+root / dependencies	2026-12-20T08:56:34Z	2026-12-20T08:56:33Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216315/job/156146850981
+Check for Changesets	2026-12-20T08:58:48Z	2026-12-20T08:58:48Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216255/job/156147474548
+root / tests	2026-12-20T08:57:41Z	2026-12-20T08:57:41Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216315/job/156147164766
+quality / Pipeline Status	2026-12-20T08:55:25Z	2026-12-20T08:55:35Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216309/job/156146504449
+Lint and Format Check	2026-12-20T08:58:48Z	2026-12-20T08:58:48Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216255/job/156147474170
+root / container	2026-12-20T08:57:41Z	2026-12-20T08:57:41Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216315/job/156147165343
+Docker Image Build Check	2026-12-20T08:58:48Z	2026-12-20T08:58:48Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216255/job/156147474577
+root / Swift pipeline status	2026-12-20T08:58:42Z	2026-12-20T08:58:45Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216315/job/156147164352
+Validate Documentation	2026-12-20T08:58:48Z	2026-12-20T08:58:48Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216255/job/156147473754
+parser / detect	2026-12-20T08:57:12Z	2026-12-20T08:57:22Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216315/job/156145773497
+Test runtimes	2026-12-20T08:58:48Z	2026-12-20T08:58:48Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216255/job/156147474470
+parser / external-links	2026-12-20T08:52:45Z	2026-12-20T08:52:44Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216315/job/156145774567
+Create Changeset PR	2026-12-20T08:58:48Z	2026-12-20T08:58:48Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216255/job/156147474940
+parser / quality	2026-12-20T08:58:21Z	2026-12-20T08:58:34Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216315/job/156147074414
+Release	2026-12-20T08:58:48Z	2026-12-20T08:58:48Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216255/job/156147474873
+parser / workflows	2026-12-20T08:57:22Z	2026-12-20T08:57:22Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216315/job/156147075508
+Instant Release	2026-12-20T08:58:49Z	2026-12-20T08:58:48Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216255/job/156147475702
+parser / docs	2026-12-20T08:57:22Z	2026-12-20T08:57:22Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216315/job/156147076417
+Configure Docker Hub Publish	2026-12-20T08:58:49Z	2026-12-20T08:58:48Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216255/job/156147475795
+parser / dependencies	2026-12-20T08:57:22Z	2026-12-20T08:57:22Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216315/job/156147075633
+Build Docker Image	2026-12-20T08:58:49Z	2026-12-20T08:58:48Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216255/job/156147476369
+parser / tests	2026-12-20T08:58:35Z	2026-12-20T08:58:34Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216315/job/156147409636
+Optional Docker Hub Publish	2026-12-20T08:58:49Z	2026-12-20T08:58:48Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216255/job/156147476662
+parser / container	2026-12-20T08:58:35Z	2026-12-20T08:58:34Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216315/job/156147409980
+Pipeline Status	2026-12-20T09:02:07Z	2026-12-20T09:02:19Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216255/job/156148252819
+parser / Swift pipeline status	2026-12-20T08:59:14Z	2026-12-20T08:59:19Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216315/job/156147408895
+UiDemo render and screenshots (macOS)	2026-12-20T08:58:45Z	2026-12-20T08:58:45Z	SKIPPED	https://github.com/link-foundation/ui/actions/runs/50604216315/job/156147459077
+Pipeline Status	2026-12-20T09:01:03Z	2026-12-20T09:01:16Z	SUCCESS	https://github.com/link-foundation/ui/actions/runs/50604216315/job/156147612104
+CodeQL	2026-12-20T08:56:49Z	2026-12-20T08:56:50Z	SUCCESS	https://github.com/link-foundation/ui/runs/156146918744

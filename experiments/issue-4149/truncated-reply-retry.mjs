@@ -14,7 +14,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { execGhWithRetry } from '../../src/github-rate-limit.lib.mjs';
+import { execGhWithRetry } from '../../src/lib/github/rate-limit.mjs';
 
 const failTimes = Number(process.argv[2] || 2);
 const directory = mkdtempSync(join(tmpdir(), 'gh-4149-'));

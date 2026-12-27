@@ -15,11 +15,11 @@
  * (which does not render the full diff) would have succeeded.
  *
  * Fix (two parts):
- *   1. `isTransientCompareApiError` in github-rate-limit.lib.mjs recognises the
+ *   1. `isTransientCompareApiError` in lib/github/rate-limit.mjs recognises the
  *      "heavy server load" / `not_available` HTTP 500 and the standard 5xx
  *      gateway codes — but NOT 404 (fork mismatch) or a literal "0" (genuinely
  *      0 commits ahead).
- *   2. The compare-API readiness gate in solve.auto-pr.lib.mjs degrades
+ *   2. The compare-API readiness gate in lib/github/pulls/auto-pr.mjs degrades
  *      gracefully: on a purely transient failure it sets `compareReady = true`
  *      and falls through to PR creation, still guarded by branch verification
  *      and the local `git rev-list` commit check.
@@ -33,7 +33,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { isTransientCompareApiError } from '../src/github-rate-limit.lib.mjs';
+import { isTransientCompareApiError } from '../src/lib/github/rate-limit.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -130,35 +130,35 @@ test('returns false for a raw Buffer with no string body (defensive)', () => {
 // Source-level guarantees in the auto-PR compare-readiness handler
 //
 // The "compare API not ready" decision lives in a dedicated module
-// (solve.auto-pr-compare-readiness.lib.mjs) so the auto-PR file stays under
+// (lib/github/pulls/auto-pr-compare-readiness.mjs) so the auto-PR file stays under
 // the 1500-line CI cap; the auto-PR file imports and delegates to it.
 // ----------------------------------------------------------------------------
 
 console.log('\n📋 compare-readiness handler degrades gracefully on transient compare errors (issue #1829)\n');
 
-const autoPrContent = readFileSync(`${srcDir}/solve.auto-pr.lib.mjs`, 'utf8');
-const readinessContent = readFileSync(`${srcDir}/solve.auto-pr-compare-readiness.lib.mjs`, 'utf8');
+const autoPrContent = readFileSync(`${srcDir}/lib/github/pulls/auto-pr.mjs`, 'utf8');
+const readinessContent = readFileSync(`${srcDir}/lib/github/pulls/auto-pr-compare-readiness.mjs`, 'utf8');
 // Issue #2175: the compare-API readiness poll itself moved one level further out,
-// into solve.auto-pr-push-sync.lib.mjs, to keep solve.auto-pr.lib.mjs under the
+// into lib/github/pulls/auto-pr-push-sync.mjs, to keep lib/github/pulls/auto-pr.mjs under the
 // 1350-line warning threshold. The delegation chain asserted below is unchanged,
 // only its middle link now lives in that module.
-const pushSyncContent = readFileSync(`${srcDir}/solve.auto-pr-push-sync.lib.mjs`, 'utf8');
+const pushSyncContent = readFileSync(`${srcDir}/lib/github/pulls/auto-pr-push-sync.mjs`, 'utf8');
 
 test('auto-pr lib imports and delegates to handleCompareApiNotReady', () => {
-  if (!/import\s*\{[^}]*handleCompareApiNotReady[^}]*\}\s*from\s*'\.\/solve\.auto-pr-compare-readiness\.lib\.mjs'/.test(autoPrContent)) {
-    throw new Error('solve.auto-pr.lib.mjs does not import handleCompareApiNotReady');
+  if (!/import\s*\{[^}]*handleCompareApiNotReady[^}]*\}\s*from\s*'\.\/auto-pr-compare-readiness\.mjs'/.test(autoPrContent)) {
+    throw new Error('lib/github/pulls/auto-pr.mjs does not import handleCompareApiNotReady');
   }
   if (!/waitForCompareApiReady\({[^}]*handleCompareApiNotReady/.test(autoPrContent)) {
-    throw new Error('solve.auto-pr.lib.mjs does not forward handleCompareApiNotReady into the compare-readiness poll');
+    throw new Error('lib/github/pulls/auto-pr.mjs does not forward handleCompareApiNotReady into the compare-readiness poll');
   }
   if (!pushSyncContent.includes('compareReady = await handleCompareApiNotReady(')) {
-    throw new Error('solve.auto-pr-push-sync.lib.mjs does not delegate the not-ready decision to handleCompareApiNotReady');
+    throw new Error('lib/github/pulls/auto-pr-push-sync.mjs does not delegate the not-ready decision to handleCompareApiNotReady');
   }
 });
 
-test('readiness handler imports isTransientCompareApiError from github-rate-limit.lib.mjs', () => {
-  if (!/import\s*\{[^}]*isTransientCompareApiError[^}]*\}\s*from\s*'\.\/github-rate-limit\.lib\.mjs'/.test(readinessContent)) {
-    throw new Error('isTransientCompareApiError is not imported from github-rate-limit.lib.mjs');
+test('readiness handler imports isTransientCompareApiError from lib/github/rate-limit.mjs', () => {
+  if (!/import\s*\{[^}]*isTransientCompareApiError[^}]*\}\s*from\s*'\.\.\/rate-limit\.mjs'/.test(readinessContent)) {
+    throw new Error('isTransientCompareApiError is not imported from lib/github/rate-limit.mjs');
   }
 });
 

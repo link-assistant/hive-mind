@@ -28,7 +28,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { isNonFastForward, pushWithRebaseRetry } from '../scripts/version-and-commit.lib.mjs';
+import { isNonFastForward, pushWithRebaseRetry } from '../scripts/lib/version-and-commit.mjs';
 
 const guidePaths = ['docs/CI-CD-BEST-PRACTICES.md', 'docs/CI-CD-BEST-PRACTICES.hi.md', 'docs/CI-CD-BEST-PRACTICES.ru.md', 'docs/CI-CD-BEST-PRACTICES.zh.md'];
 

@@ -3,7 +3,7 @@
 // print the offending line pairs (first few).
 import fs from 'node:fs';
 import path from 'node:path';
-import { sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
+import { sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
 const roots = process.argv.slice(2);
 const files = [];
 const walk = d => {

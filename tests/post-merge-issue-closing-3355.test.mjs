@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createFakeGitHub } from '../experiments/issue-3354/fake-github.mjs';
-import { POST_MERGE_BACKOFF_MS, appendIssueClosingSection, buildClosingComment, closeIntendedIssuesAfterMerge, closeIssuesAfterMerge, formatIssueClosingReport, issueClosingOptions, summarizeIssueClosing, unclosedIssueKeys } from '../src/post-merge-issue-closing.lib.mjs';
+import { POST_MERGE_BACKOFF_MS, appendIssueClosingSection, buildClosingComment, closeIntendedIssuesAfterMerge, closeIssuesAfterMerge, formatIssueClosingReport, issueClosingOptions, summarizeIssueClosing, unclosedIssueKeys } from '../src/lib/github/issues/post-merge-issue-closing.mjs';
 
 const SHA = 'c'.repeat(40);
 const URL_326 = 'https://github.com/link-assistant/agent/pull/326';

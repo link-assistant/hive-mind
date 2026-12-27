@@ -4,8 +4,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/isolation-runner.lib.mjs';
-import { getCachedClaudeLimits, getClaudeSubscriptionInfo, getClaudeUsageLimits, readCredentials, resetLimitCache, resolveLimitsCredentialPaths } from '../src/limits.lib.mjs';
+import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/lib/docker/isolation/index.mjs';
+import { getCachedClaudeLimits, getClaudeSubscriptionInfo, getClaudeUsageLimits, readCredentials, resetLimitCache, resolveLimitsCredentialPaths } from '../src/lib/limits/index.mjs';
 
 const target = '/home/box/.hive-mind/canonical/claude-auth';
 const marker = 'HIVE_MIND_CLAUDE_AUTH_IDENTITY';

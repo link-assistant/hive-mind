@@ -8,7 +8,7 @@ import path from 'node:path';
 import process from 'node:process';
 import console from 'node:console';
 import { setTimeout, clearTimeout } from 'node:timers';
-import { buildCodexGeolocationConfigArgs } from '../../src/geolocation-policy.lib.mjs';
+import { buildCodexGeolocationConfigArgs } from '../../src/lib/prompts/geolocation-policy.mjs';
 
 const home = await mkdtemp(path.join(os.tmpdir(), 'codex-location-probe-'));
 const requests = [];

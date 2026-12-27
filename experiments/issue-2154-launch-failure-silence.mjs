@@ -20,8 +20,8 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2154
  */
 
-import { acquireFormalAiSidecarForTask } from '../src/formal-ai-isolation.lib.mjs';
-import { executeWithIsolation } from '../src/isolation-runner.lib.mjs';
+import { acquireFormalAiSidecarForTask } from '../src/lib/formal-ai/isolation.mjs';
+import { executeWithIsolation } from '../src/lib/docker/isolation/index.mjs';
 
 const SESSION = '08ec853a-158a-4314-83e9-c6365670fe4c';
 

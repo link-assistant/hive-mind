@@ -22,8 +22,8 @@
  * Usage: node experiments/issue-2144/repro-closed-issue-stops-loop.mjs
  */
 
-import { checkGitHubTerminalState } from '../../src/github-terminal-state.lib.mjs';
-import { buildAutoMergeBlockedComment, buildAutomationStopComment } from '../../src/automation-stop-reporting.lib.mjs';
+import { checkGitHubTerminalState } from '../../src/lib/github/terminal-state.mjs';
+import { buildAutoMergeBlockedComment, buildAutomationStopComment } from '../../src/lib/automation/automation-stop-reporting.mjs';
 
 const out = value => ({ toString: () => (typeof value === 'string' ? value : JSON.stringify(value)) });
 

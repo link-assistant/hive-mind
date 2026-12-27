@@ -4,7 +4,7 @@
 /**
  * Test suite for Issue #1803: --auto-fork mode does not work.
  *
- * Bug: in solve.repository.lib.mjs setupRepository(), when continuing a fork
+ * Bug: in lib/github/repositories/repository.mjs setupRepository(), when continuing a fork
  * PR (forkOwner branch with forkRepoName known from headRepository.name),
  * the code applied --prefix-fork-name-with-owner-name to forkRepoName. Since
  * forkRepoName is already authoritative (e.g. "labtgbot-telegram-claude-agent")
@@ -48,7 +48,7 @@ function runTest(name, testFn) {
   }
 }
 
-const repoLib = readFileSync(join(srcDir, 'solve.repository.lib.mjs'), 'utf8');
+const repoLib = readFileSync(join(srcDir, 'lib/github/repositories/repository.mjs'), 'utf8');
 
 // Test 1: When forkRepoName is provided, expectedForkName uses it directly (no prefix).
 runTest('expectedForkName trusts forkRepoName directly', () => {

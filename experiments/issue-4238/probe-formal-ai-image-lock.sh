@@ -24,16 +24,20 @@ STUB
 chmod +x "$stage/cargo" "$stage/curl"
 export PATH="$stage:$PATH"
 
-sh "$root/scripts/install-image-formal-ai.sh" 0.359.8
+sh "$root/scripts/install-image-crate.sh" formal-ai 0.359.8
 printf '%s\n' install formal-ai --version 0.359.8 --locked > "$stage/expected"
 cmp "$stage/expected" "$CARGO_TRACE"
-printf '%s\n' 'The current bootstrap uses the locked registry install.'
+printf '%s\n' 'An unaffected release uses the locked registry install.'
 
 rm "$CARGO_TRACE"
-if sh "$root/scripts/install-image-formal-ai.sh" 0.358.1 > "$stage/integrity.log" 2>&1; then
-  printf '%s\n' 'The installer accepted an invalid archive.' >&2
-  exit 1
-fi
-test ! -e "$CARGO_TRACE"
-grep -q 'FAILED' "$stage/integrity.log"
-printf '%s\n' 'An explicit 0.358.1 build rejects altered crate bytes before invoking Cargo.'
+reject_invalid_archive() {
+  if sh "$root/scripts/install-image-crate.sh" "$1" "$2" > "$stage/integrity.log" 2>&1; then
+    printf '%s\n' 'The installer accepted an invalid archive.' >&2
+    exit 1
+  fi
+  test ! -e "$CARGO_TRACE"
+  grep -q 'FAILED' "$stage/integrity.log"
+}
+reject_invalid_archive formal-ai 0.358.1
+reject_invalid_archive formal-ai 0.359.9
+reject_invalid_archive link-cli 3.6.2

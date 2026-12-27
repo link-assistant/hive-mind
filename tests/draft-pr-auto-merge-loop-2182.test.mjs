@@ -29,9 +29,9 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { classifyMergeError, evaluatePullRequestMergeability, MERGE_ERROR_CATEGORIES, MAX_CONSECUTIVE_MERGE_FAILURES } from '../src/merge-error-classification.lib.mjs';
-import { normalizeWatchTimeoutHours, DEFAULT_WATCH_TIMEOUT_HOURS } from '../src/solve.auto-merge.lib.mjs';
-import { waitForPRReady } from '../src/telegram-merge-wait.lib.mjs';
+import { classifyMergeError, evaluatePullRequestMergeability, MERGE_ERROR_CATEGORIES, MAX_CONSECUTIVE_MERGE_FAILURES } from '../src/lib/github/merge/merge-error-classification.mjs';
+import { normalizeWatchTimeoutHours, DEFAULT_WATCH_TIMEOUT_HOURS } from '../src/lib/github/merge/auto-merge.mjs';
+import { waitForPRReady } from '../src/lib/telegram/merge/wait.mjs';
 
 const GREEN = '\x1b[32m';
 const RED = '\x1b[31m';
@@ -163,16 +163,16 @@ await test('waitForPRReady returns the draft status immediately', async () => {
 
 console.log('\nWiring: every merge path must handle the draft state (Issue #2182 R10)\n');
 
-const githubMergeSrc = readSrc('github-merge.lib.mjs');
-const restartSrc = readSrc('solve.restart-shared.lib.mjs');
-const autoMergeSrc = readSrc('solve.auto-merge.lib.mjs');
-// Issue #1593: the guard rails live in their own module so solve.auto-merge.lib.mjs
+const githubMergeSrc = readSrc('lib/github/merge/merge.mjs');
+const restartSrc = readSrc('lib/github/solve/restart-shared.mjs');
+const autoMergeSrc = readSrc('lib/github/merge/auto-merge.mjs');
+// Issue #1593: the guard rails live in their own module so lib/github/merge/auto-merge.mjs
 // stays under the 1350-line advisory threshold.
-const guardsSrc = readSrc('solve.auto-merge-guards.lib.mjs');
-const attemptSrc = readSrc('solve.auto-merge-attempt.lib.mjs');
-const helpersSrc = readSrc('solve.auto-merge-helpers.lib.mjs');
-const queueSrc = readSrc('telegram-merge-queue.lib.mjs');
-const waitSrc = readSrc('telegram-merge-wait.lib.mjs');
+const guardsSrc = readSrc('lib/github/merge/auto-merge-guards.mjs');
+const attemptSrc = readSrc('lib/github/merge/auto-merge-attempt.mjs');
+const helpersSrc = readSrc('lib/github/merge/auto-merge-helpers.mjs');
+const queueSrc = readSrc('lib/telegram/merge/queue.mjs');
+const waitSrc = readSrc('lib/telegram/merge/wait.mjs');
 
 await test('RC-A: executeToolIteration restores "ready for review" after the tool run', () => {
   const iterationStart = restartSrc.indexOf('export const executeToolIteration');

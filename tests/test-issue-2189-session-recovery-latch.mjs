@@ -34,12 +34,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { initI18n } from '../src/i18n.lib.mjs';
-import { isCompletionHandled, markCompletionHandled, resolveCachedLastToolSessionId, COMPLETION_STATE_FIELDS } from '../src/session-completion-state.lib.mjs';
-import { serializeSessionInfo, deserializeSessionInfo } from '../src/session-store.lib.mjs';
-import { resolveOnSessionKillPolicy, ON_SESSION_KILL_RESUME, ON_SESSION_KILL_REPORT } from '../src/session-kill-policy.lib.mjs';
-import { planKillRecovery } from '../src/session-kill-resume.lib.mjs';
-import { monitorSessions, resetSessionMonitorForTests, setSessionStore, trackSession, getActiveSessionCount, shouldRefreshDockerFilesystemSize, DOCKER_FILESYSTEM_REFRESH_INTERVAL_MS, STALE_EXECUTING_MIN_AGE_MS } from '../src/session-monitor.lib.mjs';
+import { initI18n } from '../src/lib/i18n/i18n.mjs';
+import { isCompletionHandled, markCompletionHandled, resolveCachedLastToolSessionId, COMPLETION_STATE_FIELDS } from '../src/lib/sessions/completion-state.mjs';
+import { serializeSessionInfo, deserializeSessionInfo } from '../src/lib/sessions/store.mjs';
+import { resolveOnSessionKillPolicy, ON_SESSION_KILL_RESUME, ON_SESSION_KILL_REPORT } from '../src/lib/sessions/kill/policy.mjs';
+import { planKillRecovery } from '../src/lib/sessions/kill/resume.mjs';
+import { monitorSessions, resetSessionMonitorForTests, setSessionStore, trackSession, getActiveSessionCount, shouldRefreshDockerFilesystemSize, DOCKER_FILESYSTEM_REFRESH_INTERVAL_MS, STALE_EXECUTING_MIN_AGE_MS } from '../src/lib/sessions/monitor/index.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #2189: a killed session is resumed by default and reported exactly once');
@@ -118,7 +118,7 @@ assert(unreadable.lastToolSessionId === undefined, 'a read error is not cached, 
 
 const now = Date.now();
 assert(shouldRefreshDockerFilesystemSize({ isolationBackend: 'screen' }, { stillRunning: true, now }) === false, 'only docker sessions have a writable layer to measure');
-assert(shouldRefreshDockerFilesystemSize({ isolationBackend: 'docker' }, { stillRunning: false, now }) === true, 'a finished docker session is always measured once more');
+assert(shouldRefreshDockerFilesystemSize({ isolationBackend: 'docker' }, { stillRunning: false, now }) === false, 'a finished docker session reuses the last sample');
 assert(shouldRefreshDockerFilesystemSize({ isolationBackend: 'docker' }, { stillRunning: true, now }) === true, 'a running docker session never measured before is measured now');
 const justMeasured = { isolationBackend: 'docker', containerFilesystemLastObservedAt: new Date(now - 1000).toISOString() };
 assert(shouldRefreshDockerFilesystemSize(justMeasured, { stillRunning: true, now }) === false, 'a 27 GB writable layer is not re-walked on every 30 s poll');

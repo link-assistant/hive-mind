@@ -77,3 +77,18 @@ describe('issue #4079: npm audit exceptions', () => {
     assert.match(workflow, /node scripts\/check-npm-audit\.mjs npm-audit\.json/);
   });
 });
+
+describe('issue #4301: incomplete reports cannot pass an audit', () => {
+  const high = via => ({ severity: 'high', via });
+  it('rejects malformed entries, dangling references and cycles disconnected from evidence', () => {
+    const valid = high([advisory('ok', '<1')]);
+    for (const vulnerabilities of [[], { a: null }, { a: high([]) }, { a: high(['missing']) }, { a: high([{}]) }, { a: high(['b']), b: high(['a']), valid }, { a: high([advisory('a', '*', { severity: 'unknown' })]) }]) {
+      assert.throws(() => checkNpmAudit({ vulnerabilities }, []), /npm audit/);
+    }
+  });
+
+  it('counts shared advisories once even through cyclic references', () => {
+    const vulnerabilities = { a: high(['b']), b: high(['a', advisory('b', '<1')]) };
+    assert.equal(checkNpmAudit({ vulnerabilities }, []).failures.length, 1);
+  });
+});

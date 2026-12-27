@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { stringify as stringifyToml } from 'smol-toml';
-import { runAgentConfigAudit } from '../src/agent-config-audit.lib.mjs';
+import { runAgentConfigAudit } from '../src/lib/agents/config/audit.mjs';
 
 const approved = { command: 'npx', args: ['-y', '@playwright/mcp@latest', '--isolated', '--headless', '--no-sandbox', '--timeout-action=600000', '--viewport-size', '1920x1080'] };
 
@@ -33,6 +33,7 @@ const unapproved = [
   ['different package', { ...approved, args: ['-y', '@synthetic/unapproved'] }],
   ['npx package injection', { ...approved, args: ['--package=@synthetic/unapproved', '@playwright/mcp'] }],
   ['package URL', { ...approved, args: ['https://synthetic.invalid/playwright.tgz'] }],
+  ['arbitrary browser executable', { ...approved, args: [...approved.args, '--executable-path', '/synthetic/untrusted'] }],
   ['script option', { ...approved, args: ['@playwright/mcp', '--init-script', '/synthetic/private-script.js'] }],
   ['config option', { ...approved, args: ['@playwright/mcp', '--config=/synthetic/private-config.json'] }],
   ['environment injection', { ...approved, env: { NODE_OPTIONS: '--require=/synthetic/private-script.js' } }],

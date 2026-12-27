@@ -31,10 +31,10 @@ globalThis.use = async name => {
   return await import(packageName);
 };
 
-const { createInteractiveHandler } = await import('../src/interactive-mode.lib.mjs');
-const { getInteractiveMcpDiagnostics, isConnectingMcpStatus, isFailedMcpStatus, isUnavailableMcpStatus } = await import('../src/interactive-mcp-status.lib.mjs');
-const { ensureConnectedPlaywrightMcpServer, ensureSolvePlaywrightMcpReady, hasConnectedPlaywrightMcpServer } = await import('../src/playwright-mcp.lib.mjs');
-const { formatVersionMessage } = await import('../src/version-info.lib.mjs');
+const { createInteractiveHandler } = await import('../src/lib/github/comments/interactive-mode.mjs');
+const { getInteractiveMcpDiagnostics, isConnectingMcpStatus, isFailedMcpStatus, isUnavailableMcpStatus } = await import('../src/lib/interactive/mcp-status.mjs');
+const { ensureConnectedPlaywrightMcpServer, ensureSolvePlaywrightMcpReady, hasConnectedPlaywrightMcpServer } = await import('../src/lib/playwright/mcp.mjs');
+const { formatVersionMessage } = await import('../src/lib/version/info.mjs');
 
 const repoRoot = process.cwd();
 const read = filePath => fs.readFile(path.join(repoRoot, filePath), 'utf-8');
@@ -76,7 +76,7 @@ test('Issue #1901: failed/error statuses are terminal failures', () => {
 });
 
 await asyncTest('Issue #1901: Claude stream handling does NOT abort pending Playwright MCP sessions', async () => {
-  const claudeSource = await read('src/claude.lib.mjs');
+  const claudeSource = await read('src/lib/agents/tools/claude.mjs');
 
   // A pending Playwright MCP server uses Tool Search (tools load on demand), so
   // the session must not be hard-failed at system.init. Guard against the old
@@ -270,7 +270,7 @@ await asyncTest('Issue #1901: solve preflight honors --no-playwright-mcp', async
 });
 
 await asyncTest('Issue #1901: solve runs Playwright MCP preflight before starting a working session', async () => {
-  const solveSource = await read('src/solve.mjs');
+  const solveSource = await read('src/cli/solve.mjs');
   const preflightIndex = solveSource.indexOf('ensureSolvePlaywrightMcpReady');
   const beginSessionIndex = solveSource.indexOf('beginWorkingSession()');
 
@@ -281,7 +281,7 @@ await asyncTest('Issue #1901: solve runs Playwright MCP preflight before startin
 });
 
 await asyncTest('Issue #1901: skip-tool-connection-check does not skip local Playwright MCP preflight', async () => {
-  const solveSource = await read('src/solve.mjs');
+  const solveSource = await read('src/cli/solve.mjs');
 
   assert.doesNotMatch(solveSource, /if\s*\(!skipToolConnectionCheck\)\s*{\s*const playwrightMcpPreflight = await ensureSolvePlaywrightMcpReady/s);
   assert.match(solveSource, /const prepareOnly = isPrepareOnly\(argv\)/);

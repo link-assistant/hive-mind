@@ -19,8 +19,8 @@
 
 import assert from 'node:assert/strict';
 
-import { isTransientNetworkError, ghWithRateLimitRetry, execGhWithRetry } from '../src/github-rate-limit.lib.mjs';
-import { limitReset } from '../src/config.lib.mjs';
+import { isTransientNetworkError, ghWithRateLimitRetry, execGhWithRetry } from '../src/lib/github/rate-limit.mjs';
+import { limitReset } from '../src/lib/config/config.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

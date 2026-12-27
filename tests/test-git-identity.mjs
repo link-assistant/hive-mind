@@ -2,13 +2,13 @@
 
 /**
  * Test suite for git identity validation functions
- * Tests git.lib.mjs checkGitIdentity function
+ * Tests lib/git/index.mjs checkGitIdentity function
  *
  * Issue: https://github.com/link-assistant/hive-mind/issues/1131
  * This test validates the fix for "fatal: empty ident name" errors
  */
 
-import { checkGitIdentity, repairGitIdentity } from '../src/git.lib.mjs';
+import { checkGitIdentity, repairGitIdentity } from '../src/lib/git/index.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

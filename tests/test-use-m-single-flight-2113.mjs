@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Unit tests for src/use-m-single-flight.lib.mjs (Issue #2113).
+ * Unit tests for src/lib/runtime/modules/use-m-single-flight.mjs (Issue #2113).
  *
  * Root cause under test: use-m runs one `npm install -g <alias>@npm:<pkg>@<v>`
  * per `use()` call with no in-flight deduplication, and 38 modules under `src/`
@@ -20,8 +20,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { aliasForSpecifier, parseSpecifier, installsFromNpm, acquireAliasLock, withAliasLock, wrapUseWithSingleFlight, resetSingleFlightState } from '../src/use-m-single-flight.lib.mjs';
-import { wrapUseWithRetry } from '../src/use-with-retry.lib.mjs';
+import { aliasForSpecifier, parseSpecifier, installsFromNpm, acquireAliasLock, withAliasLock, wrapUseWithSingleFlight, resetSingleFlightState } from '../src/lib/runtime/modules/use-m-single-flight.mjs';
+import { wrapUseWithRetry } from '../src/lib/runtime/modules/use-with-retry.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -305,7 +305,7 @@ await test('withAliasLock releases the lock when the body throws', async () => {
 await test('ensureUseM installs the single-flight guard', async () => {
   resetSingleFlightState();
   delete globalThis.use;
-  const { ensureUseM } = await import('../src/use-m-bootstrap.lib.mjs');
+  const { ensureUseM } = await import('../src/lib/runtime/modules/use-m-bootstrap.mjs');
   const fetchUseMCode = async () => '({ use: async () => { globalThis.__2113Calls = (globalThis.__2113Calls || 0) + 1; return { $: "dollar" }; } })';
   globalThis.__2113Calls = 0;
   const use = await ensureUseM({ fetchUseMCode });

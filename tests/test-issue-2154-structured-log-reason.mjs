@@ -30,9 +30,9 @@
 
 import assert from 'assert/strict';
 
-import { buildExecuteAndUpdateMessage } from '../src/telegram-command-execution.lib.mjs';
-import { formatStartingWorkSessionMessage } from '../src/work-session-formatting.lib.mjs';
-import { resetSessionMonitorForTests, setSessionLogger, setSessionStore, trackSession, untrackSession } from '../src/session-monitor.lib.mjs';
+import { buildExecuteAndUpdateMessage } from '../src/lib/telegram/messages/telegram-command-execution.mjs';
+import { formatStartingWorkSessionMessage } from '../src/lib/logging/work-session-formatting.mjs';
+import { resetSessionMonitorForTests, setSessionLogger, setSessionStore, trackSession, untrackSession } from '../src/lib/sessions/monitor/index.mjs';
 
 let passed = 0;
 let failed = 0;

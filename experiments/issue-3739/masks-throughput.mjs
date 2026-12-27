@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { sanitizeFileToFile } from '@link-foundation/sensitive-data-sanitizer';
-import { sanitizeLogFileToFileBounded } from '../../src/log-sanitize-worker.lib.mjs';
+import { sanitizeLogFileToFileBounded } from '../../src/lib/logging/sanitize-worker.mjs';
 
 const workDir = process.argv[2];
 fs.mkdirSync(workDir, { recursive: true });

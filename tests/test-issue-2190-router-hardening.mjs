@@ -21,16 +21,16 @@
  *      no other way of auth.
  */
 import { EventEmitter } from 'node:events';
-import { buildRouterTaskEnv } from '../src/router-isolation.lib.mjs';
+import { buildRouterTaskEnv } from '../src/lib/router/isolation.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { acquireRouterSidecar, buildRouterSidecarRunArgs, readRouterSidecarPrimaryNetwork, resolveRouterUpstreamNetwork, ROUTER_SIDECAR_BIND_COMMAND, ROUTER_SIDECAR_UPSTREAM_NETWORK } from '../src/router-sidecar.lib.mjs';
-import { watchRouterTaskContainer } from '../src/router-task-isolation.lib.mjs';
-import { ROUTER_SIDECAR_CONTAINER_NAME, ROUTER_SIDECAR_IMAGE, ROUTER_SIDECAR_NETWORK_ALIAS, ROUTER_SIDECAR_NETWORK_NAME, ROUTER_SIDECAR_PORT } from '../src/router-isolation.lib.mjs';
-import { CLAUDE_SETTINGS_AUTH_ENV_KEYS, DEFAULT_ROUTER_AUTH_GUARD_INTERVAL_MS, describeRouterAuthSurface, EXIT_CODE_ROUTER_AUTH_VIOLATION, formatRouterAuthViolation, inspectRouterAuthSurface, isRouterAuthGuardRequired, readCodexProviderPin, resolveRouterAuthGuardIntervalMs, ROUTER_CODEX_PROVIDER_ID, startRouterAuthGuard } from '../src/router-auth-guard.lib.mjs';
-import { EXIT_CODE_INSUFFICIENT_DISK_SPACE } from '../src/disk-guard.lib.mjs';
-import { ROUTER_STORAGE_INSPECT_FORMAT } from '../src/router-storage-contract.lib.mjs';
+import { acquireRouterSidecar, buildRouterSidecarRunArgs, readRouterSidecarPrimaryNetwork, resolveRouterUpstreamNetwork, ROUTER_SIDECAR_BIND_COMMAND, ROUTER_SIDECAR_UPSTREAM_NETWORK } from '../src/lib/router/sidecar.mjs';
+import { watchRouterTaskContainer } from '../src/lib/router/task-isolation.mjs';
+import { ROUTER_SIDECAR_CONTAINER_NAME, ROUTER_SIDECAR_IMAGE, ROUTER_SIDECAR_NETWORK_ALIAS, ROUTER_SIDECAR_NETWORK_NAME, ROUTER_SIDECAR_PORT } from '../src/lib/router/isolation.mjs';
+import { CLAUDE_SETTINGS_AUTH_ENV_KEYS, DEFAULT_ROUTER_AUTH_GUARD_INTERVAL_MS, describeRouterAuthSurface, EXIT_CODE_ROUTER_AUTH_VIOLATION, formatRouterAuthViolation, inspectRouterAuthSurface, isRouterAuthGuardRequired, readCodexProviderPin, resolveRouterAuthGuardIntervalMs, ROUTER_CODEX_PROVIDER_ID, startRouterAuthGuard } from '../src/lib/router/auth-guard.mjs';
+import { EXIT_CODE_INSUFFICIENT_DISK_SPACE } from '../src/lib/resources/disk-guard.mjs';
+import { ROUTER_STORAGE_INSPECT_FORMAT } from '../src/lib/router/storage-contract.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -114,7 +114,7 @@ const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hive-mind-test-2190-'));
 const testEnv = { HIVE_MIND_STATE_DIR: stateDir, HOME: stateDir };
 const acquireWith = (docker, extra = {}) => acquireRouterSidecar({ sessionId: extra.sessionId || 'session-2190', env: testEnv, run: docker.run, homeDir: stateDir, resolveCodexMounts: async () => [], existsSync: target => target.endsWith('.claude'), healthAttempts: 1, sleepImpl: async () => {}, ...extra });
 const releaseWith = async (docker, sessionId = 'session-2190') => {
-  const { releaseRouterSidecar } = await import('../src/router-sidecar.lib.mjs');
+  const { releaseRouterSidecar } = await import('../src/lib/router/sidecar.mjs');
   return releaseRouterSidecar({ sessionId, env: testEnv, run: docker.run });
 };
 

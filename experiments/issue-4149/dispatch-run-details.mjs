@@ -13,8 +13,8 @@
  *
  * Usage: node experiments/issue-4149/dispatch-run-details.mjs <owner/repo> <workflow.yml> <ref> [--dispatch]
  */
-import { ghApi } from '../../scripts/github-actions.lib.mjs';
-import { dispatchRequestBody, dispatchedRunUrl } from '../../scripts/dispatch-checks.lib.mjs';
+import { ghApi } from '../../src/lib/github/automation/actions.mjs';
+import { dispatchRequestBody, dispatchedRunUrl } from '../../src/lib/github/automation/dispatch-checks.mjs';
 
 const [repository, workflow, ref, flag] = process.argv.slice(2);
 if (!repository || !workflow || !ref) {

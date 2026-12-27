@@ -1,8 +1,8 @@
 // Finite, repeatable synthetic binary probe; at most twelve 200 KiB inputs.
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
-import { createCredentialStreamSanitizer } from '../../src/credential-sanitization-core.lib.mjs';
-import { findCredentialFindings } from '../../src/sensitive-data-sanitizer.lib.mjs';
+import { createCredentialStreamSanitizer } from '../../src/lib/logging/sanitize/credential-sanitization-core.mjs';
+import { findCredentialFindings } from '../../src/lib/logging/sanitize/sensitive-data-sanitizer.mjs';
 
 for (let seed = 0; seed < 12; seed++) {
   const bytes = Buffer.alloc(150000);

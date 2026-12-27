@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { sanitizeLogContent, hexHasCommitEvidence } from '../src/token-sanitization.lib.mjs';
+import { sanitizeLogContent, hexHasCommitEvidence } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 const sha = '7819203e20e6098845848bfe15724ead6ac6f75a';
 const bareLine = `[2026-10-31T17:52:31.110Z] [STDOUT] ${sha}\n`;
@@ -39,7 +39,7 @@ test('a bare 40-hex value without any commit evidence is still masked', async ()
 });
 
 test('session-progress git probes do not mirror their stdout into the log', () => {
-  const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'session-progress.lib.mjs'), 'utf8');
+  const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'lib/sessions/progress.mjs'), 'utf8');
   assert.match(source, /command\(\{ cwd: tempDir, mirror: false \}\)`git status --porcelain 2>&1`/);
   assert.match(source, /command\(\{ cwd: tempDir, mirror: false \}\)`git rev-parse HEAD 2>&1`/);
 });

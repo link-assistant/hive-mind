@@ -27,7 +27,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { createFormalAiAttributionSession } from '../../src/formal-ai-attribution.lib.mjs';
+import { createFormalAiAttributionSession } from '../../src/lib/formal-ai/attribution.mjs';
 
 const METRIC = process.env.FORMAL_AI_METRIC_BIN || '/tmp/metric-build/metric';
 const ISSUE = 2229;

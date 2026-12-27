@@ -14,7 +14,7 @@
  *      only thing that rejected it),
  *   2. the allowedTypes gate rejects it with the old list and accepts it with
  *      the new one, while still rejecting the list URLs it always rejected,
- *   3. the /solve handler in src/telegram-bot.mjs passes 'repo' in allowedTypes,
+ *   3. the /solve handler in src/cli/telegram-bot.mjs passes 'repo' in allowedTypes,
  *   4. the info block label for a repository URL is the generic "URL" one — a
  *      repository is neither an issue nor a pull request,
  *   5. validateGitHubEntityExistence() skips the issue/PR existence check when
@@ -27,8 +27,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { parseGitHubUrl } from '../src/github-url-parser.lib.mjs';
-import { buildTelegramInfoBlock } from '../src/telegram-ui-messages.lib.mjs';
+import { parseGitHubUrl } from '../src/lib/github/urls/url-parser.mjs';
+import { buildTelegramInfoBlock } from '../src/lib/telegram/messages/telegram-ui-messages.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const srcDir = path.join(__dirname, '..', 'src');
@@ -100,7 +100,7 @@ console.log('\n📋 the allowedTypes gate (reproduction + fix)\n');
 
 console.log('\n📋 source guard: the /solve handler allows repository URLs\n');
 {
-  const source = fs.readFileSync(path.join(srcDir, 'telegram-bot.mjs'), 'utf8');
+  const source = fs.readFileSync(path.join(srcDir, 'cli/telegram-bot.mjs'), 'utf8');
   const lines = source.split('\n');
   const callLine = lines.find(line => line.includes('validateGitHubUrl(userArgs') && line.includes("positionalNames: ['issue-url']"));
 
@@ -163,7 +163,7 @@ console.log('\n📋 info block label for a repository URL\n');
   assertEqual('issue info block shows exactly the issue URL', urlLineOf(issueBlock).url, ISSUE_URL);
   assertEqual('issue info block keeps the issue label', urlLineOf(issueBlock).label, urlLineOf(buildTelegramInfoBlock({ urlKind: 'issue', url: REPO_URL })).label);
 
-  const source = fs.readFileSync(path.join(srcDir, 'telegram-bot.mjs'), 'utf8');
+  const source = fs.readFileSync(path.join(srcDir, 'cli/telegram-bot.mjs'), 'utf8');
   assertTrue("telegram-bot.mjs maps a repo URL to the generic 'url' label", /urlKind:[^\n]*'repo'\s*\?\s*'url'/.test(source), 'urlKind expression does not handle repo');
 }
 
@@ -171,7 +171,7 @@ console.log('\n📋 the entity pre-check tolerates a missing issue/PR number\n')
 {
   // A repository URL has no number, so validateGitHubEntityExistence must stop
   // after the user/repo/branch checks instead of looking up issue #undefined.
-  const source = fs.readFileSync(path.join(srcDir, 'github-entity-validation.lib.mjs'), 'utf8');
+  const source = fs.readFileSync(path.join(srcDir, 'lib/github/entity-validation.mjs'), 'utf8');
   assertTrue('validateGitHubEntityExistence guards the issue/PR check with `if (number)`', /\/\/ Step 3[^\n]*\n\s*if \(number\) \{/.test(source), 'no `if (number)` guard found before the issue/PR existence check');
 }
 

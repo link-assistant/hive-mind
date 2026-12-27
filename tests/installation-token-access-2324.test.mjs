@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import { repositoryWriteAccess } from '../src/github-write-access.lib.mjs';
+import { repositoryWriteAccess } from '../src/lib/github/repositories/write-access.mjs';
 
 test('unknown roles stay unknown and explicit user roles retain their meaning', () => {
   for (const permissions of [null, {}, undefined]) assert.equal(repositoryWriteAccess(permissions, 'github_pat_fixture'), null);

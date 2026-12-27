@@ -6,7 +6,7 @@
  *
  * 1. `📁 Keeping directory (--no-auto-cleanup): /tmp/gh-issue-solver-…` appeared 6 times, but
  *    `--no-auto-cleanup` was never passed on any command line. The workspaces were kept because
- *    solve defaults auto-cleanup to off for public repositories (src/solve.mjs), and naming a flag
+ *    solve defaults auto-cleanup to off for public repositories (src/cli/solve.mjs), and naming a flag
  *    nobody passed hid the real reason the disk was filling up.
  * 2. `⚠️  Log comment too long (… chars), GitHub limit is … chars` was reported as a warning even
  *    though the very next thing the code does is upload the log via gh-upload-log — the handled,
@@ -48,7 +48,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 /** Run cleanupTempDirectory() against a directory that does not exist and capture what it logs. */
 const captureCleanupOutput = async argv => {
-  const { cleanupTempDirectory } = await import('../src/solve.repository.lib.mjs');
+  const { cleanupTempDirectory } = await import('../src/lib/github/repositories/repository.mjs');
   const originalWrite = process.stdout.write.bind(process.stdout);
   let output = '';
   process.stdout.write = chunk => {
@@ -83,7 +83,7 @@ await test('an explicit --no-auto-cleanup is still reported as the flag', async 
 
 console.log('\nsrc/solve.mjs — the default records its own origin:\n');
 
-const solveSrc = readFileSync(join(__dirname, '..', 'src', 'solve.mjs'), 'utf8');
+const solveSrc = readFileSync(join(__dirname, '..', 'src', 'cli/solve.mjs'), 'utf8');
 
 await test('solve.mjs marks the visibility-based default', async () => {
   assert(solveSrc.includes("argv.autoCleanupSource = 'repository-visibility-default'"), 'solve.mjs should record that auto-cleanup was defaulted, not requested');
@@ -92,9 +92,9 @@ await test('solve.mjs marks the visibility-based default', async () => {
   assert(defaultIndex !== -1 && sourceIndex > defaultIndex, 'the marker must be set where the default is applied');
 });
 
-console.log('\nsrc/github.lib.mjs — a handled long log is not a warning:\n');
+console.log('\nsrc/lib/github/index.mjs — a handled long log is not a warning:\n');
 
-const githubSrc = readFileSync(join(__dirname, '..', 'src', 'github.lib.mjs'), 'utf8');
+const githubSrc = readFileSync(join(__dirname, '..', 'src', 'lib/github/index.mjs'), 'utf8');
 
 await test('the long-log path is informational and names the fallback', async () => {
   assert(githubSrc.includes('Log comment too long'), 'the long-log branch should still be logged');

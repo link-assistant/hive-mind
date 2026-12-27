@@ -1,0 +1,115 @@
+bash: scripts/docker-hive-source.sh: No such file or directory
+bash: scripts/docker-hive-source.sh: No such file or directory
+✖ Dockerfile runs all three installed helpers from the resolved source directory (1.120708ms)
+✖ Dockerfile.dind runs all three installed helpers from the resolved source directory (0.946959ms)
+✖ coolify/Dockerfile runs all three installed helpers from the resolved source directory (0.206291ms)
+✖ image tools resolve through a global hive symlink to ./src/cli/hive.mjs (3.782166ms)
+✖ image tools resolve through a global hive symlink to src/hive.mjs (1.969583ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 0
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 47.863542
+
+✖ failing tests:
+
+test at tests/image-launcher-4430.test.mjs:16:3
+✖ Dockerfile runs all three installed helpers from the resolved source directory (1.120708ms)
+  AssertionError [ERR_ASSERTION]: Dockerfile must resolve install-native-gemini.mjs from the installed package
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798012322652/tests/image-launcher-4430.test.mjs:21:14)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.start (node:internal/test_runner/test:1306:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:363:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/image-launcher-4430.test.mjs:16:3
+✖ Dockerfile.dind runs all three installed helpers from the resolved source directory (0.946959ms)
+  AssertionError [ERR_ASSERTION]: Dockerfile.dind must resolve install-native-gemini.mjs from the installed package
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798012322652/tests/image-launcher-4430.test.mjs:21:14)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1018:18)
+      at Test.postRun (node:internal/test_runner/test:1588:19)
+      at Test.run (node:internal/test_runner/test:1511:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:363:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/image-launcher-4430.test.mjs:16:3
+✖ coolify/Dockerfile runs all three installed helpers from the resolved source directory (0.206291ms)
+  AssertionError [ERR_ASSERTION]: coolify/Dockerfile must resolve install-native-gemini.mjs from the installed package
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798012322652/tests/image-launcher-4430.test.mjs:21:14)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1018:18)
+      at Test.postRun (node:internal/test_runner/test:1588:19)
+      at Test.run (node:internal/test_runner/test:1511:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/image-launcher-4430.test.mjs:27:3
+✖ image tools resolve through a global hive symlink to ./src/cli/hive.mjs (3.782166ms)
+  Error: Command failed: bash scripts/docker-hive-source.sh
+  bash: scripts/docker-hive-source.sh: No such file or directory
+
+      at genericNodeError (node:internal/errors:999:15)
+      at wrappedFn (node:internal/errors:544:14)
+      at checkExecSyncError (node:child_process:1024:11)
+      at execFileSync (node:child_process:1060:15)
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798012322652/tests/image-launcher-4430.test.mjs:31:20)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1018:18)
+      at Test.postRun (node:internal/test_runner/test:1588:19)
+      at Test.run (node:internal/test_runner/test:1511:12) {
+    status: 127,
+    signal: null,
+    output: [ null, '', 'bash: scripts/docker-hive-source.sh: No such file or directory\n' ],
+    pid: 5679,
+    stdout: '',
+    stderr: 'bash: scripts/docker-hive-source.sh: No such file or directory\n'
+  }
+
+test at tests/image-launcher-4430.test.mjs:27:3
+✖ image tools resolve through a global hive symlink to src/hive.mjs (1.969583ms)
+  Error: Command failed: bash scripts/docker-hive-source.sh
+  bash: scripts/docker-hive-source.sh: No such file or directory
+
+      at genericNodeError (node:internal/errors:999:15)
+      at wrappedFn (node:internal/errors:544:14)
+      at checkExecSyncError (node:child_process:1024:11)
+      at execFileSync (node:child_process:1060:15)
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798012322652/tests/image-launcher-4430.test.mjs:31:20)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1018:18)
+      at Test.postRun (node:internal/test_runner/test:1588:19)
+      at Test.run (node:internal/test_runner/test:1511:12) {
+    status: 127,
+    signal: null,
+    output: [ null, '', 'bash: scripts/docker-hive-source.sh: No such file or directory\n' ],
+    pid: 5680,
+    stdout: '',
+    stderr: 'bash: scripts/docker-hive-source.sh: No such file or directory\n'
+  }

@@ -10,8 +10,8 @@
 import assert from 'assert';
 
 const { CLAUDE_MODELS, CODEX_MODELS, MODELS_SUPPORTING_1M_CONTEXT, validateModelName, supports1mContext, getAvailableModelNames, claudeModels, codexModels, defaultModels, defaultFallbackModels, resolveDefaultFallbackModel, resolveModelId, mapModelForTool, getModelMapForTool, primaryModelNames } = await import('../src/models/index.mjs');
-const { mapModelToId, availableModels } = await import('../src/claude.lib.mjs');
-const { isFable5, isMythos5, isFable5OrMythos5, supportsEffortLevel, supportsXHighEffortLevel, supportsMaxEffortLevel, getMaxOutputTokensForModel } = await import('../src/config.lib.mjs');
+const { mapModelToId, availableModels } = await import('../src/lib/agents/tools/claude.mjs');
+const { isFable5, isMythos5, isFable5OrMythos5, supportsEffortLevel, supportsXHighEffortLevel, supportsMaxEffortLevel, getMaxOutputTokensForModel } = await import('../src/lib/config/config.mjs');
 
 console.log('Testing new model support (Issue #2202)\n');
 
@@ -63,7 +63,7 @@ test('claude-fable-5-1 resolves in CLAUDE_MODELS', () => {
   assert.strictEqual(CLAUDE_MODELS['claude-fable-5-1'], 'claude-fable-5-1');
 });
 
-test('fable-5-1 resolves in availableModels (claude.lib.mjs)', () => {
+test('fable-5-1 resolves in availableModels (lib/agents/tools/claude.mjs)', () => {
   assert.strictEqual(availableModels['fable-5-1'], 'claude-fable-5-1');
 });
 
@@ -296,8 +296,8 @@ test('the claude default stays opus (Fable 5.1 is $10/$50 vs Opus 5 $5/$25)', ()
   assert.strictEqual(defaultModels.claude, 'opus');
 });
 
-test('the Codex default is GPT-6.2 Sol', () => {
-  assert.strictEqual(defaultModels.codex, 'gpt-6.2-sol');
+test('the Codex default is GPT-6.3 Astra', () => {
+  assert.strictEqual(defaultModels.codex, 'gpt-6.3-astra');
 });
 
 // ============================================================
@@ -308,8 +308,8 @@ console.log('\n=== 9. Backward Compatibility ===');
 const preservedClaudeAliases = {
   // Bare aliases follow Claude Code's own aliases (Issue #2771); the pinned
   // 5.0 / 4.5 snapshots stay reachable through their versioned aliases.
-  opus: 'claude-opus-5-5',
-  sonnet: 'claude-sonnet-5-5',
+  opus: 'claude-opus-5-6',
+  sonnet: 'claude-sonnet-5-6',
   haiku: 'claude-haiku-5-5',
   'opus-5': 'claude-opus-5',
   'sonnet-5': 'claude-sonnet-5',

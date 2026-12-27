@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { awaitInstallableVariants, VARIANT_INSTALLABLE_ATTEMPTS, VARIANT_INSTALLABLE_DELAY_MS, VARIANT_INSTALLABLE_MAX_DELAY_MS } from '../scripts/native-codex-packages.mjs';
-import { checkInstallable, pinnedVariantSpecs, waitUntilInstallable } from '../scripts/npm-installable.lib.mjs';
+import { checkInstallable, pinnedVariantSpecs, waitUntilInstallable } from '../scripts/lib/npm-installable.mjs';
 import { describeNonRetryableFailure, isNonRetryableFailure } from '../scripts/publish-failure-classifier.mjs';
 import { DEFAULT_VERIFY_ATTEMPTS, DEFAULT_VERIFY_DELAY_MS, DEFAULT_VERIFY_MAX_DELAY_MS, publishWithRetry } from '../scripts/publish-to-npm.mjs';
 

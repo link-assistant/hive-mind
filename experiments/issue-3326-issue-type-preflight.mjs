@@ -3,7 +3,7 @@
 // Usage: node experiments/issue-3326-issue-type-preflight.mjs owner/repo [Type]
 // `gh issue create --type` creates the issue first and resolves the type
 // afterwards, so an unsupported type leaves an issue behind while gh exits 1.
-import { getRepositoryIssueTypes, resolveSupportedIssueType } from '../src/task.issue-creation.lib.mjs';
+import { getRepositoryIssueTypes, resolveSupportedIssueType } from '../src/lib/github/task/issue-creation.mjs';
 
 const [fullName = 'konard/medical-neural-network-ml', issueType = 'Bug'] = process.argv.slice(2);
 const repository = { fullName };

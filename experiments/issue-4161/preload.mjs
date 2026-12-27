@@ -1,12 +1,13 @@
+import process from 'node:process';
 // Run the real solve entry point without downloading use-m or contacting a provider.
 import https from 'node:https';
 import { isBuiltin, syncBuiltinESMExports } from 'node:module';
 
 globalThis.use = async specifier => {
   if (isBuiltin(specifier)) return import(specifier);
-  if (specifier.startsWith('command-stream@') || specifier.startsWith('zx@')) return import('command-stream');
-  if (specifier.startsWith('getenv@')) return (name, fallback) => process.env[name] ?? fallback;
-  if (specifier.startsWith('links-notation@')) {
+  if (specifier === 'command-stream' || specifier.startsWith('command-stream@') || specifier.startsWith('zx@')) return import('command-stream');
+  if (specifier === 'getenv' || specifier.startsWith('getenv@')) return (name, fallback) => process.env[name] ?? fallback;
+  if (specifier === 'links-notation' || specifier.startsWith('links-notation@')) {
     return {
       Parser: class {
         parse() {

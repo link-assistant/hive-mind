@@ -13,9 +13,9 @@
  */
 
 import assert from 'node:assert/strict';
-import { extractMergeTargetUrlFromText, parseMergeTargetUrl } from '../src/github-merge-targets.lib.mjs';
-import { shouldIgnoreMergeCommand } from '../src/telegram-merge-command.lib.mjs';
-import { MergeItemStatus, MergeQueueProcessor, MERGE_CONFLICT_SKIP_REASON } from '../src/telegram-merge-queue.lib.mjs';
+import { extractMergeTargetUrlFromText, parseMergeTargetUrl } from '../src/lib/github/merge/targets.mjs';
+import { shouldIgnoreMergeCommand } from '../src/lib/telegram/merge/command.mjs';
+import { MergeItemStatus, MergeQueueProcessor, MERGE_CONFLICT_SKIP_REASON } from '../src/lib/telegram/merge/queue.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;

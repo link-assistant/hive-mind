@@ -16,7 +16,7 @@ for name, expected in (
     ('hive-gemini-shell-history.mjs', 'c1b5b1abca32643ae0674779fe21bcf5713795906b9f6aac0d57a0ce3774e2f0'),
     ('hive-gemini-tracker-history.mjs', '11e56b631ab984ad8bb7992586a9e6e8b0030fba5e47c1e9b0f2c4fb9497b2c1'),
     ('hive-gemini-tracker-transactions.mjs', 'c504c700a3c11e6d25777e8b495bfba043c729cd67a91fc476465379bb667fd9'),
-    ('hive-gemini-git-lock.mjs', '6271784aa3773fc3a54056bf1ce8fd7b1f2da3a813e01537c47bcbc6d674c568'),
+    ('hive-gemini-git-lock.mjs', '10f8550203e4cdd9c047b206a529b3121f54cc65a8a6919427e0f0658e57189c'),
 ):
     if hashlib.sha256((bundle / name).read_bytes()).hexdigest() != expected:
         raise SystemExit('Refusing changed prerequisite native Gemini Git helpers.')

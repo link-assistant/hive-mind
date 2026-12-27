@@ -1,0 +1,78 @@
+title:	Check for all false positives, false negatives, warnings and errors in CI/CD and fix them all
+state:	OPEN
+author:	konard (Konstantin Diachenko)
+labels:	bug
+comments:	0
+assignees:
+projects:
+milestone:
+issue-type:	Bug
+parent:
+sub-issues:
+sub-issues-completed:
+blocked-by:
+blocking:
+number:	4441
+--
+### Recent CI/CD runs on `main`
+
+| Workflow | Status | Conclusion | Commit | Run |
+| --- | --- | --- | --- | --- |
+| helm in /helm/hive-mind - Update #1823708474 | completed | success | `f399fe8` | [run](https://github.com/link-assistant/hive-mind/actions/runs/51800363169) |
+| E2E Hello World Matrix | completed | success | `f399fe8` | [run](https://github.com/link-assistant/hive-mind/actions/runs/51798679872) |
+| Broken Link Checker | completed | success | `f399fe8` | [run](https://github.com/link-assistant/hive-mind/actions/runs/51796162514) |
+| Checks and release | completed | failure | `f399fe8` | [run](https://github.com/link-assistant/hive-mind/actions/runs/51796162624) |
+| Security | completed | success | `f399fe8` | [run](https://github.com/link-assistant/hive-mind/actions/runs/51796162621) |
+| Workflows | completed | success | `f399fe8` | [run](https://github.com/link-assistant/hive-mind/actions/runs/51796162495) |
+| Cleanup Test Repositories | completed | failure | `a2bec1b` | [run](https://github.com/link-assistant/hive-mind/actions/runs/51775426167) |
+| Dependabot Health | completed | success | `a2bec1b` | [run](https://github.com/link-assistant/hive-mind/actions/runs/51662097364) |
+| Formal AI Draft | completed | failure | `a2bec1b` | [run](https://github.com/link-assistant/hive-mind/actions/runs/51631466365) |
+| Graph Update: pip in /docs/case-studies/issue-3863/raw #1690812806 | completed | success | `b245deb` | [run](https://github.com/link-assistant/hive-mind/actions/runs/42657181071) |
+
+Use all the best practices from CI/CD templates (check full file tree to compare for all GitHub workflow and CI/CD scripts file), if the same issue is found in template report issue also in templates:
+
+- https://github.com/link-foundation/js-ai-driven-development-pipeline-template
+- https://github.com/link-foundation/python-ai-driven-development-pipeline-template
+- https://github.com/link-foundation/rust-ai-driven-development-pipeline-template
+- https://github.com/link-foundation/cpp-ai-driven-development-pipeline-template
+
+We should compare all files, so we don't have more CI/CD errors in the future and reuse all the best practices from these templates.
+
+Follow the CI/CD best practices collected in [https://github.com/link-assistant/hive-mind/blob/main/docs/CI-CD-BEST-PRACTICES.md](https://github.com/link-assistant/hive-mind/blob/main/docs/CI-CD-BEST-PRACTICES.md).
+
+Please plan and execute everything in this single pull request, you have unlimited time and context, as context auto-compacts and you can continue indefinitely, until it is each and every requirement fully addressed, and everything is totally done.
+
+---
+
+<details>
+<summary>Context collected by <code>/fix --ci-cd</code></summary>
+
+- **Repository:** [link-assistant/hive-mind](https://github.com/link-assistant/hive-mind)
+- **Default branch:** `main`
+- **Latest commit:** `f399fe8` ([commit](https://github.com/link-assistant/hive-mind/commit/f399fe8ac7e03ec2ab3aebd08b436ae27c065eca)) — Merge pull request #4440 from link-assistant/issue-4439-a4c8b3cd2921
+- **CI/CD runs found:** 10 (3 not passing)
+
+**Detected languages**
+
+- **JavaScript** — 91.3%
+- **Python** — 4.8%
+- **Shell** — 2.7%
+- **Rust** — 0.6%
+- **Dockerfile** — 0.3%
+- **C** — 0.2%
+- **TypeScript** — 0.0%
+- **Go Template** — 0.0%
+- **HTML** — 0.0%
+
+**Recommended CI/CD templates**
+
+Apply the best practices from these templates, in priority order (most-used language first):
+
+1. **JavaScript / TypeScript** — [link-foundation/js-ai-driven-development-pipeline-template](https://github.com/link-foundation/js-ai-driven-development-pipeline-template) _(detected: JavaScript, TypeScript)_
+2. **Python** — [link-foundation/python-ai-driven-development-pipeline-template](https://github.com/link-foundation/python-ai-driven-development-pipeline-template) _(detected: Python)_
+3. **Rust** — [link-foundation/rust-ai-driven-development-pipeline-template](https://github.com/link-foundation/rust-ai-driven-development-pipeline-template) _(detected: Rust)_
+4. **C / C++** — [link-foundation/cpp-ai-driven-development-pipeline-template](https://github.com/link-foundation/cpp-ai-driven-development-pipeline-template) _(detected: C)_
+
+Other detected languages without a dedicated template: Shell, Dockerfile, Go Template, HTML.
+
+</details>

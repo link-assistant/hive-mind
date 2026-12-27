@@ -26,7 +26,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { findJobs, findJobsMissingTimeout } from '../scripts/workflow-lint.lib.mjs';
+import { findJobs, findJobsMissingTimeout } from '../scripts/lib/workflow-lint.mjs';
 
 // --- The scanner ----------------------------------------------------------
 

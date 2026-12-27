@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { getAgentModelOverlayEnv } from '../../src/agent-model-overlay.lib.mjs';
+import { getAgentModelOverlayEnv } from '../../src/lib/agents/model-overlay.mjs';
 import { defaultModels } from '../../src/models/catalog.mjs';
 import { mapModelForTool } from '../../src/models/index.mjs';
 

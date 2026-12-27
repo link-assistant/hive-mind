@@ -21,7 +21,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { pushWithRebaseRetry } from '../scripts/version-and-commit.lib.mjs';
+import { pushWithRebaseRetry } from '../scripts/lib/version-and-commit.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'issue-2220-'));
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();

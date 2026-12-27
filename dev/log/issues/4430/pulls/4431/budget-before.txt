@@ -1,0 +1,32 @@
+✔ health checks distinguish an empty page from missing or malformed GitHub pages (0.727625ms)
+✔ missing Actions pages cannot trigger a successful local fallback (0.066417ms)
+✔ partial GraphQL data cannot be mistaken for an empty fixture inventory (0.181041ms)
+✔ an absent REST timestamp never qualifies a fixture for deletion (0.259791ms)
+✖ mandatory cleanup cannot report success without finishing the inventory (0.451375ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 4
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 42.841084
+
+✖ failing tests:
+
+test at tests/ci-pagination-4430.test.mjs:38:1
+✖ mandatory cleanup cannot report success without finishing the inventory (0.451375ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  0 !== 1
+
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798012322652/tests/ci-pagination-4430.test.mjs:43:12)
+      at async Test.run (node:internal/test_runner/test:1453:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

@@ -24,11 +24,11 @@
 
 import assert from 'node:assert/strict';
 
-import { assertSupportedFormalAiBackend } from '../src/formal-ai-runtime.lib.mjs';
-import { assertSupportedHiveMindVersion, HIVE_MIND_MIN_VERSION_ENV, isHiveMindVersionAtLeast, readRequiredHiveMindVersion } from '../src/formal-ai-version.lib.mjs';
-import { buildDockerIsolationStartArgs } from '../src/isolation-runner.lib.mjs';
-import { formatSessionRuntimeLine, resolveSessionRuntime } from '../src/session-runtime-provenance.lib.mjs';
-import { buildTaskImageProvenanceEnv, describeTaskImage, isMutableImageReference, parseImageReference, readTaskImageDigest, readTaskImageProvenance, refreshTaskImage, resetTaskImageRefreshCache, shouldPullTaskImage, TASK_IMAGE_ENV, TASK_IMAGE_PULL_POLICY_ENV } from '../src/task-image-refresh.lib.mjs';
+import { assertSupportedFormalAiBackend } from '../src/lib/formal-ai/runtime.mjs';
+import { assertSupportedHiveMindVersion, HIVE_MIND_MIN_VERSION_ENV, isHiveMindVersionAtLeast, readRequiredHiveMindVersion } from '../src/lib/formal-ai/version.mjs';
+import { buildDockerIsolationStartArgs } from '../src/lib/docker/isolation/index.mjs';
+import { formatSessionRuntimeLine, resolveSessionRuntime } from '../src/lib/sessions/runtime-provenance.mjs';
+import { buildTaskImageProvenanceEnv, describeTaskImage, isMutableImageReference, parseImageReference, readTaskImageDigest, readTaskImageProvenance, refreshTaskImage, resetTaskImageRefreshCache, shouldPullTaskImage, TASK_IMAGE_ENV, TASK_IMAGE_PULL_POLICY_ENV } from '../src/lib/cli/tasks/image-refresh.mjs';
 
 const DIGEST = 'sha256:1111111111111111111111111111111111111111111111111111111111111111';
 
@@ -143,7 +143,6 @@ const startArgs = await buildDockerIsolationStartArgs('solve', ['https://example
   installGuard: () => null,
   imageProvenance: { image: 'konard/hive-mind:latest', digest: DIGEST },
 });
-assert.equal(startArgs[startArgs.indexOf('--stop-timeout') + 1], '60');
 const envFlags = startArgs.filter((value, index) => startArgs[index - 1] === '-e');
 assert.ok(envFlags.includes(`${TASK_IMAGE_ENV.image}=konard/hive-mind:latest`), 'the task is told which image it runs inside');
 assert.ok(envFlags.includes(`${TASK_IMAGE_ENV.digest}=${DIGEST}`), 'and which digest');

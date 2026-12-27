@@ -32,7 +32,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
-import { LOCKFILE_AGENTS, detectAgentFromLockfiles, readDeclaredAgent, inspectPackageManager } from '../scripts/check-package-manager.lib.mjs';
+import { LOCKFILE_AGENTS, detectAgentFromLockfiles, readDeclaredAgent, inspectPackageManager } from '../scripts/lib/check-package-manager.mjs';
 
 console.log('=== Issue #2198 — release must not resolve a package manager that is not installed ===\n');
 

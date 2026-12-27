@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 /**
  * Create a changeset file for manual releases

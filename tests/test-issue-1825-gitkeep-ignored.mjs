@@ -24,7 +24,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 // Use use-m to dynamically import command-stream (matches the rest of the suite).
 const use = await ensureUseM();
@@ -34,7 +34,7 @@ const fs = (await use('fs')).promises;
 const path = (await use('path')).default;
 const os = (await use('os')).default;
 
-const { addPlaceholderFileToGit, removePlaceholderFromGitignore, stagePlaceholderFileOrExplain } = await import('../src/solve.auto-pr-placeholder.lib.mjs');
+const { addPlaceholderFileToGit, removePlaceholderFromGitignore, stagePlaceholderFileOrExplain } = await import('../src/lib/github/pulls/auto-pr-placeholder.mjs');
 
 async function createTestRepo({ gitignore } = {}) {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'test-issue-1825-'));

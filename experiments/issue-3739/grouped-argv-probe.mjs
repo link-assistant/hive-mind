@@ -1,6 +1,6 @@
 // Finite synthetic probe: yargs accepts grouped short credential options.
-import { getLinoYargsFactory } from '../../src/cli-arguments.lib.mjs';
-import { createYargsConfig } from '../../src/telegram.config.lib.mjs';
+import { getLinoYargsFactory } from '../../src/lib/cli/arguments.mjs';
+import { createYargsConfig } from '../../src/lib/telegram/config.mjs';
 const yargs = getLinoYargsFactory();
 const value = 'synthetic-private-value';
 for (const args of [

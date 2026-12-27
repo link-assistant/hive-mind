@@ -6,6 +6,8 @@ import noUnderscorePassthroughWrapper from './eslint-rules/no-underscore-passthr
 import noLeakedTimers from './eslint-rules/no-leaked-timers.mjs';
 import noLeakedStreams from './eslint-rules/no-leaked-streams.mjs';
 import noDirectGhExec from './eslint-rules/no-direct-gh-exec.mjs';
+import noDiscardedCommandStream from './eslint-rules/no-discarded-command-stream.mjs';
+import requireNetworkRetry from './eslint-rules/require-network-retry.mjs';
 import noUnretriedGitNetwork from './eslint-rules/no-unretried-git-network.mjs';
 import requireSanitizedOutput from './eslint-rules/require-sanitized-output.mjs';
 import noUnsafeTelegramSend from './eslint-rules/no-unsafe-telegram-send.mjs';
@@ -62,6 +64,8 @@ const ghRateLimitPlugin = {
     'no-direct-gh-exec': noDirectGhExec,
     // Issue #2168: the git half of the same requirement.
     'no-unretried-git-network': noUnretriedGitNetwork,
+    'no-discarded-command-stream': noDiscardedCommandStream,
+    'require-network-retry': requireNetworkRetry,
   },
 };
 
@@ -90,7 +94,7 @@ const readBaseline = name => JSON.parse(readFileSync(new URL(`./eslint-rules/bas
 // Every module reachable from the bot entry point through relative imports.
 // Computed on each lint run, so a module the bot starts importing is covered
 // without editing a list.
-const botProcessFiles = computeImportClosure(fileURLToPath(new URL('./src/telegram-bot.mjs', import.meta.url)), {
+const botProcessFiles = computeImportClosure(fileURLToPath(new URL('./src/cli/telegram-bot.mjs', import.meta.url)), {
   rootDir: fileURLToPath(new URL('.', import.meta.url)),
 });
 
@@ -141,7 +145,7 @@ export default [
         URL: 'readonly',
       },
     },
-    files: ['src/**/*.{js,mjs,cjs}', 'scripts/**/*.{js,mjs,cjs}', 'eslint-rules/**/*.{js,mjs,cjs}', 'tests/**/*.{js,mjs,cjs}'],
+    files: ['src/**/*.{js,mjs,cjs}', 'scripts/**/*.{js,mjs,cjs}', 'eslint-rules/**/*.{js,mjs,cjs}', 'create-test-repo.mjs', 'cleanup-test-repos.mjs', 'tests/**/*.{js,mjs,cjs}'],
     rules: {
       'no-undef': 'error',
       'no-unused-vars': [
@@ -230,12 +234,14 @@ export default [
     // Issue #3552: scripts/ is covered too - the release script's single-shot
     // `git push` is exactly what GitHub's `fatal error in commit_refs` killed.
     // Tests drive local fixture repositories and stay out of scope.
-    files: ['src/**/*.{js,mjs,cjs}', 'scripts/**/*.{js,mjs,cjs}'],
+    files: ['src/**/*.{js,mjs,cjs}', 'scripts/**/*.{js,mjs,cjs}', 'create-test-repo.mjs', 'cleanup-test-repos.mjs'],
     plugins: {
       'gh-rate-limit': ghRateLimitPlugin,
     },
     rules: {
       'gh-rate-limit/no-unretried-git-network': 'error',
+      'gh-rate-limit/no-discarded-command-stream': 'error',
+      'gh-rate-limit/require-network-retry': 'error',
     },
   },
   {
@@ -276,7 +282,7 @@ export default [
     // that latency is felt by users waiting for a reply. A loop that must stay
     // sequential (polling, retries, ordered sends) says why in its
     // `eslint-disable` comment; `npm run lint` fails on any warning.
-    files: ['src/telegram-*.{js,mjs,cjs}', 'src/bot-*.{js,mjs,cjs}'],
+    files: ['src/cli/telegram-bot.mjs', 'src/lib/telegram/**/*.{js,mjs,cjs}', 'src/lib/github/auth/telegram-*.mjs'],
     rules: {
       'no-await-in-loop': 'warn',
     },

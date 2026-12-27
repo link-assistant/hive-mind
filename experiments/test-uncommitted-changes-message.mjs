@@ -37,7 +37,7 @@ console.log('='.repeat(70));
 console.log('\nTest 1: Message contains explicit COMMIT instruction');
 console.log('-'.repeat(70));
 
-const testFiles = [' M src/solve.watch.lib.mjs', '?? solve-log.txt'];
+const testFiles = [' M src/lib/github/solve/watch.mjs', '?? solve-log.txt'];
 const feedback = generateUncommittedChangesFeedback(testFiles, 1, 3);
 const feedbackText = feedback.join('\n');
 

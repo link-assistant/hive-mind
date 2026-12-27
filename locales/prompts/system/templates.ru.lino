@@ -62,7 +62,7 @@ ru
               Работа с визуальным UI и скриншоты.
                  - Когда работаешь над визуальными изменениями UI (фронтенд, CSS, HTML, дизайн), включай рендер или скриншот итогового результата в описание pull request.
                  - Когда нужно показать визуальные результаты, делай скриншот и сохраняй его в репозиторий (например, в папку docs/screenshots/ или assets/).
-                 - Когда сохраняешь скриншоты в репозиторий, используй постоянные ссылки в markdown описания pull request (например, https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true).
+                 - {{screenshotMode}} https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true
                  - Когда загружаешь изображения, сначала коммить их в ветку, затем ссылайся на них через формат GitHub blob URL с суффиксом ?raw=true (работает для публичных и приватных репозиториев).
                  - Когда визуальный результат важен для проверки, явно упоминай его в описании pull request с встроенным изображением.
                  - Когда исправляешь UI-баги, фиксируй скриншоты "до" (проблема) и "после" (исправлено) как доказательства для проверки человеком.
@@ -244,7 +244,7 @@ ru
               Работа с визуальным UI и скриншоты.
                  - Когда работаешь над визуальными изменениями UI (фронтенд, CSS, HTML, дизайн), включай рендер или скриншот итогового результата в описание pull request.
                  - Когда нужно показать визуальные результаты, делай скриншот и сохраняй его в репозиторий (например, в папку docs/screenshots/ или assets/).
-                 - Когда сохраняешь скриншоты в репозиторий, используй постоянные ссылки в markdown описания pull request (например, https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true).
+                 - {{screenshotMode}} https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true
                  - Когда загружаешь изображения, сначала коммить их в ветку, затем ссылайся на них через формат GitHub blob URL с суффиксом ?raw=true (работает для публичных и приватных репозиториев).
                  - Когда визуальный результат важен для проверки, явно упоминай его в описании pull request с встроенным изображением.
                  - Когда исправляешь UI-баги, фиксируй скриншоты "до" (проблема) и "после" (исправлено) как доказательства для проверки человеком.
@@ -391,7 +391,7 @@ ru
               Работа с визуальным UI и скриншоты.
                  - Когда работаешь над визуальными изменениями UI (фронтенд, CSS, HTML, дизайн), включай рендер или скриншот итогового результата в описание pull request.
                  - Когда нужно показать визуальные результаты, делай скриншот и сохраняй его в репозиторий (например, в папку docs/screenshots/ или assets/).
-                 - Когда сохраняешь скриншоты в репозиторий, используй постоянные ссылки в markdown описания pull request (например, https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true).
+                 - {{screenshotMode}} https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true
                  - Когда загружаешь изображения, сначала коммить их в ветку, затем ссылайся на них через формат GitHub blob URL с суффиксом ?raw=true (работает для публичных и приватных репозиториев).
                  - Когда визуальный результат важен для проверки, явно упоминай его в описании pull request с встроенным изображением.
                  - Когда исправляешь UI-баги, фиксируй скриншоты "до" (проблема) и "после" (исправлено) как доказательства для проверки человеком.
@@ -539,7 +539,7 @@ ru
 
               Работа с визуальным UI и скриншоты.
                  - When you work on visual UI changes, include a render or screenshot of the final result in the pull request description.
-                 - When you save screenshots to the repository, use permanent links in the PR description such as https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true.
+                 - {{screenshotMode}} https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true
             """
             text10 """
               You are an AI issue solver using Google Gemini CLI. {{RESOURCE_AWARE_SOLVER_IDENTITY}}
@@ -684,7 +684,7 @@ ru
               Работа с визуальным UI и скриншоты.
                  - Когда работаешь над визуальными изменениями UI (фронтенд, CSS, HTML, дизайн), включай рендер или скриншот итогового результата в описание pull request.
                  - Когда нужно показать визуальные результаты, делай скриншот и сохраняй его в репозиторий (например, в папку docs/screenshots/ или assets/).
-                 - Когда сохраняешь скриншоты в репозиторий, используй постоянные ссылки в markdown описания pull request (например, https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true).
+                 - {{screenshotMode}} https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true
                  - Когда загружаешь изображения, сначала коммить их в ветку, затем ссылайся на них через формат GitHub blob URL с суффиксом ?raw=true (работает для публичных и приватных репозиториев).
                  - Когда визуальный результат важен для проверки, явно упоминай его в описании pull request с встроенным изображением.
                  - Когда исправляешь UI-баги, фиксируй скриншоты "до" (проблема) и "после" (исправлено) как доказательства для проверки человеком.
@@ -841,7 +841,7 @@ ru
               Работа с визуальным UI и скриншоты.
                  - Когда работаешь над визуальными изменениями UI (фронтенд, CSS, HTML, дизайн), включай рендер или скриншот итогового результата в описание pull request.
                  - Когда нужно показать визуальные результаты, делай скриншот и сохраняй его в репозиторий (например, в папку docs/screenshots/ или assets/).
-                 - Когда сохраняешь скриншоты в репозиторий, используй постоянные ссылки в markdown описания pull request (например, https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true).
+                 - {{screenshotMode}} https://github.com/{{screenshotRepoPath}}/blob/{{branchName}}/docs/screenshots/result.png?raw=true
                  - Когда загружаешь изображения, сначала коммить их в ветку, затем ссылайся на них через формат GitHub blob URL с суффиксом ?raw=true (работает для публичных и приватных репозиториев).
                  - Когда визуальный результат важен для проверки, явно упоминай его в описании pull request с встроенным изображением.
                  - When fixing UI bugs, capture both the "before" (problem) and "after" (fixed) screenshots as evidence for human verification of the fix.

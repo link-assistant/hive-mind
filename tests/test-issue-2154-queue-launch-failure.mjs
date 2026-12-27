@@ -28,7 +28,7 @@
 
 import assert from 'assert/strict';
 
-import { QueueItemStatus, SolveQueue, resetSolveQueue } from '../src/telegram-solve-queue.lib.mjs';
+import { QueueItemStatus, SolveQueue, resetSolveQueue } from '../src/lib/telegram/solve/queue.mjs';
 
 let passed = 0;
 let failed = 0;

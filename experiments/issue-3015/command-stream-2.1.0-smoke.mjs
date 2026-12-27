@@ -1,10 +1,10 @@
 // Smoke-test command-stream 2.1.0 (pin refreshed in PR #3018 for the freshness gate) on the
 // behaviors Issue #3015 depends on: the SIGTERM exit chunk (143), `pid` for the process-group
 // check, plain and failing commands, and argument quoting.
-import { ensureUseM } from '../../src/use-m-bootstrap.lib.mjs';
+import { ensureUseM } from '../../src/lib/runtime/modules/use-m-bootstrap.mjs';
 const use = await ensureUseM();
 const { $ } = await use('command-stream@2.1.0');
-const { QUIET_PROBE } = await import('../../src/quiet-probe.lib.mjs');
+const { QUIET_PROBE } = await import('../../src/lib/runtime/quiet-probe.mjs');
 const cmd = $({ mirror: false })`sh -c 'echo "{\"type\":\"result\"}"; sleep 30'`;
 let pid = null;
 setTimeout(() => {

@@ -7,7 +7,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import path from 'node:path';
 import process from 'node:process';
-import { withSharedAuthRefreshLock } from '../../src/shared-auth-refresh-lock.lib.mjs';
+import { withSharedAuthRefreshLock } from '../../src/lib/auth/shared-auth-refresh-lock.mjs';
 
 const LIMIT = 1024 * 1024;
 const identity = info => `${info.dev}:${info.ino}`;

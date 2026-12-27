@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SolveQueue } from '../src/telegram-solve-queue.lib.mjs';
+import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
 
 test('a directly started session completion explains why no queue item matched', () => {
   const queue = new SolveQueue({ verbose: false, autoStart: false, getRunningProcesses: async () => ({ count: 0, processes: [] }), getRunningIsolatedSessions: async () => ({ count: 0, byTool: {} }), getRunningSessionItems: async () => [] });

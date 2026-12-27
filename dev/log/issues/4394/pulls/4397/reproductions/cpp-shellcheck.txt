@@ -1,0 +1,7 @@
+
+In /tmp/hm4394/cpp-budget.sh line 270:
+export RESULT=$(date)
+       ^----^ SC2155 (warning): Declare and assign separately to avoid masking return values.
+
+For more information:
+  https://www.shellcheck.net/wiki/SC2155 -- Declare and assign separately to ...

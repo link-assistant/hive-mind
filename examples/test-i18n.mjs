@@ -7,7 +7,7 @@
  *   node examples/test-i18n.mjs
  */
 
-import { getSupportedLocales, initI18n, normalizeLocale, preloadAllLocales, t } from '../src/i18n.lib.mjs';
+import { getSupportedLocales, initI18n, normalizeLocale, preloadAllLocales, t } from '../src/lib/i18n/i18n.mjs';
 
 console.log('Testing i18n functionality\n');
 

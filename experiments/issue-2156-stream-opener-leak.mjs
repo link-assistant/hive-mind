@@ -1,5 +1,5 @@
 // Measures the leak that the first version of the line-wrap fix left behind, and
-// that `wrappedBase64OpenerStart` in `src/encoded-credential-detection.lib.mjs`
+// that `wrappedBase64OpenerStart` in `src/lib/logging/sanitize/encoded-credential-detection.mjs`
 // closes.
 //
 // The shape is a base64 blob that begins on the same line as its label —
@@ -25,7 +25,7 @@
 // still base64. The check below rejoins the folds first — exactly as a reader of
 // the log would — and then decodes from every offset within each run, because
 // the run starts where the label ends rather than at a three-byte boundary.
-import { createCredentialStreamSanitizer } from '../src/credential-sanitization-core.lib.mjs';
+import { createCredentialStreamSanitizer } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
 
 const TOKEN = 'gho_SYNTHETIC0000NotARealToken1111111111';
 const CHUNKS = [1, 7, 4096];

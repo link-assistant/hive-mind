@@ -1,0 +1,26 @@
+ci-integrity-2150.test.mjs: all assertions passed
+✔ tests/ci-integrity-2150.test.mjs (602.020709ms)
+✔ the real detector requires image checks for packaged runtime and gate updates (1731.992834ms)
+✔ the terminal gate requires the selected image and source checks (8.920958ms)
+✔ packaged image checks run for every main push eligible for a release (1.823375ms)
+✔ manual main release cannot skip image checks when change detection is empty (0.515292ms)
+✔ manual branch checks can request all image layouts (2.240834ms)
+✔ custom Codex builds only on explicit dispatch after credential preflight (2.082334ms)
+✔ PR image selection and docs-only main pushes retain their existing behavior (1.311875ms)
+✔ PR builds stay opt-in while main publication checks never depend on the opt-in (3.0325ms)
+✔ release refuses skipped, cancelled and failed packaged checks (1.1475ms)
+✔ instant-release refuses skipped, cancelled and failed packaged checks (1.493208ms)
+✔ docker-pr-check refuses an unverified native package (1.293333ms)
+✔ release refuses an unverified native package (1.069667ms)
+✔ instant-release refuses an unverified native package (1.242ms)
+✔ Docker probes receive the native recipe version for each selected image (146.675542ms)
+Docker release-order contract tests passed
+✔ tests/test-docker-release-order.mjs (20.471417ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2596.952335

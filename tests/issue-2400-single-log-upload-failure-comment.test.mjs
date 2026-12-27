@@ -16,9 +16,9 @@
  */
 
 import assert from 'assert';
-import { attachFinalLogIfMissing } from '../src/attach-logs-guarantee.lib.mjs';
-import { buildLogUploadFailureComment, describeLogFileLocation, forgetLogUploadFailureReports, formatLogLocationConsoleLines, postLogUploadFailureComment } from '../src/log-upload-failure.lib.mjs';
-import { postTrackedComment, resetTrackedToolCommentIds } from '../src/tool-comments.lib.mjs';
+import { attachFinalLogIfMissing } from '../src/lib/logging/attach-logs-guarantee.mjs';
+import { buildLogUploadFailureComment, describeLogFileLocation, forgetLogUploadFailureReports, formatLogLocationConsoleLines, postLogUploadFailureComment } from '../src/lib/github/logs/log-upload-failure.mjs';
+import { postTrackedComment, resetTrackedToolCommentIds } from '../src/lib/github/comments/tool-comments.mjs';
 
 let passed = 0;
 let failed = 0;

@@ -12,7 +12,7 @@ import { dirname, join } from 'path';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-const { createInteractiveHandler } = await import(join(__dirname, '..', 'src', 'interactive-mode.lib.mjs'));
+const { createInteractiveHandler } = await import(join(__dirname, '..', 'src', 'lib/github/comments/interactive-mode.mjs'));
 
 let testsPassed = 0;
 let testsFailed = 0;

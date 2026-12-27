@@ -20,6 +20,8 @@ hive-manager deploy --env-file ./telegram.env apply
 hive-manager deploy logs --follow --tail 60
 ```
 
+默认由 Telegram 主管队列。使用 `--use-orchestrator` 按需启动本地辅助容器，或设置 `HIVE_MIND_MASTER=orchestrator` 将 API 作为主进程。详见[任务调度](ORCHESTRATOR.zh.md)。
+
 在普通镜像中运行 `hive-telegram-bot --isolation docker` 时，请在宿主机启动 Docker，并为机器人容器添加 `-v /var/run/docker.sock:/var/run/docker.sock`。运行机器人的用户须有权访问该套接字。请以该用户的身份在容器内运行 `docker version`，确认输出中有 Server 部分。若要使用嵌套 daemon，请使用 `konard/hive-mind-dind` 镜像的默认入口点，并将 `hive-telegram-bot --isolation docker` 作为容器命令传入。
 
 隔离任务也需要 Git 身份。手动部署时，请在 Docker 宿主机上创建专用 Git 目录，在其中的 `config` 文件里设置 `user.name` 和 `user.email`，并授予镜像中的 `box` 用户该目录的写入权限。创建或重新创建机器人容器时使用以下选项。
@@ -211,7 +213,7 @@ Telegram 完成消息会包含检查和清理命令。可通过
 
 #### Docker 任务资源限制
 
-从 Telegram 启动的 Docker 任务默认将内存限制为宿主机 RAM 的 25%。
+从 Telegram 启动的 Docker 任务默认将内存限制为宿主机 RAM 的 61.8034%。
 CPU 和磁盘限制可选；可按需覆盖内存限制：
 
 ```bash
@@ -355,13 +357,13 @@ hive-manager deploy doctor
 Codex 应用目录包含以下文件和子目录。
 
 - `/home/box/.codex/.hive-mind-auth/auth.json`（共享凭据，由 `/home/box/.codex/auth.json` 使用）
-- `/home/box/.codex/.hive-mind-sqlite/`（`CODEX_SQLITE_HOME`，由根进程、任务和 Router sidecar 共享）
+- `/home/box/.codex/.hive-mind-sqlite/`（`CODEX_SQLITE_HOME`，由根进程和 Router sidecar 共享）
 - `/home/box/.codex/.hive-mind-audit/<session>/`（每个任务的审计输出）
 - `/home/box/.codex/config.toml`
 - `/home/box/.codex/sessions/`、`archived_sessions/`、`thread-writer-locks/` 和 `rollout-migrations/`
 - `/home/box/.codex/hive-mind/repositories/<owner>/<repo>/`（仓库作用域的能力工作状态，每个任务前重建）
 
-每个任务都会收到一份临时的供应商配置。Claude 使用独立的 OAuth 凭据目录和共享历史，也可使用无需 OAuth 的 API 凭据。Codex 共享 `~/.codex` 下的凭据目录、SQLite、会话和审计。Gemini 和 Qwen 获得已清理的配置和凭据，Antigravity 通过 `--settings` 获取临时设置，Agent 和 OpenCode 获得临时 XDG 配置及共享数据目录，安装缓存和插件目录由 `noexec` 覆盖。投射时移除全局插件、技能、钩子、指令和额外 MCP 服务器。Router 提供任务专用令牌，同时保留共享的 Codex 会话、SQLite 和审计，且禁用 Codex memory。[各工具的配置与数据](DOCKER.md#what-a---isolation-docker-task-receives-issue-2190)
+每个任务都会收到一份临时的供应商配置。Claude 使用独立的 OAuth 凭据目录和共享历史，也可使用无需 OAuth 的 API 凭据。Codex 共享 `~/.codex` 下的凭据目录、会话和审计。每个任务使用独立的 [SQLite 副本](CODEX-SQLITE.md)。Gemini 和 Qwen 获得已清理的配置和凭据，Antigravity 通过 `--settings` 获取临时设置，Agent 和 OpenCode 获得临时 XDG 配置及共享数据目录，安装缓存和插件目录由 `noexec` 覆盖。投射时移除全局插件、技能、钩子、指令和额外 MCP 服务器。Router 提供任务专用令牌，同时保留Codex 会话、独立的 SQLite 副本和审计，且禁用 Codex memory。[各工具的配置与数据](DOCKER.md#what-a---isolation-docker-task-receives-issue-2190)
 
 镜像通过 `@opencode/cli` 安装 OpenCode 2.x。OpenCode 会一次性导入旧版 `auth.json`，并将凭据和会话保存在原生数据库 `~/.local/share/opencode/opencode.db`。升级前请停止 OpenCode 任务并备份该应用目录，然后一并升级根容器和任务镜像。使用 `opencode auth login` 或提供商 API 密钥配置认证。Docker 任务拒绝旧的 `OPENCODE_AUTH_CONTENT`，因为 OpenCode 1.x 可能用它覆盖其他凭据。 [OpenCode 2.5.1](https://github.com/anomalyco/opencode/releases/tag/v2.5.1) [OpenCode #46128](https://github.com/anomalyco/opencode/issues/46128)
 
@@ -380,7 +382,7 @@ TOML 修复保留无关设置值，但会规范格式并移除注释。干净的
 如果持久化的 `/home/box/.codex/config.toml` 来自较旧镜像，可能缺少新版镜像添加的 Playwright MCP 注册。容器启动后可重新运行：
 
 ```bash
-codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080
+codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --no-sandbox --timeout-action=600000 --viewport-size 1920x1080 --executable-path /home/box/.local/bin/hive-mind-chromium
 ```
 
 当 `codex mcp list` 没有 Playwright 行且已安装 `@playwright/mcp` 时，Hive Mind 也会在运行时尝试这种默认注册修复。它不会覆盖已有的 pending、disabled 或自定义 Playwright 行；这些状态需要直接调试 MCP 启动路径。
@@ -459,6 +461,8 @@ docker build -t hive-mind:local .
 ## 路由器隔离（实验性）
 
 把凭据挂载进容器，等于把凭据本身交给里面的智能体。`--use-router` 提供了另一条路：订阅留在内部 Docker 网络上唯一的 `hive-mind-router` sidecar 中，每个任务容器只拿到仅限自身的短期令牌，以及属于自己的请求日志。
+
+对于 GitLab 和 Bitbucket，`--use-router` 将模型请求交给路由器，AI 订阅凭据保留在辅助容器中。Git 和 API 使用专用凭据直接访问托管平台。请在 Docker 启动器上配置[托管凭据](GIT-HOSTING.zh.md)。下文的 GitHub 拦截和代理策略仅适用于 GitHub 任务。
 
 ```bash
 solve https://github.com/owner/repo/issues/42 --isolation docker --use-router

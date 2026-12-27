@@ -10,7 +10,7 @@ import { readFile } from 'node:fs/promises';
 const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 const releaseWorkflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
 
-const CLI_ARGUMENT_SOURCES = ['src/hive.mjs', 'src/solve.config.lib.mjs', 'src/task.config.lib.mjs', 'src/review.mjs', 'src/configure-claude.lib.mjs', 'src/start-screen.mjs', 'src/hive-screens.lib.mjs', 'src/telegram-bot.mjs', 'src/memory-check.mjs', 'src/reviewers-hive.mjs', 'do.mjs'];
+const CLI_ARGUMENT_SOURCES = ['src/cli/hive.mjs', 'src/lib/cli/solve/config.mjs', 'src/lib/cli/tasks/config.mjs', 'src/lib/github/cli/review.mjs', 'src/lib/agents/claude/configure-claude.mjs', 'src/cli/start-screen.mjs', 'src/lib/cli/hive/screens.mjs', 'src/cli/telegram-bot.mjs', 'src/memory-check.mjs', 'src/lib/github/cli/reviewers-hive.mjs', 'do.mjs'];
 const DISALLOWED_DIRECT_YARGS_PATTERNS = ["use('yargs", 'use("yargs', 'resolveYargsFactory'];
 
 let passed = 0;
@@ -41,8 +41,8 @@ await test('package depends on lino-arguments', () => {
   // dependency refresh (a hard-coded '^0.4.0' failed main after the '^0.4.1'
   // bump, issue #4025), so only the floor is checked here.
   const range = packageJson.dependencies?.['lino-arguments'];
-  const match = /^\^(\d+)\.(\d+)\.(\d+)$/.exec(range ?? '');
-  assert.ok(match, `lino-arguments must be a caret range on an exact version, got ${JSON.stringify(range)}`);
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(range ?? '');
+  assert.ok(match, `lino-arguments must be an exact version, got ${JSON.stringify(range)}`);
   const [major, minor] = match.slice(1).map(Number);
   assert.ok(major > 0 || minor >= 4, `lino-arguments ${range} is below the 0.4.0 floor`);
 });
@@ -52,7 +52,7 @@ await test('CLI argument parsers route through lino-arguments adapter', async ()
   const directYargs = [];
   for (const sourcePath of CLI_ARGUMENT_SOURCES) {
     const source = await readFile(new URL(`../${sourcePath}`, import.meta.url), 'utf8');
-    if (!source.includes('cli-arguments.lib.mjs') && !source.includes('lino-arguments')) {
+    if (!source.includes('/cli/arguments.mjs') && !(sourcePath.startsWith('src/lib/cli/') && source.includes("from '../arguments.mjs'")) && !source.includes('lino-arguments')) {
       missing.push(sourcePath);
     }
     if (DISALLOWED_DIRECT_YARGS_PATTERNS.some(pattern => source.includes(pattern))) {

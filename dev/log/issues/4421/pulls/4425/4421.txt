@@ -1,0 +1,55 @@
+title:	[Umbrella] OOM recovery chain for 54d22ce2: repeated OOM kills, stale lifecycle phases, and stale git index.lock
+state:	OPEN
+author:	konard (Konstantin Diachenko)
+labels:	bug, documentation, enhancement
+comments:	1
+assignees:
+projects:
+milestone:
+issue-type:	Bug
+parent:
+sub-issues:	link-assistant/hive-mind#4399, link-assistant/hive-mind#4406, link-assistant/hive-mind#4407, link-assistant/hive-mind#4408, link-assistant/hive-mind#4409
+sub-issues-completed:	0/5
+blocked-by:
+blocking:
+number:	4421
+--
+## Goal
+
+Fix the full OOM recovery chain for execution `54d22ce2-93e7-4052-b2b6-3e59bbcc61cc` and this umbrella itself in a single pull request: repeated OOM-killed attempts must be handled, superseded recovery attempts must receive terminal lifecycle phases, and recovery must not leave a stale git `index.lock` that breaks the next attempt.
+
+## Scope and evidence
+
+- #4406 — attempt 1: exit 137, `Memory exhaustion`, `cgroup-oom`, `mainOom=true`.
+- #4407 — attempt 2: exit 137, `Memory exhaustion`, `cgroup-oom`, `mainOom=true`.
+- #4408 — attempt 3: exit 137, `Memory exhaustion`, `cgroup-oom`, `mainOom=true`.
+- #4409 — attempt 4: branch setup failed with `fatal: Unable to create '.../.git/index.lock': File exists` and exit 1 after the earlier OOM attempts.
+- #4399 — lifecycle events for attempts 1 and 2 remain `phase: "running"` with `exitCode: null` after being superseded, while attempt 3 ends `failed`.
+
+All issues affect the same `universal-translator` PR #58 task recovery chain (`54d22ce2` / container `60b900e119cd`). They must be fixed together so a recovery attempt cannot leave stale lifecycle or git state for the next attempt.
+
+## Requirements
+
+- Correctly detect, report, and recover from repeated cgroup OOM kills without endless duplicate attempts or misleading attempt reports.
+- Ensure the next attempt cannot start on a workspace with a stale `.git/index.lock`; detect and remove only stale locks, and report when another git process is still active.
+- Emit a terminal or explicit `superseded` lifecycle phase for every superseded recovery attempt, with accurate exit code and outcome.
+- Preserve uncommitted work before recovery without leaving stale index or working-tree state behind.
+- Add regression tests covering repeated OOM attempts, superseded lifecycle events, and stale `index.lock` handoff between attempts.
+- Keep unrelated OOM issues outside this umbrella unless explicitly included.
+
+## Sub-issues to fix in the same pull request
+
+- #4399
+- #4406
+- #4407
+- #4408
+- #4409
+
+## Definition of done
+
+- [ ] One pull request fixes this umbrella and every sub-issue above.
+- [ ] The pull request closes this umbrella and #4399, #4406, #4407, #4408, #4409.
+- [ ] Recovery-chain tests cover attempts 1-4, including stale `index.lock` and lifecycle phases.
+- [ ] Work is preserved and no stale git lock blocks the next recovery attempt.
+
+<sub>Umbrella issue</sub>

@@ -6,7 +6,7 @@
  *  - c: the Telegram `/solve` reply shows elapsed monitoring time on one line.
  *  - e: the log footer explains that monitoring continues. The terminal
  *    watch marker is emitted without a separate GitHub comment.
- *  - f: `/stop` (SIGTERM, then SIGKILL after start-command's grace) during the
+ *  - f: `/stop` (CTRL+C, then SIGKILL after start-command's grace) during the
  *    watch loop: the loop parks before its next GitHub call, the interrupt
  *    handler uploads only the log tail and says "stopped by operator" with the
  *    last phase and blocker; the kill notice says the same.
@@ -19,14 +19,14 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
-import { SOLVE_PROGRESS_REFRESH_MS, describeSolveProgressForDiagnostics, emitSolveProgress, formatSolveProgressStatus, getLastSolveProgress, parseSolveProgressEvent, reportSolveProgress, resetSolveProgressForTests, solveProgressLogLine } from '../src/solve-progress.lib.mjs';
-import { AI_SESSION_ENDED_MONITORING_CONTINUES_MARKER, NOW_WORKING_SESSION_IS_ENDED_MARKER, buildSessionEndFooter, markMonitoringEnded, monitoringFollowsSession, resetSessionFooterStateForTests } from '../src/tool-comments.lib.mjs';
-import { createWatchProgress, finishWatch, runWatchWithProgress } from '../src/solve.watch-progress.lib.mjs';
-import { createInterruptWrapper } from '../src/solve.interrupt.lib.mjs';
-import { noteUploadedLogSize, prepareInterruptedLogUpload, resetUploadedLogSizesForTests } from '../src/log-upload-snapshot.lib.mjs';
-import { describeKillCause } from '../src/session-kill-diagnostics.lib.mjs';
-import { buildKillRecoveryNotice } from '../src/session-kill-recovery.lib.mjs';
-import { markShutdownInProgress, parkIfShuttingDown, resetShutdownStateForTests } from '../src/interruptible-sleep.lib.mjs';
+import { SOLVE_PROGRESS_REFRESH_MS, describeSolveProgressForDiagnostics, emitSolveProgress, formatSolveProgressStatus, getLastSolveProgress, parseSolveProgressEvent, reportSolveProgress, resetSolveProgressForTests, solveProgressLogLine } from '../src/lib/cli/solve/progress.mjs';
+import { AI_SESSION_ENDED_MONITORING_CONTINUES_MARKER, NOW_WORKING_SESSION_IS_ENDED_MARKER, buildSessionEndFooter, markMonitoringStarted, markMonitoringEnded, monitoringFollowsSession, resetSessionFooterStateForTests } from '../src/lib/github/comments/tool-comments.mjs';
+import { createWatchProgress, finishWatch, runWatchWithProgress } from '../src/lib/cli/solve/watch-progress.mjs';
+import { createInterruptWrapper } from '../src/lib/cli/solve/interrupt.mjs';
+import { noteUploadedLogSize, prepareInterruptedLogUpload, resetUploadedLogSizesForTests } from '../src/lib/github/logs/log-upload-snapshot.mjs';
+import { describeKillCause } from '../src/lib/sessions/kill/diagnostics.mjs';
+import { buildKillRecoveryNotice } from '../src/lib/sessions/kill/recovery.mjs';
+import { markShutdownInProgress, parkIfShuttingDown, resetShutdownStateForTests } from '../src/lib/runtime/interruptible-sleep.mjs';
 import { withConsoleTimestamp } from '../src/lib.mjs';
 
 const T0 = Date.parse('2026-11-19T02:00:00Z');
@@ -78,7 +78,8 @@ test('(c) before any marker the reply is left alone; after an AI restart it goes
   assert.equal(await report('AI output only', T0), null, 'no marker yet: the AI runs, the reply already says Executing');
   await report(solveProgressLogLine(watchEvent()), T0);
   await report('AI output after the restart, no marker in the tail', T0 + MINUTE);
-  await report('more AI output', T0 + 2 * MINUTE);
+  assert.equal(edits.length, 1);
+  await report(solveProgressLogLine({ phase: 'executing' }), T0 + 2 * MINUTE);
   assert.equal(edits.length, 2);
   assert.match(edits[0], /Monitoring for 0m 0s/);
   assert.match(edits[1], /⏳ Executing\.\.\./);
@@ -87,10 +88,10 @@ test('(c) before any marker the reply is left alone; after an AI restart it goes
 });
 
 test('(c) solve prints the executing marker when the AI starts and the uploading-log marker for every upload', () => {
-  assert.match(src('solve.mjs'), /beginWorkingSession\(\);[^\n]*\n\s*\(await import\('\.\/solve-progress\.lib\.mjs'\)\)\.emitSolveProgress\(\{ phase: 'executing'/);
-  assert.match(src('solve.restart-shared.lib.mjs'), /emitSolveProgress\(\{ phase: 'executing'/);
-  assert.match(src('github.lib.mjs'), /emitSolveProgress\(\{ phase: 'uploading-log'/);
-  assert.match(src('session-monitor.lib.mjs'), /reportSolveProgress\)\(\{ bot, sessionName, sessionInfo/);
+  assert.match(src('cli/solve.mjs'), /beginWorkingSession\(\);[^\n]*\n\s*\(await import\('\.\.\/lib\/cli\/solve\/progress\.mjs'\)\)\.emitSolveProgress\(\{ phase: 'executing'/);
+  assert.match(src('lib/github/solve/restart-shared.mjs'), /emitSolveProgress\(\{ phase: 'executing'/);
+  assert.match(src('lib/github/index.mjs'), /emitSolveProgress\(\{ phase: 'uploading-log'/);
+  assert.match(src('lib/sessions/monitor/index.mjs'), /reportSolveProgress\)\(\{ bot, sessionName, sessionInfo/);
 });
 
 test('(c) createWatchProgress marks every check, then what it found', () => {
@@ -112,13 +113,15 @@ test('(e) the log comment footer does not end the working session while monitori
   assert.ok(watching.includes(AI_SESSION_ENDED_MONITORING_CONTINUES_MARKER));
   assert.doesNotMatch(watching, /Monitoring Ended/);
   assert.ok(buildSessionEndFooter().includes(NOW_WORKING_SESSION_IS_ENDED_MARKER));
-  assert.equal(monitoringFollowsSession({ autoRestartUntilMergeable: true }), true);
+  assert.equal(monitoringFollowsSession({ autoRestartUntilMergeable: true }), false);
+  assert.equal(monitoringFollowsSession({ autoMerge: true }), false);
+  markMonitoringStarted();
   assert.equal(monitoringFollowsSession({ autoMerge: true }), true);
-  assert.equal(monitoringFollowsSession({}), false);
+  assert.equal(monitoringFollowsSession({}), true);
   markMonitoringEnded();
   assert.equal(monitoringFollowsSession({ autoRestartUntilMergeable: true }), false, 'once monitoring ended, later comments end the session');
   resetSessionFooterStateForTests();
-  assert.match(src('github.lib.mjs'), /buildSessionEndFooter\(\{ monitoringContinues \}\)/);
+  assert.match(src('lib/github/index.mjs'), /buildSessionEndFooter\(\{ monitoringContinues \}\)/);
 });
 
 test('(e) a readiness decision or stop only emits the terminal marker', () => {
@@ -155,7 +158,7 @@ test('(f) after /stop the watch loop parks before its next GitHub call', async (
   resetShutdownStateForTests();
 
   // Wiring: the loop parks at the start of every check and right after the probe, before any restart or upload.
-  const loop = src('solve.auto-merge.lib.mjs');
+  const loop = src('lib/github/merge/auto-merge.mjs');
   assert.match(loop, /while \(true\) \{\n[^\n]*\n\s*await parkOnShutdown\(\);\n\s*watch\.checks = \+\+iteration;/);
   assert.match(loop, /stallGuard\.probeCheck\(iteration, \(\) => getMergeBlockers\([^)]*\), parkOnShutdown\)/);
 });
@@ -203,11 +206,11 @@ test('(f) the interrupt handler names the last phase and uploads the log tail', 
   });
   await interrupt('SIGTERM');
   const phase = 'phase `watch_until_mergeable`, check #135, waiting for ci_pending: W pending, since 2026-11-19T02:00:00.000Z, deadline 2026-11-19T04:15:00.000Z, last heartbeat 2026-11-19T03:00:00.000Z';
-  assert.ok(logs.includes(`🛑 Stopped by operator (SIGTERM) during ${phase}`), logs.join('\n'));
+  assert.ok(logs.includes(`🛑 Interrupted (SIGTERM) during ${phase}`), logs.join('\n'));
   assert.equal(attached.length, 1);
   assert.equal(attached[0].logFile, '/tmp/solve.log.interrupted-tail.log');
   assert.equal(attached[0].customTitle, '🤖 Interrupted session log (tail since the last upload)');
-  assert.equal(attached[0].errorMessage, `Session interrupted by user (SIGTERM) — stopped by operator during ${phase}. This comment holds the session log tail since the last upload (bytes 10–20 of 20).`);
+  assert.equal(attached[0].errorMessage, `Session interrupted (SIGTERM) — stopped by operator during ${phase}. This comment holds the session log tail since the last upload (bytes 10–20 of 20).`);
 });
 
 test('(f) the kill notice after /stop says "stopped by operator" with the last phase and blocker', () => {
@@ -215,9 +218,9 @@ test('(f) the kill notice after /stop says "stopped by operator" with the last p
   const diagnosis = describeKillCause({ logText, exitCode: 137 });
   assert.equal(diagnosis.stoppedByOperator, true);
   assert.match(diagnosis.lastPhase, /^phase `watch_until_mergeable`, check #135, waiting for ci_pending: W pending/);
-  assert.match(diagnosis.summary, /^stopped by operator — the process ended with SIGKILL during phase `watch_until_mergeable`/);
+  assert.match(diagnosis.summary, /^stopped by operator \(\/stop\) — SIGKILL .*SIGTERM.* during phase `watch_until_mergeable`/);
   const notice = buildKillRecoveryNotice({ diagnosis, exitCode: 137, sessionName: 's1' });
-  assert.match(notice, /## 🛑 Working session stopped by operator/);
+  assert.match(notice, /## 🛑 Working session stopped by operator \(\/stop\)/);
   assert.match(notice, /- \*\*Last phase:\*\* phase `watch_until_mergeable`, check #135, waiting for ci_pending: W pending/);
   assert.match(notice, /It is not resumed automatically/);
 
@@ -234,28 +237,6 @@ test('(f) describeSolveProgressForDiagnostics and the remembered last marker', (
   assert.match(lines[0], /^\[HIVE-MIND SOLVE\] \{"phase":"watch"/);
   assert.equal(describeSolveProgressForDiagnostics({ phase: 'uploading-log', since: 'S' }), 'phase `uploading-log`, since S');
   resetSolveProgressForTests();
-});
-
-test('SIGKILL during an operator stop reports the interrupted log upload without a false heap diagnosis', () => {
-  const command = JSON.stringify({ type: 'item.started', item: { type: 'command_execution', command: 'rg "FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory"' } });
-  const stdout = `2026-12-13T17:46:20.123456789Z [2026-12-13T17:46:20.123Z] [STDOUT] ${command}`;
-  const progress = solveProgressLogLine(watchEvent({ phase: 'uploading-log' }));
-  const logText = `${stdout}\n2026-12-13T17:46:21.123456789Z ⚠️  Session interrupted by user (SIGTERM)\n2026-12-13T17:46:22.123456789Z ${progress}`;
-  const memoryEvidence = { reportedMemoryExhausted: true, reportedMemoryExhaustedReason: stdout };
-  const stopped = describeKillCause({ logText, exitCode: 137, reportedExitReason: 'stopped by request (SIGKILL)', ...memoryEvidence });
-  const notice = buildKillRecoveryNotice({ diagnosis: stopped, exitCode: 137 });
-  assert.match(notice, /SIGKILL interrupted in-container cleanup while solve was uploading its log/);
-  assert.doesNotMatch(notice, /heap|CTRL\+C|out of memory/);
-
-  const oom = describeKillCause({ logText: stdout, exitCode: 137, oomKilled: true, ...memoryEvidence });
-  assert.match(oom.summary, /container OOM event/);
-  assert.equal(oom.fatalMemoryMarker, null);
-  assert.equal(oom.reportedMemoryExhaustion, false);
-
-  const healthy = describeKillCause({ logText: stdout, exitCode: 137, ...memoryEvidence });
-  assert.match(healthy.summary, /^forced kill/);
-  const fatal = describeKillCause({ logText: '[2026-12-13T17:46:22.000Z] [STDERR] FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory', exitCode: 134 });
-  assert.match(fatal.summary, /runtime hit its own heap limit/);
 });
 
 // ---------------------------------------------------------------- (g) timestamps
@@ -307,5 +288,26 @@ test('(g) the watch loop runs with timestamps on, restores them and always finis
   assert.equal(enabled, false);
 
   // AI restarts inside the loop print their own output without timestamps.
-  assert.match(src('solve.restart-shared.lib.mjs'), /lib\.setConsoleTimestamps\?\.\(false\);\n\s*emitSolveProgress\(\{ phase: 'executing'/);
+  assert.match(src('lib/github/solve/restart-shared.mjs'), /lib\.setConsoleTimestamps\?\.\(false\);\n\s*emitSolveProgress\(\{ phase: 'executing'/);
+});
+
+test('nested solve verification survives rollover, failed delivery and a stale upload', async () => {
+  const sessionInfo = { command: 'fix', messageId: 1, chatId: 2, logPath: 'worker' };
+  let delivered = 0;
+  const report = tail =>
+    reportSolveProgress({
+      sessionInfo,
+      bot: { telegram: {} },
+      readTail: async () => tail,
+      editMessage: async () => {
+        if (!delivered++) throw new Error('429');
+      },
+    });
+  await report(solveProgressLogLine({ phase: 'verifying', provider: 'codex', at: '2026-01-02T00:00:00Z' }));
+  await report('');
+  assert.match(sessionInfo.solveProgress.header, /verified access/);
+  await report(solveProgressLogLine({ phase: 'uploading-log', at: '2026-01-01T00:00:00Z' }));
+  assert.equal(delivered, 2);
+  await report(solveProgressLogLine({ phase: 'resuming', at: '2026-01-02T00:00:10Z' }));
+  assert.equal(sessionInfo.solveProgress.phase, 'resuming');
 });

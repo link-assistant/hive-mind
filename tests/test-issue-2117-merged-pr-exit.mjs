@@ -9,10 +9,10 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2117
  */
 
-import { formatSessionCompletionMessage } from '../src/work-session-formatting.lib.mjs';
-import { trackSession, monitorSessions, resetSessionMonitorForTests } from '../src/session-monitor.lib.mjs';
+import { formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
+import { trackSession, monitorSessions, resetSessionMonitorForTests } from '../src/lib/sessions/monitor/index.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
-import { initI18n } from '../src/i18n.lib.mjs';
+import { initI18n } from '../src/lib/i18n/i18n.mjs';
 
 const mergedPullRequest = {
   merged: true,

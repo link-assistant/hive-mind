@@ -2,7 +2,7 @@
 // Shows how command-stream@1 completed results differ from 0.x (PR #2297).
 // Usage: node experiments/command-stream-1x-result-semantics.mjs [path-to-command-stream-src/$.mjs]
 const modulePath = process.argv[2];
-const { $ } = modulePath ? await import(modulePath) : await (await (await import('../src/use-m-bootstrap.lib.mjs')).ensureUseM())('command-stream');
+const { $ } = modulePath ? await import(modulePath) : await (await (await import('../src/lib/runtime/modules/use-m-bootstrap.mjs')).ensureUseM())('command-stream');
 const $quiet = $({ mirror: false });
 
 const empty = await $quiet`true`;

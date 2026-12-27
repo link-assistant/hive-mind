@@ -14,7 +14,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1684
  */
 
-import { formatStartingWorkSessionMessage, formatExecutingWorkSessionMessage, formatSessionCompletionMessage } from '../src/work-session-formatting.lib.mjs';
+import { formatStartingWorkSessionMessage, formatExecutingWorkSessionMessage, formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #1684: Telegram bot UI/UX message formatting');

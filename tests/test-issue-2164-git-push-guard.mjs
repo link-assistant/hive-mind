@@ -21,9 +21,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { buildGitPushGuardEnv, GIT_PUSH_GUARD_CONTAINER_DIR, GIT_PUSH_GUARD_ESCAPE_ENV, hasForcePushOptIn, installGitPushGuard, resolveGitPushGuardHostDir } from '../src/git-push-guard.lib.mjs';
-import { buildDockerIsolationStartArgs } from '../src/isolation-runner.lib.mjs';
-import { resolveBotStateDir } from '../src/session-store.lib.mjs';
+import { buildGitPushGuardEnv, GIT_PUSH_GUARD_CONTAINER_DIR, GIT_PUSH_GUARD_ESCAPE_ENV, hasForcePushOptIn, installGitPushGuard, resolveGitPushGuardHostDir } from '../src/lib/git/push-guard.mjs';
+import { buildDockerIsolationStartArgs } from '../src/lib/docker/isolation/index.mjs';
+import { resolveBotStateDir } from '../src/lib/sessions/store.mjs';
 
 let passed = 0;
 let failed = 0;

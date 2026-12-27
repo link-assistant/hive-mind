@@ -28,10 +28,10 @@
  * @see https://github.com/link-foundation/start/issues/150
  */
 
-import { parseSessionExitFooter } from '../src/isolation-runner.lib.mjs';
-import { initI18n, preloadAllLocales } from '../src/i18n.lib.mjs';
-import { monitorSessions, resetSessionMonitorForTests, trackSession, getActiveSessionCount, DOCKER_TERMINAL_FOOTER_GRACE_MS, getIsolationSessionStateForTests, __setIsolationRunnerForTests } from '../src/session-monitor.lib.mjs';
-import { isUnknownDockerExitCode, isExecutingSessionStatus, isTerminalSessionStatus } from '../src/isolation-runner.lib.mjs';
+import { parseSessionExitFooter } from '../src/lib/docker/isolation/index.mjs';
+import { initI18n, preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
+import { monitorSessions, resetSessionMonitorForTests, trackSession, getActiveSessionCount, DOCKER_TERMINAL_FOOTER_GRACE_MS, getIsolationSessionStateForTests, __setIsolationRunnerForTests } from '../src/lib/sessions/monitor/index.mjs';
+import { isUnknownDockerExitCode, isExecutingSessionStatus, isTerminalSessionStatus } from '../src/lib/docker/isolation/index.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #2117: a fabricated terminal exit code must not fail a successful session');

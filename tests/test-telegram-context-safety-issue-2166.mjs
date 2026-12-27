@@ -9,7 +9,7 @@
  * TelegramError: 400: Bad Request: can't parse entities: Can't find end of the
  * entity starting at byte offset 65
  *     at Telegram.callApi (…/telegraf/lib/core/network/client.js:315:19)
- *     at async …/src/telegram-start-stop-command.lib.mjs:666:7
+ *     at async …/src/lib/telegram/commands/telegram-start-stop-command.mjs:666:7
  *   payload: { parse_mode: 'Markdown',
  *              text: '🗑 Removed queued task for https://github.com/Surrogate-TM/save_visiogetbb/pull/18#issuecomment-5370631063 from `codex` queue.' }
  * ```
@@ -25,10 +25,10 @@
  *     the exact production message is delivered as plain text instead of throwing.
  */
 
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
-import { installTelegramFormattingFallback } from '../src/telegram-safe-reply.lib.mjs';
-import { installTelegramContextSafety } from '../src/telegram-context-safety.lib.mjs';
-import { parseTelegramLegacyMarkdown } from '../src/telegram-markdown-validator.lib.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
+import { installTelegramFormattingFallback } from '../src/lib/telegram/messages/telegram-safe-reply.mjs';
+import { installTelegramContextSafety } from '../src/lib/telegram/messages/telegram-context-safety.mjs';
+import { parseTelegramLegacyMarkdown } from '../src/lib/telegram/messages/telegram-markdown-validator.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -190,7 +190,7 @@ console.log('\n=== Test 2: patching only bot.telegram reproduces the production 
 
   let thrown = null;
   bot.use(async ctx => {
-    // Exactly what src/telegram-start-stop-command.lib.mjs:666 used to do.
+    // Exactly what src/lib/telegram/commands/telegram-start-stop-command.mjs:666 used to do.
     await ctx.reply(FAILING_TEXT, { parse_mode: 'Markdown', reply_to_message_id: ctx.message.message_id });
   });
   bot.catch(error => {

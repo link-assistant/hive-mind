@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/isolation-runner.lib.mjs';
+import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/lib/docker/isolation/index.mjs';
 
 const selectors = {
   codex: ['CODEX_AUTH_HOME', 'CODEX_ROLLOUT_HOME', 'CODEX_SESSION_INDEX_HOME', 'CODEX_MESSAGE_HISTORY_HOME', 'CODEX_ROLLOUT_MAINTENANCE_HOME'],
@@ -75,7 +75,7 @@ test('a legacy SQLite override cannot place a Docker task database outside the c
   const options = { tool: 'codex', homeDir, env: { CODEX_SQLITE_HOME: '/synthetic/shared-sqlite', HIVE_MIND_ALLOW_STOCK_CODEX: '0' }, existsSync: () => true, installGuard: async () => ({ installed: false }), sessionId: 'explicit-sqlite' };
   for (const useRouter of [false, true]) {
     const args = await buildDockerIsolationStartArgs('solve', [], { ...options, useRouter, ...(useRouter ? { routerToken: 'synthetic-router-token' } : {}) });
-    assert.ok(args.includes(`${homeDir}/.codex/.hive-mind-sqlite:/home/box/.codex/.hive-mind-sqlite`));
+    assert.ok(args.includes(`${homeDir}/.codex/.hive-mind-sqlite-forks/explicit-sqlite/work:/home/box/.codex/.hive-mind-sqlite`));
     assert.ok(!args.some(arg => arg.includes('/synthetic/shared-sqlite')));
     assert.ok(args.includes('CODEX_SQLITE_HOME=/home/box/.codex/.hive-mind-sqlite'));
     assert.ok(args.includes('HIVE_MIND_ALLOW_STOCK_CODEX=0'));

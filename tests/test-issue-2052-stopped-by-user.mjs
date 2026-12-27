@@ -13,8 +13,8 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2052
  */
 
-import { formatSessionCompletionMessage } from '../src/work-session-formatting.lib.mjs';
-import { markSessionStopRequested, trackSession, getTrackedSessionInfo, resetSessionMonitorForTests } from '../src/session-monitor.lib.mjs';
+import { formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
+import { markSessionStopRequested, trackSession, getTrackedSessionInfo, resetSessionMonitorForTests } from '../src/lib/sessions/monitor/index.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #2052: stopped-by-user completion labeling');

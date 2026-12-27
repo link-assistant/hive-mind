@@ -18,8 +18,8 @@ console.log('Testing PR creation failure handling (issue #475)');
 console.log('='.repeat(60));
 
 // Test 1: Verify the error handling code is present
-console.log('\nTest 1: Checking error handling code in solve.auto-pr.lib.mjs');
-const autoPrLibPath = join(__dirname, '..', 'src', 'solve.auto-pr.lib.mjs');
+console.log('\nTest 1: Checking error handling code in lib/github/pulls/auto-pr.mjs');
+const autoPrLibPath = join(__dirname, '..', 'src', 'lib/github/pulls/auto-pr.mjs');
 const autoPrLibContent = await fs.readFile(autoPrLibPath, 'utf8');
 
 // Check that the catch block re-throws instead of continuing

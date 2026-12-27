@@ -19,8 +19,8 @@
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
-import { createSessionStore as createStore } from '../src/session-store.lib.mjs';
-import { trackSession, monitorSessions, resumeTrackedSessions, setSessionStore, setSessionLogger, getActiveSessionCount, getTrackedSessionInfo, resetSessionMonitorForTests } from '../src/session-monitor.lib.mjs';
+import { createSessionStore as createStore } from '../src/lib/sessions/store.mjs';
+import { trackSession, monitorSessions, resumeTrackedSessions, setSessionStore, setSessionLogger, getActiveSessionCount, getTrackedSessionInfo, resetSessionMonitorForTests } from '../src/lib/sessions/monitor/index.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #1927: resume tracked sessions after restart');

@@ -19,8 +19,8 @@
 
 import assert from 'node:assert/strict';
 
-import { CommandFailedError, runStrict } from '../scripts/run-command.lib.mjs';
-import { parseChartName, releaseHelmChart, updateChartVersion } from '../scripts/helm-release.lib.mjs';
+import { CommandFailedError, runStrict } from '../src/lib/ci/run-command.mjs';
+import { parseChartName, releaseHelmChart, updateChartVersion } from '../scripts/lib/helm-release.mjs';
 
 // --- runStrict restores `set -e` semantics -------------------------------
 

@@ -15,8 +15,8 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1959
  */
 
-import { levenshteinDistance, findClosestBranchName } from '../src/github-entity-validation.lib.mjs';
-import { handleBranchCreationError } from '../src/solve.branch-errors.lib.mjs';
+import { levenshteinDistance, findClosestBranchName } from '../src/lib/github/entity-validation.mjs';
+import { handleBranchCreationError } from '../src/lib/github/repositories/branch-errors.mjs';
 
 let passed = 0;
 let failed = 0;

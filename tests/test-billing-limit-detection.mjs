@@ -19,7 +19,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkForBillingLimitError, getCheckRunAnnotations, getRepoVisibility, BILLING_LIMIT_ERROR_PATTERN, getDetailedCIStatus, rerunWorkflowRun, rerunFailedJobs, getWorkflowRunsForSha } from '../src/github-merge.lib.mjs';
+import { checkForBillingLimitError, getCheckRunAnnotations, getRepoVisibility, BILLING_LIMIT_ERROR_PATTERN, getDetailedCIStatus, rerunWorkflowRun, rerunFailedJobs, getWorkflowRunsForSha } from '../src/lib/github/merge/merge.mjs';
 
 // Fake `gh` on PATH: answers come from `rules` ({ match: RegExp, stdout, stderr, code }),
 // matched in order against the space-joined arguments; every call is recorded.

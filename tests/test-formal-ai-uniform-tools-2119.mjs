@@ -24,11 +24,12 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { calculateAgentPricing } from '../src/agent.lib.mjs';
-import { buildGeminiPricingInfo, parseGeminiJsonOutput } from '../src/gemini.lib.mjs';
-import { buildQwenPricingInfo, parseQwenStreamJsonOutput } from '../src/qwen.lib.mjs';
-import { FORMAL_AI_SUPPORTED_TOOLS } from '../src/formal-ai.lib.mjs';
-import { FORMAL_AI_BOOTSTRAP_VERSION, FORMAL_AI_MINIMUM_VERSION, isFormalAiVersionAtLeast } from '../src/formal-ai-version.lib.mjs';
+import { calculateAgentPricing } from '../src/lib/agents/tools/agent.mjs';
+import { applyAntigravityPricing } from '../src/lib/agents/antigravity/pricing.mjs';
+import { buildGeminiPricingInfo, parseGeminiJsonOutput } from '../src/lib/agents/tools/gemini.mjs';
+import { buildQwenPricingInfo, parseQwenStreamJsonOutput } from '../src/lib/agents/tools/qwen.mjs';
+import { FORMAL_AI_SUPPORTED_TOOLS } from '../src/lib/formal-ai/index.mjs';
+import { FORMAL_AI_BOOTSTRAP_VERSION, FORMAL_AI_MINIMUM_VERSION, isFormalAiVersionAtLeast } from '../src/lib/formal-ai/version.mjs';
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -135,15 +136,15 @@ assert.deepEqual(FORMAL_AI_SUPPORTED_TOOLS, ['claude', 'agent', 'opencode', 'cod
 // Every tool that parses a JSON event stream must share one framing
 // implementation, so a fix lands on all of them at once instead of being
 // rediscovered per tool - which is exactly how gemini and qwen were missed.
-const streamParsingLibs = ['gemini.lib.mjs', 'qwen.lib.mjs', 'agent.lib.mjs', 'opencode.lib.mjs', 'codex.lib.mjs', 'antigravity.lib.mjs'];
+const streamParsingLibs = ['lib/agents/tools/gemini.mjs', 'lib/agents/tools/qwen.mjs', 'lib/agents/tools/agent.mjs', 'lib/agents/tools/opencode.mjs', 'lib/agents/tools/codex.mjs', 'lib/agents/tools/antigravity.mjs'];
 for (const file of streamParsingLibs) {
   const source = await readFile(path.join(repoRoot, 'src', file), 'utf8');
-  assert.ok(source.includes("from './json-stream.lib.mjs'"), `${file} frames its stream with the shared scanner`);
+  assert.ok(source.includes("from '../../runtime/json-stream.mjs'"), `${file} frames its stream with the shared scanner`);
 }
 
 // Every tool must route `--model formal-ai` through the same dispatcher and
 // reach the same pricing helper, so provider and cost are reported identically.
-// `opencode` reaches it indirectly: it prices through agent.lib.mjs, which is
+// `opencode` reaches it indirectly: it prices through lib/agents/tools/agent.mjs, which is
 // where the formal-ai short-circuit lives for both tools.
 const PRICING_ENTRY_POINT_BY_TOOL = {
   claude: 'applyServedModelPricing', // Issue #3279: one served-model registry
@@ -152,13 +153,13 @@ const PRICING_ENTRY_POINT_BY_TOOL = {
   codex: 'servedModelPricingInfo',
   qwen: 'servedModelPricingInfo',
   gemini: 'servedModelPricingInfo',
-  antigravity: 'servedModelPricingInfo',
+  antigravity: 'applyAntigravityPricing',
 };
 
 for (const tool of FORMAL_AI_SUPPORTED_TOOLS) {
-  const source = await readFile(path.join(repoRoot, 'src', `${tool}.lib.mjs`), 'utf8');
-  assert.ok(source.includes('resolveFormalAiToolExecution'), `${tool}.lib.mjs dispatches through formal-ai.lib.mjs`);
-  assert.ok(source.includes(PRICING_ENTRY_POINT_BY_TOOL[tool]), `${tool}.lib.mjs prices formal-ai sessions through ${PRICING_ENTRY_POINT_BY_TOOL[tool]}`);
+  const source = await readFile(path.join(repoRoot, 'src', `lib/agents/tools/${tool}.mjs`), 'utf8');
+  assert.ok(source.includes('resolveFormalAiToolExecution'), `lib/agents/tools/${tool}.mjs dispatches through lib/formal-ai/index.mjs`);
+  assert.ok(source.includes(PRICING_ENTRY_POINT_BY_TOOL[tool]), `lib/agents/tools/${tool}.mjs prices formal-ai sessions through ${PRICING_ENTRY_POINT_BY_TOOL[tool]}`);
 }
 
 // The shared entry point opencode relies on must itself be free of the
@@ -166,6 +167,14 @@ for (const tool of FORMAL_AI_SUPPORTED_TOOLS) {
 const opencodePricing = await calculateAgentPricing(FORMAL_AI_MODEL, { inputTokens: 21677, outputTokens: 22834, stepCount: 1 });
 assert.equal(opencodePricing.provider, 'Link.Assistant', 'opencode/agent: formal-ai runs are not attributed to OpenCode Zen');
 assert.equal(opencodePricing.totalCostUSD, 0, 'opencode/agent: formal-ai runs are free');
+
+// Antigravity combines worker and planning usage before applying served-model prices.
+const antigravity = { resultModelUsage: { [FORMAL_AI_MODEL]: { inputTokens: 21677, outputTokens: 22834 } } };
+await applyAntigravityPricing(antigravity, { model: FORMAL_AI_MODEL, log: async () => {} });
+assert.equal(antigravity.pricingInfo.provider, 'Link.Assistant');
+assert.equal(antigravity.pricingInfo.totalCostUSD, 0);
+assert.equal(antigravity.resultModelUsage[FORMAL_AI_MODEL].costUSD, 0);
+assert.equal(antigravity.publicPricingEstimate, 0);
 
 // Keep every distributed image on the runtime's supported baseline. Issue
 // #2146 proved that allowing Docker's older pin to bypass the runtime contract

@@ -35,12 +35,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
-import { sanitizeForPublication } from '../src/token-sanitization.lib.mjs';
-import { computeReleaseBoundary, sanitizeLogFileToFile } from '../src/log-sanitize-stream.lib.mjs';
-import { LOG_TRUNCATION_MARKER, collectLogLinesMatching, readLogHeadText, readLogTailText, readLogTextBounded, scanLogChunks } from '../src/log-bounded-read.lib.mjs';
-import { findFatalMemoryMarker } from '../src/child-exit.lib.mjs';
-import { KILL_CAUSE_FORCED_KILL, KILL_CAUSE_OUT_OF_MEMORY, buildKillDiagnosticsSection, describeKillCause } from '../src/session-kill-diagnostics.lib.mjs';
-import { attachLogToGitHub, formatLogSizeForHumans } from '../src/github.lib.mjs';
+import { sanitizeForPublication } from '../src/lib/logging/sanitize/token-sanitization.mjs';
+import { computeReleaseBoundary, sanitizeLogFileToFile } from '../src/lib/logging/sanitize-stream.mjs';
+import { LOG_TRUNCATION_MARKER, collectLogLinesMatching, readLogHeadText, readLogTailText, readLogTextBounded, scanLogChunks } from '../src/lib/logging/bounded-read.mjs';
+import { findFatalMemoryMarker } from '../src/lib/runtime/child-exit.mjs';
+import { KILL_CAUSE_FORCED_KILL, KILL_CAUSE_OUT_OF_MEMORY, buildKillDiagnosticsSection, describeKillCause } from '../src/lib/sessions/kill/diagnostics.mjs';
+import { attachLogToGitHub, formatLogSizeForHumans } from '../src/lib/github/index.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.join(__dirname, '..');
@@ -312,8 +312,8 @@ assert(attachResult === false, 'a failed upload is reported as a failure rather 
 // ---------------------------------------------------------------------------
 console.log('\n7. Single sanitize pass on the publication path\n');
 
-const githubSrc = await fs.readFile(path.join(repoRoot, 'src', 'github.lib.mjs'), 'utf8');
-const uploadSrc = await fs.readFile(path.join(repoRoot, 'src', 'log-upload.lib.mjs'), 'utf8');
+const githubSrc = await fs.readFile(path.join(repoRoot, 'src', 'lib/github/index.mjs'), 'utf8');
+const uploadSrc = await fs.readFile(path.join(repoRoot, 'src', 'lib/github/logs/log-upload.mjs'), 'utf8');
 
 const sizeCheckIndex = githubSrc.indexOf('const canBuildInlineComment =');
 const logReadIndex = githubSrc.indexOf("await fs.readFile(logFile, 'utf8')");
@@ -351,7 +351,7 @@ const refusingReadFile = async () => {
   return '';
 };
 
-const monitorModule = await import('../src/session-monitor.lib.mjs');
+const monitorModule = await import('../src/lib/sessions/monitor/index.mjs');
 const diskSection = await monitorModule.buildDiskDiagnosticsExtraSection(monitorLogPath, { readFile: refusingReadFile });
 assert(diskSection.includes('12.0 GB') && diskSection.includes('12.4 GB'), `disk markers at both ends of a huge log are still reported: ${JSON.stringify(diskSection)}`);
 
@@ -360,7 +360,7 @@ assert(blockedSection.includes('oauth_org_not_allowed'), `the subscription block
 
 assert(monitorWholeReads === 0, `no completion helper reads a large session log whole (whole-file reads=${monitorWholeReads})`);
 
-const monitorSrc = await fs.readFile(path.join(repoRoot, 'src', 'session-monitor.lib.mjs'), 'utf8');
+const monitorSrc = await fs.readFile(path.join(repoRoot, 'src', 'lib/sessions/monitor/index.mjs'), 'utf8');
 assert(!/await readFile\(logPath, 'utf8'\)/.test(monitorSrc), 'the session monitor no longer slurps a session log anywhere');
 
 await fs.rm(workDir, { recursive: true, force: true });

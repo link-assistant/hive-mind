@@ -1,4 +1,5 @@
 /** @hive-mind-test-suite default */
+import { installedHiveSource } from '../scripts/lib/mounted-native-runtime.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fs from 'node:fs/promises';
@@ -21,6 +22,13 @@ for (const [selection, failed, custom] of [
     t.after(() => fs.rm(root, { recursive: true, force: true }));
     const calls = path.join(root, 'calls.jsonl');
     const state = path.join(root, 'fixture');
+    await fs.writeFile(
+      path.join(root, 'bash'),
+      `#!${process.execPath}
+require('node:fs').appendFileSync(${JSON.stringify(calls)},JSON.stringify(['bash', ...process.argv.slice(2)])+'\\n');
+`,
+      { mode: 0o700 }
+    );
     await fs.writeFile(
       path.join(root, 'docker'),
       `#!${process.execPath}
@@ -46,7 +54,7 @@ if(args[0]==='run'){
     );
     const args = [fileURLToPath(new URL('../scripts/docker-pr-verify-mount-backing.mjs', import.meta.url))];
     if (selection !== 'all') args.push(selection);
-    const pending = execute(process.execPath, args, { env: { PATH: root, TMPDIR: root, RUNNER_TEMP: root, HIVE_MIND_BUILD_CUSTOM_CODEX: String(Boolean(custom)) }, maxBuffer: 64 * 1024 });
+    const pending = execute(process.execPath, args, { env: { PATH: root, TMPDIR: root, RUNNER_TEMP: root, HIVE_MIND_CI_VERBOSE: String(Boolean(custom)), HIVE_MIND_BUILD_CUSTOM_CODEX: String(Boolean(custom)) }, maxBuffer: 64 * 1024 });
     if (failed) await assert.rejects(pending);
     else await pending;
     const commands = (await fs.readFile(calls, 'utf8'))
@@ -55,6 +63,10 @@ if(args[0]==='run'){
       .map(line => JSON.parse(line));
     const copies = commands.filter(args => args[0] === 'cp');
     const expectedImages = selection === 'all' ? ['konard/hive-mind:test', 'konard/hive-mind-dind:test'] : [selection === 'standard' ? 'konard/hive-mind:test' : 'konard/hive-mind-dind:test'];
+    assert.deepEqual(
+      commands.filter(args => args[0] === 'bash'),
+      selection === 'dind' ? [] : [['bash', 'experiments/issue-4311-local-deploy.sh', 'konard/hive-mind:test']]
+    );
     const launches = commands.filter(args => args[0] === 'run');
     assert.deepEqual(
       launches.map(args => args.at(-3)),
@@ -97,11 +109,12 @@ if(args[0]==='run'){
       for (const control of history) assert.ok(control.includes(`HIVE_MOUNT_TEST_NETWORK=${historyNetwork}`), 'native peers must reach the synthetic provider in the root namespace');
       assert.ok(launch.some(arg => arg.endsWith('target=/verify-mounted-claude-history.mjs,readonly')));
       const refresh = commands.filter(command => command[0] === 'exec' && command.includes(name) && command.at(-1).includes('/verify-mounted-claude-refresh.mjs'));
+      assert.equal(refresh[0].includes('HIVE_MOUNT_TEST_DIAGNOSTICS=1'), Boolean(custom));
       assert.equal(refresh.length, 1, 'each daemon requires the default-authority concurrent native refresh control');
       assert.ok(refresh[0].includes(`HIVE_MOUNT_TEST_NETWORK=${historyNetwork}`), 'refresh peers must reach the synthetic provider in the root namespace');
       assert.ok(launch.some(arg => arg.endsWith('target=/verify-mounted-claude-refresh.mjs,readonly')));
       assert.ok(
-        launch.some(arg => arg.endsWith('target=/mounted-native-runtime.lib.mjs,readonly')),
+        launch.some(arg => arg.endsWith('target=/lib/mounted-native-runtime.mjs,readonly')),
         'the native probes require their exact runtime-copy helper inside each image'
       );
     }
@@ -133,13 +146,20 @@ if(args[0]==='run'){
   }else{
     const index=args.at(-2);
     if(${JSON.stringify(failed)} && index==='0')process.exitCode=7;
-    else setTimeout(()=>{for(const mount of mounts.filter(m=>!m.target.endsWith('/.hive-mind-auth')))fs.writeFileSync(mount.source+'/task-'+index,'persisted')},100);
+    else setTimeout(()=>{
+      // Run the same writer as the packaged image, using symlinks for the
+      // synthetic binds so this also exercises WAL writes and the host merge.
+      const cwd=fs.mkdtempSync(__dirname+'/probe-');
+      for(const mount of mounts)fs.symlinkSync(mount.source,cwd+'/'+require('node:path').basename(mount.target),'dir');
+      const probe=args.at(-3).replaceAll('/probe/','./');
+      require('node:child_process').execFileSync(process.execPath,['-e',probe,index,args.at(-1)],{cwd});
+    },100);
   }
 }else if(args[0]==='image')console.log('sha256:synthetic');
 `,
       { mode: 0o700 }
     );
-    const pending = execute(process.execPath, [fileURLToPath(new URL('../scripts/verify-mounted-task-backing.mjs', import.meta.url)), fileURLToPath(new URL('../src/hive.mjs', import.meta.url))], { env: { PATH: path.join(root, 'bin'), HIVE_MOUNT_TEST_IMAGE: 'synthetic:1', HIVE_MOUNT_TEST_EXPECTED_HOME: home, HIVE_MOUNT_TEST_FIXTURE: root }, maxBuffer: 64 * 1024 });
+    const pending = execute(process.execPath, [fileURLToPath(new URL('../scripts/verify-mounted-task-backing.mjs', import.meta.url)), fileURLToPath(new URL('../src/cli/hive.mjs', import.meta.url))], { env: { PATH: path.join(root, 'bin'), HIVE_MOUNT_TEST_IMAGE: 'synthetic:1', HIVE_MOUNT_TEST_EXPECTED_HOME: home, HIVE_MOUNT_TEST_FIXTURE: root }, maxBuffer: 64 * 1024 });
     if (failed) await assert.rejects(pending);
     else assert.match((await pending).stdout, /Installed-package mount backing verified/u);
     assert.equal(await fs.readFile(path.join(home, '.codex/sessions/task-1'), 'utf8'), 'persisted', 'the peer completes before the script returns, including on failure');
@@ -157,3 +177,17 @@ if(args[0]==='run'){
     await assert.rejects(fs.lstat(path.join(home, '.codex/auth.json')), { code: 'ENOENT' });
   });
 }
+
+test('installed launchers under src and src/cli find the same package libraries', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-launcher-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  for (const relative of ['hive.mjs', 'cli/hive.mjs']) {
+    const target = fileURLToPath(new URL('../src/' + relative, import.meta.url));
+    const launcher = path.join(root, 'hive');
+    await fs.symlink(target, launcher);
+    const source = await installedHiveSource(launcher);
+    assert.equal(source, fileURLToPath(new URL('../src', import.meta.url)));
+    await fs.access(path.join(source, 'lib/docker/isolation/index.mjs'));
+    await fs.unlink(launcher);
+  }
+});

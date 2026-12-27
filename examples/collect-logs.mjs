@@ -30,7 +30,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 
-import { collectRouterLogs, describeSystemLogLocations, resolveSessionConsoleLogPath } from '../src/router-logs.lib.mjs';
+import { collectRouterLogs, describeSystemLogLocations, resolveSessionConsoleLogPath } from '../src/lib/router/logs.mjs';
 
 const execFileAsync = promisify(execFile);
 

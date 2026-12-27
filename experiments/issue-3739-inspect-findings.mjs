@@ -1,6 +1,6 @@
 // Prints the raw library findings and the Hive policy findings for each argv
 // input (value-bearing: for local debugging with synthetic data only).
-import { loadSensitiveDataSanitizer, findCredentialFindings, sanitizeWithPolicy } from '../src/sensitive-data-sanitizer.lib.mjs';
+import { loadSensitiveDataSanitizer, findCredentialFindings, sanitizeWithPolicy } from '../src/lib/logging/sanitize/sensitive-data-sanitizer.mjs';
 const lib = loadSensitiveDataSanitizer();
 const inputs = process.argv.slice(2).map(a => a.replace(/\\n/g, '\n'));
 for (const text of inputs) {

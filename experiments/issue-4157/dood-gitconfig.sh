@@ -34,7 +34,7 @@ for layout in unbacked file-bind directory-bind; do
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { DockerMountBackingError, resolveDockerIsolationMountSources } from '/hive/docker-mount-namespace.lib.mjs';
+import { DockerMountBackingError, resolveDockerIsolationMountSources } from '/hive/lib/docker/mount-namespace.mjs';
 
 const [, , layout, image, hostState] = process.argv;
 const gitTarget = '/home/box/.gitconfig';

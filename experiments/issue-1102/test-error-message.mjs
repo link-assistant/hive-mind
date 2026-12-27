@@ -1,7 +1,7 @@
 // Test the exact error message construction for /hive command
 // This simulates what validateGitHubUrl does when the URL type is not allowed
 
-import { parseGitHubUrl } from '../../src/github.lib.mjs';
+import { parseGitHubUrl } from '../../src/lib/github/index.mjs';
 
 function validateGitHubUrl(args, options = {}) {
   const { allowedTypes = ['issue', 'pull'], commandName = 'solve' } = options;

@@ -7,7 +7,7 @@
 
 # Hive Mind 🧠 (languages: en • [zh](README.zh.md) • [hi](README.hi.md) • [ru](README.ru.md))
 
-**The master mind AI that controls hive of AI.** The orchestrator AI that controls AIs. The HIVE MIND. The SWARM MIND.
+**The master mind AI that controls hive of AI.** The orchestrator AI that controls AIs. The HIVE MIND. The SWARM MIND. Use direct GitHub, GitLab and Bitbucket links in `solve`, `hive`, Telegram and X. See [Git hosting](docs/GIT-HOSTING.md) for credentials, examples and provider differences.
 
 It is also possible to connect this AI to collective human intelligence, meaning this system can communicate with humans for requirements, expertise, feedback.
 
@@ -38,10 +38,10 @@ Hive Mind is a **generalist AI** (mini-AGI) capable of working on a wide range o
 
 | Subscription                                                       | Pairs with `--tool` | Default model | Best for                                                |
 | ------------------------------------------------------------------ | ------------------- | ------------- | ------------------------------------------------------- |
-| **Anthropic Claude MAX** (~$200/month, often 50% off = $400 value) | `claude` (default)  | Opus          | Highest creativity, strongest general code reasoning    |
-| **OpenAI ChatGPT Pro** ($200/month, includes Codex)                | `codex`             | Sol           | Strong deterministic refactors and fast iteration loops |
+| **Anthropic Claude MAX** (~$200/month, often 50% off = $400 value) | `claude`            | Opus          | Highest creativity, strongest general code reasoning    |
+| **OpenAI ChatGPT Pro** ($200/month, includes Codex)                | `codex` (default)   | Astra         | Strong deterministic refactors and fast iteration loops |
 
-Both tools can be combined in the same hive. Workers can run different tools in parallel, and `/codex` or `/solve --tool codex` routes tasks to ChatGPT Pro while the default routes to Claude MAX. There is no requirement to pick one: either single subscription is enough to operate, and using both unlocks per-tool/model concurrency mode (#1474).
+Both tools can be combined in the same hive. Workers can run different tools in parallel, and `/claude` or `/solve --tool claude` routes tasks to Claude MAX while the default routes to ChatGPT Pro. There is no requirement to pick one: either single subscription is enough to operate, and using both unlocks per-tool/model concurrency mode (#1474).
 
 Hive Mind also supports Google's Antigravity CLI with `--tool antigravity`. Docker images include `agy`. Set `GEMINI_API_KEY` for Docker workers or sign in by running `agy` on a local worker. List available models with `hive-models --tool antigravity` and resume a run with `solve --tool antigravity --resume <session-id> <github-url>`. [Antigravity setup and verification](./docs/case-studies/issue-4243/README.md).
 
@@ -166,7 +166,7 @@ hive-manager deploy auth claude
 hive-manager deploy auth codex
 ```
 
-Open the displayed links on your own machine. Paste Claude's authorization code back into the running command. Enter the Codex code in its browser flow and the GitHub code on the [GitHub device page](https://github.com/login/device). Sign in to the services you use. See [remote deployment](./docs/deployment/hive-manager.md#profiles-and-remote-use) and [manual Docker and login commands](./docs/deployment/hive-manager-manual.md).
+Open the displayed links on your own machine. Paste Claude's authorization code back into the running command. Enter the Codex code in its browser flow and the GitHub code on the [GitHub device page](https://github.com/login/device). Sign in to the services you use. See [remote deployment](./docs/deployment/hive-manager.md#profiles-and-remote-use) and [manual Docker and login commands](./docs/deployment/hive-manager-manual.md). Use [solve orchestration](docs/ORCHESTRATOR.md) to try a local sidecar with `--use-orchestrator` or run the API as the root process with `HIVE_MIND_MASTER=orchestrator`. Telegram remains the default.
 
 ```bash
 # Run a command in the instance
@@ -272,15 +272,15 @@ solve <issue-url> [options]
 
 > **📦 Repository mode**: pass a repository URL instead of an issue URL and solve collects every open issue of that repository (oldest first), creates one combined issue that attaches up to 100 of them as GitHub native sub-issues (GitHub's limit per parent) and lists every one of them, including the rest, as a required closing reference, and solves that issue — so a single pull request can close all of them at once. It also turns on `--deep-analysis` and `--ensure-all-sub-issues-addressed`. Issues still attached to an earlier, closed combined issue are moved to the new one, and with `--auto-merge` the pull request is merged only once its description closes every listed issue. When no issues are open, the CLI exits successfully without creating anything; Telegram reports the no-work result directly without starting a work session. When exactly one issue is open, no combined issue is created: that issue is solved directly, as if its URL had been passed (Telegram also shows and launches the issue URL). See [docs/CONFIGURATION.md](./docs/CONFIGURATION.md#solve-options).
 
-> **Exit codes**: `solve` exits 0 when the run made progress (a commit, a file change or a comment) or its pull request was merged, and 5 when it finished without changes: it explains why in a pull request comment, keeps a draft pull request in draft and never reports 🎉 success ([#3211](https://github.com/link-assistant/hive-mind/issues/3211)). Any other nonzero code is a failure. `hive` and the Telegram bot report exit 5 as ⚠️ finished without changes, not as a failure; scripts that call `solve` directly and treat every nonzero exit as an error should accept 5 when an unchanged run is expected, or set `HIVE_MIND_SOLVE_NO_CHANGES_EXIT_CODE=0` to keep the old exit code.
+> **Exit codes**: `solve` exits 0 when the run made progress (a commit, push, file change, comment or PR edit across any resumed session) or its pull request was merged, and 5 when it finished without changes: it explains why in a pull request comment, keeps a draft pull request in draft and never reports 🎉 success ([#3211](https://github.com/link-assistant/hive-mind/issues/3211)). Any other nonzero code is a failure. `hive` and the Telegram bot report exit 5 as ⚠️ finished without changes, not as a failure; scripts that call `solve` directly and treat every nonzero exit as an error should accept 5 when an unchanged run is expected, or set `HIVE_MIND_SOLVE_NO_CHANGES_EXIT_CODE=0` to keep the old exit code.
 
 **Most frequently used options:**
 
-| Option          | Alias | Description                             | Default   |
-| --------------- | ----- | --------------------------------------- | --------- |
-| `--model`       | `-m`  | AI model to use (sonnet, opus, haiku)   | opus      |
-| `--think`       |       | Thinking level (low, medium, high, max) | -         |
-| `--base-branch` | `-b`  | Target branch for PR                    | (default) |
+| Option          | Alias | Description                                                                                 | Default   |
+| --------------- | ----- | ------------------------------------------------------------------------------------------- | --------- |
+| `--model`       | `-m`  | AI model to use (sonnet, opus, haiku)                                                       | opus      |
+| `--think`       |       | Thinking level (default, auto, minimum, off, minimal, low, medium, high, xhigh, ultra, max) | default   |
+| `--base-branch` | `-b`  | Target branch for PR                                                                        | (default) |
 
 **Other useful options:**
 
@@ -302,12 +302,12 @@ hive <github-url> [options]
 
 **Most frequently used options:**
 
-| Option         | Alias | Description                             | Default |
-| -------------- | ----- | --------------------------------------- | ------- |
-| `--model`      | `-m`  | AI model to use (sonnet, opus, haiku)   | opus    |
-| `--think`      |       | Thinking level (low, medium, high, max) | -       |
-| `--all-issues` | `-a`  | Monitor all issues (ignore labels)      | false   |
-| `--once`       |       | Single run (don't monitor continuously) | false   |
+| Option         | Alias | Description                                                                                 | Default |
+| -------------- | ----- | ------------------------------------------------------------------------------------------- | ------- |
+| `--model`      | `-m`  | AI model to use (sonnet, opus, haiku)                                                       | opus    |
+| `--think`      |       | Thinking level (default, auto, minimum, off, minimal, low, medium, high, xhigh, ultra, max) | default |
+| `--all-issues` | `-a`  | Monitor all issues (ignore labels)                                                          | false   |
+| `--once`       |       | Single run (don't monitor continuously)                                                     | false   |
 
 **Other useful options:**
 
@@ -425,7 +425,6 @@ Tool alias examples:
 /agent https://github.com/owner/repo/issues/123 --model kilo/nemotron-3.5-lightning-free
 /gemini https://github.com/owner/repo/issues/123 --model flash
 /qwen https://github.com/owner/repo/issues/123 --model qwen3-coder-plus
-/gemini https://github.com/owner/repo/issues/123 --model flash
 
 Free Models (with --tool agent):
 /solve https://github.com/owner/repo/issues/123 --tool agent --model kilo/nemotron-3.5-lightning-free
@@ -438,15 +437,17 @@ Free Models (with --tool agent):
 
 Current tool defaults in Hive Mind:
 
-| Tool       | Default model                                                                 | Default reasoning behavior                                                         |
-| ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `claude`   | `opus`                                                                        | Defaults to `--think off`: zero budget when supported, otherwise the lowest effort |
-| `codex`    | newest `gpt-*-sol` in the installed catalogue (`gpt-6.2-sol` bundled default) | Defaults to `--think off`, mapped to `reasoning_effort=none`                       |
-| `opencode` | `big-pickle`                                                                  | Defaults to `--think off`; no positive thinking prompt is added                    |
-| `agent`    | `kilo/nemotron-3.5-lightning-free`                                            | Defaults to `--think off`; no positive thinking prompt is added                    |
-| `gemini`   | `flash`                                                                       | Defaults to `--think off`; no positive thinking prompt is added                    |
-| `qwen`     | `qwen3-coder-plus`                                                            | Defaults to `--think off`; no positive thinking prompt is added                    |
-| `gemini`   | `flash`                                                                       | Defaults to `--think off`; no positive thinking prompt is added                    |
+| Tool          | Default model                                                                 | Default reasoning behavior                                            |
+| ------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `claude`      | `opus`                                                                        | Adaptive models use `auto`. Other models use a zero budget.           |
+| `codex`       | latest Astra (GPT-6.3 or newer) from the active CLI (`gpt-6.3-astra` bundled) | Use advertised `auto`, otherwise the minimum (`low` on GPT-6.3 Astra) |
+| `opencode`    | `big-pickle`                                                                  | No thinking hint by default                                           |
+| `agent`       | `kilo/nemotron-3.5-lightning-free`                                            | No thinking hint by default                                           |
+| `gemini`      | `flash`                                                                       | No thinking hint by default                                           |
+| `qwen`        | `qwen3-coder-plus`                                                            | No thinking hint by default                                           |
+| `antigravity` | `auto`                                                                        | Lowest available family tier or no effort flag for untiered models    |
+
+A standalone Codex `model` setting leaves the Astra default intact. Use `--model sol` for the latest Sol or specify a version to pin it. A report based on public rates reads `💰 Cost estimation: $7.789558 (public pricing)`.
 
 See [docs/CONFIGURATION.md](./docs/CONFIGURATION.md) for the full per-tool defaults and reasoning mappings.
 
@@ -619,21 +620,36 @@ Shows:
 - Solve queue status
 ```
 
+**Resource scope and queue admission**
+
+Native runs measure the host. For Docker, run the following continuously on the host from the checkout, replacing the path with the host directory mounted at `/home/box/.hive-mind` in the bot. Use a trusted directory writable by the helper and readable by the bot. Restart the helper at login or supervise it as a service.
+
+`node src/host-metrics.mjs /path/to/state/host-metrics.json`
+
+With hive-manager, the default host path is `~/.hive-mind/hive/host-metrics.json`. If the bot sets `HIVE_MIND_STATE_DIR`, mount the file in that directory. Set the resource options in the Docker environment file or import them with `hive-manager import-lenv`. The helper retries failed writes. Cached host readings expire one minute after collection. Docker preflight can use the host state volume when the daemon path is hidden. Linux RAM preflight also respects cgroup limits and keeps shared memory charged.
+
+The helper publishes an atomic snapshot every ten seconds. Add `--once` for one sample or `--verbose` for probe diagnostics. The bot rejects snapshots older than a minute when refreshing its system cache. Both the queue and `/limits` use that cache.
+
+- `HIVE_MIND_RESOURCE_SCOPE=auto` prefers host CPU and RAM and warns on Docker fallback. Set `host` to show unavailable when the probe fails or `docker` to measure the container. CPU usage samples busy time over half a second, excluding Linux I/O wait. Docker measures cgroup v2 CPU time against the smallest of CPU count, quota and effective CPU set. Five-minute load is demand in the host or Docker VM namespace. CPU PSI shows the percentage of time tasks waited for CPU over ten seconds where available. Neither diagnostic gates work.
+- RAM used is total minus available. Linux uses MemAvailable. macOS multiplies free, inactive and speculative pages by the page size from vm_stat. Docker uses memory.max and memory.current less file cache. An unlimited cgroup uses the VM/namespace totals.
+- `HIVE_MIND_DISK_USAGE_MODE=full` (default) measures the host state volume, using APFS Data on macOS. Pressure is used / (used + available), like df before rounding. Free percent is available / total. Reserved includes metadata or space shared with other APFS volumes.
+- `isolated` adds the Docker daemon's image, writable container, local volume and build cache summary sizes from `docker system df`. Image layers are counted once across images. Writable layers are additional. Total equals that footprint plus host available space or space available at the visible Docker data root. A missing host disk probe triggers this mode with a warning. A hidden data root and missing host probe leave capacity unavailable. Mount the host state directory and run the helper to restore it.
+- `HIVE_MIND_DISK_STRATEGY=enqueue` waits at or above `HIVE_MIND_DISK_THRESHOLD`. Opt into `dequeue-one-at-a-time` to allow one task across all tools while pressure persists. Even then, below `HIVE_MIND_MIN_DISK_SPACE_MB` (default 10240 MiB), including zero space, tasks wait. Solve also applies its own `--min-disk-space` preflight.
+
 #### Docker task controls
 
 ```text
 /pause <session ID or GitHub issue/PR URL> [--reason <text>]
 /unpause <session ID or GitHub issue/PR URL>
-/stop <session ID or GitHub issue/PR URL>
+/stop <session or execution UUID, repository, issue or PR URL> [--force]
 /resume <session ID or GitHub issue/PR URL>
 /status <session ID or GitHub issue/PR URL>
 /list
 ```
 
-The requester or original chat owner can control the task in its group or in a
-direct message with the bot. Pass a container name, session UUID, execution
-UUID, or URL, or reply to the task message. `/list` and the commands without
-a target show your matching Docker tasks.
+The bot acknowledges a targeted stop immediately and reports each matching task you control. A repository URL includes its issues and PRs. Pending launches keep the request. Docker allows 3 seconds to exit by default (`HIVE_MIND_STOP_TIMEOUT_SECONDS`, maximum 10). Add `--force` to skip this wait. Only `/hive` bypasses the shared work queue.
+
+The requester or original chat owner can control the task in its group or in a direct message with the bot. Pass a container name, session UUID, execution UUID, or URL, or reply to the task message. `/list` and the commands without a target show your matching Docker tasks.
 
 `/pause` freezes the container and frees its CPU slot. The process, memory,
 and files stay in place. `/unpause` continues the same process. `/queue` and
@@ -855,13 +871,12 @@ solve https://github.com/owner/repo/issues/123 --resume 657e6db1-6eb3-4a8d
 (cd /tmp/gh-issue-solver-123456789 && claude --resume session-id)
 ```
 
-**Killed sessions recover themselves.** With `--on-session-kill=resume` (the
-default) a working session killed by the out-of-memory killer, a full disk or a
-forced kill is restarted automatically, bounded by
-`--session-kill-resume-attempts`. When the isolation backend allows it and `$`
-(`start-command`) is at least 0.33.0, the recovery session **re-enters the same
-container** instead of starting from scratch, so the clone, the caches and the
-half-finished branch survive.
+**Killed sessions restart automatically.** With `--on-session-kill=resume` (the default),
+Hive Mind retries up to five times after an OOM kill, full disk or forced kill.
+Set `--session-kill-resume-attempts` or `HIVE_MIND_SESSION_KILL_RESUME_ATTEMPTS` to change the limit.
+The flag takes precedence. Set the limit to zero or use `--on-session-kill=report` to stop.
+With a compatible isolation backend and `$` (`start-command`) 0.33.0 or later, recovery
+**re-enters the same container** to keep the clone, caches and unfinished branch.
 
 **A bot restart never orphans in-flight work.** On startup the Telegram bot
 reconciles the isolation backend's own view of still-running executions

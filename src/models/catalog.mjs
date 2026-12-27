@@ -19,8 +19,8 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2202
  */
 
-import { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_PROVIDER_MODEL_ID } from '../formal-ai-model.lib.mjs';
-import { deriveClaudeFamilyAliases, deriveCodexFamilyAliases, deriveQwenFamilyAliases, findCodexModelId, getRuntimeModelAlias, listClaudeFamilies } from './aliases.mjs';
+import { FORMAL_AI_MODEL_ALIAS, FORMAL_AI_PROVIDER_MODEL_ID } from '../lib/formal-ai/model.mjs';
+import { deriveAntigravityFamilyAliases, deriveClaudeFamilyAliases, deriveCodexFamilyAliases, deriveQwenFamilyAliases, findCodexModelId, getRuntimeModelAlias, listClaudeFamilies } from './aliases.mjs';
 
 const formalAiNativeModelAliases = {
   [FORMAL_AI_MODEL_ALIAS]: FORMAL_AI_MODEL_ALIAS,
@@ -36,13 +36,12 @@ const formalAiProviderModelAliases = {
 // (Issue #1221, Issue #1238, Issue #1329, Issue #1433, Issue #1620, Issue #1832, Issue #1875, Issue #2003, Issue #2096, Issue #2202, Issue #2290)
 export const claudeModels = {
   ...formalAiNativeModelAliases,
-  sonnet: 'claude-sonnet-5-5', // Sonnet 5.5 — Claude Code's `sonnet` alias on the Anthropic API (Issue #2771)
+  sonnet: 'claude-sonnet-5-6', // Sonnet 5.6 — Claude Code's `sonnet` alias on the Anthropic API (Issue #2771)
   // Compatibility mapping for metadata and validation. Execution preserves the
   // vendor-managed rolling alias so the default advances beyond this snapshot.
-  // Opus 5.5 ($4/$20) is both the latest and the cheapest Opus (Issue #2771).
   // Keep this in step with Claude Code's `opus` alias: it also seeds the default
   // fallback chain and the "Requested" line of the PR comment (Issue #2840).
-  opus: 'claude-opus-5-5', // Rolling default at execution time (Issue #2096, #2290, #2771, #2840)
+  opus: 'claude-opus-5-6', // Rolling default at execution time (Issue #2096, #2290, #2771, #2840)
   haiku: 'claude-haiku-5-5', // Haiku 5.5 — Claude Code's `haiku` alias; long-prompt pricing above 100K input (Issue #2771)
   'haiku-3-5': 'claude-3-5-haiku-20241022', // Haiku 3.5
   'haiku-3': 'claude-3-haiku-20240307', // Haiku 3
@@ -63,9 +62,11 @@ export const claudeModels = {
   'mythos-5': 'claude-mythos-5', // Mythos 5 short alias
   'claude-mythos-5': 'claude-mythos-5', // Mythos 5 full ID
   // Shorter version aliases (Issue #1221, Issue #1329 - PR comment feedback)
+  'sonnet-5-6': 'claude-sonnet-5-6',
   'sonnet-5-5': 'claude-sonnet-5-5', // Sonnet 5.5 short alias (Issue #2771)
   'sonnet-5': 'claude-sonnet-5', // Sonnet 5 short alias (Issue #2003)
   'sonnet-4-6': 'claude-sonnet-4-6', // Sonnet 4.6 short alias (Issue #1329)
+  'opus-5-6': 'claude-opus-5-6',
   'opus-5-5': 'claude-opus-5-5', // Opus 5.5 pinned alias (Issue #2290)
   'opus-5': 'claude-opus-5', // Opus 5 short alias (Issue #2096)
   'opus-4-8': 'claude-opus-4-8', // Opus 4.8 short alias (Issue #1832)
@@ -76,10 +77,12 @@ export const claudeModels = {
   'haiku-5-5': 'claude-haiku-5-5', // Haiku 5.5 short alias (Issue #2771)
   'haiku-4-5': 'claude-haiku-4-5-20251001', // Haiku 4.5 short alias
   // Version aliases for backward compatibility (Issue #1221, Issue #1329, Issue #1620, Issue #1832, Issue #2096)
+  'claude-opus-5-6': 'claude-opus-5-6',
   'claude-opus-5-5': 'claude-opus-5-5', // Opus 5.5 (Issue #2290)
   'claude-opus-5': 'claude-opus-5', // Opus 5 (Issue #2096)
   'claude-opus-4-8': 'claude-opus-4-8', // Opus 4.8 (Issue #1832)
   'claude-opus-4-7': 'claude-opus-4-7', // Opus 4.7 (backward compatibility)
+  'claude-sonnet-5-6': 'claude-sonnet-5-6',
   'claude-sonnet-5-5': 'claude-sonnet-5-5', // Sonnet 5.5 (Issue #2771)
   'claude-sonnet-5': 'claude-sonnet-5', // Sonnet 5 (Issue #2003)
   'claude-sonnet-4-6': 'claude-sonnet-4-6', // Sonnet 4.6 (Issue #1329)
@@ -120,8 +123,8 @@ const GOOGLE_LATEST_PRO_MODEL = 'google/gemini-3.1-pro-preview';
 
 // OpenCode Zen advertises its free models at https://opencode.ai/zen/v1/models.
 // big-pickle is also OpenCode's own default when no provider key is configured.
-export const OPENCODE_ZEN_FREE_MODELS = ['big-pickle', 'deepseek-v4.1-flash-free', 'flint-v1.1-free', 'hy4-flash-free', 'iceman-free', 'jev-1.13-free', 'mimo-v2.6-flash-free', 'muse-ember-1.1-free', 'nemotron-3.5-lightning-free', 'nemotron-3.5-super-vl-free', 'subq-savant-1.4-free'];
-const OPENCODE_ZEN_RETIRED_FREE_MODELS = ['beam-free', 'exo-free', 'flint-40b-free', 'ling-3.1-flash-free', 'nemotron-3-ultra-free', 'seaglass-alpha-free', 'step-5-preview-free', 'tinsel-alpha-free'];
+export const OPENCODE_ZEN_FREE_MODELS = ['big-pickle', 'deepseek-v4.1-flash-free', 'flint-v1.1-free', 'hy4-flash-free', 'iceman-free', 'jev-1.13-free', 'mimo-v2.6-flash-free', 'muse-ember-1.1-free', 'nemotron-3.5-lightning-free', 'nemotron-3.5-super-vl-free'];
+const OPENCODE_ZEN_RETIRED_FREE_MODELS = ['beam-free', 'exo-free', 'flint-40b-free', 'ling-3.1-flash-free', 'nemotron-3-ultra-free', 'seaglass-alpha-free', 'step-5-preview-free', 'subq-savant-1.4-free', 'tinsel-alpha-free'];
 const opencodeZenFreeAliases = Object.fromEntries([...OPENCODE_ZEN_FREE_MODELS, ...OPENCODE_ZEN_RETIRED_FREE_MODELS].map(model => [model, `opencode/${model}`]));
 
 // Agent models (OpenCode API and Kilo Gateway via agent CLI)
@@ -129,7 +132,7 @@ const opencodeZenFreeAliases = Object.fromEntries([...OPENCODE_ZEN_FREE_MODELS, 
 // Issue #1543: Added qwen3.6-plus-free (former default) and nemotron-3-super-free per agent PR #234
 // Issue #1563: qwen3.6-plus-free free promotion ended (April 2026), nemotron-3-super-free is now default per agent PR #243
 // Issue #2625: OpenCode Zen withdrew nemotron-3-super-free (agent#327) and reserves its free tier for OpenCode itself;
-// Agent's current free default uses the Kilo gateway, described by src/agent-model-overlay.lib.mjs.
+// Agent's current free default uses the Kilo gateway, described by src/lib/agents/model-overlay.mjs.
 export const agentModels = {
   ...formalAiProviderModelAliases,
   // OpenCode Zen free models (current)
@@ -154,7 +157,7 @@ export const agentModels = {
   'kilo/deepseek-r1-free': 'kilo/deepseek-r1-free',
   'kilo/giga-potato-free': 'kilo/giga-potato-free',
   'kilo/trinity-large-preview': 'kilo/trinity-large-preview',
-  'kilo/nemotron-3-super-free': 'kilo/nemotron-3-super-free', // Issue #2625: provider entry from src/agent-model-overlay.lib.mjs
+  'kilo/nemotron-3-super-free': 'kilo/nemotron-3-super-free', // Issue #2625: provider entry from src/lib/agents/model-overlay.mjs
   'kilo/nemotron-3.5-lightning-free': 'kilo/nemotron-3.5-lightning-free', // Explicit current free control; distinct from the retired Super alias
   // Deprecated free models (kept for backward compatibility)
   'qwen3.6-plus-free': 'opencode/qwen3.6-plus-free', // Deprecated: free promotion ended April 2026 (Issue #1563)
@@ -194,7 +197,7 @@ export const OPENCODE_LEGACY_MODELS = ['gpt4', 'grok', 'grok-code', 'grok-code-f
 // Codex models (OpenAI API)
 export const codexModels = {
   ...formalAiNativeModelAliases,
-  // GPT-6.2 Sol is the current default. Preserve older IDs for pinned configurations.
+  // Preserve older IDs for pinned configurations.
   'gpt-6.2-sol': 'gpt-6.2-sol',
   'gpt-6.1-sol': 'gpt-6.1-sol',
   'gpt-6.1-terra': 'gpt-6.1-terra',
@@ -240,7 +243,7 @@ export const codexModels = {
 
 // Model slugs from `codex debug models` of the bundled Codex CLI. Everything else in codexModels is
 // still accepted for pinned configurations but no longer advertised (Issue #2591).
-export const CODEX_CURRENT_MODELS = ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'gpt-5.5', 'codex-auto-review'];
+export const CODEX_CURRENT_MODELS = ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'gpt-5.5', 'codex-auto-review'];
 // Reported with "visibility": "hide" — gated programs and Codex's own reviewer.
 export const CODEX_HIDDEN_MODELS = ['gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'codex-auto-review'];
 
@@ -337,11 +340,13 @@ export const geminiModels = {
   'gemini-2.5-flash-lite': 'gemini-2.5-flash-lite',
 };
 
+const antigravitySelectors = ['gemini-4-neon-high', 'gemini-4-neon-xhigh', 'gemini-4-neon-medium', 'gemini-4-neon-low', 'gemini-4-carbon-high', 'gemini-4-carbon-medium', 'gemini-4-carbon-low', 'gemini-4-hydrogen-high', 'gemini-4-hydrogen-xhigh', 'gemini-4-hydrogen-medium', 'gemini-4-hydrogen-low', 'gemini-4-argon-high', 'gemini-4-argon-medium', 'gemini-4-argon-low', 'gemini-3.8-flash-high', 'gemini-3.8-flash-medium', 'gemini-3.8-flash-low', 'gemini-3.7-flash-high', 'gemini-3.7-flash-medium', 'gemini-3.7-flash-low', 'gemini-3.6-flash-high', 'gemini-3.6-flash-medium', 'gemini-3.6-flash-low', 'gemini-3.1-pro-high', 'gemini-3.1-pro-low'];
+
 export const antigravityModels = {
   ...formalAiNativeModelAliases,
   auto: 'auto',
-  'gemini-4-neon-high': 'gemini-4-neon-high',
-  'gemini-3.8-flash-medium': 'gemini-3.8-flash-medium',
+  ...deriveAntigravityFamilyAliases(antigravitySelectors),
+  ...Object.fromEntries(antigravitySelectors.map(id => [id, id])),
 };
 
 // Default model for each tool (Issue #1473: centralized to avoid scattered hardcoded defaults)
@@ -349,7 +354,7 @@ export const defaultModels = {
   claude: 'opus', // Rolling Claude Code alias; direct execution intentionally does not pin it to this catalogue snapshot (Issue #2290)
   agent: 'kilo/nemotron-3.5-lightning-free',
   opencode: 'big-pickle', // Issue #2591: grok-code is deprecated and deleted by OpenCode; big-pickle is OpenCode's own keyless default
-  codex: 'gpt-6.2-sol', // Prefer the newest Sol in the installed CLI catalogue when available.
+  codex: CODEX_FAMILY_ALIASES.astra,
   qwen: 'qwen3-coder-plus',
   gemini: 'flash',
   antigravity: 'auto',
@@ -374,6 +379,7 @@ export const MODELS_SUPPORTING_1M_CONTEXT = [
   'claude-opus-4-7', // Opus 4.7 (Issue #1620)
   'claude-opus-4-6',
   'claude-opus-4-5-20251101',
+  'claude-sonnet-5-6',
   'claude-sonnet-5-5', // Sonnet 5.5 — native 1M context (Issue #2771)
   'claude-haiku-5-5', // Haiku 5.5 — native 1M context, long-prompt pricing above 100K (Issue #2771)
   'claude-sonnet-5', // Sonnet 5 — 1M context (Issue #2003)
@@ -381,14 +387,17 @@ export const MODELS_SUPPORTING_1M_CONTEXT = [
   'claude-sonnet-4-5-20250929',
   'claude-sonnet-4-5',
   'claude-opus-5', // Opus 5 — 1M context (Issue #2096)
+  'claude-opus-5-6',
   'claude-opus-5-5', // Opus 5.5 — 1M context (Issue #2290)
-  'sonnet', // Now maps to Sonnet 5.5 (Issue #2003, #2771)
+  'sonnet', // Now maps to Sonnet 5.6 (Issue #2003, #2771)
+  'sonnet-5-6',
   'sonnet-5-5', // Short alias (Issue #2771)
   'haiku-5-5', // Short alias (Issue #2771)
   'sonnet-5', // Short alias (Issue #2003)
   'sonnet-4-6', // Short alias (Issue #1329)
-  'opus', // Now maps to Opus 5.5 (Issue #2096, #2771)
+  'opus', // Now maps to Opus 5.6 (Issue #2096, #2771)
   'opus-5', // Short alias (Issue #2096)
+  'opus-5-6',
   'opus-5-5', // Pinned Opus 5.5 alias (Issue #2290)
   'opus-4-8', // Short alias (Issue #1832)
   'opus-4-7', // Short alias (Issue #1620)
@@ -423,6 +432,7 @@ export const CLAUDE_MODELS = {
   'claude-mythos-5-1': 'claude-mythos-5-1', // Mythos 5.1 full ID (Issue #2202)
   'claude-fable-5': 'claude-fable-5', // Fable 5 full ID (Issue #1875)
   'claude-mythos-5': 'claude-mythos-5', // Mythos 5 full ID (Issue #1875)
+  'claude-opus-5-6': 'claude-opus-5-6',
   'claude-opus-5-5': 'claude-opus-5-5', // Opus 5.5 full ID (Issue #2290)
   'claude-opus-5': 'claude-opus-5', // Opus 5 full ID (Issue #2096)
   'claude-opus-4-8': 'claude-opus-4-8', // Opus 4.8 full ID (Issue #1832)
@@ -434,7 +444,12 @@ export const CLAUDE_MODELS = {
   'claude-3-haiku-20240307': 'claude-3-haiku-20240307',
 };
 
+// The catalogue prints provider-qualified IDs. Accept each printed ID offline,
+// including retired aliases retained for pinned configurations.
+const identityEntries = aliases => Object.fromEntries(Object.values(aliases).map(id => [id, id]));
+
 export const OPENCODE_MODELS = {
+  ...identityEntries(opencodeModels),
   ...opencodeModels,
   'openai/gpt-4': 'openai/gpt-4',
   'openai/gpt-4o': 'openai/gpt-4o',
@@ -487,6 +502,7 @@ export const GEMINI_MODELS = {
 };
 
 export const AGENT_MODELS = {
+  ...identityEntries(agentModels),
   ...agentModels,
   'opencode/grok-code': 'opencode/grok-code',
   'opencode/big-pickle': 'opencode/big-pickle',

@@ -9,7 +9,7 @@
  */
 import { readFileSync } from 'node:fs';
 
-import { sanitizeForPublication } from '../src/token-sanitization.lib.mjs';
+import { sanitizeForPublication } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 const changelog = readFileSync(process.argv[2] || 'CHANGELOG.md', 'utf8');
 let version = '';

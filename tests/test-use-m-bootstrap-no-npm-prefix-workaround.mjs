@@ -13,9 +13,9 @@
 import assert from 'node:assert/strict';
 import { access, readFile } from 'node:fs/promises';
 
-import { fetchUseMCodeFromCdn, USE_M_BOOTSTRAP_FALLBACK_URL, USE_M_BOOTSTRAP_URL } from '../src/use-m-bootstrap.lib.mjs';
+import { fetchUseMCodeFromCdn, USE_M_BOOTSTRAP_FALLBACK_URL, USE_M_BOOTSTRAP_URL } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
-const bootstrapPath = new URL('../src/use-m-bootstrap.lib.mjs', import.meta.url);
+const bootstrapPath = new URL('../src/lib/runtime/modules/use-m-bootstrap.mjs', import.meta.url);
 const removedHelperPath = new URL('../src/npm-global-prefix.lib.mjs', import.meta.url);
 
 const exists = async url => {

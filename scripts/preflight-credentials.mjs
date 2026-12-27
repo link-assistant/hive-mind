@@ -19,15 +19,15 @@
  *   warnings  - number of findings that are not proof of a failure
  *   verified  - number of capabilities actually established
  *
- * The logic lives in scripts/preflight-credentials.lib.mjs and
- * scripts/registry-probe.lib.mjs so it can be unit-tested against a fake
+ * The logic lives in scripts/lib/preflight-credentials.mjs and
+ * scripts/lib/registry-probe.mjs so it can be unit-tested against a fake
  * registry (see tests/release-preflight-2221.test.mjs). This file only wires
  * the real network, environment and GitHub Actions output into it.
  */
 
 import { appendFileSync } from 'node:fs';
 
-import { buildTargets, renderAnnotations, renderSummary, resolveMode, runPreflight } from './preflight-credentials.lib.mjs';
+import { buildTargets, renderAnnotations, renderSummary, resolveMode, runPreflight } from './lib/preflight-credentials.mjs';
 
 function setOutput(key, value) {
   const outputFile = process.env.GITHUB_OUTPUT;

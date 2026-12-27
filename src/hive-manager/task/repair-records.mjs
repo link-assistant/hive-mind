@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { withStateLock } from '../../state-lock.lib.mjs';
+import { withStateLock } from '../../lib/runtime/state-lock.mjs';
 import { findRepairCandidates, inspectRepairContainer, previewTaskRecordRepair, repairPlan, repairSelection, repairStartVersions, startLibraries } from './lib/record-repair.mjs';
 
 const usage = `Usage: hive-manager tasks repair-records [--apply] [UUID...]

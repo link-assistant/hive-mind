@@ -116,7 +116,7 @@ console.log('\n--- Test: git push commands include 2>&1 ---');
 console.log('\n--- Test: Auto-restart includes git pull before restart ---');
 
 {
-  const autoMergeContent = await fs.readFile(path.join(import.meta.dirname, '..', 'src', 'solve.auto-merge.lib.mjs'), 'utf8');
+  const autoMergeContent = await fs.readFile(path.join(import.meta.dirname, '..', 'src', 'lib/github/merge/auto-merge.mjs'), 'utf8');
 
   // Issue #1664 (commit 16f341d0e) moved the sync into the restart preflight, so it now
   // runs before the RESTART TRIGGERED announcement and is skipped when the working tree
@@ -135,7 +135,7 @@ console.log('\n--- Test: Auto-restart includes git pull before restart ---');
   assert(gitPullIdx > 0 && gitPullIdx < restartTriggeredIdx && gitPullIdx < executeToolIterationIdx, 'git pull appears BEFORE executeToolIteration in restart path', `git pull at index ${gitPullIdx}, executeToolIteration at index ${executeToolIterationIdx}`);
   assert(syncGuardIdx > restartPathStart && syncGuardIdx < gitPullIdx, 'git pull in restart path is guarded by shouldSyncBeforeRestart', `guard at index ${syncGuardIdx}, git pull at index ${gitPullIdx}`);
 
-  const { shouldSyncBeforeRestart } = await import('../src/auto-iteration-limits.lib.mjs');
+  const { shouldSyncBeforeRestart } = await import('../src/lib/automation/auto-iteration-limits.mjs');
   assert(shouldSyncBeforeRestart({ hasUncommittedChanges: false }) === true, 'Clean working tree is synced before restart');
   assert(shouldSyncBeforeRestart({ hasUncommittedChanges: true }) === false, 'Uncommitted/merge state is NOT pulled over before restart (Issue #1664)');
 }
@@ -147,7 +147,7 @@ console.log('\n--- Test: Auto-restart includes git pull before restart ---');
 console.log('\n--- Test: Auto-ensure includes git pull before iterations ---');
 
 {
-  const autoEnsureContent = await fs.readFile(path.join(import.meta.dirname, '..', 'src', 'solve.auto-ensure.lib.mjs'), 'utf8');
+  const autoEnsureContent = await fs.readFile(path.join(import.meta.dirname, '..', 'src', 'lib/github/solve/auto-ensure.mjs'), 'utf8');
 
   const forLoopIdx = autoEnsureContent.indexOf('for (let ensureIteration');
   const executeToolIterationIdx = autoEnsureContent.indexOf('executeToolIteration({', forLoopIdx);
@@ -166,7 +166,7 @@ console.log('\n--- Test: Auto-ensure includes git pull before iterations ---');
 console.log('\n--- Test: Cleanup includes git pull before revert ---');
 
 {
-  const resultsContent = await fs.readFile(path.join(import.meta.dirname, '..', 'src', 'solve.results.lib.mjs'), 'utf8');
+  const resultsContent = await fs.readFile(path.join(import.meta.dirname, '..', 'src', 'lib/github/solve/results.mjs'), 'utf8');
 
   const cleanupFnIdx = resultsContent.indexOf('export const cleanupClaudeFile');
   const gitRevertIdx = resultsContent.indexOf('git revert', cleanupFnIdx);

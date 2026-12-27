@@ -31,5 +31,5 @@
 ## Prepare to publish
 
 - Choose a campaign owner and confirm eligibility and payout setup. For Kickstarter, budget engineering, tests, translations and rewards, plus fees and contingency. Publish the funding goal, deadline, phases and expected reward dates once the owner has confirmed the estimates. Kickstarter collects pledges only when the goal is reached. [Funding model](https://help.kickstarter.com/en-us/articles/16236582-why-is-funding-all-or-nothing) · [Fees](https://help.kickstarter.com/en-us/articles/16236674-what-are-the-fees)
-- For Open Collective, choose how funds will be held, reviewed and spent, confirm any host fees, and publish the contribution link and expense-reporting cadence once the collective is set up. [How Open Collective works](https://opencollective.com/how-it-works)
+- For Open Collective, choose how funds will be held, reviewed and spent, confirm any host fees, and publish the contribution link and expense-reporting cadence once the collective is set up. [How Open Collective works](https://github.com/opencollective/documentation/blob/main/why-open-collective/how-open-collective-works.md)
 - Record a real issue-to-PR demo, link the milestone board and review the published copy in all four languages. These are drafts awaiting a confirmed budget, owner and launch details.

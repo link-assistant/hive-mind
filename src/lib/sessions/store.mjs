@@ -505,7 +505,7 @@ export async function getProtectedTaskContainerNames(store = createSessionStore(
  * @param {{ dir?: string, fsImpl?: typeof fs, limit?: number, coverage?: object }} [options]
  * @returns {Promise<Array<{ sessionName: string, ts: string|null, status: string, exitCode: number|null, reason: string|null, tool: string|null, url: string|null, isolationBackend: string|null, startTime: string|null }>>}
  */
-export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImpl = fs, limit = 100, coverage = {}, includeCompleted = false } = {}) {
+export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImpl = fs, limit = 100, coverage = {}, includeCompleted = false, finalAttemptsOnly = false } = {}) {
   const eventsPath = path.join(dir, 'sessions-events.jsonl');
   const fsp = fsImpl.promises || fs.promises;
   let raw;
@@ -518,6 +518,7 @@ export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImp
     return [];
   }
   const trackedBySession = new Map();
+  const lastAttempt = new Map();
   const launchFailed = [];
   let malformed = 0;
   for (const line of raw.split(/\r?\n/u)) {
@@ -535,6 +536,8 @@ export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImp
     if (!sessionName || !eventType) continue;
     if (eventType === 'track' && entry.sessionInfo && typeof entry.sessionInfo === 'object') {
       trackedBySession.set(sessionName, entry.sessionInfo);
+      const { queueItemId, launchAttempt } = entry.sessionInfo;
+      if (finalAttemptsOnly && queueItemId && Number.isSafeInteger(launchAttempt)) lastAttempt.set(queueItemId, Math.max(lastAttempt.get(queueItemId) || 0, launchAttempt));
     } else if (eventType === 'complete' && (includeCompleted || entry.status === 'launch-failed' || Number(entry.exitCode) > 0)) {
       const info = trackedBySession.get(sessionName);
       const rawReason = typeof entry.reason === 'string' && entry.reason.trim() ? entry.reason.trim() : null;
@@ -560,7 +563,9 @@ export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImp
     }
   }
   if (malformed) console.warn('[sessions] Incomplete history, malformed records:', malformed);
-  const omitted = Number.isInteger(limit) && limit >= 0 ? Math.max(0, launchFailed.length - limit) : 0;
+  // Queue history counts requests. The manager retains every individual attempt.
+  const events = finalAttemptsOnly ? launchFailed.filter(event => !(lastAttempt.get(event.queueItemId) > event.launchAttempt)) : launchFailed;
+  const omitted = Number.isInteger(limit) && limit >= 0 ? Math.max(0, events.length - limit) : 0;
   Object.assign(coverage, { state: malformed || omitted ? 'partial' : 'available', malformed, omitted });
-  return omitted ? launchFailed.slice(omitted) : launchFailed;
+  return omitted ? events.slice(omitted) : events;
 }

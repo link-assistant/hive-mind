@@ -349,3 +349,33 @@ test('a gate timeout preserves the first failed operation and never overrides a 
   assert.equal(gatedFailure({ stage, error: { code: 'EIO' } }, 124, true).retryable, true);
   assert.equal(gatedFailure({ stage, error: { code: 'EIO' } }, 124, false).retryable, false);
 });
+
+test('queue restart preserves final request outcomes without counting pending or superseded retries', async () => {
+  const records = [];
+  const track = (queueItemId, launchAttempt, sessionName, extra = {}) => records.push({ type: 'track', sessionName, sessionInfo: { queueItemId, launchAttempt, ...extra } });
+  const fail = sessionName => records.push({ type: 'complete', sessionName, status: 'launch-failed', reason: 'Stage gate (ETIMEDOUT)', exitCode: 124 });
+  track('retried', 1, 'first');
+  fail('first');
+  track('retried', 2, 'started');
+  track('waiting', 1, 'backoff');
+  fail('backoff');
+  track('refused', 1, 'transient');
+  fail('transient');
+  track('refused', 2, session, { executionUuid: execution });
+  fail(session);
+  track('exited', 1, 'worker', { completionExitCode: 1, completionStatus: 'failed' });
+  records.push({ type: 'complete', sessionName: 'worker', status: 'removed', reason: 'retained-container-removed', exitCode: 1 });
+  const fsImpl = { promises: { readFile: async () => records.map(entry => JSON.stringify(entry)).join('\n') } };
+  assert.equal((await readLaunchFailedEvents({ fsImpl })).length, 5);
+  const queue = new SolveQueue({ autoStart: false });
+  const options = { fsImpl, isQueued: id => id === 'waiting' };
+  assert.equal(await queue.hydrateRecentFailures(options), 2);
+  assert.equal(await queue.hydrateRecentFailures(options), 0);
+  assert.equal(queue.stats.totalFailed, 2);
+  assert.deepEqual(
+    queue.failed.map(item => item.id),
+    ['refused', 'exited']
+  );
+  assert.equal(queue.failed[0].executionUuid, execution);
+  assert.match(queue.failed[1].error, /exit.*1/i);
+});

@@ -1246,7 +1246,7 @@ async function onBotLaunched() {
   const subscribersLib = await import('../lib/telegram/subscribers.mjs');
   if (isShuttingDown) return;
   const queue = getSolveQueue({ verbose: VERBOSE });
-  await queue.hydrateRecentFailures().catch(() => {});
+  await queue.hydrateRecentFailures({ isQueued: id => Boolean(bot.telegram.restoreReceipt?.(id)) }).catch(error => console.warn('[solve_queue] Failed history unavailable', error.code || error.name));
   const restore = tasks => stateLib.restoreQueuedTasks({ tasks, queue: ensureQueueExecuteCallback(queue), telegram: bot.telegram, isUrlActive: url => hasActiveSessionForUrlAsync(url, VERBOSE), log: message => console.log(`[bot-state] ${message}`) });
   await instanceState?.start({ queue: delegation.remoteOnly ? null : queue, getActiveSessions, getSubscribers: subscribersLib.getSubscribers, restoreSubscribers: subscribersLib.restoreSubscribers, onSubscribersChanged: subscribersLib.onSubscribersChanged, getStoppedChats: chatStopModule.getStoppedChats, restoreStoppedChats: chatStopModule.restoreStoppedChats, onStoppedChatsChanged: chatStopModule.onStoppedChatsChanged, getLaunchingCount: () => launchingUrls.size + otherDirectLaunches, restore: delegation.remoteOnly ? null : restore });
   if (isShuttingDown) return;

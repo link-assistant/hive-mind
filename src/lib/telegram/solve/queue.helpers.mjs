@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { taskUuidPattern } from '../../cli/tasks/launch-failure.mjs';
 import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
 import { isFormalAiTask } from '../../formal-ai/sidecar.mjs';
 import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
@@ -92,6 +93,7 @@ export function formatQueueHistorySection({ items, emoji, label, max, locale, wi
     const noChanges = item.sessionOutcome?.noChanges === true;
     section += `${indent}  ${noChanges ? '⚠️' : emoji} ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl)}`;
     if (withError && item.sessionName) section += ` (\`${item.sessionName.replace(/[\r\n`]/g, '')}\`)`;
+    if (withError && item.executionUuid !== item.sessionName && taskUuidPattern.test(item.executionUuid)) section += ' (`' + item.executionUuid + '`)';
     if (withError && item.error) section += ` — ${escapeTopLevelMarkdown(item.error)}`;
     else if (noChanges) section += ` — ${escapeTopLevelMarkdown(lt('queue_no_changes', {}, { locale }))}`;
     section += '\n';
@@ -299,7 +301,7 @@ export function partitionQueueHistory({ completed = [], failed = [], executing =
     if (!outcome && executingKeys.has(normalizeQueueUrl(item.url))) {
       executingHidden.push(item);
     } else if (outcome?.failed) {
-      failedAfterLaunch.push({ url: item.url, urlContext: item.urlContext, tool: item.tool, createdAt: item.createdAt, startedAt: item.startedAt, sessionOutcome: outcome, error: formatQueueSessionFailure(outcome, locale) });
+      failedAfterLaunch.push({ sessionName: item.sessionName, executionUuid: item.executionUuid, url: item.url, urlContext: item.urlContext, tool: item.tool, createdAt: item.createdAt, startedAt: item.startedAt, sessionOutcome: outcome, error: formatQueueSessionFailure(outcome, locale) });
     } else {
       done.push(item);
     }
@@ -653,17 +655,20 @@ export function reportDequeueDecision(queue, headDiagnostics, selected) {
  * Hydrate SolveQueue.failed from persisted `launch-failed` audit events
  * so `/queue` preserves pre-container launch failures across bot restarts.
  */
-export function hydrateFailedQueueItems({ queue, events, SolveQueueItemClass }) {
+export function hydrateFailedQueueItems({ queue, events, SolveQueueItemClass, isQueued }) {
   if (!queue || !Array.isArray(events) || events.length === 0) return 0;
   const existingSessions = new Set(queue.failed.map(entry => entry.sessionName).filter(Boolean));
   let added = 0;
   for (const event of events) {
     if (!event?.sessionName || existingSessions.has(event.sessionName)) continue;
-    const item = new SolveQueueItemClass({ url: event.url || event.sessionName, tool: event.tool || 'claude' });
+    if (event.queueItemId && isQueued?.(event.queueItemId)) continue;
+    const item = new SolveQueueItemClass({ id: event.queueItemId, url: event.url || event.sessionName, tool: event.tool || 'claude' });
     item.sessionName = event.sessionName;
     item.historical = true;
-    item.setFailed(event.reason?.includes('LAUNCH_PERSISTENCE_FAILED') ? 'Launch record write failed after container start' : event.reason || 'launch-failed');
+    item.executionUuid = event.executionUuid;
+    item.setFailed(event.reason || 'launch-failed');
     if (Number.isInteger(event.exitCode)) item.sessionOutcome = { failed: true, exitCode: event.exitCode, status: event.status, sessionName: event.sessionName, finishedAt: event.ts ? new Date(event.ts) : null };
+    if (event.cleanup && item.sessionOutcome) item.error = formatQueueSessionFailure(item.sessionOutcome);
     const finishedAt = event.ts ? Date.parse(event.ts) : NaN;
     if (Number.isFinite(finishedAt)) item.completedAt = finishedAt;
     queue.failed.push(item);

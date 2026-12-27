@@ -914,18 +914,19 @@ export class SolveQueue {
     return item;
   }
   /** Keep a direct launch refusal in the same bounded history as queued failures. */
-  recordLaunchFailure({ sessionName, url, tool, error }) {
+  recordLaunchFailure({ sessionName, executionUuid, url, tool, error }) {
     const item = new SolveQueueItem({ url, tool });
     item.sessionName = sessionName;
+    item.executionUuid = executionUuid;
     item.setFailed(error);
     this.failed.push(item);
     while (this.failed.length > 100) this.failed.shift();
     this.stats.totalFailed++;
     this.reconcileDependencies();
   }
-  async hydrateRecentFailures(options = {}) {
-    const events = await readLaunchFailedEvents(options);
-    return hydrateFailedQueueItems({ queue: this, events, SolveQueueItemClass: SolveQueueItem });
+  async hydrateRecentFailures({ isQueued, ...options } = {}) {
+    const events = await readLaunchFailedEvents({ ...options, finalAttemptsOnly: true });
+    return hydrateFailedQueueItems({ queue: this, events, isQueued, SolveQueueItemClass: SolveQueueItem });
   }
   /**
    * Execute a queue item
@@ -941,6 +942,7 @@ export class SolveQueue {
           return;
         }
         const result = await this.executeCallback(item);
+        item.executionUuid = result?.executionUuid;
         // Extract session name from result
         let sessionName = result?.sessionId || 'unknown';
         if (!result?.sessionId && result?.output) {
@@ -1193,8 +1195,10 @@ export class SolveQueue {
       // executing is listed only under Processing, and a session that failed
       // after launch is listed under Failed.
       const { completed, failed, executingHidden } = partitionQueueHistory({ completed: completedByTool[tool] || [], failed: failedByTool[tool] || [], executing: [...executing, ...paused], locale });
-      if (executingHidden.length > 0 || failed.length !== (failedByTool[tool] || []).length) {
-        this.log(`Detailed status ${tool}: ${executing.length} executing, ${executingHidden.length} launched item(s) still executing hidden from Completed, ${completed.length} completed, ${failed.length} failed (${failed.length - (failedByTool[tool] || []).length} after launch)`);
+      const historical = failed.filter(item => item.historical).length;
+      if (executingHidden.length > 0 || historical || failed.length !== (failedByTool[tool] || []).length) {
+        const afterLaunch = failed.filter(item => item.sessionOutcome?.failed && item.sessionOutcome.status !== 'launch-failed').length;
+        this.log(`Detailed status ${tool}: ${executing.length} executing, ${executingHidden.length} launched item(s) still executing hidden from Completed, ${completed.length} completed, ${failed.length} failed (${afterLaunch} after launch, ${historical} restored)`);
       }
       totals.pending += pending;
       totals.processing += executing.length;

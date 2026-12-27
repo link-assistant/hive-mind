@@ -85,7 +85,8 @@ export class SolveQueueItem {
   setFailed(error, result) {
     this.ctx?.intake?.finish?.('failed', result);
     this.status = QueueItemStatus.FAILED;
-    this.error = error instanceof Error ? error.message : error;
+    const message = error instanceof Error ? error.message : error;
+    this.error = typeof message === 'string' && message.includes('LAUNCH_PERSISTENCE_FAILED') ? 'Launch record write failed after container start' : message;
   }
   /**
    * Mark item as cancelled

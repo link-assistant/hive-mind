@@ -172,7 +172,7 @@ export function buildExecuteAndUpdateMessage(deps) {
         // The reason also goes into the structured `session_untracked` event, so
         // the timestamped log explains the disappearance on its own.
         if (typeof untrackSession === 'function') untrackSession(session, VERBOSE, failedLaunchDetails(result, launchError));
-        recordLaunchFailure?.({ sessionName: session, url: sessionInfo.url, tool, error: launchError });
+        recordLaunchFailure?.({ sessionName: session, ...(result.executionUuid && { executionUuid: result.executionUuid }), url: sessionInfo.url, tool, error: launchError });
         sessionInfo = undefined;
       }
     } else {

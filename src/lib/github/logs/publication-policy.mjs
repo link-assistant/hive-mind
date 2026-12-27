@@ -37,7 +37,7 @@ export async function publicationLimit(root, run) {
   if (required) {
     if (!['npm', 'pnpm', 'yarn', 'bun'].includes(required)) throw new Error('Unsupported package manager for development-log hooks');
     const result = await run`${required} --version`;
-    const installed = String(result.stdout || '').trim();
+    const installed = result.stdout?.toString().trim() || '';
     const range = manager?.version || pkg.packageManager?.split('@')[1]?.split('+')[0] || pkg.engines?.[required];
     if (result.code !== 0 || (range && !semver.satisfies(installed, range))) throw new Error('Development-log hook prerequisite ' + required + ' ' + (range || '') + ' unavailable (installed ' + (semver.valid(installed) || 'unknown') + ')');
   }
@@ -97,6 +97,6 @@ export async function preparePublication(root, run, tree, artifacts) {
   if (Buffer.byteLength(json) > limit) throw new Error('Development-log manifest exceeds target size limit');
   await fs.writeFile(join(tree, metadata), json);
   const status = await run`git status --porcelain --untracked-files=all -- ${paths}`;
-  if (status.code !== 0 || String(status.stdout || '').trim()) throw new Error('Cannot safely replace locally modified development-log paths');
+  if (status.code !== 0 || status.stdout?.toString().trim()) throw new Error('Cannot safely replace locally modified development-log paths');
   return paths;
 }

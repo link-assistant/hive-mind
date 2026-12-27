@@ -29,7 +29,7 @@ async function daemonDisk($, root, image, storageDriver, logger, requireRoot) {
   if (!image || image.startsWith('-')) return unknown(logger, 'No local isolation image for the daemon probe. Check free space on the Docker host.');
   if (!storageDriver) {
     const driver = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker info --format ${'{{.Driver}}'}`;
-    storageDriver = String(driver.stdout || '').trim();
+    storageDriver = driver.stdout?.toString().trim() || '';
     if (driver.code !== 0 || !/^[a-z0-9_-]+$/i.test(storageDriver)) return unknown(logger, diagnoseFailure('Docker storage driver lookup', driver).message);
   }
   const roots = storageDriver === 'overlayfs' ? [root, '/var/lib/containerd'] : [root];

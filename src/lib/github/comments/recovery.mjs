@@ -15,7 +15,7 @@ export async function findRecoveryComment(runCommand, target, receipt) {
   if (!/^[0-9a-f-]{36}$/.test(receipt) || !target) throw new Error('Invalid recovery receipt');
   const run = wrapRunnerWithTransientRetry(runCommand);
   const user = await run('gh', ['api', 'user', '--jq', '.id']);
-  const id = String(user?.stdout || '').trim();
+  const id = user?.stdout?.toString().trim() || '';
   if (user?.code !== 0 || !/^\d+$/.test(id)) throw new Error('Cannot verify recovery author');
   const query = '.[] | select(.user.id == ' + id + ' and (.body | contains("<!-- hive-receipt ' + receipt + ' -->"))) | .id';
   const matches = await run('gh', ['api', conversationPath(target[1], target[2], target[4]), '--paginate', '--jq', query]);

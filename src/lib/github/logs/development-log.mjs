@@ -485,7 +485,7 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
     const ref = 'refs/heads/' + branchName;
     const branch = await git`git symbolic-ref HEAD`;
     const head = await git`git rev-parse HEAD`;
-    const sha = String(head.stdout || '').trim();
+    const sha = head.stdout?.toString().trim() || '';
     if (branch.code !== 0 || String(branch.stdout).trim() !== ref || head.code !== 0 || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha)) {
       await log?.('Development log committed locally. Could not verify the checked-out branch. Push skipped.', { level: 'warning' });
       return { ...artifacts, committed, pushed: false };

@@ -73,7 +73,7 @@ async function ghJson({ run, warn, endpoint, jq = null, label, fallback, paginat
     const output = await commandOutput(run, 'gh', args);
     return output ? JSON.parse(output) : fallback;
   } catch (error) {
-    warn(diagnoseFailure(label, error).message);
+    warn('Could not ' + label + '. ' + diagnoseFailure(label, error).message);
     return fallback;
   }
 }

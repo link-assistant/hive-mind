@@ -139,7 +139,10 @@ export function snapshotTasks({ queue = null, sessions = [] } = {}) {
     tasks[sessionName] = sessionToTask(sessionName, sessionInfo);
   }
   if (!queue) return tasks;
-  for (const items of Object.values(queue.queues || {})) for (const item of items) tasks[item.id] = queueItemToTask(item);
+  // A retry can move to the front even when it was created later.
+  for (const items of Object.values(queue.queues || {})) {
+    for (const [index, item] of items.entries()) tasks[item.id] = { ...queueItemToTask(item), position: index + 1 };
+  }
   for (const item of queue.processing?.values?.() || []) if (!item.sessionName || !tasks[item.sessionName]) tasks[item.id] = queueItemToTask(item);
   for (const entry of queue.dependencies?.entries || []) tasks[entry.item.id] = queueItemToTask(entry.item, { dependency: entry, tracker: queue.dependencies });
   return tasks;
@@ -162,7 +165,7 @@ const signatureOf = (tasks, subscribers, stoppedChats, launching) =>
 function orderRestoreEntries(tasks) {
   const entries = Object.entries(tasks)
     .filter(([, task]) => task?.source === 'queue')
-    .sort(([, a], [, b]) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+    .sort(([, a], [, b]) => (a.position ?? Infinity) - (b.position ?? Infinity) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
   const pending = new Map(entries);
   const ordered = [];
   for (const [id] of entries) {
@@ -189,12 +192,20 @@ function orderRestoreEntries(tasks) {
  * starting are not restored: their launch may have gone through.
  * @returns {Promise<{restored: object[], skipped: Array<{id: string, reason: string}>}>}
  */
-export async function restoreQueuedTasks({ tasks = {}, queue, telegram, isUrlActive = async () => false, log = () => {} }) {
+export async function restoreQueuedTasks({ tasks = {}, queue, telegram, strict = false, isUrlActive = async () => false, log = () => {} }) {
+  const entries = orderRestoreEntries(tasks);
+  if (strict) {
+    // Validate the complete pending queue before changing any intake receipts.
+    for (const [, task] of entries) {
+      if (['starting', 'started', 'failed', 'cancelled'].includes(task.status)) continue;
+      if (!RESTORABLE_TASK_STATUSES.includes(task.status) || !task.url || !Array.isArray(task.args)) throw new Error('Cannot restore queued task from incompatible state');
+    }
+  }
   telegram?.reconcileReceipts?.(tasks);
   const restored = [];
   const skipped = [];
   const byId = new Map();
-  for (const [id, task] of orderRestoreEntries(tasks)) {
+  for (const [id, task] of entries) {
     if (!RESTORABLE_TASK_STATUSES.includes(task.status)) {
       skipped.push({ id, reason: `status ${task.status}` });
       continue;

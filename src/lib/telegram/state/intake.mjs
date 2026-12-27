@@ -120,9 +120,18 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       .all()
       .map(row => [row.bot, row.at])
   );
+  const checkpointed = new Set(prior.keys());
   function capture(bot, updates, username) {
-    if (!updates.length) return [];
     if (!Number.isSafeInteger(bot)) throw new Error('Missing Telegram receiver identity');
+    if (!updates.length) {
+      // A quiet first poll also establishes a boundary for the next owner.
+      // Never advance it on subsequent empty polls or overwrite a real offset.
+      if (!checkpointed.has(bot)) {
+        run('INSERT OR IGNORE INTO checkpoints VALUES(?,?,?)', bot, 0, now());
+        checkpointed.add(bot);
+      }
+      return [];
+    }
     const accepted = [];
     transaction(() => {
       const checkpoint = prior.get(bot);
@@ -167,6 +176,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       }
       run('INSERT INTO checkpoints VALUES(?,?,?) ON CONFLICT(bot) DO UPDATE SET high=max(high,excluded.high),at=excluded.at', bot, Math.max(...updates.map(u => u.update_id)), now());
     });
+    checkpointed.add(bot);
     return accepted;
   }
   // Only a queued receipt can enter launch. The session is attached before

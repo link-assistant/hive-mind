@@ -1238,9 +1238,10 @@ async function onBotLaunched() {
   if (isShuttingDown) return;
   const queue = getSolveQueue({ verbose: VERBOSE });
   await queue.hydrateRecentFailures({ isQueued: id => Boolean(bot.telegram.restoreReceipt?.(id)) }).catch(error => console.warn('[solve_queue] Failed history unavailable', error.code || error.name));
-  const restore = tasks => stateLib.restoreQueuedTasks({ tasks, queue: ensureQueueExecuteCallback(queue), telegram: bot.telegram, isUrlActive: url => hasActiveSessionForUrlAsync(url, VERBOSE), log: message => console.log(`[bot-state] ${message}`) });
+  const restore = tasks => stateLib.restoreQueuedTasks({ strict: supervised, tasks, queue: ensureQueueExecuteCallback(queue), telegram: bot.telegram, isUrlActive: url => hasActiveSessionForUrlAsync(url, VERBOSE), log: message => console.log(`[bot-state] ${message}`) });
   await instanceState?.start({ queue: delegation.remoteOnly ? null : queue, getActiveSessions, getSubscribers: subscribersLib.getSubscribers, restoreSubscribers: subscribersLib.restoreSubscribers, onSubscribersChanged: subscribersLib.onSubscribersChanged, getStoppedChats: chatStopModule.getStoppedChats, restoreStoppedChats: chatStopModule.restoreStoppedChats, onStoppedChatsChanged: chatStopModule.onStoppedChatsChanged, getLaunchingCount: () => launchingUrls.size + otherDirectLaunches, restore: delegation.remoteOnly ? null : restore });
   if (isShuttingDown) return;
+  if (supervised && instanceState.isIntakePaused() && !instanceState.isDraining()) throw new Error('Controller could not publish restored state');
   startIntake?.(launchAbortController.signal);
   startSessionMonitoringOnce();
   startFormalAiMaintenanceOnce();
@@ -1269,7 +1270,7 @@ launchBotWithRetry(
   {
     verbose: VERBOSE,
     signal: launchAbortController.signal,
-    onLaunch: onBotLaunched,
+    ...(supervised ? { beforePolling: onBotLaunched } : { onLaunch: onBotLaunched }),
   }
 )
   .then(() => {

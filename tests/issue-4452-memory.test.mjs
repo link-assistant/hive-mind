@@ -225,3 +225,18 @@ test('failure to write a new receipt prevents the external side effect', async (
   assert.equal(item.pending, true);
   assert.equal(item.warningReceipt, undefined);
 });
+
+import { freshInterruption } from '../src/lib/cli/solve/memory-interruption.mjs';
+
+test('4427 preserved solver telemetry has one fresh interruption and no fresh kill during upload', async () => {
+  const evidence = JSON.parse(await readFile(new URL('../dev/log/issues/4452/pulls/4453/4427.json', import.meta.url)));
+  const kills = sample => ({ oomKills: sample.OomKills, peakBytes: sample.MemPeakBytes, limitBytes: sample.MemLimitBytes });
+  const classify = (from, to) => freshInterruption({ errorInfo: { exitCode: evidence.toolExit.code, oomKillDelta: to.OomKills - from.OomKills, cgroupMemory: { before: kills(from), after: kills(to) } } });
+  const [start, clone, agent, upload, , finish] = evidence.samples;
+  assert.equal(classify(start, clone), false);
+  assert.equal(classify(clone, agent), true);
+  assert.equal(classify(upload, finish), false);
+  const warning = observeMemory({ memoryKillBaseline: clone.OomKills }, { cgroupMemory: kills(agent) }, { exitCode: 1 });
+  assert.equal(warning.peak, 2079821824);
+  assert.equal(warning.delta, 2);
+});

@@ -4,8 +4,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/isolation-runner.lib.mjs';
-import { assertSharedToolData, SHARED_TOOL_DATA_ENV } from '../src/tool-data-mounts.lib.mjs';
+import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/lib/docker/isolation/index.mjs';
+import { assertSharedToolData, SHARED_TOOL_DATA_ENV } from '../src/lib/agents/tools/runtime/data-mounts.mjs';
 
 const containerData = '/home/box/.local/share';
 const apps = { agent: 'link-assistant-agent', opencode: 'opencode' };
@@ -58,10 +58,14 @@ for (const [tool, app] of Object.entries(apps)) {
   });
 }
 
-test('agent keeps its downloaded executable cache private inside the shared data mount', async () => {
-  const args = await buildDockerIsolationStartArgs('solve', [], { tool: 'agent', sessionId: 'synthetic', env: {}, homeDir: '/synthetic/operator', existsSync: () => true });
-  const masks = args.filter((arg, index) => args[index - 1] === '--mount');
-  assert.deepEqual(masks, [`type=tmpfs,destination=${containerData}/link-assistant-agent/bin,tmpfs-mode=1777,tmpfs-size=134217728`]);
+test('agent and OpenCode keep capability and executable caches private inside shared data', async () => {
+  for (const [tool, app] of Object.entries(apps)) {
+    const args = await buildDockerIsolationStartArgs('solve', [], { tool, sessionId: 'synthetic', env: {}, homeDir: '/synthetic/operator', existsSync: () => true });
+    const masks = args.filter((arg, index) => args[index - 1] === '--tmpfs');
+    for (const entry of ['bin', 'cache', 'plugins', 'extensions', 'skills', 'hooks', 'node_modules']) {
+      assert.ok(masks.includes(`${containerData}/${app}/${entry}:noexec,nosuid,nodev,mode=1777,size=128m`));
+    }
+  }
 });
 
 test('invalid explicit XDG roots cannot silently fall back to conventional storage', async () => {

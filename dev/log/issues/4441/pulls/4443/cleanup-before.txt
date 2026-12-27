@@ -1,0 +1,44 @@
+✔ the GitHub answer for a deletion rule is recognised, nothing else is (0.873417ms)
+✔ branches protected by a deletion rule are retained without a doomed DELETE and the run succeeds (1.797541ms)
+✔ a rule that cannot be detected beforehand is still classified from the DELETE answer (0.7005ms)
+✔ required branch deletion fails with instructions while a dry run can preview the same ruleset (4.441458ms)
+✔ an unreadable rules API falls back to attempting the DELETE (0.342208ms)
+✔ a token that may always bypass the rule deletes the branches (0.212375ms)
+✔ other DELETE failures remain fatal (0.31525ms)
+✔ organization rules count as binding without a readable bypass (0.105583ms)
+✔ the warning stays short when hundreds of branches are retained (0.207ms)
+✖ fixture ownership does not spread through PR chains, reused branches or matching fork names (1.418416ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 9
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 87.751792
+
+✖ failing tests:
+
+test at tests/cleanup-task-fixtures-ruleset-2625.test.mjs:124:1
+✖ fixture ownership does not spread through PR chains, reused branches or matching fork names (1.418416ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    [
+      'repos/o/r/pulls/1',
+  +   'repos/o/r/pulls/2',
+  +   'repos/o/r/pulls/3',
+      'repos/o/r/pulls/7',
+  +   'repos/o/r/pulls/8'
+    ]
+
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798210674234/tests/cleanup-task-fixtures-ruleset-2625.test.mjs:154:12)
+      at async Test.run (node:internal/test_runner/test:1453:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'repos/o/r/pulls/1', 'repos/o/r/pulls/2', 'repos/o/r/pulls/3', 'repos/o/r/pulls/7', 'repos/o/r/pulls/8' ],
+    expected: [ 'repos/o/r/pulls/1', 'repos/o/r/pulls/7' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

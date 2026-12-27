@@ -5,9 +5,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { buildRouterTaskEnv } from '../../src/router-isolation.lib.mjs';
-import { ROUTER_ROUTE_DIALECTS } from '../../src/router-routes.lib.mjs';
-import { assertRouterTaskAuthentication, startRouterAuthGuard } from '../../src/router-auth-guard.lib.mjs';
+import { buildRouterTaskEnv } from '../../src/lib/router/isolation.mjs';
+import { ROUTER_ROUTE_DIALECTS } from '../../src/lib/router/routes.mjs';
+import { assertRouterTaskAuthentication, startRouterAuthGuard } from '../../src/lib/router/auth-guard.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 
 function fixture(t, tool) {

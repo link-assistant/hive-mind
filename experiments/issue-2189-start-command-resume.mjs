@@ -3,7 +3,7 @@
  * Issue #2189 — verify Hive Mind's `$ --resume` / `$ --resume-all` wrappers
  * against a real `start-command` binary.
  *
- * The wrappers in src/isolation-runner.resume.lib.mjs consume upstream verbs
+ * The wrappers in src/lib/docker/isolation/resume.mjs consume upstream verbs
  * added in start-command 0.33.0 (link-foundation/start#162), which this repo
  * filed from the incident in issue #2189. This script runs them end to end so
  * the parsers are checked against actual output rather than a fixture:
@@ -22,7 +22,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { resumeAllIsolationSessions, resumeIsolatedSession } from '../src/isolation-runner.resume.lib.mjs';
+import { resumeAllIsolationSessions, resumeIsolatedSession } from '../src/lib/docker/isolation/resume.mjs';
 
 const binIndex = process.argv.indexOf('--bin');
 const bin = binIndex !== -1 ? process.argv[binIndex + 1] : null;

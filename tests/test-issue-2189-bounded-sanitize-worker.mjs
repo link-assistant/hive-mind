@@ -31,8 +31,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
-import { sanitizeLogFileToFile } from '../src/log-sanitize-stream.lib.mjs';
-import { DEFAULT_WORKER_HEAP_MB, DEFAULT_WORKER_THRESHOLD_BYTES, WORKER_DISABLE_ENV, sanitizeLogFileInWorker, sanitizeLogFileToFileBounded, shouldUseSanitizeWorker } from '../src/log-sanitize-worker.lib.mjs';
+import { sanitizeLogFileToFile } from '../src/lib/logging/sanitize-stream.mjs';
+import { DEFAULT_WORKER_HEAP_MB, DEFAULT_WORKER_THRESHOLD_BYTES, WORKER_DISABLE_ENV, sanitizeLogFileInWorker, sanitizeLogFileToFileBounded, shouldUseSanitizeWorker } from '../src/lib/logging/sanitize-worker.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.join(__dirname, '..');
@@ -239,7 +239,7 @@ assert(process.exitCode === undefined || process.exitCode === 0, 'this process s
 // ---------------------------------------------------------------------------
 console.log('\n5. Callers use the bounded sanitize\n');
 
-for (const name of ['log-upload.lib.mjs', 'telegram-log-command.lib.mjs', 'github-error-reporter.lib.mjs', 'development-log.lib.mjs']) {
+for (const name of ['lib/github/logs/log-upload.mjs', 'lib/telegram/commands/telegram-log-command.mjs', 'lib/github/error-reporter.mjs', 'lib/github/logs/development-log.mjs']) {
   const src = await fs.readFile(path.join(repoRoot, 'src', name), 'utf8');
   // Issue #4091: log-upload takes the sanitizer as an injectable default (`sanitize = sanitizeLogFileToFileBounded`).
   assert(src.includes('sanitizeLogFileToFileBounded(') || src.includes('sanitize = sanitizeLogFileToFileBounded'), `${name} sanitizes through the bounded worker path`);

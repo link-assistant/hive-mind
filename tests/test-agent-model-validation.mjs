@@ -6,7 +6,7 @@ import assert from 'assert';
 
 // Import the model validation module
 const { AGENT_MODELS, validateModelName, getAvailableModelNames } = await import('../src/models/index.mjs');
-const { mapModelToId } = await import('../src/agent.lib.mjs');
+const { mapModelToId } = await import('../src/lib/agents/tools/agent.mjs');
 
 console.log('🧪 Testing Agent Model Validation (Issue #1185)\n');
 
@@ -142,7 +142,7 @@ test('grok models still work correctly (regression test)', () => {
 test('Premium models still work correctly (regression test)', () => {
   const sonnetResult = validateModelName('sonnet', 'agent');
   assert(sonnetResult.valid, 'sonnet should still be valid');
-  assert.strictEqual(sonnetResult.mappedModel, 'anthropic/claude-sonnet-5-5', 'sonnet should map to the newest Sonnet (issue #2591)');
+  assert.strictEqual(sonnetResult.mappedModel, 'anthropic/claude-sonnet-5-6', 'sonnet should map to the newest Sonnet (issue #2591)');
 
   const haikuResult = validateModelName('haiku', 'agent');
   assert(haikuResult.valid, 'haiku should still be valid');

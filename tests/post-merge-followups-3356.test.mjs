@@ -16,9 +16,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createFakeGitHub } from '../experiments/issue-3354/fake-github.mjs';
-import { closeIntendedIssuesAfterMerge, formatIssueClosingReport } from '../src/post-merge-issue-closing.lib.mjs';
-import { MAX_SWEEP_ATTEMPTS, startMergedPullRequestSweeper, sweepMergedPullRequests } from '../src/merged-pr-sweeper.lib.mjs';
-import { withStateLock } from '../src/state-lock.lib.mjs';
+import { closeIntendedIssuesAfterMerge, formatIssueClosingReport } from '../src/lib/github/issues/post-merge-issue-closing.mjs';
+import { MAX_SWEEP_ATTEMPTS, startMergedPullRequestSweeper, sweepMergedPullRequests } from '../src/lib/github/pulls/merged-pr-sweeper.mjs';
+import { withStateLock } from '../src/lib/runtime/state-lock.mjs';
 
 const MERGED_AT = '2026-10-15T00:00:00Z';
 const NOW = Date.parse('2026-10-15T12:00:00Z');
@@ -177,7 +177,7 @@ test('two waiters that both see a stale lock break it once and never run togethe
 });
 
 test('a parent accepts a not-planned sub-issue only where its body marks it so, not where the word is in a title', async () => {
-  const { closeCompletedParents } = await import('../src/close-completed-parents.lib.mjs');
+  const { closeCompletedParents } = await import('../src/lib/github/issues/close-completed-parents.mjs');
   const tree = body =>
     createFakeGitHub({
       issues: {

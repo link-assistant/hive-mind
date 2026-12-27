@@ -9,9 +9,9 @@
 
 import assert from 'node:assert/strict';
 
-import { applyDockerContainerResourceLimits, buildDockerUpdateArgs, detectContainerDiskLimitBreach, normalizeContainerResourceLimits, resolveContainerResourceLimits, selectContainerResourceLimitsForBackend } from '../src/container-resource-limits.lib.mjs';
-import { buildStartCommandArgs, finalizeDockerContainerStartGate } from '../src/isolation-runner.lib.mjs';
-import { initializeTelegramContainerResourceLimits, resolveTelegramContainerResourceLimits } from '../src/telegram-container-resource-limits.lib.mjs';
+import { applyDockerContainerResourceLimits, buildDockerUpdateArgs, detectContainerDiskLimitBreach, normalizeContainerResourceLimits, resolveContainerResourceLimits, selectContainerResourceLimitsForBackend } from '../src/lib/docker/container-resource-limits.mjs';
+import { buildStartCommandArgs, finalizeDockerContainerStartGate } from '../src/lib/docker/isolation/index.mjs';
+import { initializeTelegramContainerResourceLimits, resolveTelegramContainerResourceLimits } from '../src/lib/telegram/container-resource-limits.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -122,8 +122,8 @@ await test('a resource-limited start gate cannot time out into an unlimited task
     existsSync: target => ['/synthetic/host/.claude/projects', '/synthetic/host/.claude/sessions'].includes(target),
   });
   const gatedCommand = startArgs.at(-1);
-  assert.match(gatedCommand, /while \[ ! -e "\$gate" \]; do/, 'the limited task waits until the parent explicitly releases it');
-  assert.doesNotMatch(gatedCommand, /-lt 300/, 'the limited task has no timeout that could bypass failed enforcement');
+  assert.match(gatedCommand, /-lt 300/, 'the gate wait is bounded');
+  assert.match(gatedCommand, /exit 124; .*exec /, 'a timeout aborts the launch before executing the task');
 });
 
 await test('a failed resource update destroys the gated container without releasing user code', async () => {
@@ -182,7 +182,7 @@ await test('disk quota detects only measurements above the configured limit', ()
 });
 
 await test('resource limits fail closed on non-Docker isolation backends', async () => {
-  const { executeWithIsolation } = await import('../src/isolation-runner.lib.mjs');
+  const { executeWithIsolation } = await import('../src/lib/docker/isolation/index.mjs');
   const result = await executeWithIsolation('solve', ['https://github.com/o/r/issues/1'], {
     backend: 'screen',
     sessionId: 'issue-449-non-docker',
@@ -207,8 +207,11 @@ await test('Telegram startup adapter logs configured limits and exits cleanly on
     logError: message => logs.push(message),
     exit: code => logs.push(`exit:${code}`),
   });
-  assert.deepEqual(limits, { cpu: '50%', memory: '25%', disk: null });
-  assert.match(logs[0], /CPU=50%, RAM=25%, disk=unlimited/);
+  assert.equal(limits.memory, (Math.sqrt(5) - 1) * 50 + '%');
+  assert.equal(limits.memoryPolicy.floor, 50);
+  assert.equal(limits.cpu, '50%');
+  assert.equal(limits.disk, null);
+  assert.match(logs[0], /CPU=50%, RAM=61\.803\d+%, disk=unlimited/);
 
   logs.length = 0;
   initializeTelegramContainerResourceLimits({ containerCpu: '1' }, 'screen', {

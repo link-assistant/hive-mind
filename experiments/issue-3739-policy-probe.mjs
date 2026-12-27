@@ -1,5 +1,5 @@
 // Prints Hive policy output for the issue #3739 shapes and any argv inputs.
-import { sanitizeWithPolicy, findCredentialFindings } from '../src/sensitive-data-sanitizer.lib.mjs';
+import { sanitizeWithPolicy, findCredentialFindings } from '../src/lib/logging/sanitize/sensitive-data-sanitizer.mjs';
 const R = 'Q7wZ2kLp9XvB4nTr6YcM1sHd8FgJ3aEu';
 const inputs =
   process.argv.length > 2

@@ -18,7 +18,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { createReadStream } from 'node:fs';
-import { sanitizeLogFileToFile } from '../src/log-sanitize-stream.lib.mjs';
+import { sanitizeLogFileToFile } from '../src/lib/logging/sanitize-stream.mjs';
 
 const source = process.argv[2] || '/tmp/case2189/full.log';
 const outDir = process.argv[3] || path.join(process.cwd(), 'docs', 'case-studies', 'issue-2189', 'logs');

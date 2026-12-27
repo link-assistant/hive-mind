@@ -27,7 +27,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { buildGitHubPullRequestUrl, buildGitHubPullRequestUrlOrNull } from '../src/github-url-parser.lib.mjs';
+import { buildGitHubPullRequestUrl, buildGitHubPullRequestUrlOrNull } from '../src/lib/github/urls/url-parser.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -58,7 +58,7 @@ test('buildGitHubPullRequestUrl names the missing part so a stack trace is actio
 });
 
 test('solve.mjs builds the continue-mode PR URL through the non-throwing helper', () => {
-  const source = readFileSync(join(repoRoot, 'src', 'solve.mjs'), 'utf8');
+  const source = readFileSync(join(repoRoot, 'src', 'cli/solve.mjs'), 'utf8');
   assert.match(source, /prUrl = githubLib\.buildGitHubPullRequestUrlOrNull\(\{ owner, repo, number: prNumber \}\)/, 'the continue-mode branch must not use the throwing builder');
   assert.ok(!/prUrl = githubLib\.buildGitHubPullRequestUrl\(/.test(source), 'no continue-mode assignment may use the throwing builder');
 });
@@ -77,7 +77,7 @@ test('auto-continue resumes a branch with no pull request and the solve.mjs guar
   const previousPath = process.env.PATH;
   process.env.PATH = `${binDir}:${previousPath}`;
   try {
-    const { processAutoContinueForIssue } = await import('../src/solve.auto-continue.lib.mjs');
+    const { processAutoContinueForIssue } = await import('../src/lib/github/solve/auto-continue.mjs');
     const result = await processAutoContinueForIssue({ autoContinue: true, fork: false, verbose: false }, true, 179, 'Payel-git-ol', 'Octra');
 
     assert.equal(result.isContinueMode, true, 'the leftover branch must be reused');

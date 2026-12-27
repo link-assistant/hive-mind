@@ -21,7 +21,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { wrapUseWithRetry } from '../../src/use-with-retry.lib.mjs';
+import { wrapUseWithRetry } from '../../src/lib/runtime/modules/use-with-retry.mjs';
 
 const execFileAsync = promisify(execFile);
 

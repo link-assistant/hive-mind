@@ -1,0 +1,29 @@
+js
+Failed jobs:    <none>
+Cancelled jobs: <none>
+All required jobs succeeded or were legitimately skipped.
+exit=0
+253	CLOSED	Status gate tooling: block-form needs parser stops at a comment or blank line, and fork PRs resolve the wrong head via refs/heads/<head_ref>		2026-10-24T10:44:12Z
+175	CLOSED	pipeline-status.needs is a hand-maintained copy of the job list: a job left out of it can fail while "All required jobs succeeded" exits 0		2026-09-08T20:41:01Z
+123	CLOSED	release.yml: a job killed by timeout-minutes is reported as 'cancelled', so timeouts silently pass CI		2026-08-09T00:42:57Z
+167	CLOSED	check-pipeline-status.sh is wired into release.yml only, and cannot tell a superseded run from a timeout on main		2026-09-08T20:40:57Z
+186	CLOSED	`check-pipeline-status.sh` excuses every cancellation in a superseded run, including jobs whose `cancel-in-progress` is `false` and which no supersede could have reached		2026-09-15T16:23:59Z
+python
+Pipeline passed.
+exit=0
+117	CLOSED	check-pipeline-status.sh resolves fork PR heads via refs/heads/<head_ref>: a fork's main excuses unexplained cancellations, other fork branches fail closed		2026-10-24T06:31:54Z
+50	CLOSED	release.yml: a job killed by timeout-minutes is reported as 'cancelled', so timeouts silently pass CI		2026-08-09T03:46:01Z
+80	CLOSED	`check-pipeline-status.sh` excuses every cancellation in a superseded run, including jobs whose `cancel-in-progress` is `false` and which no supersede could have reached		2026-09-15T16:23:26Z
+69	CLOSED	check-pipeline-status.sh is wired into release.yml only, and cannot tell a superseded run from a timeout on main		2026-09-09T11:35:52Z
+rust
+Failed jobs:    <none>
+Cancelled jobs: <none>
+All required jobs succeeded or were legitimately skipped.
+exit=0
+214	CLOSED	check-pipeline-status.sh cannot evaluate the github.ref cancel-in-progress expressions release.yml uses, so superseded PR runs still fail closed after #200		2026-10-26T22:18:47Z
+118	CLOSED	release.yml: a job killed by timeout-minutes is reported as 'cancelled', so timeouts silently pass CI		2026-08-09T03:57:41Z
+171	CLOSED	`check-pipeline-status.sh` excuses every cancellation in a superseded run, including jobs whose `cancel-in-progress` is `false` and which no supersede could have reached		2026-09-15T16:23:13Z
+156	CLOSED	check-pipeline-status.sh is wired into release.yml only, and cannot tell a superseded run from a timeout on main		2026-09-09T07:57:45Z
+cpp
+exit=1
+39	CLOSED	Pipeline gate accepts failed policy-reader output and an empty needs map		2026-11-22T00:25:14Z

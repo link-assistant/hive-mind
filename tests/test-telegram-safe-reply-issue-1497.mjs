@@ -10,12 +10,12 @@
  * 4. Messages with various special characters don't break Markdown parsing
  */
 
-import { escapeMarkdown } from '../src/telegram-markdown.lib.mjs';
-import { buildUserMention } from '../src/buildUserMention.lib.mjs';
+import { escapeMarkdown } from '../src/lib/telegram/messages/telegram-markdown.mjs';
+import { buildUserMention } from '../src/lib/telegram/buildUserMention.mjs';
 import { buildModelOptionDescription } from '../src/models/index.mjs';
-import { initI18n, preloadAllLocales } from '../src/i18n.lib.mjs';
-import { buildTelegramHelpMessage } from '../src/telegram-ui-messages.lib.mjs';
-import { installTelegramFormattingFallback, isTelegramFormattingError, safeReply } from '../src/telegram-safe-reply.lib.mjs';
+import { initI18n, preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
+import { buildTelegramHelpMessage } from '../src/lib/telegram/messages/telegram-ui-messages.mjs';
+import { installTelegramFormattingFallback, isTelegramFormattingError, safeReply } from '../src/lib/telegram/messages/telegram-safe-reply.mjs';
 
 await initI18n();
 await preloadAllLocales();

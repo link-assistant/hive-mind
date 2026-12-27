@@ -18,9 +18,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { pullDockerImage, startDetachedDockerPull } from '../src/docker-pull-detached.lib.mjs';
-import { FORMAL_AI_IMAGE_SOURCES, classifyDockerRegistryError, ensureFormalAiSidecarImage } from '../src/formal-ai-image.lib.mjs';
-import { FORMAL_AI_BOOTSTRAP_VERSION } from '../src/formal-ai-version.lib.mjs';
+import { pullDockerImage, startDetachedDockerPull } from '../src/lib/docker/pull-detached.mjs';
+import { FORMAL_AI_IMAGE_SOURCES, classifyDockerRegistryError, ensureFormalAiSidecarImage } from '../src/lib/formal-ai/image.mjs';
+import { FORMAL_AI_BOOTSTRAP_VERSION } from '../src/lib/formal-ai/version.mjs';
 
 /** A `spawnImpl` that runs `script` with Node.js in place of `docker`; `scriptArgs` reach it as `process.argv[1..]`. */
 const fakeDocker =
@@ -78,7 +78,10 @@ test('a pull that outlives the budget is not killed: it keeps running and finish
   }
 });
 
-test('pullDockerImage keeps a test stub in charge and detaches only the real runner', async () => {
+test('pullDockerImage keeps a test stub in charge and detaches only the real runner', async t => {
+  // retryNetwork passes the remaining deadline to the runner. Keep the
+  // stub's two clock reads in the same millisecond even on busy CI hosts.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   const calls = [];
   const run = async (command, args, options) => {
     calls.push({ command, args, options });
@@ -86,6 +89,7 @@ test('pullDockerImage keeps a test stub in charge and detaches only the real run
   };
   assert.deepEqual(await pullDockerImage(['pull', 'example/image:1'], { run, timeoutMs: 5_000 }), { stdout: 'stubbed' });
   assert.deepEqual(calls, [{ command: 'docker', args: ['pull', 'example/image:1'], options: { encoding: 'utf8', timeout: 5_000 } }]);
+  t.mock.timers.reset();
 
   const seen = [];
   const result = await pullDockerImage(['pull', 'example/image:2'], { timeoutMs: 10_000, spawnImpl: fakeDocker("console.log('pulled')", seen) });

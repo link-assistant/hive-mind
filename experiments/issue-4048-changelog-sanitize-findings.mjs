@@ -2,7 +2,7 @@
 // Usage: node experiments/issue-4048-changelog-sanitize-findings.mjs ["text" ...]
 // that the release-notes test (#3445) reports as changed.
 import { readFileSync } from 'node:fs';
-import { loadSensitiveDataSanitizer } from '../src/sensitive-data-sanitizer.lib.mjs';
+import { loadSensitiveDataSanitizer } from '../src/lib/logging/sanitize/sensitive-data-sanitizer.mjs';
 const lib = loadSensitiveDataSanitizer();
 const samples = process.argv.slice(2);
 if (samples.length === 0)

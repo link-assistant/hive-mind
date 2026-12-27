@@ -9,9 +9,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { SolveQueue, QueueItemStatus, QUEUE_CONFIG, waitingReasonSkeleton } from '../src/telegram-solve-queue.lib.mjs';
-import { createTelegramLocalThrottleError, getTelegramRequestPriority } from '../src/telegram-rate-limit.lib.mjs';
-import { initI18n, preloadAllLocales } from '../src/i18n.lib.mjs';
+import { SolveQueue, QueueItemStatus, QUEUE_CONFIG, waitingReasonSkeleton } from '../src/lib/telegram/solve/queue.mjs';
+import { createTelegramLocalThrottleError, getTelegramRequestPriority } from '../src/lib/telegram/rate-limit.mjs';
+import { initI18n, preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
 
 await initI18n('en');
 await preloadAllLocales();

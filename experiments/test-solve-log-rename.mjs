@@ -15,7 +15,7 @@ console.log('🧪 Testing log file rename in solve command flow...\n');
 // Create a simple test that simulates getting a session ID
 const testCode = `
 import { log, setLogFile, getLogFile } from '../src/lib.mjs';
-import { initializeExitHandler, installGlobalExitHandlers, safeExit } from '../src/exit-handler.lib.mjs';
+import { initializeExitHandler, installGlobalExitHandlers, safeExit } from '../src/lib/runtime/exit-handler.mjs';
 import path from 'path';
 import fs from 'fs';
 

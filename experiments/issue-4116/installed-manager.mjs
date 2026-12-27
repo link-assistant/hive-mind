@@ -8,7 +8,7 @@ const consumer = `
   import { HiveManagerError, inspectTasks, previewTaskRecordRepair } from '@link-assistant/hive-mind/hive-manager';
 
   assert.deepEqual(process.argv.slice(1), ['--help']);
-  assert.ok(import.meta.resolve('@link-assistant/hive-mind').endsWith('/src/hive.mjs'));
+  assert.ok(import.meta.resolve('@link-assistant/hive-mind').endsWith('/src/cli/hive.mjs'));
   assert.ok(import.meta.resolve('@link-assistant/hive-mind/package.json').endsWith('/package.json'));
   assert.equal(inspectTasks([]).counts.running, 0);
   await assert.rejects(previewTaskRecordRepair({ uuids: ['invalid'] }), { name: 'HiveManagerError', code: 'INVALID_INPUT' });

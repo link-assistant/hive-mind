@@ -30,7 +30,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 const use = await ensureUseM();
 const { $: $raw } = await use('command-stream');
@@ -95,7 +95,7 @@ for (const file of sourceFiles) {
 assert.deepEqual(offenders, [], `use Hive Mind's bare-interpolation convention (or build the jq/GraphQL expression in JS):\n${offenders.join('\n')}`);
 
 // The specific site from the issue must use the bare form.
-const resultsSource = await readFile(path.join(repoRoot, 'src', 'solve.results.lib.mjs'), 'utf8');
+const resultsSource = await readFile(path.join(repoRoot, 'src', 'lib/github/solve/results.mjs'), 'utf8');
 assert.ok(resultsSource.includes('--title ${updatedTitle}`'), 'the PR title is set with a bare placeholder');
 
 console.log(`PASS: issue #2119 shell quoting - bare placeholders, ${sourceFiles.length} source files clean`);

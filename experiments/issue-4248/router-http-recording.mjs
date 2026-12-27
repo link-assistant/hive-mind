@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { buildRouterSidecarRunArgs } from '../../src/router-sidecar.lib.mjs';
-import { resolveRouterSidecarImage, ROUTER_DATA_MOUNT } from '../../src/router-isolation.lib.mjs';
+import { buildRouterSidecarRunArgs } from '../../src/lib/router/sidecar.mjs';
+import { resolveRouterSidecarImage, ROUTER_DATA_MOUNT } from '../../src/lib/router/isolation.mjs';
 
 async function exerciseRouter() {
   const { default: assert } = await import('node:assert/strict');

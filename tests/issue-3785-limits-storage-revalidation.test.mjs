@@ -5,8 +5,8 @@ import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { codexLimitsAuthAdmission, getCachedCodexLimits, getCodexUsageLimits, resetLimitCache } from '../src/limits.lib.mjs';
-import { getCachedUsageLimits } from '../src/usage-limits-cache.lib.mjs';
+import { codexLimitsAuthAdmission, getCachedCodexLimits, getCodexUsageLimits, resetLimitCache } from '../src/lib/limits/index.mjs';
+import { getCachedUsageLimits } from '../src/lib/limits/usage-limits-cache.mjs';
 
 async function fixture(t) {
   resetLimitCache();

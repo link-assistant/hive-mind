@@ -13,15 +13,15 @@
 
 import assert from 'node:assert/strict';
 import { claudeModels, clearRuntimeModelAliases, CODEX_FAMILY_ALIASES, defaultModels, deriveClaudeFamilyAliases, deriveCodexFamilyAliases, deriveQwenFamilyAliases, getAvailableModelNames, mapModelForTool, resolveDefaultFallbackModel, resolveModelId, supports1mContext, validateModelName, validateRuntimeModelName } from '../src/models/index.mjs';
-import { mapModelToId as mapCodexModelToId } from '../src/codex.options.lib.mjs';
-import { mapModelToId as mapClaudeModelToId } from '../src/claude.model-utils.lib.mjs';
-import { validateRuntimeModelInArgs } from '../src/telegram-command-args.lib.mjs';
+import { mapModelToId as mapCodexModelToId } from '../src/lib/agents/codex/runtime/options.mjs';
+import { mapModelToId as mapClaudeModelToId } from '../src/lib/agents/claude/runtime/model-utils.mjs';
+import { validateRuntimeModelInArgs } from '../src/lib/telegram/messages/telegram-command-args.mjs';
 
 // Codex CLI 0.161.0 `codex debug models` (docs/case-studies/issue-2591/data/codex/).
 const CODEX_0_161_MODELS = ['gpt-6-astra', 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'gpt-5.5', 'codex-auto-review'];
 
 const CODEX_0_172_MODELS = [...CODEX_0_161_MODELS, 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra'];
-const CODEX_0_177_MODELS = ['gpt-6.3-astra', ...CODEX_0_172_MODELS];
+const CODEX_0_177_MODELS = [...CODEX_0_172_MODELS, 'gpt-6.3-astra'];
 
 let passed = 0;
 const test = async (name, fn) => {
@@ -33,7 +33,7 @@ const test = async (name, fn) => {
 
 console.log('Issue #2591: latest-version model aliases');
 
-await test('the bundled --tool codex --model astra alias resolves to GPT-6.3 Astra', async () => {
+await test('the reported command: --tool codex --model astra resolves to GPT-6.3 Astra', async () => {
   const validation = validateModelName('astra', 'codex');
   assert.equal(validation.valid, true, validation.message);
   assert.equal(validation.mappedModel, 'gpt-6.3-astra');
@@ -117,8 +117,8 @@ await test('a model missing from a confirmed Codex catalogue is rejected before 
 });
 
 await test('Claude rolling aliases match Claude Code 2.1.296', async () => {
-  assert.equal(claudeModels.opus, 'claude-opus-5-5');
-  assert.equal(claudeModels.sonnet, 'claude-sonnet-5-5');
+  assert.equal(claudeModels.opus, 'claude-opus-5-6');
+  assert.equal(claudeModels.sonnet, 'claude-sonnet-5-6');
   assert.equal(claudeModels.fable, 'claude-fable-5-2');
   assert.equal(claudeModels.best, claudeModels.opus);
   // Direct runs still hand the rolling alias to Claude Code.

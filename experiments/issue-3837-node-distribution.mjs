@@ -1,7 +1,7 @@
 /** Live reproducer: the Node version demanded by CI must have NVM checksums. */
 import assert from 'node:assert/strict';
 import { log } from 'node:console';
-import * as freshness from '../scripts/dependency-freshness.lib.mjs';
+import * as freshness from '../src/lib/github/automation/dependency-freshness.mjs';
 
 const record = (await freshness.collectDependencyRecords()).find(candidate => candidate.name === 'nodejs/node');
 assert.ok(record, 'Docker Node pin is inventoried');

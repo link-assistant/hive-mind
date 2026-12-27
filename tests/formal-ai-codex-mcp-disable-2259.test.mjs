@@ -20,8 +20,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { executeCodexCommand } from '../src/codex.lib.mjs';
-import { getCodexPlaywrightMcpDisableConfigArgs } from '../src/playwright-mcp.lib.mjs';
+import { executeCodexCommand } from '../src/lib/agents/tools/codex.mjs';
+import { getCodexPlaywrightMcpDisableConfigArgs } from '../src/lib/playwright/mcp.mjs';
 
 const OPERATOR_CONFIG = ['model = "gpt-5.5"', '', '[mcp_servers.playwright]', 'command = "npx"', 'args = ["-y", "@playwright/mcp@latest"]', ''].join('\n');
 const FORMAL_AI_CONFIG = ['model = "formal-ai"', 'model_provider = "formal-ai"', '', '[model_providers.formal-ai]', 'base_url = "http://127.0.0.1:41235/api/openai/v1"', 'wire_api = "responses"', ''].join('\n');
@@ -126,8 +126,8 @@ const executeAgainstMcpFreeFormalAiHome = async ({ resume = null } = {}) =>
     assert.doesNotMatch(commands[0].command, /mcp_servers\.playwright\.enabled=false/u, 'no orphan server table is recreated');
     assert.equal(await readFile(path.join(fixture.operatorHome, 'config.toml'), 'utf8'), OPERATOR_CONFIG, 'the operator config is unchanged');
     assert.equal((await readFile(path.join(fixture.formalAiHome, 'config.toml'), 'utf8')).includes('mcp_servers'), false, 'the task config remains MCP-free');
-    if (resume) assert.match(commands[0].command, /exec resume "existing-session"/u, 'the resumed invocation keeps its session id');
-    else assert.doesNotMatch(commands[0].command, /exec resume/u, 'the fresh invocation starts a new session');
+    if (resume) assert.match(commands[0].command, /exec -C "[^"]+" resume "existing-session"/u, 'the resumed invocation keeps its session id');
+    else assert.doesNotMatch(commands[0].command, /exec(?: -C "[^"]+")? resume/u, 'the fresh invocation starts a new session');
   });
 
 test('Issue #2259: a fresh Codex session probes the MCP-free Formal AI home', async () => executeAgainstMcpFreeFormalAiHome());

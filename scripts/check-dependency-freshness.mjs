@@ -7,8 +7,8 @@ import { appendFile, copyFile, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { checkDependencyRecords, collectDependencyRecords, formatFreshnessReport, freshnessEnforcement, issuesClosedBy, lockfileLagRecords } from './dependency-freshness.lib.mjs';
-import { checkBundledModelCatalogues } from './model-catalogue-freshness.lib.mjs';
+import { checkDependencyRecords, collectDependencyRecords, formatFreshnessReport, freshnessEnforcement, issuesClosedBy, lockfileLagRecords } from '../src/lib/github/automation/dependency-freshness.mjs';
+import { checkBundledModelCatalogues } from './lib/model-catalogue-freshness.mjs';
 
 const run = promisify(execFile);
 const npmOptions = { maxBuffer: 64 * 1024 * 1024, timeout: 5 * 60 * 1000 };

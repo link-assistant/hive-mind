@@ -1,0 +1,6 @@
+Dependabot health: 1 open Dependabot pull request(s), 1 stuck.
+1 Dependabot pull request(s) block newer updates:
+- #4245 Bump the "all-dependencies" group with 1 update across multiple ecosystems: open for 15 days (limit 14) (https://github.com/link-assistant/hive-mind/pull/4245)
+Dependabot defers newer updates within a group while its pull request is open (dependabot/dependabot-core#16791).
+Merge it if it is still current, otherwise close it; the next scheduled run opens a fresh one.
+::error title=Stuck Dependabot pull request::#4245 open for 15 days (limit 14)

@@ -8,20 +8,20 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { command as createCommand } from 'command-stream';
-import { buildAntigravityInvocation, prepareAntigravityPlaywright, readAntigravityCapabilities, readAntigravityProgress, runAntigravitySession } from '../src/antigravity.lib.mjs';
-import { getLiveInputCapability } from '../src/live-input-capabilities.lib.mjs';
+import { buildAntigravityInvocation, prepareAntigravityPlaywright, readAntigravityCapabilities, readAntigravityProgress, runAntigravitySession } from '../src/lib/agents/tools/antigravity.mjs';
+import { getLiveInputCapability } from '../src/lib/agents/tools/runtime/live-input-capabilities.mjs';
 import { validateRuntimeModelName } from '../src/models/index.mjs';
-import { buildRouterToolServiceUrl, ROUTER_ROUTE_DIALECTS } from '../src/router-routes.lib.mjs';
-import { buildRouterTaskEnv } from '../src/router-isolation.lib.mjs';
-import { buildAntigravityPlanningInvocation, planTaskWithAntigravity } from '../src/antigravity-planning.lib.mjs';
-import { resolveFormalAiToolExecution } from '../src/formal-ai.lib.mjs';
-import { inspectRouterTaskEnvironment } from '../src/router-task-auth.lib.mjs';
-import { withGeolocationPolicy } from '../src/geolocation-policy.lib.mjs';
-import { createInteractiveHandler, isInteractiveModeSupported } from '../src/interactive-mode.lib.mjs';
-import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts } from '../src/isolation-runner.lib.mjs';
-import { buildOrganizationInvocation, parseOrganizationClassifierOutput, runOrganizationClassifier } from '../src/organize.ai.lib.mjs';
-import { getCachedAntigravityLimits } from '../src/limits.lib.mjs';
-import { captureLimitsSnapshot, formatLimitsDeltaBlock } from '../src/telegram-show-limits.lib.mjs';
+import { buildRouterToolServiceUrl, ROUTER_ROUTE_DIALECTS } from '../src/lib/router/routes.mjs';
+import { buildRouterTaskEnv } from '../src/lib/router/isolation.mjs';
+import { buildAntigravityPlanningInvocation, planTaskWithAntigravity } from '../src/lib/agents/antigravity/planning.mjs';
+import { resolveFormalAiToolExecution } from '../src/lib/formal-ai/index.mjs';
+import { inspectRouterTaskEnvironment } from '../src/lib/router/task-auth.mjs';
+import { withGeolocationPolicy } from '../src/lib/prompts/geolocation-policy.mjs';
+import { createInteractiveHandler, isInteractiveModeSupported } from '../src/lib/github/comments/interactive-mode.mjs';
+import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts } from '../src/lib/docker/isolation/index.mjs';
+import { buildOrganizationInvocation, parseOrganizationClassifierOutput, runOrganizationClassifier } from '../src/lib/organize/ai.mjs';
+import { getCachedAntigravityLimits } from '../src/lib/limits/index.mjs';
+import { captureLimitsSnapshot, formatLimitsDeltaBlock, formatLimitsSnapshotBlock } from '../src/lib/telegram/show-limits.mjs';
 
 const fixture = fileURLToPath(new URL('../experiments/issue-4243/fake-agy.mjs', import.meta.url));
 const help = '--dangerously-skip-permissions\n --effort\n --settings\n --print\n --conversation\n --add-dir\n --output-format text, json, stream-json';
@@ -45,20 +45,36 @@ test('a shared restart keeps the native adapter when agent-commander is requeste
   const directory = await mkdtemp(join(tmpdir(), 'hive-agy-restart-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const executable = join(directory, 'fake-agy.mjs');
-  await writeFile(executable, `#!/usr/bin/env node\nif (process.argv.includes('--help')) console.log(${JSON.stringify(`${help}\n --input-format`)});\nelse await import(${JSON.stringify(new URL('../experiments/issue-4243/fake-agy.mjs', import.meta.url).href)});\n`, { mode: 0o700 });
-  const restartModule = new URL('../src/solve.restart-shared.lib.mjs', import.meta.url).href;
+  const resetAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  const fake = `#!/usr/bin/env node
+if (process.argv.includes('--help')) console.log(${JSON.stringify(`${help}\n --input-format`)});
+else if (process.argv[2] === 'usage') console.log(${JSON.stringify(`Gemini Models\tWeekly Limit Remaining\t0%\t${resetAt}`)});
+else {
+  if (process.env.AGY_FIXTURE_SCENARIO) process.argv.push('--fixture', process.env.AGY_FIXTURE_SCENARIO);
+  await import(${JSON.stringify(new URL('../experiments/issue-4243/fake-agy.mjs', import.meta.url).href)});
+}
+`;
+  await writeFile(executable, fake, { mode: 0o700 });
+  const restartModule = new URL('../src/lib/github/solve/restart-shared.mjs', import.meta.url).href;
   const script = `
     import assert from 'node:assert/strict';
     globalThis.use = name => import(name.replace(/@[^/]+$/, ''));
     const { executeToolIteration } = await import(${JSON.stringify(restartModule)});
-    const result = await executeToolIteration({
+    const params = {
       argv: { tool: 'antigravity', model: 'auto', useAgentCommander: true, playwrightMcp: false },
       issueUrl: 'https://github.com/hive-fixture/example/issues/1',
       tempDir: ${JSON.stringify(directory)},
       feedbackLines: ['Use the native restart fixture.'],
-    });
+    };
+    const result = await executeToolIteration(params);
     assert.ok(result.success, result.errorInfo?.message);
     assert.equal(result.sessionId, 'fixture-session');
+    delete process.env.GEMINI_API_KEY;
+    process.env.AGY_FIXTURE_SCENARIO = 'quota-no-reset';
+    const limited = await executeToolIteration(params);
+    assert.equal(limited.limitReached, true);
+    assert.equal(limited.sessionId, 'fixture-session');
+    assert.equal(limited.limitResetTime, ${JSON.stringify(resetAt)});
   `;
   await promisify(execFile)(process.execPath, ['--input-type=module', '--eval', script], { env: { ...process.env, ANTIGRAVITY_PATH: executable, HIVE_MIND_USE_ROUTER: '0', HIVE_MIND_LOG_DIR: directory }, timeout: 8000 });
 });
@@ -70,6 +86,21 @@ test('uses autonomous duplex JSON and preserves prompt bytes and conversation id
   assert.equal(result.resultSummary, prompt);
   assert.equal(result.sessionId, 'existing-id');
   assert.equal(result.resultModelUsage['gemini-fixture'].inputTokens, 2);
+});
+
+test('Antigravity routes structured and text quota failures into limit recovery', { timeout: 5000 }, async () => {
+  const before = Date.now();
+  const structured = await run({ scenario: 'quota' });
+  const text = await run({ scenario: 'quota-text', capability: await detect('--dangerously-skip-permissions\n --print\n --output-format text') });
+  assert.equal(structured.result.sessionId, 'fixture-session');
+  assert.equal(text.result.sessionId, null);
+  for (const { result } of [structured, text]) {
+    assert.equal(result.success, false);
+    assert.equal(result.limitReached, true);
+    assert.match(result.errorInfo.message, /Individual quota reached/);
+    assert.ok(Date.parse(result.limitResetTime) >= before + 11_157_000);
+    assert.ok(Date.parse(result.limitResetTime) <= Date.now() + 11_157_000);
+  }
 });
 
 test('serializes feedback turns and takes cumulative usage from the terminal result', { timeout: 5000 }, async () => {
@@ -230,7 +261,7 @@ test('reads the native step list and keeps failed or skipped steps visible', asy
 });
 
 test('exposes native models, same-process input, and Gemini router protocol', async () => {
-  assert.deepEqual(await validateRuntimeModelName('custom-model/high', 'antigravity'), { valid: true, mappedModel: 'custom-model/high', has1mSuffix: false, source: 'bundled' });
+  assert.deepEqual(await validateRuntimeModelName('custom-model/high', 'antigravity', { availableModels: null }), { valid: true, mappedModel: 'custom-model/high', has1mSuffix: false, source: 'provider' });
   assert.equal(getLiveInputCapability('antigravity').mode, 'stream');
   const route = { baseUrl: 'http://router.test', tool: 'antigravity' };
   const { canonical, legacy } = ROUTER_ROUTE_DIALECTS;
@@ -405,12 +436,33 @@ test('quota snapshots use the Antigravity account authority', async () => {
       run: async (command, args) => {
         assert.equal(command, 'agy');
         assert.deepEqual(args, ['usage', '--output-format', 'text']);
-        return { stdout: 'Gemini Flash     75% left\n' };
+        return { stdout: 'Gemini Models\tWeekly Limit Remaining\t24%\t2026-12-14T12:19:51Z\nGemini Models\tFive Hour Limit Remaining\t95%\t2026-12-11T07:46:03Z\nFlash Models\tFive Hour Limit Remaining\t100%\t2026-12-11T07:46:03Z\n' };
       },
     });
   const snapshot = await captureLimitsSnapshot({ tool: 'antigravity', limitsLib: { getCachedAntigravityLimits: fetch } });
-  assert.equal(snapshot.usage.report, 'Gemini Flash     75% left');
-  assert.match(formatLimitsDeltaBlock(snapshot, snapshot), /Gemini Flash +75% left/);
+  assert.deepEqual(
+    snapshot.usage.groups.map(({ name, windows }) => [name, windows.map(({ windowSeconds, percentage, resetsAt }) => [windowSeconds, percentage, resetsAt])]),
+    [
+      [
+        'Gemini Models',
+        [
+          [18000, 5, '2026-12-11T07:46:03Z'],
+          [604800, 76, '2026-12-14T12:19:51Z'],
+        ],
+      ],
+      ['Flash Models', [[18000, 0, '2026-12-11T07:46:03Z']]],
+    ]
+  );
+  snapshot.capturedAt = '2026-12-11T03:46:03Z';
+  const block = formatLimitsSnapshotBlock(snapshot, { locale: 'en' });
+  assert.match(block, /Gemini Models\n5 hour session\n[▓░]+ 20% passed\n[▓░│]+ 5% used\nResets in 4h 0m \(Dec 11, 7:46am UTC\)/);
+  assert.match(block, /Current week\n[▓░]+ 52% passed\n[▓░│]+ 76% used/);
+  assert.match(block, /Flash Models\n5 hour session\n[▓░]+ 20% passed\n[▓░│]+ 0% used/);
+  assert.match(formatLimitsSnapshotBlock(snapshot, { locale: 'ru' }), /Сброс через .*UTC\)/);
+  const legacy = { ...snapshot, usage: { report: 'Gemini Models\tFive Hour Limit Remaining\t95%\t2026-12-11T07:46:03Z' } };
+  assert.match(formatLimitsSnapshotBlock(legacy, { locale: 'en' }), /5% used\nResets in 4h 0m/);
+  const end = { ...snapshot, capturedAt: '2026-12-11T04:46:03Z' };
+  assert.match(formatLimitsDeltaBlock(snapshot, end, { locale: 'en' }), /Start \(Antigravity\)[\s\S]*20% passed[\s\S]*End \(Antigravity\)[\s\S]*40% passed/);
   const apiKey = await getCachedAntigravityLimits(false, { env: { GEMINI_API_KEY: 'test-secret' }, run: () => assert.fail('API key mode has no account quota') });
   assert.match(apiKey.error, /Google AI Studio/);
 });

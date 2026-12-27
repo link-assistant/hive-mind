@@ -7,7 +7,7 @@
 
 # Hive Mind 🧠 (languages: [en](README.md) • zh • [hi](README.hi.md) • [ru](README.ru.md))
 
-**掌控 AI 蜂巢的核心 AI 大脑。** 这是一个统筹协调多个 AI 的编排 AI，即 HIVE MIND（蜂群思维）/ SWARM MIND（集群思维）。
+**掌控 AI 蜂巢的核心 AI 大脑。** 这是一个统筹协调多个 AI 的编排 AI，即 HIVE MIND（蜂群思维）/ SWARM MIND（集群思维）。 `solve`、`hive`、Telegram 和 X 支持 GitHub、GitLab 和 Bitbucket 的直接链接。身份验证、示例及平台差异请参阅 [Git 托管指南](docs/GIT-HOSTING.zh.md)。
 
 该系统还可以接入人类集体智慧，这意味着它能够与人类沟通，获取需求、专业知识和反馈。
 
@@ -36,12 +36,12 @@ Hive Mind 是一款**通用 AI**（迷你 AGI），能够处理广泛的任务�
 
 **费用**：Hive Mind 支持两种 $200/月订阅作为功能完整、近乎“无限”的选项：
 
-| 订阅                                                             | 搭配 `--tool`    | 默认模型 | 最适合场景                   |
-| ---------------------------------------------------------------- | ---------------- | -------- | ---------------------------- |
-| **Anthropic Claude MAX**（约 $200/月，常有五折优惠 = 价值 $400） | `claude`（默认） | Opus     | 最高创造力、最强通用代码推理 |
-| **OpenAI ChatGPT Pro**（$200/月，包含 Codex）                    | `codex`          | Sol      | 稳定确定性的重构和快速迭代   |
+| 订阅                                                             | 搭配 `--tool`   | 默认模型 | 最适合场景                   |
+| ---------------------------------------------------------------- | --------------- | -------- | ---------------------------- |
+| **Anthropic Claude MAX**（约 $200/月，常有五折优惠 = 价值 $400） | `claude`        | Opus     | 最高创造力、最强通用代码推理 |
+| **OpenAI ChatGPT Pro**（$200/月，包含 Codex）                    | `codex`（默认） | Astra    | 稳定确定性的重构和快速迭代   |
 
-两个工具可以在同一个 hive 中组合使用。Worker 可以并行运行不同工具，`/codex` 或 `/solve --tool codex` 会将任务路由到 ChatGPT Pro，而默认路由到 Claude MAX。无需二选一：任意单一订阅都足以运行，同时使用两者可解锁按工具/模型划分的并发模式（#1474）。
+两个工具可以在同一个 hive 中组合使用。Worker 可以并行运行不同工具，`/claude` 或 `/solve --tool claude` 会将任务路由到 Claude MAX，而默认路由到 ChatGPT Pro。无需二选一：任意单一订阅都足以运行，同时使用两者可解锁按工具/模型划分的并发模式（#1474）。
 
 Hive Mind 也支持通过 `--tool antigravity` 使用 Google 的 Antigravity CLI。Docker 镜像内置 `agy`。请为 Docker Worker 设置 `GEMINI_API_KEY`，或在本地 Worker 上运行 `agy` 登录。使用 `hive-models --tool antigravity` 列出可用模型，并使用 `solve --tool antigravity --resume <session-id> <github-url>` 恢复会话。[Antigravity 配置与验证](./docs/case-studies/issue-4243/README.md)。
 
@@ -168,7 +168,7 @@ hive-manager deploy auth claude
 hive-manager deploy auth codex
 ```
 
-在自己的电脑上打开命令显示的链接。将 Claude 授权码粘贴到正在运行的命令中。在 Codex 的浏览器页面输入其验证码，在 [GitHub 设备激活页面](https://github.com/login/device) 输入 GitHub 验证码。请登录要使用的服务。参阅[远程部署](./docs/deployment/hive-manager.zh.md#profiles-and-remote-use)和[手动 Docker 和登录命令](./docs/deployment/hive-manager-manual.zh.md)。
+在自己的电脑上打开命令显示的链接。将 Claude 授权码粘贴到正在运行的命令中。在 Codex 的浏览器页面输入其验证码，在 [GitHub 设备激活页面](https://github.com/login/device) 输入 GitHub 验证码。请登录要使用的服务。参阅[远程部署](./docs/deployment/hive-manager.zh.md#profiles-and-remote-use)和[手动 Docker 和登录命令](./docs/deployment/hive-manager-manual.zh.md)。 默认由 Telegram 主管队列。使用 `--use-orchestrator` 按需启动本地辅助容器，或设置 `HIVE_MIND_MASTER=orchestrator` 将 API 作为主进程。详见[任务调度](docs/ORCHESTRATOR.zh.md)。
 
 ```bash
 # 在实例中运行命令
@@ -274,15 +274,15 @@ solve <issue-url> [options]
 
 > **📦 仓库模式**：传入仓库 URL（而不是 issue URL），solve 会收集该仓库的所有开放 issue（最旧优先），创建一个合并 issue，将其中最多 100 个附加为 GitHub 原生子 issue（GitHub 每个父 issue 的上限），并把每一个 issue（包括其余的）都列为必需的关闭引用，并解决该 issue —— 这样一个 pull request 就能一次性关闭它们全部。该模式还会自动启用 `--deep-analysis` 和 `--ensure-all-sub-issues-addressed`。仍挂在更早的已关闭合并 issue 下的 issue 会被移到新的合并 issue 中；使用 `--auto-merge` 时，只有当 pull request 描述关闭了列出的每一个 issue 时才会合并。如果没有开放的 issue，CLI 会成功退出且不会创建任何内容；Telegram 会直接报告无需执行任何操作，不会启动工作会话。如果只有一个开放的 issue，则不会创建合并 issue：直接解决该 issue，就像传入了它的 URL 一样（Telegram 也会显示并启动该 issue 的 URL）。参见 [docs/CONFIGURATION.md](./docs/CONFIGURATION.md#solve-options)。
 
-> **退出码**：当本次运行取得进展（提交、文件修改或评论）或其 pull request 已合并时，`solve` 退出码为 0；运行结束但没有任何更改时退出码为 5：原因会写在 pull request 评论中，草稿 pull request 保持草稿状态，且不会报告 🎉 成功（[#3211](https://github.com/link-assistant/hive-mind/issues/3211)）。其他非零退出码表示失败。`hive` 和 Telegram 机器人将退出码 5 显示为 ⚠️ 未做更改而结束，而不是失败；直接调用 `solve` 并把所有非零退出码视为错误的脚本，在预期可能无更改时应接受 5，或设置 `HIVE_MIND_SOLVE_NO_CHANGES_EXIT_CODE=0` 以保留旧的退出码。
+> **退出码**：当本次运行取得进展（包括恢复会话中的提交、推送、文件修改、评论或 PR 修改）或其 pull request 已合并时，`solve` 退出码为 0；运行结束但没有任何更改时退出码为 5：原因会写在 pull request 评论中，草稿 pull request 保持草稿状态，且不会报告 🎉 成功（[#3211](https://github.com/link-assistant/hive-mind/issues/3211)）。其他非零退出码表示失败。`hive` 和 Telegram 机器人将退出码 5 显示为 ⚠️ 未做更改而结束，而不是失败；直接调用 `solve` 并把所有非零退出码视为错误的脚本，在预期可能无更改时应接受 5，或设置 `HIVE_MIND_SOLVE_NO_CHANGES_EXIT_CODE=0` 以保留旧的退出码。
 
 **最常用选项：**
 
-| 选项            | 简写 | 描述                                                  | 默认值   |
-| --------------- | ---- | ----------------------------------------------------- | -------- |
-| `--model`       | `-m` | 使用的 AI 模型（sonnet、opus、haiku）                 | opus     |
-| `--think`       |      | 思考级别（off、low、medium、high、xhigh、ultra、max） | off      |
-| `--base-branch` | `-b` | PR 的目标分支                                         | （默认） |
+| 选项            | 简写 | 描述                                                                          | 默认值   |
+| --------------- | ---- | ----------------------------------------------------------------------------- | -------- |
+| `--model`       | `-m` | 使用的 AI 模型（sonnet、opus、haiku）                                         | opus     |
+| `--think`       |      | 思考级别（default、auto、minimum、off、low、medium、high、xhigh、ultra、max） | default  |
+| `--base-branch` | `-b` | PR 的目标分支                                                                 | （默认） |
 
 **其他常用选项：**
 
@@ -294,6 +294,8 @@ solve <issue-url> [options]
 | `--auto-init-repository` |      | 自动初始化空仓库（创建 README.md）                                   | false  |
 | `--help`                 | `-h` | 显示所有可用选项                                                     | -      |
 
+单独设置 Codex 的 `model` 仍会默认使用 Astra。用 `--model sol` 选择最新的 Sol，也可显式指定版本。按公开定价估算的示例为 `💰 Cost estimation: $7.789558 (public pricing)`。
+
 > **📖 完整选项列表**：包含 Fork、自动续行、监视模式及实验性功能在内的所有可用选项，请参见 [docs/CONFIGURATION.zh.md](./docs/CONFIGURATION.zh.md#solve-options)。
 
 ## 🔧 hive 选项
@@ -304,12 +306,12 @@ hive <github-url> [options]
 
 **最常用选项：**
 
-| 选项           | 简写 | 描述                                                  | 默认值 |
-| -------------- | ---- | ----------------------------------------------------- | ------ |
-| `--model`      | `-m` | 使用的 AI 模型（sonnet、opus、haiku）                 | opus   |
-| `--think`      |      | 思考级别（off、low、medium、high、xhigh、ultra、max） | off    |
-| `--all-issues` | `-a` | 监控所有 Issue（忽略标签）                            | false  |
-| `--once`       |      | 单次运行（不持续监控）                                | false  |
+| 选项           | 简写 | 描述                                                                          | 默认值  |
+| -------------- | ---- | ----------------------------------------------------------------------------- | ------- |
+| `--model`      | `-m` | 使用的 AI 模型（sonnet、opus、haiku）                                         | opus    |
+| `--think`      |      | 思考级别（default、auto、minimum、off、low、medium、high、xhigh、ultra、max） | default |
+| `--all-issues` | `-a` | 监控所有 Issue（忽略标签）                                                    | false   |
+| `--once`       |      | 单次运行（不持续监控）                                                        | false   |
 
 **其他常用选项：**
 
@@ -561,16 +563,34 @@ Shows:
 - Solve queue status
 ```
 
+**资源范围与队列准入**
+
+原生运行时直接测量主机。使用 Docker 时，请在主机上的源码目录持续运行以下命令。将示例路径替换为映射到机器人容器内 `/home/box/.hive-mind` 的可信主机目录。采集程序需要写权限，机器人需要读权限。建议配置登录自启或系统服务。
+
+`node src/host-metrics.mjs /path/to/state/host-metrics.json`
+
+使用 hive-manager 时，主机默认路径为 `~/.hive-mind/hive/host-metrics.json`。如果机器人设置了 `HIVE_MIND_STATE_DIR`，请将文件挂载到该目录。可在 Docker 环境文件中设置资源选项，或使用 `hive-manager import-lenv` 导入。写入失败会重试，主机数据在采集一分钟后过期。Docker 预检在数据目录不可见时可使用主机状态卷。Linux 内存预检也遵守 cgroup 限额并计入共享内存。
+
+程序每十秒原子更新一次快照。`--once` 只采集一次，`--verbose` 输出诊断信息。队列与 `/limits` 共用系统缓存，刷新时会拒绝超过一分钟的快照。
+
+- `HIVE_MIND_RESOURCE_SCOPE=auto` 优先使用主机 CPU 和内存，回退到 Docker 时显示警告。`host` 在采集失败时显示不可用，`docker` 测量容器。CPU 使用率按半秒内的忙碌时间计算，排除 Linux 的 I/O 等待。Docker 使用 cgroup v2 CPU 时间，容量取 CPU 数量、配额和有效 CPU 集合大小的最小值。主机或虚拟机的五分钟平均负载以及最近十秒的 CPU 等待比例（PSI，若可用）仅供诊断。
+- 内存用量等于总量减去可用量。Linux 读取 MemAvailable，macOS 将空闲、非活跃和推测页数之和乘以 vm_stat 报告的页大小。Docker 使用 memory.max 和扣除文件缓存后的 memory.current。无限额时显示虚拟机或命名空间的内存。
+- `HIVE_MIND_DISK_USAGE_MODE=full`（默认）测量主机状态目录所在卷，macOS 使用 APFS Data。磁盘压力按 df 的公式计算，即已用量 /（已用量 + 可用量）。可用比例为可用量 / 总量。保留空间可能包含元数据或其他 APFS 卷共享的空间。
+- `isolated` 将 `docker system df` 汇总的镜像、容器可写层、本地卷和构建缓存相加，镜像共享层只计一次。总量为这些用量加主机或可见 Docker 数据根目录的可用空间。主机探针缺失时会警告并回退到此模式。若数据根目录也不可见，容量显示为不可用。
+- `HIVE_MIND_DISK_STRATEGY=enqueue` 在达到 `HIVE_MIND_DISK_THRESHOLD` 时暂停启动任务。可选的 `dequeue-one-at-a-time` 允许所有工具合计同时运行一个任务。低于 `HIVE_MIND_MIN_DISK_SPACE_MB`（默认 10240 MiB）时，即使选择此策略也要等待。solve 还会检查 `--min-disk-space`。
+
 #### Docker 任务控制
 
 ```text
 /pause <会话 ID 或 GitHub issue/PR URL> [--reason <原因>]
 /unpause <会话 ID 或 GitHub issue/PR URL>
-/stop <会话 ID 或 GitHub issue/PR URL>
+/stop <会话或执行 UUID、仓库、议题或 PR 的 URL> [--force]
 /resume <会话 ID 或 GitHub issue/PR URL>
 /status <会话 ID 或 GitHub issue/PR URL>
 /list
 ```
+
+机器人立即确认定向停止请求，并逐一报告你有权控制的匹配任务。仓库 URL 涵盖其议题及 PR。启动中的任务会保留停止请求。Docker 默认等待 3 秒（`HIVE_MIND_STOP_TIMEOUT_SECONDS`，上限 10 秒）。使用 `--force` 可跳过等待。只有 `/hive` 绕过共享任务队列。
 
 发起人或原聊天所有者可以在任务所在群组或与机器人的私聊中控制任务。
 可提供容器名、会话 UUID、执行 UUID 或 URL，也可回复任务消息。
@@ -793,11 +813,10 @@ solve https://github.com/owner/repo/issues/123 --resume 657e6db1-6eb3-4a8d
 (cd /tmp/gh-issue-solver-123456789 && claude --resume session-id)
 ```
 
-**被杀死的会话会自我恢复。** 使用 `--on-session-kill=resume`（默认值）时，被
-OOM killer、磁盘写满或强制终止杀死的工作会话会自动重启，次数受
-`--session-kill-resume-attempts` 限制。当隔离后端允许且 `$`（`start-command`）
-不低于 0.33.0 时，恢复会话会**重新进入同一个容器**，而不是从零开始，因此克隆、
-缓存和未完成的分支都得以保留。
+**被终止的会话会自动重启。** 在默认的 `--on-session-kill=resume` 模式下，若会话因内存不足、磁盘写满或强制终止而中断，
+Hive Mind 最多尝试重启五次。可通过 `--session-kill-resume-attempts` 或环境变量 `HIVE_MIND_SESSION_KILL_RESUME_ATTEMPTS`
+修改上限，命令行参数优先。将上限设为零或使用 `--on-session-kill=report` 即可停用自动重启。
+当隔离后端支持恢复且 `$`（`start-command`）版本不低于 0.33.0 时，会话会**重新进入同一个容器**，保留克隆、缓存和未完成的分支。
 
 **重启机器人不会遗弃进行中的工作。** Telegram 机器人启动时会与隔离后端自身记录的
 运行中执行进行对账（`$ --resume-all`）：仍存活的会重新挂上完成监视器，在无人监管

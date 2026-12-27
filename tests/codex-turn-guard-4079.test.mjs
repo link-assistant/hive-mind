@@ -16,8 +16,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { CODEX_TURN_GUARD_DEFAULTS, buildCodexContinuationPrompt, createCodexTurnBudget, createCodexTurnGuard, createDegenerateOutputDetector, decideCodexContinuation, isFillerLine, isMaxOutputTokensFailure, resolveCodexTurnLimits } from '../src/codex-turn-guard.lib.mjs';
-import { promptText } from '../src/prompt-text.lib.mjs';
+import { CODEX_TURN_GUARD_DEFAULTS, buildCodexContinuationPrompt, createCodexTurnBudget, createCodexTurnGuard, createDegenerateOutputDetector, decideCodexContinuation, isFillerLine, isMaxOutputTokensFailure, resolveCodexTurnLimits } from '../src/lib/agents/codex/turn-guard.mjs';
+import { promptText } from '../src/lib/prompts/prompt-text.mjs';
 
 const MINUTE = 60_000;
 const ndjson = (...events) => events.map(event => JSON.stringify(event)).join('\n') + '\n';
@@ -193,7 +193,7 @@ globalThis.use ??= async name => {
 };
 
 async function runCodex(attempts) {
-  const { executeCodexCommand } = await import('../src/codex.lib.mjs');
+  const { executeCodexCommand } = await import('../src/lib/agents/tools/codex.mjs');
   const tempDir = await mkdtemp(path.join(os.tmpdir(), 'hive-4079-'));
   const calls = [];
   const prompts = [];
@@ -248,7 +248,7 @@ test('executeCodexCommand resumes a max_output_tokens failure instead of failing
   assert.equal(result.success, true);
   assert.equal(calls.length, 2);
   assert.equal(argv.resume, 'thread-4079');
-  assert.match(calls[1], /exec resume.*thread-4079/);
+  assert.match(calls[1], /exec -C "[^"]+" resume.*thread-4079/);
   assert.match(prompts[1], /max_output_tokens/, 'the resumed turn is told why');
   assert.ok(!/max_output_tokens/.test(prompts[0]));
   assert.ok(logs.some(line => /Resuming Codex session thread-4079: the response hit max_output_tokens \(1\/3, issue #4079\)/.test(line.message)));
@@ -258,7 +258,7 @@ test('the incident replay: degenerate tool arguments on stderr stop the turn, an
   const { result, calls, prompts, logs } = await runCodex([{ chunks: [started, { stream: 'stderr', text: toolResult(63437) }, truncated] }, { chunks: [started, succeeded], code: 0 }]);
   assert.equal(result.success, true);
   assert.equal(calls.length, 2);
-  assert.match(calls[1], /exec resume.*thread-4079/);
+  assert.match(calls[1], /exec -C "[^"]+" resume.*thread-4079/);
   assert.match(prompts[1], /degenerated into 200 repeated or empty lines \("\."\)/);
   assert.ok(logs.some(line => /Codex output degenerated/.test(line.message)));
   assert.ok(logs.some(line => /Resuming Codex session thread-4079: the output degenerated/.test(line.message)));
@@ -278,8 +278,8 @@ test('executeCodexCommand gives up after the configured resumes and reports the 
   }
 });
 
-test('codex.lib.mjs wires the guard into the stream loop and the retry path', () => {
-  const source = fs.readFileSync(new URL('../src/codex.lib.mjs', import.meta.url), 'utf8');
+test('lib/agents/tools/codex.mjs wires the guard into the stream loop and the retry path', () => {
+  const source = fs.readFileSync(new URL('../src/lib/agents/tools/codex.mjs', import.meta.url), 'utf8');
   assert.match(source, /createCodexTurnGuard\(\{ limits: codexTurnLimits, counters: codexTurnGuardCounters, stopSession: async \(\) => execCommand\?\.kill\?\.\('SIGTERM'\)/);
   assert.match(source, /await codexTurnGuard\.observeStdout\(output\);/);
   assert.match(source, /await codexTurnGuard\.observeStderr\(errorOutput\);/);

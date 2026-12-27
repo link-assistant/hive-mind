@@ -7,16 +7,16 @@ import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import * as monitor from '../src/session-monitor.lib.mjs';
-import { createSessionStore, getProtectedTaskContainerNames } from '../src/session-store.lib.mjs';
-import { buildPausedTaskCommand } from '../src/session-pause.lib.mjs';
-import { parseSessionStatusOutput } from '../src/isolation-runner.parsers.lib.mjs';
-import { planDockerIsolationCleanup } from '../src/cleanup.lib.mjs';
-import { mergeToolWork } from '../src/queue-work.lib.mjs';
-import { collectExecutingItems, formatQueueToolSection } from '../src/telegram-solve-queue.helpers.lib.mjs';
-import { registerPauseResumeCommands } from '../src/telegram-pause-resume-command.lib.mjs';
-import { reportDockerPause } from '../src/telegram-task-pause-display.lib.mjs';
-import { loadTranslations, t } from '../src/i18n.lib.mjs';
+import * as monitor from '../src/lib/sessions/monitor/index.mjs';
+import { createSessionStore, getProtectedTaskContainerNames } from '../src/lib/sessions/store.mjs';
+import { buildPausedTaskCommand } from '../src/lib/sessions/pause.mjs';
+import { parseSessionStatusOutput } from '../src/lib/docker/isolation/parsers.mjs';
+import { planDockerIsolationCleanup } from '../src/lib/cli/cleanup/index.mjs';
+import { mergeToolWork } from '../src/lib/queue/work.mjs';
+import { collectExecutingItems, formatQueueToolSection } from '../src/lib/telegram/solve/queue.helpers.mjs';
+import { registerPauseResumeCommands } from '../src/lib/telegram/commands/telegram-pause-resume-command.mjs';
+import { reportDockerPause } from '../src/lib/telegram/task-pause-display.mjs';
+import { loadTranslations, t } from '../src/lib/i18n/i18n.mjs';
 
 const SESSION = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 const EXECUTION = '11111111-2222-4333-8444-555555555555';
@@ -363,7 +363,7 @@ test('a retained task occupies a queue slot while its resume is pending', async 
 });
 
 test('stopping a solve preserves the workspace during signal cleanup with auto-cleanup enabled', async t => {
-  const { cleanupTempDirectory } = await import('../src/solve.cleanup.lib.mjs');
+  const { cleanupTempDirectory } = await import('../src/lib/cli/solve/cleanup.mjs');
   const dir = await temporary(t);
   const clone = join(dir, 'clone');
   const marker = join(dir, 'retain');
@@ -464,4 +464,85 @@ test('every UI locale has task controls and a pause confirmation that mentions R
     assert.match(t('telegram.task_control_paused', { session: SESSION }, { locale }), /RAM|память/i);
     assert.match(t('telegram.help_pause_resume', {}, { locale }), /\/unpause/);
   }
+});
+
+test('stop survives the gap between queue dispatch and execution registration', async () => {
+  const { state } = setup();
+  const task = info({ launchPending: true, executionUuid: null });
+  monitor.trackSession(SESSION, task);
+  assert.equal((await monitor.stopTrackedDockerSession(SESSION, { requestedBy: 'operator', force: true })).pending, true);
+  assert.equal(task.stopPending.force, true);
+  assert.equal(task.stopRequestedByUser, undefined);
+  assert.deepEqual(state.calls, []);
+  Object.assign(task, { launchPending: false, executionUuid: EXECUTION });
+  monitor.trackSession(SESSION, task);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(state.calls, [['stop', EXECUTION]]);
+  assert.ok(task.stopDeliveredAt);
+  assert.equal(task.stopPending, undefined);
+});
+
+test('failed stop and failed post-stop inspection clear stale operator attribution', async () => {
+  setup({
+    stopIsolatedSession: async () => {
+      throw new Error('stop refused');
+    },
+    querySessionStatus: async () => {
+      throw new Error('inspection failed');
+    },
+  });
+  const task = info({ stopRequestedByUser: true, stopRequestedBy: 'old' });
+  monitor.trackSession(SESSION, task);
+  const result = await monitor.stopTrackedDockerSession(EXECUTION, { requestedBy: 'operator' });
+  assert.equal(result.success, false);
+  assert.match(result.warning, /inspection failed/);
+  for (const key of ['stopRequestedByUser', 'stopRequestedBy', 'stopDeliveredAt', 'stopPending']) assert.equal(task[key], undefined);
+});
+
+test('an unresponsive task is escalated asynchronously and completion is checked promptly', { timeout: 8000 }, async t => {
+  const { spawn } = await import('node:child_process');
+  const { once } = await import('node:events');
+  const { stopIsolatedSession } = await import('../src/lib/docker/isolation/index.mjs');
+  const { createSessionPauseControls } = await import('../src/lib/sessions/pause.mjs');
+  const dir = await temporary(t);
+  const child = spawn('sh', ['-c', 'trap "" TERM; echo ready; exec sleep 15']);
+  t.after(() => child.kill('SIGKILL'));
+  await once(child.stdout, 'data');
+  const exited = once(child, 'exit');
+  const path = process.env.PATH;
+  const grace = process.env.HIVE_MIND_STOP_TIMEOUT_SECONDS;
+  t.after(() => {
+    process.env.PATH = path;
+    if (grace === undefined) delete process.env.HIVE_MIND_STOP_TIMEOUT_SECONDS;
+    else process.env.HIVE_MIND_STOP_TIMEOUT_SECONDS = grace;
+  });
+  process.env.PATH = dir + ':' + path;
+  process.env.HIVE_MIND_STOP_TIMEOUT_SECONDS = '1';
+  await writeFile(
+    join(dir, '$'),
+    `#!/bin/sh
+set -e
+test "$3" = --stop-timeout
+test "$4" = 1
+kill -TERM ${child.pid}
+sleep "$4"
+kill -KILL ${child.pid}
+`,
+    { mode: 0o700 }
+  );
+  const task = info();
+  const { runner } = setup({ stopIsolatedSession });
+  const session = { sessionName: SESSION, sessionInfo: task };
+  const notice = Promise.withResolvers();
+  const controls = createSessionPauseControls({ findSession: () => session, getRunner: async () => runner, persist: async () => {}, activeSessions: new Map([[SESSION, task]]), sessionsInFlight: new Set(), afterStop: () => notice.resolve(Date.now()) });
+  let ticks = 0;
+  const timer = setInterval(() => ticks++, 50);
+  t.after(() => clearInterval(timer));
+  const start = Date.now();
+  const result = await controls.stopTrackedDockerSession(SESSION);
+  assert.ok(result.success, result.error);
+  assert.equal((await exited)[1], 'SIGKILL');
+  const end = Date.now();
+  assert.ok(end - start < 5000 && ticks > 5);
+  assert.ok((await notice.promise) - end < 1500);
 });

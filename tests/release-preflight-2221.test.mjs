@@ -28,8 +28,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { MANIFEST_ACCEPT, parseImageReference, probeAnonymousPull, probeOidcToken, probeRegistryWrite, registryEndpoints } from '../scripts/registry-probe.lib.mjs';
-import { buildTargets, renderAnnotations, renderSummary, resolveMode, runPreflight, severityOf } from '../scripts/preflight-credentials.lib.mjs';
+import { MANIFEST_ACCEPT, parseImageReference, probeAnonymousPull, probeOidcToken, probeRegistryWrite, registryEndpoints } from '../scripts/lib/registry-probe.mjs';
+import { buildTargets, renderAnnotations, renderSummary, resolveMode, runPreflight, severityOf } from '../scripts/lib/preflight-credentials.mjs';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const readRepoFile = relative => readFileSync(join(repoRoot, relative), 'utf8');

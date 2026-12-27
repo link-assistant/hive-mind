@@ -11,10 +11,10 @@
 
 import assert from 'node:assert/strict';
 
-import { DOCKER_CPU_PENALTY_DEFAULTS, evaluateDockerCpuPenalty, formatDockerCpuPenaltySection, getDockerHostCpus, normalizeDockerCpuPenaltyConfig, parseDockerStatsCpuOutput, parseDurationMs, resetDockerCpuPenaltyCachesForTests, runDockerCpuPenaltyPass, updateDockerContainerCpus } from '../src/docker-cpu-penalty.lib.mjs';
-import { resolveTelegramDockerCpuPenalty } from '../src/telegram-container-resource-limits.lib.mjs';
-import { __setIsolationRunnerForTests, monitorSessions, resetSessionMonitorForTests, trackSession } from '../src/session-monitor.lib.mjs';
-import { serializeSessionInfo } from '../src/session-store.lib.mjs';
+import { DOCKER_CPU_PENALTY_DEFAULTS, evaluateDockerCpuPenalty, formatDockerCpuPenaltySection, getDockerHostCpus, normalizeDockerCpuPenaltyConfig, parseDockerStatsCpuOutput, parseDurationMs, resetDockerCpuPenaltyCachesForTests, runDockerCpuPenaltyPass, updateDockerContainerCpus } from '../src/lib/docker/cpu-penalty.mjs';
+import { resolveTelegramDockerCpuPenalty } from '../src/lib/telegram/container-resource-limits.mjs';
+import { __setIsolationRunnerForTests, monitorSessions, resetSessionMonitorForTests, trackSession } from '../src/lib/sessions/monitor/index.mjs';
+import { serializeSessionInfo } from '../src/lib/sessions/store.mjs';
 
 let passed = 0;
 let failed = 0;

@@ -9,7 +9,7 @@
  */
 
 import assert from 'assert';
-import { verifyDefaultBranchAndStatus } from '../src/solve.repo-setup.lib.mjs';
+import { verifyDefaultBranchAndStatus } from '../src/lib/github/repositories/repo-setup.mjs';
 
 function createMockDollar({ commands }) {
   const calls = [];

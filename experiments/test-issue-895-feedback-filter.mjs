@@ -54,7 +54,7 @@ const testScenarios = [
 ];
 
 /**
- * Simulate the feedback detection logic from solve.feedback.lib.mjs
+ * Simulate the feedback detection logic from lib/github/solve/feedback.mjs
  */
 function detectPrEditFeedback({ lastCommitTime, workStartTime, prUpdatedAt }) {
   let feedbackDetected = false;

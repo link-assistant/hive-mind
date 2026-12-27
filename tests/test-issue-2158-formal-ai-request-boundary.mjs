@@ -18,15 +18,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import * as agentPrompts from '../src/agent.prompts.lib.mjs';
-import * as claudePrompts from '../src/claude.prompts.lib.mjs';
-import * as codexPrompts from '../src/codex.prompts.lib.mjs';
-import * as geminiPrompts from '../src/gemini.prompts.lib.mjs';
-import { buildGitHubPullRequestUrl } from '../src/github-url-parser.lib.mjs';
-import * as opencodePrompts from '../src/opencode.prompts.lib.mjs';
-import { clearPullRequestLeftInDraft, ensurePullRequestIsReady } from '../src/pr-draft-state.lib.mjs';
-import { classifySessionResult } from '../src/session-result.lib.mjs';
-import * as qwenPrompts from '../src/qwen.prompts.lib.mjs';
+import * as agentPrompts from '../src/lib/prompts/agent.mjs';
+import * as claudePrompts from '../src/lib/prompts/claude.mjs';
+import * as codexPrompts from '../src/lib/prompts/codex.mjs';
+import * as geminiPrompts from '../src/lib/prompts/gemini.mjs';
+import { buildGitHubPullRequestUrl } from '../src/lib/github/urls/url-parser.mjs';
+import * as opencodePrompts from '../src/lib/prompts/opencode.mjs';
+import { clearPullRequestLeftInDraft, ensurePullRequestIsReady } from '../src/lib/github/pulls/pr-draft-state.mjs';
+import { classifySessionResult } from '../src/lib/sessions/result.mjs';
+import * as qwenPrompts from '../src/lib/prompts/qwen.mjs';
 
 const promptModules = [
   ['agent', agentPrompts],

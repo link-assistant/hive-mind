@@ -7,8 +7,8 @@
 import assert from 'assert';
 
 const { CLAUDE_MODELS, MODELS_SUPPORTING_1M_CONTEXT, validateModelName, supports1mContext, getAvailableModelNames, claudeModels, defaultFallbackModels, resolveDefaultFallbackModel, primaryModelNames } = await import('../src/models/index.mjs');
-const { mapModelToId, availableModels } = await import('../src/claude.lib.mjs');
-const { isFable5, isMythos5, isFable5OrMythos5, supportsEffortLevel, supportsXHighEffortLevel, supportsMaxEffortLevel, getMaxOutputTokensForModel, claudeCode, getClaudeEnv, thinkLevelToEffortLevel, getThinkingLevelToTokens } = await import('../src/config.lib.mjs');
+const { mapModelToId, availableModels } = await import('../src/lib/agents/tools/claude.mjs');
+const { isFable5, isMythos5, isFable5OrMythos5, supportsEffortLevel, supportsXHighEffortLevel, supportsMaxEffortLevel, getMaxOutputTokensForModel, claudeCode, getClaudeEnv, thinkLevelToEffortLevel, getThinkingLevelToTokens } = await import('../src/lib/config/config.mjs');
 
 console.log('Testing Claude Fable 5 / Mythos 5 Model Support (Issue #1875)\n');
 
@@ -50,7 +50,7 @@ test('fable alias resolves in CLAUDE_MODELS', () => {
   assert.strictEqual(CLAUDE_MODELS['fable'], 'claude-fable-5-2', 'fable should resolve in CLAUDE_MODELS');
 });
 
-test('fable alias resolves in availableModels (claude.lib.mjs)', () => {
+test('fable alias resolves in availableModels (lib/agents/tools/claude.mjs)', () => {
   assert.strictEqual(availableModels['fable'], 'claude-fable-5-2', 'fable should resolve in availableModels');
 });
 
@@ -449,11 +449,11 @@ test('validateModelName handles MYTHOS-5 (uppercase)', () => {
 console.log('\n=== 11. Backward Compatibility ===');
 
 test('opus alias now maps to claude-opus-5 (Issue #2096)', () => {
-  assert.strictEqual(validateModelName('opus', 'claude').mappedModel, 'claude-opus-5-5', 'opus should map to claude-opus-5-5');
+  assert.strictEqual(validateModelName('opus', 'claude').mappedModel, 'claude-opus-5-6', 'opus should map to claude-opus-5-6');
 });
 
 test('sonnet alias now maps to claude-sonnet-5 (Issue #2003)', () => {
-  assert.strictEqual(validateModelName('sonnet', 'claude').mappedModel, 'claude-sonnet-5-5', 'sonnet should map to claude-sonnet-5-5');
+  assert.strictEqual(validateModelName('sonnet', 'claude').mappedModel, 'claude-sonnet-5-6', 'sonnet should map to claude-sonnet-5-6');
 });
 
 test('opus-4-8 fallback still resolves to opus-4-7 (unchanged)', () => {

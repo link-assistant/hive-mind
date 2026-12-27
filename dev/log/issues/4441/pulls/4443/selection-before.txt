@@ -1,0 +1,46 @@
+✖ the real detector requires image checks for packaged runtime and gate updates (1504.309584ms)
+✖ the terminal gate requires the selected image and source checks (3.248333ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1573.496834
+
+✖ failing tests:
+
+test at tests/issue-3785-image-gate-selection.test.mjs:13:1
+✖ the real detector requires image checks for packaged runtime and gate updates (1504.309584ms)
+  AssertionError [ERR_ASSERTION]: scripts/check-pipeline-status.sh
+      at TestContext.<anonymous> (file://<checkout>/tests/issue-3785-image-gate-selection.test.mjs:74:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1453:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:363:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'Detecting file changes for CI/CD...\n\nComparing full PR: c2839c4bb1a8e8e45db10444ef2f9a53a08cfccc..2e84bae6568e11c15715fdeac379776e9344ac7b\nChanged files:\n  scripts/check-pipeline-status.sh\n\nrun-checks=true\nmjs=false\npackage=false\ndocs=false\nworkflow=false\ndocker=false\nhelm=false\ncompare-base=c2839c4bb1a8e8e45db10444ef2f9a53a08cfccc\n\nFiles considered as code changes:\n  (none)\n\nFiles NOT considered as code changes:\n  scripts/check-pipeline-status.sh\n\ncode=false\n\nChange detection completed.\n',
+    expected: /^workflow=true$/mu,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests/issue-3785-release-image-gate.test.mjs:42:1
+✖ the terminal gate requires the selected image and source checks (3.248333ms)
+  AssertionError [ERR_ASSERTION]: docker-pr-check {"event":"pull_request","ref":"refs/pull/1/merge","codeChanges":"false","imageChanges":"true"}
+
+  false !== true
+
+      at TestContext.<anonymous> (file://<checkout>/tests/issue-3785-release-image-gate.test.mjs:50:14)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.start (node:internal/test_runner/test:1306:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:363:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

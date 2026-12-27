@@ -1,3 +1,4 @@
+import { createArchive } from '../../lib/github/manager/archive.mjs';
 import { isUtf8 } from 'node:buffer';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -11,7 +12,7 @@ import { archiveArtifactBytes, archiveBatchBytes, archiveManifestBytes, archiveM
 import { readBoundedFile } from '../lib/files.mjs';
 import { excludedArchiveRepository, redactArchiveIdentity } from './lib/privacy.mjs';
 import { archiveRedactionReceipt, loadArchiveRedactions } from './lib/redactions.mjs';
-import { findResidualCredentialBlock } from '../../log-sanitize-stream.lib.mjs';
+import { findResidualCredentialBlock } from '../../lib/logging/sanitize-stream.mjs';
 
 const run = promisify(execFile);
 const usage = `Usage: hive-manager archive-publish DIRECTORY --destination OWNER/REPO [--apply SHA256]
@@ -170,7 +171,7 @@ async function main() {
     if (positionals.length || values.apply !== undefined || values.private || values['known-secrets-file'] !== undefined || !archiveRepoPattern.test(destination) || !['private', 'public', 'internal'].includes(values.visibility)) throw new Error('Specify --initialize with a destination OWNER/REPO and explicit --visibility.');
     try {
       // github-retry-ok: A timed-out creation may already have created the repository.
-      await run('gh', ['repo', 'create', destination, `--${values.visibility}`, '--add-readme', '--description', 'Reviewed Hive Mind session archives'], { env: { ...process.env, GH_HOST: 'github.com' }, timeout: 30_000, maxBuffer: 4096 });
+      await createArchive(run, destination, values.visibility);
     } catch {
       throw new Error(`Repository creation could not be confirmed. Check https://github.com/${destination} before retrying.`);
     }

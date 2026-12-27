@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Test script for non-bot comment detection
- * Tests the isBot() logic used in solve.auto-merge.lib.mjs
+ * Tests the isBot() logic used in lib/github/merge/auto-merge.mjs
  *
  * @see https://github.com/link-assistant/hive-mind/issues/1190
  */

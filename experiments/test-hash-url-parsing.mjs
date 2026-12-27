@@ -80,5 +80,5 @@ console.log('The fix uses Node.js URL API (https://nodejs.org/api/url.html) for 
 console.log('This approach:');
 console.log('  - Automatically handles hash fragments, query params, and edge cases');
 console.log('  - Is more robust than manual string splitting');
-console.log('  - Follows the same pattern used in parseGitHubUrl (github.lib.mjs)');
+console.log('  - Follows the same pattern used in parseGitHubUrl (lib/github/index.mjs)');
 console.log('  - Leverages well-tested browser/Node.js URL parsing standards');

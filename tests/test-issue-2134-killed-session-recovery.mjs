@@ -26,15 +26,15 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { initI18n, preloadAllLocales } from '../src/i18n.lib.mjs';
-import { monitorSessions, resetSessionMonitorForTests, trackSession, getActiveSessionCount, STALE_EXECUTING_MIN_AGE_MS } from '../src/session-monitor.lib.mjs';
-import { resolveOomKilledState, getOomEventObservedAt } from '../src/session-monitor.oom.lib.mjs';
-import { describeKillCause, parseOomVictims, formatKillResumeSection, KILL_CAUSE_OUT_OF_MEMORY, KILL_CAUSE_DISK_FULL, KILL_CAUSE_FORCED_KILL } from '../src/session-kill-diagnostics.lib.mjs';
-import { planKillRecovery, recoverKilledSession, KILL_RESUME_ATTEMPTS_FIELD } from '../src/session-kill-resume.lib.mjs';
-import { resolveOnSessionKillPolicy, resolveSessionKillResumeAttempts, shouldResumeKilledSession, ON_SESSION_KILL_RESUME, ON_SESSION_KILL_REPORT } from '../src/session-kill-policy.lib.mjs';
-import { buildKillRecoveryNotice, postKillRecoveryNotice, attachIntermediateSessionLog, parsePullRequestUrl } from '../src/session-kill-recovery.lib.mjs';
-import { argsIncludeAttachLogs, argvFromSessionArgs, buildKillCompletionSections } from '../src/session-monitor.kill-sections.lib.mjs';
-import { isPlausibleSessionId } from '../src/session-resume.lib.mjs';
+import { initI18n, preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
+import { monitorSessions, resetSessionMonitorForTests, trackSession, getActiveSessionCount, STALE_EXECUTING_MIN_AGE_MS } from '../src/lib/sessions/monitor/index.mjs';
+import { resolveOomKilledState, getOomEventObservedAt } from '../src/lib/sessions/monitor/oom.mjs';
+import { describeKillCause, parseOomVictims, formatKillResumeSection, KILL_CAUSE_OUT_OF_MEMORY, KILL_CAUSE_DISK_FULL, KILL_CAUSE_FORCED_KILL } from '../src/lib/sessions/kill/diagnostics.mjs';
+import { planKillRecovery, recoverKilledSession, KILL_RESUME_ATTEMPTS_FIELD } from '../src/lib/sessions/kill/resume.mjs';
+import { resolveOnSessionKillPolicy, resolveSessionKillResumeAttempts, shouldResumeKilledSession, ON_SESSION_KILL_RESUME, ON_SESSION_KILL_REPORT } from '../src/lib/sessions/kill/policy.mjs';
+import { buildKillRecoveryNotice, postKillRecoveryNotice, attachIntermediateSessionLog, parsePullRequestUrl } from '../src/lib/sessions/kill/recovery.mjs';
+import { argsIncludeAttachLogs, argvFromSessionArgs, buildKillCompletionSections } from '../src/lib/sessions/monitor/kill-sections.mjs';
+import { isPlausibleSessionId } from '../src/lib/sessions/resume.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #2134: killed work sessions are verified, diagnosed and reported');
@@ -168,9 +168,9 @@ await monitorSessions(recoveredBot, false, {
 
 const recoveredText = recoveredBot.edits[0]?.text || '';
 assert(recoveredBot.edits.length === 1, 'the surviving session is completed once its footer appears');
-assert(/recovered from out of memory/i.test(recoveredText), 'the completion warns that the session recovered from out of memory');
+assert(/survived the container OOM/i.test(recoveredText), 'the completion explains that the session survived');
 assert(!/Work session killed/.test(recoveredText), 'a recovered session is not reported as killed');
-assert(/Kill diagnostics/.test(recoveredText), 'the completion carries the kill diagnostics section');
+assert(/OOM event diagnostics/.test(recoveredText), 'the completion carries the kill diagnostics section');
 assert(
   postedComments.some(entry => entry.command === 'gh' && entry.args[0] === 'pr' && entry.args[1] === 'comment'),
   'the same report is posted to the pull request (issue #2134 R2)'
@@ -212,7 +212,7 @@ assert(/claude/.test(victimDiagnosis.summary), 'the summary names the process th
 console.log('\n-- pull request notice --');
 
 const notice = buildKillRecoveryNotice({ diagnosis: oomDiagnosis, exitCode: 137, sessionName: SESSION, observedAt: '2026-08-02T17:42:06.000Z', policy: ON_SESSION_KILL_RESUME, resumed: true, resumeCommand: 'solve --resume abc', attachLogs: false });
-assert(/restarted after a kill.*outcome pending/.test(notice), 'launch acceptance does not establish successful recovery');
+assert(/Recovery launch accepted after a kill/.test(notice), 'launch acceptance does not establish successful recovery');
 assert(/new working session was started/.test(notice), 'the PR notice states that a new working session was started');
 assert(/`--attach-logs` is disabled/.test(notice), 'the PR notice explains why no log was uploaded');
 assert(/solve --resume abc/.test(notice), 'the PR notice offers the resume command');
@@ -263,7 +263,7 @@ assert(resolveOnSessionKillPolicy({ argv: {}, env: { HIVE_MIND_ON_SESSION_KILL: 
 assert(resolveOnSessionKillPolicy({ argv: { onSessionKill: 'report' }, env: { HIVE_MIND_ON_SESSION_KILL: 'resume' } }) === ON_SESSION_KILL_REPORT, 'the flag wins over the environment');
 assert(resolveOnSessionKillPolicy({ argv: { onSessionKill: 'nonsense' }, env: {} }) === ON_SESSION_KILL_RESUME, 'an invalid policy falls back to the default');
 // Issue #2408: one attempt could not recover the second OOM of a long session.
-assert(resolveSessionKillResumeAttempts({ argv: {}, env: {} }) === 3, 'three automatic resume attempts by default (issue #2408)');
+assert(resolveSessionKillResumeAttempts({ argv: {}, env: {} }) === 5, 'five automatic resume attempts by default');
 assert(resolveSessionKillResumeAttempts({ argv: {}, env: { HIVE_MIND_SESSION_KILL_RESUME_ATTEMPTS: '3' } }) === 3, 'the resume attempt cap is configurable');
 assert(shouldResumeKilledSession({ policy: ON_SESSION_KILL_RESUME, killed: true }) === true, 'resume policy resumes a killed session');
 assert(shouldResumeKilledSession({ policy: ON_SESSION_KILL_REPORT, killed: true }) === false, 'report policy never auto-resumes');
@@ -324,7 +324,7 @@ const resumePlan = await planKillRecovery({ sessionInfo: resumableInfo(), killed
 assert(resumePlan.shouldResume === true && resumePlan.attempt === 1, '--on-session-kill=resume plans exactly one recovery session');
 assert(resumePlan.command.args.includes('--resume') && resumePlan.command.args.includes(TOOL_SESSION), 'the recovery session resumes the tool session found in the log');
 
-const exhaustedPlan = await planKillRecovery({ sessionInfo: { ...resumableInfo(), [KILL_RESUME_ATTEMPTS_FIELD]: 3 }, killed: true, env: { HIVE_MIND_SESSION_KILL_RESUME_DELAY: '0' }, readLastSessionId: readTool });
+const exhaustedPlan = await planKillRecovery({ sessionInfo: { ...resumableInfo(), [KILL_RESUME_ATTEMPTS_FIELD]: 5 }, killed: true, env: { HIVE_MIND_SESSION_KILL_RESUME_DELAY: '0' }, readLastSessionId: readTool });
 assert(exhaustedPlan.shouldResume === false && exhaustedPlan.reason === 'max-attempts-reached', 'the attempt cap stops a session that keeps getting killed');
 
 const stoppedPlan = await planKillRecovery({ sessionInfo: { ...resumableInfo(), stopRequestedByUser: true }, killed: true, env: { HIVE_MIND_SESSION_KILL_RESUME_DELAY: '0' }, readLastSessionId: readTool });

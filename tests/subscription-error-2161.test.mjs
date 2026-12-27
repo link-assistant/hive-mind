@@ -22,12 +22,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { detectSubscriptionError, isSubscriptionBlockedError, isTransientAuthError, formatSubscriptionErrorReport, formatSubscriptionErrorSummary, SUBSCRIPTION_BLOCKED_MARKER, SUBSCRIPTION_ERROR_KINDS } from '../src/subscription-error.lib.mjs';
-import { classifyRetryableError } from '../src/tool-retry.lib.mjs';
-import { isUsageLimitError } from '../src/usage-limit.lib.mjs';
-import { parseSubscriptionBlockFromLog, formatSubscriptionBlockedSection } from '../src/subscription-block-telegram.lib.mjs';
-import { buildSubscriptionBlockedExtraSection } from '../src/session-monitor.lib.mjs';
-import { preloadAllLocales } from '../src/i18n.lib.mjs';
+import { detectSubscriptionError, isSubscriptionBlockedError, isTransientAuthError, formatSubscriptionErrorReport, formatSubscriptionErrorSummary, SUBSCRIPTION_BLOCKED_MARKER, SUBSCRIPTION_ERROR_KINDS } from '../src/lib/limits/subscription-error.mjs';
+import { classifyRetryableError } from '../src/lib/agents/tools/runtime/retry.mjs';
+import { isUsageLimitError } from '../src/lib/limits/usage-limit.mjs';
+import { parseSubscriptionBlockFromLog, formatSubscriptionBlockedSection } from '../src/lib/telegram/subscription-block-telegram.mjs';
+import { buildSubscriptionBlockedExtraSection } from '../src/lib/sessions/monitor/index.mjs';
+import { preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -112,8 +112,8 @@ const PROVIDER_CASES = [
   ['claude', 'OAuth token revoked · Please run /login', SUBSCRIPTION_ERROR_KINDS.LOGIN_REQUIRED],
   ['claude', 'Login expired · Please run /login', SUBSCRIPTION_ERROR_KINDS.LOGIN_REQUIRED],
   ['claude', 'Credit balance is too low', SUBSCRIPTION_ERROR_KINDS.BILLING],
-  ['claude', 'Your ANTHROPIC_API_KEY belongs to a disabled organization · Contact your admin', SUBSCRIPTION_ERROR_KINDS.ORG_SUBSCRIPTION_DISABLED],
-  ['claude', 'Your organization has disabled API key authentication · Contact your admin', SUBSCRIPTION_ERROR_KINDS.ORG_SUBSCRIPTION_DISABLED],
+  ['claude', 'Your ANTHROPIC_API_KEY belongs to a disabled organization · Contact your admin', SUBSCRIPTION_ERROR_KINDS.ORGANIZATION_ON_HOLD],
+  ['claude', 'Your organization has disabled API key authentication · Contact your admin', SUBSCRIPTION_ERROR_KINDS.API_KEY_AUTH_DISABLED],
   ['claude', 'Invalid API key · Fix external API key', SUBSCRIPTION_ERROR_KINDS.API_KEY_INVALID],
   ['claude', 'Claude Opus is not available with the Claude Pro plan. If you have updated your subscription plan recently, run /logout and /login for the plan to take effect.', SUBSCRIPTION_ERROR_KINDS.PLAN_RESTRICTED],
   ['codex', 'You do not have access to Codex', SUBSCRIPTION_ERROR_KINDS.ACCOUNT_NO_ACCESS],
@@ -202,20 +202,22 @@ test('the one-line summary names the tool and the cause', () => {
 
 const read = name => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', name), 'utf8');
 
-test('claude.lib.mjs reads the machine-readable error code, not just the text', () => {
-  const source = read('claude.lib.mjs');
-  assert.match(source, /detectSubscriptionError\(\{[\s\S]*?errorCode: typeof data\.error === 'string'/, 'must pass data.error through');
-  assert.ok(source.includes('apiErrorStatus: data.api_error_status'), 'must pass api_error_status through');
+test('lib/agents/tools/claude.mjs reads the machine-readable error code, not just the text', () => {
+  const source = read('lib/agents/tools/claude.mjs');
+  const events = read('lib/agents/claude/runtime/stream-events.mjs');
+  assert.match(source, /detectSubscriptionError\(\{[^}]+\.\.\.getClaudeApiErrorMetadata\(data\)/, 'must pass stream metadata through');
+  assert.match(events, /errorCode: typeof data\.error === 'string'/, 'must preserve the legacy code');
+  assert.ok(events.includes('apiErrorStatus: data.api_error_status'), 'must pass api_error_status through');
   assert.ok(source.includes('subscriptionError, // Issue #2161'), 'must propagate the classification to the caller');
 });
 
-test('claude.lib.mjs never retries a subscription block', () => {
-  const source = read('claude.lib.mjs');
+test('lib/agents/tools/claude.mjs never retries a subscription block', () => {
+  const source = read('lib/agents/tools/claude.mjs');
   assert.ok(source.includes('isTransientError && !subscriptionError'), 'the transient retry path must be short-circuited');
 });
 
 test('solve.mjs preserves the work, then reports the block, then exits with the marker', () => {
-  const source = read('solve.mjs');
+  const source = read('cli/solve.mjs');
   const commitAt = source.indexOf('commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: subscriptionInfo');
   const reportAt = source.indexOf('formatSubscriptionErrorReport(subscriptionInfo');
   const exitAt = source.indexOf('await safeExit(1, subscriptionInfo');
@@ -226,12 +228,12 @@ test('solve.mjs preserves the work, then reports the block, then exits with the 
 });
 
 test('solve.mjs classifies every tool, not only the ones with structured codes', () => {
-  const source = read('solve.mjs');
+  const source = read('cli/solve.mjs');
   assert.ok(source.includes('toolResult?.subscriptionError || detectSubscriptionError('), 'must fall back to re-classifying the rendered message');
 });
 
 test('hive.mjs stops the whole queue when a worker reports unavailable access', () => {
-  const source = read('hive.mjs');
+  const source = read('cli/hive.mjs');
   assert.ok(source.includes('if (line.includes(SUBSCRIPTION_BLOCKED_MARKER)) noteSubscriptionBlock(workerId, line)'), 'worker output must be scanned for the marker');
   assert.match(source, /noteSubscriptionBlock = \([\s\S]*?issueQueue\.stop\(\);/, 'the queue must be stopped');
   assert.ok(source.includes("await safeExit(1, 'Tool subscription/access unavailable')"), 'the hive must exit non-zero');
@@ -307,7 +309,7 @@ await (async () => {
 })();
 
 test('the completion message puts the block before every other section', () => {
-  const source = read('session-monitor.lib.mjs');
+  const source = read('lib/sessions/monitor/index.mjs');
   const idx = source.indexOf('extraSections: [...subscriptionBlockedExtraSections');
   assert.ok(idx > 0, 'the blocked section must be prepended to extraSections');
 });

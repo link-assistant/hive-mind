@@ -89,14 +89,14 @@ console.log('The fix adds --state all to gh pr list command to find PRs regardle
 console.log('This ensures logs can be attached even when PRs are merged during the session.\n');
 
 // Verify the fix is in place
-console.log('Verifying fix in solve.results.lib.mjs...');
+console.log('Verifying fix in lib/github/solve/results.mjs...');
 const fs = (await use('fs')).promises;
-const libContent = await fs.readFile('./src/solve.results.lib.mjs', 'utf8');
+const libContent = await fs.readFile('./src/lib/github/solve/results.mjs', 'utf8');
 
 if (libContent.includes('--state all')) {
-  console.log('✅ Fix verified: --state all is present in solve.results.lib.mjs');
+  console.log('✅ Fix verified: --state all is present in lib/github/solve/results.mjs');
 } else {
-  console.log('❌ Fix NOT found: --state all is missing from solve.results.lib.mjs');
+  console.log('❌ Fix NOT found: --state all is missing from lib/github/solve/results.mjs');
 }
 
 if (libContent.includes('Issue #1008')) {

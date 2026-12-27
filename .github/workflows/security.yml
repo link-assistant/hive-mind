@@ -33,7 +33,18 @@ env:
   GIT_CONFIG_VALUE_0: main
 
 jobs:
+  detect-pr:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/check-pr-update.yml # zizmor: ignore[self-repository] GitHub resolves this workflow from the same commit, and actionlint 1.7.12 requires this syntax.
+    permissions:
+      contents: read
+      actions: read
+    with:
+      caller-workflow-ref: ${{ github.workflow_ref }}
+
   codeql:
+    needs: [detect-pr]
+    if: ${{ !cancelled() && needs.detect-pr.outputs.run-checks != 'false' }}
     name: CodeQL (${{ matrix.language }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -92,7 +103,8 @@ jobs:
 
   dependency-review:
     name: Dependency Review
-    if: github.event_name == 'pull_request'
+    needs: [detect-pr]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.detect-pr.outputs.run-checks != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -118,6 +130,8 @@ jobs:
   # more (issue #4221), so the second step audits every other committed npm
   # lockfile, case-study snapshots aside.
   npm-audit:
+    needs: [detect-pr]
+    if: ${{ !cancelled() && needs.detect-pr.outputs.run-checks != 'false' }}
     name: Audit npm lock
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -127,6 +141,7 @@ jobs:
           persist-credentials: false
 
       - uses: actions/setup-node@v7
+        id: setup
         with:
           node-version: 24.x
 
@@ -144,16 +159,24 @@ jobs:
       # The exceptions file belongs to the root lockfile: an advisory accepted
       # there would read as stale here, so these lockfiles accept none.
       - name: Audit every other committed npm lockfile
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: |
           echo '[]' > "$RUNNER_TEMP/no-npm-audit-exceptions.json"
+          # A failed process substitution would look like an empty inventory.
+          git ls-files -z -- '*/package-lock.json' ':!:docs/**' > "$RUNNER_TEMP/locks"
           status=0
-          while IFS= read -r lockfile; do
-            dir=$(dirname "$lockfile")
-            echo "::group::npm audit $dir"
-            (cd "$dir" && npm audit --package-lock-only --audit-level=high --json > "$RUNNER_TEMP/npm-audit.json") || true
+          while IFS= read -r -d '' lockfile; do
+            if [[ ! -f "$lockfile" || -L "$lockfile" ]]; then
+              printf '::error::Missing regular lockfile %q\n' "$lockfile"
+              status=1
+              continue
+            fi
+            dir=${lockfile%/*}
+            printf '::group::npm audit %q\n' "$dir"
+            (cd -- "$dir" && npm audit --package-lock-only --audit-level=high --json) > "$RUNNER_TEMP/npm-audit.json" || true
             node scripts/check-npm-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$RUNNER_TEMP/no-npm-audit-exceptions.json" || status=1
             echo "::endgroup::"
-          done < <(git ls-files -- '*/package-lock.json' ':!:docs/**')
+          done < "$RUNNER_TEMP/locks"
           exit "$status"
 
   # GitHub reports a job killed by timeout-minutes as cancelled, which leaves
@@ -165,6 +188,7 @@ jobs:
     timeout-minutes: 5
     if: always()
     needs:
+      - detect-pr
       - codeql
       - dependency-review
       - npm-audit
@@ -174,6 +198,7 @@ jobs:
           persist-credentials: false
       - name: Fail the run when a job failed or timed out
         env:
+          REQUIRED_SUCCESS_JOBS: ${{ github.event_name != 'pull_request' && 'codeql npm-audit' || needs.detect-pr.outputs.run-checks == 'false' && 'detect-pr' || 'detect-pr codeql npm-audit dependency-review' }}
           NEEDS_JSON: ${{ toJSON(needs) }}
           ALLOW_COMMIT_SUPERSESSION: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
           RUN_SHA: ${{ github.event.pull_request.head.sha || github.sha }}

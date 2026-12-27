@@ -8,11 +8,22 @@ mechanism is built around: **listing models must never cost you a token.**
 Model listings fall back to the bundled catalogue when live sources are unreachable. Launch validation checks an explicit Codex model against the selected backend's available catalogue and reports when the requested model is missing.
 
 By default Claude Code uses its rolling `opus` alias and Codex selects the
-newest Sol model in the active catalogue. Codex accepts equivalent version
-spellings such as `gpt-6-2-sol` and `gpt-6.2-sol`. A versioned request stays
+newest visible Astra from GPT-6.3 onward. The bundled default is
+`gpt-6.3-astra`.
+Codex accepts `gpt-6-3-astra` and `gpt-6.3-astra` for the same version. A versioned request stays
 pinned. When routed, selection uses the router's model list. Hive Mind checks
 for CLI updates before resolving a model and reports stale catalogues or
 fallbacks. A model rollout can take effect without a new Hive Mind release.
+
+With `--tool codex`, an explicit model wins. For Telegram and API orchestrator jobs, an explicitly set `HIVE_MIND_DEFAULT_MODEL` on the master comes next. Workers validate it like a user request. Otherwise Hive Mind chooses the newest visible Astra from GPT-6.3 onward, even with a custom `model_provider`. Only when no such Astra is available does it consider a `model` pin in `~/.codex/config.toml`, including a generated pin. The active catalogue must list the pin. If the custom provider catalogue cannot be reached, Hive Mind warns before using its configured model. Router jobs use the router catalogue and ignore local pins. Hive Mind leaves the file unchanged. Use `--model gpt-6.1-sol` to pin that version or `--model sol` to follow the newest Sol (`gpt-6.2-sol` in the bundled catalogue).
+
+When the request resolves to the model used, the report lists it once, for example **Model: GPT-6.1 Sol** (`gpt-6.1-sol`). A fallback shows both the request and the actual model with a warning.
+
+On GPT-6.3 Astra, the default `--think off` selects `low`. Use
+`--think persistent` for multi-stage work or `--think ultra` for parallel
+delegation. Only ultra uses the rollout token budget. Check
+`hive-manager models --tool codex --details --refresh` for the efforts,
+context limits and input types your catalogue advertises. Access varies by plan.
 
 ## Ask what is available
 
@@ -40,7 +51,7 @@ codex` all mean the same thing, because a chat is not a shell:
 /models --all
 ```
 
-`/models` answers for `claude` unless you say otherwise; `--all` sends one
+`/models` answers for `codex` unless you say otherwise; `--all` sends one
 message per tool.
 
 ## Reading the answer
@@ -114,7 +125,7 @@ Issue #2202 states it as a hard constraint: _"models extraction should never
 trigger any tokens expense, otherwise such methods must be excluded from our
 codebase."_ That is a property of the **sources**, so it is enforced where a
 source is declared rather than trusted at each call site
-(`src/model-catalogue-sources.lib.mjs`). Two redundant guards:
+(`src/lib/models/catalogue-sources.mjs`). Two redundant guards:
 
 1. **`assertTokenFreeSource`** rejects any source that has not explicitly
    declared `billable: false`. A source cannot become billable by omission.

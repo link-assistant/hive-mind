@@ -20,7 +20,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { USE_M_PACKAGE_VERSIONS } from '../src/use-with-retry.lib.mjs';
+import { USE_M_PACKAGE_VERSIONS } from '../src/lib/runtime/modules/use-with-retry.mjs';
 import { aliasForPackage, computeBackoffMs, isRetryableNpmError, installWithRetry } from '../scripts/preinstall-use-m-packages.mjs';
 
 let passed = 0;

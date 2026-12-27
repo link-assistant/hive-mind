@@ -8,7 +8,7 @@
  * Reproduces the exact leak shape from xlab2016/space_db_private#20:
  *   1. The agent ran a bash command whose stdout contained
  *      TELEGRAM_BOT_TOKEN=<value>.
- *   2. interactive-mode.lib.mjs#editComment posted that stdout verbatim
+ *   2. lib/github/comments/interactive-mode.mjs#editComment posted that stdout verbatim
  *      into a public PR comment.
  *
  * The test:
@@ -23,11 +23,11 @@
  * @see docs/case-studies/issue-1745/analysis.md
  */
 
-import { containsKnownToken, getAllKnownLocalTokens, getEnvironmentTokens, KNOWN_LOCAL_TOKEN_ENV_VARS, sanitizeCommentBody, sanitizeLogContent, sanitizeOutput } from '../src/token-sanitization.lib.mjs';
+import { containsKnownToken, getAllKnownLocalTokens, getEnvironmentTokens, KNOWN_LOCAL_TOKEN_ENV_VARS, sanitizeCommentBody, sanitizeLogContent, sanitizeOutput } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 import { maskToken } from '../src/lib.mjs';
-import { reportInteractiveLeak, registerLeakNotifier, clearLeakNotifierForTests } from '../src/telegram-leak-notifier.lib.mjs';
-import { formatTokenList } from '../src/telegram-tokens-command.lib.mjs';
-import { escapeMarkdown } from '../src/telegram-markdown.lib.mjs';
+import { reportInteractiveLeak, registerLeakNotifier, clearLeakNotifierForTests } from '../src/lib/telegram/leak-notifier.mjs';
+import { formatTokenList } from '../src/lib/telegram/commands/telegram-tokens-command.mjs';
+import { escapeMarkdown } from '../src/lib/telegram/messages/telegram-markdown.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -87,7 +87,7 @@ await runAsyncTest('sanitizeCommentBody masks env-injected TELEGRAM_BOT_TOKEN', 
   try {
     // This is exactly the comment body shape that leaked in
     // xlab2016/space_db_private#20 — `env` output captured by the Bash tool
-    // and embedded in a fenced code block by interactive-mode.lib.mjs.
+    // and embedded in a fenced code block by lib/github/comments/interactive-mode.mjs.
     const leakedBody = ['## 🛠️ Bash tool use', '', '```bash', 'env', '```', '', '<details><summary>📤 Output</summary>', '', '```', 'PATH=/usr/bin:/bin', `TELEGRAM_BOT_TOKEN=${SYNTHETIC_BOT_TOKEN}`, 'HOME=/home/user', '```', '', '</details>'].join('\n');
 
     const sanitized = await sanitizeCommentBody(leakedBody);
@@ -213,7 +213,7 @@ runTest('maskToken default is 3+3 chars (issue #1745 spec)', () => {
 });
 
 runTest('KNOWN_LOCAL_TOKEN_ENV_VARS covers required tools', () => {
-  const required = ['TELEGRAM_BOT_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'OPENAI_API_KEY', 'CODEX_API_KEY', 'OPENCODE_API_KEY', 'GEMINI_API_KEY', 'QWEN_API_KEY'];
+  const required = ['TELEGRAM_BOT_TOKEN', 'HIVE_ORCHESTRATOR_TOKEN', 'HIVE_ORCHESTRATOR_UPSTREAM_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'OPENAI_API_KEY', 'CODEX_API_KEY', 'OPENCODE_API_KEY', 'GEMINI_API_KEY', 'QWEN_API_KEY'];
   for (const name of required) {
     assert(KNOWN_LOCAL_TOKEN_ENV_VARS.includes(name), `KNOWN_LOCAL_TOKEN_ENV_VARS must include ${name}`);
   }

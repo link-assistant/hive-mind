@@ -33,8 +33,8 @@ if (libraryDir) {
     report(`library ${path.basename(libraryDir)} ${size / MiB} MiB`, Date.now(), () => sanitizer.sanitize(text).text);
   }
 } else {
-  const { sanitizeCredentialText } = await import('../../src/credential-sanitization-core.lib.mjs');
-  const { sanitizeLogFileToFile } = await import('../../src/log-sanitize-stream.lib.mjs');
+  const { sanitizeCredentialText } = await import('../../src/lib/logging/sanitize/credential-sanitization-core.mjs');
+  const { sanitizeLogFileToFile } = await import('../../src/lib/logging/sanitize-stream.mjs');
   for (const size of [4 * MiB, 15 * MiB]) {
     const text = sample(size);
     report(`sanitizeCredentialText ${size / MiB} MiB`, Date.now(), () => sanitizeCredentialText(text));

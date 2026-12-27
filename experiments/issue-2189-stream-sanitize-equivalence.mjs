@@ -9,8 +9,8 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { sanitizeForPublication } from '../src/token-sanitization.lib.mjs';
-import { sanitizeLogFileToFile } from '../src/log-sanitize-stream.lib.mjs';
+import { sanitizeForPublication } from '../src/lib/logging/sanitize/token-sanitization.mjs';
+import { sanitizeLogFileToFile } from '../src/lib/logging/sanitize-stream.mjs';
 
 const sizeMb = Number(process.argv[2] || 4);
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'issue-2189-'));

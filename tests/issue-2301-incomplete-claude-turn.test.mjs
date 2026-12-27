@@ -7,15 +7,15 @@ import test from 'node:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { collectClaudeStreamEventFacts, updateTerminalToolResult } from '../src/claude.stream-events.lib.mjs';
-import { assessClaudeTurnCompletion } from '../src/claude.print-turn.lib.mjs';
-import { resolveOomKilledState, getOomEventObservedAt } from '../src/session-monitor.oom.lib.mjs';
-import { buildKillCompletionSections, announceKillOnPullRequest } from '../src/session-monitor.kill-sections.lib.mjs';
-import { resolveTelegramContainerResourceLimits } from '../src/telegram-container-resource-limits.lib.mjs';
-import { getClaudeEnv } from '../src/config.lib.mjs';
-import { initI18n, preloadAllLocales } from '../src/i18n.lib.mjs';
-import { monitorSessions, resetSessionMonitorForTests, trackSession, STALE_EXECUTING_MIN_AGE_MS } from '../src/session-monitor.lib.mjs';
-import { serializeSessionInfo } from '../src/session-store.lib.mjs';
+import { collectClaudeStreamEventFacts, updateTerminalToolResult } from '../src/lib/agents/claude/runtime/stream-events.mjs';
+import { assessClaudeTurnCompletion } from '../src/lib/agents/claude/runtime/print-turn.mjs';
+import { resolveOomKilledState, getOomEventObservedAt } from '../src/lib/sessions/monitor/oom.mjs';
+import { buildKillCompletionSections, announceKillOnPullRequest } from '../src/lib/sessions/monitor/kill-sections.mjs';
+import { resolveTelegramContainerResourceLimits } from '../src/lib/telegram/container-resource-limits.mjs';
+import { getClaudeEnv } from '../src/lib/config/config.mjs';
+import { initI18n, preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
+import { monitorSessions, resetSessionMonitorForTests, trackSession, STALE_EXECUTING_MIN_AGE_MS } from '../src/lib/sessions/monitor/index.mjs';
+import { serializeSessionInfo } from '../src/lib/sessions/store.mjs';
 
 const rejection = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.";
 const cancelledSubagent = {
@@ -97,12 +97,13 @@ test('a recovery session surviving a later OOM does not claim another replacemen
     exitCode: 0,
     readFile: async () => '',
   });
-  assert.equal(report.recovered, true);
+  assert.equal(report.survived, true);
+  assert.equal(report.recovered, false);
   assert.doesNotMatch(report.sections.join('\n'), /new working session was started/i);
 });
 
 test('Docker task memory is capped by default and remains configurable', () => {
-  assert.equal(resolveTelegramContainerResourceLimits({}, 'docker').limits.memory, '25%');
+  assert.equal(resolveTelegramContainerResourceLimits({}, 'docker').limits.memory, (Math.sqrt(5) - 1) * 50 + '%');
   assert.equal(resolveTelegramContainerResourceLimits({ containerMemory: '4GiB' }, 'docker').limits.memory, '4GiB');
   assert.equal(resolveTelegramContainerResourceLimits({}, 'screen').limits.memory, null);
 });
@@ -176,8 +177,8 @@ test('the monitor resumes an exit-1 session after a child OOM event and reports 
     assert.ok(launches[0].args.includes('--resume'));
     assert.ok(launches[0].args.includes(toolSessionId));
     assert.match(edits.at(-1) || '', new RegExp(recoverySessionId));
-    const launchNotice = comments.find(body => body.includes('new working session was started'));
-    assert.match(launchNotice || '', /new working session was started/i);
+    const launchNotice = comments.at(-1);
+    assert.match(launchNotice || '', /Recovery launch accepted/i);
     assert.match(launchNotice || '', new RegExp(recoverySessionId));
     assert.match(launchNotice || '', /container OOM event/i);
   } finally {

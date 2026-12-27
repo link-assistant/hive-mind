@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { prepareFormalAiRuntime, resetFormalAiRuntimeCache } from '../src/formal-ai-runtime.lib.mjs';
+import { prepareFormalAiRuntime, resetFormalAiRuntimeCache } from '../src/lib/formal-ai/runtime.mjs';
 
 const experimentDir = dirname(fileURLToPath(import.meta.url));
 const resultPath = process.env.ISSUE_2158_RESULT_PATH || join(experimentDir, 'issue-2158-formal-ai-prompt-boundary-results.json');

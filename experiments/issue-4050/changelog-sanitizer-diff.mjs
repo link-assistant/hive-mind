@@ -3,7 +3,7 @@
 // with the exact differing span, so a masked release note can be traced to its rule.
 // Usage: node experiments/issue-4050/changelog-sanitizer-diff.mjs [CHANGELOG.md]
 import { readFileSync } from 'node:fs';
-import { sanitizeForPublication } from '../../src/token-sanitization.lib.mjs';
+import { sanitizeForPublication } from '../../src/lib/logging/sanitize/token-sanitization.mjs';
 
 const file = process.argv[2] ?? new URL('../../CHANGELOG.md', import.meta.url);
 let changed = 0;

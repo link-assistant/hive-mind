@@ -68,7 +68,7 @@ globalThis.use = async moduleName => {
   throw new Error(`Unexpected use("${moduleName}") in test`);
 };
 
-const { checkForExistingComment } = await import('../src/solve.auto-merge-helpers.lib.mjs');
+const { checkForExistingComment } = await import('../src/lib/github/merge/auto-merge-helpers.mjs');
 
 const buildCommandText = (strings, values) => {
   let command = '';

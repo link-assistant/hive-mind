@@ -2,91 +2,9 @@
 // Test script for telegram-bot hero example configuration with Links Notation (Issue #623)
 // Tests that the exact hero example configuration from README.md works with --configuration and --dry-run
 
-import { spawn } from 'child_process';
-import { fileURLToPath } from 'url';
-import { dirname, join } from 'path';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-const projectRoot = join(__dirname, '..');
+import { runTest } from './helpers/telegram-dry-run.mjs';
 
 console.log('Testing telegram-bot hero example with Links Notation (Issue #623)...\n');
-
-function runTest(testName, args, expectedSuccess) {
-  return new Promise(resolve => {
-    console.log(`\n--- Test: ${testName} ---`);
-    console.log('Command:', `hive-telegram-bot ${args.join(' ')}`);
-
-    const proc = spawn('node', [join(projectRoot, 'src/telegram-bot.mjs'), ...args], {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 15000,
-    });
-
-    let stdout = '';
-    let stderr = '';
-
-    proc.stdout.on('data', data => {
-      stdout += data.toString();
-    });
-
-    proc.stderr.on('data', data => {
-      stderr += data.toString();
-    });
-
-    const timeout = setTimeout(() => {
-      proc.kill('SIGTERM');
-      console.log('⚠️  Test timed out (killed after 15s)');
-    }, 15000);
-
-    proc.on('close', code => {
-      clearTimeout(timeout);
-
-      const output = stdout + stderr;
-      const hasDryRunSuccess = output.includes('Dry-run mode: All validations passed');
-      const hasValidationFailure = output.includes('❌ Invalid') || output.includes('Unknown option:') || (output.includes('Error:') && !hasDryRunSuccess);
-
-      let passed = false;
-      let reason;
-
-      if (expectedSuccess) {
-        if (hasDryRunSuccess && (code === 0 || code === null)) {
-          passed = true;
-          reason = 'Hero configuration validated successfully';
-        } else if (code !== 0 && !hasDryRunSuccess) {
-          reason = `Exit code ${code} without dry-run success message`;
-        } else if (hasValidationFailure) {
-          reason = 'Has validation error (should not have)';
-        } else {
-          reason = `Unexpected result: code=${code}, hasDryRunSuccess=${hasDryRunSuccess}`;
-        }
-      } else {
-        if (code !== 0 || hasValidationFailure) {
-          passed = true;
-          reason = 'Has expected validation error';
-        } else {
-          reason = 'Should have validation error but does not';
-        }
-      }
-
-      console.log(`Exit code: ${code}`);
-      console.log(`Result: ${passed ? '✅ PASSED' : '❌ FAILED'} - ${reason}`);
-
-      if (!passed || process.env.VERBOSE) {
-        console.log('\n--- Output ---');
-        console.log(output);
-        console.log('--- End Output ---\n');
-      }
-
-      resolve({ passed, reason, testName, code, output });
-    });
-
-    proc.on('error', error => {
-      clearTimeout(timeout);
-      console.log(`❌ FAILED - Process error: ${error.message}`);
-      resolve({ passed: false, reason: error.message, testName, code: -1 });
-    });
-  });
-}
 
 async function main() {
   const tests = [
@@ -188,7 +106,7 @@ TELEGRAM_BOT_VERBOSE: true`,
 
   const results = [];
   for (const test of tests) {
-    const result = await runTest(test.name, test.args, test.shouldPass);
+    const result = runTest(test);
     results.push(result);
   }
 

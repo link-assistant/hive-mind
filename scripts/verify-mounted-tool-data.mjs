@@ -1,5 +1,6 @@
 // Installed-package directory-mount gate. These are synthetic filesystem
 // writers, not native OAuth/history lifecycle or refresh-coordination tests.
+import { installedHiveSource } from './lib/mounted-native-runtime.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -9,15 +10,14 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
-const entry = await fs.realpath(process.argv[2]);
-const installed = path.dirname(entry);
-const { buildDockerIsolationStartArgs, prepareDockerIsolationHostPaths, resolveDockerIsolationMountSources } = await import(pathToFileURL(path.join(installed, 'isolation-runner.lib.mjs')));
-const { SHARED_TOOL_DATA_ENV } = await import(pathToFileURL(path.join(installed, 'tool-data-mounts.lib.mjs')));
+const installed = await installedHiveSource(process.argv[2]);
+const { buildDockerIsolationStartArgs, prepareDockerIsolationHostPaths, resolveDockerIsolationMountSources } = await import(pathToFileURL(path.join(installed, 'lib/docker/isolation/index.mjs')));
+const { SHARED_TOOL_DATA_ENV } = await import(pathToFileURL(path.join(installed, 'lib/agents/tools/runtime/data-mounts.mjs')));
 // Execute the installed validator itself inside the disposable child. The
 // package directory need not be available in the outer daemon's namespace.
-const validatorSource = await fs.readFile(path.join(installed, 'tool-data-mounts.lib.mjs'), 'utf8');
-const storageSource = await fs.readFile(path.join(installed, 'storage-directory.lib.mjs'), 'utf8');
-const storageImport = "'./storage-directory.lib.mjs'";
+const validatorSource = await fs.readFile(path.join(installed, 'lib/agents/tools/runtime/data-mounts.mjs'), 'utf8');
+const storageSource = await fs.readFile(path.join(installed, 'lib/runtime/storage-directory.mjs'), 'utf8');
+const storageImport = "'../../../runtime/storage-directory.mjs'";
 assert.equal(validatorSource.split(storageImport).length, 2, 'the installed validator dependency must match the packaged probe contract');
 // The disposable Node image has no package checkout. Carry the installed
 // dependency as an ES module as well, retaining its built-in Node imports.
@@ -61,7 +61,7 @@ for (const [tool, app] of [
   assert.equal(mount, `${path.join(expectedHome, '.local/share', app)}:${target}`);
   const marker = planned.find(arg => arg.startsWith(`${SHARED_TOOL_DATA_ENV}=`));
   assert.ok(marker, 'the production planner must pass the prepared directory identity');
-  const cacheMounts = planned.flatMap((arg, index) => (arg === '--mount' ? ['--mount', planned[index + 1]] : []));
+  const cacheMounts = planned.flatMap((arg, index) => (arg === '--tmpfs' ? ['--tmpfs', planned[index + 1]] : []));
   const names = [0, 1].map(() => `hive-data-contract-${randomUUID()}`);
   const check = (name, operation) => docker(['exec', name, 'node', '--max-old-space-size=64', '--input-type=module', '-e', `${validator}\nawait assertSharedToolData({tool:${JSON.stringify(tool)}});\n${operation}`]);
   const requireGeneration = generation => `if(JSON.parse(await fs.readFile(${JSON.stringify(`${target}/auth.json`)})).synthetic!==${JSON.stringify(generation)})throw new Error('Credential generation mismatch');`;

@@ -1,4 +1,4 @@
-import { sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
+import { sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
 const T = 'gho_SYNTHETIC0000NotARealToken1111111111';
 let bad = 0,
   n = 0;

@@ -8,7 +8,7 @@ echo ""
 
 # Test 1: Check that option is recognized
 echo "Test 1: Checking if --auto-commit-uncommitted-changes option is recognized"
-node src/solve.mjs --help 2>&1 | grep -q "auto-commit-uncommitted-changes"
+node src/cli/solve.mjs --help 2>&1 | grep -q "auto-commit-uncommitted-changes"
 if [ $? -eq 0 ]; then
     echo "✅ Option is recognized in help text"
 else
@@ -18,7 +18,7 @@ fi
 
 echo ""
 echo "Test 2: Checking default value (should be disabled by default)"
-node src/solve.mjs --help 2>&1 | grep -A2 "auto-commit-uncommitted-changes" | grep -q "disabled by default"
+node src/cli/solve.mjs --help 2>&1 | grep -A2 "auto-commit-uncommitted-changes" | grep -q "disabled by default"
 if [ $? -eq 0 ]; then
     echo "✅ Default value is disabled as expected"
 else
@@ -28,7 +28,7 @@ fi
 
 echo ""
 echo "Test 3: Checking option description"
-node src/solve.mjs --help 2>&1 | grep -A1 "auto-commit-uncommitted-changes" | grep -q "Automatically commit and push"
+node src/cli/solve.mjs --help 2>&1 | grep -A1 "auto-commit-uncommitted-changes" | grep -q "Automatically commit and push"
 if [ $? -eq 0 ]; then
     echo "✅ Description mentions automatic commit and push"
 else

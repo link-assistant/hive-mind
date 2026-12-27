@@ -15,7 +15,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
-import { createSessionStore, serializeSessionInfo, deserializeSessionInfo, resolveBotStateDir } from '../src/session-store.lib.mjs';
+import { createSessionStore, serializeSessionInfo, deserializeSessionInfo, resolveBotStateDir } from '../src/lib/sessions/store.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #1927: durable session store');

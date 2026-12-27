@@ -72,7 +72,7 @@ ruleTester.run('require-exec-timeout ($)', requireExecTimeout, {
     { code: 'const probe = quietProbe($);\nawait probe`gh api user`;', filename, errors: [violation] },
     { code: 'await quietProbe($)`gh api user`;', filename, errors: [violation] },
     // Issue #4221: QUIET_PROBE holds no signal, although it is passed as a variable.
-    { code: "import { QUIET_PROBE } from './quiet-probe.lib.mjs';\nawait $(QUIET_PROBE)`gh api repos/${owner}/${repo}`;", filename, errors: [violation] },
+    { code: "import { QUIET_PROBE } from './lib/runtime/quiet-probe.mjs';\nawait $(QUIET_PROBE)`gh api repos/${owner}/${repo}`;", filename, errors: [violation] },
     { code: "const { $: rawDollar$ } = await use('command-stream');\nawait rawDollar$(QUIET_PROBE)`gh api repos/${owner}/${repo} --jq .permissions`;", filename, errors: [violation] },
     { code: 'const git = $({ cwd: tempDir });\nawait git`git status`;', filename, errors: [violation] },
     // Issue #3552: command-stream's `$` imported under another name, e.g. the unwrapped executor beside a retrying `$`.

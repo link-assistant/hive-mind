@@ -1,0 +1,36 @@
+✔ rotating provider refuses expired access generations and serves current ones (94.742991ms)
+✔ a reset refused CONNECT tunnel does not crash the gate provider (246.826085ms)
+✖ shared refresh requires every peer to recover from its own refused predecessor (#4304) (43.350544ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 2
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 625.401928
+
+✖ failing tests:
+
+test at tests/issue-3785-rotating-provider.test.mjs:65:1
+✖ shared refresh requires every peer to recover from its own refused predecessor (#4304) (43.350544ms)
+  AssertionError [ERR_ASSERTION]: No shared-parent process may send the expired predecessor.
+  + actual - expected
+
+  + [
+  +   0
+  + ]
+  - []
+
+      at assertSharedRefresh (file:///tmp/gh-issue-solver-1797271139185/scripts/verify-mounted-claude-refresh.mjs:135:10)
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1797271139185/tests/issue-3785-rotating-provider.test.mjs:78:3)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 0 ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

@@ -1,0 +1,5 @@
+https://github.com/link-foundation/js-ai-driven-development-pipeline-template/issues/384
+https://github.com/link-foundation/python-ai-driven-development-pipeline-template/issues/221
+https://github.com/link-foundation/rust-ai-driven-development-pipeline-template/issues/342
+https://github.com/link-assistant/formal-ai/issues/1719
+https://github.com/dependabot/dependabot-core/issues/16738#issuecomment-8070226673

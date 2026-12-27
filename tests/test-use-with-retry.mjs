@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Unit tests for src/use-with-retry.lib.mjs (Issue #1710, #1712, #2092).
+ * Unit tests for src/lib/runtime/modules/use-with-retry.mjs (Issue #1710, #1712, #2092).
  *
  * Verifies that the retry helper for `use-m` recovers from the known
  * hosted-CI failure modes:
@@ -23,7 +23,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { useWithRetry, wrapUseWithRetry, resolveAliasDir, removeAliasWithRetry, isTransientInstallError, isCorruptInstallError, extractCorruptedFilePath, pinUseMSpecifier, USE_M_PACKAGE_VERSIONS } from '../src/use-with-retry.lib.mjs';
+import { useWithRetry, wrapUseWithRetry, resolveAliasDir, removeAliasWithRetry, isTransientInstallError, isCorruptInstallError, extractCorruptedFilePath, pinUseMSpecifier, USE_M_PACKAGE_VERSIONS } from '../src/lib/runtime/modules/use-with-retry.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -515,7 +515,7 @@ await test('non-corrupt errors propagate through the wrapper', async () => {
 
 await test('ensureUseM returns a retry-wrapped use', async () => {
   delete globalThis.use;
-  const { ensureUseM } = await import('../src/use-m-bootstrap.lib.mjs');
+  const { ensureUseM } = await import('../src/lib/runtime/modules/use-m-bootstrap.mjs');
   const fetchUseMCode = async () => `({ use: async () => { globalThis.__useCalls = (globalThis.__useCalls || 0) + 1; if (globalThis.__useCalls === 1) { const e = new Error("Failed to import module from '/tmp/command-stream-v-latest/src/$.mjs'."); e.cause = new SyntaxError('Unexpected end of input'); throw e; } return { $: 'dollar' }; } })`;
   globalThis.__useCalls = 0;
   const use = await ensureUseM({ fetchUseMCode });

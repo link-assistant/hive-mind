@@ -12,8 +12,8 @@ if (typeof use === 'undefined') {
 }
 
 // Import the same modules as telegram-bot.mjs
-const { lino } = await import('../src/lino.lib.mjs');
-const { loadLenvConfig, lenvReader } = await import('../src/lenv-reader.lib.mjs');
+const { lino } = await import('../src/lib/config/lino.mjs');
+const { loadLenvConfig, lenvReader } = await import('../src/lib/config/lenv-reader.mjs');
 
 console.log('=== Issue #1086 - lenv Parsing Test ===\n');
 

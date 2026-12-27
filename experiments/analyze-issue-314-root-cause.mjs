@@ -14,7 +14,7 @@ console.log("3. FAILS because USER_B doesn't have access to USER_A's fork\n");
 
 console.log('THE REAL PROBLEM:');
 console.log('-----------------');
-console.log('setupRepository() logic (solve.repository.lib.mjs:80-100):');
+console.log('setupRepository() logic (lib/github/repositories/repository.mjs:80-100):');
 console.log('  if (forkOwner) {');
 console.log('    // Uses forkOwner from PR (could be someone else!)');
 console.log('    repoToClone = `${forkOwner}/${repo}`;');

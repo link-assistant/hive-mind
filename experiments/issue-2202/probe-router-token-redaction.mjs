@@ -1,5 +1,5 @@
-import { fetchRouterCatalogue, fetchRouterCatalogueViaExec } from '../../src/model-catalogue-fetch.lib.mjs';
-import { ROUTER_ROUTE_DIALECTS } from '../../src/router-routes.lib.mjs';
+import { fetchRouterCatalogue, fetchRouterCatalogueViaExec } from '../../src/lib/models/catalogue-fetch.mjs';
+import { ROUTER_ROUTE_DIALECTS } from '../../src/lib/router/routes.mjs';
 
 const token = 'router-lease-token-abcdef123456';
 const run = async (file, args) => {

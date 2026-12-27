@@ -7,7 +7,8 @@
  */
 
 import assert from 'assert/strict';
-import { applyFixCommandDefaults, buildFixCommandArgs, findFixRepositoryArg, FIX_COMMAND_NAMES, getFixCommandNameFromText, getFixToolFromArgs, registerFixCommand } from '../src/telegram-fix-command.lib.mjs';
+import { telegramRouting } from '../src/orchestrator/lib/telegram.mjs';
+import { applyFixCommandDefaults, buildFixCommandArgs, findFixRepositoryArg, FIX_COMMAND_NAMES, getFixCommandNameFromText, getFixToolFromArgs, registerFixCommand } from '../src/lib/telegram/commands/telegram-fix-command.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -63,7 +64,7 @@ await test('/fix without a repository reports no repository', () => {
 });
 
 await test('non-GitHub URLs are not accepted as the fix repository', () => {
-  assert.equal(findFixRepositoryArg(['https://gitlab.com/owner/repo']), null);
+  assert.equal(findFixRepositoryArg(['https://example.net/owner/repo']), null);
   assert.equal(findFixRepositoryArg(['https://github.com/owner']), null);
   assert.equal(findFixRepositoryArg([repoUrl]), repoUrl);
 });
@@ -71,7 +72,8 @@ await test('non-GitHub URLs are not accepted as the fix repository', () => {
 await test('tool can be parsed from fix command arguments', () => {
   assert.equal(getFixToolFromArgs([repoUrl, '--tool', 'codex']), 'codex');
   assert.equal(getFixToolFromArgs([repoUrl, '--tool=agent']), 'agent');
-  assert.equal(getFixToolFromArgs([repoUrl]), 'claude');
+  assert.equal(getFixToolFromArgs([repoUrl]), 'codex');
+  assert.equal(getFixToolFromArgs([repoUrl, '--tool=claude']), 'claude');
 });
 
 function buildFixHarness(overrides = {}) {
@@ -92,7 +94,7 @@ function buildFixHarness(overrides = {}) {
       calls.replies.push(text);
       return { chat: { id: 100 }, message_id: 301 };
     },
-    executeAndUpdateMessage: async (ctx, message, commandName, args, infoBlock, isolation, tool, urlContext) => {
+    submitWork: async (ctx, message, commandName, args, infoBlock, isolation, tool, urlContext) => {
       calls.executed.push({ commandName, args, infoBlock, isolation, tool, urlContext });
     },
     ...overrides,
@@ -112,6 +114,19 @@ function buildFixCtx(message) {
     telegram: { editMessageText: async () => {} },
   };
 }
+
+await test('/fix delegates through the local sidecar after applying operator overrides', async () => {
+  const submitted = [];
+  const delegation = telegramRouting({}, async (...args) => {
+    submitted.push(args);
+    return { task: { id: 'test-id' } };
+  });
+  const { handleFixCommand, calls } = buildFixHarness({ delegation, solveOverrides: ['--attach-logs'] });
+  await handleFixCommand(buildFixCtx({ text: `/fix ${repoUrl} --use-orchestrator` }));
+  assert.equal(calls.executed.length, 0);
+  assert.deepEqual(submitted[0].slice(0, 3), ['local', 'fix', [repoUrl, '--ci-cd', '--attach-logs']]);
+  assert.match(calls.replies[0], /test-id/);
+});
 
 await test('/fix forwards a versioned Codex model to the fix CLI for launch-time validation', async () => {
   const { handleFixCommand, calls } = buildFixHarness();
@@ -166,7 +181,7 @@ await test('/fix without a repository explains the usage and does not execute', 
   await handleFixCommand(buildFixCtx({ text: '/fix --model opus' }));
   assert.equal(calls.executed.length, 0);
   assert.equal(calls.replies.length, 1);
-  assert.match(calls.replies[0], /Missing GitHub repository URL/);
+  assert.match(calls.replies[0], /Missing repository URL/);
 });
 
 // Issue #1922: forwarding the bot's own message must never re-execute a command.
@@ -229,9 +244,9 @@ await test('/fix applies operator solve overrides to the forwarded solve args', 
 
 await test('/fix solve overrides win over a conflicting user flag value', async () => {
   const { handleFixCommand, calls } = buildFixHarness({ solveOverrides: ['--model', 'opus'] });
-  await handleFixCommand(buildFixCtx({ text: `/fix ${repoUrl} --model sonnet` }));
+  await handleFixCommand(buildFixCtx({ text: `/fix ${repoUrl} --tool claude --model sonnet` }));
   // The user's --model sonnet is dropped and the operator override wins.
-  assert.deepEqual(calls.executed[0].args, [repoUrl, '--ci-cd', '--model', 'opus']);
+  assert.deepEqual(calls.executed[0].args, [repoUrl, '--tool', 'claude', '--ci-cd', '--model', 'opus']);
 });
 
 await test('/fix honors an --isolation override from solve overrides', async () => {
@@ -270,7 +285,7 @@ await test('registerFixCommand registers every fix command name with the bot', (
       registered.push(patterns);
     },
   };
-  const result = registerFixCommand(bot, { fixEnabled: true, addBreadcrumb: async () => {}, isOldMessage: () => false, isGroupChat: () => true, isTopicAuthorized: () => true, isChatStopped: () => false, safeReply: async () => {}, executeAndUpdateMessage: async () => {} });
+  const result = registerFixCommand(bot, { fixEnabled: true, addBreadcrumb: async () => {}, isOldMessage: () => false, isGroupChat: () => true, isTopicAuthorized: () => true, isChatStopped: () => false, safeReply: async () => {}, submitWork: async () => {} });
   assert.deepEqual(result.FIX_COMMAND_NAMES, FIX_COMMAND_NAMES);
   assert.equal(registered.length, 1);
   assert.equal(registered[0].length, FIX_COMMAND_NAMES.length);

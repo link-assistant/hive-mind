@@ -18,8 +18,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { getProgressBar, calculateTimePassedPercentage, formatUsageMessage, formatCodexLimitsSection, formatRetryAfterMessage, getCodexSubscriptionInfo, mapCodexRateLimitWindows, DISPLAY_THRESHOLDS } from '../src/limits.lib.mjs';
-import { preloadAllLocales } from '../src/i18n.lib.mjs';
+import { getProgressBar, calculateTimePassedPercentage, formatUsageMessage, formatCodexLimitsSection, formatRetryAfterMessage, getCodexSubscriptionInfo, mapCodexRateLimitWindows, DISPLAY_THRESHOLDS } from '../src/lib/limits/index.mjs';
+import { preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
 
 await preloadAllLocales();
 
@@ -167,10 +167,18 @@ test('getProgressBar threshold marker replaces one block', () => {
 });
 
 test('DISPLAY_THRESHOLDS constants are defined', () => {
-  assert.equal(Object.keys(DISPLAY_THRESHOLDS).length, 8);
-  for (const [key, value] of Object.entries(DISPLAY_THRESHOLDS)) {
-    assert.equal(value, key.endsWith('_WEEKLY') ? 97 : 61.8, key);
-  }
+  assert.deepEqual(DISPLAY_THRESHOLDS, {
+    RAM: 61.8,
+    CPU: 61.8,
+    DISK: 61.8,
+    CLAUDE_5_HOUR_SESSION: 61.8,
+    CLAUDE_WEEKLY: 97,
+    CODEX_5_HOUR_SESSION: 61.8,
+    CODEX_WEEKLY: 97,
+    ANTIGRAVITY_5_HOUR_SESSION: 61.8,
+    ANTIGRAVITY_WEEKLY: 97,
+    GITHUB_API: 61.8,
+  });
 });
 
 test('formatCodexLimitsSection uses ChatGPT subscription heading and hides unused Codex details', () => {

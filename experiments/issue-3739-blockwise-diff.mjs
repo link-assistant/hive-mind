@@ -3,8 +3,8 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { sanitizeForPublication } from '../src/token-sanitization.lib.mjs';
-import { sanitizeLogFileToFile } from '../src/log-sanitize-stream.lib.mjs';
+import { sanitizeForPublication } from '../src/lib/logging/sanitize/token-sanitization.mjs';
+import { sanitizeLogFileToFile } from '../src/lib/logging/sanitize-stream.mjs';
 const PEM_BLOCK = ['-----BEGIN RSA PRIVATE KEY-----', 'MIIEowIBAAKCAQEAx7Xn3Qd8xkq0Zk1Yy3Yh5c9wKq2r0lVn8yQ3mB1s6cT4uW9v', 'Zk1Yy3Yh5c9wKq2r0lVn8yQ3mB1s6cT4uW9vMIIEowIBAAKCAQEAx7Xn3Qd8xkq0', '-----END RSA PRIVATE KEY-----'].join('\n');
 const lines = [];
 for (let i = 0; i < 900; i++) {

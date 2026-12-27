@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Tests for isolation-runner.lib.mjs
+ * Tests for lib/docker/isolation/index.mjs
  *
  * Tests the isolation runner module that wraps $ from start-command
  * for executing commands in isolated environments with GUID-based tracking.
@@ -32,7 +32,7 @@ try {
     throw new Error(`Unexpected network fetch during isolation-runner import: ${url}`);
   };
   delete globalThis.use;
-  isolationRunner = await import(`../src/isolation-runner.lib.mjs?issue2025=${Date.now()}`);
+  isolationRunner = await import(`../src/lib/docker/isolation/index.mjs?issue2025=${Date.now()}`);
 } finally {
   globalThis.fetch = originalFetch;
   if (originalUse === undefined) {
@@ -44,7 +44,7 @@ try {
 
 const { generateSessionId, isValidIsolationBackend, VALID_ISOLATION_BACKENDS } = isolationRunner;
 
-console.log('Testing isolation-runner.lib.mjs');
+console.log('Testing lib/docker/isolation/index.mjs');
 console.log('='.repeat(60));
 
 // Import should not fetch use-m/command-stream for pure helper tests.

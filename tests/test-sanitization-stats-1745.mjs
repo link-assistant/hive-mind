@@ -12,7 +12,7 @@
  * @hive-mind-test-suite default
  */
 
-import { sanitizeOutput, sanitizeCommentBody, getSanitizationStats, resetSanitizationStats, formatSanitizationSummary, extractTokensFromUserContent } from '../src/token-sanitization.lib.mjs';
+import { sanitizeOutput, sanitizeCommentBody, getSanitizationStats, resetSanitizationStats, formatSanitizationSummary, extractTokensFromUserContent } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 let passed = 0;
 let failed = 0;

@@ -13,17 +13,17 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseGitHubUrl } from '../src/github.lib.mjs';
-import { normalizeIssueRelations } from '../src/hive.issue-relations.lib.mjs';
-import { initI18n, t } from '../src/i18n.lib.mjs';
-import { mentionsGitHubHost } from '../src/telegram-message-filters.lib.mjs';
-import { cleanNonPrintableChars } from '../src/telegram-markdown.lib.mjs';
-import { parseCommandArgs } from '../src/telegram-solve-command.lib.mjs';
-import { AFTER_COMMAND_NAMES, getDependencyCommandMode, isAwaitedTaskUrl, parseDependencyCommand, planSolveLaunchWait, resolveDependencyLaunch } from '../src/telegram-after-command.lib.mjs';
-import { classifyDependencyOutcome, createItemTarget, createSessionTarget, DEPENDENCY_MODE, resolveDependencyTarget, SolveDependencyTracker } from '../src/telegram-solve-dependencies.lib.mjs';
-import { collectBlockerUrls, extractRespectBlockersFlag, orderBatchByBlockers, planBlockerWait, prepareBatchBlockers } from '../src/telegram-solve-blockers.lib.mjs';
-import { SolveQueue } from '../src/telegram-solve-queue.lib.mjs';
-import { buildSolveWaitingForTasksMessage } from '../src/telegram-ui-messages.lib.mjs';
+import { parseGitHubUrl } from '../src/lib/github/index.mjs';
+import { normalizeIssueRelations } from '../src/lib/github/hive/issue-relations.mjs';
+import { initI18n, t } from '../src/lib/i18n/i18n.mjs';
+import { mentionsGitHubHost } from '../src/lib/telegram/messages/telegram-message-filters.mjs';
+import { cleanNonPrintableChars } from '../src/lib/telegram/messages/telegram-markdown.mjs';
+import { parseCommandArgs } from '../src/lib/telegram/solve/command.mjs';
+import { AFTER_COMMAND_NAMES, getDependencyCommandMode, isAwaitedTaskUrl, parseDependencyCommand, planSolveLaunchWait, resolveDependencyLaunch } from '../src/lib/telegram/messages/telegram-after-command.mjs';
+import { classifyDependencyOutcome, createItemTarget, createSessionTarget, DEPENDENCY_MODE, resolveDependencyTarget, SolveDependencyTracker } from '../src/lib/telegram/solve/dependencies.mjs';
+import { collectBlockerUrls, extractRespectBlockersFlag, orderBatchByBlockers, planBlockerWait, prepareBatchBlockers } from '../src/lib/telegram/solve/blockers.mjs';
+import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
+import { buildSolveWaitingForTasksMessage } from '../src/lib/telegram/messages/telegram-ui-messages.mjs';
 
 await initI18n('en');
 

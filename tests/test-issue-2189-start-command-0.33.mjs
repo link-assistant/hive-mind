@@ -38,9 +38,9 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
-import { parseSessionListOutput, parseSessionStatusOutput } from '../src/isolation-runner.parsers.lib.mjs';
-import { KILL_CAUSE_FORCED_KILL, KILL_CAUSE_OUT_OF_MEMORY, UPSTREAM_MEMORY_EXHAUSTION_PREFIX, describeKillCause } from '../src/session-kill-diagnostics.lib.mjs';
-import { buildKillCompletionSections } from '../src/session-monitor.kill-sections.lib.mjs';
+import { parseSessionListOutput, parseSessionStatusOutput } from '../src/lib/docker/isolation/parsers.mjs';
+import { KILL_CAUSE_FORCED_KILL, KILL_CAUSE_OUT_OF_MEMORY, UPSTREAM_MEMORY_EXHAUSTION_PREFIX, describeKillCause } from '../src/lib/sessions/kill/diagnostics.mjs';
+import { buildKillCompletionSections } from '../src/lib/sessions/monitor/kill-sections.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.join(__dirname, '..');

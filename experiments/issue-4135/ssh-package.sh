@@ -28,9 +28,9 @@ pin=2.48.0
 for version in "$pin" 2.49.0; do
   pkg=$tmp/$version
   mkdir -p "$pkg/src/hive-manager"/{lib,storage}
-  printf '{"name":"%s","version":"%s","bin":{"hive":"src/hive.mjs"}}\n' "$package" "$version" > "$pkg/package.json"
-  printf '#!/usr/bin/env node\n' > "$pkg/src/hive.mjs"
-  chmod +x "$pkg/src/hive.mjs"
+  printf '{"name":"%s","version":"%s","bin":{"hive":"src/cli/hive.mjs"}}\n' "$package" "$version" > "$pkg/package.json"
+  printf '#!/usr/bin/env node\n' > "$pkg/src/cli/hive.mjs"
+  chmod +x "$pkg/src/cli/hive.mjs"
   touch "$pkg/src/hive-manager/lib/terminal.mjs"
   cat > "$pkg/src/hive-manager/storage/main.mjs" <<MODULE
 import { readFileSync } from 'node:fs';
@@ -39,7 +39,7 @@ process.exitCode = 17;
 MODULE
 done
 mkdir "$tmp/installed" "$tmp/selected"
-ln -s "/fixture/$pin/src/hive.mjs" "$tmp/selected/hive"
+ln -s "/fixture/$pin/src/cli/hive.mjs" "$tmp/selected/hive"
 cat > "$tmp/installed/npm" <<'NPM_SHIM'
 #!/usr/bin/env bash
 set -eu
@@ -91,10 +91,10 @@ probe() {
 
 probe
 grep -Fx "npm requested <$package@$pin>" "$tmp/dispatch"
-ln -s /fixture/2.49.0/src/hive.mjs "$tmp/installed/hive"
+ln -s /fixture/2.49.0/src/cli/hive.mjs "$tmp/installed/hive"
 probe
 grep -F "skipping installed package $package@2.49.0" "$tmp/dispatch"
-ln -sfn "/fixture/$pin/src/hive.mjs" "$tmp/installed/hive"
+ln -sfn "/fixture/$pin/src/cli/hive.mjs" "$tmp/installed/hive"
 probe
 grep -Fx "hive-manager: installed package $package@$pin" "$tmp/dispatch"
 if grep -q 'npm requested' "$tmp/dispatch"; then exit 1; fi
@@ -107,7 +107,7 @@ docker exec "$container" sh -ec '
   printf "{\"dependencies\":{\"@link-assistant/hive-mind\":\"%s\"}}\n" "$1" > package.json
   mkdir -p node_modules/@link-assistant node_modules/.bin
   ln -s "/fixture/$1" node_modules/@link-assistant/hive-mind
-  ln -s "/fixture/$1/src/hive.mjs" node_modules/.bin/hive
+  ln -s "/fixture/$1/src/cli/hive.mjs" node_modules/.bin/hive
 ' fixture "$pin"
 probe
 grep -Fx "hive-manager: npm package $package@$pin" "$tmp/dispatch"

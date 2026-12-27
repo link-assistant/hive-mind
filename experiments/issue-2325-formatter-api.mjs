@@ -1,6 +1,6 @@
 import process from 'node:process';
 
-import '../src/lino.lib.mjs';
+import '../src/lib/config/lino.mjs';
 
 const { Link, FormatOptions, formatLinks, Parser } = await globalThis.use('links-notation');
 const parser = new Parser();

@@ -8,7 +8,7 @@ node examples/collect-logs.mjs --out ./audit           # gather them into ./audi
 node examples/collect-logs.mjs --out ./audit --session <uuid>   # plus that session's console log
 ```
 
-The script writes an `INDEX.md` next to what it collected, recording what was included, what was skipped, and what each location holds. The list it walks is `describeSystemLogLocations()` in `src/router-logs.lib.mjs` — the same list this page documents, kept in code so the two cannot drift apart.
+The script writes an `INDEX.md` next to what it collected, recording what was included, what was skipped, and what each location holds. The list it walks is `describeSystemLogLocations()` in `src/lib/router/logs.mjs` — the same list this page documents, kept in code so the two cannot drift apart.
 
 ## The locations
 
@@ -49,7 +49,7 @@ docker run --rm --entrypoint cp \
   ghcr.io/link-assistant/router:0.109.0 -a /data/router/. /export/
 ```
 
-`collectRouterLogs()` in `src/router-logs.lib.mjs` tries the first and falls back to the second. Note the two safety details in the fallback, which are worth keeping if you run the command by hand: the volume is mounted **read-only**, so collecting evidence can never damage it, and `--user` makes the exported files readable without root.
+`collectRouterLogs()` in `src/lib/router/logs.mjs` tries the first and falls back to the second. Note the two safety details in the fallback, which are worth keeping if you run the command by hand: the volume is mounted **read-only**, so collecting evidence can never damage it, and `--user` makes the exported files readable without root.
 
 ## Finding the run you want
 

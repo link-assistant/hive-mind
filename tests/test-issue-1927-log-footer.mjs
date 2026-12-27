@@ -23,7 +23,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
-import { parseSessionExitFooter, readSessionExitFromLog, checkBackendSessionAlive } from '../src/isolation-runner.lib.mjs';
+import { parseSessionExitFooter, readSessionExitFromLog, checkBackendSessionAlive } from '../src/lib/docker/isolation/index.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #1927: execution-log footer parsing');

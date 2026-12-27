@@ -27,7 +27,7 @@ export default {
   meta: {
     type: 'problem',
     docs: {
-      description: 'Disallow network-facing git commands (push/fetch/pull/ls-remote) that do not run under the shared GitHub retry loop. See src/github-operation-retry.lib.mjs and issues #2168, #3552.',
+      description: 'Disallow network-facing git commands (push/fetch/pull/ls-remote) that do not run under the shared GitHub retry loop. See src/lib/github/operation-retry.mjs and issues #2168, #3552.',
       category: 'Possible Errors',
       recommended: true,
     },

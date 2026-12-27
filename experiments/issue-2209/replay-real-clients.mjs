@@ -21,11 +21,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
-import { FORMAL_AI_IMAGE_REPOSITORY } from '../../src/formal-ai-image.lib.mjs';
-import { buildFormalAiTaskEnv } from '../../src/formal-ai-isolation.lib.mjs';
-import { FORMAL_AI_MEMORY_VOLUME_NAME, FORMAL_AI_SIDECAR_CONTAINER_NAME, FORMAL_AI_SIDECAR_NETWORK_NAME, acquireFormalAiSidecar, releaseFormalAiSidecar, writeFormalAiSidecarState } from '../../src/formal-ai-sidecar.lib.mjs';
-import { updateFormalAiSidecarWhenIdle } from '../../src/formal-ai-updater.lib.mjs';
-import { FORMAL_AI_BOOTSTRAP_VERSION } from '../../src/formal-ai-version.lib.mjs';
+import { FORMAL_AI_IMAGE_REPOSITORY } from '../../src/lib/formal-ai/image.mjs';
+import { buildFormalAiTaskEnv } from '../../src/lib/formal-ai/isolation.mjs';
+import { FORMAL_AI_MEMORY_VOLUME_NAME, FORMAL_AI_SIDECAR_CONTAINER_NAME, FORMAL_AI_SIDECAR_NETWORK_NAME, acquireFormalAiSidecar, releaseFormalAiSidecar, writeFormalAiSidecarState } from '../../src/lib/formal-ai/sidecar.mjs';
+import { updateFormalAiSidecarWhenIdle } from '../../src/lib/formal-ai/updater.mjs';
+import { FORMAL_AI_BOOTSTRAP_VERSION } from '../../src/lib/formal-ai/version.mjs';
 
 const execFileAsync = promisify(execFile);
 const docker = async args => (await execFileAsync('docker', args, { maxBuffer: 32 * 1024 * 1024 })).stdout.trim();
@@ -67,7 +67,7 @@ const runSolve = async ({ task, sidecar }) => {
   const logFile = path.join(logDir, `${task.tool}-${task.language.toLowerCase()}.log`);
   const stream = fs.createWriteStream(logFile);
   const taskEnv = buildFormalAiTaskEnv({ sidecar, env });
-  const args = ['src/solve.mjs', `https://github.com/${task.repo}/issues/1`, '--tool', task.tool, '--model', 'formal-ai', '--verbose', '--no-tool-update'];
+  const args = ['src/cli/solve.mjs', `https://github.com/${task.repo}/issues/1`, '--tool', task.tool, '--model', 'formal-ai', '--verbose', '--no-tool-update'];
   stream.write(`$ node ${args.join(' ')}\nHIVE_MIND_FORMAL_AI_BASE_URL=${taskEnv.HIVE_MIND_FORMAL_AI_BASE_URL}\nHIVE_MIND_FORMAL_AI_SIDECAR_VERSION=${taskEnv.HIVE_MIND_FORMAL_AI_SIDECAR_VERSION}\nHIVE_MIND_FORMAL_AI_SIDECAR_DIGEST=${taskEnv.HIVE_MIND_FORMAL_AI_SIDECAR_DIGEST}\n\n`);
   const child = spawn('node', args, { env: taskEnv, cwd: process.cwd(), stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.pipe(stream, { end: false });

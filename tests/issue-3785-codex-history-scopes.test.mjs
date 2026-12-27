@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { shareScopedCodexSessions, createCodexResumeRolloutCheck, findCodexThreadRollout } from '../src/codex-sessions.lib.mjs';
-import { getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/isolation-runner.lib.mjs';
-import { restoreCodexRolloutFromContainer, resolveFreshRecoveryCommand, FRESH_RESUME_OUTCOMES } from '../src/session-kill-resume.fresh-session.lib.mjs';
+import { shareScopedCodexSessions, createCodexResumeRolloutCheck, findCodexThreadRollout } from '../src/lib/agents/codex/sessions.mjs';
+import { getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/lib/docker/isolation/index.mjs';
+import { restoreCodexRolloutFromContainer, resolveFreshRecoveryCommand, FRESH_RESUME_OUTCOMES } from '../src/lib/sessions/kill/resume.fresh-session.mjs';
 
 const threadId = '019f2a1b-0000-7000-8000-000000003785';
 const name = `rollout-2026-10-26T00-00-00-${threadId}.jsonl`;
@@ -78,8 +78,8 @@ test('Docker tasks mount native archives and writer locks from host-backed paren
   }
   const routed = await getDockerIsolationAuthMounts({ tool: 'codex', homeDir: root, env: {}, existsSync: () => true, useRouter: true });
   assert.ok(routed.some(mount => mount.target === '/home/box/.codex/sessions'));
-  assert.ok(routed.some(mount => mount.target === '/home/box/.hive-mind/codex-sqlite'));
-  assert.ok(!routed.some(mount => mount.target.endsWith('/auth.json') || mount.target.endsWith('/codex-auth')));
+  assert.ok(routed.some(mount => mount.target === '/home/box/.codex/.hive-mind-sqlite'));
+  assert.ok(!routed.some(mount => mount.target.endsWith('/auth.json') || mount.target.endsWith('/.hive-mind-auth')));
 });
 
 test('fresh recovery and execution retain resume for a canonical archived rollout', async t => {

@@ -11,10 +11,10 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { classifySessionOutcome } from '../src/work-session-formatting.lib.mjs';
-import { buildDockerTaskContainerCompletionAction } from '../src/session-monitor.lib.mjs';
-import { SolveQueue, resetSolveQueue } from '../src/telegram-solve-queue.lib.mjs';
-import { preloadAllLocales } from '../src/i18n.lib.mjs';
+import { classifySessionOutcome } from '../src/lib/logging/work-session-formatting.mjs';
+import { buildDockerTaskContainerCompletionAction } from '../src/lib/sessions/monitor/index.mjs';
+import { SolveQueue, resetSolveQueue } from '../src/lib/telegram/solve/queue.mjs';
+import { preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
 
 await preloadAllLocales();
 
@@ -60,6 +60,8 @@ test('/queue lists a no-changes run as done with ⚠️, not as Failed', async (
     queue.recordSessionCompletion({ sessionName: 'ok', command: 'solve', exitCode: 0, status: 'executed' });
     queue.recordSessionCompletion({ sessionName: 'no-changes', command: 'solve', exitCode: 5, status: 'failed' });
     queue.recordSessionCompletion({ sessionName: 'crashed', command: 'solve', exitCode: 1, status: 'failed' });
+    queue.recordSessionCompletion({ sessionName: 'late-child', rootSessionName: 'ok', command: 'solve', exitCode: 5, status: 'failed' });
+    queue.recordSessionCompletion({ sessionName: 'no-changes', command: 'solve', exitCode: 5, status: 'failed' });
     const status = await queue.formatDetailedStatus();
     assert.match(status, /⚠️ \[o\/r#2\]\([^)]*\) — finished without changes/);
     assert.match(status, /✅ \[o\/r#1\]/);

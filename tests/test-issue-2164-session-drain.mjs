@@ -15,8 +15,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { DRAINABLE_SESSION_PATHS, drainTaskSessionData, isSessionDrainEnabled, resolveSessionArchiveHostDir, TASK_SESSION_ARCHIVE_DIR } from '../src/router-session-drain.lib.mjs';
-import { ROUTER_SIDECAR_CONTAINER_NAME } from '../src/router-isolation.lib.mjs';
+import { DRAINABLE_SESSION_PATHS, drainTaskSessionData, isSessionDrainEnabled, resolveSessionArchiveHostDir, TASK_SESSION_ARCHIVE_DIR } from '../src/lib/router/session-drain.mjs';
+import { ROUTER_SIDECAR_CONTAINER_NAME } from '../src/lib/router/isolation.mjs';
 
 let passed = 0;
 let failed = 0;

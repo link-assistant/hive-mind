@@ -1,0 +1,51 @@
+158408658611	report-checks	skipped	0
+158405569588	health	skipped	0
+158405566558	Formal AI draft	success	1
+158385125373	prepare	skipped	0
+158385125335	${{ matrix.tool }} / ${{ matrix.model }}	skipped	0
+158385122597	Report that automatic real GitHub E2E is disabled	success	1
+158384718400	Helm Release	skipped	0
+158384718104	Helm Release (Instant)	skipped	0
+158384717311	Docker Publish (Merge)	skipped	0
+158384716749	Docker Publish DinD (Merge)	skipped	0
+158384716376	Docker Publish DinD (${{ matrix.platform }})	skipped	0
+158384716362	sentry-source-maps	skipped	0
+158384716347	Docker Publish Instant (Merge)	skipped	0
+158384715742	Docker Publish DinD Instant (Merge)	skipped	0
+158384715680	Release	skipped	0
+158384715655	Docker Publish Instant (${{ matrix.platform }})	skipped	0
+158384715566	Instant Release	skipped	0
+158384715482	Docker Publish DinD Instant (${{ matrix.platform }})	skipped	0
+158384715460	Docker Publish (${{ matrix.platform }})	skipped	0
+158384715200	Pipeline Status	failure	2
+158376523781	Security Status	success	0
+158375857114	docker-pr-check / verify (standard)	failure	1
+158375856731	docker-pr-check / verify (dind)	failure	1
+158375856637	test-suites	success	0
+158375856558	test-execution	success	0
+158375856553	memory-check-linux	success	0
+158374867740	docker-coolify-check	skipped	0
+158374867732	Verified custom Codex fallback	skipped	0
+158374623048	helm-pr-check	skipped	0
+158374622259	Check for Manual Version Changes	skipped	0
+158374621755	Check for Changesets	skipped	0
+158374620092	validate-docs	success	0
+158374620073	check-file-line-limits	success	0
+158374620023	test-compilation	success	0
+158374619290	Release Preflight / Probe publishing credentials	success	0
+158374619147	lint	success	0
+158374524513	Links Status	success	0
+158374499260	Workflows Status	success	0
+158374168709	detect-pr	skipped	0
+158374114209	Create Changeset PR	skipped	0
+158374113777	detect-pr	skipped	0
+158374113499	Dependency Review	skipped	0
+158374112873	detect-pr	skipped	0
+158374111591	detect-changes	success	9
+158374111306	Audit npm lock	success	0
+158374111301	CodeQL (javascript-typescript)	success	0
+158374111287	Check Links	success	0
+158374111247	actionlint	success	0
+158374110999	zizmor	success	0
+158374110898	CodeQL (actions)	success	0
+158374110726	ShellCheck	success	0

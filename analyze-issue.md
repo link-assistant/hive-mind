@@ -64,9 +64,9 @@ So when yargs sees `"-- model"` as a positional argument, it:
 
 ## Key Code References
 
-- `/src/solve.config.lib.mjs`: Contains yargs configuration and argument parsing
-- `/src/option-suggestions.lib.mjs`: Already has logic for suggesting similar options
+- `/src/lib/solve/config.mjs`: Contains yargs configuration and argument parsing
+- `/src/lib/cli/option-suggestions.mjs`: Already has logic for suggesting similar options
 - `/src/model-validation.lib.mjs`: Validates model names
 
-The current `.strict()` mode in solve.config.lib.mjs (line 316) only catches malformed
+The current `.strict()` mode in lib/solve/config.mjs (line 316) only catches malformed
 OPTIONS, not these kinds of subtle positional argument errors.

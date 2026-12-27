@@ -1,0 +1,64 @@
+✖ an obsolete multi-ecosystem group is visible but cannot block its replacement groups (1.126958ms)
+✔ open active, individual and unrecognized updates remain subject to the deadline (0.093167ms)
+✖ the 14-day deadline uses elapsed time and rejects malformed timestamps (0.114334ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 1
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 50.112875
+
+✖ failing tests:
+
+test at tests/dependabot-health-4430.test.mjs:13:1
+✖ an obsolete multi-ecosystem group is visible but cannot block its replacement groups (1.126958ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+  + [
+  +   {
+  +     number: 4245,
+  +     reasons: [
+  +       'open for 15 days (limit 14)'
+  +     ],
+  +     title: 'Bump the "all-dependencies" group with 1 update across multiple ecosystems',
+  +     url: undefined
+  +   }
+  + ]
+  - []
+
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798012322652/tests/dependabot-health-4430.test.mjs:15:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.start (node:internal/test_runner/test:1306:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:363:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ { number: 4245, url: undefined, title: 'Bump the "all-dependencies" group with 1 update across multiple ecosystems', reasons: [Array] } ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/dependabot-health-4430.test.mjs:27:1
+✖ the 14-day deadline uses elapsed time and rejects malformed timestamps (0.114334ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  0 !== 1
+
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798012322652/tests/dependabot-health-4430.test.mjs:31:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1018:18)
+      at Test.postRun (node:internal/test_runner/test:1588:19)
+      at Test.run (node:internal/test_runner/test:1511:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

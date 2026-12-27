@@ -19,7 +19,7 @@ import { ESLint } from 'eslint';
 
 const rootDir = fileURLToPath(new URL('..', import.meta.url));
 // A bot command module with no baseline entry: it must stay free of findings.
-const handlerFile = path.join(rootDir, 'src', 'telegram-top-command.lib.mjs');
+const handlerFile = path.join(rootDir, 'src', 'lib/telegram/commands/telegram-top-command.mjs');
 const RULES = ['no-sync-in-bot-process', 'require-exec-timeout'];
 
 const readBaseline = name => JSON.parse(fs.readFileSync(path.join(rootDir, 'eslint-rules', 'baselines', `${name}.json`), 'utf8'));

@@ -19,9 +19,9 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2202
  */
 
-import { buildRouterCatalogueEndpoints, buildRouterGitUrlPrefix, buildRouterHealthUrl, buildRouterRouteUrl, buildRouterServiceUrl, buildRouterToolServiceUrl, parseRouterImageMajor, resolveRouterRouteDialect, ROUTER_ROUTE_DIALECTS, ROUTER_TOOL_SERVICE } from '../src/router-routes.lib.mjs';
-import { buildRouterCodexConfig, buildRouterGitConfigEntries, buildRouterTaskEnv, buildRouterTaskWiringScript, describeRouterCoverageGaps, resolveRouterDialect, resolveRouterSidecarImage, ROUTER_SIDECAR_IMAGE } from '../src/router-isolation.lib.mjs';
-import { buildRouterSidecarRunArgs, checkRouterSidecarHealth, waitForRouterSidecarHealth } from '../src/router-sidecar.lib.mjs';
+import { buildRouterCatalogueEndpoints, buildRouterGitUrlPrefix, buildRouterHealthUrl, buildRouterRouteUrl, buildRouterServiceUrl, buildRouterToolServiceUrl, parseRouterImageMajor, resolveRouterRouteDialect, ROUTER_ROUTE_DIALECTS, ROUTER_TOOL_SERVICE } from '../src/lib/router/routes.mjs';
+import { buildRouterCodexConfig, buildRouterGitConfigEntries, buildRouterTaskEnv, buildRouterTaskWiringScript, describeRouterCoverageGaps, resolveRouterDialect, resolveRouterSidecarImage, ROUTER_SIDECAR_IMAGE } from '../src/lib/router/isolation.mjs';
+import { buildRouterSidecarRunArgs, checkRouterSidecarHealth, waitForRouterSidecarHealth } from '../src/lib/router/sidecar.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -119,8 +119,8 @@ assertDeepEqual(
 );
 assertDeepEqual(
   buildRouterCatalogueEndpoints({ baseUrl: ORIGIN, dialect: legacy }).map(entry => entry.url),
-  [`${ORIGIN}/v1/models`],
-  'the legacy dialect has one merged catalogue instead'
+  [`${ORIGIN}/v1/models`, `${ORIGIN}/api/codex/v1/models`],
+  'the legacy dialect offers a merged catalogue and a Codex client route'
 );
 assertDeepEqual(
   buildRouterCatalogueEndpoints({ baseUrl: ORIGIN, dialect: canonical }).map(entry => entry.shape),

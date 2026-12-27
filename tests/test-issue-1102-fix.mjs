@@ -11,8 +11,8 @@
  */
 
 // Import the dependencies
-const { parseGitHubUrl } = await import('../src/github.lib.mjs');
-const { cleanNonPrintableChars, escapeMarkdown } = await import('../src/telegram-markdown.lib.mjs');
+const { parseGitHubUrl } = await import('../src/lib/github/index.mjs');
+const { cleanNonPrintableChars, escapeMarkdown } = await import('../src/lib/telegram/messages/telegram-markdown.mjs');
 
 /**
  * Updated validateGitHubUrl function matching the fix in telegram-bot.mjs

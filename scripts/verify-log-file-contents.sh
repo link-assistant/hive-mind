@@ -13,7 +13,7 @@ set -euo pipefail
 
 echo "Testing that log files contain version and command at the start..."
 set +e
-timeout 30s ./src/solve.mjs "https://example.com/not-a-github-repository" --dry-run --skip-tool-check --skip-claude-check 2>&1 | tee test-log-output.txt
+timeout 30s ./src/cli/solve.mjs "https://example.com/not-a-github-repository" --dry-run --skip-tool-check --skip-claude-check 2>&1 | tee test-log-output.txt
 SOLVE_STATUS=${PIPESTATUS[0]}
 set -e
 

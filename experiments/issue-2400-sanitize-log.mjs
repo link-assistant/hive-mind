@@ -2,8 +2,8 @@
 // Issue #2400: stream a real session log through the publication sanitizer,
 // block by block, and report every block that is blocked and why.
 // Usage: node experiments/issue-2400-sanitize-log.mjs <log-file>
-import { forEachLogBlock } from '../src/log-sanitize-stream.lib.mjs';
-import { sanitizeForPublication } from '../src/token-sanitization.lib.mjs';
+import { forEachLogBlock } from '../src/lib/logging/sanitize-stream.mjs';
+import { sanitizeForPublication } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 const file = process.argv[2] || 'docs/case-studies/issue-2400/original-log.txt';
 let index = 0;

@@ -1,5 +1,5 @@
-import { SolveQueue, resetSolveQueue, QueueItemStatus } from '../src/telegram-solve-queue.lib.mjs';
-import { initI18n } from '../src/i18n.lib.mjs';
+import { SolveQueue, resetSolveQueue, QueueItemStatus } from '../src/lib/telegram/solve/queue.mjs';
+import { initI18n } from '../src/lib/i18n/i18n.mjs';
 await initI18n();
 resetSolveQueue();
 const q = new SolveQueue({ verbose: false, autoStart: false });

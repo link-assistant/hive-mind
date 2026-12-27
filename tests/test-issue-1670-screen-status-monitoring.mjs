@@ -11,9 +11,9 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1670
  */
 
-import { parseSessionStatusOutput, shouldFallbackToScreenStatus } from '../src/isolation-runner.lib.mjs';
-import { trackSession, hasActiveSessionForUrlAsync, getActiveSessionCount, getRunningTrackedIsolationSessions, formatSessionCompletionMessage } from '../src/session-monitor.lib.mjs';
-import { SolveQueue } from '../src/telegram-solve-queue.lib.mjs';
+import { parseSessionStatusOutput, shouldFallbackToScreenStatus } from '../src/lib/docker/isolation/index.mjs';
+import { trackSession, hasActiveSessionForUrlAsync, getActiveSessionCount, getRunningTrackedIsolationSessions, formatSessionCompletionMessage } from '../src/lib/sessions/monitor/index.mjs';
+import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #1670: screen status monitoring');

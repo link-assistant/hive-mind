@@ -13,7 +13,7 @@
  * show them.
  */
 
-import { ACTIONS_STATES } from './actions-availability.mjs';
+import { ACTIONS_STATES } from '../../lib/github/ci/actions-availability.mjs';
 
 export const CI_STOP_REASONS = Object.freeze({
   ACTIONS_DISABLED: 'actions_disabled',

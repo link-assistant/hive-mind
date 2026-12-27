@@ -13,12 +13,12 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2164
  */
 
-import { acquireRouterSidecar, attachRouterToNetwork, buildRouterSidecarRunArgs, decodeRouterTokenId, getRouterCredentialMounts, issueRouterTaskToken, isRouterSidecarEnabled, readRouterCaCertificate, readRouterNetworkIp, registerRouterProvider, releaseRouterSidecar, resolveRouterSidecarImage, resolveRouterTokenSecret, wireRouterTaskContainer } from '../src/router-sidecar.lib.mjs';
-import { acquireRouterForTask, attachRouterTaskContainer, registerFormalAiWithRouter, releaseRouterForTask } from '../src/router-task-isolation.lib.mjs';
-import { runRouterMaintenanceTick, startRouterMaintenance, stopIdleRouterSidecar } from '../src/router-maintenance.lib.mjs';
-import { FORMAL_AI_SIDECAR_NETWORK_NAME } from '../src/formal-ai-sidecar.lib.mjs';
-import { ROUTER_STORAGE_INSPECT_FORMAT } from '../src/router-storage-contract.lib.mjs';
-import { buildRouterFormalAiProviderArgs, getInternalRouterBaseUrl, ROUTER_DATA_MOUNT, ROUTER_DATA_VOLUME_NAME, ROUTER_SIDECAR_CONTAINER_NAME, ROUTER_SIDECAR_IMAGE, ROUTER_SIDECAR_NETWORK_ALIAS, ROUTER_FORMAL_AI_MODEL, ROUTER_FORMAL_AI_PROVIDER_NAME, ROUTER_SIDECAR_NETWORK_NAME, ROUTER_SIDECAR_PORT, ROUTER_TLS_DNS_NAMES } from '../src/router-isolation.lib.mjs';
+import { acquireRouterSidecar, attachRouterToNetwork, buildRouterSidecarRunArgs, decodeRouterTokenId, getRouterCredentialMounts, issueRouterTaskToken, isRouterSidecarEnabled, readRouterCaCertificate, readRouterNetworkIp, registerRouterProvider, releaseRouterSidecar, resolveRouterSidecarImage, resolveRouterTokenSecret, wireRouterTaskContainer } from '../src/lib/router/sidecar.mjs';
+import { acquireRouterForTask, attachRouterTaskContainer, registerFormalAiWithRouter, releaseRouterForTask } from '../src/lib/router/task-isolation.mjs';
+import { runRouterMaintenanceTick, startRouterMaintenance, stopIdleRouterSidecar } from '../src/lib/router/maintenance.mjs';
+import { FORMAL_AI_SIDECAR_NETWORK_NAME } from '../src/lib/formal-ai/sidecar.mjs';
+import { ROUTER_STORAGE_INSPECT_FORMAT } from '../src/lib/router/storage-contract.mjs';
+import { buildRouterFormalAiProviderArgs, getInternalRouterBaseUrl, ROUTER_DATA_MOUNT, ROUTER_DATA_VOLUME_NAME, ROUTER_SIDECAR_CONTAINER_NAME, ROUTER_SIDECAR_IMAGE, ROUTER_SIDECAR_NETWORK_ALIAS, ROUTER_FORMAL_AI_MODEL, ROUTER_FORMAL_AI_PROVIDER_NAME, ROUTER_SIDECAR_NETWORK_NAME, ROUTER_SIDECAR_PORT, ROUTER_TLS_DNS_NAMES } from '../src/lib/router/isolation.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -55,7 +55,7 @@ console.log('\n=== issue #2164: router sidecar run arguments ===');
 
 const credentialMounts = [
   { home: '.claude', target: '/data/claude', envVar: 'CLAUDE_CODE_HOME', source: '/home/box/.claude' },
-  { target: '/home/box/.hive-mind/codex-auth', envVar: 'CODEX_HOME', source: '/home/box/.hive-mind/codex-auth' },
+  { target: '/home/box/.codex/.hive-mind-auth', envVar: 'CODEX_HOME', source: '/home/box/.codex/.hive-mind-auth' },
 ];
 credentialMounts.push({ home: '.config/gh', target: '/data/gh', envVar: 'GH_CONFIG_DIR', source: '/home/box/.config/gh', readOnly: true });
 const runArgs = buildRouterSidecarRunArgs({ image: ROUTER_SIDECAR_IMAGE, tokenSecret: 'deadbeef', credentialMounts, env: {} });
@@ -102,7 +102,7 @@ assertEqual(
 );
 assertEqual(flagValue(runArgs, '--env', 'GH_CONFIG_DIR=').join(''), '/data/gh', 'and named through GH_CONFIG_DIR, which is where the router looks for it');
 assertEqual(flagValue(runArgs, '--env', 'CLAUDE_CODE_HOME=').join(''), '/data/claude', 'the router is told where each credential home landed');
-assertEqual(flagValue(runArgs, '--env', 'CODEX_HOME=').join(''), '/home/box/.hive-mind/codex-auth', 'the Codex credential home uses the shared backing path');
+assertEqual(flagValue(runArgs, '--env', 'CODEX_HOME=').join(''), '/home/box/.codex/.hive-mind-auth', 'the Codex credential home uses the shared backing path');
 assertEqual(runArgs.slice(-3, -1).join(' '), `${ROUTER_SIDECAR_IMAGE} -c`, 'the image runs the bind script through the sh entrypoint');
 assertEqual(flagValue(runArgs, '--entrypoint', '').join(''), 'sh', 'because the router has no bind-to-network option of its own yet (issue #2190)');
 assertEqual(carries(runArgs.at(-1), `router serve --host "$addr" --port ${ROUTER_SIDECAR_PORT}`), true, 'the router is started in serve mode on 443, the only port an unmodified gh will build an api.github.com endpoint for');
@@ -241,7 +241,11 @@ const { statSync } = await import('node:fs');
 const stateMode = statSync(`${stateDir}/router-sidecar.json`).mode & 0o777;
 assertEqual(stateMode, 0o600, 'the state file holding TOKEN_SECRET is owner-only');
 
+const staleRelease = await releaseRouterSidecar({ sessionId: 'session-one', expectedTokenId: 'other-attempt', env: testEnv, run: docker.run });
+assertEqual(staleRelease.leaseCount, 1, 'a stale cleanup cannot drop another attempt’s lease');
+assertEqual(staleRelease.revoked, false, 'a different grant cannot confirm cleanup');
 const released = await releaseRouterSidecar({ sessionId: 'session-one', env: testEnv, run: docker.run });
+assertEqual(released.revoked, true, 'grant revocation is confirmed to the launch cleanup');
 assertEqual(released.leaseCount, 0, 'releasing the last task leaves no leases');
 assertEqual(released.stopped, true, 'and stops the sidecar, so it only runs while a task needs it (R5)');
 assertEqual(

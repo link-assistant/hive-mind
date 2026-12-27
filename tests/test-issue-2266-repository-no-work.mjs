@@ -12,8 +12,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { initI18n, preloadAllLocales, t } from '../src/i18n.lib.mjs';
-import { checkRepositoryModeWork, replyIfRepositoryHasNoWork } from '../src/telegram-solve-repository-preflight.lib.mjs';
+import { initI18n, preloadAllLocales, t } from '../src/lib/i18n/i18n.mjs';
+import { checkRepositoryModeWork, replyIfRepositoryHasNoWork } from '../src/lib/telegram/solve/repository-preflight.mjs';
 
 const repositoryTarget = {
   type: 'repo',
@@ -110,10 +110,10 @@ test('Telegram preflight failures fall through to the normal solve path', async 
 });
 
 test('Telegram answers no-work before reserving queue capacity or starting a session', async () => {
-  const source = await readFile(new URL('../src/telegram-bot.mjs', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/cli/telegram-bot.mjs', import.meta.url), 'utf8');
   const preflight = source.indexOf('const repositoryPreflight = await preflightRepositoryTarget');
-  const reserveSlot = source.indexOf('solveQueue.reserveStartSlot');
-  const launch = source.indexOf("executeAndUpdateMessage(ctx, startingMessage, 'solve'");
+  const reserveSlot = source.indexOf('solveQueue.canStartCommand');
+  const launch = source.indexOf('solveQueue.enqueue(itemOptions)');
 
   assert.ok(preflight > 0, 'repository no-work preflight must be wired into /solve');
   assert.ok(reserveSlot > preflight, 'the no-work response must happen before queue capacity is reserved');
@@ -121,7 +121,7 @@ test('Telegram answers no-work before reserving queue capacity or starting a ses
 });
 
 test('the CLI converts the race-safe no-work result into exit code 0', async () => {
-  const source = await readFile(new URL('../src/solve.mjs', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/cli/solve.mjs', import.meta.url), 'utf8');
   const noWorkBranch = source.indexOf('if (repositoryMode.noWork)');
   const successExit = source.indexOf('await safeExit(0,', noWorkBranch);
   const failureBranch = source.indexOf('if (repositoryMode.error)', noWorkBranch);

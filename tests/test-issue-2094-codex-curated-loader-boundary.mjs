@@ -16,15 +16,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { parse } from 'smol-toml';
 
-import { applyCodexCapabilityEnv, buildPluginCachePath, readMaterializedPluginSkills, runCodexCapabilityPreflight, setTomlTableBoolean, verifyCodexCapabilityExecutionCatalog } from '../src/codex-capability-preflight.lib.mjs';
-import { executeCodexCommand } from '../src/codex.lib.mjs';
-import { getDockerIsolationAuthMounts } from '../src/isolation-runner.lib.mjs';
-import { buildGeolocationEnv } from '../src/geolocation-policy.lib.mjs';
+import { applyCodexCapabilityEnv, buildPluginCachePath, readMaterializedPluginSkills, runCodexCapabilityPreflight, setTomlTableBoolean, verifyCodexCapabilityExecutionCatalog } from '../src/lib/agents/codex/capability-preflight.mjs';
+import { executeCodexCommand } from '../src/lib/agents/tools/codex.mjs';
+import { getDockerIsolationAuthMounts } from '../src/lib/docker/isolation/index.mjs';
+import { buildGeolocationEnv } from '../src/lib/prompts/geolocation-policy.mjs';
 
 const VERSION = '5.1.3';
 const SKILLS = ['brainstorming', 'dispatching-parallel-agents', 'executing-plans', 'finishing-a-development-branch', 'receiving-code-review', 'requesting-code-review', 'subagent-driven-development', 'systematic-debugging', 'test-driven-development', 'using-git-worktrees', 'using-superpowers', 'verification-before-completion', 'writing-plans', 'writing-skills'];
 // Production builds the Codex base environment with the geolocation policy
-// (issue #4023), so the fixture mirrors `codexBaseEnv` in src/codex.lib.mjs.
+// (issue #4023), so the fixture mirrors `codexBaseEnv` in src/lib/agents/tools/codex.mjs.
 const CODEX_BASE_ENV = { PATH: '/bin', RUST_LOG: 'codex_core_plugins=trace,codex_core_skills=trace', HIVE_MIND_CODEX_SYSTEM_SKILLS: '1', ...buildGeolocationEnv({}) };
 
 const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
@@ -196,7 +196,7 @@ const preflight = async ({ fixture, codex }) =>
   // Docker execution shares auth and canonical history/locks with the
   // task; the operator home (and with it the repaired repository scope) stays
   // per container, so the scope is rebuilt from the image defaults every task.
-  const sharedPaths = ['.codex/sessions', '.codex/archived_sessions', '.codex/thread-writer-locks', '.codex/rollout-migrations', '.hive-mind/codex-sqlite', '.hive-mind/codex-audit', '.hive-mind/codex-auth'];
+  const sharedPaths = ['.codex/sessions', '.codex/archived_sessions', '.codex/thread-writer-locks', '.codex/rollout-migrations', '.codex/.hive-mind-sqlite', '.codex/.hive-mind-audit', '.codex/.hive-mind-auth'];
   const dockerMounts = await getDockerIsolationAuthMounts({ tool: 'codex', homeDir: fixture.root, env: {}, existsSync: candidate => sharedPaths.some(entry => candidate === path.join(fixture.root, entry)) });
   assert.deepEqual(
     dockerMounts,

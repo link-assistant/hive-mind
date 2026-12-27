@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { after, test } from 'node:test';
 
-import { fetchModelsDevApi, MODELS_DEV_TIMEOUT_MS } from '../src/model-info.lib.mjs';
+import { fetchModelsDevApi, MODELS_DEV_TIMEOUT_MS } from '../src/lib/models/info.mjs';
 
 const sockets = new Set();
 const server = http.createServer((req, res) => {

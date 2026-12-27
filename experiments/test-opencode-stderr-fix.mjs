@@ -80,7 +80,7 @@ const testScenarios = [
     name: 'Issue #438 scenario: Success with stderr containing error keywords',
     exitCode: 0,
     stdout: ['Task completed successfully\n', 'All changes committed\n'],
-    stderr: ['| Bash     node src/solve.mjs --help 2>&1 | head -50\n', '| Bash     gh pr edit 437 --title "feat: add option" --body "error handling improved"\n'],
+    stderr: ['| Bash     node src/cli/solve.mjs --help 2>&1 | head -50\n', '| Bash     gh pr edit 437 --title "feat: add option" --body "error handling improved"\n'],
     expectedResult: true,
   },
   {

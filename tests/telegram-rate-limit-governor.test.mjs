@@ -9,8 +9,8 @@
 
 import assert from 'node:assert/strict';
 
-import { TelegramRateLimitTracker, LIMIT_EVIDENCE_TTL_MS, createTelegramLocalThrottleError, installTelegramRateLimitTracker, isTelegramLocalThrottleError, isTelegramRateLimitError, withTelegramRequestPriority, getTelegramRequestPriority } from '../src/telegram-rate-limit.lib.mjs';
-import { createUpdateErrorHandler } from '../src/telegram-update-error.lib.mjs';
+import { TelegramRateLimitTracker, LIMIT_EVIDENCE_TTL_MS, createTelegramLocalThrottleError, installTelegramRateLimitTracker, isTelegramLocalThrottleError, isTelegramRateLimitError, withTelegramRequestPriority, getTelegramRequestPriority } from '../src/lib/telegram/rate-limit.mjs';
+import { createUpdateErrorHandler } from '../src/lib/telegram/update-error.mjs';
 
 let passed = 0;
 let failed = 0;

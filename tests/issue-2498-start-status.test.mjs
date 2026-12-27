@@ -6,10 +6,10 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseSessionStatusOutput, parseSessionListOutput } from '../src/isolation-runner.parsers.lib.mjs';
-import { getIsolationSessionStateForTests, __setIsolationRunnerForTests } from '../src/session-monitor.lib.mjs';
-import { isExecutingSessionStatus, isTerminalSessionStatus } from '../src/session-status.lib.mjs';
-import { describeKillCause, buildKillDiagnosticsSection } from '../src/session-kill-diagnostics.lib.mjs';
+import { parseSessionStatusOutput, parseSessionListOutput } from '../src/lib/docker/isolation/parsers.mjs';
+import { getIsolationSessionStateForTests, __setIsolationRunnerForTests } from '../src/lib/sessions/monitor/index.mjs';
+import { isExecutingSessionStatus, isTerminalSessionStatus } from '../src/lib/sessions/status.mjs';
+import { describeKillCause, buildKillDiagnosticsSection } from '../src/lib/sessions/kill/diagnostics.mjs';
 
 const counters = { limitBytes: 3_135_373_312, peakBytes: 3_100_000_000, oomEvents: 2, oomKills: 5 };
 

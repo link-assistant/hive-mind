@@ -8,8 +8,8 @@ import assert from 'assert';
 
 // Import the model validation module
 const { CLAUDE_MODELS, validateModelName, parseModelWith1mSuffix, supports1mContext, getAvailableModelNames, claudeModels } = await import('../src/models/index.mjs');
-const { mapModelToId, availableModels } = await import('../src/claude.lib.mjs');
-const { isOpus46OrLater, getMaxOutputTokensForModel, getDefaultMaxThinkingBudgetForModel, claudeCode, DEFAULT_MAX_THINKING_BUDGET_OPUS_46 } = await import('../src/config.lib.mjs');
+const { mapModelToId, availableModels } = await import('../src/lib/agents/tools/claude.mjs');
+const { isOpus46OrLater, getMaxOutputTokensForModel, getDefaultMaxThinkingBudgetForModel, claudeCode, DEFAULT_MAX_THINKING_BUDGET_OPUS_46 } = await import('../src/lib/config/config.mjs');
 
 console.log('Testing Claude Opus 4.5/4.6 Model Support (Issue #1221, Issue #1238)\n');
 
@@ -39,7 +39,7 @@ test('opus-4-6 alias maps to claude-opus-4-6 in CLAUDE_MODELS', () => {
   assert.strictEqual(CLAUDE_MODELS['opus-4-6'], 'claude-opus-4-6', 'opus-4-6 should map to claude-opus-4-6');
 });
 
-test('opus-4-6 alias maps to claude-opus-4-6 in availableModels (claude.lib.mjs)', () => {
+test('opus-4-6 alias maps to claude-opus-4-6 in availableModels (lib/agents/tools/claude.mjs)', () => {
   assert.strictEqual(availableModels['opus-4-6'], 'claude-opus-4-6', 'opus-4-6 should map to claude-opus-4-6');
 });
 
@@ -94,7 +94,7 @@ test('claude-opus-4-5-20251101 (full ID) still works', () => {
 test('sonnet alias still works (now maps to Sonnet 5, Issue #2003)', () => {
   const result = validateModelName('sonnet', 'claude');
   assert(result.valid, `sonnet should be valid, got: ${result.message}`);
-  assert.strictEqual(result.mappedModel, 'claude-sonnet-5-5', 'sonnet should map to claude-sonnet-5-5');
+  assert.strictEqual(result.mappedModel, 'claude-sonnet-5-6', 'sonnet should map to claude-sonnet-5-6');
 });
 
 test('haiku alias still works (regression test)', () => {
@@ -169,7 +169,7 @@ console.log('\n=== 6. [1m] Suffix with validateModelName Tests ===');
 test('validateModelName accepts opus[1m] (now maps to Opus 5, Issue #2096)', () => {
   const result = validateModelName('opus[1m]', 'claude');
   assert(result.valid, `opus[1m] should be valid, got: ${result.message}`);
-  assert.strictEqual(result.mappedModel, 'claude-opus-5-5[1m]', 'Should map to claude-opus-5-5[1m]');
+  assert.strictEqual(result.mappedModel, 'claude-opus-5-6[1m]', 'Should map to claude-opus-5-6[1m]');
   assert.strictEqual(result.has1mSuffix, true, 'Should indicate 1m suffix');
 });
 
@@ -183,7 +183,7 @@ test('validateModelName accepts claude-opus-4-6[1m]', () => {
 test('validateModelName accepts sonnet[1m] (now maps to Sonnet 5, Issue #2003)', () => {
   const result = validateModelName('sonnet[1m]', 'claude');
   assert(result.valid, `sonnet[1m] should be valid, got: ${result.message}`);
-  assert.strictEqual(result.mappedModel, 'claude-sonnet-5-5[1m]', 'Should map to claude-sonnet-5-5[1m]');
+  assert.strictEqual(result.mappedModel, 'claude-sonnet-5-6[1m]', 'Should map to claude-sonnet-5-6[1m]');
   assert.strictEqual(result.has1mSuffix, true, 'Should indicate 1m suffix');
 });
 
@@ -200,7 +200,7 @@ console.log('\n=== 7. mapModelToId with [1m] Suffix Tests ===');
 
 test('mapModelToId handles opus[1m] (now maps to Opus 5, Issue #2096)', () => {
   const result = mapModelToId('opus[1m]');
-  assert.strictEqual(result, 'claude-opus-5-5[1m]', 'mapModelToId should handle opus[1m]');
+  assert.strictEqual(result, 'claude-opus-5-6[1m]', 'mapModelToId should handle opus[1m]');
 });
 
 test('mapModelToId handles claude-opus-4-6[1m]', () => {
@@ -210,7 +210,7 @@ test('mapModelToId handles claude-opus-4-6[1m]', () => {
 
 test('mapModelToId handles sonnet[1m] (now maps to Sonnet 5, Issue #2003)', () => {
   const result = mapModelToId('sonnet[1m]');
-  assert.strictEqual(result, 'claude-sonnet-5-5[1m]', 'mapModelToId should handle sonnet[1m]');
+  assert.strictEqual(result, 'claude-sonnet-5-6[1m]', 'mapModelToId should handle sonnet[1m]');
 });
 
 // ============================================================
@@ -364,13 +364,13 @@ console.log('\n=== 11. Case Insensitivity Tests (Issue #1238) ===');
 test('validateModelName handles OPUS (uppercase, now maps to Opus 5.5, Issue #2096, #2771)', () => {
   const result = validateModelName('OPUS', 'claude');
   assert(result.valid, `OPUS should be valid, got: ${result.message}`);
-  assert.strictEqual(result.mappedModel, 'claude-opus-5-5', 'OPUS should map to claude-opus-5-5');
+  assert.strictEqual(result.mappedModel, 'claude-opus-5-6', 'OPUS should map to claude-opus-5-6');
 });
 
 test('validateModelName handles OPUS[1M] (uppercase, now maps to Opus 5.5, Issue #2096, #2771)', () => {
   const result = validateModelName('OPUS[1M]', 'claude');
   assert(result.valid, `OPUS[1M] should be valid, got: ${result.message}`);
-  assert.strictEqual(result.mappedModel, 'claude-opus-5-5[1m]', 'OPUS[1M] should map to claude-opus-5-5[1m]');
+  assert.strictEqual(result.mappedModel, 'claude-opus-5-6[1m]', 'OPUS[1M] should map to claude-opus-5-6[1m]');
 });
 
 // ============================================================

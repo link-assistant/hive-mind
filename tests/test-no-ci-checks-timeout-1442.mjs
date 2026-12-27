@@ -60,7 +60,7 @@ console.log('===================================================================
 
 /**
  * Simulates the three-way CI detection logic from getMergeBlockers.
- * This mirrors the actual behavior after the fix in src/solve.auto-merge.lib.mjs.
+ * This mirrors the actual behavior after the fix in src/lib/github/merge/auto-merge.mjs.
  *
  * The key insight is that instead of using timeout-based detection, we now use
  * the GitHub Actions API to definitively check if workflow runs were triggered

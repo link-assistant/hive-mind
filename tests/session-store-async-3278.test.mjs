@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { createSessionStore } from '../src/session-store.lib.mjs';
+import { createSessionStore } from '../src/lib/sessions/store.mjs';
 
 const startTime = new Date('2026-06-14T18:00:00.000Z');
 
@@ -62,5 +62,19 @@ test('flushSync() writes a pending snapshot update before the process exits', as
     store.remove('uuid-exit', { status: 'done', exitCode: 0 });
     assert.ok(!('uuid-exit' in JSON.parse(fs.readFileSync(store.snapshotPath, 'utf8')).sessions), 'after flushSync() updates are written synchronously');
     await store.flush();
+  });
+});
+
+test('a second confirmed launch is persisted immediately after the first', { timeout: 3000 }, async () => {
+  await withDir(async dir => {
+    const store = createSessionStore({ dir });
+    for (const sessionId of ['first', 'second']) {
+      assert.equal(await store.persist(sessionId, { startTime, sessionId, launchPending: true }, { confirm: true }), true);
+    }
+    await store.flush();
+    assert.deepEqual(
+      (await store.load()).map(entry => entry.sessionName),
+      ['first', 'second']
+    );
   });
 });

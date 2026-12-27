@@ -1,5 +1,5 @@
 // Issue #2134: verify the new kill/recovery i18n keys resolve in every locale.
-import { initI18n, preloadAllLocales, t } from '../src/i18n.lib.mjs';
+import { initI18n, preloadAllLocales, t } from '../src/lib/i18n/i18n.mjs';
 
 await initI18n('en');
 await preloadAllLocales();

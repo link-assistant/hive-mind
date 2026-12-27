@@ -26,7 +26,7 @@ const fs = (await use('fs')).promises;
 const path = (await use('path')).default;
 const os = (await use('os')).default;
 
-const { addPlaceholderFileToGit } = await import('../src/solve.auto-pr-placeholder.lib.mjs');
+const { addPlaceholderFileToGit } = await import('../src/lib/github/pulls/auto-pr-placeholder.mjs');
 
 async function freshRepo(gitignore) {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'issue-1825-'));

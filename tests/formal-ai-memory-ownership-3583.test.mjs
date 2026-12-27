@@ -31,15 +31,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { dockerExecFileAsync } from '../src/docker-pull-detached.lib.mjs';
-import { buildFormalAiTaskEnv, FORMAL_AI_SIDECAR_WARNING_ENV } from '../src/formal-ai-isolation.lib.mjs';
-import { FORMAL_AI_IMAGE_REPOSITORY } from '../src/formal-ai-image.lib.mjs';
-import { prepareFormalAiRuntime, readFormalAiSidecarWarning, resetFormalAiRuntimeCache } from '../src/formal-ai-runtime.lib.mjs';
-import { archiveFormalAiSidecarLogs, checkFormalAiSidecarLogging, describeFormalAiLoggingFailure, formatFormalAiSidecarLogStamp, parseFormalAiLoggingFailures, pruneFormalAiSidecarLogs, resolveFormalAiSidecarLogKeep } from '../src/formal-ai-sidecar-logs.lib.mjs';
-import { FORMAL_AI_MEMORY_MOUNT, FORMAL_AI_MEMORY_VOLUME_NAME, FORMAL_AI_SIDECAR_CONTAINER_NAME, FORMAL_AI_SIDECAR_LABEL, acquireFormalAiSidecar, buildFormalAiMemoryChownArgs, buildFormalAiMemoryProbeArgs, ensureFormalAiMemoryVolume, parseFormalAiMemoryProbe, readFormalAiSidecarState, releaseFormalAiSidecar, stopFormalAiSidecar, writeFormalAiSidecarState } from '../src/formal-ai-sidecar.lib.mjs';
-import { unloadIdleFormalAiSidecar } from '../src/formal-ai-unload.lib.mjs';
-import { FORMAL_AI_BOOTSTRAP_VERSION, FORMAL_AI_MINIMUM_VERSION } from '../src/formal-ai-version.lib.mjs';
-import { buildDockerIsolationStartArgs } from '../src/isolation-runner.lib.mjs';
+import { dockerExecFileAsync } from '../src/lib/docker/pull-detached.mjs';
+import { buildFormalAiTaskEnv, FORMAL_AI_SIDECAR_WARNING_ENV } from '../src/lib/formal-ai/isolation.mjs';
+import { FORMAL_AI_IMAGE_REPOSITORY } from '../src/lib/formal-ai/image.mjs';
+import { prepareFormalAiRuntime, readFormalAiSidecarWarning, resetFormalAiRuntimeCache } from '../src/lib/formal-ai/runtime.mjs';
+import { archiveFormalAiSidecarLogs, checkFormalAiSidecarLogging, describeFormalAiLoggingFailure, formatFormalAiSidecarLogStamp, parseFormalAiLoggingFailures, pruneFormalAiSidecarLogs, resolveFormalAiSidecarLogKeep } from '../src/lib/formal-ai/sidecar-logs.mjs';
+import { FORMAL_AI_MEMORY_MOUNT, FORMAL_AI_MEMORY_VOLUME_NAME, FORMAL_AI_SIDECAR_CONTAINER_NAME, FORMAL_AI_SIDECAR_LABEL, acquireFormalAiSidecar, buildFormalAiMemoryChownArgs, buildFormalAiMemoryProbeArgs, ensureFormalAiMemoryVolume, parseFormalAiMemoryProbe, readFormalAiSidecarState, releaseFormalAiSidecar, stopFormalAiSidecar, writeFormalAiSidecarState } from '../src/lib/formal-ai/sidecar.mjs';
+import { unloadIdleFormalAiSidecar } from '../src/lib/formal-ai/unload.mjs';
+import { FORMAL_AI_BOOTSTRAP_VERSION, FORMAL_AI_MINIMUM_VERSION } from '../src/lib/formal-ai/version.mjs';
+import { buildDockerIsolationStartArgs } from '../src/lib/docker/isolation/index.mjs';
 import { BOX_OWNER, ROOT_OWNER, createDockerSimulator } from './formal-ai-docker-simulator.mjs';
 
 const SIDECAR_IMAGE = `${FORMAL_AI_IMAGE_REPOSITORY}:${FORMAL_AI_BOOTSTRAP_VERSION}`;

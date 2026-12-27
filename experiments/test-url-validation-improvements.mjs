@@ -4,7 +4,7 @@
  * Tests that error messages are helpful and specific
  */
 
-import { parseGitHubUrl } from '../src/github.lib.mjs';
+import { parseGitHubUrl } from '../src/lib/github/index.mjs';
 
 // Import the validation function (we'll need to extract it or test it indirectly)
 function validateGitHubUrl(args, options = {}) {

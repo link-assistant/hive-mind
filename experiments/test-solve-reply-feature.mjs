@@ -6,7 +6,7 @@
  */
 
 // Import the parseGitHubUrl function to test URL extraction logic
-const { parseGitHubUrl } = await import('../src/github.lib.mjs');
+const { parseGitHubUrl } = await import('../src/lib/github/index.mjs');
 
 console.log('===========================================');
 console.log('Testing /solve Reply Feature');

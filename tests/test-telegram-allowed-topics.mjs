@@ -2,10 +2,10 @@
 
 /**
  * Test suite for TELEGRAM_ALLOWED_TOPICS feature (issue #1100)
- * Tests parseLinks/formatLinks in lino.lib.mjs and topic authorization logic
+ * Tests parseLinks/formatLinks in lib/config/lino.mjs and topic authorization logic
  */
 
-const linoModule = await import('../src/lino.lib.mjs');
+const linoModule = await import('../src/lib/config/lino.mjs');
 const { lino } = linoModule;
 
 let testsPassed = 0;

@@ -28,7 +28,7 @@
 
 import assert from 'node:assert/strict';
 
-const { getClaudeEnv } = await import('../src/config.lib.mjs');
+const { getClaudeEnv } = await import('../src/lib/config/config.mjs');
 
 /** Run fn with CLAUDE_CODE_EFFORT_LEVEL forced to `value`, then restore. */
 const withInheritedEffort = (value, fn) => {

@@ -1,0 +1,1 @@
+Formal AI draft health (7 days): 46 eligible issues, 43 executed attempts, 3 skipped with an open pull request.

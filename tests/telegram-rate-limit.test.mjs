@@ -4,9 +4,9 @@
 
 import assert from 'node:assert/strict';
 
-import { TelegramRateLimitTracker, classifyTelegramRequest, installTelegramRateLimitTracker } from '../src/telegram-rate-limit.lib.mjs';
-import { formatUsageMessage } from '../src/limits.lib.mjs';
-import { preloadAllLocales } from '../src/i18n.lib.mjs';
+import { TelegramRateLimitTracker, classifyTelegramRequest, installTelegramRateLimitTracker } from '../src/lib/telegram/rate-limit.mjs';
+import { formatUsageMessage } from '../src/lib/limits/index.mjs';
+import { preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
 
 await preloadAllLocales();
 

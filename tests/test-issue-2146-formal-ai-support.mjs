@@ -14,9 +14,9 @@
 
 import assert from 'node:assert/strict';
 
-import { buildAgentArgs, detectFormalAiAgentRoutingMismatch, isAgentStrongCompletionEvent } from '../src/agent-command.lib.mjs';
-import { assertSupportedFormalAiVersion, FORMAL_AI_MINIMUM_VERSION, parseFormalAiVersion } from '../src/formal-ai-version.lib.mjs';
-import { formatWorkingSessionSummaryMarkdown } from '../src/working-session-summary.lib.mjs';
+import { buildAgentArgs, detectFormalAiAgentRoutingMismatch, isAgentStrongCompletionEvent } from '../src/lib/agents/command.mjs';
+import { assertSupportedFormalAiVersion, FORMAL_AI_MINIMUM_VERSION, parseFormalAiVersion } from '../src/lib/formal-ai/version.mjs';
+import { formatWorkingSessionSummaryMarkdown } from '../src/lib/sessions/working-session-summary.mjs';
 
 // Agent flags must be distinct argv atoms. An interpolated command-stream
 // string preserves the whole string as one atom, which caused the reported run.

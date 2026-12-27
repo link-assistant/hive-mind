@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { handleUncommittedChangesAfterClone } from '../src/clone-status.lib.mjs';
+import { handleUncommittedChangesAfterClone } from '../src/lib/git/clone-status.mjs';
 
 const mode = process.argv.includes('--uncommitted-changes-after-clone') ? process.argv[process.argv.indexOf('--uncommitted-changes-after-clone') + 1] : undefined;
 const root = await mkdtemp(path.join(os.tmpdir(), 'issue-4063-prompt-'));

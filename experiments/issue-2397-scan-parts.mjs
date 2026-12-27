@@ -1,8 +1,8 @@
 // Run each synthetic-log part (raw and Codex-JSON-wrapped) through
 // sanitizeForPublication with a residual scanner that reports WHICH check fired.
 import fs from 'node:fs';
-import tsl from '../src/token-sanitization.lib.mjs';
-import { findCredentialResiduals, sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
+import tsl from '../src/lib/logging/sanitize/token-sanitization.mjs';
+import { findCredentialResiduals, sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
 
 const { sanitizeForPublication, detectSecretsWithSecretlint, containsKnownToken } = tsl;
 const parts = JSON.parse(fs.readFileSync(process.argv[2] || '/tmp/issue-2397/parts.json', 'utf8'));

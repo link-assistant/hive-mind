@@ -21,6 +21,7 @@ const tools = [
 
 for (const [label, opencodeVersion, overrides, mismatch] of [
   ['checks native versions in disposable state', versionEnv.HIVE_MIND_OPENCODE_VERSION, {}, false],
+  ['accepts the OpenCode 2.x banner', 'opencode v2.3.4', {}, false],
   ['rejects a changed CLI', '2.3.3', {}, true],
   ['accepts the configured image version', '2.3.5', { HIVE_MIND_OPENCODE_VERSION: '2.3.5' }, false],
 ]) {

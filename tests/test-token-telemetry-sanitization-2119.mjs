@@ -23,7 +23,7 @@
 
 import assert from 'node:assert/strict';
 
-import { sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
+import { sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
 
 const sanitize = text => sanitizeCredentialText(text, { includeEnvironmentCredentials: false });
 

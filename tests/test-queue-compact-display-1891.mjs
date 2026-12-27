@@ -18,9 +18,9 @@
  */
 
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
-import { SolveQueue, resetSolveQueue } from '../src/telegram-solve-queue.lib.mjs';
-import { formatQueueExecutingItems, formatQueuePendingItems } from '../src/telegram-solve-queue.helpers.lib.mjs';
-import { preloadAllLocales } from '../src/i18n.lib.mjs';
+import { SolveQueue, resetSolveQueue } from '../src/lib/telegram/solve/queue.mjs';
+import { formatQueueExecutingItems, formatQueuePendingItems } from '../src/lib/telegram/solve/queue.helpers.mjs';
+import { preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
 
 await preloadAllLocales();
 

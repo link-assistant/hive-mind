@@ -6,8 +6,8 @@
  * and checks them for Markdown parsing issues.
  */
 
-import { buildUserMention } from '../src/buildUserMention.lib.mjs';
-import { escapeMarkdown } from '../src/telegram-markdown.lib.mjs';
+import { buildUserMention } from '../src/lib/telegram/buildUserMention.mjs';
+import { escapeMarkdown } from '../src/lib/telegram/messages/telegram-markdown.mjs';
 
 // From the screenshot: user is @mbyk96, URL is elements-app issue #14
 const user = {

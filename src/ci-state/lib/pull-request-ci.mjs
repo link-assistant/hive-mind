@@ -7,11 +7,11 @@
  * Every dependency is injectable so the tests replay real cases offline.
  */
 
-import { ACTIONS_STATES, probeActionsAvailability } from './actions-availability.mjs';
+import { ACTIONS_STATES, probeActionsAvailability } from '../../lib/github/ci/actions-availability.mjs';
 import { assessCiReachability, buildActionsDisabledBlocker, buildApprovalRequiredBlocker } from './decision.mjs';
 import { isApprovalRequired, splitRunsByRelevance } from './states.mjs';
 
-const loadSignals = async () => import('../../github-merge-ci-signals.lib.mjs');
+const loadSignals = async () => import('../../lib/github/merge/ci-signals.mjs');
 
 /**
  * @param {Object} params

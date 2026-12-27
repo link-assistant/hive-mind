@@ -1,11 +1,16 @@
+import { readArchiveMetadata } from '../../../lib/github/manager/archive.mjs';
 import { execFile } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { ghWithRateLimitRetry } from '../../../github-rate-limit.lib.mjs';
+import { ghWithRateLimitRetry } from '../../../lib/github/rate-limit.mjs';
+
+import { retryFreshClone } from '../../../lib/git/fresh-clone.mjs';
+import { wrapRunnerWithTransientRetry } from '../../../lib/github/operation-retry.mjs';
 
 const run = promisify(execFile);
+const runGit = wrapRunnerWithTransientRetry(run);
 export const archiveRepoPattern = /^[a-z\d][a-z\d-]*\/(?!\.{1,2}$)[a-z\d_.-]+$/i;
 export const archiveRevisionPattern = /^sha256:([a-f\d]{64})$/;
 
@@ -17,7 +22,7 @@ export async function archiveRepo(repository) {
   try {
     return await ghWithRateLimitRetry(
       async () => {
-        const { stdout } = await run('gh', ['api', '--hostname', 'github.com', `repos/${repository}`, '--jq', '{full_name, visibility, default_branch}'], { timeout: 15_000, maxBuffer: 4096 });
+        const { stdout } = await readArchiveMetadata(run, repository);
         const result = JSON.parse(stdout);
         if (result.full_name?.toLowerCase() !== repository || !result.default_branch || !['private', 'internal', 'public'].includes(result.visibility)) throw new Error();
         return result;
@@ -33,9 +38,9 @@ export async function openArchiveGit(destination, branch, work) {
   const remote = `https://github.com/${destination}.git`;
   const repo = join(work, 'archive.git');
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES'].includes(key)));
-  const gitBytes = async (args, cwd = repo, maxBuffer = 1024 * 1024) => (await run('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd, env: { ...env, GIT_TERMINAL_PROMPT: '0' }, timeout: 180_000, maxBuffer, encoding: 'buffer' })).stdout;
+  const gitBytes = async (args, cwd = repo, maxBuffer = 1024 * 1024) => (await runGit('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd, env: { ...env, GIT_TERMINAL_PROMPT: '0' }, timeout: 180_000, maxBuffer, encoding: 'buffer' })).stdout;
   const git = async (...args) => (await gitBytes(...args)).toString('utf8').trim();
-  await git(['clone', '--bare', '--filter=blob:none', '--depth=1', '--single-branch', '--branch', branch, '--', remote, repo], work);
+  await retryFreshClone(repo, () => git(['clone', '--bare', '--filter=blob:none', '--depth=1', '--single-branch', '--branch', branch, '--', remote, repo], work));
   const base = await git(['rev-parse', '--verify', 'HEAD']);
   return { git, gitBytes, base, remote };
 }

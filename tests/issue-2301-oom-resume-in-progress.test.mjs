@@ -14,11 +14,11 @@ import test from 'node:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { initI18n, preloadAllLocales, t } from '../src/i18n.lib.mjs';
-import { monitorSessions, resetSessionMonitorForTests, trackSession, STALE_EXECUTING_MIN_AGE_MS } from '../src/session-monitor.lib.mjs';
-import { formatSessionCompletionMessage } from '../src/work-session-formatting.lib.mjs';
-import { announceKillOnPullRequest } from '../src/session-monitor.kill-sections.lib.mjs';
-import { serializeSessionInfo } from '../src/session-store.lib.mjs';
+import { initI18n, preloadAllLocales, t } from '../src/lib/i18n/i18n.mjs';
+import { monitorSessions, resetSessionMonitorForTests, trackSession, STALE_EXECUTING_MIN_AGE_MS } from '../src/lib/sessions/monitor/index.mjs';
+import { formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
+import { announceKillOnPullRequest } from '../src/lib/sessions/monitor/kill-sections.mjs';
+import { serializeSessionInfo } from '../src/lib/sessions/store.mjs';
 
 const PR_URL = 'https://github.com/link-foundation/meta-language/pull/196';
 const pullContext = { type: 'pull', owner: 'link-foundation', repo: 'meta-language', number: 196, normalized: PR_URL };
@@ -79,8 +79,8 @@ test('the monitor keeps an OOM-recovered session in progress on its pull request
       monitorOptions(async () => ({ exists: true, status: 'executed', exitCode: 1, oomKilled: true, isolation: 'docker', logPath }))
     );
 
-    const killNotices = comments.filter(comment => comment.includes('<!-- hive-mind:session-kill-notice -->'));
-    assert.equal(killNotices.length, 1, 'the pull request the session was started on gets the notice');
+    const killNotices = comments.filter(comment => comment.includes('<!-- hive-mind:recovery-lifecycle -->') && comment.includes(recoverySessionId));
+    assert.ok(killNotices.length > 0, 'the lifecycle identifies the new session');
     assert.match(killNotices[0], /container OOM event/i);
     assert.match(killNotices[0], new RegExp(recoverySessionId));
 

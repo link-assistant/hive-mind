@@ -20,10 +20,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { acquireFormalAiSidecarForTask, attachFormalAiTaskContainer, releaseFormalAiSidecarForTask } from '../src/formal-ai-isolation.lib.mjs';
-import { FORMAL_AI_MEMORY_MOUNT, FORMAL_AI_MEMORY_VOLUME_NAME, FORMAL_AI_SIDECAR_CONTAINER_NAME, FORMAL_AI_SIDECAR_NETWORK_ALIAS, FORMAL_AI_SIDECAR_NETWORK_NAME, acquireFormalAiSidecar, attachTaskToFormalAiNetwork, buildFormalAiSidecarRunArgs, isFormalAiSidecarEnabled, isFormalAiTask, readFormalAiSidecarState, reconcileFormalAiSidecar, releaseFormalAiSidecar, writeFormalAiSidecarState } from '../src/formal-ai-sidecar.lib.mjs';
-import { FORMAL_AI_IMAGE_REPOSITORY } from '../src/formal-ai-image.lib.mjs';
-import { FORMAL_AI_BOOTSTRAP_VERSION } from '../src/formal-ai-version.lib.mjs';
+import { acquireFormalAiSidecarForTask, attachFormalAiTaskContainer, releaseFormalAiSidecarForTask } from '../src/lib/formal-ai/isolation.mjs';
+import { FORMAL_AI_MEMORY_MOUNT, FORMAL_AI_MEMORY_VOLUME_NAME, FORMAL_AI_SIDECAR_CONTAINER_NAME, FORMAL_AI_SIDECAR_NETWORK_ALIAS, FORMAL_AI_SIDECAR_NETWORK_NAME, acquireFormalAiSidecar, attachTaskToFormalAiNetwork, buildFormalAiSidecarRunArgs, isFormalAiSidecarEnabled, isFormalAiTask, readFormalAiSidecarState, reconcileFormalAiSidecar, releaseFormalAiSidecar, writeFormalAiSidecarState } from '../src/lib/formal-ai/sidecar.mjs';
+import { FORMAL_AI_IMAGE_REPOSITORY } from '../src/lib/formal-ai/image.mjs';
+import { FORMAL_AI_BOOTSTRAP_VERSION } from '../src/lib/formal-ai/version.mjs';
 import { createDockerSimulator } from './formal-ai-docker-simulator.mjs';
 
 // The sidecar image the lifecycle resolves by default follows

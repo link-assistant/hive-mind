@@ -8,11 +8,11 @@
  */
 
 import assert from 'assert/strict';
-import { FIX_CI_WAIT_DEFAULT_TIMEOUT_MINUTES, partitionFixArgs } from '../src/fix.args.lib.mjs';
-import { buildCiWaitResultComment, commentCiWaitResult, selectPendingRuns, waitForDefaultBranchCi } from '../src/fix.ci-wait.lib.mjs';
-import { FIX_PROGRESS_MARKER, fixProgressLogLine, formatDurationShort, formatFixProgressMessage, formatFixProgressStatus, parseFixProgressEvent, reportFixProgress } from '../src/fix-progress.lib.mjs';
-import { formatExecutingWorkSessionMessage } from '../src/work-session-formatting.lib.mjs';
-import { FIX_OWN_OPTIONS, validateFixCommandOptions } from '../src/telegram-fix-command.lib.mjs';
+import { FIX_CI_WAIT_DEFAULT_TIMEOUT_MINUTES, partitionFixArgs } from '../src/lib/cli/fix/args.mjs';
+import { buildCiWaitResultComment, commentCiWaitResult, selectPendingRuns, waitForDefaultBranchCi } from '../src/lib/github/fix/ci-wait.mjs';
+import { FIX_PROGRESS_MARKER, fixProgressLogLine, formatDurationShort, formatFixProgressMessage, formatFixProgressStatus, parseFixProgressEvent, reportFixProgress } from '../src/lib/cli/fix/progress.mjs';
+import { formatExecutingWorkSessionMessage } from '../src/lib/logging/work-session-formatting.mjs';
+import { FIX_OWN_OPTIONS, validateFixCommandOptions } from '../src/lib/telegram/commands/telegram-fix-command.mjs';
 import { readFile } from 'node:fs/promises';
 
 let passed = 0;
@@ -227,14 +227,14 @@ await test('formatFixProgressStatus shows a separate, simple waiting-for-CI/CD s
   // Issue #3505: one line, no pending run list, no timer, no issue line.
   assert.equal(waiting, '⏳ Waiting for CI/CD on `main` branch to finish...');
   assert.equal(formatFixProgressStatus({ phase: 'waiting-for-ci', pending: [] }), '⏳ Waiting for CI/CD on the default branch to finish...');
-  assert.equal(formatFixProgressStatus({ phase: 'issue-created', branch: 'main', issueUrl: 'https://github.com/owner/repo/issues/3' }), '🔄 Starting...');
-  for (const outcome of ['finished', 'timeout', 'idle', 'unknown']) assert.equal(formatFixProgressStatus({ phase: 'ci-finished', branch: 'main', outcome, waitedMs: 120_000, timeoutMs: 1_800_000 }), '🔄 Starting...');
+  assert.equal(formatFixProgressStatus({ phase: 'issue-created', branch: 'main', issueUrl: 'https://github.com/owner/repo/issues/3' }), '📝 Issue created');
+  for (const outcome of ['finished', 'timeout', 'idle', 'unknown']) assert.equal(formatFixProgressStatus({ phase: 'ci-finished', branch: 'main', outcome, waitedMs: 120_000, timeoutMs: 1_800_000 }), '🔄 Preparing solver');
   for (const ciOutcome of ['finished', 'timeout', 'idle', 'unknown', 'skipped']) assert.equal(formatFixProgressStatus({ phase: 'solving', branch: 'main', ciOutcome, waitedMs: 63_000, issueUrl: 'https://github.com/owner/repo/issues/3' }), '⏳ Executing...', `no permanent CI/CD line after ${ciOutcome}`);
   assert.equal(formatFixProgressStatus(null), null);
 });
 
 await test('formatFixProgressStatus is localized (ru)', async () => {
-  const { loadTranslations } = await import('../src/i18n.lib.mjs');
+  const { loadTranslations } = await import('../src/lib/i18n/i18n.mjs');
   await loadTranslations('ru');
   const waiting = formatFixProgressStatus({ phase: 'waiting-for-ci', branch: 'main', pending: [], waitedMs: 0, timeoutMs: 60_000 }, { locale: 'ru' });
   assert.doesNotMatch(waiting, /Waiting for CI\/CD/);
@@ -247,7 +247,7 @@ await test('formatExecutingWorkSessionMessage accepts a custom status header', (
   const custom = formatExecutingWorkSessionMessage({ sessionName: 's1', infoBlock: 'Repo: x', header: '⏳ Waiting for CI/CD' });
   assert.match(custom, /^⏳ Waiting for CI\/CD/);
   assert.equal(custom.replace('⏳ Waiting for CI/CD', '⏳ Executing...'), plain);
-  assert.equal(formatFixProgressMessage({ event: { phase: 'issue-created' }, sessionName: 's1', sessionInfo: { infoBlock: 'Repo: x' } }), formatExecutingWorkSessionMessage({ sessionName: 's1', infoBlock: 'Repo: x', header: '🔄 Starting...' }));
+  assert.equal(formatFixProgressMessage({ event: { phase: 'issue-created' }, sessionName: 's1', sessionInfo: { infoBlock: 'Repo: x' } }), formatExecutingWorkSessionMessage({ sessionName: 's1', infoBlock: 'Repo: x', header: '📝 Issue created' }));
 });
 
 function createMockBot() {
@@ -303,7 +303,7 @@ await test('reportFixProgress ignores non-/fix sessions, missing logs and never 
   const throwing = { telegram: { editMessageText: async () => Promise.reject(new Error('Bad Request: chat not found')) } };
   const sessionInfo = { command: 'fix', chatId: 1, messageId: 2 };
   assert.equal(await reportFixProgress({ bot: throwing, sessionName: 's', sessionInfo, statusResult: { logPath: '/x' }, readTail }), null);
-  assert.equal(sessionInfo.fixProgress, undefined, 'a failed edit is retried on the next tick');
+  assert.equal(sessionInfo.fixProgress.pending.phase, 'issue-created', 'a failed edit survives log rollover');
   assert.equal(await reportFixProgress({ bot, sessionName: 's', sessionInfo: { command: 'fix', chatId: 1, messageId: 2 }, statusResult: { logPath: '/x' }, readTail: async () => Promise.reject(new Error('EACCES')) }), null);
   assert.equal(bot.edits.length, 0);
 });
@@ -316,26 +316,26 @@ await test('reportFixProgress marks progress done once markers scroll out of the
   assert.equal(bot.edits.length, 0);
 });
 
-await test('reportFixProgress shows Executing when the solving marker scrolled out between ticks (issue #3505)', async () => {
+await test('reportFixProgress keeps the wait when markers scroll out between ticks (issue #3505)', async () => {
   const bot = createMockBot();
   const issueUrl = 'https://github.com/owner/repo/issues/3';
   const sessionInfo = { command: 'fix', chatId: 1, messageId: 2, infoBlock: `Repository: owner/repo\nIssue: ${issueUrl}`, fixProgress: { phase: 'waiting-for-ci', key: 'k', issueUrl, event: { phase: 'waiting-for-ci', branch: 'main', issueUrl } } };
   const message = await reportFixProgress({ bot, sessionName: 's', sessionInfo, statusResult: { logPath: '/x' }, readTail: async () => 'solve output only' });
-  assert.match(message, /^⏳ Executing\.\.\./);
-  assert.equal(sessionInfo.fixProgress.done, true);
+  assert.equal(message, null);
+  assert.equal(sessionInfo.fixProgress.phase, 'waiting-for-ci');
   assert.equal(sessionInfo.infoBlock.split(issueUrl).length, 2, 'the issue line is not duplicated');
   assert.equal(await reportFixProgress({ bot, sessionName: 's', sessionInfo, statusResult: { logPath: '/x' }, readTail: async () => 'solve output only' }), null);
-  assert.equal(bot.edits.length, 1);
+  assert.equal(bot.edits.length, 0);
 });
 
 await test('session monitor calls reportFixProgress for running sessions', async () => {
-  const source = await readFile(new URL('../src/session-monitor.lib.mjs', import.meta.url), 'utf8');
-  assert.match(source, /import \{ reportFixProgress \} from '\.\/fix-progress\.lib\.mjs'/);
+  const source = await readFile(new URL('../src/lib/sessions/monitor/index.mjs', import.meta.url), 'utf8');
+  assert.match(source, /import \{ reportFixProgress \} from '\.\.\/\.\.\/cli\/fix\/progress\.mjs'/);
   assert.match(source, /if \(stillRunning && sessionInfo\?\.command === 'fix'[^\n]*reportFixProgress\)\(\{ bot, sessionName, sessionInfo, statusResult/);
 });
 
 await test('fix.mjs waits for CI between creating the issue and starting solve', async () => {
-  const source = await readFile(new URL('../src/fix.mjs', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/cli/fix.mjs', import.meta.url), 'utf8');
   const created = source.indexOf("phase: 'issue-created'");
   const wait = source.indexOf('waitForDefaultBranchCi(');
   const solving = source.indexOf("phase: 'solving'");

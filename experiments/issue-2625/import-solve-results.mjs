@@ -1,3 +1,3 @@
-await import('../../src/solve.results.lib.mjs');
+await import('../../src/lib/github/solve/results.mjs');
 console.log('import ok');
 process.exit(0);

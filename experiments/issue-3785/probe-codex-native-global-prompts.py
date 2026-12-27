@@ -118,7 +118,7 @@ def native(root, home):
 
 
 def audit(root, home, repair=False):
-    module = (repository / "src/agent-config-audit.lib.mjs").as_uri()
+    module = (repository / "src/lib/agents/config/audit.mjs").as_uri()
     script = f'''
 import assert from 'node:assert/strict';
 import {{ runAgentConfigAudit }} from {json.dumps(module)};

@@ -3,7 +3,7 @@
 // Test script for option suggestion feature
 // Tests Levenshtein distance calculation and option suggestion functionality
 
-import { calculateLevenshteinDistance, findSimilarOptions, formatSuggestions, enhanceErrorMessage } from '../src/option-suggestions.lib.mjs';
+import { calculateLevenshteinDistance, findSimilarOptions, formatSuggestions, enhanceErrorMessage } from '../src/lib/cli/option-suggestions.mjs';
 
 console.log('=== Testing Option Suggestion Feature ===\n');
 

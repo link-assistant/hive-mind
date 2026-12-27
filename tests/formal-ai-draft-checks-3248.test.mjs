@@ -14,7 +14,7 @@ import { test } from 'node:test';
 
 import { readFileSync } from 'node:fs';
 
-import { allRunsCompleted, CHECK_STATUS_CONTEXT_PREFIX, commitStatusForRun, missingRunStatus, selectDispatchedRuns, statusKey, unfinishedRunStatus } from '../scripts/formal-ai-draft-checks.lib.mjs';
+import { allRunsCompleted, CHECK_STATUS_CONTEXT_PREFIX, commitStatusForRun, missingRunStatus, selectDispatchedRuns, statusKey, unfinishedRunStatus } from '../src/lib/github/automation/formal-ai-draft-checks.mjs';
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
 const WORKFLOWS = ['release.yml', 'security.yml'];
@@ -75,7 +75,7 @@ test('a status is posted again only when it changes', () => {
 test('a run still unfinished at the deadline gets a terminal status, not pending forever', () => {
   const status = unfinishedRunStatus({ workflow: 'release.yml', run: run({ status: 'in_progress', conclusion: null }) }, 200);
   assert.deepEqual(status, { state: 'error', context: 'dispatched / release.yml', description: 'Checks and release: still in_progress after 200 min; open the run for its result', target_url: run().html_url });
-  const script = readFileSync(new URL('../scripts/formal-ai-draft-checks.mjs', import.meta.url), 'utf8');
+  const script = readFileSync(new URL('../src/lib/github/automation/commands/formal-ai-draft-checks.mjs', import.meta.url), 'utf8');
   assert.match(script, /run\.status !== 'completed'\) await post\(unfinishedRunStatus\(/u);
   assert.doesNotMatch(script, /until the next report/u);
 });

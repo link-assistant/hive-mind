@@ -22,7 +22,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { describeEchoedToolOutputSummary, replaceEchoedToolOutputSummary } from '../src/working-session-summary.lib.mjs';
+import { describeEchoedToolOutputSummary, replaceEchoedToolOutputSummary } from '../src/lib/sessions/working-session-summary.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -52,7 +52,7 @@ for (const summary of realSummaries) {
 }
 for (const notText of [null, undefined, '', 42]) assert.equal(replaceEchoedToolOutputSummary(notText), notText);
 
-const results = readFileSync(join(__dirname, '..', 'src', 'solve.results.lib.mjs'), 'utf8');
+const results = readFileSync(join(__dirname, '..', 'src', 'lib/github/solve/results.mjs'), 'utf8');
 assert.match(results, /resultSummary = replaceEchoedToolOutputSummary\(resultSummary\)/, 'applied before the summary is posted');
 
 console.log('PASS: issue #3211 an echoed tool output is not published as the working session summary');

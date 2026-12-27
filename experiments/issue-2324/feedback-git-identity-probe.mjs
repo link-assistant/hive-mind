@@ -8,7 +8,7 @@ import vm from 'node:vm';
 import process from 'node:process';
 import console from 'node:console';
 import { URL } from 'node:url';
-import { cleanupBranchFixture } from '../../scripts/task-fixture.lib.mjs';
+import { cleanupBranchFixture } from '../../src/lib/github/automation/fixtures/task-fixture.mjs';
 
 const operations = [];
 const identity = {};
@@ -45,11 +45,11 @@ const exportsFor = {
   'node:path': { join },
   'node:crypto': { randomUUID: () => 'fixture' },
   'node:timers/promises': { setTimeout: async () => {} },
-  '../scripts/github-actions.lib.mjs': {
+  '../src/lib/github/automation/actions.mjs': {
     gh: async () => {},
     ghApi: async endpoint => (endpoint.endsWith('/pulls') ? { number: 2, html_url: 'https://github.com/fixture/task/pull/2' } : { sha: 'fixture', object: { sha: 'fixture' } }),
   },
-  '../scripts/task-fixture.lib.mjs': {
+  '../src/lib/github/automation/fixtures/task-fixture.mjs': {
     fixtureBranch: () => 'e2e/integration/fixture',
     createBranchFixture: async ({ repository, baseBranch }) => ({ repository, baseBranch, issueNumber: 1, branches: [baseBranch] }),
     cleanupBranchFixture: resource =>

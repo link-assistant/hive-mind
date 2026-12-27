@@ -4,7 +4,7 @@
  * This tests the changes made for issue #869
  */
 
-import { createInteractiveHandler } from '../src/interactive-mode.lib.mjs';
+import { createInteractiveHandler } from '../src/lib/github/comments/interactive-mode.mjs';
 
 // Mock command-stream $ function that doesn't actually post to GitHub
 const mockDollar = async (strings, ...values) => {

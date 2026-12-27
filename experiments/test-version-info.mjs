@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
-// Test script for version-info.lib.mjs
+// Test script for lib/version/info.mjs
 
-import { getVersionInfo, formatVersionMessage } from '../src/version-info.lib.mjs';
+import { getVersionInfo, formatVersionMessage } from '../src/lib/version/info.mjs';
 
 console.log('Testing version-info library...\n');
 

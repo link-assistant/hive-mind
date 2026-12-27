@@ -7,7 +7,7 @@
  */
 
 import fs from 'node:fs/promises';
-import { containsKnownToken, getAllKnownLocalTokens, getSanitizationStats, sanitizeCommentBody } from '../src/token-sanitization.lib.mjs';
+import { containsKnownToken, getAllKnownLocalTokens, getSanitizationStats, sanitizeCommentBody } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 const [inputPath, outputPath] = process.argv.slice(2);
 

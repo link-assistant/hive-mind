@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { collectAndCommitDevelopmentLogArtifacts } from '../src/development-log.lib.mjs';
+import { collectAndCommitDevelopmentLogArtifacts } from '../src/lib/github/logs/development-log.mjs';
 
 test('publication only commits its own session files and preserves evidence after a hook rejects a retry', async t => {
   const root = await mkdtemp(join(tmpdir(), 'hive-development-publication-'));

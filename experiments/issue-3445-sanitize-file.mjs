@@ -1,7 +1,7 @@
 // Check that a file goes through the publication sanitizer unchanged (issue #3445).
 // Usage: node experiments/issue-3445-sanitize-file.mjs <file>
 import { readFileSync } from 'node:fs';
-import { sanitizeForPublication } from '../src/token-sanitization.lib.mjs';
+import { sanitizeForPublication } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 const text = readFileSync(process.argv[2], 'utf8');
 const output = await sanitizeForPublication(text, { includeEnvironmentCredentials: false });
 const changed = text.split('\n').filter((line, index) => line !== output.split('\n')[index]);

@@ -1,6 +1,6 @@
 // Steady-state cost of many small sanitize calls (one per log line).
 import { createSyncSanitizer, sanitize } from '@link-foundation/sensitive-data-sanitizer';
-import { sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
+import { sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
 const s = createSyncSanitizer({ credentialsOnly: true, transformation: { mode: 'hive-mask' } });
 const lines = ['[INFO] Running gh pr view 3741 --repo link-assistant/hive-mind', '   Checking CI status for commit 6aefa65ed4759711ecd1f6fcff951378465625ab', 'token=abcdefghijklmnopqrstuvwxyz123456 used'];
 for (let i = 0; i < 50; i++) for (const l of lines) s.sanitize(l);

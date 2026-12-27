@@ -10,9 +10,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
-import { getLoopToolFailure, hasLoopToolFailure, recordLoopToolFailure, resetLoopToolFailure } from '../src/automation-failure.lib.mjs';
-import { finalizeSolveProcess } from '../src/solve.finalize.lib.mjs';
-import { attachFinalLogIfMissing } from '../src/attach-logs-guarantee.lib.mjs';
+import { getLoopToolFailure, hasLoopToolFailure, recordLoopToolFailure, resetLoopToolFailure } from '../src/lib/automation/automation-failure.mjs';
+import { finalizeSolveProcess } from '../src/lib/cli/solve/finalize.mjs';
+import { attachFinalLogIfMissing } from '../src/lib/logging/attach-logs-guarantee.mjs';
 
 const finalize = async () => {
   const exits = [];
@@ -53,11 +53,18 @@ test('a run without a loop failure still exits 0', async () => {
 });
 
 test('every loop stop on a failed AI session records the failure', async () => {
-  for (const file of ['src/solve.auto-merge.lib.mjs', 'src/solve.watch.lib.mjs']) {
+  for (const file of ['src/lib/github/merge/auto-merge.mjs', 'src/lib/github/solve/watch.mjs']) {
     const source = await fs.readFile(new URL(`../${file}`, import.meta.url), 'utf8');
-    const stops = [...source.matchAll(/reason: '(tool_failure(?:_after_resume)?)'[\s\S]{0,600}?(?:return \{|break;)/g)];
-    assert.ok(stops.length > 0, file);
-    for (const [block, reason] of stops) assert.match(block, new RegExp(`recordLoopToolFailure\\(\\{ reason: '${reason}'`), `${file}: ${reason}`);
+    const reports = source.split('await reportAutomationStop({').slice(1);
+    const reasons = [];
+    for (const report of reports) {
+      const end = report.indexOf('});');
+      const reason = report.slice(0, end).match(/reason: '(tool_failure(?:_after_resume)?|usage_limit_reset_unknown)'/)?.[1];
+      if (!reason) continue;
+      reasons.push(reason);
+      assert.match(report.slice(end + 3).trimStart(), new RegExp(`^recordLoopToolFailure\\(\\{ reason: '${reason}'`), `${file}: ${reason}`);
+    }
+    assert.ok(reasons.includes('tool_failure'), file);
   }
 });
 

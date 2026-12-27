@@ -10,13 +10,13 @@
 
 import assert from 'node:assert/strict';
 
-import { buildAgentCommanderToolOptions } from '../src/agent-commander.lib.mjs';
-import { getLinoYargsFactory } from '../src/cli-arguments.lib.mjs';
-import { getClaudeEnv } from '../src/config.lib.mjs';
-import { createYargsConfig as createHiveYargsConfig, getSolvePassthroughOptionNames } from '../src/hive.config.lib.mjs';
+import { buildAgentCommanderToolOptions } from '../src/lib/agents/tools/agent-commander.mjs';
+import { getLinoYargsFactory } from '../src/lib/cli/arguments.mjs';
+import { getClaudeEnv } from '../src/lib/config/config.mjs';
+import { createYargsConfig as createHiveYargsConfig, getSolvePassthroughOptionNames } from '../src/lib/cli/hive/config.mjs';
 import { mapClaudeSubAgentModelToEnvValue, validateClaudeSubAgentModelName } from '../src/models/index.mjs';
-import { createYargsConfig as createSolveYargsConfig, SOLVE_OPTION_DEFINITIONS } from '../src/solve.config.lib.mjs';
-import { getFirstParsedPositionalArg, moveArgumentToFront, parseArgsWithYargs, parseCommandArgs } from '../src/telegram-solve-command.lib.mjs';
+import { createYargsConfig as createSolveYargsConfig, SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
+import { getFirstParsedPositionalArg, moveArgumentToFront, parseArgsWithYargs, parseCommandArgs } from '../src/lib/telegram/solve/command.mjs';
 
 const issueUrl = 'https://github.com/link-assistant/hive-mind/issues/1978';
 const repoUrl = 'https://github.com/link-assistant/hive-mind';
@@ -45,12 +45,12 @@ const telegramHiveUrl = await getFirstParsedPositionalArg(telegramHiveArgs, yarg
 const telegramHiveArgv = await parseArgsWithYargs(moveArgumentToFront(telegramHiveArgs, telegramHiveUrl), yargsFactory, createHiveYargsConfig);
 assert.equal(telegramHiveArgv.subAgentModel, 'sonnet');
 
-assert.equal(validateClaudeSubAgentModelName('SONNET').mappedModel, 'claude-sonnet-5-5');
+assert.equal(validateClaudeSubAgentModelName('SONNET').mappedModel, 'claude-sonnet-5-6');
 assert.equal(validateClaudeSubAgentModelName('inherit').mappedModel, 'inherit');
 assert.equal(validateClaudeSubAgentModelName('claude-future-9-20990101').mappedModel, 'claude-future-9-20990101');
 assert.equal(validateClaudeSubAgentModelName('anthropic/claude-future-9').mappedModel, 'anthropic/claude-future-9');
 assert.equal(validateClaudeSubAgentModelName('not-a-model').valid, false);
-assert.equal(mapClaudeSubAgentModelToEnvValue('sonnet'), 'claude-sonnet-5-5');
+assert.equal(mapClaudeSubAgentModelToEnvValue('sonnet'), 'claude-sonnet-5-6');
 assert.equal(mapClaudeSubAgentModelToEnvValue('INHERIT'), 'inherit');
 assert.equal(mapClaudeSubAgentModelToEnvValue('claude-future-9-20990101'), 'claude-future-9-20990101');
 
@@ -69,7 +69,7 @@ try {
 }
 
 const claudeToolOptions = buildAgentCommanderToolOptions({ subAgentModel: 'sonnet' }, 'claude');
-assert.equal(claudeToolOptions.extraEnv.CLAUDE_CODE_SUBAGENT_MODEL, 'claude-sonnet-5-5');
+assert.equal(claudeToolOptions.extraEnv.CLAUDE_CODE_SUBAGENT_MODEL, 'claude-sonnet-5-6');
 
 const codexToolOptions = buildAgentCommanderToolOptions({ subAgentModel: 'claude-opus-4-8' }, 'codex');
 assert.equal(codexToolOptions.extraEnv?.CLAUDE_CODE_SUBAGENT_MODEL, undefined, 'non-Claude tools must not receive Claude sub-agent env');

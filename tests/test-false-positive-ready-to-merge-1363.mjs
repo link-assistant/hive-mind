@@ -57,7 +57,7 @@ console.log('📋 Three-Way Discrimination: no_checks + MERGEABLE + hasWorkflows
 
 /**
  * Simulates the FIXED getMergeBlockers logic for the `no_checks` path.
- * This mirrors the actual logic in src/solve.auto-merge.lib.mjs after the fix.
+ * This mirrors the actual logic in src/lib/github/merge/auto-merge.mjs after the fix.
  */
 function simulateFixedNoCiLogic({ ciStatus, mergeStatus, repoWorkflows }) {
   const blockers = [];

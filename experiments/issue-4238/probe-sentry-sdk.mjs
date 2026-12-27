@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { sanitizeSentryLog } from '../../src/instrument.sanitize.lib.mjs';
+import { sanitizeSentryLog } from '../../src/lib/telemetry/instrument.sanitize.mjs';
 
 const require = createRequire(import.meta.url);
 const Sentry = require('@sentry/node');

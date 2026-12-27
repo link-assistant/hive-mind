@@ -24,7 +24,7 @@
  * @see https://github.com/link-foundation/start/issues/162
  */
 
-import { resumeSessionsOnLaunch } from '../src/bot-lifecycle.lib.mjs';
+import { resumeSessionsOnLaunch } from '../src/lib/telegram/state/lifecycle.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 console.log('Testing issue #2189: startup reconciles still-running isolated executions');

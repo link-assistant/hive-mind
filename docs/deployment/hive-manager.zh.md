@@ -1,5 +1,7 @@
 # Hive Mind Manager (语言: [en](hive-manager.md) • zh • [hi](hive-manager.hi.md) • [ru](hive-manager.ru.md))
 
+[Control Center 迁移操作指南](control-center/README.md)
+
 `hive-manager` 可在本地部署主机、通过开发机的 SSH 或在 Hive Mind 镜像中运行，随 `@link-assistant/hive-mind` 一同发布。如需单独使用而不安装软件包，可下载脚本或将其传给 Bash。
 
 ```bash
@@ -40,7 +42,7 @@ try {
 | `collectTaskEvidence(tasks, { uuid, attempt })` | 返回有长度限制的尝试日志摘要。两个选择函数省略 `attempt` 时均取最近一次尝试。                                                           | `tasks report --collect UUID`    |
 | `previewTaskRecordRepair({ uuids, appFolder })` | 读取 start-command 的存储并检查运行中的 Docker 快照。对匹配 UUID 返回带容器名的 `eligible` 或 `ambiguous`。无合格快照则该 UUID 无结果。 | `tasks repair-records [UUID...]` |
 
-将 start-command JSON 任务清单或现有快照中的 `executions` 数组传给检查函数。`collectTaskEvidence` 读取选定记录中的 `logPath`。只提供任务主机上的可信记录。记录修复预览需 start-command 0.44.0 或 0.45.0 的可执行文件（`$`）及位于 `PATH` 的 Docker。`appFolder` 默认取 `START_APP_FOLDER` 或 `~/.start-command`。`uuids` 为空或省略时检查全部记录。
+将 start-command JSON 任务清单或现有快照中的 `executions` 数组传给检查函数。`collectTaskEvidence` 读取选定记录中的 `logPath`。只提供任务主机上的可信记录。记录修复预览需 start-command 0.44.0 至 0.48.0 或 1.0.0 的可执行文件（`$`）及位于 `PATH` 的 Docker。`appFolder` 默认取 `START_APP_FOLDER` 或 `~/.start-command`。`uuids` 为空或省略时检查全部记录。
 
 根据 `HiveManagerError.code` 处理无效选择（`INVALID_INPUT`、`TASK_NOT_FOUND`、`ATTEMPT_NOT_FOUND`、`TASK_WINDOW_UNAVAILABLE`）以及修复依赖或读取故障（`START_COMMAND_UNAVAILABLE`、`TASK_RECORDS_UNAVAILABLE`、`DOCKER_INSPECTION_FAILED`）。预览会报告歧义。只有 `tasks repair-records --apply` 在复核资格后接管快照并连接监视进程。部署配置、调度、事故通知和秘密由运营者管理。部署应用、接管及发布沿用既有 CLI 批准参数。
 
@@ -67,6 +69,10 @@ hive-manager deploy --env-file ./telegram.env apply
 hive-manager deploy logs --follow --tail 60
 ```
 
+默认由 Telegram 主管队列。使用 `--use-orchestrator` 按需启动本地辅助容器，或设置 `HIVE_MIND_MASTER=orchestrator` 将 API 作为主进程。详见[任务调度](../ORCHESTRATOR.zh.md)。
+
+要在 Telegram 旁运行受管理的 X 提及客户端，请参阅[实验性 X 机器人](../X-BOT.zh.md)。
+
 选择 `--variant dind` 可让实例使用自己的 Docker 守护进程。嵌套状态存放在特权容器的专用 `<name>-dind-data` 卷中。普通部署默认用 Screen 隔离。需要主机 Docker 守护进程时选 `--docker-socket /var/run/docker.sock`。主机套接字会把守护进程的控制权交给实例。DinD 也可用这个选项透传主机镜像，并保留嵌套守护进程。[Docker 部署选项](../DOCKER.zh.md)
 
 Manager 将 Git 身份保存在状态目录下的 `git/config`。如果从手动挂载主机套接字的部署迁移，旧的 `gitconfig` 文件可在初始化 `git` 目录时用于生成 `git/config`。后续部署保留托管配置。
@@ -74,6 +80,44 @@ Manager 将 Git 身份保存在状态目录下的 `git/config`。如果从手动
 用 `--image IMAGE` 选标签、摘要或兼容自定义镜像。`--no-pull` 使用已存在的镜像。若运行 Telegram 机器人之外的服务，可通过 `apply -- COMMAND ARG...` 传入启动命令。`deploy prepare` 不打断运行即可准备镜像。
 
 DinD 和主机套接字实例使用任务镜像来运行 Docker 隔离任务。Manager 通过 `HIVE_MIND_DOCKER_ISOLATION_IMAGE` 传入完整引用。默认复用部署镜像，因此 DinD 镜像只存一次。部署使用 `latest` 等可变标签时，仅当镜像内置的发布标签仍指向同一镜像才固定该标签，例如 `konard/hive-mind-dind:2.49.0`。标签缺失时由 `deploy prepare` 和 `apply` 拉取。用 `--task-image IMAGE`、配置键 `task-image=` 或环境文件中的 `HIVE_MIND_DOCKER_ISOLATION_IMAGE` 选其他任务镜像。环境文件的 `HIVE_MIND_DOCKER_ISOLATION_IMAGE_TAG` 必须是 `2.49.0` 一类的标签，会与部署镜像所在仓库组合。带主机套接字的 DinD 只透传任务镜像。`io.github.link-assistant.hive-manager.task-image` 标签记录所选镜像。`deploy prepare`、`apply` 和 `update` 会拉取明确选择的引用，即使本地已有同名标签。部署本地镜像时配合 `apply` 或 `update` 使用 `--no-pull`。
+
+<a name="migrate-persistent-bot-state"></a>
+
+### 迁移机器人的持久状态
+
+将主机的 `<state-dir>/hive` 以可写方式绑定到根容器的 `/home/box/.hive-mind`。仅挂载认证目录时，状态可能留在容器可写层。更换容器会丢失这些文件，主机 Docker 守护进程也无法将 `state/solve-locks` 映射到任务容器。`apply` 和 `update` 在切换前检查新容器。用相同名称和状态目录运行 `deploy doctor` 检查现有实例。
+
+1. 等队列清空、任务结束后停止机器人。保留已停止的容器，私下备份整个主机状态目录。主机备份不包含容器可写层。
+2. 选择权威数据源。`host` 复制状态目录下原有的 `state/`、`logs/` 和 `merged-pr-sweeper.json`。`container` 复制已停止容器内的整个 `/home/box/.hive-mind`。两处都有数据时，分别备份并离线核对。命令保留原件，若目标 `hive` 已存在，即使为空也会拒绝覆盖。备份后将其移开。若正确的数据已在 `hive` 中，跳过迁移。
+3. 使用原部署配置和镜像。下面准备的本地镜像用于设置文件所有者。通过 SSH 操作时，在每个 `deploy` 前加 `--host HOST`，路径使用目标主机上的路径。
+
+```bash
+hive-manager deploy --profile ./instance prepare
+hive-manager deploy --profile ./instance stop
+# 备份后只执行一条迁移命令。
+hive-manager deploy --profile ./instance migrate-state host
+# hive-manager deploy --profile ./instance migrate-state container
+hive-manager deploy --profile ./instance apply
+hive-manager deploy --profile ./instance doctor
+```
+
+使用 Control Center 时，复制完成后用 [cc8679b](https://github.com/link-assistant/hive-mind-control-center/commit/cc8679b) 或更新版本的本地或远程部署脚本重新部署，沿用实例名和状态目录。重启无法更改挂载。检查失败时保留备份并恢复原容器。
+
+在部署主机上替换实例名和已安装的任务镜像，检查最终容器并运行 DooD 解析器。应看到 `bind true` 和主机规范路径，源路径以 `/hive/state/solve-locks` 结尾，目标为 `/home/box/.solve-locks`。恢复队列前检查机器人健康状态。
+
+```bash
+docker inspect --format '{{range .Mounts}}{{if eq .Destination "/home/box/.hive-mind"}}{{println .Type .RW .Source}}{{end}}{{end}}' hive-mind
+docker exec -i --user box hive-mind bash -c 'cd "$(dirname "$(readlink -f "$(command -v hive)")")" && node --input-type=module' <<'JS'
+import { mkdir } from 'node:fs/promises';
+import { resolveDockerIsolationMountSources } from './lib/docker/mount-namespace.mjs';
+const source = '/home/box/.hive-mind/state/solve-locks';
+await mkdir(source, { recursive: true, mode: 0o700 });
+console.log(await resolveDockerIsolationMountSources({
+  mounts: [{ source, target: '/home/box/.solve-locks' }],
+  image: 'konard/hive-mind:latest',
+}));
+JS
+```
 
 <a name="profiles-and-remote-use"></a>
 
@@ -122,7 +166,7 @@ HIVE_MANAGER_PACKAGE_VERSION="$release" HIVE_MANAGER_PACKAGE_DIAGNOSTICS=1 \
 
 运行时校验器接受能够报告有效 Claude
 Code 版本标签的版本。标准任务镜像运行当前上游 Codex，选择
-活动目录中最新的 Sol。明确指定原生存储路径时
+目录中可用的 GPT-6.3 Astra 或更新的 Astra 版本。明确指定原生存储路径时
 使用已审查的原生适配器。手动安装时，安装
 当前稳定的 `@openai/codex` 软件包并设置 `HIVE_MIND_ALLOW_STOCK_CODEX=1`，在
 校验器和使用它的 Hive Mind 进程环境中启用该变量。
@@ -210,7 +254,7 @@ hive-manager deploy --profile ./production.conf --force update
 
 ### 按配置执行自动修复
 
-在 Linux Docker 守护进程的主机上用 Node.js 24.15.0 或更新版本 和本地 Unix 套接字运行 `deploy auto-fix`。主机和现有部署需用同一 Manager 版本。任务检查以 `box` 用户运行。Docker 任务恢复需要从该实例访问任务守护进程及存储。修复记录需要 start-command 0.44.0 或 0.45.0。应用与状态检查以 root 使用 `flock`。可选的守护进程启动需要 systemd 和默认套接字。照常传部署配置和 OpenSSH 路由参数，配置在选定主机读取。
+在 Linux Docker 守护进程的主机上用 Node.js 24.15.0 或更新版本 和本地 Unix 套接字运行 `deploy auto-fix`。主机和现有部署需用同一 Manager 版本。任务检查以 `box` 用户运行。Docker 任务恢复需要从该实例访问任务守护进程及存储。修复记录需要 start-command 0.44.0 至 0.48.0 或 1.0.0。应用与状态检查以 root 使用 `flock`。可选的守护进程启动需要 systemd 和默认套接字。照常传部署配置和 OpenSSH 路由参数，配置在选定主机读取。
 
 预览以 JSON 返回，读取主机运行时长、有限的日志计数和 Docker 状态。检查内存以及主机、部署状态、回执和守护进程文件系统的可用块和 inode。它从执行存储盘点任务，报告已观察到的监视进程与已记录的连接，以及缺少记录的活动 Docker 容器。监视观察是即时检查。执行中记录若未发现监视进程，需要运营者复核。现有任务容器和监视进程会保留。
 
@@ -285,7 +329,24 @@ hive-manager deploy --profile PROFILE tool-services --tools codex,claude --apply
 
 部署和主机包支持这些操作后，Control Center 调度器可切换依赖、全局工具和服务维护命令。切换前在预发环境对照 JSON 预览与现有运行手册，检查备份、保留范围和服务阻塞项。固定镜像的重新部署会恢复其中固定的依赖。[队列工作分类](../../tests/queue-work-accounting-4021.test.mjs) 在接纳任务时扣除空闲守护进程。
 
-`tasks status ID` 报告单次执行。`tasks report` 统计状态并以 JSON 列出近期失败、退出和内存证据。`tasks attach ID --read-only` 跟随活动任务，`tasks resume ID` 重启存储的执行，`tasks resume-all` 对账运行记录和监视进程。`tasks cleanup-dry-run [ID]` 预览过期记录或容器清理，`tasks cleanup [ID]` 执行清理。`tasks alias` 与 `tasks rename` 调整任务名称，`tasks upload-log ID` 启动脱敏上传。支持哪些参数取决于已安装的 [start-command](https://github.com/link-foundation/start)。
+在 `tasks status ID`、`tasks stop ID` 和 `tasks report --collect ID` 中可使用会话 UUID、执行 UUID、仓库 URL、议题 URL 或拉取请求 URL。URL 按 UUID 顺序选择所有匹配任务，只停止活动任务。可选 `--output-format json`、`text` 或 `links-notation`。JSON 对 URL 返回数组，对 UUID 返回单个对象。确认任务退出前请检查 `launchPending` 和 `stopPending`。
+
+对于 Docker，`tasks stop ID --stop-timeout 2` 会在两秒后强制终止。默认等待三秒，可用 `HIVE_MIND_STOP_TIMEOUT_SECONDS` 设置，最长十秒。使用 `--force` 立即终止。在 Telegram 中，`/stop URL` 停止任务，`/stop URL --force` 要求立即终止，单独使用 `/stop` 暂停在聊天中接收任务。
+
+等待中的 Codex 任务共用登录文件旁的登记表。登录变更、定期配额检查和重置时间都会触发访问验证。退出登录会删除共享凭据。如果存储的登录信息通过验证，但守护进程仍提示授权已撤销，请保留新凭据，执行 `codex app-server daemon restart`，重新打开客户端并验证访问权限。参见 [Codex #69820](https://github.com/openai/codex/issues/69820) 和 [#54184](https://github.com/openai/codex/issues/54184)。
+
+`tasks report` 统计状态并以 JSON 列出近期失败、退出和内存证据。`tasks attach ID --read-only` 跟随活动任务，`tasks resume ID` 重启存储的执行，`tasks resume-all` 对账运行记录和监视进程。`tasks cleanup-dry-run [ID]` 预览过期记录或容器清理，`tasks cleanup [ID]` 执行清理。`tasks alias` 与 `tasks rename` 调整任务名称，`tasks upload-log ID` 启动脱敏上传。支持哪些参数取决于已安装的 [start-command](https://github.com/link-foundation/start)。
+
+使用 `tasks list --limit NUMBER` 以所选格式显示最新记录。Hive Mind 镜像包含针对 Docker 后台任务的 start-command 补丁。使用 start-command 1.0.4 或 1.1.0 时，本地启动进程退出后，`tasks status`、`$ --status` 和 `$ --list` 会修复仍标记为启动中的记录。查询会核对 Docker 的执行和会话标签、容器身份及起止时间，然后在持有存储锁时保存退出码和时间戳，并清除 `launchPending`。如果启动进程仍在运行、Docker 无法确认容器已退出、记录发生变化或锁被占用，查询会保留原记录。
+
+1.1.0 在每次轮询时将删除和暂停状态记入日志，无需获取执行锁。读取时立即可见，下次写入时会合并到执行记录中。1.0.4 在存储繁忙时跳过写入。Links 镜像使用单独的锁。Docker 启动器会在停止容器前重试获取写锁。如果最终保存也失败，后续查询可根据停止凭据核对已删除容器的启动记录。使用 `START_DEBUG=1` 输出诊断信息。遇到 `LAUNCH_PERSISTENCE_FAILED` 时，可用会话或执行 ID 运行 `tasks report --incident ID`，同时查看锁错误和 Docker 退出状态。
+
+如果在独立主机上用 npm 安装了 start-command 1.0.4 或 1.1.0，请从已安装的 Hive Mind 软件包应用同一补丁。该脚本也为 0.48.0 和 1.0.0 至 1.0.2 提供早期的清理和退出证据修复。
+
+```bash
+npm_root="$(npm root -g)"
+bash "$npm_root/@link-assistant/hive-mind/src/hive-manager/task/apply-start-command-fixes.sh" "$npm_root/start-command"
+```
 
 删除失败 Docker 任务容器前，先运行 `tasks backup-container CONTAINER --output NEW_DIRECTORY` 保存，再用 `tasks cleanup-backed-up NEW_DIRECTORY` 预览删除。把批准摘要传给 `--apply SHA256`，校验备份及身份后只删除确切停止容器。旧容器无任务标签时给备份命令加 `--execution UUID`。Manager 核对记录中的容器、会话和退出码。用 `deploy tasks` 时，选择持久挂载上空间充足的目录。私有备份是扁平导出，用 `tar -tzf NEW_DIRECTORY/filesystem.tar.gz` 检查。另行保存挂载数据和任务日志。[Docker export](https://docs.docker.com/reference/cli/docker/container/export/)
 
@@ -330,13 +391,17 @@ hive-manager tasks recover-failed --execution UUID --attempt 2 --max-resumes 2 -
 
 `tasks check-uploads` 采样 Linux 同用户的上传及脱敏进程。默认检查运行至少 30 分钟、三秒内平均占单 CPU 至少 80%、没有观察到 I/O 进展的进程。`--terminate PID` 复核身份与进展后向选定进程发信号。
 
-Docker 脱离终端的续跑正在执行、记录仍为较早结束的尝试时用 `tasks repair-records [UUID]`。预览核对确切标签、启动时间、快照和原命令。用 `--apply` 接管合格快照并连接完成监视进程。支持 start-command 0.44.0 和 0.45.0 的执行存储。记录已标为运行时用 `tasks resume-all`。
+Docker 脱离终端的续跑正在执行、记录仍为较早结束的尝试时用 `tasks repair-records [UUID]`。预览核对确切标签、启动时间、快照和原命令。用 `--apply` 接管合格快照并连接完成监视进程。支持 start-command 0.44.0 至 0.48.0 或 1.0.0 的执行存储。记录已标为运行时用 `tasks resume-all`。
 
 `tasks report --group` 统计重复失败，包括之后成功的任务曾有的失败，并按后端、分类和退出码分组。`tasks report --incident UUID --attempt NUMBER --destination OWNER/REPO` 预览单个确认故障的事故，默认最近尝试。故障属于现有开放问题时加 `--follow-up ISSUE_NUMBER`。审阅 JSON 后用 `--publish REVIEW_DIGEST` 创建问题或发布批准的评论。报告含执行 ID、时间、后端、退出状态和分类。需要日志可另用 `tasks upload-log ID` 上传。
 
+启动器报告 `LAUNCH_PERSISTENCE_FAILED` 表示 Docker 已启动容器，但启动器未能保存执行记录。管理器将会话和对应的执行合并计数，归入 `launch-persistence-failed` 组。使用 `--collect` 或 `--incident` 时可提供任一 UUID。有执行记录时，两个 UUID 都指向同一次尝试。即使只有会话记录且没有退出码，也可以预览启动失败的事故报告。
+
+证据包括启动警告，有日志时还包括 `zeroTurns` 标记。如果启动已停止、阻塞式启动门未放行，且没有命令执行的迹象，报告还会设置 `taskNeverStarted`。带超时的启动门可能自行放行。事故预览只包含已知的警告字段和可识别的数据库锁错误，省略其他诊断文本。
+
 `tasks report --group --by-signature` 也按 solver 已知结果分组，如空仓库、工作区有修改、重启次数用完或 Codex 输出上限。每次尝试读取末尾最多 512 KiB。证据不足以判断原因时，返回没有签名的组。
 
-`tasks report --collect UUID [--attempt NUMBER]` 检查所选尝试日志最多 4 MiB。报告快速成功、重试及重连计数，以及重复命令、MCP 调用或消息。输出包含计数和分类，省略原日志行。收集历史记录需要已存日志偏移量来区分尝试。
+`tasks report UUID [--attempt NUMBER]` 是 `tasks report --collect UUID [--attempt NUMBER]` 的简写，检查所选尝试日志最多 4 MiB。报告失败特征、快速成功、重试及重连计数，以及重复命令、MCP 调用或消息。输出包含计数和分类，省略原日志行。收集历史记录需要已存日志偏移量来区分尝试。
 
 重复失败时用 `--routes /path/to/routes.json` 代替 `--follow-up`。文件由运行命令的环境读取，用 `deploy tasks` 时放在容器内。从 `tasks report --group` 复制 `backend`、`kind` 和 `exitCode`，填入所选目标仓库的问题号。按特定原因路由时还可从 `tasks report --group --by-signature` 复制选填的 `signature`。
 

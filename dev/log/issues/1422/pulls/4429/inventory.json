@@ -1,0 +1,35 @@
+{
+  "base": "ca4610d10733e13d3ce1a1026e28287c04cad91c",
+  "before": {
+    "sourceFiles": 767,
+    "directlyInSrc": 618,
+    "overWarning": {
+      "src": 618,
+      "src/native-gemini/recipe": 26
+    },
+    "githubFiles": 0,
+    "legacyLibraryNames": 631
+  },
+  "after": {
+    "sourceFiles": 820,
+    "directlyInSrc": 27,
+    "overWarning": {
+      "src": 27,
+      "src/lib/agents": 18,
+      "src/lib/claude/runtime": 18,
+      "src/lib/codex": 16,
+      "src/lib/formal-ai": 16,
+      "src/lib/github/merge": 19,
+      "src/lib/github/pulls": 19,
+      "src/lib/github/solve": 17,
+      "src/lib/prompts": 23,
+      "src/lib/sessions": 19,
+      "src/lib/solve": 25,
+      "src/lib/telegram": 19,
+      "src/native-gemini/recipe": 26
+    },
+    "githubFiles": 185,
+    "legacyLibraryNames": 0
+  },
+  "moves": 663
+}

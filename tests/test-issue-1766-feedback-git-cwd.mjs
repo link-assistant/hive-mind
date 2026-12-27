@@ -8,7 +8,7 @@
 
 import assert from 'node:assert/strict';
 
-import { detectAndCountFeedback } from '../src/solve.feedback.lib.mjs';
+import { detectAndCountFeedback } from '../src/lib/github/solve/feedback.mjs';
 
 function commandFromTemplate(strings, values) {
   return strings.reduce((command, part, index) => `${command}${part}${index < values.length ? String(values[index]) : ''}`, '');

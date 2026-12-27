@@ -9,10 +9,10 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { DockerMountBackingError, resolveDockerIsolationMountSources } from '../src/docker-mount-namespace.lib.mjs';
-import { planDockerGitConfig } from '../src/isolation-runner.git-config.lib.mjs';
-import { buildDockerIsolationStartArgs } from '../src/isolation-runner.lib.mjs';
-import { getDockerIsolationAuthMounts } from '../src/isolation-runner.mounts.lib.mjs';
+import { DockerMountBackingError, resolveDockerIsolationMountSources } from '../src/lib/docker/mount-namespace.mjs';
+import { planDockerGitConfig } from '../src/lib/docker/isolation/git-config.mjs';
+import { buildDockerIsolationStartArgs } from '../src/lib/docker/isolation/index.mjs';
+import { getDockerIsolationAuthMounts } from '../src/lib/docker/isolation/mounts.mjs';
 
 const execute = promisify(execFile);
 const home = '/home/box';
@@ -131,7 +131,7 @@ test('only Git config can fall back when a Docker backing check fails', async ()
   assert.ok(args.includes(`/daemon/gh:${ghDirectory}`));
   assert.ok(args.includes(`GIT_CONFIG_GLOBAL=${gitDirectory}/config`));
   assert.ok(!args.includes(`${gitDirectory}:${gitDirectory}`));
-  assert.match(args.at(-1), /while \[ ! -e "\$gate" \]; do/u);
+  assert.match(args.at(-1), /while \[ ! -e "\$gate" \] && \[ "\$i" -lt 3000 \]; do/u);
   await assert.rejects(launch(false), error => error instanceof DockerMountBackingError && error.message.includes(ghDirectory));
 });
 
@@ -152,7 +152,12 @@ test('a managed setup seeds its persistent Git config from the saved DooD identi
     `#!/usr/bin/env bash
 set -eu
 case "$1 $2" in
-  'container inspect') [[ $4 == *'.State.Health'* ]] && printf 'healthy\\n' ;;
+  'container inspect')
+    case "$4" in
+      *'.Mounts'*) sed -n 's|^type=bind,source=\\(.*\\),target=/home/box/[.]hive-mind$|bind true \\1|p' docker-create ;;
+      *'.State.Health'*) printf 'healthy\\n' ;;
+      *) exit 1 ;;
+    esac ;;
   'image inspect') printf 'sha256:fixture\\n' ;;
   'run --pull')
     for argument; do

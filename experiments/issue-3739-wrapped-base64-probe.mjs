@@ -1,7 +1,7 @@
 // Issue #3739: how @link-foundation/sensitive-data-sanitizer handles a base64
 // blob wrapped across lines (synthetic token). Prints library findings and the
 // library's own preserveEncoding output.
-import { loadSensitiveDataSanitizer } from '../src/sensitive-data-sanitizer.lib.mjs';
+import { loadSensitiveDataSanitizer } from '../src/lib/logging/sanitize/sensitive-data-sanitizer.mjs';
 const lib = loadSensitiveDataSanitizer();
 const TOKEN = `gho_${'A'.repeat(12)}SYNTHETIC0000NotARealToken${'1'.repeat(10)}`.slice(0, 40);
 const encoded = Buffer.from(JSON.stringify({ token: TOKEN, note: 'keep me' })).toString('base64');

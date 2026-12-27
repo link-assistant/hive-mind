@@ -4,6 +4,10 @@
 
 Demonstrate Hive Mind on a real GitHub issue. Let the prospect review the resulting pull request before offering chat access.
 
+![Sales script flowchart: from a greeting to a private chat invitation](assets/sales-script/sales-script.en.png)
+
+[Download the 2,400 × 2,400 PNG](assets/sales-script/sales-script.en.png) · [Open the SVG](assets/sales-script/sales-script.en.svg)
+
 | Stage                  | What to say or do                                                                                                                                                  | If they say no                                                            |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
 | Say hello              | “Hi! Would you like to keep in touch?”                                                                                                                             | Thank them and end the conversation.                                      |
@@ -14,6 +18,8 @@ Demonstrate Hive Mind on a real GitHub issue. Let the prospect review the result
 | Offer self-service     | “Would you like to start your own tasks in our chat?” If they agree, send the invitation link privately and show how to submit their next issue.                   | Revisit the invitation later if they are interested.                      |
 
 For a public point of contact or to arrange a demonstration, [message @drakonard on Telegram](https://t.me/drakonard). Use an invitation for the chat you actually operate. The [original sales diagrams and case study](case-studies/issue-4236/README.md) document the conversation behind this script.
+
+![Sales script flowchart in SVG](assets/sales-script/sales-script.en.svg)
 
 ## Resale pitch
 

@@ -11,7 +11,7 @@
  * repository and reported "Fork exists but not accessible".
  */
 
-import { parseForkFullNameFromGhOutput } from '../src/github-repository-names.lib.mjs';
+import { parseForkFullNameFromGhOutput } from '../src/lib/github/repositories/repository-names.mjs';
 import { readFileSync } from 'fs';
 
 let testsPassed = 0;
@@ -60,7 +60,7 @@ runTest('strips .git suffix from clone-style URLs', () => {
 });
 
 runTest('repository setup uses the dotted-name-safe parser', () => {
-  const source = readFileSync(new URL('../src/solve.repository.lib.mjs', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/lib/github/repositories/repository.mjs', import.meta.url), 'utf8');
   if (!source.includes('parseForkFullNameFromGhOutput(forkOutput)')) {
     throw new Error('setupRepository should parse gh repo fork output with parseForkFullNameFromGhOutput');
   }

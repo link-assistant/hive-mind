@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { draftFailureMessage, selectSessionLog } from '../scripts/formal-ai-draft.lib.mjs';
+import { draftFailureMessage, selectSessionLog } from '../src/lib/github/automation/formal-ai-draft.mjs';
 
 const script = fileURLToPath(new URL('../scripts/formal-ai-draft.mjs', import.meta.url));
 const FINISHED = '⚠️  Finished without changes: the session produced no change: no new commit, no file change and no comment';
@@ -96,7 +96,7 @@ fi
 exit 0
 `
     );
-    writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n');
+    writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[[]]"\n');
     chmodSync(join(bin, 'docker'), 0o755);
     chmodSync(join(bin, 'gh'), 0o755);
 

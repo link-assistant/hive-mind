@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
-import { buildResumeCommand } from '../../src/session-resume.lib.mjs';
-import { buildShellCommand } from '../../src/shell-command.lib.mjs';
-import { checkResumedDockerStartup, cleanupFailedResumeSnapshot } from '../../src/isolation-runner.resume.lib.mjs';
+import { buildResumeCommand } from '../../src/lib/sessions/resume.mjs';
+import { buildShellCommand } from '../../src/lib/runtime/shell-command.mjs';
+import { checkResumedDockerStartup, cleanupFailedResumeSnapshot } from '../../src/lib/docker/isolation/resume.mjs';
 
 const run = promisify(execFile);
 const original = `issue-2630-${randomUUID()}`;

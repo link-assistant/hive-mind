@@ -21,9 +21,9 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1801
  */
 
-import { appendPullRequestLine, formatSessionCompletionMessage } from '../src/work-session-formatting.lib.mjs';
-import { escapeMarkdown } from '../src/telegram-markdown.lib.mjs';
-import { isTelegramFormattingError, buildTelegramFormattingFallbackText, stripTelegramMarkdown } from '../src/telegram-safe-reply.lib.mjs';
+import { appendPullRequestLine, formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
+import { escapeMarkdown } from '../src/lib/telegram/messages/telegram-markdown.mjs';
+import { isTelegramFormattingError, buildTelegramFormattingFallbackText, stripTelegramMarkdown } from '../src/lib/telegram/messages/telegram-safe-reply.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
 /**
@@ -209,7 +209,7 @@ console.log('\n  Simulator reproduces and then resolves the production error:');
 console.log('\n  Verbose logging surfaces original + fallback + byte-offset context:');
 {
   // Import here to keep top-of-file imports tidy.
-  const { installTelegramFormattingFallback } = await import('../src/telegram-safe-reply.lib.mjs');
+  const { installTelegramFormattingFallback } = await import('../src/lib/telegram/messages/telegram-safe-reply.mjs');
 
   const logged = [];
   const originalError = console.error;

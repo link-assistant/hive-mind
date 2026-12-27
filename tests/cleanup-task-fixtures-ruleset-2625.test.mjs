@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { cleanupStaleFixtures, describeRetainedBranches, isBranchDeletionForbidden, isBranchDeletionRuleViolation } from '../scripts/cleanup-task-fixtures.lib.mjs';
+import { cleanupStaleFixtures, describeRetainedBranches, isBranchDeletionForbidden, isBranchDeletionRuleViolation } from '../src/lib/github/automation/fixtures/cleanup-task-fixtures.mjs';
 
 const repository = 'o/r';
 const ruleError = 'gh: Repository rule violations found\n\nCannot delete this branch\n\n (HTTP 422)';
@@ -78,12 +78,14 @@ test('a rule that cannot be detected beforehand is still classified from the DEL
 
 test('required branch deletion fails with instructions while a dry run can preview the same ruleset', async () => {
   const options = { rules: [deletionRule], requireBranchDeletion: true };
-  const { result, calls } = await scenario(options);
+  const { result, calls, warnings } = await scenario(options);
+  assert.match(warnings[0], /^::error title=Fixture branches retained::.*administrator.*ruleset exclusion/);
   assert.match(result.errors.join('\n'), /3 fixture branch\(es\) retained.*ruleset exclusion/);
   assert.equal(calls.filter(call => call.method === 'DELETE').length, 0);
   const preview = await scenario({ ...options, dryRun: true });
   assert.deepEqual(preview.result.errors, []);
   assert.equal(preview.warnings.length, 1);
+  assert.match(preview.warnings[0], /^::notice title=Fixture branches retained::.*administrator/);
   assert.equal(preview.calls.filter(call => ['PATCH', 'DELETE'].includes(call.method)).length, 0);
 });
 
@@ -100,7 +102,9 @@ test('a token that may always bypass the rule deletes the branches', async () =>
 });
 
 test('other DELETE failures remain fatal', async () => {
-  const { result } = await scenario({ rules: [], deleteError: 'HTTP 503: unavailable' });
+  const { result, warnings } = await scenario({ rules: [], deleteError: 'HTTP 503: unavailable' });
+  assert.equal(warnings.length, 3);
+  for (const warning of warnings) assert.match(warning, /^::error title=Fixture cleanup failed::.*HTTP 503: unavailable/);
   assert.equal(result.errors.length, 3);
   assert.deepEqual(result.retainedBranches, []);
 });
@@ -115,4 +119,42 @@ test('the warning stays short when hundreds of branches are retained', () => {
   assert.match(message, /^180 fixture branch\(es\)/);
   assert.match(message, /and 175 more/);
   assert.ok(message.length < 400);
+});
+
+test('fixture ownership does not spread through PR chains, reused branches or matching fork names', async () => {
+  const fixture = 'e2e/hello-world/1/agent';
+  const pull = (number, base, ref, repo = repository, state = 'open') => ({ number, state, base: { ref: base }, head: { ref, sha: ref, repo: { full_name: repo } } });
+  const pulls = [
+    // Neither a chain through a solver branch nor a matching fork ref makes a PR a fixture.
+    pull(1, fixture, 'issue-1-shared'),
+    pull(2, 'issue-1-shared', 'issue-1-unrelated'),
+    pull(3, 'main', fixture, 'other/fork'),
+    // Only one closed PR still owns the current tip of its solver branch.
+    pull(4, fixture, 'issue-1-reused', repository, 'closed'),
+    pull(5, fixture, 'issue-1-gone', repository, 'closed'),
+    pull(6, fixture, 'issue-1-solver', repository, 'closed'),
+    // An unrelated open PR still needs this branch.
+    pull(7, fixture, 'issue-1-active'),
+    pull(8, 'main', 'issue-1-active'),
+    pull(9, fixture, 'main', repository, 'closed'),
+  ];
+  for (const order of [pulls, pulls.slice().reverse()]) {
+    const changes = [];
+    const result = await cleanupStaleFixtures({
+      repository,
+      log() {},
+      list: async endpoint => {
+        if (endpoint.includes('/branches?')) return [fixture, 'issue-1-shared', 'issue-1-active', 'issue-1-solver', 'issue-1-reused'].map(name => ({ name, commit: { sha: name === 'issue-1-reused' ? 'new' : name } }));
+        if (endpoint.includes('/pulls?')) return order;
+        return [];
+      },
+      api: async (endpoint, options) => {
+        if (endpoint.includes('/commits/')) return { commit: { committer: { date: '2000-01-01T00:00:00Z' } } };
+        if (options?.method === 'PATCH') changes.push(endpoint);
+        return [];
+      },
+    });
+    assert.deepEqual(changes.sort(), ['repos/o/r/pulls/1', 'repos/o/r/pulls/7']);
+    assert.deepEqual(result.owned, [fixture, 'issue-1-solver']);
+  }
 });

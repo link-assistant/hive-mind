@@ -8,7 +8,7 @@
  * 4. Disk shows condensed format (50.4/95.8 GB used)
  */
 
-import { formatUsageMessage, getProgressBar, getCpuLoadInfo, getMemoryInfo, getDiskSpaceInfo } from '../src/limits.lib.mjs';
+import { formatUsageMessage, getProgressBar, getCpuLoadInfo, getMemoryInfo, getDiskSpaceInfo } from '../src/lib/limits/index.mjs';
 
 console.log('Testing /limits output formatting (Issue #1137)\n');
 console.log('='.repeat(60));

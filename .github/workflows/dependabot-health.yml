@@ -6,6 +6,15 @@ on:
   schedule:
     - cron: '7 15 * * *'
   workflow_dispatch:
+  pull_request:
+    branches-ignore: ['e2e/**']
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '.github/dependabot.yml'
+      - '.github/workflows/dependabot-health.yml'
+      - 'scripts/dependabot-health.mjs'
+      - 'src/lib/github/automation/**/dependabot-health.mjs'
+      - 'tests/dependabot-health-*.test.mjs'
 permissions:
   contents: read
 env:
@@ -17,8 +26,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:
-      group: dependabot-health-${{ github.repository }}
-      cancel-in-progress: true
+      # Only a newer PR commit supersedes an earlier commit check.
+      group: dependabot-health-${{ github.repository }}-${{ (github.event.action == 'synchronize' && github.ref) || github.run_id }}
+      cancel-in-progress: ${{ github.event.action == 'synchronize' }}
     permissions:
       contents: read
       pull-requests: read
@@ -31,7 +41,12 @@ jobs:
           node-version: 24.x
       - name: Install automation dependencies
         run: npm ci --omit=dev --ignore-scripts
-      - name: Report Dependabot pull requests that block newer updates
+      - name: Test health policy on pull requests
+        if: github.event_name == 'pull_request'
+        run: node --test tests/dependabot-health-*.test.mjs
+      - name: Report overdue or stalled Dependabot updates
+        if: github.event_name != 'pull_request'
         env:
+          DEPENDABOT_HEALTH_DEBUG: ${{ vars.DEPENDABOT_HEALTH_DEBUG || '0' }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/dependabot-health.mjs

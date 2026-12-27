@@ -15,7 +15,7 @@ const __dirname = dirname(__filename);
 console.log('🧪 Testing configuration priority order\n');
 
 // Import the lenv-reader library
-const { loadLenvConfig } = await import('../src/lenv-reader.lib.mjs');
+const { loadLenvConfig } = await import('../src/lib/config/lenv-reader.mjs');
 
 // Test variables
 const testEnvVar = 'TEST_CONFIG_VAR';

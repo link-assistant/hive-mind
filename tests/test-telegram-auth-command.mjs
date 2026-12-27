@@ -11,7 +11,7 @@
  */
 
 import assert from 'assert/strict';
-import { AUTH_PROVIDERS, buildAuthCommand, extractAuthStartDetails, formatAuthLoginMessage, formatAuthStatusMessage, isAuthOperator, parseAuthRequest, redactAuthOutput, registerAuthCommand, resolveAllowedAuthChatIds } from '../src/telegram-auth-command.lib.mjs';
+import { AUTH_PROVIDERS, buildAuthCommand, extractAuthStartDetails, formatAuthLoginMessage, formatAuthStatusMessage, isAuthOperator, parseAuthRequest, redactAuthOutput, registerAuthCommand, resolveAllowedAuthChatIds } from '../src/lib/telegram/commands/telegram-auth-command.mjs';
 
 let passed = 0;
 let failed = 0;

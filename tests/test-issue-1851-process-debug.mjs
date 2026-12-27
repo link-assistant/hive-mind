@@ -8,8 +8,8 @@
 
 import assert from 'node:assert/strict';
 
-import { parseSessionStatusOutput } from '../src/isolation-runner.lib.mjs';
-import { correlateProcesses, formatProcessDebugReport, parseStartCommandLogMetadata, redactProcessText } from '../src/process-debug.lib.mjs';
+import { parseSessionStatusOutput } from '../src/lib/docker/isolation/index.mjs';
+import { correlateProcesses, formatProcessDebugReport, parseStartCommandLogMetadata, redactProcessText } from '../src/lib/runtime/process-debug.mjs';
 
 let passed = 0;
 let failed = 0;

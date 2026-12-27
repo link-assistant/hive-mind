@@ -5,7 +5,7 @@
  * This script simulates various clone failure scenarios to verify the retry logic
  */
 
-import { classifyCloneError } from '../src/solve.repository.lib.mjs';
+import { classifyCloneError } from '../src/lib/github/repositories/repository.mjs';
 
 // Test cases for error classification
 const testCases = [

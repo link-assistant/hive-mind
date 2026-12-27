@@ -5,7 +5,7 @@ import http from 'node:http';
 import process from 'node:process';
 import { randomUUID } from 'node:crypto';
 import { Buffer } from 'node:buffer';
-import { withSharedAuthRefreshLock } from '../../src/shared-auth-refresh-lock.lib.mjs';
+import { withSharedAuthRefreshLock } from '../../src/lib/auth/shared-auth-refresh-lock.mjs';
 
 assert.equal(process.env.HIVE_SYNTHETIC_AUTH_PROBE, '1');
 const authority = '/authority/state.json';

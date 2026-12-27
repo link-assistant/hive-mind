@@ -2,7 +2,7 @@
 // masking passes never mask (name does not match SENSITIVE_ENV_NAME and
 // sanitizeOutput's known-token step only uses GitHub tokens).
 process.env.TELEGRAM_OWNER_CHAT_ID = '123456789';
-const { default: tsl } = await import('../src/token-sanitization.lib.mjs');
+const { default: tsl } = await import('../src/lib/logging/sanitize/token-sanitization.mjs');
 for (const text of ['upload size 9123456789 bytes', 'chat id 123456789']) {
   try {
     await tsl.sanitizeForPublication(text);

@@ -1,4 +1,4 @@
-import { createCredentialStreamSanitizer, sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
+import { createCredentialStreamSanitizer, sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
 const T = 'gho_SYNTHETIC0000NotARealToken1111111111';
 const wrap = (s, w) => s.replace(new RegExp(`(.{${w}})`, 'g'), '$1\n').replace(/\n$/, '');
 const b64 = Buffer.from(JSON.stringify({ token: T, note: 'keep me' })).toString('base64');

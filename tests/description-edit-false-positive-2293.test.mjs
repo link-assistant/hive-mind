@@ -16,9 +16,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildSolverSessionWindows, classifyContentEdits, formatEditEvidence, parseContentEdits } from '../src/description-edits.lib.mjs';
-import { detectAndCountFeedback } from '../src/solve.feedback.lib.mjs';
-import { checkForIssueMetadataChanges } from '../src/solve.auto-merge-helpers.lib.mjs';
+import { buildSolverSessionWindows, classifyContentEdits, formatEditEvidence, parseContentEdits } from '../src/lib/github/issues/description-edits.mjs';
+import { detectAndCountFeedback } from '../src/lib/github/solve/feedback.mjs';
+import { checkForIssueMetadataChanges } from '../src/lib/github/merge/auto-merge-helpers.mjs';
 
 const OWNER = 'link-foundation';
 const REPO = 'meta-language';

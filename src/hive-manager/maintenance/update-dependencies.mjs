@@ -5,7 +5,7 @@ import { lstat, mkdir, mkdtemp, open, rmdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
-import { sanitizeCredentialText } from '../../credential-sanitization-core.lib.mjs';
+import { sanitizeCredentialText } from '../../lib/logging/sanitize/credential-sanitization-core.mjs';
 
 const run = promisify(execFile);
 const files = ['package.json', 'bun.lock', 'bun.lockb'];

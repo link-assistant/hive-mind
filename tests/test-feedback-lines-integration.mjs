@@ -11,8 +11,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { gh, ghApi } from '../scripts/github-actions.lib.mjs';
-import { createBranchFixture, cleanupBranchFixture, fixtureBranch } from '../scripts/task-fixture.lib.mjs';
+import { gh, ghApi } from '../src/lib/github/automation/actions.mjs';
+import { createBranchFixture, cleanupBranchFixture, fixtureBranch } from '../src/lib/github/automation/fixtures/task-fixture.mjs';
 
 const execute = promisify(execFile);
 let repository = process.env.GITHUB_REPOSITORY || 'link-assistant/hive-mind';
@@ -64,7 +64,7 @@ try {
   await gh(['repo', 'clone', repository, directory, '--', '--branch', head, '--single-branch', '--depth', '2']);
   await execute('git', ['-C', directory, 'config', 'user.name', 'Hive Mind integration']);
   await execute('git', ['-C', directory, 'config', 'user.email', 'hive-mind-integration@users.noreply.github.com']);
-  const solve = new URL('../src/solve.mjs', import.meta.url).pathname;
+  const solve = new URL('../src/cli/solve.mjs', import.meta.url).pathname;
   let output;
   try {
     const result = await execute(process.execPath, [solve, pr.html_url, '--base-branch', baseBranch, '--dry-run', '--verbose', '--skip-tool-connection-check'], { cwd: directory, env: process.env, maxBuffer: 64 * 1024 * 1024 });

@@ -15,7 +15,7 @@
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import { secretLintProfiler } from '@secretlint/profiler';
-import { detectSecretsWithSecretlint, sanitizeForPublication } from '../src/token-sanitization.lib.mjs';
+import { detectSecretsWithSecretlint, sanitizeForPublication } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 let passed = 0;
 let failed = 0;

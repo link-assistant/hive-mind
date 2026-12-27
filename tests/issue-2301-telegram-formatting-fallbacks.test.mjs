@@ -11,10 +11,10 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isTelegramMessageNotModifiedError, isTelegramTargetBadRequestError, safeEditMessageText, safeSendMessage } from '../src/telegram-safe-reply.lib.mjs';
-import { formatQueueExecutingItems, formatQueueHistorySection, formatQueueItemLink, formatQueuePendingItems } from '../src/telegram-solve-queue.helpers.lib.mjs';
-import { isValidTelegramMarkdown, parseTelegramLegacyMarkdown } from '../src/telegram-markdown-validator.lib.mjs';
-import { SolveQueue } from '../src/telegram-solve-queue.lib.mjs';
+import { isTelegramMessageNotModifiedError, isTelegramTargetBadRequestError, safeEditMessageText, safeSendMessage } from '../src/lib/telegram/messages/telegram-safe-reply.mjs';
+import { formatQueueExecutingItems, formatQueueHistorySection, formatQueueItemLink, formatQueuePendingItems } from '../src/lib/telegram/solve/queue.helpers.mjs';
+import { isValidTelegramMarkdown, parseTelegramLegacyMarkdown } from '../src/lib/telegram/messages/telegram-markdown-validator.mjs';
+import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
 
 const FALLBACK_MARKER = /Formatting error detected/;
 

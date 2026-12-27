@@ -14,7 +14,7 @@
  */
 
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
-import { splitTelegramMessageText, parseCodeFence, TELEGRAM_TEXT_LIMIT } from '../src/telegram-safe-reply.lib.mjs';
+import { splitTelegramMessageText, parseCodeFence, TELEGRAM_TEXT_LIMIT } from '../src/lib/telegram/messages/telegram-safe-reply.mjs';
 
 console.log('='.repeat(60));
 console.log('Tests: Issue #1891 - Code-fence-aware message splitting');

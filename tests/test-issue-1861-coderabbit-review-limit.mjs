@@ -11,8 +11,8 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildReadyForReviewComment, isExternalReviewLimitCheck, splitExternalReviewLimitChecks } from '../src/external-review-limit.lib.mjs';
-import { READY_FOR_REVIEW_MARKER, TOOL_GENERATED_COMMENT_MARKERS, isToolGeneratedComment } from '../src/tool-comments.lib.mjs';
+import { buildReadyForReviewComment, isExternalReviewLimitCheck, splitExternalReviewLimitChecks } from '../src/lib/github/reviews/external-review-limit.mjs';
+import { READY_FOR_REVIEW_MARKER, TOOL_GENERATED_COMMENT_MARKERS, isToolGeneratedComment } from '../src/lib/github/comments/tool-comments.mjs';
 
 const GREEN = '\x1b[32m';
 const RED = '\x1b[31m';
@@ -45,8 +45,8 @@ console.log('===================================================================
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(__dirname, '..');
-const autoMergeSrc = readFileSync(join(repoRoot, 'src', 'solve.auto-merge.lib.mjs'), 'utf8');
-const blockerSrc = readFileSync(join(repoRoot, 'src', 'solve.auto-merge-helpers.lib.mjs'), 'utf8');
+const autoMergeSrc = readFileSync(join(repoRoot, 'src', 'lib/github/merge/auto-merge.mjs'), 'utf8');
+const blockerSrc = readFileSync(join(repoRoot, 'src', 'lib/github/merge/auto-merge-helpers.mjs'), 'utf8');
 
 test('CodeRabbit insufficient review credits are classified as an external review limit', () => {
   assert(

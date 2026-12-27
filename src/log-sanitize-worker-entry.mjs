@@ -17,7 +17,7 @@
  */
 
 import { parentPort, workerData } from 'node:worker_threads';
-import { sanitizeLogFileToFile } from './log-sanitize-stream.lib.mjs';
+import { sanitizeLogFileToFile } from './lib/logging/sanitize-stream.mjs';
 
 if (!parentPort) throw new Error('log-sanitize-worker-entry must be started as a worker thread');
 

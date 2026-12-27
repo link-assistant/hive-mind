@@ -31,15 +31,15 @@ chmodSync(join(fakeGhDirectory, 'gh'), 0o755);
 process.env.PATH = `${fakeGhDirectory}:${process.env.PATH}`;
 process.env.GH_CONFIG_DIR = emptyGhConfig;
 
-const { describeCredentialSanitizationFailure, sanitizeForPublication } = await import('../src/token-sanitization.lib.mjs');
-const { sanitizeLogFileToFileBounded } = await import('../src/log-sanitize-worker.lib.mjs');
-const { sanitizeLogFileToFile } = await import('../src/log-sanitize-stream.lib.mjs');
-const { uploadLogWithGhUploadLog } = await import('../src/log-upload.lib.mjs');
+const { describeCredentialSanitizationFailure, sanitizeForPublication } = await import('../src/lib/logging/sanitize/token-sanitization.mjs');
+const { sanitizeLogFileToFileBounded } = await import('../src/lib/logging/sanitize-worker.mjs');
+const { sanitizeLogFileToFile } = await import('../src/lib/logging/sanitize-stream.mjs');
+const { uploadLogWithGhUploadLog } = await import('../src/lib/github/logs/log-upload.mjs');
 const { isENOSPC } = await import('../src/lib.mjs');
-const { buildUpdateErrorMessage } = await import('../src/telegram-update-error.lib.mjs');
-const { sanitizeSentryValue } = await import('../src/instrument.sanitize.lib.mjs');
-const { repairPullRequestBodyLinks } = await import('../src/pr-image-link-repair.lib.mjs');
-const { readCredentials, readCodexAuth } = await import('../src/limits.lib.mjs');
+const { buildUpdateErrorMessage } = await import('../src/lib/telegram/update-error.mjs');
+const { sanitizeSentryValue } = await import('../src/lib/telemetry/instrument.sanitize.mjs');
+const { repairPullRequestBodyLinks } = await import('../src/lib/github/pulls/pr-image-link-repair.mjs');
+const { readCredentials, readCodexAuth } = await import('../src/lib/limits/index.mjs');
 
 let passed = 0;
 let failed = 0;
@@ -85,8 +85,8 @@ await test('#66: an --attach-logs log keeps gho_/ghp_ and the exact `gh auth tok
 });
 
 // #580 (PR #581) added redaction to the Telegram bot's error reply and its
-// Sentry reports. The reply now lives in telegram-update-error.lib.mjs and the
-// Sentry hook in instrument.sanitize.lib.mjs.
+// Sentry reports. The reply now lives in lib/telegram/update-error.mjs and the
+// Sentry hook in lib/telemetry/instrument.sanitize.mjs.
 await test('#580: a token inside an error is masked in the Telegram error reply', async () => {
   const error = new Error(`git push failed: https://x-access-token:${GHP_TOKEN}@github.com/o/r.git`);
   const reply = buildUpdateErrorMessage(error, { update: { update_id: 1 } }, { logger: { error() {} } });

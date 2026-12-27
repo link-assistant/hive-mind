@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runCommand, runStrict } from './run-command.lib.mjs';
+import { runCommand, runStrict } from '../src/lib/ci/run-command.mjs';
 
 // Pin the CLI and its binary together. @sentry/cli 4 changes the command
 // groups and the defaults for upload processing (issue #4238).

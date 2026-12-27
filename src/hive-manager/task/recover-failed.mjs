@@ -1,11 +1,12 @@
+import { hasMainOom } from '../../recovery/oom.mjs';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { createSessionStore } from '../../session-store.lib.mjs';
-import { withStateLock } from '../../state-lock.lib.mjs';
+import { createSessionStore } from '../../lib/sessions/store.mjs';
+import { withStateLock } from '../../lib/runtime/state-lock.mjs';
 import { aliasResumeCommand, solveTask, issueTarget } from './lib/recovery-command.mjs';
 import { docker, snapshotSpace } from './lib/snapshot-space.mjs';
 import { latestAttempt, taskAttempts } from './lib/inspection.mjs';
@@ -45,7 +46,7 @@ function eligible({ task, container, attempt, resumes, alias, knownAlias }, poli
   if (!Number.isSafeInteger(resumes) || resumes < 0 || !Number.isSafeInteger(attempt) || attempt <= resumes || attempt > policy.maxResumes) return false;
   if (policy.execution && (task.uuid !== policy.execution || attempt !== policy.attempt)) return false;
   if (alias) return Boolean(policy.execution && knownAlias && task.exitCode === 127);
-  return task.oomKilled === true || task.memoryExhausted === true;
+  return task.oomKilled === true || task.memoryExhausted === true || hasMainOom(task);
 }
 
 function belongsTo(name, family) {
@@ -54,16 +55,12 @@ function belongsTo(name, family) {
 
 function recoveryPlan(executions, containers, sessions, policy) {
   const tasks = executions.map(taskFacts);
-  const busyTargets = new Set(
-    sessions
-      .filter(({ sessionInfo }) => sessionInfo.launchPending)
-      .map(({ sessionInfo }) => issueTarget(sessionInfo.url))
-      .filter(Boolean)
-  );
+  const pendingSessions = sessions.filter(({ sessionInfo }) => sessionInfo.launchPending || sessionInfo.explicitResumePending);
+  const busyTargets = new Set(pendingSessions.map(({ sessionInfo }) => issueTarget(sessionInfo.url)).filter(Boolean));
   const busyFamilies = new Set();
   for (const { task, target, family, container } of tasks) {
     const active = containers.some(active => active.uuid === task.uuid || active.name === container || (family && (active.family === family || belongsTo(active.name, family))));
-    const tracked = sessions.some(({ sessionName, sessionInfo }) => sessionInfo.executionUuid === task.uuid || belongsTo(sessionName, family) || (family && sessionInfo.rootSessionName === family));
+    const tracked = pendingSessions.some(({ sessionName, sessionInfo }) => sessionInfo.executionUuid === task.uuid || belongsTo(sessionName, family) || (family && sessionInfo.rootSessionName === family));
     if (active || tracked || task.status === 'executing' || task.paused === true || task.options?.launchPending === true) {
       if (target) busyTargets.add(target);
       if (family) busyFamilies.add(family);

@@ -9,12 +9,12 @@
 
 import assert from 'node:assert/strict';
 
-import { buildOrganizationPrompts, chunkOrganizationIssues, ORGANIZE_SYSTEM_PROMPT } from '../src/organize.prompts.lib.mjs';
-import { applyOrganizationPlan, computeOrganizationDiff, validateOrganizationPlan, verifyOrganizationPlan } from '../src/organize.plan.lib.mjs';
-import { organizeRepository } from '../src/organize.lib.mjs';
-import { buildOrganizationInvocation, sanitizeOrganizationEnvironment } from '../src/organize.ai.lib.mjs';
-import { OrganizationGitHubClient } from '../src/organize.github.lib.mjs';
-import { limitReset } from '../src/config.lib.mjs';
+import { buildOrganizationPrompts, chunkOrganizationIssues, ORGANIZE_SYSTEM_PROMPT } from '../src/lib/prompts/organize.mjs';
+import { applyOrganizationPlan, computeOrganizationDiff, validateOrganizationPlan, verifyOrganizationPlan } from '../src/lib/organize/plan.mjs';
+import { organizeRepository } from '../src/lib/organize/index.mjs';
+import { buildOrganizationInvocation, sanitizeOrganizationEnvironment } from '../src/lib/organize/ai.mjs';
+import { OrganizationGitHubClient } from '../src/lib/github/organize/index.mjs';
+import { limitReset } from '../src/lib/config/config.mjs';
 
 let passed = 0;
 let failed = 0;

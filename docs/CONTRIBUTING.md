@@ -18,6 +18,7 @@ This project leverages AI-driven development with human oversight. Follow these 
 - **Testing**: 100% test coverage for critical paths
 - **Documentation**: Machine-readable, token-efficient
 - **Source layout**: Place new features that span several files in `src/<feature>/` and put shared feature internals under `lib/`. Use paths such as `src/hive-manager/task/report.mjs` without repeating the feature name in the filename. Move existing code incrementally when working on the feature and preserve its public entry points.
+- Put GitHub CLI commands, REST and GraphQL operations in `src/lib/github/`. Use plain module names such as `index.mjs`. Run `node scripts/check-source-layout.mjs` to check every directory under `src/`. The check warns above 15 direct files and fails above 50.
 
 ### Version Management with Changesets
 
@@ -66,6 +67,15 @@ We do not accept code that:
 - tags a user-facing text with the issue or pull request that introduced it, such as "(issue #1234)", "(#594)" or `Reference: https://github.com/link-assistant/hive-mind/issues/1234`
 
 Write what the option or message does today. Put the history in the changeset, the reason in a code comment, and the issue link in the comment or test that pins the behaviour. Deprecation notices are current guidance, so they stay: they name the replacement ("deprecated; use `--isolated screen`") and do not tell the story of the change. Diagnostic log lines may cite the issue that documents a known failure mode, because that is a troubleshooting pointer, not release history. `tests/no-changelog-in-ui-2402.test.mjs` enforces this for help text, option descriptions, locales and GitHub-posted reports.
+
+### User-facing output and reporting rules
+
+- Give each fact one home. Put the model and provider under Models used, the price under Cost, and token counts under Context and tokens usage.
+- Show the actual model, the cost source, and human-readable thresholds such as `150k tokens`. Distinguish configured values from observations and say when a value is unknown.
+- Keep matching results short. Use ⚠️ only for deviations, showing what was requested and what was received.
+- Compare a provider total with the public estimate at display precision before treating it as authoritative. Label estimates, and show both amounts and the difference if they disagree.
+- Reserve raw configuration keys, environment variable names and vendor diagnostics for verbose or debug logs. Keep GitHub comments and Telegram replies concise.
+- Use the same terms and section structure for Claude, Codex, Agent, Agent Commander, OpenCode, Gemini, Qwen and Antigravity across GitHub comments, PR and issue reports, Telegram replies and console summaries.
 
 ### AI Agent Configuration
 

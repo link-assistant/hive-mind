@@ -2,8 +2,8 @@
 // scanners. Reports inputs where the residual scan fires on already-sanitized
 // output, i.e. sanitizeForPublication would throw CredentialSanitizationError.
 // Usage: node issue-2397-fuzz-idempotency.mjs [iterations] [seed] [coreOnly]
-import tsl from '../src/token-sanitization.lib.mjs';
-import { sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
+import tsl from '../src/lib/logging/sanitize/token-sanitization.mjs';
+import { sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
 const { sanitizeOutput, detectSecretsWithSecretlint } = tsl;
 
 const N = Number(process.argv[2] || 3000);

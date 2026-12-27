@@ -15,6 +15,6 @@
 export * from './lib/states.mjs';
 export * from './lib/filter-pattern.mjs';
 export * from './lib/workflow-triggers.mjs';
-export * from './lib/actions-availability.mjs';
+export * from '../lib/github/ci/actions-availability.mjs';
 export * from './lib/decision.mjs';
 export * from './lib/pull-request-ci.mjs';

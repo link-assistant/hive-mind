@@ -2,7 +2,7 @@
 // Experiment for issue #2082: does command-stream's `$` throw on a non-zero exit code?
 // If it does NOT, every `await $\`...\`` in scripts/helm-release.mjs silently swallows
 // failures, making the surrounding try/catch decorative -> green CI on a broken release.
-import { ensureUseM } from '../src/use-m-bootstrap.lib.mjs';
+import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 const use = await ensureUseM();
 const { $ } = await use('command-stream');
 

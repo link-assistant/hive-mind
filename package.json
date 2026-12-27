@@ -1,11 +1,11 @@
 {
   "name": "@link-assistant/hive-mind",
-  "version": "2.53.0",
+  "version": "2.63.4",
   "description": "AI-powered issue solver and hive mind for collaborative problem solving",
-  "main": "src/hive.mjs",
+  "main": "src/cli/hive.mjs",
   "type": "module",
   "exports": {
-    ".": "./src/hive.mjs",
+    ".": "./src/cli/hive.mjs",
     "./hive-manager": {
       "types": "./src/hive-manager/index.d.mts",
       "default": "./src/hive-manager/index.mjs"
@@ -13,27 +13,29 @@
     "./*": "./*"
   },
   "bin": {
-    "hive": "./src/hive.mjs",
-    "solve": "./src/solve.mjs",
-    "task": "./src/task.mjs",
-    "fix": "./src/fix.mjs",
-    "hive-cleanup": "./src/cleanup.mjs",
-    "review": "./src/review.mjs",
-    "configure-claude": "./src/configure-claude.mjs",
-    "start-screen": "./src/start-screen.mjs",
-    "hive-screens": "./src/hive-screens.mjs",
+    "hive": "./src/cli/hive.mjs",
+    "orchestrator": "./src/cli/orchestrator.mjs",
+    "solve": "./src/cli/solve.mjs",
+    "task": "./src/cli/task.mjs",
+    "fix": "./src/cli/fix.mjs",
+    "hive-cleanup": "./src/cli/cleanup.mjs",
+    "review": "./src/cli/review.mjs",
+    "configure-claude": "./src/cli/configure-claude.mjs",
+    "start-screen": "./src/cli/start-screen.mjs",
+    "hive-screens": "./src/cli/hive-screens.mjs",
     "hive-manager": "./src/hive-manager/cli.sh",
-    "hive-models": "./src/hive-models.mjs",
-    "hive-telegram-bot": "./src/telegram-bot.mjs",
-    "close-linked-issues": "./src/close-linked-issues.mjs"
+    "hive-models": "./src/cli/hive-models.mjs",
+    "hive-telegram-bot": "./src/cli/telegram-bot.mjs",
+    "hive-x-bot": "./src/cli/x-bot.mjs",
+    "close-linked-issues": "./src/cli/close-linked-issues.mjs"
   },
   "scripts": {
     "test": "node scripts/run-tests.mjs --suite default",
     "test:queue": "node tests/solve-queue.test.mjs",
     "test:limits-display": "node tests/limits-display.test.mjs",
     "test:usage-limit": "node tests/test-usage-limit.mjs",
-    "lint": "eslint --max-warnings=0 'src/**/*.{js,mjs,cjs}' 'scripts/**/*.{js,mjs,cjs}' 'eslint-rules/**/*.{js,mjs,cjs}' 'tests/**/*.{js,mjs,cjs}' && node scripts/check-github-retry-shell.mjs",
-    "lint:fix": "eslint 'src/**/*.{js,mjs,cjs}' 'scripts/**/*.{js,mjs,cjs}' 'eslint-rules/**/*.{js,mjs,cjs}' 'tests/**/*.{js,mjs,cjs}' --fix",
+    "lint": "node scripts/check-source-layout.mjs && eslint --max-warnings=0 create-test-repo.mjs cleanup-test-repos.mjs 'src/**/*.{js,mjs,cjs}' 'scripts/**/*.{js,mjs,cjs}' 'eslint-rules/**/*.{js,mjs,cjs}' 'tests/**/*.{js,mjs,cjs}' && node scripts/check-github-retry-shell.mjs",
+    "lint:fix": "eslint create-test-repo.mjs cleanup-test-repos.mjs 'src/**/*.{js,mjs,cjs}' 'scripts/**/*.{js,mjs,cjs}' 'eslint-rules/**/*.{js,mjs,cjs}' 'tests/**/*.{js,mjs,cjs}' --fix",
     "check:duplication": "jscpd .",
     "check:secrets": "secretlint --secretlintignore .secretlintignore \"**/*\"",
     "format": "prettier --write \"**/*.{js,mjs,json,md}\" --ignore-path .prettierignore",
@@ -41,7 +43,7 @@
     "changeset": "changeset",
     "changeset:version": "changeset version",
     "changeset:publish": "npm run build:pre && bash scripts/publish-custom-codex.sh && changeset publish",
-    "build:pre": "chmod +x src/hive.mjs && chmod +x src/solve.mjs && chmod +x src/task.mjs && chmod +x src/fix.mjs && chmod +x src/cleanup.mjs && chmod +x src/review.mjs && chmod +x src/configure-claude.mjs && chmod +x src/start-screen.mjs && chmod +x src/hive-screens.mjs && chmod +x src/hive-manager/cli.sh && chmod +x src/hive-models.mjs && chmod +x src/telegram-bot.mjs && chmod +x src/close-linked-issues.mjs",
+    "build:pre": "chmod +x src/cli/orchestrator.mjs && chmod +x src/cli/hive.mjs && chmod +x src/cli/solve.mjs && chmod +x src/cli/task.mjs && chmod +x src/cli/fix.mjs && chmod +x src/cli/cleanup.mjs && chmod +x src/cli/review.mjs && chmod +x src/cli/configure-claude.mjs && chmod +x src/cli/start-screen.mjs && chmod +x src/cli/hive-screens.mjs && chmod +x src/hive-manager/cli.sh && chmod +x src/cli/hive-models.mjs && chmod +x src/cli/telegram-bot.mjs && chmod +x src/cli/x-bot.mjs && chmod +x src/cli/close-linked-issues.mjs",
     "prepare": "husky"
   },
   "repository": {
@@ -79,37 +81,45 @@
   "devDependencies": {
     "@changesets/cli": "^3.2.0",
     "@eslint/js": "^10.0.1",
-    "command-stream": "3.1.0",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-n": "^18.6.0",
     "eslint-plugin-prettier": "^5.5.7",
     "eslint-plugin-promise": "^7.3.0",
     "husky": "^9.1.7",
-    "jscpd": "^5.4.3",
-    "lint-staged": "^17.7.0",
-    "prettier": "^3.10.2",
+    "jscpd": "^5.4.4",
+    "lint-staged": "^17.7.1",
+    "prettier": "^3.10.3",
     "test-anywhere": "^0.9.1"
   },
   "dependencies": {
-    "@link-foundation/sensitive-data-sanitizer": "^2.3.0",
-    "@secretlint/core": "^14.1.0",
-    "@secretlint/profiler": "^14.1.0",
-    "@sentry/node": "^11.27.0",
-    "@sentry/profiling-node": "^11.27.0",
-    "agent-commander": "^0.18.0",
+    "@dotenvx/dotenvx": "2.38.2",
+    "@link-foundation/sensitive-data-sanitizer": "^2.3.3",
+    "@secretlint/core": "^15.4.0",
+    "@secretlint/profiler": "^15.4.0",
+    "@sentry/node": "^11.29.0",
+    "@sentry/profiling-node": "^11.29.0",
+    "agent-commander": "^0.23.0",
+    "command-stream": "4.0.3",
     "dayjs": "^1.11.23",
     "decimal.js-light": "^2.5.1",
+    "getenv": "2.0.0",
     "jpeg-js": "0.4.4",
-    "lino-arguments": "^0.4.1",
+    "links-notation": "0.35.1",
+    "lino-arguments": "0.4.1",
     "lino-i18n": "^0.6.1",
+    "lino-rest-api": "^0.2.1",
     "pngjs": "7.0.0",
-    "secretlint": "^14.1.0",
+    "secretlint": "^15.4.0",
     "semver": "^7.8.6",
     "smol-toml": "^1.9.1",
-    "teleproto": "1.236.0",
+    "telegraf": "4.16.3",
+    "teleproto": "1.237.1",
     "tinyld": "^1.3.4",
-    "yaml": "^2.9.1"
+    "use-m": "8.18.2",
+    "yaml": "^2.9.1",
+    "yargs": "18.2.1",
+    "zx": "8.8.5"
   },
   "lint-staged": {
     "*.{js,mjs,json,md}": [
@@ -121,7 +131,12 @@
     "node-pty@1.1.0": false
   },
   "overrides": {
-    "minimatch": "^11.0.5",
-    "cross-spawn": "^7.1.2"
+    "@link-foundation/sensitive-data-sanitizer": {
+      "command-stream": "$command-stream"
+    },
+    "@peggyjs/from-mem": {
+      "semver": "$semver"
+    },
+    "minimatch": "^11.0.5"
   }
 }

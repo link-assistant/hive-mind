@@ -10,9 +10,13 @@ const scenario = option('--fixture');
 const id = option('--conversation') || 'fixture-session';
 const format = option('--output-format');
 const send = data => process.stdout.write(JSON.stringify(data) + '\n');
+const quotaError = 'Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h5m57s.';
 
 if (scenario === 'empty') {
   process.exitCode = 0;
+} else if (scenario === 'quota-text') {
+  process.stdout.write(quotaError);
+  process.exitCode = 1;
 } else if (format === 'stream-json' && flags.includes('--input-format')) {
   send({ event: 'init', conversation_id: id, init: { model: option('--model'), permission_mode: 'always-proceed' } });
   let turn = 0;
@@ -42,7 +46,7 @@ if (scenario === 'empty') {
       usage = turn === 1 ? stepUsage : { input_tokens: 270, output_tokens: 75, thinking_tokens: 15, cache_read_tokens: 30 };
       if (scenario === 'partial-usage' && turn === 2) usage = undefined;
     }
-    const error = { error: 'authentication required', 'router-policy': 'Error 403, Message: the token has no managed-client binding', 'partial-usage': turn === 2 ? 'Fixture quota reached' : undefined }[scenario];
+    const error = { error: 'authentication required', 'router-policy': 'Error 403, Message: the token has no managed-client binding', quota: quotaError, 'quota-no-reset': 'Individual quota reached.', 'partial-usage': turn === 2 ? 'Fixture quota reached' : undefined }[scenario];
     send({
       event: 'result',
       result: { status: error ? 'ERROR' : 'SUCCESS', error, response, conversation_id: id, num_turns: turn, usage },

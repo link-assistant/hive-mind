@@ -14,13 +14,13 @@ import { $, command as createCommand } from 'command-stream';
 
 // Use the checked-out dependencies so the probe can run without network access.
 globalThis.use = name => import(name.replace(/@[^/]+$/, ''));
-const { buildAntigravityInvocation, executeAntigravity, readAntigravityCapabilities, runAntigravitySession } = await import('../../src/antigravity.lib.mjs');
-const { planTaskWithAntigravity } = await import('../../src/antigravity-planning.lib.mjs');
-const { resolveFormalAiToolExecution } = await import('../../src/formal-ai.lib.mjs');
-const { runOrganizationClassifier } = await import('../../src/organize.ai.lib.mjs');
-const { buildRouterTaskEnv } = await import('../../src/router-isolation.lib.mjs');
-const { ROUTER_ROUTE_DIALECTS } = await import('../../src/router-routes.lib.mjs');
-const { parseAntigravityModel } = await import('../../src/models/antigravity.mjs');
+const { buildAntigravityInvocation, executeAntigravity, readAntigravityCapabilities, runAntigravitySession } = await import('../../src/lib/agents/tools/antigravity.mjs');
+const { antigravityModelId } = await import('../../src/lib/agents/antigravity/runtime.mjs');
+const { planTaskWithAntigravity } = await import('../../src/lib/agents/antigravity/planning.mjs');
+const { resolveFormalAiToolExecution } = await import('../../src/lib/formal-ai/index.mjs');
+const { runOrganizationClassifier } = await import('../../src/lib/organize/ai.mjs');
+const { buildRouterTaskEnv } = await import('../../src/lib/router/isolation.mjs');
+const { ROUTER_ROUTE_DIALECTS } = await import('../../src/lib/router/routes.mjs');
 
 let formalServer;
 const stop = setTimeout(() => {
@@ -32,11 +32,18 @@ const sharedHistory = process.env.HIVE_AGY_PROBE_SHARED_HISTORY;
 const resumeFromWorker = sharedHistory === 'new' ? null : sharedHistory;
 const firstWorkerPrompt = 'Reply OK to docker-shared-history-probe-first-turn';
 let firstWorkerPromptSeen = false;
-const model = process.env.HIVE_AGY_PROBE_CUSTOM ? 'formal-ai' : 'gemini-3.8-flash-medium';
+// HIVE_AGY_PROBE_PRICING=1 HIVE_AGY_PROBE_SOLVE_PLAN=1 HIVE_AGY_PROBE_INTERACTIVE=1
+// exercises native agy with local Gemini responses and a deterministic public price.
+const pricingProbe = process.env.HIVE_AGY_PROBE_PRICING;
+if (pricingProbe) {
+  const { mockModelsDev } = await import('../issue-4278/models-dev.mjs');
+  mockModelsDev(await import('node:test'));
+}
+const model = process.env.HIVE_AGY_PROBE_CUSTOM ? 'formal-ai' : pricingProbe ? 'gemini-4-hydrogen-high' : 'gemini-3.8-flash-medium';
 const response = {
   candidates: [{ content: { role: 'model', parts: [{ text: 'OK' }] }, finishReason: 'STOP', index: 0 }],
-  usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 1, totalTokenCount: 6 },
-  modelVersion: 'gemini-3.8-flash',
+  usageMetadata: pricingProbe ? { promptTokenCount: 100, cachedContentTokenCount: 10, candidatesTokenCount: 20, thoughtsTokenCount: 5, totalTokenCount: 125 } : { promptTokenCount: 5, candidatesTokenCount: 1, totalTokenCount: 6 },
+  modelVersion: pricingProbe ? 'gemini-4-hydrogen' : 'gemini-3.8-flash',
 };
 const deniedCommandFlag = process.env.HIVE_AGY_PROBE_DENY_COMMAND && join(workdir, 'unexpected-command');
 let attemptedCommand = false;
@@ -140,8 +147,8 @@ try {
   const command = process.argv[2] || 'agy';
   if (process.env.HIVE_AGY_PROBE_RESTART) {
     Object.assign(process.env, env, { HIVE_MIND_USE_ROUTER: '0', ANTIGRAVITY_PATH: command });
-    const { resolveEscalationConfig } = await import('../../src/solve.escalate.lib.mjs');
-    const { executeToolIteration } = await import('../../src/solve.restart-shared.lib.mjs');
+    const { resolveEscalationConfig } = await import('../../src/lib/github/solve/escalate.mjs');
+    const { executeToolIteration } = await import('../../src/lib/github/solve/restart-shared.mjs');
     const argv = { tool: 'antigravity', escalate: true, useAgentCommander: true, playwrightMcp: false };
     for (const workerModel of resolveEscalationConfig(argv).plan) {
       const result = await executeToolIteration({
@@ -154,7 +161,7 @@ try {
         feedbackLines: ['Use the native restart fixture.'],
       });
       console.log(JSON.stringify({ restartModel: workerModel, success: result.success, error: result.errorInfo }));
-      if (!result.success || !result.resultModelUsage?.[parseAntigravityModel(workerModel).modelId]) throw new Error(`Native restart failed for ${workerModel}`);
+      if (!result.success || !result.resultModelUsage?.[antigravityModelId(workerModel)]) throw new Error(`Native restart failed for ${workerModel}`);
     }
   }
   if (process.env.HIVE_AGY_PROBE_ORGANIZE) {
@@ -177,7 +184,8 @@ try {
       log: process.env.HIVE_AGY_PROBE_VERBOSE ? message => console.error(message) : async () => {},
     });
     console.log(JSON.stringify({ planThenSolve: result.success, usage: result.resultModelUsage, error: result.errorInfo }));
-    if (!result.success || result.resultModelUsage?.[parseAntigravityModel(model).modelId]?.inputTokens !== 10) throw new Error('Solve planning and execution did not complete');
+    if (!result.success || result.resultModelUsage?.[antigravityModelId(model)]?.inputTokens !== (pricingProbe ? 180 : 10)) throw new Error('Solve planning and execution did not complete');
+    if (pricingProbe && result.publicPricingEstimate !== 0.0006465) throw new Error('Incorrect planning and execution estimate');
     if (process.env.HIVE_AGY_PROBE_SKILLS) {
       for (const name of skillNames) {
         if (!(await readFile(join(workdir, '.agents', 'skills', name, 'SKILL.md'), 'utf8')).startsWith('---')) throw new Error(`Missing ${name} skill manifest`);
@@ -212,10 +220,11 @@ try {
         .split('\n')
         .map(line => JSON.parse(line).body);
       if (comments.length !== 3 || !comments[0].includes(result.sessionId) || !/^OK$/m.test(comments[1]) || !comments[2].includes('Interactive session completed')) throw new Error('Expected session, response, and final interactive comments in order');
+      if (pricingProbe && result.publicPricingEstimate !== 0.00032325) throw new Error('Incorrect interactive estimate');
       if (result.publicPricingEstimate > 0) {
         const [usage] = Object.values(result.resultModelUsage);
         const modelId = usage.modelInfo.canonical_model_id || usage.modelInfo.id;
-        if (!comments[2].includes(`**${usage.modelName}** (\`${modelId}\`)`) || !comments[2].includes(`**Public pricing estimate** | $${result.publicPricingEstimate.toFixed(6)}`)) {
+        if (!comments[2].includes(`**${usage.modelName}** (\`${modelId}\`)`) || !comments[2].includes(`Cost estimation: $${result.publicPricingEstimate.toFixed(6)}`)) {
           throw new Error('Expected official model and precise pricing in the final interactive comment');
         }
       }
@@ -437,7 +446,11 @@ printf '{"id":42}\\n'
     console.log(JSON.stringify({ sharedHistory: true, sessionId: result.sessionId, resumed: Boolean(resumeFromWorker) }));
   }
   const resumed = await solve({ model, resume: result.sessionId });
-  console.log(JSON.stringify({ resumed: resumed.sessionId === result.sessionId, success: resumed.success, response: resumed.resultSummary }));
+  console.log(JSON.stringify({ resumed: resumed.sessionId === result.sessionId, success: resumed.success, response: resumed.resultSummary, usage: resumed.resultModelUsage }));
+  if (pricingProbe) {
+    const usage = resumed.resultModelUsage?.[antigravityModelId(model)];
+    if (usage?.inputTokens !== 270 || usage.outputTokens !== 75 || usage.thinkingTokens !== 15 || usage.cacheReadTokens !== 30) throw new Error('Incorrect resumed token totals');
+  }
   if (process.env.HIVE_AGY_PROBE_FILES) console.log(JSON.stringify({ nativeState: await readdir(settingsDir, { recursive: true }) }));
   if (marker)
     console.log(

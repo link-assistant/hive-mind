@@ -7,7 +7,7 @@
  * even when the AI agent doesn't update them (Issue #1162).
  *
  * Tests both the local helper functions and the exported functions from
- * solve.results.lib.mjs (hasPRTitlePlaceholder, hasPRBodyPlaceholder, buildPRNotUpdatedHint).
+ * lib/github/solve/results.mjs (hasPRTitlePlaceholder, hasPRBodyPlaceholder, buildPRNotUpdatedHint).
  *
  * References:
  * - Issue #1162: https://github.com/link-assistant/hive-mind/issues/1162
@@ -226,7 +226,7 @@ assert(removeWipPrefix('Some [WIP] in middle') === 'Some [WIP] in middle', 'Does
 assert(removeWipPrefix('[wip] lowercase') === '[wip] lowercase', 'Case sensitive - lowercase [wip] not removed');
 assert(removeWipPrefix('  [WIP] With leading spaces') === '  [WIP] With leading spaces', 'Does not remove if [WIP] not at start');
 
-// Test 6: Exported functions from solve.results.lib.mjs
+// Test 6: Exported functions from lib/github/solve/results.mjs
 console.log('\n📋 Test Suite 6: Exported Placeholder Detection Functions\n');
 
 // Import the exported functions

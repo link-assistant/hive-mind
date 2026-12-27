@@ -1,0 +1,7 @@
+{
+  "author": "konard",
+  "authorAssociation": "MEMBER",
+  "body": "We need to resolve conflicts and go with actual SVG and PNG diagrams, in each language, these must be embedded/rendered directly to docs. Now there is no diagrams at all visible in default branch, so it is a bug.",
+  "createdAt": "2026-12-13T16:09:45Z",
+  "url": "https://github.com/link-assistant/hive-mind/pull/4265#issuecomment-7675657465"
+}

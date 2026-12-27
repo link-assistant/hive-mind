@@ -10,8 +10,8 @@
  * something that was not what the user was looking at.
  */
 
-const { parseGitHubUrl } = await import('../src/github-url-parser.lib.mjs');
-const { formatUrlRepairs, revealHiddenCharacters } = await import('../src/github-url-recovery.lib.mjs');
+const { parseGitHubUrl } = await import('../src/lib/github/urls/url-parser.mjs');
+const { formatUrlRepairs, revealHiddenCharacters } = await import('../src/lib/github/urls/url-recovery.mjs');
 
 const CASES = [
   ['the reported case: "pulls" where "pull" was meant', 'https://github.com/G-Ivan-A/aether-orbis/pulls/30'],

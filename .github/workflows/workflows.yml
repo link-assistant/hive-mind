@@ -44,7 +44,18 @@ env:
   GIT_CONFIG_VALUE_0: main
 
 jobs:
+  detect-pr:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/check-pr-update.yml # zizmor: ignore[self-repository] GitHub resolves this workflow from the same commit, and actionlint 1.7.12 requires this syntax.
+    permissions:
+      contents: read
+      actions: read
+    with:
+      caller-workflow-ref: ${{ github.workflow_ref }}
+
   actionlint:
+    needs: [detect-pr]
+    if: ${{ !cancelled() && needs.detect-pr.outputs.run-checks != 'false' }}
     name: actionlint
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -64,10 +75,12 @@ jobs:
 
   # actionlint only checks the shell inside `run:` blocks. The scripts those
   # blocks call (and the git hooks) went unchecked; four warnings and errors
-  # had accumulated there (issue #4025). experiments/, docs/case-studies/ and
-  # dev/ hold archived research scripts that are not run by CI or users.
+  # had accumulated there (issue #4025). Include experimental fixtures
+  # referenced by automation without linting archived reproductions.
   # Notes and style hints (-S warning) are left to the author.
   shellcheck:
+    needs: [detect-pr]
+    if: ${{ !cancelled() && needs.detect-pr.outputs.run-checks != 'false' }}
     name: ShellCheck
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -86,8 +99,12 @@ jobs:
           "$RUNNER_TEMP/shellcheck/bin/shellcheck" --version
           git ls-files -z '*.sh' '.husky/*' ':!:experiments/**' ':!:docs/case-studies/**' ':!:dev/**' \
             | xargs -0 "$RUNNER_TEMP/shellcheck/bin/shellcheck" -S warning
+          git grep -hoE 'experiments/[a-zA-Z0-9_./-]+\.sh' -- .github/workflows .github/actions scripts \
+            | sort -u | xargs -d '\n' "$RUNNER_TEMP/shellcheck/bin/shellcheck" -S warning
 
   zizmor:
+    needs: [detect-pr]
+    if: ${{ !cancelled() && needs.detect-pr.outputs.run-checks != 'false' }}
     name: zizmor
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -114,6 +131,7 @@ jobs:
     timeout-minutes: 5
     if: always()
     needs:
+      - detect-pr
       - actionlint
       - shellcheck
       - zizmor
@@ -123,6 +141,7 @@ jobs:
           persist-credentials: false
       - name: Fail the run when a job failed or timed out
         env:
+          REQUIRED_SUCCESS_JOBS: ${{ github.event_name != 'pull_request' && 'actionlint shellcheck zizmor' || needs.detect-pr.outputs.run-checks == 'false' && 'detect-pr' || 'detect-pr actionlint shellcheck zizmor' }}
           NEEDS_JSON: ${{ toJSON(needs) }}
           ALLOW_COMMIT_SUPERSESSION: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
           RUN_SHA: ${{ github.event.pull_request.head.sha || github.sha }}

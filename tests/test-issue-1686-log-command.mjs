@@ -4,14 +4,14 @@
  * Tests for the /log Telegram command (issue #1686).
  *
  * We focus on the pure helpers exposed by:
- * - src/telegram-log-command.lib.mjs (extractSessionIdFromText, decideLogDestination, resolveLogPath)
- * - src/isolation-runner.lib.mjs (parseSessionStatusOutput now exposes logPath/isolation/command)
+ * - src/lib/telegram/commands/telegram-log-command.mjs (extractSessionIdFromText, decideLogDestination, resolveLogPath)
+ * - src/lib/docker/isolation/index.mjs (parseSessionStatusOutput now exposes logPath/isolation/command)
  *
  * Run with: node tests/test-issue-1686-log-command.mjs
  */
 
-import { extractSessionIdFromText, decideLogDestination, resolveLogPath } from '../src/telegram-log-command.lib.mjs';
-import { parseSessionStatusOutput } from '../src/isolation-runner.lib.mjs';
+import { extractSessionIdFromText, decideLogDestination, resolveLogPath } from '../src/lib/telegram/commands/telegram-log-command.mjs';
+import { parseSessionStatusOutput } from '../src/lib/docker/isolation/index.mjs';
 
 console.log('='.repeat(80));
 console.log('Unit Tests: /log command helpers (Issue #1686)');

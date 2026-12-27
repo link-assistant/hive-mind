@@ -11,8 +11,8 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CANCELLED_CI_REVIEW_MARKER, buildCancelledCIReviewComment, getRetriggerableWorkflowRuns, shouldStopForCancelledCIReview } from '../src/cancelled-ci-rerun.lib.mjs';
-import { TOOL_GENERATED_COMMENT_MARKERS } from '../src/tool-comments.lib.mjs';
+import { CANCELLED_CI_REVIEW_MARKER, buildCancelledCIReviewComment, getRetriggerableWorkflowRuns, shouldStopForCancelledCIReview } from '../src/lib/github/ci/cancelled-ci-rerun.mjs';
+import { TOOL_GENERATED_COMMENT_MARKERS } from '../src/lib/github/comments/tool-comments.mjs';
 
 const GREEN = '\x1b[32m';
 const RED = '\x1b[31m';
@@ -45,7 +45,7 @@ console.log('===================================================================
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(__dirname, '..');
-const autoMergeSrc = readFileSync(join(repoRoot, 'src', 'solve.auto-merge.lib.mjs'), 'utf8');
+const autoMergeSrc = readFileSync(join(repoRoot, 'src', 'lib/github/merge/auto-merge.mjs'), 'utf8');
 
 test('cancelled CI auto-rerun failure exits with a human-review reason instead of waiting forever', () => {
   assert(autoMergeSrc.includes('ci_cancelled_requires_review'), 'watchUntilMergeable should return ci_cancelled_requires_review when cancelled CI cannot be re-triggered automatically');

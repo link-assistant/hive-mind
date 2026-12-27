@@ -4,8 +4,8 @@
  * Tests the bidirectional translation between --think and --thinking-budget options
  */
 
-// Test config.lib.mjs exports
-import { DEFAULT_MAX_THINKING_BUDGET, DEFAULT_MAX_THINKING_BUDGET_OPUS_46, getThinkingLevelToTokens, getTokensToThinkingLevel, thinkingLevelToTokens, tokensToThinkingLevel, supportsThinkingBudget, getClaudeEnv, thinkLevelToEffortLevel, thinkingBudgetToEffortLevel, OPUS_46_EFFORT_LEVELS } from '../src/config.lib.mjs';
+// Test lib/config/config.mjs exports
+import { DEFAULT_MAX_THINKING_BUDGET, DEFAULT_MAX_THINKING_BUDGET_OPUS_46, getThinkingLevelToTokens, getTokensToThinkingLevel, thinkingLevelToTokens, tokensToThinkingLevel, supportsThinkingBudget, getClaudeEnv, thinkLevelToEffortLevel, thinkingBudgetToEffortLevel, OPUS_46_EFFORT_LEVELS } from '../src/lib/config/config.mjs';
 
 console.log('=== Testing Thinking Budget Translation (Issue #1146) ===\n');
 

@@ -1,0 +1,16 @@
+links.yml lychee step
+  ✅ PASS: no broken links: step passes, exit_code=0, report in the job summary
+  ✅ PASS: broken links: step passes so the Wayback lookup can run, exit_code=2
+  ✅ PASS: bad arguments (exit 2, no report) fail the step instead of passing as "broken links"
+  ✅ PASS: an unexpected lychee error (exit 1) fails the step
+  ✅ PASS: zero links checked fails the step (replaces lychee-action failIfEmpty)
+  ✅ PASS: the lychee cache survives between runs and caches only successes
+  ✅ PASS: the report is kept as an artifact and the checkout holds no credentials
+scripts/install-lychee.sh
+  ✅ PASS: installs a verified archive and adds it to GITHUB_PATH
+  ✅ PASS: refuses an archive whose checksum does not match
+  ✅ PASS: reports a download that keeps failing with a clear error
+  ✅ PASS: rejects an unpinned version
+  ✅ PASS: the installer retries every transient error
+
+links-workflow-lychee-4025.test.mjs: 12 checks passed

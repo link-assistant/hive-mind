@@ -1,0 +1,13 @@
+0 tests/issue-4420-closed-issue-auto-merge.test.mjs ℹ pass 5
+0 tests/test-closed-issue-merge-blocking-2144.mjs
+0 tests/test-github-terminal-state-1931.mjs
+0 tests/issue-4317-auto-merge-eof.test.mjs ℹ pass 3
+0 tests/issue-2563-log-after-held-back-merge.test.mjs ℹ pass 7
+0 tests/issue-4082-review-gate.test.mjs ℹ pass 13
+0 tests/pr-issue-link-before-merge-2395.test.mjs
+0 tests/test-repository-mode-closing-references-2306.mjs All 22 issue #2306 closing-reference tests passed.
+0 tests/test-docs-options-sync.mjs 🎉 All documentation-code sync tests passed!
+0 tests/issue-2492-concise-truthful-messages.test.mjs
+0 tests/issue-completion-2406.test.mjs ℹ pass 17
+0 tests/issue-link-verification-2335.test.mjs ℹ pass 17
+0 tests/issue-2563-primary-issue-resolution.test.mjs ℹ pass 6

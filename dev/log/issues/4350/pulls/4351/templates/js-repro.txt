@@ -1,0 +1,15 @@
+Checking that JavaScript, Markdown, and workflow files are under 1500 lines...
+edge.mjs: 1500 lines
+WARNING: edge.mjs has 1500 lines (approaching limit of 1500, warning threshold: 1350)
+::warning file=edge.mjs::File has 1500 lines (approaching limit of 1500). Extract code to keep files under the 1500 line limit.
+
+
+The following files are approaching the 1500 line limit (>1350 lines):
+  edge.mjs
+
+Consider extracting code to prevent concurrent PR merge limit violations.
+
+Checked 1 tracked files against a 1500-line limit (warning at 1350).
+All checked files are within the 1500 line limit!
+status=0
+1501 records

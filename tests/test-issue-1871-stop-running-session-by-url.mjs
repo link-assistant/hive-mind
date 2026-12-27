@@ -26,8 +26,8 @@
  * @hive-mind-test-suite default
  */
 
-import { registerStartStopCommands } from '../src/telegram-start-stop-command.lib.mjs';
-import { trackSession, findStoppableSessionByUrl, resetSessionMonitorForTests } from '../src/session-monitor.lib.mjs';
+import { registerStartStopCommands } from '../src/lib/telegram/commands/telegram-start-stop-command.mjs';
+import { trackSession, findStoppableSessionByUrl, resetSessionMonitorForTests } from '../src/lib/sessions/monitor/index.mjs';
 
 console.log('='.repeat(80));
 console.log('Unit Tests: /stop <url> for immediately-started sessions (Issue #1871)');
@@ -339,6 +339,33 @@ function makeStubQueue({ items = [], processing = [] } = {}) {
   const ctx = makeCtx({ text: `/stop ${ISSUE_URL}`, chatType: 'private' });
   await bot.handlers.stop(ctx);
   assert(stopCalledWith === UUID, '/stop <url> stops a tracked session even without a solve queue', { stopCalledWith });
+}
+
+{
+  const bot = makeStubBot();
+  const repo = 'https://github.com/owner/project';
+  const ids = [UUID, '00000000-eeee-4444-aaaa-555555555555'];
+  const stopped = [];
+  const active = ids.map((sessionName, i) => ({ sessionName, sessionInfo: { sessionId: sessionName, url: repo + (i ? '/issues/5' : ''), isolationBackend: 'docker' } }));
+  registerStartStopCommands(
+    bot,
+    makeOptions({
+      getActiveSessions: () => active,
+      getTrackedSessionInfo: id => (id === 'named-task' || id === UUID + '-resume-1' ? active[0].sessionInfo : null),
+      stopTrackedDockerSession: async (id, options) => {
+        stopped.push([id, options.force]);
+        return { success: true };
+      },
+    })
+  );
+  const ctx = makeCtx({ text: '/stop ' + repo + ' --force' });
+  await bot.handlers.stop(ctx);
+  assert(stopped.length === 2 && stopped.every(([id, force]) => ids.includes(id) && force), 'repo stop reaches every matching session');
+  assert(ctx.edits.length === 2 && ctx.replies.length === 2, 'each matching session receives its own acknowledgement and result');
+  for (const name of ['named-task', UUID + '-resume-1']) {
+    await bot.handlers.stop(makeCtx({ text: '/stop ' + name + ' --force' }));
+    assert(stopped.at(-1)?.[0] === name && stopped.at(-1)[1], 'force stop preserves tracked name ' + name);
+  }
 }
 
 // -------------------------- summary ------------------------------------------

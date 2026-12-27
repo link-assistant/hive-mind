@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { LEASE_START_GRACE_MS, describeLeaseLauncher, inspectDockerContainer, isLeaseLaunchAbandoned, reconcileSidecarLeases } from '../src/docker-sidecar.lib.mjs';
+import { LEASE_START_GRACE_MS, describeLeaseLauncher, inspectDockerContainer, isLeaseLaunchAbandoned, reconcileSidecarLeases } from '../src/lib/docker/sidecar.mjs';
 
 const NOW = Date.parse('2026-10-14T12:00:00Z');
 const lease = (sessionId, ageMs, extra = {}) => ({ sessionId, acquiredAt: new Date(NOW - ageMs).toISOString(), containerSeen: false, ...extra });

@@ -3,7 +3,7 @@
 // NOT followed by a backtick with the adapter's verdict on the same value inside a
 // code span. The exemption must never keep something the library itself masks.
 import { createRequire } from 'node:module';
-import { sanitizeWithPolicy } from '../../src/sensitive-data-sanitizer.lib.mjs';
+import { sanitizeWithPolicy } from '../../src/lib/logging/sanitize/sensitive-data-sanitizer.mjs';
 const { createSyncSanitizer } = createRequire(import.meta.url)('@link-foundation/sensitive-data-sanitizer/credentials');
 const library = createSyncSanitizer({ credentialsOnly: true });
 const values = ['<value>', '<token>', '<your token>', '<s3cr3tAbc123XYZqwe789>', '<Zx81kQ02mPa9LwT7>', '<a_b>', '$TOKEN', '${TOKEN}', '$x9Kq2LmZ8pW1', '<' + 'k'.repeat(40) + '>'];

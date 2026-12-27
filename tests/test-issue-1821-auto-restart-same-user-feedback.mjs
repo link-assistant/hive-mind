@@ -10,7 +10,7 @@
 
 import assert from 'node:assert/strict';
 
-import { checkForNonBotComments } from '../src/solve.auto-merge-helpers.lib.mjs';
+import { checkForNonBotComments } from '../src/lib/github/merge/auto-merge-helpers.mjs';
 
 const response = value => ({
   code: 0,

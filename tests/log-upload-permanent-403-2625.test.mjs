@@ -20,7 +20,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { isPermanentUploadFailure, uploadLogWithGhUploadLog } from '../src/log-upload.lib.mjs';
+import { isPermanentUploadFailure, uploadLogWithGhUploadLog } from '../src/lib/github/logs/log-upload.mjs';
 
 // The failing run's gh-upload-log output, trimmed.
 const INTEGRATION_403_OUTPUT = `Strategy: File fits in a Gist

@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const src = file => pathToFileURL(resolve(process.argv[2] || '.', 'src', file)).href;
-const { repairRequiredIssueLinks } = await import(src('pr-issue-link-repair.lib.mjs'));
+const { repairRequiredIssueLinks } = await import(src('lib/github/pulls/pr-issue-link-repair.mjs'));
 
 // #1 asks for a plan; #2 and #3 are the implementation issues the session
 // created and attached as native sub-issues. #4 is a sub-issue in another

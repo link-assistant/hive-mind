@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { buildUserPrompt, buildSystemPrompt } from '../src/claude.prompts.lib.mjs';
+import { buildUserPrompt, buildSystemPrompt } from '../src/lib/prompts/claude.mjs';
 
 console.log('Testing --prompt-plan-sub-agent option\n');
 

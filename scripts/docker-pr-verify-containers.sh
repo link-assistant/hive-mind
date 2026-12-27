@@ -60,7 +60,7 @@ for verified_image in "${verified_images[@]}"; do
     -v "$(pwd)/experiments/issue-3785:/hive-native-probes:ro" \
     --entrypoint bash "${verified_image}" -c '
       set -euo pipefail
-      native_hive_root=$(dirname "$(dirname "$(readlink -f "$(command -v hive)")")")
+      native_hive_root=$(dirname "$(dirname "$(dirname "$(readlink -f "$(command -v hive)")")")")
       node --max-old-space-size=128 /hive-native-probes/probe-formal-ai-codex-auth.mjs "$(command -v formal-ai)" "$native_hive_root"
       python3 /hive-native-probes/probe-codex-native-auth-identity.py "$HIVE_MIND_IMAGE_NATIVE_BIN/codex"
       for mutation in none logout replace malformed; do

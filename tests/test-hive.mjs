@@ -12,7 +12,7 @@ import { dirname, join } from 'path';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
-const hivePath = join(__dirname, '..', 'src', 'hive.mjs');
+const hivePath = join(__dirname, '..', 'src', 'cli/hive.mjs');
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -93,11 +93,11 @@ runTest('hive.mjs --help', () => {
   const output = normalizeOutput(execCommand(`"$HIVE_PATH" --help 2>&1`, 10000));
 
   // Should show help
-  if (!output.includes('Usage: hive.mjs <github-url> [options]')) {
+  if (!output.includes('Usage: hive.mjs <url> [options]')) {
     throw new Error('--help should show proper usage information');
   }
 
-  if (!output.includes('GitHub organization, repository, or user URL to monitor')) {
+  if (!output.includes('GitHub, GitLab or Bitbucket repository')) {
     throw new Error('--help should show positional argument description');
   }
 
@@ -111,11 +111,11 @@ runTest('hive.mjs -h', () => {
   const output = normalizeOutput(execCommand(`"$HIVE_PATH" -h 2>&1`, 10000));
 
   // Should show help
-  if (!output.includes('Usage: hive.mjs <github-url> [options]')) {
+  if (!output.includes('Usage: hive.mjs <url> [options]')) {
     throw new Error('-h should show proper usage information');
   }
 
-  if (!output.includes('GitHub organization, repository, or user URL to monitor')) {
+  if (!output.includes('GitHub, GitLab or Bitbucket repository')) {
     throw new Error('-h should show positional argument description');
   }
 

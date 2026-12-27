@@ -1,0 +1,12 @@
+At https://github.com/link-foundation/python-ai-driven-development-pipeline-template/blob/d22a817e26884b15314a2244057d44caa358c09f/scripts/check-pipeline-status.sh the terminal gate returns zero with an empty needs context. Reproduced during the comparison for link-assistant/hive-mind#4441. This is a missing-input edge case, independent of whether any real job failed.
+
+Run from the template root without optional required-job overrides:
+
+    NEEDS_JSON='{}' bash scripts/check-pipeline-status.sh
+    echo "$?"
+
+Observed exit 0 and a passing pipeline message. Expected nonzero because there is no result to validate. A gate wired to an empty context by mistake can therefore be green. A valid nonempty map containing successful and legitimately skipped jobs should continue to pass.
+
+Workaround: pre-check with a JSON parser that the input is a nonempty object before invoking the gate, and test the workflow's needs list against its job inventory.
+
+Suggested change: after decoding JSON in select_by_result, reject non-object, empty and invalid-job-ID inputs before iterating. Preserve the failure status of the parser in the calling shell. Add fixtures for {}, [], an empty job name with result failure, and a successful job with a conditional skip. See link-foundation/cpp-ai-driven-development-pipeline-template#39 for the same guard.

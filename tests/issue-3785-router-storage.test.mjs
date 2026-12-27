@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { acquireRouterSidecar, buildRouterSidecarRunArgs } from '../src/router-sidecar.lib.mjs';
-import { ROUTER_STORAGE_INSPECT_FORMAT, verifyRouterSidecarStorage } from '../src/router-storage-contract.lib.mjs';
-import { ROUTER_SIDECAR_NETWORK_NAME } from '../src/router-isolation.lib.mjs';
+import { acquireRouterSidecar, buildRouterSidecarRunArgs } from '../src/lib/router/sidecar.mjs';
+import { ROUTER_STORAGE_INSPECT_FORMAT, verifyRouterSidecarStorage } from '../src/lib/router/storage-contract.mjs';
+import { ROUTER_SIDECAR_NETWORK_NAME } from '../src/lib/router/isolation.mjs';
 
 const healthy = () => ({ env: ['TOKEN_SECRET=synthetic-private-sentinel', 'DATA_DIR=/data/router', 'AUDIT_LOG=/data/router/audit.jsonl'], mounts: [{ Type: 'volume', Name: 'hive-mind-router-data', Destination: '/data/router', RW: true }] });
 

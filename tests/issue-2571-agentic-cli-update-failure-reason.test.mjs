@@ -16,7 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { updateAgenticClisWhenIdle } from '../src/agentic-cli-updater.lib.mjs';
+import { updateAgenticClisWhenIdle } from '../src/lib/agents/cli/agentic-cli-updater.mjs';
 
 const makeEnv = extra => ({ HIVE_MIND_STATE_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'hive-issue-2571-cli-')), ...extra });
 

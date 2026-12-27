@@ -6,7 +6,7 @@ Hive Mind generated terminal output, logs, error reports, development-log artifa
 
 ## Contract
 
-सभी maintained sinks `src/token-sanitization.lib.mjs` के sanitizer का उपयोग करते हैं।
+सभी maintained sinks `src/lib/logging/sanitize/token-sanitization.mjs` के sanitizer का उपयोग करते हैं।
 
 - 12 characters से लंबे values में ठीक पहले और अंतिम तीन characters रहते हैं: `abc…xyz`।
 - 12 characters या कम के values `[REDACTED]` बन जाते हैं।
@@ -19,7 +19,7 @@ Hive Mind generated terminal output, logs, error reports, development-log artifa
 - Temporary publication files और local audit sources केवल owner-readable (`0600`) होते हैं; temporary upload directories `0700` होते हैं।
 - `--development-log` raw local audit sources को unchanged रखता है और केवल sanitized copies stage करता है।
 
-Synchronous core [`@link-foundation/sensitive-data-sanitizer`](https://github.com/link-foundation/sensitive-data-sanitizer) (`src/sensitive-data-sanitizer.lib.mjs`) पर चलता है और terminal तथा local log paths की सुरक्षा करता है। Publication boundaries इसके बाद core, known-active-token matching, Secretlint और residual rescan चलाते हैं। Dangerous local-output compatibility switches publication boundaries को bypass नहीं करते।
+Synchronous core [`@link-foundation/sensitive-data-sanitizer`](https://github.com/link-foundation/sensitive-data-sanitizer) (`src/lib/logging/sanitize/sensitive-data-sanitizer.mjs`) पर चलता है और terminal तथा local log paths की सुरक्षा करता है। Publication boundaries इसके बाद core, known-active-token matching, Secretlint और residual rescan चलाते हैं। Dangerous local-output compatibility switches publication boundaries को bypass नहीं करते।
 
 - केवल credentials mask होते हैं (`credentialsOnly`)। E-mail addresses, account और user IDs तथा GitHub logins पढ़ने योग्य रहते हैं ([#3724](https://github.com/link-assistant/hive-mind/issues/3724), rule 14)।
 - Credential के आसपास का format context पढ़ने योग्य रहता है और केवल credential mask होता है: `Authorization` header का scheme word (`Authorization: token ghp…b4N`, `Authorization: CustomScheme f3a…3e5`), URL user name, cookie names, PEM markers और webhook endpoints ([#3739](https://github.com/link-assistant/hive-mind/issues/3739))।
@@ -75,7 +75,7 @@ Encoded payloads में हुई detections verbose sanitization summary म
 
 1. Vendor के current official security या authentication documentation में format verify करें। किसी live credential को issue, test, log या commit में paste न करें।
 2. केवल synthetic examples `tests/test-credential-sanitization-2111.mjs` में जोड़ें। जहाँ लागू हो standalone, structured assignment, multiple-per-line और chunk-split forms cover करें।
-3. पहले missing format को [`@link-foundation/sensitive-data-sanitizer`](https://github.com/link-foundation/sensitive-data-sanitizer/issues) में report करें। Upstream fix होने तक `src/sensitive-data-sanitizer.lib.mjs` में `UPSTREAM` link के साथ native detection और rendering उपयोग करने वाला narrow workaround जोड़ें, और `tests/issue-3739-sensitive-data-sanitizer-migration.test.mjs` में एक row जोड़ें।
+3. पहले missing format को [`@link-foundation/sensitive-data-sanitizer`](https://github.com/link-foundation/sensitive-data-sanitizer/issues) में report करें। Upstream fix होने तक `src/lib/logging/sanitize/sensitive-data-sanitizer.mjs` में `UPSTREAM` link के साथ native detection और rendering उपयोग करने वाला narrow workaround जोड़ें, और `tests/issue-3739-sensitive-data-sanitizer-migration.test.mjs` में एक row जोड़ें।
 4. Focused security tests और default suite चलाएँ:
 
    ```bash

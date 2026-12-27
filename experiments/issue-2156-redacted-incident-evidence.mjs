@@ -18,7 +18,7 @@
 // Usage: node experiments/issue-2156-redacted-incident-evidence.mjs <logPath> [outPath]
 
 import { readFileSync, writeFileSync } from 'node:fs';
-import { sanitizeCredentialText, findCredentialResiduals } from '../src/credential-sanitization-core.lib.mjs';
+import { sanitizeCredentialText, findCredentialResiduals } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
 
 const logPath = process.argv[2] ?? '/tmp/incident-2156.log';
 const outPath = process.argv[3];

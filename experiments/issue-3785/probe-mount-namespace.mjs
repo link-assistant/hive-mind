@@ -21,7 +21,7 @@ import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import fs from 'node:fs/promises';
-import * as runner from '/work/src/isolation-runner.lib.mjs';
+import * as runner from '/work/src/lib/docker/isolation/index.mjs';
 const execute = promisify(execFile);
 const image = 'node:24-alpine';
 // This test container has an empty cgroup namespace. Keep that harness-only

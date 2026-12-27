@@ -1,0 +1,34 @@
+title:	[hive-manager] Task failure 54d22ce2-93e7-4052-b2b6-3e59bbcc61cc (attempt 1)
+state:	OPEN
+author:	konard (Konstantin Diachenko)
+labels:
+comments:	0
+assignees:
+projects:
+milestone:
+issue-type:
+parent:	link-assistant/hive-mind#4421
+sub-issues:
+sub-issues-completed:
+blocked-by:
+blocking:
+number:	4406
+--
+<!-- hive-manager-task: 54d22ce2-93e7-4052-b2b6-3e59bbcc61cc/1 -->
+## Task failure
+
+- Execution `54d22ce2-93e7-4052-b2b6-3e59bbcc61cc`
+- Attempt 1
+- Backend `docker`
+- Exit code 137
+- Memory exhaustion
+- Log signature `cgroup-oom`
+- Started 2026-12-20T02:47:58.736Z
+- Finished 2026-12-20T20:28:55.700Z
+- Command solve
+- exitReason memory-exhaustion (cgroup-oom-killer)
+- cgroupMemory limitBytes=2079809536, peakBytes=2079842304, oomEvents=0, oomKills=0
+- exitEvidence daemonRestart=false, mainOom=true
+- Evidence turns=1, retries=0, reconnects=0
+
+Generated from start-command's execution record by Hive Mind Manager.

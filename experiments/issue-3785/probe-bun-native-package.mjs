@@ -21,8 +21,9 @@ try {
     await fs.cp(path.join(root, 'src'), path.join(source, 'src'), { recursive: true });
     const env = { ...process.env, BUN_INSTALL: path.join(root, 'bun'), BUN_INSTALL_CACHE_DIR: path.join(root, 'cache'), PATH: `${path.join(root, 'bun/bin')}:${process.env.PATH}` };
     const version = '0.0.0-synthetic';
-    await fs.writeFile(path.join(source, 'package.json'), JSON.stringify({ name: '@link-assistant/hive-mind', version, type: 'module', bin: { hive: 'src/hive.mjs', 'hive-manager': 'src/hive-manager/cli.sh' }, files: ['src', '!src/native-codex/runtime'] }));
-    await fs.writeFile(path.join(source, 'src/hive.mjs'), `#!/usr/bin/env node\nconsole.log('${version}');\n`, { mode: 0o755 });
+    await fs.writeFile(path.join(source, 'package.json'), JSON.stringify({ name: '@link-assistant/hive-mind', version, type: 'module', bin: { hive: 'src/cli/hive.mjs', 'hive-manager': 'src/hive-manager/cli.sh' }, files: ['src', '!src/native-codex/runtime'] }));
+    await fs.mkdir(path.join(source, 'src/cli'), { recursive: true });
+    await fs.writeFile(path.join(source, 'src/cli/hive.mjs'), `#!/usr/bin/env node\nconsole.log('${version}');\n`, { mode: 0o755 });
     await fs.mkdir(path.join(source, 'src/hive-manager'));
     await fs.writeFile(path.join(source, 'src/hive-manager/cli.sh'), `#!/bin/sh\nprintf '%s\\n' '${version}'\n`, { mode: 0o755 });
     const recipe = JSON.parse(await fs.readFile(path.join(source, 'src/native-codex/recipe.json'), 'utf8'));
@@ -38,8 +39,8 @@ try {
     const otherRoot = path.join(source, 'src/native-codex/runtime', `linux-${other}`);
     await fs.mkdir(otherRoot, { recursive: true });
     for (const name of ['codex', 'manifest.json']) await fs.writeFile(path.join(otherRoot, name), '{}\n');
-    await fs.mkdir(path.join(source, 'scripts'));
-    for (const name of ['native-codex-packages.mjs', 'check-npm-tarball-size.mjs', 'npm-installable.lib.mjs', 'publish-failure-classifier.mjs', 'publish-to-npm.mjs']) await fs.copyFile(path.join(repository, 'scripts', name), path.join(source, 'scripts', name));
+    await fs.mkdir(path.join(source, 'scripts', 'lib'), { recursive: true });
+    for (const name of ['native-codex-packages.mjs', 'check-npm-tarball-size.mjs', 'lib/npm-installable.mjs', 'publish-failure-classifier.mjs', 'publish-to-npm.mjs']) await fs.copyFile(path.join(repository, 'scripts', name), path.join(source, 'scripts', name));
 
     const stock = path.join(root, 'stock');
     await fs.mkdir(path.join(stock, 'bin'), { recursive: true });
@@ -59,11 +60,13 @@ try {
     const nativeArchive = await packStock(recipe.version, path.join(root, 'native-archive'));
     const stockArchive = await packStock(stockVersion, path.join(root, 'stock-archive'));
     await run(bun, ['install', ...nativeInstall[1].trim().split(/\s+/u), nativeArchive], nativeEnv, root);
-    await run('bash', [path.join(repository, 'scripts/install-image-package.sh'), source], env, root);
+    await run('bash', [path.join(repository, 'scripts/install-image-package.sh'), source], { ...env, HIVE_MIND_BUILD_CUSTOM_CODEX: 'true' }, root);
 
     const installed = path.join(env.BUN_INSTALL, 'install/global/node_modules');
     const nativeUpstreamRoot = path.join(nativeEnv.BUN_INSTALL, 'install/global/node_modules/@openai/codex');
     const hiveRoot = path.join(installed, '@link-assistant/hive-mind');
+    const resolved = await run('bash', [path.join(repository, 'scripts/docker-hive-source.sh')], env, root);
+    assert.equal(resolved.stdout.trim(), path.join(hiveRoot, 'src'));
     const stockMetadata = await fs.stat(path.join(nativeUpstreamRoot, 'package.json'));
     const nativeBinary = path.join(installed, `@link-assistant/hive-mind-native-codex-linux-${process.arch}`, 'runtime', `linux-${process.arch}`, 'codex');
     await assert.rejects(fs.lstat(path.join(hiveRoot, 'src/native-codex/runtime')), { code: 'ENOENT' }, 'The main package must not carry native executables.');
@@ -72,7 +75,7 @@ try {
     console.log(JSON.stringify({ layout, stockMetadataLinks: stockMetadata.nlink, nativePayloadLinks: payload.nlink }));
     assert.equal(stockMetadata.nlink, 1, 'Pinned stock metadata must have independent cache bytes.');
     assert.equal(payload.nlink, 1, 'Variant native payloads must have independent bytes.');
-    const api = await import(pathToFileURL(path.join(hiveRoot, 'src/native-codex-command.lib.mjs')));
+    const api = await import(pathToFileURL(path.join(hiveRoot, 'src/lib/agents/native/native-codex-command.mjs')));
     const command = path.join(nativeEnv.BUN_INSTALL, 'bin/codex');
     const stockBefore = await fs.readFile(path.join(nativeUpstreamRoot, 'bin/codex.js'));
     const ready = await api.installNativeCodexCommand({ command });

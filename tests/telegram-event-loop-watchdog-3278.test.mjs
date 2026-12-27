@@ -4,7 +4,7 @@
  * dependencies, and the test fails if the bot's event loop is blocked past the
  * budget while it serves them.
  *
- * The real src/telegram-bot.mjs runs in a child process with the Telegraf
+ * The real src/cli/telegram-bot.mjs runs in a child process with the Telegraf
  * stand-in of tests/fixtures/issue-3206/telegraf-harness.mjs and the event-loop
  * monitor of tests/fixtures/issue-3278/loop-monitor.mjs. The PATH starts with
  * fake `docker`, `gh`, `git`, `$`, `screen`, `tmux`, `pgrep`, `ps` and agent CLI
@@ -104,7 +104,7 @@ function runBot(sandbox) {
     let output = '';
     const harness = join(root, 'tests/fixtures/issue-3206/telegraf-harness.mjs');
     const monitor = join(root, 'tests/fixtures/issue-3278/loop-monitor.mjs');
-    const child = spawn(process.execPath, ['--import', harness, '--import', monitor, join(root, 'src/telegram-bot.mjs'), '--isolation', 'docker'], {
+    const child = spawn(process.execPath, ['--import', harness, '--import', monitor, join(root, 'src/cli/telegram-bot.mjs'), '--isolation', 'docker'], {
       cwd: sandbox.home,
       env: cleanEnv({
         HOME: sandbox.home,

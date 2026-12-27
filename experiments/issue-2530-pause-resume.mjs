@@ -10,9 +10,9 @@ import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, URL } from 'node:url';
 import { promisify } from 'node:util';
-import * as runner from '../src/isolation-runner.lib.mjs';
-import { createSessionPauseControls } from '../src/session-pause.lib.mjs';
-import { TASK_PAUSE_MARKER } from '../src/task-pause-marker.lib.mjs';
+import * as runner from '../src/lib/docker/isolation/index.mjs';
+import { createSessionPauseControls } from '../src/lib/sessions/pause.mjs';
+import { TASK_PAUSE_MARKER } from '../src/lib/cli/tasks/pause-marker.mjs';
 
 const run = promisify(execFile);
 const docker = async args => (await run('docker', args)).stdout.trim();
@@ -50,6 +50,7 @@ try {
   await until(log, value => value.includes('progress=1'), 'task never started');
   const originalPid = await pid();
   assert.ok(originalPid > 0);
+  assert.match(await cli(['--cleanup-dry-run']), /No stale records found/u);
 
   // Reproduce the externally paused task from the issue before testing the
   // Telegram control path. The real status probe must see the paused container.
@@ -57,6 +58,7 @@ try {
   assert.equal(checked(await controls.getDockerTaskControlState(name)).state, 'paused');
   const list = async () => JSON.parse(await cli(['--list', '--output-format', 'json'])).executions.find(record => record.uuid === status.uuid);
   assert.equal((await list()).paused, true);
+  assert.match(await cli(['--cleanup-dry-run']), /No stale records found/u);
   const { stdout: report } = await run(process.execPath, [fileURLToPath(new URL('../src/hive-manager/task/report.mjs', import.meta.url))]);
   assert.equal(JSON.parse(report).counts.paused, 1);
   assert.equal(checked(await controls.pauseTrackedSession(name)).alreadyPaused, true);

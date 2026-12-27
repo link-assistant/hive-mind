@@ -6,12 +6,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { AGENTIC_CLI_TARGETS, isAgenticCliAutoUpdateEnabled, listAgenticCliUpdateTargets, rememberInstalledCodexStock, updateAgenticClisWhenIdle } from '../src/agentic-cli-updater.lib.mjs';
-import { updateNativeClaude } from '../src/agentic-cli-install.lib.mjs';
+import { AGENTIC_CLI_TARGETS, isAgenticCliAutoUpdateEnabled, listAgenticCliUpdateTargets, rememberInstalledCodexStock, updateAgenticClisWhenIdle } from '../src/lib/agents/cli/agentic-cli-updater.mjs';
+import { updateNativeClaude } from '../src/lib/agents/cli/agentic-cli-install.mjs';
 import { promises as io } from 'node:fs';
-import { buildStartCommandArgs } from '../src/isolation-runner.lib.mjs';
-import { runAgentConfigAudit } from '../src/agent-config-audit.lib.mjs';
-import { CodexStockBaselineError } from '../src/codex-stock-skills.lib.mjs';
+import { buildStartCommandArgs } from '../src/lib/docker/isolation/index.mjs';
+import { runAgentConfigAudit } from '../src/lib/agents/config/audit.mjs';
+import { CodexStockBaselineError } from '../src/lib/agents/codex/stock/skills.mjs';
 
 const execFileAsync = promisify(execFile);
 const agenticIds = ['claude', 'codex', 'agent', 'opencode', 'gemini', 'qwen', 'copilot'];
@@ -78,7 +78,7 @@ for (const dockerfile of ['Dockerfile', 'Dockerfile.dind']) {
     assert.ok(install, 'Missing dispatcher PATH precedence in the shell profile');
     const { stdout } = await execFileAsync('bash', ['-c', `${install[1]} && source "$HOME/.bashrc" && printf '%s' "$PATH"`], { env: { HOME: home, PATH: '/usr/bin:/bin' } });
     assert.deepEqual(stdout.split(path.delimiter).slice(0, 2), [path.join(home, '.local/bin'), path.join(home, '.bun/bin')]);
-    assert.match(content, /^RUN --network=none HIVE_MIND_BUILD_CUSTOM_CODEX="\$\{HIVE_MIND_BUILD_CUSTOM_CODEX\}" \/usr\/local\/bin\/entrypoint\.sh node .*verify-agent-runtime\.mjs/mu);
+    assert.match(content, /^RUN --network=none HIVE_MIND_AGENT_RUNTIME_DEBUG=1 HIVE_MIND_BUILD_CUSTOM_CODEX="\$\{HIVE_MIND_BUILD_CUSTOM_CODEX\}" \/usr\/local\/bin\/entrypoint\.sh node .*verify-agent-runtime\.mjs/mu);
   });
 }
 

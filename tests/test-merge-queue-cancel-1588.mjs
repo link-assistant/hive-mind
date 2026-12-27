@@ -10,7 +10,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { MergeQueueProcessor } from '../src/telegram-merge-queue.lib.mjs';
+import { MergeQueueProcessor } from '../src/lib/telegram/merge/queue.mjs';
 
 // Test utilities
 let testsPassed = 0;
@@ -43,7 +43,7 @@ async function asyncTest(name, fn) {
 console.log('\n📋 Issue #1588: Cancel button and CI wait cancellation Tests\n');
 
 test('Issue #1588: onProgress should not show cancel button after cancellation', () => {
-  // The bug: after clicking Cancel, the onProgress callback in telegram-merge-command.lib.mjs
+  // The bug: after clicking Cancel, the onProgress callback in lib/telegram/merge/command.mjs
   // always re-added the cancel button via reply_markup, making it impossible to stop the queue.
   // Fix: onProgress checks processor.isCancelled and omits reply_markup when true.
 
@@ -59,7 +59,7 @@ test('Issue #1588: onProgress should not show cancel button after cancellation',
   processor.cancel();
   assert.equal(processor.isCancelled, true, 'Should be cancelled after cancel()');
 
-  // Simulate the onProgress logic from telegram-merge-command.lib.mjs
+  // Simulate the onProgress logic from lib/telegram/merge/command.mjs
   // The pre-cancel branch of the same expression: isCancelled was false at that point.
   const wasCancelledBefore = false;
   const replyMarkupBeforeCancel = wasCancelledBefore ? undefined : { inline_keyboard: [[{ text: '🛑 Cancel', callback_data: 'merge_cancel_test' }]] };
@@ -71,23 +71,23 @@ test('Issue #1588: onProgress should not show cancel button after cancellation',
 
 asyncTest('Issue #1588: waitForBranchCI should support isCancelled option', async () => {
   // Verify waitForBranchCI accepts the isCancelled option in its interface
-  const module = await import('../src/github-merge.lib.mjs');
+  const module = await import('../src/lib/github/merge/merge.mjs');
   assert.ok(typeof module.waitForBranchCI === 'function', 'waitForBranchCI should be a function');
 
   // Read the source to verify isCancelled is destructured from options
   const fs = await import('node:fs');
-  const source = fs.readFileSync(new URL('../src/github-merge.lib.mjs', import.meta.url), 'utf8');
+  const source = fs.readFileSync(new URL('../src/lib/github/merge/merge.mjs', import.meta.url), 'utf8');
   assert.ok(source.includes('isCancelled') && source.includes('waitForBranchCI'), 'waitForBranchCI source should reference isCancelled parameter');
 });
 
 asyncTest('Issue #1588: waitForCommitCI should support isCancelled option', async () => {
   // Verify waitForCommitCI accepts the isCancelled option in its interface
-  const module = await import('../src/github-merge-ci.lib.mjs');
+  const module = await import('../src/lib/github/merge/ci.mjs');
   assert.ok(typeof module.waitForCommitCI === 'function', 'waitForCommitCI should be a function');
 
   // Read the source to verify isCancelled is destructured from options
   const fs = await import('node:fs');
-  const source = fs.readFileSync(new URL('../src/github-merge-ci.lib.mjs', import.meta.url), 'utf8');
+  const source = fs.readFileSync(new URL('../src/lib/github/merge/ci.mjs', import.meta.url), 'utf8');
   assert.ok(source.includes('isCancelled') && source.includes('waitForCommitCI'), 'waitForCommitCI source should reference isCancelled parameter');
 });
 
@@ -112,7 +112,7 @@ test('Issue #1588: MergeQueueProcessor passes isCancelled to waitForBranchCI and
 asyncTest('Issue #1588: telegram-merge-command onProgress checks isCancelled before adding cancel button', async () => {
   // Read the source to verify the fix is in place
   const fs = await import('node:fs');
-  const source = fs.readFileSync(new URL('../src/telegram-merge-command.lib.mjs', import.meta.url), 'utf8');
+  const source = fs.readFileSync(new URL('../src/lib/telegram/merge/command.mjs', import.meta.url), 'utf8');
 
   // The fix should check processor.isCancelled before adding the cancel button
   assert.ok(source.includes('processor.isCancelled'), 'onProgress should check processor.isCancelled before showing cancel button');

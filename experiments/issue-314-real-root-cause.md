@@ -46,7 +46,7 @@ The branch `issue-1-abc123` exists in `userA/jsonRVM`, not in `userB/jsonRVM`!
 
 ## Why Current Code Fails
 
-In `solve.repository.lib.mjs`:
+In `lib/github/repositories/repository.mjs`:
 
 ```javascript
 // Lines 82-202: argv.fork takes priority

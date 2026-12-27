@@ -11,8 +11,8 @@
  * Run with: node tests/test-limit-reset-config.mjs
  */
 
-import { limitReset } from '../src/config.lib.mjs';
-import { formatResetTimeWithRelative } from '../src/usage-limit.lib.mjs';
+import { limitReset } from '../src/lib/config/config.mjs';
+import { formatResetTimeWithRelative } from '../src/lib/limits/usage-limit.mjs';
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -122,7 +122,7 @@ runTest('formatResetTimeWithRelative handles timezone parameter', () => {
 // === Fallback behavior tests ===
 
 runTest('formatResetTimeWithRelative OR original time provides a valid string', () => {
-  // This tests the pattern used in github.lib.mjs:
+  // This tests the pattern used in lib/github/index.mjs:
   // formatResetTimeWithRelative(limitResetTime, timezone) || limitResetTime
   const testCases = [
     { input: '4:00 PM', desc: 'simple time' },

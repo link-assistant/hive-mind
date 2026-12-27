@@ -7,13 +7,12 @@ import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { peerMemoryArgs, prepareMountedNativeRuntime } from './mounted-native-runtime.lib.mjs';
+import { peerMemoryArgs, prepareMountedNativeRuntime, installedHiveSource } from './lib/mounted-native-runtime.mjs';
 
 const execute = promisify(execFile);
-const entry = await fs.realpath(process.argv[2]);
-const source = path.dirname(entry);
-const { buildDockerIsolationStartArgs, prepareDockerIsolationHostPaths, resolveDockerIsolationMountSources } = await import(pathToFileURL(path.join(source, 'isolation-runner.lib.mjs')));
-const { verifyNativeCodexCommand } = await import(pathToFileURL(path.join(source, 'native-codex-command.lib.mjs')));
+const source = await installedHiveSource(process.argv[2]);
+const { buildDockerIsolationStartArgs, prepareDockerIsolationHostPaths, resolveDockerIsolationMountSources } = await import(pathToFileURL(path.join(source, 'lib/docker/isolation/index.mjs')));
+const { verifyNativeCodexCommand } = await import(pathToFileURL(path.join(source, 'lib/agents/native/native-codex-command.mjs')));
 const image = process.env.HIVE_MOUNT_TEST_IMAGE;
 const parentFixture = process.env.HIVE_MOUNT_TEST_FIXTURE || '/mount-fixture';
 assert.ok(image, 'Supply the daemon-local Node fixture image.');

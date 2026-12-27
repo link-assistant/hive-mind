@@ -14,15 +14,15 @@ import { test } from 'node:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ACTIONS_STATES, probeActionsAvailability, probePublicActionsPages } from '../src/ci-state/lib/actions-availability.mjs';
+import { ACTIONS_STATES, probeActionsAvailability, probePublicActionsPages } from '../src/lib/github/ci/actions-availability.mjs';
 import { analyzeWorkflowFiles, eventTriggersForPullRequest, parseWorkflowTriggers } from '../src/ci-state/lib/workflow-triggers.mjs';
 import { filterPatternToRegExp, pathFiltersAllow, refFiltersAllow } from '../src/ci-state/lib/filter-pattern.mjs';
 import { CHECK_STATES, classifyCheckState, isApprovalRequired, summarizeCheckStates, summarizeRunStates } from '../src/ci-state/lib/states.mjs';
 import { CI_STOP_REASONS, assessCiReachability, buildActionsDisabledMessage, findTerminalCiBlocker } from '../src/ci-state/lib/decision.mjs';
 import { assessActionsForPullRequest, findTerminalCommitCiBlocker } from '../src/ci-state/lib/pull-request-ci.mjs';
 import * as ciState from '../src/ci-state/index.mjs';
-import { STOP_REASONS, describeStopReason, formatAutomationStopLogLine, AUTOMATION_STOP_LOG_MESSAGE_PREFIX } from '../src/automation-stop-reporting.lib.mjs';
-import { buildCiStopSectionFromLog, parseCiStopFromLog } from '../src/ci-stop-telegram.lib.mjs';
+import { STOP_REASONS, describeStopReason, formatAutomationStopLogLine, AUTOMATION_STOP_LOG_MESSAGE_PREFIX } from '../src/lib/automation/automation-stop-reporting.mjs';
+import { buildCiStopSectionFromLog, parseCiStopFromLog } from '../src/lib/telegram/ci-stop-telegram.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const mangoDir = join(root, 'dev/log/issues/4258/pulls/4259/github/mango_ba_prompts');

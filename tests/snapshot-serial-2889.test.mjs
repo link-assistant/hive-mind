@@ -5,10 +5,10 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resumeKilledSessionInPlace, IN_PLACE_SKIP_REASONS } from '../src/session-kill-resume.in-place.lib.mjs';
-import { recoverKilledSession } from '../src/session-kill-resume.lib.mjs';
-import { RESUME_MODES } from '../src/isolation-runner.resume.lib.mjs';
-import { createSnapshotQueue, evaluateSnapshotDiskHeadroom, formatSnapshotDiskWait, SNAPSHOT_DISK_RESERVE_BYTES } from '../src/kill-recovery-snapshot-guard.lib.mjs';
+import { resumeKilledSessionInPlace, IN_PLACE_SKIP_REASONS } from '../src/lib/sessions/kill/resume.in-place.mjs';
+import { recoverKilledSession } from '../src/lib/sessions/kill/resume.mjs';
+import { RESUME_MODES } from '../src/lib/docker/isolation/resume.mjs';
+import { createSnapshotQueue, evaluateSnapshotDiskHeadroom, formatSnapshotDiskWait, SNAPSHOT_DISK_RESERVE_BYTES } from '../src/lib/sessions/kill-recovery-snapshot-guard.mjs';
 
 const GIB = 1024 ** 3;
 const URL = 'https://github.com/link-assistant/router/issues/724';
@@ -86,10 +86,11 @@ test('a snapshot waits for disk and proceeds once space appears', async () => {
   assert.equal(runner.state.resumed.length, 1);
 });
 
-test('unmeasured free space keeps the previous behaviour; an unmeasured layer must still leave the reserve', async () => {
+test('unmeasured free space blocks the snapshot; an unmeasured layer must still leave the reserve', async () => {
   const runner = fakeRunner();
-  const result = await resumeKilledSessionInPlace({ sessionName: 'x', sessionInfo: info('x'), plan, runner, snapshotGuard: { queue: createSnapshotQueue() } });
-  assert.equal(result.resumed, true);
+  const result = await resumeKilledSessionInPlace({ sessionName: 'x', sessionInfo: info('x'), plan, runner, snapshotGuard: { queue: createSnapshotQueue(), waitMs: 0 } });
+  assert.equal(result.resumed, false);
+  assert.equal(result.unverifiedDisk, true);
   assert.equal(evaluateSnapshotDiskHeadroom({ writableBytes: 5 * GIB, availableBytes: null }).ok, true);
   // Issue #2889: 1 byte free used to pass because the layer size was unknown.
   const nearlyFull = evaluateSnapshotDiskHeadroom({ writableBytes: null, availableBytes: 1 });

@@ -4,7 +4,7 @@ if (typeof use === 'undefined') {
   globalThis.use = (await eval(await (await fetch('https://unpkg.com/use-m/use.js')).text())).use;
 }
 
-const { lino } = await import('../src/lino.lib.mjs');
+const { lino } = await import('../src/lib/config/lino.mjs');
 
 console.log('Testing Lino Notation Parsing\n');
 

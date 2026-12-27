@@ -21,11 +21,11 @@ import { promises as fs } from 'fs';
 import os from 'os';
 import path from 'path';
 
-const { classifyRetryableError } = await import('../src/tool-retry.lib.mjs');
-const { retryLimits, criticalErrorRecovery } = await import('../src/config.lib.mjs');
-const { createThinkingBlockRecovery } = await import('../src/claude.thinking-block-recovery.lib.mjs');
-const { commitUncommittedChangesOnCriticalError } = await import('../src/critical-error-commit.lib.mjs');
-const { repairCorruptedThinkingBlocks, resolveSessionTranscriptPath } = await import('../src/claude.session-transcript-repair.lib.mjs');
+const { classifyRetryableError } = await import('../src/lib/agents/tools/runtime/retry.mjs');
+const { retryLimits, criticalErrorRecovery } = await import('../src/lib/config/config.mjs');
+const { createThinkingBlockRecovery } = await import('../src/lib/agents/claude/runtime/thinking-block-recovery.mjs');
+const { commitUncommittedChangesOnCriticalError } = await import('../src/lib/git/critical-error-commit.mjs');
+const { repairCorruptedThinkingBlocks, resolveSessionTranscriptPath } = await import('../src/lib/agents/claude/runtime/session-transcript-repair.mjs');
 
 console.log('Testing Corrupted Thinking-Block Recovery (Issue #1834)\n');
 
@@ -325,7 +325,7 @@ await testAsync('No-ops cleanly when the working tree is clean', async () => {
 
 await testAsync('Never throws and returns a safe result when misconfigured', async () => {
   const result = await commitUncommittedChangesOnCriticalError({ tempDir: '', $: undefined, log: noopLog });
-  assert.deepStrictEqual(result, { committed: false, pushed: false }, 'Must degrade gracefully without a working tree/$');
+  assert.deepStrictEqual(result, { committed: false, pushed: false, unavailable: true }, 'A missing working tree must be distinguished from a clean checkout');
 });
 
 // ============================================================

@@ -124,7 +124,7 @@ function startClient(index) {
     '--mount',
     `type=bind,source=${fileURLToPath(new URL('appserver-refresh-worker.mjs', import.meta.url))},target=/adapter.mjs,readonly`,
     '--mount',
-    `type=bind,source=${fileURLToPath(new URL('../../src/shared-auth-refresh-lock.lib.mjs', import.meta.url))},target=/src/shared-auth-refresh-lock.lib.mjs,readonly`,
+    `type=bind,source=${fileURLToPath(new URL('../../src/lib/auth/shared-auth-refresh-lock.mjs', import.meta.url))},target=/src/lib/auth/shared-auth-refresh-lock.mjs,readonly`,
     '-e',
     `HIVE_SYNTHETIC_LOCKED=${locked ? '1' : '0'}`,
     '-e',

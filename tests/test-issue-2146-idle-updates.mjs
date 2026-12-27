@@ -22,9 +22,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { AGENTIC_CLI_TARGETS, listAgenticCliUpdateTargets, parseCliVersion, readAgenticCliState, updateAgenticClisWhenIdle } from '../src/agentic-cli-updater.lib.mjs';
-import { FORMAL_AI_MEMORY_PATH, FORMAL_AI_MEMORY_VOLUME_NAME, FORMAL_AI_SIDECAR_CONTAINER_NAME, readFormalAiSidecarState, writeFormalAiSidecarState } from '../src/formal-ai-sidecar.lib.mjs';
-import { isFormalAiAutoUpdateEnabled, parseJsonBlock, resolveFormalAiUpdateImage, updateFormalAiSidecarWhenIdle } from '../src/formal-ai-updater.lib.mjs';
+import { AGENTIC_CLI_TARGETS, listAgenticCliUpdateTargets, parseCliVersion, readAgenticCliState, updateAgenticClisWhenIdle } from '../src/lib/agents/cli/agentic-cli-updater.mjs';
+import { FORMAL_AI_MEMORY_PATH, FORMAL_AI_MEMORY_VOLUME_NAME, FORMAL_AI_SIDECAR_CONTAINER_NAME, readFormalAiSidecarState, writeFormalAiSidecarState } from '../src/lib/formal-ai/sidecar.mjs';
+import { isFormalAiAutoUpdateEnabled, parseJsonBlock, resolveFormalAiUpdateImage, updateFormalAiSidecarWhenIdle } from '../src/lib/formal-ai/updater.mjs';
 import { createDockerSimulator } from './formal-ai-docker-simulator.mjs';
 
 const UPDATE_IMAGE = 'ghcr.io/link-assistant/formal-ai:latest';
@@ -287,12 +287,20 @@ assert.equal(parseCliVersion('unknown'), null);
   const env = makeEnv({ HIVE_MIND_AGENTIC_CLI_UPDATE_ONLY: 'claude,codex,agent' });
   const idle = { env, run, getActiveTasksImpl: async () => [], updateManagedImpl: (target, version, { run: invoke }) => invoke(target.binary, ['update']) };
 
-  const busy = await updateAgenticClisWhenIdle({ ...idle, getActiveTasksImpl: async () => [{ id: 'task-1' }] });
+  const dockerTask = { id: 'container-task', isolation: 'docker' };
+  const busy = await updateAgenticClisWhenIdle({ ...idle, getActiveTasksImpl: async () => [dockerTask, { id: 'task-1' }] });
   assert.equal(busy.status, 'busy', 'a running task must never have its toolchain swapped underneath it');
   assert.equal(busy.activeTaskCount, 1);
   assert.equal(commands.length, 0);
 
-  const result = await updateAgenticClisWhenIdle({ ...idle, only: ['claude'] });
+  const result = await updateAgenticClisWhenIdle({
+    ...idle,
+    only: ['claude'],
+    getActiveTasksImpl: async ({ excludeDocker }) => {
+      assert.equal(excludeDocker, true);
+      return [dockerTask];
+    },
+  });
   assert.equal(result.status, 'checked');
   assert.deepEqual(result.updated, [{ id: 'claude', from: '1.0.0', to: '1.1.0' }]);
   assert.deepEqual(result.upToDate, []);

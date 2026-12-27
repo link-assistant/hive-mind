@@ -4,7 +4,7 @@
 // upload later runs the fail-closed publication sanitizer over that file.
 // Usage: node experiments/issue-2400-simulate-log-file.mjs <raw-input> <out-log>
 import fs from 'node:fs/promises';
-import { sanitizeCredentialText } from '../src/credential-sanitization-core.lib.mjs';
+import { sanitizeCredentialText } from '../src/lib/logging/sanitize/credential-sanitization-core.mjs';
 
 const [input, output] = process.argv.slice(2);
 const raw = await fs.readFile(input, 'utf8');

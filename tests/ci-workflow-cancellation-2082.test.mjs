@@ -30,7 +30,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { findJobs, findJobsUsingAlways, inspectConcurrency } from '../scripts/workflow-lint.lib.mjs';
+import { findJobs, findJobsUsingAlways, inspectConcurrency } from '../scripts/lib/workflow-lint.mjs';
 
 // --- Reading a job's condition -------------------------------------------
 

@@ -14,15 +14,15 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { executeAgentCommand } from '../src/agent.lib.mjs';
-import { executeClaudeCommand } from '../src/claude.lib.mjs';
-import { executeCodexCommand } from '../src/codex.lib.mjs';
-import { executeGeminiCommand } from '../src/gemini.lib.mjs';
-import { buildDockerIsolationStartArgs, resolveFormalAiIsolationEnv } from '../src/isolation-runner.lib.mjs';
+import { executeAgentCommand } from '../src/lib/agents/tools/agent.mjs';
+import { executeClaudeCommand } from '../src/lib/agents/tools/claude.mjs';
+import { executeCodexCommand } from '../src/lib/agents/tools/codex.mjs';
+import { executeGeminiCommand } from '../src/lib/agents/tools/gemini.mjs';
+import { buildDockerIsolationStartArgs, resolveFormalAiIsolationEnv } from '../src/lib/docker/isolation/index.mjs';
 import { getValidModelsForTool, isModelCompatibleWithTool, mapModelForTool, primaryModelNames, validateModelName } from '../src/models/index.mjs';
-import { parseFormalAiVersion, readFormalAiVersion, resolveFormalAiToolExecution, validateFormalAiToolConnection } from '../src/formal-ai.lib.mjs';
-import { executeOpenCodeCommand } from '../src/opencode.lib.mjs';
-import { executeQwenCommand } from '../src/qwen.lib.mjs';
+import { parseFormalAiVersion, readFormalAiVersion, resolveFormalAiToolExecution, validateFormalAiToolConnection } from '../src/lib/formal-ai/index.mjs';
+import { executeOpenCodeCommand } from '../src/lib/agents/tools/opencode.mjs';
+import { executeQwenCommand } from '../src/lib/agents/tools/qwen.mjs';
 
 const projectRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -343,7 +343,7 @@ test('Docker-isolated solve jobs receive the configured persistent Formal AI end
       HIVE_MIND_DOCKER_ISOLATION_IMAGE: 'konard/hive-mind-dind:test',
     },
     homeDir: '/nonexistent',
-    existsSync: file => ['.codex/sessions', '.codex/archived_sessions', '.codex/thread-writer-locks', '.codex/rollout-migrations', '.hive-mind/codex-sqlite', '.hive-mind/codex-audit/issue-2059', '.hive-mind/codex-auth'].some(directory => file === `/nonexistent/${directory}`),
+    existsSync: file => ['.codex/sessions', '.codex/archived_sessions', '.codex/thread-writer-locks', '.codex/rollout-migrations', '.codex/.hive-mind-sqlite-forks/issue-2059/work', '.codex/.hive-mind-audit/issue-2059', '.codex/.hive-mind-auth'].some(directory => file === `/nonexistent/${directory}`),
   });
 
   const envIndex = args.indexOf('HIVE_MIND_FORMAL_AI_BASE_URL=http://link-assistant-formal-ai:8080');
@@ -410,7 +410,7 @@ test('Docker assets install the wrapper and define a persistent Formal AI servic
   ]) {
     assert.match(contents, /^FROM \$\{HIVE_MIND_RUST_BUILDER_IMAGE\} AS formal-ai-builder$/m, `${name} must use its configured Rust builder`);
     assert.match(contents, /^ARG HIVE_MIND_RUST_BUILDER_IMAGE=rust:\d+\.\d+-slim-bookworm$/m, `${name} must default to a runtime-compatible glibc`);
-    const installCommand = 'RUN sh /tmp/install-image-formal-ai.sh "${FORMAL_AI_VERSION}"';
+    const installCommand = 'RUN sh /tmp/install-image-crate.sh formal-ai "${FORMAL_AI_VERSION}"';
     const builderEnd = contents.indexOf(installCommand);
     assert.ok(builderEnd >= 0, `${name} must use the shared Formal AI install with the verified lockfile repair`);
     const builderStage = contents.slice(contents.indexOf('AS formal-ai-builder'), builderEnd);
@@ -418,9 +418,9 @@ test('Docker assets install the wrapper and define a persistent Formal AI servic
     assert.match(builderStage, /apt-get install [^\n]*pkg-config/, `${name} must install pkg-config before building Formal AI`);
     assert.match(builderStage, /apt-get install [^\n]*libssl-dev/, `${name} must install the OpenSSL headers before building Formal AI`);
     assert.match(builderStage, /^ENV OPENSSL_STATIC=1$/m, `${name} must link OpenSSL statically so the copy into the runtime image carries no soname dependency`);
-    assert.match(builderStage, /^COPY scripts\/install-image-formal-ai\.sh \/tmp\/install-image-formal-ai\.sh$/m, `${name} must copy the shared installer into the builder`);
+    assert.match(builderStage, /^COPY scripts\/install-image-crate\.sh \/tmp\/install-image-crate\.sh$/m, `${name} must copy the shared installer into the builder`);
     const runtimeStage = contents.slice(contents.lastIndexOf('\nFROM '));
-    assert.match(runtimeStage, /^USER root\nCOPY scripts\/install-image-formal-ai-ocr\.sh \/tmp\/install-image-formal-ai-ocr\.sh\nRUN sh \/tmp\/install-image-formal-ai-ocr\.sh/m, `${name} must install OCR in the runtime image`);
+    assert.match(runtimeStage, /^USER root\nCOPY scripts\/install-image-ubuntu\.sh scripts\/install-image-formal-ai-ocr\.sh \/tmp\/\nRUN sh \/tmp\/install-image-formal-ai-ocr\.sh/m, `${name} must install OCR in the runtime image`);
     assert.match(runtimeStage, /^ENV FORMAL_AI_ATTACHMENT_OCR_LANGUAGES=eng\+rus$/m, `${name} must enable Russian and English OCR for the original draft fixtures`);
     if (name === 'coolify/Dockerfile') {
       assert.match(runtimeStage, /^RUN sh \/tmp\/install-image-formal-ai-ocr\.sh\nUSER box$/m, `${name} must return to the box user after installing OCR`);

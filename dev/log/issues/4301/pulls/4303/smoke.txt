@@ -1,0 +1,7 @@
+PASS: solve.mjs documents --auto-fork
+PASS: hive.mjs documents --auto-fork
+PASS: solve selects fork mode only when enabled
+PASS: hive completed dry-run discovery
+PASS: hive.mjs enables --auto-fork
+PASS: start-screen.mjs reports screen is unavailable rather than failing on the flag
+All --auto-fork option tests passed

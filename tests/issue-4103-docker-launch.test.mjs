@@ -4,11 +4,11 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { checkDockerDaemonReachability } from '../src/docker-daemon-preflight.lib.mjs';
-import { initI18n } from '../src/i18n.lib.mjs';
-import { executeWithIsolation } from '../src/isolation-runner.lib.mjs';
-import { buildExecuteAndUpdateMessage } from '../src/telegram-command-execution.lib.mjs';
-import { SolveQueue } from '../src/telegram-solve-queue.lib.mjs';
+import { checkDockerDaemonReachability } from '../src/lib/docker/daemon-preflight.mjs';
+import { initI18n } from '../src/lib/i18n/i18n.mjs';
+import { executeWithIsolation } from '../src/lib/docker/isolation/index.mjs';
+import { buildExecuteAndUpdateMessage } from '../src/lib/telegram/messages/telegram-command-execution.mjs';
+import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
 
 const sessionId = 'da0ce819-99a6-44c4-a091-cadc05ed2702';
 const url = 'https://github.com/link-assistant/hive-mind/pull/4104';

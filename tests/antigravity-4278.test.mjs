@@ -1,56 +1,28 @@
 /** @hive-mind-test-suite default,pr-essential */
 
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import https from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { $, command as createCommand } from 'command-stream';
+import { hydrogen, mockModelsDev, planner } from '../experiments/issue-4278/models-dev.mjs';
 
 globalThis.use = name => import(name.replace(/@[^/]+$/, ''));
-const antigravity = await import('../src/antigravity.lib.mjs');
-const { buildAntigravityPlanningInvocation } = await import('../src/antigravity-planning.lib.mjs');
-const { attachLogAfterPostSolveRestarts } = await import('../src/attach-logs-guarantee.lib.mjs');
-const { attachLogToGitHub } = await import('../src/github.lib.mjs');
-const { createInteractiveHandler } = await import('../src/interactive-mode.lib.mjs');
-const { recordAiSessionFinished } = await import('../src/log-attach-state.lib.mjs');
+const antigravity = await import('../src/lib/agents/tools/antigravity.mjs');
+const { buildAntigravityPlanningInvocation } = await import('../src/lib/agents/antigravity/planning.mjs');
+const { attachLogAfterPostSolveRestarts } = await import('../src/lib/logging/attach-logs-guarantee.mjs');
+const { attachLogToGitHub } = await import('../src/lib/github/index.mjs');
+const { createInteractiveHandler } = await import('../src/lib/github/comments/interactive-mode.mjs');
+const { recordAiSessionFinished } = await import('../src/lib/logging/attach-state.mjs');
 const { getModelInfoForComment } = await import('../src/models/index.mjs');
-const { buildSessionBudgetStatsData } = await import('../src/solve.results.lib.mjs');
+const { buildSessionBudgetStatsData } = await import('../src/lib/github/solve/results.mjs');
 
-const hydrogen = {
-  id: 'gemini-4-hydrogen',
-  name: 'Gemini 4 Hydrogen',
-  canonical_model_id: 'google/gemini-4-hydrogen',
-  limit: { context: 1_048_576, output: 65_536 },
-  knowledge: '2026-03',
-  cost: { input: 1.5, output: 7.5, cache_read: 0.075 },
-};
-const planner = { id: 'gemini-planner', name: 'Gemini Planner', cost: { input: 2, output: 8, cache_read: 0.1, reasoning: 12 } };
 const model = 'gemini-4-hydrogen-high';
 const fixture = new URL('../experiments/issue-4243/fake-agy.mjs', import.meta.url);
 const capability = { format: 'duplex', permissionFlag: '--dangerously-skip-permissions', effort: true, settings: true };
 const toolEnv = { ...process.env, HIVE_MIND_USE_ROUTER: '0' };
-
-const mockModelsDev = t =>
-  t.mock.method(https, 'get', (url, onResponse) => {
-    assert.equal(url, 'https://models.dev/api.json');
-    process.nextTick(() => {
-      const response = new PassThrough();
-      response.statusCode = 200;
-      onResponse(response);
-      response.end(
-        JSON.stringify({
-          proxy: { name: 'Proxy', models: { [hydrogen.id]: { ...hydrogen, name: 'Proxy alias', cost: { input: 9, output: 9, cache_read: 9 } } } },
-          google: { name: 'Google', models: { [hydrogen.id]: hydrogen, [planner.id]: planner } },
-        })
-      );
-    });
-    return new EventEmitter();
-  });
 
 test('normalizes native effort selectors in worker and planner invocations', () => {
   const { buildAntigravityInvocation } = antigravity;
@@ -177,7 +149,7 @@ test('worker and planning estimates flow into logs and the comment budget', { ti
   }
   assert.equal(comments.length, 3);
   for (const markdown of comments) {
-    assert.match(markdown, /Public pricing estimate: \$0\.000724/);
+    assert.match(markdown, /Cost estimation: \$0\.000724/);
     assert.match(markdown, /\*\*Main model: Gemini 4 Hydrogen\*\*/);
     assert.match(markdown, /25 output tokens \(including 5 thinking\), \$0\.000323 cost/);
     assert.doesNotMatch(markdown, /\(\d+%\) output tokens/);
@@ -205,7 +177,7 @@ test('worker and planning estimates flow into logs and the comment budget', { ti
     }),
     true
   );
-  assert.match(comments[3], /Public pricing estimate: \$0\.00 \(Free model\)/);
+  assert.match(comments[3], /Cost estimation: \$0\.00 \(Free model\)/);
   assert.match(comments[3], /Token usage: 90 input, 25 output, 5 reasoning, 10 cache read/);
   assert.doesNotMatch(comments[3], /\$0\.000724|Gemini Planner/);
 });
@@ -225,7 +197,7 @@ test('interactive completion shows official metadata and preserves sub-cent esti
   await handler.processEvent({
     type: 'result',
     tool: 'antigravity',
-    total_cost_usd: 0.00032325,
+    publicPricingEstimate: 0.00032325,
     modelUsage: {
       [hydrogen.id]: {
         modelName: hydrogen.name,
@@ -241,12 +213,12 @@ test('interactive completion shows official metadata and preserves sub-cent esti
     },
   });
   assert.equal(comments.length, 1);
-  assert.match(comments[0], /Public pricing estimate\*\* \| \$0\.000323/);
+  assert.match(comments[0], /Cost estimation: \$0\.000323 \(public pricing\)/);
   assert.match(comments[0], /\*\*Gemini 4 Hydrogen\*\* \(`google\/gemini-4-hydrogen`\)/);
   assert.match(comments[0], /Context window: 1,048,576 tokens/);
   assert.match(comments[0], /Knowledge cutoff: 2026-03/);
   assert.match(comments[0], /\| Thinking \(included in output\) \| 5 \|/);
-  assert.match(comments[0], /\| Cost \| \$0\.000323 \|/);
+  assert.doesNotMatch(comments[0], /Anthropic|\| Cost \|/);
 });
 
 test('Formal AI is free and missing public pricing stays unknown', { timeout: 5000 }, async t => {

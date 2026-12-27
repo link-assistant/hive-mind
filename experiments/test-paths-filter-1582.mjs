@@ -37,7 +37,7 @@ function matchesPathsFilter(filePath) {
 // === Files that SHOULD trigger the workflow ===
 const shouldTrigger = [
   // Code files (.mjs)
-  'src/solve.mjs',
+  'src/cli/solve.mjs',
   'tests/test-solve.mjs',
   'scripts/detect-code-changes.mjs',
   // JavaScript files (.js)

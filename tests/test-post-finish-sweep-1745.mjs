@@ -10,8 +10,8 @@
  * @hive-mind-test-suite default
  */
 
-import { sweepPrConversationComments, sweepPrDescription } from '../src/post-finish-sanitization-sweep.lib.mjs';
-import { resetSanitizationStats } from '../src/token-sanitization.lib.mjs';
+import { sweepPrConversationComments, sweepPrDescription } from '../src/lib/github/logs/post-finish-sanitization-sweep.mjs';
+import { resetSanitizationStats } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 let passed = 0;
 let failed = 0;

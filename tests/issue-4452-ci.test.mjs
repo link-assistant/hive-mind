@@ -64,3 +64,28 @@ for (const resume of [null, 'previous-session']) {
     assert.match(iterationFeedback({ ...params, argv: { resume, outsideFork: true } }).at(-1), /outside contributor/);
   });
 }
+
+import { getPullRequestChangeStats } from '../src/lib/github/pulls/pull-request-changes.mjs';
+test('an interrupted diff is neither a measured change nor an empty pull request and records the fallback', async () => {
+  const short = 'diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1,2 @@\n-old\n+new\n';
+  const calls = [];
+  const probe = fallback =>
+    getPullRequestChangeStats({
+      owner: 'example',
+      repo: 'demo',
+      prNumber: 2,
+      $: () => async strings => {
+        calls.push(strings[0]);
+        return strings[0].startsWith('gh pr diff') ? { code: 0, stdout: short } : fallback;
+      },
+    });
+  const unavailable = await probe({ code: 1, stderr: 'HTTP 403 Request not permitted' });
+  assert.equal(unavailable.measured, false);
+  assert.equal(unavailable.diffState, 'partial');
+  assert.match(unavailable.diagnosis.secondary[0].message, /HTTP 403/);
+  const recovered = await probe({ code: 0, stdout: short + '+line\n' });
+  assert.equal(recovered.measured, true);
+  assert.equal(recovered.additions, 2);
+  assert.equal(recovered.diffState, 'recovered');
+  assert.equal(calls.length, 4);
+});

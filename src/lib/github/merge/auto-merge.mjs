@@ -345,6 +345,7 @@ const runWatchLoop = async (params, watch) => {
       // If PR is mergeable, no blockers, no new comments, no issue metadata
       // edits, no uncommitted changes and it actually changes something
       if (blockers.length === 0 && !hasNewComments && !hasNewReviewThreads && !hasNewReviewBotFindings && !hasIssueMetadataChanges && !hasUncommittedChanges && !isEmptyPullRequest) {
+        if (!changeStats.measured) return stopWatch('pull_request_diff_unavailable', 'The pull request diff could not be verified. Merge readiness is unknown. Check the current head diff before retrying.');
         const checkedHeadSha = ciStatus?.sha || mergeStatus?.headSha || currentHeadSha;
         if (checkedHeadSha && [currentHeadSha, mergeStatus?.headSha].some(sha => sha && sha !== checkedHeadSha)) {
           await log(formatAligned('🔄', 'PR head changed during check:', 'Checking the new commit before announcing readiness', 2));

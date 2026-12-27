@@ -132,6 +132,8 @@ export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv =
       await log(`Recovery attempt ${used}/${maxAttempts} cancelled: ${WORK_DONE_REASON}.`);
       return { toolResult: result, attemptsUsed: used, resumed, workDone: true };
     }
+    // Do not stall launch on a Gist request. Join it before the final edit.
+    const trace = memory && interrupted && !env.HIVE_MIND_PARENT_SESSION_ID ? attachIntermediateSessionLog({ attachLogs: true, logPath: interrupted.path, pullRequestUrl: target, attachOptions: { memoryAttachment: true }, attachLog: options => uploadAttemptLog(interrupted, options, attachLog) }) : null;
     let timer = null;
     let heartbeat = Promise.resolve();
     try {
@@ -176,8 +178,8 @@ export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv =
     const exitCode = result?.exitCode ?? result?.errorInfo?.exitCode ?? (isToolProcessKilled(result) ? SIGKILL_EXIT_CODE : result?.success ? 0 : null);
     const reason = result?.errorInfo?.message || result?.message || result?.error || (result?.limitReached ? 'usage limit reached' : null);
     await record(result?.success ? 'completed' : 'failed', { exitCode, reason });
-    if (memory && interrupted && !env.HIVE_MIND_PARENT_SESSION_ID) {
-      const upload = await attachIntermediateSessionLog({ attachLogs: true, logPath: interrupted.path, pullRequestUrl: target, attachOptions: { memoryAttachment: true }, attachLog: options => uploadAttemptLog(interrupted, options, attachLog) });
+    if (trace) {
+      const upload = await trace;
       memory.item.attachment = upload.uploaded ? 'published' : 'unavailable';
       memory.item.links = upload.links;
       logStart = interrupted.end;

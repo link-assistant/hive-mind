@@ -132,3 +132,46 @@ test('nested tool recovery leaves delivery to its monitor and refuses unrelated 
   assert.equal(session.memoryReports[0].startedAt, undefined);
   assert.equal(session.memoryReports[0].stopped, true);
 });
+
+import { startMemoryTrace, finishMemoryTrace } from '../src/lib/sessions/monitor/memory-trace.mjs';
+import { mkdtemp, readFile, writeFile, appendFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+test('partial trace can finish after resume without consuming new output or blocking the start comment', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'partial-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const logPath = join(dir, 'worker.log');
+  await writeFile(logPath, 'attempt one\n');
+  const session = { resolvedPullRequestUrl: 'https://github.com/test/repo/pull/178' };
+  const item = observeMemory(session, { cgroupMemory: { oomKills: 1 } }, { running: true, attach: true });
+  const posts = new Map();
+  const pending = Promise.withResolvers();
+  let captured;
+  const options = {
+    persist: () => {},
+    logPath,
+    attachLog: async options => {
+      captured = await readFile(options.logFile, 'utf8');
+      await pending.promise;
+      return { links: '[partial trace](https://example.org/trace)' };
+    },
+    publish: async ({ body, commentUrl }) => {
+      const url = commentUrl || session.resolvedPullRequestUrl + '#issuecomment-' + (posts.size + 1);
+      posts.set(url, body);
+      return { url, posted: true };
+    },
+  };
+  await publishMemoryReports(session, options);
+  await startMemoryTrace(session, item, options);
+  await appendFile(logPath, 'attempt two\n');
+  item.startedAt = '2026-12-26T16:12:03Z';
+  item.interrupted = true;
+  await publishMemoryReports(session, options);
+  assert.equal(posts.size, 2);
+  assert.match(posts.get(item.warningUrl), /pending/);
+  pending.resolve();
+  await finishMemoryTrace(session, options);
+  assert.equal(captured, 'attempt one\n');
+  assert.equal(posts.size, 2);
+  assert.match(posts.get(item.warningUrl), /partial trace/);
+});

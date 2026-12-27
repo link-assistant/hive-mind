@@ -1,3 +1,4 @@
+import { startMemoryTrace, finishMemoryTrace } from './memory-trace.mjs';
 import { remainingDelivery, reconcileDeliveries } from './delivery.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { observeMemory, publishMemoryReports } from '../memory-report.mjs';
@@ -373,7 +374,9 @@ function completeSession(sessionName, exitCode = 0, verbose = false, status = nu
   const sessionInfo = activeSessions.get(sessionName) || null;
   const key = [sessionInfo?.executionUuid, sessionInfo?.launchAttempt, sessionInfo?.completionNotifiedAt].join('/');
   const duplicate = sessionInfo?.completionRecordedFor === key;
-  if (sessionInfo) sessionInfo.completionRecordedFor = key;
+  // A retained task already emitted its terminal event at the first
+  // completion. Removing that container later is only a storage change.
+  if (sessionInfo?.retainedForResume) sessionInfo.completionRecordedFor = key;
   if (!sessionInfo?.retainedForResume) activeSessions.delete(sessionName);
   if (verbose && !sessionInfo?.retainedForResume) {
     console.log(`[VERBOSE] Session ${sessionName} removed from tracking (exit: ${exitCode}${status ? `, status: ${status}` : ''})`);
@@ -819,6 +822,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     if (observation || sessionInfo.memoryReports?.some(item => item.pending || !item.warningUrl || (item.startedAt && !item.startUrl))) {
       const persist = () => persistSessionSnapshot(sessionName, sessionInfo);
       await publishMemoryReports(sessionInfo, { ...options, persist, verbose });
+      await startMemoryTrace(sessionInfo, observation, { ...options, logPath: statusResult?.logPath || sessionInfo.logPath, persist, verbose });
     }
     // Issue #2303: log markers can be an hour stale when the disk fills, and the removed container frees it again — only a live sample shows it.
     const hostDisk = await observeHostDiskForSession(sessionInfo, { statusResult, statfs: options.hostDiskProvider, verbose });
@@ -1047,7 +1051,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         } else if (killReport.deliberateStop) {
           memory.stopReason = killReport.deliberateStop.line.includes('Authentication expired — re-login required') ? 'Authentication expired — re-login required' : 'The solver stopped independently (' + killReport.deliberateStop.reason + ').';
         }
-        if (memory.attachment === 'pending' && finalExitCode === 0) memory.attachment = 'unconfirmed';
+        if (memory.attachment === 'pending' && !memory.range && finalExitCode === 0) memory.attachment = 'unconfirmed';
         memory.stopped = !shouldAttemptKillRecovery && finalExitCode !== 0;
         publicMemory.persist();
         if (!killReport.skippedReason || memory.warningUrl) await publishMemoryReports(sessionInfo, publicMemory);
@@ -1137,6 +1141,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         }
         if (recovered.section) killReport.sections.push(recovered.section);
       }
+      if (memory?.range && killReport.skippedReason && memory.warningUrl) await finishMemoryTrace(sessionInfo, publicMemory);
       if (sessionInfo.memoryReports?.length) {
         const prior = sessionInfo.memoryReports.find(item => item.number === previousRecovery);
         if (prior?.startedAt) prior.outcome = finalExitCode === 0 ? 'completed successfully' : finalExitCode == null ? 'outcome unknown' : 'ended with exit code ' + finalExitCode;
@@ -1194,23 +1199,27 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         logEvent('session_completion_notified', { sessionName, exitCode: finalExitCode ?? null, status: resolvedStatus || null, notifiedAt: sessionInfo.completionNotifiedAt });
       }
       if (killReport.stopped || killReport.killed || killReport.survived || killReport.oomEventOnly) {
-        const notice = await announceKillOnPullRequest({
-          pullRequestUrl,
-          sessionName,
-          sessionInfo,
-          ...killReport,
-          attemptLog,
-          exitCode: finalExitCode,
-          recovered: killReport.survived,
-          resumed: killRecovery.resumed,
-          recoverySessionId: killRecovery.resumed ? killRecovery.sessionId : null,
-          attempt: killRecovery.resumed ? killRecovery.attempt : null,
-          maxAttempts: killRecovery.resumed ? killRecovery.maxAttempts : null,
-          resumeCommand: killResumeCommand,
-          runCommand: options.runCommand || undefined,
-          attachLog: options.attachLog || undefined,
-          verbose,
-        });
+        if (memory?.range && memory.warningUrl) await finishMemoryTrace(sessionInfo, publicMemory);
+        const notice =
+          memory?.attachment === 'published'
+            ? { posted: !!memory.warningUrl, logUploaded: true, links: memory.links }
+            : await announceKillOnPullRequest({
+                pullRequestUrl,
+                sessionName,
+                sessionInfo,
+                ...killReport,
+                attemptLog,
+                exitCode: finalExitCode,
+                recovered: killReport.survived,
+                resumed: killRecovery.resumed,
+                recoverySessionId: killRecovery.resumed ? killRecovery.sessionId : null,
+                attempt: killRecovery.resumed ? killRecovery.attempt : null,
+                maxAttempts: killRecovery.resumed ? killRecovery.maxAttempts : null,
+                resumeCommand: killResumeCommand,
+                runCommand: options.runCommand || undefined,
+                attachLog: options.attachLog || undefined,
+                verbose,
+              });
         if (memory?.attachment && !killReport.survived) {
           memory.attachment = notice.logUploaded ? 'published' : 'unavailable';
           if (notice.links) memory.links = notice.links;

@@ -169,7 +169,7 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
   const event = parseSolveProgressEvent(text);
   const reason = stopCode(text);
   if (attempt.stopOutcome || reason) launch.stopOutcome = attempt.stopOutcome || { reason };
-  if (attempt.memoryReports) launch.memoryReports = attempt.memoryReports;
+  if (Array.isArray(attempt.memoryReports)) launch.memoryReports = attempt.memoryReports.map(item => Object.fromEntries(['number', 'main', 'kills', 'delta', 'limit', 'peak', 'observedAt', 'running', 'interrupted', 'startedAt', 'exitCode', 'outcome', 'attachment', 'pending', 'warningUrl', 'startUrl'].filter(key => item[key] != null).map(key => [key, item[key]])));
   const confirmed = attempt.exitCode === 0 && event?.phase === 'finished' && event.decision === 'success' && ['auto-merged', 'merged', 'mergeable'].includes(event.reason);
   const providerRetries = new Set(lines.filter(line => /^(?:\[STDERR\]\s*)?[^{}"\n]{0,300}responses_retry: retrying response stream/.test(line))).size;
   const retries = output.filter(line => /Retry \d+ in .{1,240}\((?:session preserved|resume requested)\b/.test(line)).length;

@@ -1,4 +1,5 @@
 import { publishMemoryReports } from '../memory-report.mjs';
+import { finishMemoryTrace } from './memory-trace.mjs';
 import { reconcileStop } from '../stop-outcome.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 
@@ -29,7 +30,8 @@ export async function reconcileDeliveries(store, { resolveTarget, stopOptions, o
         if (!target) continue;
         info.resolvedPullRequestUrl = target;
         if (info.memoryReports) {
-          if (await publishMemoryReports(info, { ...options, pullRequestUrl: target, persist })) delete info.memoryReports;
+          const settings = { ...options, pullRequestUrl: target, persist };
+          if ((await publishMemoryReports(info, settings)) && (await finishMemoryTrace(info, settings))) delete info.memoryReports;
         }
         if (info.stopOutcome) await reconcileStop(info, { ...stopOptions(sessionName, info), persist });
         if (remainingDelivery(info)) persist();

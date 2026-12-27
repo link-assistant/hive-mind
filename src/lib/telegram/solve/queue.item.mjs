@@ -82,8 +82,8 @@ export class SolveQueueItem {
    * Mark item as failed
    * @param {Error|string} error - Error that occurred
    */
-  setFailed(error) {
-    this.ctx?.intake?.finish?.('failed');
+  setFailed(error, result) {
+    this.ctx?.intake?.finish?.('failed', result);
     this.status = QueueItemStatus.FAILED;
     this.error = error instanceof Error ? error.message : error;
   }

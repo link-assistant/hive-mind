@@ -2,6 +2,8 @@
  * Only unclaimed commands may be replayed. A crash after a claim needs
  * reconciliation with the queue or detached worker, never a blind replay.
  */
+import { sqliteCode } from '../../runtime/sqlite-code.mjs';
+import { startupEvidence, taskUuidPattern } from '../../cli/tasks/launch-failure.mjs';
 import { scanIntakeLog } from './intake-log.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { constants, mkdir, open } from 'node:fs/promises';
@@ -23,7 +25,15 @@ function report(db, now) {
   const preview = db.prepare(`SELECT rowid receipt,state,reason,attempts,queue,session,delivery,received,next FROM receipts WHERE ${unresolved} ORDER BY received LIMIT 40`).all();
   const recent = db.prepare('SELECT rowid receipt,state,reason,queue,session,delivery FROM receipts ORDER BY received DESC LIMIT 20').all();
   const trace = db.prepare('SELECT state,delivery,at FROM transitions WHERE receipt=? ORDER BY rowid DESC LIMIT 20');
-  for (const row of [...preview, ...recent]) row.trace = trace.all(row.receipt).reverse();
+  // A read-only manager can run against a journal from before this migration.
+  const launches = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='receipt_launches'").get() && db.prepare('SELECT state,session,execution,stage,code,at FROM receipt_launches WHERE receipt=? ORDER BY rowid DESC LIMIT 6');
+  for (const row of [...preview, ...recent]) {
+    row.trace = trace.all(row.receipt).reverse();
+    if (launches) {
+      row.launches = launches.all(row.receipt).reverse();
+      row.execution = row.launches.at(-1)?.execution ?? null;
+    }
+  }
   const gaps = db.prepare('SELECT reason,count(*) AS count FROM clues GROUP BY reason').all();
   const lag = db.prepare('SELECT count(*) AS topics, max(msg) AS lastProcessed FROM processed').get();
   return { gaps, topics: lag.topics, lastProcessed: lag.lastProcessed, pending: stats.pending, oldestMs: stats.oldest ? now - stats.oldest : 0, preview, recent, checkpoints: db.prepare("SELECT high,at,max(0,? - at) ageMs,(SELECT count(*) FROM receipts r WHERE r.bot=c.bot AND r.id<=c.high AND r.state IN ('pending','routing','claimed','launching','ambiguous','expired')) unresolvedThroughCheckpoint FROM checkpoints c").all(now), outgoing: db.prepare('SELECT count(*) n FROM outgoing').get().n };
@@ -69,6 +79,11 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
  CREATE TRIGGER IF NOT EXISTS forgotten AFTER DELETE ON receipts BEGIN
  DELETE FROM transitions WHERE receipt=old.rowid;
  END;
+ CREATE TABLE IF NOT EXISTS receipt_launches(receipt INTEGER,state TEXT,session TEXT,execution TEXT,stage TEXT,code TEXT,at INTEGER);
+ CREATE INDEX IF NOT EXISTS launch_by_receipt ON receipt_launches(receipt);
+ CREATE TRIGGER IF NOT EXISTS forget_launches AFTER DELETE ON receipts BEGIN
+ DELETE FROM receipt_launches WHERE receipt=old.rowid;
+ END;
  CREATE TABLE IF NOT EXISTS scans(bot INTEGER,file TEXT,position INTEGER,stamp REAL,PRIMARY KEY(bot,file));
  CREATE TABLE IF NOT EXISTS clues(bot INTEGER,id INTEGER,reason TEXT,PRIMARY KEY(bot,id));
  CREATE TABLE IF NOT EXISTS checkpoints(bot INTEGER PRIMARY KEY,high INTEGER,at INTEGER);
@@ -93,7 +108,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       db.exec('COMMIT');
       return result;
     } catch (error) {
-      db.exec('ROLLBACK');
+      if (db.isTransaction) db.exec('ROLLBACK');
       throw error;
     }
   }
@@ -106,8 +121,9 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       .map(row => [row.bot, row.at])
   );
   function capture(bot, updates, username) {
-    if (!updates.length) return;
+    if (!updates.length) return [];
     if (!Number.isSafeInteger(bot)) throw new Error('Missing Telegram receiver identity');
+    const accepted = [];
     transaction(() => {
       const checkpoint = prior.get(bot);
       for (const update of updates) {
@@ -147,24 +163,40 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
           ignored ? 'rejected' : 'pending',
           ignored ? 'edited, forwarded or old' : null
         );
-        if (!inserted.changes) continue;
+        if (inserted.changes) accepted.push(update.update_id);
       }
       run('INSERT INTO checkpoints VALUES(?,?,?) ON CONFLICT(bot) DO UPDATE SET high=max(high,excluded.high),at=excluded.at', bot, Math.max(...updates.map(u => u.update_id)), now());
     });
+    return accepted;
   }
   // Only a queued receipt can enter launch. The session is attached before
   // starting the worker. An uncertain launch is never automatically retried.
   function reconcile(bot, tasks) {
     transaction(() => {
-      for (const row of db.prepare("SELECT id,state,queue,session,body IS NOT NULL AS recoverable FROM receipts WHERE bot=? AND state IN ('queued','launching')").all(bot)) {
-        if (row.state === 'launching') {
-          if (row.session && Object.values(tasks).some(task => task.sessionName === row.session && task.source === 'session' && task.executionUuid)) outcome(bot, row.id).launch(row.session);
+      const sessions = new Map(
+        Object.values(tasks)
+          .filter(task => task.source === 'session' && task.sessionName && task.executionUuid)
+          .map(task => [task.sessionName, task.executionUuid])
+      );
+      for (const row of db.prepare("SELECT id,state,queue,session,body IS NOT NULL AS recoverable FROM receipts WHERE bot=? AND (state IN ('queued','launching') OR (state='ambiguous' AND reason='verify launch before retry'))").all(bot)) {
+        if (row.state !== 'queued') {
+          if (sessions.has(row.session)) recordLaunch(bot, row.id, row.session, sessions.get(row.session));
           else run("UPDATE receipts SET state='ambiguous',reason='verify launch before retry' WHERE bot=? AND id=?", bot, row.id);
         } else if (!Object.hasOwn(tasks, row.queue) || tasks[row.queue]?.status === 'starting') {
           run("UPDATE receipts SET state=?,reason='missing queue snapshot',next=0 WHERE bot=? AND id=?", row.recoverable ? 'pending' : 'ambiguous', bot, row.id);
         }
       }
     });
+  }
+  // Keep the prior UUID when a verified retry resets receipts.session. Never
+  // copy a command, launch exception or provider response into the trace.
+  function recordAttempt(bot, id, state, { sessionId, executionUuid, preparation } = {}) {
+    const failure = startupEvidence(preparation);
+    run(`INSERT INTO receipt_launches SELECT rowid,?,coalesce(session,?),?,?,?,? FROM receipts WHERE bot=? AND id=? AND state IN ('queued','launching','ambiguous')`, state, sessionId ?? null, taskUuidPattern.test(executionUuid) ? executionUuid : null, failure?.stage ?? null, failure?.code ?? null, now(), bot, id);
+  }
+  function recordLaunch(bot, id, session, executionUuid) {
+    recordAttempt(bot, id, 'launched', { sessionId: session, executionUuid });
+    run("UPDATE receipts SET state='launched',reason=NULL,body=NULL,session=? WHERE bot=? AND id=? AND state IN ('queued','launching','ambiguous')", session, bot, id);
   }
   function outcome(bot, id) {
     const key = [bot, id];
@@ -191,19 +223,24 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
           run('INSERT OR REPLACE INTO outgoing VALUES(?,?,?,?,?,0)', ...key, method, JSON.stringify(payload), now() + delay);
         }),
 
-      finish: state => run('UPDATE receipts SET state=?,reason=NULL,body=NULL WHERE bot=? AND id=?', state, bot, id),
+      finish: (state, result) =>
+        transaction(() => {
+          if (result) recordAttempt(bot, id, state, result);
+          run("UPDATE receipts SET state=?,reason=NULL,body=NULL WHERE bot=? AND id=? AND state NOT IN ('launched','cancelled')", state, bot, id);
+        }),
       queue: queue => run("UPDATE receipts SET state='queued',reason=NULL,queue=? WHERE bot=? AND id=? AND state IN ('claimed','handled','queued')", queue, bot, id),
       reserve: queue => Boolean(run("UPDATE receipts SET state='launching',reason='verifying launch' WHERE bot=? AND id=? AND queue=? AND state='queued'", bot, id, queue).changes),
       identify: session => run("UPDATE receipts SET session=? WHERE bot=? AND id=? AND state='launching'", session, bot, id),
       // Commit the budget before another consumer may reserve this receipt.
       // The instance snapshot can still show "starting" when the process exits.
-      backoff: ({ launchHistory, waitingReason, nextAttemptAt }) =>
+      backoff: ({ launchHistory, waitingReason, nextAttemptAt }, result) =>
         transaction(() => {
+          if (result) recordAttempt(bot, id, 'retry', result);
           if (!run("UPDATE receipts SET state='queued',session=NULL,reason='preparation retry' WHERE bot=? AND id=? AND state='launching'", bot, id).changes) return false;
           run('INSERT OR REPLACE INTO retries VALUES(?,?,?)', bot, id, JSON.stringify({ launchHistory, waitingReason, nextAttemptAt }));
           return true;
         }),
-      launch: session => run("UPDATE receipts SET state='launched',reason=NULL,body=NULL,session=? WHERE bot=? AND id=?", session, bot, id),
+      launch: (session, executionUuid) => transaction(() => recordLaunch(bot, id, session, executionUuid)),
     };
   }
   function restore(bot, queue) {
@@ -328,6 +365,10 @@ async function sendWithReceipt(receipt, api, method, payload, args, durable = tr
 
 export async function installIntake(bot, { dir, startedAt, allowed, logReceipt }) {
   const store = await openIntake(dir, { startedAt });
+  const capture = updates => {
+    const ids = store.capture(bot.botInfo.id, updates, bot.botInfo.username);
+    for (const id of ids) logReceipt?.(bot.botInfo.id, id);
+  };
   bot.telegram.reconcileReceipts = tasks => store.reconcile(bot.botInfo.id, tasks);
   const call = bot.telegram.callApi.bind(bot.telegram);
   bot.telegram.restoreReceipt = (queue, task) => {
@@ -346,12 +387,11 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt }
     const result = await call(method, ...args);
     if (method === 'getUpdates') {
       try {
-        store.capture(bot.botInfo.id, result, bot.botInfo.username);
+        capture(result);
       } catch (error) {
-        console.error('[intake] Poll receipt persistence failed. Offset withheld.', error.code || error.name);
+        console.error('[intake] Poll receipt persistence failed. Offset withheld.', sqliteCode(error) || error.code || error.name);
         throw error;
       }
-      for (const update of result) if (parseTelegramCommandPrefix(messageOf(update)?.text)) logReceipt?.(bot.botInfo.id, update.update_id);
     }
     return result;
   };
@@ -360,9 +400,9 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt }
   bot.handleUpdate = async (update, response) => {
     if (response) {
       try {
-        store.capture(bot.botInfo.id, [update], bot.botInfo.username);
-      } catch {
-        console.error('[intake] Webhook receipt persistence failed. Delivery rejected.');
+        capture([update]);
+      } catch (error) {
+        console.error('[intake] Webhook receipt persistence failed. Delivery rejected.', sqliteCode(error) || error.code || error.name);
         response.statusCode = 503;
         response.end();
         return;
@@ -376,7 +416,7 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt }
     const botId = ctx.botInfo.id;
     let receipt = store.begin(botId, ctx.update);
     if (receipt === null) {
-      store.capture(botId, [ctx.update], ctx.botInfo.username);
+      capture([ctx.update]);
       receipt = store.begin(botId, ctx.update);
     }
     if (!receipt) return;
@@ -451,7 +491,7 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt }
           if (health.oldestMs > 300000 || health.gaps.length) console.warn('[intake] Aging or unaccounted updates', health.pending, health.gaps.length);
         }
       } catch (error) {
-        console.error('[intake] Reconciliation failed', error.code || error.name);
+        console.error('[intake] Reconciliation failed', sqliteCode(error) || error.code || error.name);
       } finally {
         running = false;
       }

@@ -491,3 +491,77 @@ test('restored queue card edits survive Telegram downtime without replaying or t
   assert.deepEqual(restarted.due(10), []);
   assert.equal(restarted.health().recent[0].state, 'launched');
 });
+
+const launchUuid = 'fc9d4942-253c-4fd7-bae6-0dc06792d4d8';
+test('a receipt links the failed wrapper and replacement execution after restart', async t => {
+  const dir = directory(t);
+  const store = await openIntake(dir);
+  const u = update(513);
+  store.capture(10, [u]);
+  const intake = store.begin(10, u);
+  assert.ok(intake.claim());
+  const { SolveQueue } = await import('../src/lib/telegram/solve/queue.mjs');
+  let calls = 0;
+  const q = new SolveQueue({
+    autoStart: false,
+    executeCallback: async () => {
+      const sessionId = 'worker-' + ++calls;
+      intake.identify(sessionId);
+      return calls === 1 ? { sessionId, executionUuid: launchUuid, success: false, error: 'SECRET', preparation: { stage: 'gate', code: 'ETIMEDOUT', retryable: true, cleanup: 'verified' } } : { sessionId, success: true, output: 'session: SECRET', executionUuid: '67263ea6-14a0-4d69-9744-010d8161a3d3' };
+    },
+  });
+  q.enqueue({ url: 'https://github.com/a/b', args: [], tool: 'codex', ctx: { intake } });
+  const item = q.queues.codex.shift();
+  await q.executeItem(item);
+  item.nextAttemptAt = 0;
+  await q.executeItem(q.queues.codex.shift());
+  store.close();
+  const [row] = intakeHealth(dir).recent;
+  assert.equal(row.execution, '67263ea6-14a0-4d69-9744-010d8161a3d3');
+  assert.equal(row.queue, item.id);
+  assert.deepEqual(
+    row.launches.map(a => [a.state, a.session, a.execution, a.code]),
+    [
+      ['retry', 'worker-1', launchUuid, 'ETIMEDOUT'],
+      ['launched', 'worker-2', row.execution, null],
+    ]
+  );
+  assert.doesNotMatch(JSON.stringify(row), /SECRET/);
+});
+
+test('late session snapshot resolves an ambiguous launch once, without replay', async t => {
+  const dir = directory(t);
+  const store = await openIntake(dir);
+  t.after(() => store.close());
+  const u = update(25);
+  store.capture(10, [u]);
+  const r = store.begin(10, u);
+  r.claim();
+  r.queue('q');
+  r.reserve('q');
+  r.identify('worker');
+  store.reconcile(10, {});
+  assert.equal(store.health().preview[0].state, 'ambiguous');
+  for (let i = 0; i < 2; i++) store.reconcile(10, { worker: { source: 'session', sessionName: 'worker', executionUuid: launchUuid } });
+  assert.deepEqual(store.due(10), []);
+  const [row] = store.health().recent;
+  assert.equal(row.execution, launchUuid);
+  assert.equal(row.launches.length, 1);
+});
+
+test('only committed, distinct receipt IDs are logged for polling and webhooks', async t => {
+  const dir = directory(t);
+  const seen = [];
+  const ignored = update(90);
+  ignored.message.from.is_bot = true;
+  const bot = { botInfo: { id: 10 }, use() {}, handleUpdate() {}, telegram: { callApi: async () => [ignored, update(91)] } };
+  await installIntake(bot, { dir, startedAt: 90, allowed: () => true, logReceipt: (bot, id) => seen.push([bot, id]) });
+  await bot.telegram.callApi('getUpdates');
+  await bot.telegram.callApi('getUpdates');
+  await bot.handleUpdate(update(92), {});
+  assert.deepEqual(seen, [
+    [10, 91],
+    [10, 92],
+  ]);
+  assert.equal(intakeHealth(dir).pending, 2);
+});

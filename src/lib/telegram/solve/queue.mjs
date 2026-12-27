@@ -943,7 +943,7 @@ export class SolveQueue {
         const result = await this.executeCallback(item);
         // Extract session name from result
         let sessionName = result?.sessionId || 'unknown';
-        if (result && result.output) {
+        if (!result?.sessionId && result?.output) {
           const sessionMatch = result.output.match(/session:\s*(\S+)/i) || result.output.match(/screen -R\s+(\S+)/);
           if (sessionMatch) sessionName = sessionMatch[1];
         }
@@ -967,7 +967,7 @@ export class SolveQueue {
               item.sessionName = null;
               item.nextAttemptAt = Date.now() + 15000 * 2 ** (history.length - 1);
               item.setWaiting(escapeMarkdown(launchRetryReason(item)));
-              if (item.ctx?.intake?.backoff?.(item) === false) return;
+              if (item.ctx?.intake?.backoff?.(item, result) === false) return;
               this.processing.delete(item.id);
               this.getToolQueue(item.tool).unshift(item);
               try {
@@ -982,7 +982,7 @@ export class SolveQueue {
             }
             if (history.length > 1) result.error += ` Attempts: ${history.join(', ')}.`;
           }
-          item.setFailed(result.error || result.output || 'the launch was refused before the container started');
+          item.setFailed(result.error || result.output || 'the launch was refused before the container started', result);
           item.sessionName = sessionName === 'unknown' ? null : sessionName;
           item.messageInfo = null; // terminal status — stop tracking the message
           this.stats.totalFailed++;
@@ -991,7 +991,7 @@ export class SolveQueue {
           // Update to Started status (terminal - forgets message tracking)
           item.setStarted(sessionName);
           try {
-            item.ctx?.intake?.launch(sessionName);
+            item.ctx?.intake?.launch(sessionName, result?.executionUuid);
           } catch (error) {
             // The launch claim remains reserved. Never classify a running worker as failed.
             console.error('[intake] Launch receipt could not be updated. Reconcile before retry.', error.code || error.name);

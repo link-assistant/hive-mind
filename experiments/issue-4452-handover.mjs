@@ -1,5 +1,5 @@
 // Local integration replay. Requires start-command and Screen (or tmux).
-// Polling, Telegram edits and package staging are simulated. The worker,
+// Polling, memory events, external posts and package staging are simulated. The worker,
 // supervisor, session store, checkpoint, monitor and process changes are real.
 import process from 'node:process';
 import console from 'node:console';
@@ -11,6 +11,11 @@ import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createController } from '../src/hive-manager/maintenance/controller.mjs';
 import { superviseController } from '../src/lib/telegram/state/handover.mjs';
+import { createBotInstanceState, restoreQueuedTasks } from '../src/lib/telegram/state/instance-state.mjs';
+import { createBotStateStore } from '../src/lib/telegram/state/state-store.mjs';
+import { openIntake } from '../src/lib/telegram/state/intake.mjs';
+import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
+import { observeMemory, reconcileToolMemory } from '../src/lib/sessions/memory-report.mjs';
 import { createSessionStore } from '../src/lib/sessions/store.mjs';
 import { getActiveSessions, monitorSessions, resumeTrackedSessions, setSessionStore } from '../src/lib/sessions/monitor/index.mjs';
 import { executeWithIsolation, querySessionStatus } from '../src/lib/docker/isolation/index.mjs';
@@ -25,15 +30,94 @@ const waitFor = async state => {
   throw new Error('Worker never reached ' + state);
 };
 
+const pending = ['retry', 'waiting'];
+async function restoreQueue(dir, telegram, initial) {
+  const intake = await openIntake(dir);
+  telegram.restoreReceipt = id => intake.restore(10, id);
+  telegram.reconcileReceipts = tasks => intake.reconcile(10, tasks);
+  const instanceState = createBotInstanceState({ store: createBotStateStore({ dir }) });
+  const queue = new SolveQueue({ autoStart: false });
+  await instanceState.start({ queue, getActiveSessions, restore: tasks => restoreQueuedTasks({ tasks, queue, telegram, strict: true }) });
+  if (initial) {
+    for (const [index, id] of pending.entries()) {
+      const url = 'https://github.com/example/repo/issues/' + (index + 1);
+      const update = { update_id: index + 1, message: { message_id: index + 1, chat: { id: 10 }, from: { id: 11 }, text: '/solve ' + url, date: Math.floor(Date.now() / 1000) } };
+      intake.capture(10, [update]);
+      const receipt = intake.begin(10, update);
+      assert.ok(receipt.claim());
+      const item = queue.enqueue({ id, url, args: [url], createdAt: 2000 - 1000 * index, ctx: { intake: receipt, chat: update.message.chat, from: update.message.from, telegram } });
+      item.messageInfo = { chatId: 10, messageId: 30 + index, messageThreadId: 4 };
+      if (!index) {
+        item.nextAttemptAt = Date.now() + 60000;
+        item.setWaiting('preparation retry');
+      }
+    }
+  }
+  assert.deepEqual(
+    queue.queue.map(item => item.id),
+    pending
+  );
+  assert.equal(queue.queue[0].waitingReason, 'preparation retry');
+  for (const [index, item] of queue.queue.entries()) {
+    assert.ok(item.ctx.intake);
+    assert.deepEqual(item.messageInfo, { chatId: 10, messageId: 30 + index, messageThreadId: 4 });
+  }
+  return {
+    instanceState,
+    async dispatch() {
+      // Release capacity after rollback. The launch transport is simulated.
+      const launched = [];
+      queue.executeCallback = async item => {
+        launched.push(item.id);
+        return { success: true, sessionId: item.id, executionUuid: globalThis.crypto.randomUUID() };
+      };
+      for (const item of queue.queue) {
+        assert.equal(queue.getToolQueue(item.tool).shift(), item);
+        item.nextAttemptAt = 0;
+        item.setStarting();
+        await queue.executeItem(item);
+        assert.equal(intake.restore(10, item.id), false);
+      }
+      assert.deepEqual(launched, pending);
+      assert.ok(intake.health().recent.every(row => row.state === 'launched' && row.execution && row.launches.length === 1));
+    },
+    close: async () => {
+      queue.stop();
+      await instanceState.stop();
+      intake.close();
+    },
+  };
+}
+
 async function owner(dir, version) {
   const lease = join(dir, 'poll');
   await writeFile(lease, String(process.pid), { flag: 'wx' });
   const sessionStore = createSessionStore({ dir });
   setSessionStore(sessionStore);
-  const { skipped } = await resumeTrackedSessions({ strict: true });
+  const { skipped } = await resumeTrackedSessions({ strict: true, botStartTime: Date.now() / 1000 });
   assert.deepEqual(skipped, []);
   const telegram = { editMessageText: async (chat, msg) => appendFile(join(dir, 'edits'), [chat, msg].join('/') + '\n') };
-  await monitorSessions({ telegram }, false, { onlySession: session });
+  const info = getActiveSessions()[0].sessionInfo;
+  const initial = !info.memoryReports;
+  const { instanceState, close, dispatch } = await restoreQueue(dir, telegram, initial);
+  // Replay an interrupted tool and its confirmation on opposite sides of the switch.
+  const target = 'https://github.com/example/repo/pull/3';
+  if (initial) {
+    info.resolvedPullRequestUrl = target;
+    observeMemory(info, { cgroupMemory: { oomKills: 1 } }, { running: true });
+  } else if (version === '2.0.0') {
+    assert.ok(info.memoryReports[0].warningUrl);
+    assert.ok(reconcileToolMemory(info, { attempt: 1, memory: { kills: 1, delta: 1, confirmedAt: new Date().toISOString() } }));
+    info.memoryToolAttempts = 1;
+  } else assert.ok(info.memoryReports[0].startUrl);
+  sessionStore.persist(session, info);
+  const publish = async ({ body, commentUrl, receipt }) => {
+    const url = commentUrl || target + '#issuecomment-' + receipt;
+    await appendFile(join(dir, 'posts'), JSON.stringify({ url, body, edit: Boolean(commentUrl) }) + '\n');
+    return { posted: true, url };
+  };
+  await monitorSessions({ telegram }, false, { onlySession: session, publish, lookupPullRequestState: async () => null, reportLivePullRequestLink: async () => {} });
+  if (!initial && version === '1.0.0') await dispatch();
   await sessionStore.flush();
   let stopping = false;
   const stopBot = async () => {
@@ -43,17 +127,18 @@ async function owner(dir, version) {
       await writeFile(join(dir, 'release'), '');
       assert.equal((await waitFor('executed')).exitCode, 0);
     }
+    await close();
     await unlink(lease);
   };
   process.once('SIGTERM', () => void stopBot().then(() => process.disconnect()));
-  superviseController({ version, sessionStore, getActiveSessions, stopBot, shuttingDown: () => stopping, busy: () => false, getHealth: () => ({ lastPoll: Date.now(), monitoring: true, dispatch: true, active: getActiveSessions().length }), instanceState: { tick: async () => ({ state: {} }), checkpointCurrent: () => true } });
+  superviseController({ version, sessionStore, getActiveSessions, stopBot, shuttingDown: () => stopping, busy: () => false, getHealth: () => ({ lastPoll: Date.now(), monitoring: true, dispatch: true, active: getActiveSessions().length }), instanceState });
 }
 
 async function run(backend) {
   assert.ok(['screen', 'tmux'].includes(backend));
   const dir = await mkdtemp(join(tmpdir(), 'hive-switch-'));
   await mkdir(join(dir, 'sock'), { mode: 0o700 });
-  Object.assign(process.env, { HOME: dir, SCREENDIR: join(dir, 'sock'), TMUX_TMPDIR: dir, HIVE_MIND_STATE_DIR: dir });
+  Object.assign(process.env, { HIVE_MIND_CLINK: 'off', HOME: dir, SCREENDIR: join(dir, 'sock'), TMUX_TMPDIR: dir, HIVE_MIND_STATE_DIR: dir });
   const controller = createController({ dir, base: dir, deadline: 15000, install: async (_, v) => v, check: async () => {}, launch: file => fork(import.meta.filename, ['owner', dir, file.startsWith(dir) ? '1.0.0' : file.split('/')[0], session], { execArgv: [] }) });
   let launched = false;
   try {
@@ -85,8 +170,19 @@ async function run(backend) {
     await controller.shutdown();
     const restored = createSessionStore({ dir });
     assert.deepEqual(await restored.load(), []);
-    assert.equal(await readFile(join(dir, 'edits'), 'utf8'), '10/20\n');
-    console.log(backend + ' worker advanced across handover and completed during rollback with one terminal edit.');
+    assert.equal(await readFile(join(dir, 'edits'), 'utf8'), '10/20\n10/30\n10/31\n');
+    const posts = (await readFile(join(dir, 'posts'), 'utf8'))
+      .trim()
+      .split('\n')
+      .map(line => JSON.parse(line));
+    const created = posts.filter(post => !post.edit);
+    assert.equal(created.length, 2);
+    assert.match(created[0].body, /Solution Draft Log/);
+    assert.match(created[1].body, /AI Work Session Started/);
+    assert.ok(created[1].body.includes(created[0].url));
+    assert.equal(posts.at(-1).url, created[1].url);
+    assert.match(posts.at(-1).body, /completed successfully/);
+    console.log(backend + ' worker advanced with queue and recovery receipts intact and completed during rollback with one terminal edit.');
   } finally {
     await writeFile(join(dir, 'release'), '');
     await controller.shutdown();

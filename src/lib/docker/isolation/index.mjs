@@ -1,3 +1,5 @@
+import { gateDiagnosis } from '../../cli/tasks/launch-failure.mjs';
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { listRunningDockerNames, checkDockerContainerRunning, getDockerContainerWritableLayerSize } from './inventory.mjs';
 export { listRunningDockerNames, checkDockerContainerRunning, checkDockerContainerExists, parseDockerContainerWritableLayerSizeOutput, getDockerContainerWritableLayerSize } from './inventory.mjs';
 /**
@@ -429,7 +431,7 @@ export async function executeWithIsolation(command, args, options = {}) {
   // session store use) together with the reason.
   const failLaunch = (error, extra = {}) => {
     const f = extra.preparation;
-    const reason = [error, f && `Stage ${f.stage} (${f.code}), cleanup ${f.cleanup}, retryable ${f.retryable}.`, ...authDiagnostics].filter(Boolean).join(' ');
+    const reason = [error, f && `Stage ${f.stage} (${f.code}), cleanup ${f.cleanup}, retryable ${f.retryable}.`, ...(extra.exitCode === 124 ? [] : authDiagnostics)].filter(Boolean).join(' ');
     console.error(`[isolation-runner] Session ${sessionId} was not launched (backend=${backend}, tool=${options.tool ?? 'claude'}, model=${options.model ?? 'default'}): ${reason}`);
     return { success: false, sessionId, output: '', error: reason, ...(startupTimings.length && { startupTimings }), ...extra };
   };
@@ -570,7 +572,10 @@ export async function executeWithIsolation(command, args, options = {}) {
       extra.preparation = gatedFailure(setupFailure, wrapperExit, cleaned);
       if (Number.isInteger(wrapperExit)) {
         extra.exitCode = wrapperExit;
-        error += ' Wrapper exit ' + wrapperExit + '.';
+        if (wrapperExit === 124) {
+          Object.assign(extra.preparation, { wrapperExit, ...(copyAfterExitMs != null && { copyAfterExitMs }) });
+          error = gateDiagnosis(extra.preparation, wrapperExit) + (startupCleanupError ? ' Container cleanup also failed.' : '');
+        } else error += ' Wrapper exit ' + wrapperExit + '.';
       }
     }
     return failLaunch(error, extra);
@@ -625,7 +630,7 @@ export async function executeWithIsolation(command, args, options = {}) {
   let startupCleanupError = null;
   let gitConfigError = null;
   let setupFailure;
-  let wrapperExit;
+  let wrapperExit, copyAfterExitMs, copyStarted;
   let stage = 'readiness';
   let removed = false;
   let formalAiAttachError = null;
@@ -640,11 +645,14 @@ export async function executeWithIsolation(command, args, options = {}) {
       mark(stage);
       stage = 'git-config';
       try {
-        for (const copy of copies) await copyDockerGitConfig(sessionId, copy, effectiveOptions.env);
+        for (const copy of copies) {
+          copyStarted = Date.now();
+          await copyDockerGitConfig(sessionId, copy, effectiveOptions.env);
+        }
       } catch (error) {
         setupFailure = { stage: 'git-config', error };
         if (verbose) console.log(`[VERBOSE] isolation-runner: Task Git config copy failed: ${error.code || error.name}`);
-        gitConfigError = 'Its global Git config could not be copied. Verify that the host Git config is readable and the task home is writable.';
+        gitConfigError = diagnoseFailure('Global Git configuration copy', error).message;
       }
       mark('git-config');
       if (!gitConfigError) {
@@ -697,7 +705,7 @@ export async function executeWithIsolation(command, args, options = {}) {
     } catch (error) {
       mark(stage);
       setupFailure = { stage, error };
-      gitConfigError = 'Docker setup failed during ' + stage + '.';
+      gitConfigError = diagnoseFailure('Docker setup during ' + stage, error).message;
     } finally {
       if (!setupFailure && mark('gate')) {
         gitConfigError = 'The Docker startup deadline expired before release.';
@@ -706,7 +714,9 @@ export async function executeWithIsolation(command, args, options = {}) {
       // Hand the registered UUID back to the pending stop without ever
       // letting the task through its gate, even if the bot then restarts.
       if (setupFailure) {
-        wrapperExit = await readGatedExit(sessionId);
+        const exit = await readGatedExit(sessionId);
+        wrapperExit = exit?.code;
+        if (setupFailure.stage === 'git-config' && copyStarted >= exit?.finished) copyAfterExitMs = copyStarted - exit.finished;
         if (wrapperExit === 124) {
           gitConfigError = 'The task wrapper timed out waiting for startup release during ' + setupFailure.stage + '.';
         }
@@ -1001,9 +1011,9 @@ export async function removeDockerContainer(containerName, verbose = false, { fo
 async function readGatedExit(name) {
   try {
     const $ = await getCommandStreamDollar();
-    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(2000) })`docker inspect --format ${'{{.State.Status}} {{.State.ExitCode}}'} ${name}`;
-    const match = /^(?:exited|dead) (\d+)$/.exec(result.stdout?.toString().trim());
-    return result.code === 0 && match ? Number(match[1]) : null;
+    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(2000) })`docker inspect --format ${'{{.State.Status}} {{.State.ExitCode}} {{.State.FinishedAt}}'} ${name}`;
+    const match = /^(?:exited|dead) (\d+)(?: (\S+))?$/.exec(result.stdout?.toString().trim());
+    return result.code === 0 && match ? { code: Number(match[1]), finished: Date.parse(match[2]) } : null;
   } catch {
     return null;
   }

@@ -52,7 +52,9 @@ export function startupEvidence(value) {
     if (stages.has(sample?.stage) && Number.isSafeInteger(sample.elapsedMs) && Number.isSafeInteger(sample.durationMs) && sample.durationMs >= 0 && sample.durationMs <= sample.elapsedMs) timings.push({ stage: sample.stage, elapsedMs: sample.elapsedMs, durationMs: sample.durationMs });
   }
   if (!failure && !timings.length) return;
-  return { ...failure, ...(failure && { cleanup: value.cleanup === 'verified' ? 'verified' : 'unconfirmed', retryable: value.retryable === true }), ...(prior && { prior }), ...(timings.length && { timings }) };
+  const gate = failure?.stage === 'gate' && value.wrapperExit === 124 ? { wrapperExit: 124 } : {};
+  if (gate.wrapperExit && prior?.stage === 'git-config' && Number.isSafeInteger(value.copyAfterExitMs) && value.copyAfterExitMs >= 0) gate.copyAfterExitMs = value.copyAfterExitMs;
+  return { ...failure, ...gate, ...(failure && { cleanup: value.cleanup === 'verified' ? 'verified' : 'unconfirmed', retryable: value.retryable === true }), ...(prior && { prior }), ...(timings.length && { timings }) };
 }
 
 export function failedLaunchDetails(result, reason) {
@@ -69,3 +71,11 @@ export function startupFromJournal(event) {
 }
 
 export const gatedStartup = startup => ['readiness', 'git-config', 'provider-config', 'disk-baseline', 'limits', 'formal-network', 'router-network', 'gate', 'release'].includes(startup?.stage);
+
+export function gateDiagnosis(startup, exitCode) {
+  const gate = startupEvidence(startup);
+  if (gate?.stage !== 'gate' || (exitCode ?? gate.wrapperExit) !== 124) return;
+  const delay = gate.copyAfterExitMs;
+  const copy = delay >= 1000 ? ' The launcher attempted to copy Git configuration about ' + Math.round(delay / 1000) + ' seconds after the container exited.' : '';
+  return 'The solver never started. The container exited 124 while waiting for startup release.' + copy + ' The reason for the launch delay is unknown.';
+}

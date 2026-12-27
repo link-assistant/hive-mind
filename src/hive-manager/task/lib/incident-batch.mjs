@@ -1,3 +1,4 @@
+import { gateDiagnosis } from '../../../lib/cli/tasks/launch-failure.mjs';
 import { correlatedEvents, eventLines } from './correlated-events.mjs';
 import { launchIncidentLines, mergeLaunchFailures, postStartFailure, validIncidentExit } from './launch-failures.mjs';
 import { memoryFailure } from '../../../lib/cli/tasks/failure-signature.mjs';
@@ -44,7 +45,7 @@ async function renderReport(entry, policy) {
   const { sanitizeForPublication } = await import('../../../lib/logging/sanitize/token-sanitization.mjs');
   const { id, attempt, backend, exitCode, startedAt, finishedAt, installedVersion, hostSignature, laterSucceeded, evidence, action, route } = entry;
   const signature = typeof evidence?.signature === 'string' && /^[a-z0-9-]{1,50}$/.test(evidence.signature) ? evidence.signature : undefined;
-  const classification = historyGuidance(signature) || (evidence?.launchFailure ? postStartFailure : failureKind({ exitCode, status: entry.status, oomKilled: entry.memoryExhausted === true }));
+  const classification = gateDiagnosis(evidence?.startup, exitCode) || historyGuidance(signature) || (evidence?.launchFailure ? postStartFailure : failureKind({ exitCode, status: entry.status, oomKilled: entry.memoryExhausted === true }));
   const reportMarker = marker(entry);
   const launch = evidence?.launchFailure || entry.status === 'launch-failed';
   const lines = [reportMarker, '## Task failure', '', `- ${entry.status === 'launch-failed' ? 'Session' : 'Execution'} \`${id}\``, `- Attempt ${attempt}`, `- Backend \`${backend}\``, ...(launch ? launchIncidentLines(evidence, exitCode) : [`- Exit code ${exitCode}`]), `- ${classification}`, `- ${launch ? 'Launch requested' : 'Started'} ${timestamp(startedAt)}`, `- Finished ${timestamp(finishedAt)}`];

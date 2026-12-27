@@ -50,7 +50,7 @@ async function reportTasks() {
 // Only publish enumerated context and numeric counters, never log lines,
 // arbitrary exitReason text, command arguments, or paths.
 function incidentContext(task, attempt, evidence) {
-  const lines = [];
+  const lines = evidence.diagnosis ? [evidence.diagnosis] : [];
   const command = String(attempt.command || task.command || '').match(/(?:^|[/'"\s])(solve|hive|claude|codex)(?:['"\s]|$)/)?.[1];
   if (command && !evidence.launchFailure) lines.push('Command ' + command);
   const tool = evidence.child?.tool || task.options?.tool;

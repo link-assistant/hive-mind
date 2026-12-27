@@ -1,5 +1,5 @@
 import { parseSolveProgressEvent } from '../../../lib/cli/solve/progress-event.mjs';
-import { persistenceWarning, startupEvidence } from '../../../lib/cli/tasks/launch-failure.mjs';
+import { gateDiagnosis, persistenceWarning, startupEvidence } from '../../../lib/cli/tasks/launch-failure.mjs';
 import { readExitMarkers, stripSessionLogPrefix } from '../../../lib/runtime/child-exit.mjs';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
@@ -106,7 +106,11 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
   const signature = classifyTaskFailure(attempt, text);
   const launchFailure = persistenceWarning(attempt.exitReason);
   const launch = {};
-  if (attempt.startup) launch.startup = startupEvidence(attempt.startup);
+  if (attempt.startup) {
+    launch.startup = startupEvidence(attempt.startup);
+    const diagnosis = gateDiagnosis(launch.startup, attempt.exitCode);
+    if (diagnosis) launch.diagnosis = diagnosis;
+  }
   if (launchFailure) {
     launch.launchFailure = launchFailure;
     // Unlimited launches can have a timed gate. Its fallback may run the

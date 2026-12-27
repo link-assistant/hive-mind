@@ -453,3 +453,21 @@ test('Pay3flow #39 attributes the late Git copy only when the exit precedes it',
   assert.equal(gateDiagnosis(startup, 137), undefined);
   assert.equal(gateDiagnosis({ stage: 'git-config' }, 124), undefined);
 });
+
+test('a malformed Git source cannot clobber the disposable copy or imply a credential failure', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'git-config-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const source = path.join(dir, 'source');
+  const target = path.join(dir, 'target');
+  const env = { ...process.env, PATH: dir + ':' + process.env.PATH };
+  await fs.writeFile(path.join(dir, 'docker'), '#!/bin/sh\nshift 3\nexec "$@"\n', { mode: 0o700 });
+  await fs.writeFile(target, 'preserved');
+  await assert.rejects(copyDockerGitConfig('task', { source, target }, env), { code: 'ENOENT' });
+  await fs.writeFile(source, '[broken\nsecret-sentinel');
+  await assert.rejects(copyDockerGitConfig('task', { source, target }, env), e => e.code === 'INVALID_GIT_CONFIG' && !e.message.includes('sentinel'));
+  assert.equal(await fs.readFile(target, 'utf8'), 'preserved');
+  const valid = '[user]\n name = fixture\n';
+  await fs.writeFile(source, valid, { mode: 0o400 });
+  await copyDockerGitConfig('task', { source, target }, env);
+  assert.equal(await fs.readFile(target, 'utf8'), valid);
+});

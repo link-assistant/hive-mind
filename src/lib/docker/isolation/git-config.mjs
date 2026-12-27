@@ -57,23 +57,27 @@ const installConfig = `
   mkdir -p -- "$dir"
   staging=$(mktemp "$dir/.hive-gitconfig.XXXXXX")
   trap 'rm -f -- "$staging"' EXIT
-  cat > "$staging"
+  cat > "$staging" || exit 73
+  test "$(wc -c < "$staging")" -eq "$2" || exit 74
+  git config --no-includes --file "$staging" --list >/dev/null 2>&1 || exit 65
   mv -fT -- "$staging" "$1"
 `;
 
 export async function copyDockerGitConfig(container, { source, target }, env = process.env) {
   const input = await fs.open(source ?? '/dev/null', constants.O_RDONLY | constants.O_NONBLOCK);
   try {
+    const stat = await input.stat();
     if (source) {
-      const stat = await input.stat();
       if (!stat.isFile()) throw Object.assign(new Error('Expected a regular global Git config file'), { code: stat.isDirectory() ? 'EISDIR' : 'EINVAL', syscall: 'fstat' });
     }
-    const child = spawn('docker', ['exec', '-i', container, 'sh', '-c', installConfig, 'hive-gitconfig', target], {
+    const child = spawn('docker', ['exec', '-i', container, 'sh', '-c', installConfig, 'hive-gitconfig', target, String(stat.size)], {
       env,
       stdio: [input.fd, 'ignore', 'ignore'],
       signal: AbortSignal.timeout(30_000),
     });
     const [code] = await once(child, 'close');
+    if (code === 65) throw Object.assign(new Error('Git rejected the staged configuration. Preserve and validate the source before restoring a known-good copy. Authentication was not tested.'), { code: 'INVALID_GIT_CONFIG' });
+    if (code === 73 || code === 74) throw Object.assign(new Error('Task Git configuration staging write was incomplete. The source was left intact.'), { code: 'EIO', syscall: 'write' });
     if (code !== 0) throw Object.assign(new Error('Docker could not install the task Git config'), { code: `DOCKER_EXIT_${code}` });
   } finally {
     await input.close();

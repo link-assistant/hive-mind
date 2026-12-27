@@ -212,7 +212,7 @@ const runWatchLoop = async (params, watch) => {
   let issueMetadataSnapshot = null;
   const ciRepeatTracker = createCiFailureRepeatTracker({ stopAfter: ciFailureRepeat.stopAfter }); // Issue #2293: same failing checks restart after restart
   const stuckCiMonitor = createStuckCiMonitor({ owner, repo, prNumber, log, formatAligned, verbose: argv.verbose, $, postComment: postTrackedComment, getWorkflowRunsForSha, getWorkflowRunJobsCount, cancelWorkflowRun, rerunWorkflowRun }); // Issue #4048
-  while (true) {
+  monitoring: while (true) {
     // Issue #4048: after /stop or CTRL+C, start no new GitHub checks while the interrupt handler uploads the log.
     await parkOnShutdown();
     watch.checks = ++iteration;
@@ -744,6 +744,15 @@ const runWatchLoop = async (params, watch) => {
         feedbackLines.push(...buildUncommittedChangesFeedback(changes));
       }
       if (shouldRestart) {
+        const head = ciStatus?.sha;
+        const refreshHead = async () => {
+          const fresh = await checkGitHubTerminalState({ argv, log, owner, repo, issueNumber, prNumber, sourceBranchName: prBranch || branchName, commandRunner: quietProbe($) });
+          return fresh.terminal || fresh.data?.pr?.head?.sha !== head;
+        };
+        if (codacy) {
+          if (!head || head !== currentHeadSha) return await stopWatch('ci_head_unknown', 'Cannot verify the current head for the Codacy check.');
+          if (codacyAttempts.has(head)) return await stopWatch('quality_gate_unresolved', 'Codacy still requires action. Review the current findings on the pull request.', codacyFeedback({ owner, repo, prNumber }));
+        }
         // Issue #2119: the run-wide budget is exhausted (maybe by the watch loop): fail and
         // auto-commit through the shared exhaustion path, so every loop reports it the same way.
         if (hasExhaustedAutoRestartBudget()) {
@@ -813,6 +822,12 @@ const runWatchLoop = async (params, watch) => {
         } else {
           await log(formatAligned('↪️', 'Skipping branch sync:', 'Local uncommitted/merge state must be resolved by the AI session', 2));
         }
+        if (codacy) {
+          if (await refreshHead()) continue;
+          codacyAttempts.add(head);
+          feedbackLines = codacyFeedback({ owner, repo, prNumber });
+          await log('Codacy requires action. Findings have not been retrieved by the controller. ' + feedbackLines[0]);
+        }
         // Issue #1323: Increment restart count only when a tool execution is about to start.
         // Issue #2119: claim it from the run-wide shared budget.
         const restartCount = consumeAutoRestartIteration();
@@ -849,14 +864,6 @@ const runWatchLoop = async (params, watch) => {
         const iterationStartTime = new Date();
 
         const logStart = argv.attachLogs || argv['attach-logs'] ? (await captureAttemptLog(getLogFile()))?.end : 0;
-        if (codacy) {
-          const head = ciStatus?.sha;
-          if (!head || head !== currentHeadSha) return await stopWatch('ci_head_unknown', 'Cannot verify the current head for the Codacy check.');
-          if (codacyAttempts.has(head)) return await stopWatch('quality_gate_unresolved', 'Codacy still requires action. Review the current findings on the pull request.', codacyFeedback({ owner, repo, prNumber }));
-          codacyAttempts.add(head);
-          feedbackLines = codacyFeedback({ owner, repo, prNumber });
-          await log('Codacy requires action. Findings have not been retrieved by the controller. ' + feedbackLines[0]);
-        }
         let toolResult = await executeToolIteration({
           forkAccessChecked: true,
           codacy,
@@ -869,7 +876,7 @@ const runWatchLoop = async (params, watch) => {
           tempDir,
           mergeStateStatus,
           feedbackLines,
-          argv: codacy && latestSessionId ? { ...argv, resume: latestSessionId } : argv,
+          argv: codacy && (latestSessionId || params.initialSessionId) ? { ...argv, resume: latestSessionId || params.initialSessionId } : argv,
         });
         let limitContinuation = null;
         if (!toolResult.success) {
@@ -962,6 +969,7 @@ const runWatchLoop = async (params, watch) => {
             if (resumeSessionId || argv.tool === 'antigravity' || argv.autoRestartOnLimitReset) {
               // Issue #2148: this continuation stays in the same Claude session,
               // but it does not pass through the top-level startWorkSession path.
+              if (codacy && (await refreshHead())) continue monitoring;
               // Publish the existing auto-resume marker at the real boundary.
               await recheckForkSession({ argv, owner, repo, prNumber, $, log });
               await postWorkSessionStartComment({

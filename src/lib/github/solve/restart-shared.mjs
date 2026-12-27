@@ -212,12 +212,20 @@ export const executeToolIteration = async params => {
   }
 };
 
+// Rebuild at the final tool boundary for initial restarts and every resume.
+// Never pass cached findings, generic retry guidance or annotations to Codacy work.
+export function iterationFeedback(params) {
+  const { owner, repo, prNumber } = params;
+  if (params.codacy) return withForkSecurityNote(params.argv, codacyFeedback({ owner, repo, prNumber }));
+  return [...(params.feedbackLines || []), ...takeRepeatedSessionFeedback(), ...takeRepeatedToolCallFeedback()];
+}
+
 const executeToolIterationNow = async params => {
   const { issueUrl, owner, repo, issueNumber, prNumber, branchName, tempDir, workspaceTmpDir, mergeStateStatus, argv } = params;
   // Issue #2313: after two identical sessions with the same input, the next input
   // must differ; and the input is recorded so "no progress" is only concluded
   // when a changed input still produced the same outcome.
-  const feedbackLines = params.codacy ? withForkSecurityNote(params.argv, codacyFeedback({ owner, repo, prNumber })) : [...(params.feedbackLines || []), ...takeRepeatedSessionFeedback(), ...takeRepeatedToolCallFeedback()]; // Issue #2316: the breaker's reason
+  const feedbackLines = iterationFeedback(params);
   noteSessionInput(feedbackLines);
 
   await recordResourceSnapshot({

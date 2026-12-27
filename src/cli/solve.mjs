@@ -1283,6 +1283,7 @@ try {
   // Start auto-restart-until-mergeable mode if enabled This runs after the normal watch mode completes (if any) --auto-merge implies --auto-restart-until-mergeable
   if (argv.autoMerge || argv.autoRestartUntilMergeable) {
     autoMergeResult = await startAutoRestartUntilMergeable({
+      initialSessionId: sessionId,
       issueUrl,
       owner,
       repo,

@@ -54,3 +54,13 @@ test('stderr and request identity survive truncation while public messages withh
   assert.equal(report.chainTruncated, true);
   assert.match(report.secondary[0].message, /No error text available/);
 });
+
+for (const resume of [null, 'previous-session']) {
+  test('final tool feedback is retrieval-only on Codacy ' + (resume ? 'auto-resume' : 'auto-restart'), async () => {
+    const { iterationFeedback } = await import('../src/lib/github/solve/restart-shared.mjs');
+    const params = { owner: 'linksplatform', repo: 'Memory', prNumber: 223, codacy: true, argv: { resume }, feedbackLines: ['MC0001 private.py:20', 'MC0002 replace this line', 'diagnostic output'], annotations: [] };
+    assert.deepEqual(iterationFeedback(params), ['Read the [Codacy findings for this PR](https://app.codacy.com/api/v3/analysis/organizations/gh/linksplatform/repositories/Memory/pull-requests/223/issues).']);
+    assert.deepEqual(iterationFeedback({ ...params, repo: null }), ['Open the Codacy check details on the current pull request and read the current findings.']);
+    assert.match(iterationFeedback({ ...params, argv: { resume, outsideFork: true } }).at(-1), /outside contributor/);
+  });
+}

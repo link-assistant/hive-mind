@@ -157,3 +157,28 @@ test('concurrent admission, two monitors and stop inventory recover independentl
   assert.deepEqual(edits.sort(), [1, 2]);
   assert.deepEqual(probeHealth().pending, []);
 });
+
+import { readProbeHealth } from '../src/hive-manager/task/lib/probe-health.mjs';
+import { observeWork } from '../src/lib/runtime/probe-deadline.mjs';
+test('manager re-ages independent guards and keeps distinct session deadlines after later progress', () => {
+  const guard = observeWork('monitor', 'worker');
+  const session = '67263ea6-14a0-4d69-9744-010d8161a3d3';
+  for (let i = 0; i < 34; i++) observeWork('session status', session)('timeout');
+  observeWork('session status', session)();
+  const snapshot = probeHealth();
+  guard();
+  snapshot.degraded = false;
+  snapshot.providers = { codex: { checkedAt: snapshot.sampledAt, source: 'SECRET' } };
+  snapshot.pending.push({ operation: 'SECRET', session: 'SECRET', since: 1 });
+  snapshot.last.consumer = { outcome: 'settled', at: snapshot.sampledAt };
+  const instance = { health: JSON.stringify(snapshot) };
+  const read = readProbeHealth(instance, snapshot.sampledAt + 121000);
+  assert.ok(read.degraded);
+  assert.equal(read.last.consumer.ageMs, 121000);
+  assert.ok(read.pending.some(p => p.operation === 'monitor' && p.ageMs >= 121000));
+  assert.equal(read.last['session status'].outcome, 'settled');
+  assert.ok(read.last['session status'].timeouts >= 34);
+  assert.equal(read.failures.length, 32);
+  assert.ok(read.failures.every(event => event.session === session));
+  assert.doesNotMatch(JSON.stringify(read), /SECRET/);
+});

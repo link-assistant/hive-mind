@@ -18,7 +18,7 @@ export async function getIsolationSessionState(sessionName, sessionInfo, options
     runner = options.runnerProvider ? await options.runnerProvider() : await import('../../docker/isolation/index.mjs');
     const exitFromLog = scopeRecoveryFooter(providedExitFromLog || runner.readSessionExitFromLog, sessionInfo);
     const statusId = sessionInfo.isolationBackend === 'docker' ? sessionInfo.executionUuid || sessionId : sessionId;
-    let statusResult = await boundedProbe('session status', () => (statusProvider ? statusProvider(sessionId, sessionInfo) : runner.querySessionStatus(statusId, verbose)), AbortSignal.timeout(options.probeTimeoutMs ?? 30000));
+    let statusResult = await boundedProbe('session status', () => (statusProvider ? statusProvider(sessionId, sessionInfo) : runner.querySessionStatus(statusId, verbose)), AbortSignal.timeout(options.probeTimeoutMs ?? 30000), sessionId);
     if (isDockerIsolation(sessionInfo, statusResult)) {
       const reported = statusResult?.dockerState;
       const containerName = sessionInfo.containerName || statusResult?.sessionName || sessionInfo.dockerContainerName || statusResult?.processIds?.containerId || sessionId;

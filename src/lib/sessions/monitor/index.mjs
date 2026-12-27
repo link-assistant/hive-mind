@@ -539,7 +539,7 @@ export function enforceContainerDiskLimitForSession(sessionName, sessionInfo, ob
   });
 }
 async function refreshDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose = false, sizeProvider = null } = {}) {
-  const bytes = await boundedProbe('layer size', () => getDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose, sizeProvider }), AbortSignal.timeout(5500)).catch(() => null);
+  const bytes = await boundedProbe('layer size', () => getDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose, sizeProvider }), AbortSignal.timeout(5500), sessionName).catch(() => null);
   if (activeSessions.get(sessionName) !== sessionInfo) return null;
   if (!Number.isFinite(bytes)) return null;
   sessionInfo.containerFilesystemLastBytes = bytes;
@@ -613,6 +613,9 @@ export async function monitorSessions(bot, verbose = false, options = {}) {
     const finish = observeWork('monitor', entry.sessionName);
     try {
       await monitorTrackedSession(bot, entry, verbose, options);
+    } catch (error) {
+      finish('error');
+      throw error;
     } finally {
       finish();
       sessionsInFlight.delete(entry.sessionName);

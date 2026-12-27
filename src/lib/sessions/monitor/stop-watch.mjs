@@ -21,7 +21,7 @@ export function createStopWatch({ sessions, getRunner, stop, check, busy, onErro
         // Leave the request pending until there is something to signal.
         if (info.launchPending && info.isolationBackend === 'docker' && live && !live.has(container)) return;
         if (info.launchPending && !info.executionUuid) {
-          const status = await runner.querySessionStatus(session);
+          const status = await boundedProbe('stop status', () => runner.querySessionStatus(session), AbortSignal.timeout(inventoryTimeoutMs), session);
           if (signal?.aborted || !status?.uuid || sessions.get(name) !== info || info.stopDeliveredAt) return;
           info.executionUuid = status.uuid;
         }

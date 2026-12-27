@@ -2,23 +2,36 @@
 // observation separately. Never retry a mutation merely because it timed out.
 const active = new Map();
 const last = new Map();
+const failures = [];
+export const staleProbeMs = 120000;
 
 export function observeWork(operation, session) {
   const token = Symbol();
-  active.set(token, { operation, session, since: Date.now() });
+  const since = Date.now();
+  active.set(token, { operation, session, since });
   return (outcome = 'settled') => {
-    if (active.delete(token)) last.set(operation, { at: Date.now(), outcome, lastTimeout: outcome === 'timeout' ? Date.now() : last.get(operation)?.lastTimeout });
+    if (!active.delete(token)) return;
+    const at = Date.now();
+    const prior = last.get(operation);
+    const durationMs = Math.max(0, at - since);
+    const lastTimeout = outcome === 'timeout' ? at : prior?.lastTimeout;
+    const lastSettled = outcome === 'settled' ? at : prior?.lastSettled;
+    last.set(operation, { at, outcome, durationMs, lastSettled, lastTimeout, timeouts: (prior?.timeouts || 0) + Number(outcome === 'timeout') });
+    if (outcome === 'timeout' || outcome === 'error') {
+      failures.push({ operation, session, outcome, at, durationMs });
+      if (failures.length > 32) failures.shift();
+    }
   };
 }
 
 export function probeHealth(now = Date.now()) {
-  const degraded = [...last.values()].some(entry => now - entry.lastTimeout < 120000) || [...active.values()].some(entry => now - entry.since > 120000);
-  return { degraded, pending: [...active.values()].map(({ operation, session, since }) => ({ operation, session, ageMs: now - since })), last: Object.fromEntries(last) };
+  const degraded = [...last.values()].some(entry => now - entry.lastTimeout < staleProbeMs) || [...active.values()].some(entry => now - entry.since > staleProbeMs);
+  return { sampledAt: now, degraded, pending: [...active.values()].map(({ operation, session, since }) => ({ operation, session, since, ageMs: Math.max(0, now - since) })), last: Object.fromEntries(last), failures: failures.slice() };
 }
 
-export async function boundedProbe(operation, run, signal) {
+export async function boundedProbe(operation, run, signal, session) {
   signal.throwIfAborted();
-  const finish = observeWork(operation);
+  const finish = observeWork(operation, session);
   let abort;
   const cancelled = new Promise((_, reject) => {
     abort = () => reject(signal.reason);

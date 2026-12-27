@@ -1,5 +1,5 @@
 import { startupFromJournal, startupEvidence } from '../../lib/cli/tasks/launch-failure.mjs';
-import { dateSample } from '../../lib/limits/sample-health.mjs';
+import { readProbeHealth } from './lib/probe-health.mjs';
 import { launchRetryReason } from '../../lib/queue/launch-retry.mjs';
 import { recoveryVolumes } from '../../lib/docker/recovery-volumes.mjs';
 import { auditAttempts } from './lib/incident-audit.mjs';
@@ -34,15 +34,7 @@ export async function taskHealth({ identifier, recheck, audit } = {}) {
   const snapshot = await createBotStateStore({ log: () => {} }).read();
   const { tasks, instance, intake } = snapshot.state;
   const age = time => (Number.isFinite(Date.parse(time)) ? Date.now() - Date.parse(time) : null);
-  let probes;
-  try {
-    probes = JSON.parse(instance.health || 'null');
-    for (const [provider, sample] of Object.entries(probes?.providers || {})) {
-      if (Number.isFinite(sample?.checkedAt)) probes.providers[provider] = dateSample(sample, Date.now());
-    }
-  } catch {
-    probes = null;
-  }
+  const probes = readProbeHealth(instance);
   const stale = age(instance.heartbeatAt) === null || age(instance.heartbeatAt) > 2 * Number(instance.heartbeatMs || 60000);
   const quota = await inspectQuotaWaits().catch(() => ({ error: 'unreadable' }));
   let executionStore = 'available';
@@ -128,7 +120,7 @@ export async function taskHealth({ identifier, recheck, audit } = {}) {
   const volumes = await recoveryVolumes();
   const receipts = intakeHealth(resolveBotStateDir());
   const report = audit && (await auditAttempts(records, undefined, executionStore, history));
-  return { ...(audit && { audit: report }), journal, volumes, receipts, source: snapshot.source, consistent: snapshot.consistent, coverageErrors: snapshot.errors.length, intake: intake.state, heartbeatAgeMs: age(instance.heartbeatAt), degraded: !snapshot.consistent || report?.coverage.incomplete || ['missing', 'unreadable'].includes(journal.state) || Boolean(journal.malformed) || rows.some(row => row.stale) || probes?.resources?.some(r => r.code) || volumes.some(v => v.reason) || Boolean(receipts.pending || receipts.gaps?.length || receipts.outgoing || receipts.coverage) || stale || !probes || probes.degraded || probes.pending?.some(p => p.ageMs > 120000) || !docker || !records, probes, quota, queued: queued.length, oldestWaitMs: queued.reduce((n, row) => Math.max(n, row.ageMs || 0), 0), rows };
+  return { ...(audit && { audit: report }), journal, volumes, receipts, source: snapshot.source, consistent: snapshot.consistent, coverageErrors: snapshot.errors.length, intake: intake.state, heartbeatAgeMs: age(instance.heartbeatAt), degraded: !snapshot.consistent || report?.coverage.incomplete || ['missing', 'unreadable'].includes(journal.state) || Boolean(journal.malformed) || rows.some(row => row.stale) || probes?.resources?.some(r => r.code) || volumes.some(v => v.reason) || Boolean(receipts.pending || receipts.gaps?.length || receipts.outgoing || receipts.coverage) || stale || !probes || probes.degraded || !docker || !records, probes, quota, queued: queued.length, oldestWaitMs: queued.reduce((n, row) => Math.max(n, row.ageMs || 0), 0), rows };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

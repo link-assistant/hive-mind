@@ -306,7 +306,7 @@ export function createBotInstanceState({ store, env = process.env, verbose = fal
         }
       }
       snapshot = collect();
-      draft.instance = { ...instance, health: JSON.stringify({ ...probeHealth(), providers: sampleHealth(now()), providerHistory: sampleHistory(priorSamples), resources: resourceHealth() }), heartbeatAt: at, updatedAt: at, launching: snapshot.launching || undefined, stoppedAt: final ? at : undefined };
+      draft.instance = { ...instance, health: JSON.stringify({ ...probeHealth(now()), providers: sampleHealth(now()), providerHistory: sampleHistory(priorSamples), resources: resourceHealth() }), heartbeatAt: at, updatedAt: at, launching: snapshot.launching || undefined, stoppedAt: final ? at : undefined };
       draft.tasks = snapshot.tasks;
       draft.subscribers = snapshot.subscribers;
       draft.stoppedChats = snapshot.stoppedChats;

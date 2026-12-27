@@ -565,3 +565,44 @@ test('only committed, distinct receipt IDs are logged for polling and webhooks',
   ]);
   assert.equal(intakeHealth(dir).pending, 2);
 });
+
+import { buildExecuteAndUpdateMessage } from '../src/lib/telegram/messages/telegram-command-execution.mjs';
+
+for (const success of [true, false])
+  test('a direct hive launch owns its receipt after acknowledgment, success=' + success, async t => {
+    const store = await openIntake(directory(t));
+    t.after(() => store.close());
+    const request = update(301, '/hive https://github.com/test/repo');
+    const session = 'e80e8abb-2143-41f0-b308-90d3f7bd2416';
+    const executionUuid = 'c3b63ab6-24ed-4c20-8eb1-55299d135aa0';
+    store.capture(10, [request]);
+    const intake = store.begin(10, request);
+    assert.ok(intake.claim());
+    intake.reply(null, 401);
+    const ctx = { intake, chat: request.message.chat, message: request.message, telegram: { editMessageText: async () => true } };
+    let calls = 0;
+    const runner = {
+      generateSessionId: () => session,
+      executeWithIsolation: async () => {
+        calls++;
+        assert.equal(store.health().preview[0]?.session, session);
+        return success ? { success, executionUuid } : { success, executionUuid, error: 'Timeout', preparation: { stage: 'gate', code: 'ETIMEDOUT' } };
+      },
+    };
+    const execute = buildExecuteAndUpdateMessage({
+      resolveIsolation: async () => ({ backend: 'docker', runner }),
+      trackSession: () => {},
+      untrackSession: () => {},
+      formatStartingWorkSessionMessage: () => 'Starting',
+      formatExecutingWorkSessionMessage: () => 'Executing',
+    });
+    const invoke = () => execute(ctx, { chat: ctx.chat, message_id: 401 }, 'hive', ['https://github.com/test/repo'], 'Info', 'docker', 'codex');
+    await invoke();
+    await invoke();
+    assert.equal(calls, 1);
+    const [receipt] = store.health().recent;
+    assert.equal(receipt.state, success ? 'launched' : 'failed');
+    assert.equal(receipt.execution, executionUuid);
+    assert.equal(receipt.launches.length, 1);
+    if (!success) assert.equal(receipt.launches[0].code, 'ETIMEDOUT');
+  });

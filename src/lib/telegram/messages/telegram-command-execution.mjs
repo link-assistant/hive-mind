@@ -127,7 +127,9 @@ export function buildExecuteAndUpdateMessage(deps) {
     //   resumed with its exact original invocation + `--resume <lastSessionId>`.
     const baseSessionInfo = { chatId: ctx.chat.id, messageId: msgId, messageThreadId, startTime: new Date(), url: args[0], command: commandName, commandAlias, tool, infoBlock, urlContext, requesterUserId, showLimits, limitsAtStart, locale, args: Array.isArray(args) ? [...args] : undefined }; // #594: showLimits/limitsAtStart
     const iso = await resolveIsolation(perCommandIsolation, ISOLATION_BACKEND, isolationRunner, VERBOSE);
-    let result, session, sessionInfo;
+    let result, sessionInfo;
+    let session = iso ? iso.runner.generateSessionId() : null;
+    if (ctx.intake?.reserveDirect?.(session) === false) return;
     if (iso) {
       // Issue #1946: the isolation session UUID is generated locally, *before*
       // start-command launches the (potentially multi-GB, slow) container. Show
@@ -135,7 +137,6 @@ export function buildExecuteAndUpdateMessage(deps) {
       // addressable by /watch, /log and /status during the whole startup window
       // instead of only after the blocking launch returns. start-command runs the
       // container detached, so the await below does not block other bot commands.
-      session = iso.runner.generateSessionId();
       VERBOSE && console.log(`[VERBOSE] Using isolation (${iso.backend}), session: ${session}`);
       // Issue #3209: while the launch is pending (image pull, sidecar start)
       // neither `$ --status` nor the backend knows the session; the monitor
@@ -185,6 +186,13 @@ export function buildExecuteAndUpdateMessage(deps) {
         sessionInfo = exitMarkerPath ? { ...baseSessionInfo, exitMarkerPath } : baseSessionInfo;
         trackSession(session, sessionInfo, VERBOSE);
       }
+    }
+    try {
+      if (result.success) ctx.intake?.launch?.(session, result.executionUuid);
+      else ctx.intake?.finish?.('failed', result);
+    } catch (error) {
+      // Keep the reservation for reconciliation even if the journal is full.
+      console.error('[intake] Direct launch receipt could not be updated. Reconcile before retry.', error.code || error.name);
     }
     if (result.warning) return safeEdit(`⚠️  ${escapeMarkdown(result.warning)}`);
     if (result.success) {

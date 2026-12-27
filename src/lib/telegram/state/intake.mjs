@@ -229,6 +229,8 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
           run("UPDATE receipts SET state=?,reason=NULL,body=NULL WHERE bot=? AND id=? AND state NOT IN ('launched','cancelled')", state, bot, id);
         }),
       queue: queue => run("UPDATE receipts SET state='queued',reason=NULL,queue=? WHERE bot=? AND id=? AND state IN ('claimed','handled','queued')", queue, bot, id),
+      // /hive starts directly, after its initial card may have been delivered.
+      reserveDirect: session => Boolean(run("UPDATE receipts SET state='launching',reason='verifying launch',session=? WHERE bot=? AND id=? AND queue IS NULL AND state IN ('claimed','handled')", session, bot, id).changes),
       reserve: queue => Boolean(run("UPDATE receipts SET state='launching',reason='verifying launch' WHERE bot=? AND id=? AND queue=? AND state='queued'", bot, id, queue).changes),
       identify: session => run("UPDATE receipts SET session=? WHERE bot=? AND id=? AND state='launching'", session, bot, id),
       // Commit the budget before another consumer may reserve this receipt.

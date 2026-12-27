@@ -66,16 +66,17 @@ test('manager keeps the verified pair and memory evidence when a session, contai
   const resolvedIssueUrl = repo + '/issues/40';
   const resolvedPullRequestUrl = repo + '/pull/41';
   const memoryReports = [{ number: 1, main: false, kills: 2, running: false, peak: 101, limit: 100, exitCode: 0, warningBody: 'PRIVATE', warningUrl: resolvedPullRequestUrl + '#issuecomment-3' }];
-  store.persist('worker', { executionUuid, resolvedIssueUrl, resolvedPullRequestUrl, memoryReports, url: repo, chatId: 123456789, isolationBackend: 'docker' });
+  store.persist('worker', { executionUuid, resolvedIssueUrl, resolvedPullRequestUrl, memoryReports, url: repo, chatId: 123456789, messageThreadId: 78901, queueItemId: 'private-queue', isolationBackend: 'docker' });
   store.remove('worker', { status: 'executed', exitCode: 0 });
   await store.flush();
   assert.deepEqual(await store.load(), []);
-  const row = { uuid: executionUuid, status: 'executed', url: repo, exitCode: 0 };
+  await writeFile(join(dir, 'telegram-bot-20261226.log'), ['2026-12-26T00:00:00Z INFO EVENT queue_added {"queueId":"private-queue"}', '2026-12-26T00:01:00Z INFO EVENT intake_received {"chatId":123456789,"threadId":78901}', '2026-12-26T00:02:00Z INFO EVENT intake_received {"chatId":123456789,"threadId":78902}'].join('\n'));
+  const row = { uuid: executionUuid, status: 'executed', url: repo, exitCode: 0, startTime: '2026-12-26T00:04:00Z', endTime: '2026-12-26T00:05:00Z' };
   const other = { ...row, uuid: executionUuid.replace('aaaa', 'bbbb') };
   await writeFile(join(dir, '$'), "#!/bin/sh\necho '" + JSON.stringify({ executions: [row, other] }) + "'\n", { mode: 0o700 });
   const run = async (script, ...args) => {
-    const { stdout } = await promisify(execFile)(process.execPath, ['src/hive-manager/task/' + script + '.mjs', ...args], { env: { ...process.env, PATH: dir + ':' + process.env.PATH, HIVE_MIND_STATE_DIR: dir } });
-    assert.doesNotMatch(stdout, /PRIVATE|123456789/);
+    const { stdout } = await promisify(execFile)(process.execPath, ['src/hive-manager/task/' + script + '.mjs', ...args], { env: { ...process.env, PATH: dir + ':' + process.env.PATH, HIVE_MIND_LOG_DIR: dir, HIVE_MIND_STATE_DIR: dir } });
+    assert.doesNotMatch(stdout, /PRIVATE|123456789|78901|private-queue/);
     return JSON.parse(stdout);
   };
   // The eventual receipt arrived after the original worker had been removed.
@@ -88,6 +89,13 @@ test('manager keeps the verified pair and memory evidence when a session, contai
   assert.equal(list.executions[1].prUrl, undefined);
   assert.equal(list.executions[0].memoryReports[0].startUrl, resolvedPullRequestUrl + '#issuecomment-4');
   const [report] = await run('report', '--collect', resolvedPullRequestUrl);
+  assert.deepEqual(
+    report.controller.sources[0].events.map(e => [e.event, e.scope]),
+    [
+      ['queue_added', 'owned'],
+      ['intake_received', 'mention'],
+    ]
+  );
   assert.equal(report.issueUrl, resolvedIssueUrl);
   assert.equal(report.prUrl, resolvedPullRequestUrl);
   assert.equal(report.evidence.available, false);

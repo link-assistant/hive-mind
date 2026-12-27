@@ -39,8 +39,10 @@ function describe(line, task, attempt) {
     } catch {
       /* Retain only a possible mention. */
     }
-  const owned = Boolean(data && ((task.uuid && data.executionUuid === task.uuid) || (!data.executionUuid && [task.sessionName, task.sessionId].some(id => id && [data.sessionName, data.sessionId].includes(id)))) && (data.attempt == null || data.attempt === attempt.number));
-  const related = [task.uuid, task.sessionId, task.sessionName, task.issueUrl, task.prUrl, task.url, task.containerName, attempt.containerName, task.options?.containerName, task.queueId].some(value => matches(value, line)) || (matches(task.chatId, line) && (!task.threadId || matches(task.threadId, line)));
+  const sessionMatch = [task.sessionName, task.sessionId, task.options?.sessionName, attempt.sessionName].some(id => id && [data?.sessionName, data?.sessionId].includes(id));
+  const queueMatch = task.queueId && data?.queueId === task.queueId;
+  const owned = Boolean(data && (data.executionUuid ? task.uuid === data.executionUuid : sessionMatch || queueMatch) && (data.attempt == null || data.attempt === attempt.number));
+  const related = [task.uuid, task.sessionId, task.sessionName, task.options?.sessionName, attempt.sessionName, task.issueUrl, task.prUrl, task.url, task.containerName, attempt.containerName, task.options?.containerName, task.queueId].some(value => matches(value, line)) || (matches(task.chatId, line) && (!task.threadId || matches(task.threadId, line)));
   const scope = owned ? 'owned' : related ? 'mention' : lifecycle.test(event) ? 'context' : null;
   const observation = { at, scope, event: event || 'activity' };
   if (origin) observation.boot = origin[1];

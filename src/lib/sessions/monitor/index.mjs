@@ -398,7 +398,7 @@ function completeSession(sessionName, exitCode = 0, verbose = false, status = nu
   }
   void removeScreenExitMarker(sessionInfo?.exitMarkerPath);
   if (duplicate) return;
-  logEvent('session_completed', { sessionName, exitCode: exitCode ?? null, status: status || null });
+  logEvent('session_completed', { sessionName, ...(sessionInfo?.executionUuid && { executionUuid: sessionInfo.executionUuid }), exitCode: exitCode ?? null, status: status || null });
   notifySessionCompletionListeners({
     sessionName,
     exitCode: exitCode ?? null,
@@ -1125,7 +1125,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       retainStoppedDockerTask(sessionInfo, statusResult, dockerTaskContainerAction);
       if (delivered && markCompletionHandled(sessionInfo, { exitCode: finalExitCode, status: resolvedStatus })) {
         persistSessionSnapshot(sessionName, sessionInfo);
-        logEvent('session_completion_notified', { sessionName, exitCode: finalExitCode ?? null, status: resolvedStatus || null, notifiedAt: sessionInfo.completionNotifiedAt });
+        logEvent('session_completion_notified', { sessionName, ...(sessionInfo.executionUuid && { executionUuid: sessionInfo.executionUuid }), exitCode: finalExitCode ?? null, status: resolvedStatus || null, notifiedAt: sessionInfo.completionNotifiedAt });
       }
       if (killReport.stopped || killReport.killed || killReport.survived || killReport.oomEventOnly) {
         if (memory?.range && memory.warningUrl) await finishMemoryTrace(sessionInfo, publicMemory);

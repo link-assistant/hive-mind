@@ -16,12 +16,17 @@ export function outputTasks(result, format = 'json') {
 }
 
 export async function trackedRecords({ report = false } = {}) {
-  const [tasks, sessions] = await Promise.all([listTrackedTasks(8000), createSessionStore().load()]);
+  // Keep join keys out of task serialization, including text inspection.
+  const routes = new Map();
+  const onTracked = (info, sessionName) => {
+    if (info.executionUuid) routes.set(info.executionUuid, { sessionName, chatId: info.chatId, threadId: info.messageThreadId, queueId: info.queueItemId, containerName: info.dockerContainerName });
+  };
+  const [tasks, sessions] = await Promise.all([listTrackedTasks(8000, report ? { onTracked } : undefined), createSessionStore().load()]);
   const byId = new Map(tasks.map(task => [task.uuid, task]));
   const byName = new Map(tasks.map(task => [task.sessionName || task.options?.sessionName || task.session, task]));
   for (const { sessionName, sessionInfo: info } of sessions) {
     const id = info.sessionId || sessionName;
-    let task = byId.get(info.executionUuid) || byName.get(id) || byId.get(id);
+    let task = info.executionUuid ? byId.get(info.executionUuid) : byName.get(id) || byId.get(id);
     if (!task && info.launchPending) {
       task = { uuid: id, status: 'launching', startTime: info.startTime };
       tasks.push(task);
@@ -29,13 +34,19 @@ export async function trackedRecords({ report = false } = {}) {
     if (!task) continue;
     task.sessionId = id;
     // For matching only. Keep private routing data out of serialized reports.
-    if (report) Object.defineProperties(task, { chatId: { value: info.chatId, configurable: true }, threadId: { value: info.messageThreadId, configurable: true } });
+    if (report) onTracked({ ...info, executionUuid: task.uuid }, sessionName);
     task.sessionName ??= sessionName;
     task.launchPending = Boolean(info.launchPending && !info.executionUuid);
     task.stopPending = Boolean(info.stopPending || (await pendingLaunchStop(id)));
     Object.assign(task, sessionEvidence(info));
     task.url ||= info.url;
   }
+  if (report)
+    for (const task of tasks) {
+      for (const [field, value] of Object.entries(routes.get(task.uuid) || {})) {
+        if (value != null && task[field] == null) Object.defineProperty(task, field, { value, configurable: true });
+      }
+    }
   return report ? attributeStops(tasks, sessions) : tasks;
 }
 

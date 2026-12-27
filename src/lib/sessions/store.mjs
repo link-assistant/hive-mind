@@ -554,7 +554,7 @@ export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImp
       const sessionName = typeof entry?.sessionName === 'string' ? entry.sessionName : typeof entry?.session === 'string' ? entry.session : null;
       if (!sessionName || !eventType) continue;
       if (eventType === 'track' && entry.sessionInfo && typeof entry.sessionInfo === 'object') {
-        onTracked?.(entry.sessionInfo);
+        onTracked?.(entry.sessionInfo, sessionName);
         trackedBySession.set(sessionName, entry.sessionInfo);
         const { queueItemId, launchAttempt } = entry.sessionInfo;
         if (finalAttemptsOnly && queueItemId && Number.isSafeInteger(launchAttempt)) lastAttempt.set(queueItemId, Math.max(lastAttempt.get(queueItemId) || 0, launchAttempt));

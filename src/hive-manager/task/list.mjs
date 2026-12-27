@@ -16,9 +16,17 @@ async function loadList(args, timeout = 120_000) {
   return stdout;
 }
 
-async function launchFailedTasks(records, { sessionStoreDir, fsImpl } = {}) {
+async function launchFailedTasks(records, { sessionStoreDir, fsImpl, onTracked } = {}) {
   // Older persistence failures still explain executions in the full store.
-  const events = await readLaunchFailedEvents({ dir: sessionStoreDir, fsImpl, limit: Infinity, onTracked: info => recordSession(records, info) });
+  const events = await readLaunchFailedEvents({
+    dir: sessionStoreDir,
+    fsImpl,
+    limit: Infinity,
+    onTracked: (info, name) => {
+      recordSession(records, info);
+      onTracked?.(info, name);
+    },
+  });
   // A deferred delivery can be confirmed after removal. Its journal is
   // evidence only and must never add an execution or replace its exit.
   await readLaunchFailedEvents({ dir: resolve(sessionStoreDir ?? resolveBotStateDir(), 'deliveries'), fsImpl, limit: 0, onTracked: info => recordSession(records, info, true) });

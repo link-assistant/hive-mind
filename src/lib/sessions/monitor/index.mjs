@@ -42,7 +42,8 @@ import { notifySubscribers, getSubscriberCount } from '../../telegram/subscriber
 import { safeSendMessage, safeEditMessageText } from '../../telegram/messages/telegram-safe-reply.mjs';
 import { buildResumeCommand, formatResumeSection } from '../resume.mjs';
 import { readLogMarkerLines, readLogTextBounded, scanLogTextChunks } from '../../logging/bounded-read.mjs';
-import { resolveFailedSessionPullRequestState } from '../../github/pulls/pr-state.mjs';
+import { reconcileStop } from '../stop-outcome.mjs';
+import { resolvePullRequestState, resolveFailedSessionPullRequestState } from '../../github/pulls/pr-state.mjs';
 import { buildCiStopExtraSection } from '../../telegram/ci-stop-telegram.mjs'; // Issue #4258: replay CI stops (Actions disabled, approval).
 import { sessionStartMs } from './stale-executing.mjs';
 // Issue #2134: kill-cause diagnostics + the matching pull-request notice.
@@ -389,6 +390,7 @@ function completeSession(sessionName, exitCode = 0, verbose = false, status = nu
     command: sessionInfo?.command || null,
     rootSessionName: sessionInfo?.rootSessionName || null,
     killRecoveryOfSession: sessionInfo?.killRecoveryOfSession || null,
+    ...(sessionInfo?.stopOutcome && { stopOutcome: sessionInfo.stopOutcome }),
     resolvedIssueUrl: sessionInfo?.resolvedIssueUrl,
     resolvedPullRequestUrl: sessionInfo?.resolvedPullRequestUrl,
     supersededBy: sessionInfo?.killRecoverySessionId || null,
@@ -653,6 +655,24 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     return;
   }
   if (sessionInfo.retainedForResume) {
+    if (sessionInfo.stopOutcome) {
+      try {
+        await reconcileStop(sessionInfo, {
+          lookup: url => resolvePullRequestState(url, options),
+          persist: () => persistSessionSnapshot(sessionName, sessionInfo),
+          record: stopOutcome => notifySessionCompletionListeners({ sessionName, rootSessionName: sessionInfo.rootSessionName, stopOutcome, reconciled: true }),
+          edit: async text => {
+            try {
+              await safeEditMessageText(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, text, { locale: sessionInfo.locale, verbose });
+            } catch (error) {
+              if (!isMessageAlreadyUpdatedError(error)) throw error;
+            }
+          },
+        });
+      } catch (error) {
+        if (verbose) console.warn('[session-monitor] Merge reconciliation unconfirmed', error.code || error.name);
+      }
+    }
     const runner = options.isolationRunner || (await getIsolationRunner());
     const containerName = sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName;
     if ((await runner.inspectDockerContainerState?.(containerName, verbose)) === 'removed') {
@@ -954,7 +974,14 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       }
       // Issue #4258: a CI stop that needs a person (Actions disabled, runs
       // awaiting approval, runs that never started) is shown in Telegram too.
-      const ciStopSection = await buildCiStopExtraSection(statusResult?.logPath || sessionInfo?.logPath || null, { verbose, readFile: options.readFile });
+      const ciStopSection = await buildCiStopExtraSection(statusResult?.logPath || sessionInfo?.logPath || null, {
+        verbose,
+        readFile: options.readFile,
+        pullRequestState,
+        onStop: outcome => {
+          if (completionOutcome.failed) sessionInfo.stopOutcome = { ...outcome, delivered: !!outcome.mergedAt, nextCheck: Date.now() + 300000 };
+        },
+      });
       if (ciStopSection) subscriptionBlockedExtraSections.push(ciStopSection);
       // Share the diagnosis and final outcome across Telegram and GitHub (#2134, #4347).
       const killReport = await buildKillCompletionSections({

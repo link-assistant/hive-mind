@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { describeStopOutcome } from '../../sessions/stop-outcome.mjs';
 import { taskUuidPattern } from '../../cli/tasks/launch-failure.mjs';
 import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
 import { isFormalAiTask } from '../../formal-ai/sidecar.mjs';
@@ -262,6 +263,7 @@ export function formatQueueSessionFailure(outcome, locale = null) {
   if (!outcome) return '';
   const exitCode = Number.isInteger(outcome.exitCode) ? outcome.exitCode : null;
   const exitText = exitCode !== null ? lt('queue_exit_code', { code: exitCode }, { locale }) : null;
+  if (outcome.stopOutcome) return [exitText, describeStopOutcome(outcome.stopOutcome)].filter(Boolean).join(' · ');
   if (outcome.signal) return exitText ? `${outcome.signal} (${exitText})` : outcome.signal;
   if (exitText) return exitText;
   return outcome.status ? String(outcome.status) : lt('queue_failed', {}, { locale });
@@ -302,7 +304,7 @@ export function partitionQueueHistory({ completed = [], failed = [], executing =
     if (!outcome && executingKeys.has(normalizeQueueUrl(item.url))) {
       executingHidden.push(item);
     } else if (outcome?.failed) {
-      failedAfterLaunch.push({ sessionName: item.sessionName, executionUuid: item.executionUuid, url: item.url, urlContext: item.urlContext, tool: item.tool, createdAt: item.createdAt, startedAt: item.startedAt, sessionOutcome: outcome, error: formatQueueSessionFailure(outcome, locale) });
+      failedAfterLaunch.push({ ...linkedIssue(item), sessionName: item.sessionName, executionUuid: item.executionUuid, url: item.url, urlContext: item.urlContext, tool: item.tool, createdAt: item.createdAt, startedAt: item.startedAt, sessionOutcome: outcome, error: formatQueueSessionFailure(outcome, locale) });
     } else {
       done.push(item);
     }
@@ -667,9 +669,10 @@ export function hydrateFailedQueueItems({ queue, events, SolveQueueItemClass, is
     item.sessionName = event.sessionName;
     item.historical = true;
     item.executionUuid = event.executionUuid;
+    Object.assign(item, linkedIssue(event));
     item.setFailed(event.reason || 'launch-failed');
-    if (Number.isInteger(event.exitCode)) item.sessionOutcome = { failed: true, exitCode: event.exitCode, status: event.status, sessionName: event.sessionName, finishedAt: event.ts ? new Date(event.ts) : null };
-    if (event.cleanup && item.sessionOutcome) item.error = formatQueueSessionFailure(item.sessionOutcome);
+    if (Number.isInteger(event.exitCode)) item.sessionOutcome = { ...(event.stopOutcome && { stopOutcome: event.stopOutcome }), failed: true, exitCode: event.exitCode, status: event.status, sessionName: event.sessionName, finishedAt: event.ts ? new Date(event.ts) : null };
+    if ((event.stopOutcome || event.cleanup) && item.sessionOutcome) item.error = formatQueueSessionFailure(item.sessionOutcome);
     const finishedAt = event.ts ? Date.parse(event.ts) : NaN;
     if (Number.isFinite(finishedAt)) item.completedAt = finishedAt;
     queue.failed.push(item);

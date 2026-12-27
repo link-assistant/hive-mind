@@ -875,10 +875,10 @@ export class SolveQueue {
    * @param {string|null} [event.supersededBy] - Recovery session that continues this work.
    * @returns {SolveQueueItem|null} The updated item, or null when none matched.
    */
-  recordSessionCompletion({ resolvedIssueUrl, resolvedPullRequestUrl, sessionName = null, rootSessionName = null, url = null, tool = null, command = null, exitCode = null, status = null, supersededBy = null, killRecoveryOfSession = null } = {}) {
+  recordSessionCompletion({ reconciled = false, stopOutcome, resolvedIssueUrl, resolvedPullRequestUrl, sessionName = null, rootSessionName = null, url = null, tool = null, command = null, exitCode = null, status = null, supersededBy = null, killRecoveryOfSession = null } = {}) {
     const describe = `session ${sessionName}${rootSessionName && rootSessionName !== sessionName ? ` (root ${rootSessionName})` : ''} exit=${exitCode ?? 'null'} status=${status || 'null'}`;
     // Issue #4069: tasks waiting for this one move on once the outcome is recorded below.
-    this.dependencies.handleSessionCompletion({ sessionName, rootSessionName, killRecoveryOfSession, exitCode, status, command, supersededBy });
+    if (!reconciled) this.dependencies.handleSessionCompletion({ sessionName, rootSessionName, killRecoveryOfSession, exitCode, status, command, supersededBy });
     if (this.dependencies.size > 0) setImmediate(() => this.reconcileDependencies());
     if (supersededBy) {
       this.log(`Session completion ignored for ${describe}: continued by recovery session ${supersededBy}`);
@@ -900,6 +900,8 @@ export class SolveQueue {
       this.log(`Session completion for ${describe} matches no launched queue item (expected for a session started directly, without queueing)`);
       return null;
     }
+    if (stopOutcome && item.sessionOutcome) item.sessionOutcome.stopOutcome = stopOutcome;
+    if (reconciled) return item;
     if (resolvedPullRequestUrl) item.resolvedPullRequestUrl = resolvedPullRequestUrl;
     if (resolvedIssueUrl) item.resolvedIssueUrl = resolvedIssueUrl;
     if (item.urlContext && resolvedIssueUrl !== undefined) item.urlContext.resolvedIssueUrl = resolvedIssueUrl;
@@ -908,7 +910,7 @@ export class SolveQueue {
     const { killed, signal, noChanges } = outcome;
     // Issue #3215: a solve that finished without changes (#3211) did not fail.
     const failed = outcome.failed && !noChanges;
-    item.sessionOutcome = { failed, killed, noChanges, signal: signal?.signal || null, exitCode: Number.isInteger(exitCode) ? exitCode : null, status: status || null, sessionName, finishedAt: new Date() };
+    item.sessionOutcome = { ...(stopOutcome && { stopOutcome }), failed, killed, noChanges, signal: signal?.signal || null, exitCode: Number.isInteger(exitCode) ? exitCode : null, status: status || null, sessionName, finishedAt: new Date() };
     if (failed) this.stats.totalSessionFailed = (this.stats.totalSessionFailed || 0) + 1;
     else if (noChanges) this.stats.totalSessionNoChanges = (this.stats.totalSessionNoChanges || 0) + 1;
     else this.stats.totalSessionSucceeded = (this.stats.totalSessionSucceeded || 0) + 1;

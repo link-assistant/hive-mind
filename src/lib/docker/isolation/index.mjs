@@ -652,7 +652,7 @@ export async function executeWithIsolation(command, args, options = {}) {
       } catch (error) {
         setupFailure = { stage: 'git-config', error };
         if (verbose) console.log(`[VERBOSE] isolation-runner: Task Git config copy failed: ${error.code || error.name}`);
-        gitConfigError = diagnoseFailure('Global Git configuration copy', error).message;
+        gitConfigError = 'Its global Git config could not be copied. ' + diagnoseFailure('Global Git configuration copy', error).message;
       }
       mark('git-config');
       if (!gitConfigError) {

@@ -219,10 +219,30 @@ test('only unfinished interrupt uploads warrant a SIGKILL warning', () => {
   const start = '⚠️  Session interrupted (SIGTERM)\n[interrupt] +1ms auto-commit: done\n[interrupt] +2ms log-upload: start\n';
   assert.match(warning(start + 'x'.repeat(5000)), /cut off the log upload/);
   assert.doesNotMatch(warning(start + '[interrupt] +3ms log-upload: done'), /cut off|unconfirmed/);
+  assert.doesNotMatch(warning('📎 Uploading log using gh-upload-log...\n📎 Failure log uploaded to PR #12 as comment'), /cut off/);
   assert.doesNotMatch(warning('{"type":"item.started","item":{"command":"rg gh-upload-log"}}'), /cut off/);
 });
 
 test('nested commands in tool results are not executions', () => {
   const text = '{"type":"item.completed","item":{"type":"mcp_tool_call","result":{"command":"quoted"}}}\n'.repeat(20);
   assert.deepEqual(summarizeTaskEvidence({ available: true, text }, { exitCode: 0 }).repeatedCommands, []);
+});
+
+test('a launcher quoting a prefixed Codex event cannot turn a kill into a V8 failure', () => {
+  const reportedMemoryExhaustedReason = '[2026-12-13T17:00:00.123Z] [STDOUT] {"type":"item.started","item":{"command":"rg JavaScript heap out of memory"}}';
+  const diagnosis = describeKillCause({ exitCode: 137, reportedMemoryExhausted: true, reportedMemoryExhaustedReason, reportedExitReason: 'memory-exhaustion (v8-heap-limit)' });
+  assert.equal(diagnosis.cause, 'forced-kill');
+  assert.doesNotMatch(diagnosis.evidence.join(' '), /JavaScript heap|v8-heap-limit/);
+  const task = { exitCode: 137, memoryExhausted: true, memoryExhaustedReason: reportedMemoryExhaustedReason, exitReason: 'memory-exhaustion (v8-heap-limit)' };
+  assert.equal(summarizeTaskEvidence({ available: true }, task).signature, undefined);
+  assert.equal(summarizeTaskEvidence({ available: true }, { ...task, oomKilled: true }).signature, 'cgroup-oom');
+});
+
+test('a stale after_clone reading cannot contradict the later cgroup watcher', () => {
+  const logText = '📈 [RESOURCES] phase=after_clone ts=2026-12-13T15%3A22%3A22.427Z memTotalBytes=12541464576 memAvailableBytes=10302066688 memUsedBytes=2239397888 cgroupVersion=2 cgroupMemLimitBytes=3135365120 cgroupMemCurrentBytes=394149888 cgroupMemPeakBytes=1204621312 cgroupOomEvents=0 cgroupOomKills=0';
+  const diagnosis = describeKillCause({ logText, exitCode: 137, oomKilled: true, reportedCgroupMemory: { limitBytes: 3135365120, peakBytes: 3135606784, oomKills: 5, oomEvents: 16 } });
+  const report = [diagnosis.summary, ...diagnosis.evidence].join(' ');
+  assert.match(report, /15:22:22.427Z .*after_clone/);
+  assert.match(report, /watcher.*5 process.*oom=16/);
+  assert.doesNotMatch(report, /session-end|oom=0|0 process/);
 });

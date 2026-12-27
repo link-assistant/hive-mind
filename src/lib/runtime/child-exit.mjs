@@ -110,6 +110,12 @@ export const stripSessionLogPrefix = line =>
     .replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z\s+/, '')
     .replace(/^(?:\[(?:\d{4}-\d\d-\d\d[^\]]*|INFO|WARN(?:ING)?|ERROR)\]\s*)+/i, '');
 
+// Older launchers may forward the entire matched command as the reason
+// for memoryExhausted, complete with Docker and solve log prefixes.
+export function isQuotedMemoryReason(reason) {
+  return typeof reason === 'string' && /^(?:\[STDOUT\]|(?:\[STDERR\]\s*)?[{"])/i.test(stripSessionLogPrefix(reason));
+}
+
 export function readExitMarkers(text) {
   let interrupt = null,
     child = null,
@@ -124,6 +130,7 @@ export function readExitMarkers(text) {
     if (step?.[1] === 'auto-commit') autoCommit = step[2];
     if (step?.[1] === 'log-upload') logUpload = step[2];
     if (/^📎 Uploading (?:interrupted session logs to Pull Request|log using gh-upload-log)\.\.\.$/.test(line)) logUpload = 'start';
+    if (/^(?:📎 (?:Failure|Finished-with-errors|Usage-limit execution)|✅ Solution draft) log uploaded to /.test(line)) logUpload = 'done';
     const exit = /^(?:❌\s*)?(Claude|Codex|Gemini|OpenCode|Qwen Code|Agent) (?:exited|command failed) with exit code (\d{1,3})\b/i.exec(line);
     if (exit) child = { tool: exit[1], code: Number(exit[2]) };
     const watcher = /^Reason: .*cgroup OOM kill first observed at ([\dT:.Z-]+)$/.exec(line);

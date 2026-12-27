@@ -65,7 +65,7 @@ function streamActivity(lines) {
     } catch {
       continue;
     }
-    if (!event.type?.startsWith?.('item.') && /"(?:command|cmd)"\s*:/.test(message)) legacy.push(message);
+    if (!(typeof event.type === 'string' && event.type.startsWith('item.')) && /"(?:command|cmd)"\s*:/.test(message)) legacy.push(message);
     if (event.type === 'assistant') assistantMessages++;
     if (Number.isSafeInteger(event.num_turns)) reportedTurns = Math.max(reportedTurns, event.num_turns);
     if (event.type === 'thread.started') {

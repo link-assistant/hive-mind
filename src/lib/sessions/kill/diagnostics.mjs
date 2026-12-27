@@ -27,7 +27,7 @@ import { exec as execCallback } from 'child_process';
 import { promisify } from 'util';
 import { t } from '../../i18n/i18n.mjs';
 import { formatBytes, formatHeapUsage, parseResourceMarkers } from '../../cli/solve/resource-diagnostics.mjs';
-import { readExitMarkers, findFatalMemoryMarker } from '../../runtime/child-exit.mjs';
+import { readExitMarkers, findFatalMemoryMarker, isQuotedMemoryReason } from '../../runtime/child-exit.mjs';
 import { readLogTextBounded } from '../../logging/bounded-read.mjs';
 import { describeSolveProgressForDiagnostics, parseSolveProgressEvent } from '../../cli/solve/progress.mjs'; // Issue #4091
 
@@ -452,7 +452,7 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   // bounded window we read, but `$` saw it when the command exited. The local
   // scan stays as defense in depth — these fields are absent on an older `$`.
   const reportedExitReasonText = typeof reportedExitReason === 'string' && reportedExitReason.trim() ? reportedExitReason.trim() : null;
-  let reportedMemoryExhaustion = abnormalExit && !stoppedByOperator && !cgroupEvidence && !/^\s*[{"]/.test(reportedMemoryExhaustedReason || '') && (reportedMemoryExhausted === true || (reportedExitReasonText !== null && reportedExitReasonText.startsWith(UPSTREAM_MEMORY_EXHAUSTION_PREFIX)));
+  let reportedMemoryExhaustion = abnormalExit && !stoppedByOperator && !cgroupEvidence && !isQuotedMemoryReason(reportedMemoryExhaustedReason) && (reportedMemoryExhausted === true || (reportedExitReasonText !== null && reportedExitReasonText.startsWith(UPSTREAM_MEMORY_EXHAUSTION_PREFIX)));
   // `memory-exhaustion (v8-heap-limit)` → `v8-heap-limit`: the prefix is already
   // said in words by the surrounding sentence, so only the mechanism is new.
   const reportedMechanism =

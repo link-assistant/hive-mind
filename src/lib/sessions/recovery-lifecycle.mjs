@@ -1,3 +1,4 @@
+import { normalizeLauncherEvidence } from '../runtime/child-exit.mjs';
 /** Recovery lifecycle shared by the monitor and in-process retries (#2498). */
 import { reconcileToolMemory, publishMemoryReports } from './memory-report.mjs';
 import { sessionLogStartBytes } from './recovery-footer.mjs';
@@ -93,7 +94,8 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
       persist();
       return null;
     }
-    const report = { ...state, phase: nextPhase, ...(stage ? { stage } : {}), outerTerminal: !running, at, sessionName, previousSession: sessionInfo.killRecoveryOfSession || null, executionUuid: nextSession ? executionUuid : sessionInfo.executionUuid || statusResult?.uuid || null, logAvailable: Boolean(stat), delayMs, exitCode: !running ? exitCode : (toolEvent?.exitCode ?? null), reason: reason || toolEvent?.reason || statusResult?.exitReason || null, nextSession };
+    const launcher = normalizeLauncherEvidence({ ...statusResult, exitCode: exitCode ?? statusResult?.exitCode });
+    const report = { ...state, ...(launcher.launcherMemoryHint && { launcherMemoryHint: launcher.launcherMemoryHint }), phase: nextPhase, ...(stage ? { stage } : {}), outerTerminal: !running, at, sessionName, previousSession: sessionInfo.killRecoveryOfSession || null, executionUuid: nextSession ? executionUuid : sessionInfo.executionUuid || statusResult?.uuid || null, logAvailable: Boolean(stat), delayMs, exitCode: !running ? exitCode : (toolEvent?.exitCode ?? null), reason: reason || toolEvent?.reason || launcher.exitReason || null, nextSession };
     const restart = toolEvent?.restart || sessionInfo.recoveryContext?.restart;
     const text = [restart, formatRecoveryLifecycle(report), reason === sessionInfo.recoveryContext?.note ? null : sessionInfo.recoveryContext?.note, sessionInfo.recoveryContext?.diagnostics].filter(Boolean).join('\n\n');
     // A failed launch has no process exit. Never let a notification outage

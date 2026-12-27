@@ -89,3 +89,32 @@ test('real controller writers correlate a queue launch and transport error acros
   assert.match(text, /handlers=1 background=2/);
   assert.doesNotMatch(text, /SECRET|PRIVATE|private-item|worker-1/);
 });
+
+test('successful Pay3flow recovery separates a launcher heap hint from the actual exit', async () => {
+  const { reportRecoveryLifecycle } = await import('../src/lib/sessions/recovery-lifecycle.mjs');
+  const { normalizeLauncherEvidence } = await import('../src/lib/runtime/child-exit.mjs');
+  const { linkedTaskList } = await import('../src/hive-manager/task/lib/session-evidence.mjs');
+  const exitReason = 'memory-exhaustion (v8-heap-limit)';
+  const statusResult = { exitCode: 0, exitReason, memoryExhausted: true, oomKilled: false, cgroupMemory: { oomKills: 0 } };
+  let event;
+  await reportRecoveryLifecycle({
+    sessionInfo: { killRecoveryResumed: true },
+    sessionName: 'test',
+    statusResult,
+    running: false,
+    exitCode: 0,
+    phase: 'completed',
+    attempt: 2,
+    logEvent: (_, details) => {
+      event = details;
+    },
+  });
+  assert.equal(event.phase, 'completed');
+  assert.equal(event.reason, null);
+  assert.equal(event.launcherMemoryHint, 'successful-exit');
+  assert.equal(normalizeLauncherEvidence({ ...statusResult, exitCode: 134 }).exitReason, exitReason);
+  assert.equal(normalizeLauncherEvidence({ ...statusResult, exitCode: 1, memoryExhaustedReason: '[STDOUT] {"command":"V8"}' }).launcherMemoryHint, 'quoted-output');
+  const text = linkedTaskList('Executions\nExecution Status\nExit Code: 0\nExit Reason: ' + exitReason + '\nExecution Status\nExit Code: 134\nExit Reason: ' + exitReason, new Map());
+  assert.equal(text.match(/Exit Reason/g).length, 1);
+  assert.match(text, /launcherMemoryHint/);
+});

@@ -1,3 +1,4 @@
+import { normalizeLauncherEvidence } from '../../lib/runtime/child-exit.mjs';
 import { recordSession, linkedTaskList } from './lib/session-evidence.mjs';
 import { diagnoseFailure } from '../../lib/runtime/errors/diagnosis.mjs';
 import { mergeLaunchFailures } from './lib/launch-failures.mjs';
@@ -61,7 +62,11 @@ function appendJsonFailures(output, failures, records) {
       existing.set(record.uuid, record);
     }
   }
-  const executions = mergeLaunchFailures(data.executions);
+  const executions = mergeLaunchFailures(data.executions).map(row => {
+    const record = normalizeLauncherEvidence(row);
+    if (Array.isArray(record.attemptHistory)) record.attemptHistory = record.attemptHistory.map(normalizeLauncherEvidence);
+    return record;
+  });
   for (const row of executions) Object.assign(row, records.get(row.uuid));
   return { ...data, executions, count: executions.length };
 }
@@ -137,7 +142,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const history = await launchFailedTasks(records);
     const failures = args.includes('--running') ? [] : history;
     let result = output;
-    if (failures.length > 0 || limit !== undefined || records.size) {
+    if (failures.length > 0 || limit !== undefined || records.size || output.includes('memory-exhaustion')) {
       if (output.startsWith('{')) {
         const data = appendJsonFailures(output, failures, records);
         if (limit !== undefined) {

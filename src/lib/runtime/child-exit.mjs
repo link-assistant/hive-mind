@@ -116,6 +116,20 @@ export function isQuotedMemoryReason(reason) {
   return typeof reason === 'string' && /^(?:\[STDOUT\]|(?:\[STDERR\]\s*)?[{"])/i.test(stripSessionLogPrefix(reason));
 }
 
+// Older start-command releases derived a terminal reason by scanning the
+// whole log, including nested tool output. Keep the hint separate from the
+// exit, without losing the actual cgroup samples or a non-memory stop.
+export function normalizeLauncherEvidence(record) {
+  if (!record || (!isQuotedMemoryReason(record.memoryExhaustedReason) && record.exitCode !== 0)) return record;
+  const memory = /^(?:memory-exhaustion\b|out-of-memory$)/i.test(record.exitReason || '');
+  if (!memory && !record.memoryExhausted) return record;
+  const result = { ...record, launcherMemoryHint: isQuotedMemoryReason(record.memoryExhaustedReason) ? 'quoted-output' : 'successful-exit' };
+  if (memory) result.exitReason = null;
+  delete result.memoryExhausted;
+  delete result.memoryExhaustedReason;
+  return result;
+}
+
 export function readExitMarkers(text) {
   let interrupt = null,
     child = null,

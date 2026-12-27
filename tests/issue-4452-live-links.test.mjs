@@ -71,7 +71,7 @@ test('manager keeps the verified pair and memory evidence when a session, contai
   await store.flush();
   assert.deepEqual(await store.load(), []);
   await writeFile(join(dir, 'telegram-bot-20261226.log'), ['2026-12-26T00:00:00Z INFO EVENT queue_added {"queueId":"private-queue"}', '2026-12-26T00:01:00Z INFO EVENT intake_received {"chatId":123456789,"threadId":78901}', '2026-12-26T00:02:00Z INFO EVENT intake_received {"chatId":123456789,"threadId":78902}'].join('\n'));
-  const row = { uuid: executionUuid, status: 'executed', url: repo, exitCode: 0, startTime: '2026-12-26T00:04:00Z', endTime: '2026-12-26T00:05:00Z' };
+  const row = { uuid: executionUuid, status: 'executed', url: repo, exitCode: 0, exitReason: 'memory-exhaustion (v8-heap-limit)', memoryExhausted: true, startTime: '2026-12-26T00:04:00Z', endTime: '2026-12-26T00:05:00Z' };
   const other = { ...row, uuid: executionUuid.replace('aaaa', 'bbbb') };
   await writeFile(join(dir, '$'), "#!/bin/sh\necho '" + JSON.stringify({ executions: [row, other] }) + "'\n", { mode: 0o700 });
   const run = async (script, ...args) => {
@@ -85,6 +85,8 @@ test('manager keeps the verified pair and memory evidence when a session, contai
   store.persist('worker', { executionUuid: other.uuid, url: repo });
   await store.flush();
   const list = await run('list', '--output-format', 'json');
+  assert.equal(list.executions[0].exitReason, null);
+  assert.equal(list.executions[0].launcherMemoryHint, 'successful-exit');
   assert.equal(list.executions[0].issueUrl, resolvedIssueUrl);
   assert.equal(list.executions[1].prUrl, undefined);
   assert.equal(list.executions[0].memoryReports[0].startUrl, resolvedPullRequestUrl + '#issuecomment-4');

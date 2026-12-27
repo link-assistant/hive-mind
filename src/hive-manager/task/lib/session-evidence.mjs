@@ -36,6 +36,14 @@ export function recordSession(map, info, delivery = false) {
 }
 
 export function linkedTaskList(output, records) {
+  // Text and links notation are rendered upstream. Label contradictory
+  // launcher output within its own record, independently of the journal.
+  if (output.startsWith('Executions\n') || output.startsWith('executions\n')) {
+    output = output
+      .split(/(?=^Execution Status$|^ {4}[a-f0-9-]+$)/gim)
+      .map(block => (/^\s*exit ?code:?\s+0\s*$/im.test(block) ? block.replace(/^([ \t]*)exit ?reason(:?\s+"?memory-exhaustion\b.*)$/gim, '$1launcherMemoryHint$2') : block))
+      .join('');
+  }
   if (!records.size) return output;
   if (output.startsWith('Executions\n'))
     return output.replace(/^(UUID:\s*([a-f0-9-]+))$/gim, (line, _, uuid) => {

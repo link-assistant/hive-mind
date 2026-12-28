@@ -3,6 +3,7 @@
 import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
 import { isTelegramTargetBadRequestError, stripTelegramMarkdown } from '../messages/telegram-safe-reply.mjs';
 import { matchesEvent, matchesMessage, confirmedMessages } from './receipt-proof.mjs';
+import { bindAcknowledgement } from './acknowledgements.mjs';
 import { uploadStore } from './uploads.mjs';
 import { randomUUID } from 'node:crypto';
 import { deliveryContext } from '../delivery.mjs';
@@ -57,7 +58,7 @@ export function createEvents(db, transaction, now, retentionDays, readReceipt) {
       if (row.status !== 'confirmed') return;
       if (tokens) uploads.remove(tokens);
       const token = payload.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data;
-      if (token?.startsWith('hm:') && method === 'sendMessage') db.prepare("UPDATE acknowledgements SET state='waiting',message=? WHERE token=? AND state='sending'").run(JSON.parse(row.receipt).messages[0], token);
+      if (token?.startsWith('hm:') && method === 'sendMessage') bindAcknowledgement(db, row.owner, token, payload, JSON.parse(row.receipt).messages[0]);
       if (id != null) accept(row.owner, id, method, JSON.parse(row.receipt), payload.chat_id);
       db.prepare("UPDATE network_operations SET intent='null' WHERE service=? AND owner=? AND operation=? AND part=?").run(row.service, row.owner, row.operation, row.part);
     },

@@ -28,7 +28,7 @@ export function createResultQueue({ db, transaction, now, readReceipt }) {
     const id =
       'completion-' +
       createHash('sha256')
-        .update(JSON.stringify([session, info.executionUuid, info.startTime, info.killRecoveryAttempts || 0, info.chatId, info.messageId, info.messageThreadId]))
+        .update(JSON.stringify([session, info.executionUuid, info.startTime, info.killRecoveryAttempts || 0, info.chatId, info.messageId, info.messageThreadId, ...(info.businessConnectionId ? [info.businessConnectionId] : [])]))
         .digest('hex');
     const key = { service, owner: bot, operation: id, part: 0 };
     if (text == null && !operations.get(key)) return { pending: 'missing' };
@@ -37,7 +37,7 @@ export function createResultQueue({ db, transaction, now, readReceipt }) {
       if (!chunks.length) throw new Error('Empty completion');
       transaction(() => {
         if (operations.get(key)) return;
-        for (const [part, chunk] of chunks.entries()) operations.enqueue({ ...key, part, intent: { correlation: randomUUID(), chat_id: info.chatId, reply_to_message_id: info.replyToMessageId, message_thread_id: info.messageThreadId, ...(part === 0 && info.messageId && { message_id: info.messageId }), text: chunk, parse_mode: 'Markdown' } });
+        for (const [part, chunk] of chunks.entries()) operations.enqueue({ ...key, part, intent: { correlation: randomUUID(), chat_id: info.chatId, ...(info.businessConnectionId && { business_connection_id: info.businessConnectionId }), reply_to_message_id: info.replyToMessageId, message_thread_id: info.messageThreadId, ...(part === 0 && info.messageId && { message_id: info.messageId }), text: chunk, parse_mode: 'Markdown' } });
       });
     }
     await deliver(bot, send, { id, signal });
@@ -97,7 +97,7 @@ export function createResultQueue({ db, transaction, now, readReceipt }) {
         return deliveryContext.run({ stage: 'result', durable: true, id: correlation, signal: attemptSignal }, async () => {
           try {
             const result = await send(method, payload, { signal: attemptSignal });
-            recordDelivery(method, result?.message_id ? 'acknowledged' : 'uncertain', { attempt, started, verbose: true });
+            recordDelivery(method, matchesMessage(result, intent, edit, method, bot) ? 'acknowledged' : 'uncertain', { attempt, started, verbose: true });
             return result;
           } catch (error) {
             const outcome = deliveryOutcome(error);

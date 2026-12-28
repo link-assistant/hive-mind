@@ -34,7 +34,7 @@ async function fixture(t) {
     t.mock.method(Telegram.prototype, 'callApi', async function (method, payload) {
       assert.equal(this.webhookReply, false);
       state.writes.push([method, payload]);
-      return method === 'answerCallbackQuery' ? true : { message_id: payload.message_id || 500, chat: { id: payload.chat_id }, message_thread_id: payload.message_thread_id, reply_to_message: { message_id: payload.reply_parameters?.message_id ?? payload.reply_to_message_id } };
+      return method === 'answerCallbackQuery' ? true : { message_id: payload.message_id || 500, chat: { id: payload.chat_id }, business_connection_id: payload.business_connection_id, message_thread_id: payload.message_thread_id, reply_to_message: { message_id: payload.reply_parameters?.message_id ?? payload.reply_to_message_id } };
     });
     const bot = new Telegraf('fixture');
     bot.botInfo = { id: 10, is_bot: true, username: 'test_bot' };
@@ -942,4 +942,30 @@ test('proved pre-connect failure re-enters authorization with the same issue mar
   assert.equal(writes.length, 2);
   assert.equal(writes[1], writes[0]);
   assert.deepEqual(restarted.due(10), []);
+});
+
+test('a matching token and sender from another topic or business cannot acknowledge a card after restart', async t => {
+  const state = await fixture(t);
+  const bot = await state.boot();
+  bot.on('message', ctx => ctx.requestAcknowledgement('private'));
+  const request = update(80, '/confirm');
+  const route = { message_thread_id: 3, business_connection_id: 'branch' };
+  Object.assign(request.message, route);
+  await bot.handleUpdate(request);
+  const payload = state.writes[0][1];
+  const data = payload.reply_markup.inline_keyboard[0][0].callback_data;
+  const consumer = await state.open();
+  const acknowledge = message => consumer.acknowledgements.receive({ botInfo: bot.botInfo, callbackQuery: { from: { id: 42 }, data, message }, answerCbQuery: async () => {} });
+  const card = { ...update(500).message, ...route };
+  for (const changed of [{ message_thread_id: 2 }, { business_connection_id: 'another' }, { message_id: 501 }]) {
+    await acknowledge({ ...card, ...changed });
+    assert.equal(consumer.health().events.acknowledgements[0].state, 'waiting');
+  }
+  assert.equal(payload.business_connection_id, 'branch');
+  state.time += hour;
+  const reminders = [];
+  await consumer.acknowledgements.remind(10, async (method, fields) => reminders.push(fields));
+  assert.equal(reminders[0].business_connection_id, 'branch');
+  await acknowledge(card);
+  assert.equal(consumer.health().events.acknowledgements[0].state, 'acknowledged');
 });

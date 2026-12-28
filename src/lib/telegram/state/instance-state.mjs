@@ -62,6 +62,7 @@ export function queueItemToTask(item, { dependency = null, tracker = null } = {}
     chatId: item.messageInfo?.chatId ?? item.ctx?.chat?.id ?? undefined,
     ...(item.ctx?.message?.message_id && { replyToMessageId: item.ctx.message.message_id }),
     messageId: item.messageInfo?.messageId ?? undefined,
+    ...(item.ctx?.message?.business_connection_id && { businessConnectionId: item.ctx.message.business_connection_id }),
     messageThreadId: item.messageInfo?.messageThreadId ?? item.ctx?.message?.message_thread_id ?? undefined,
     locale: item.locale || undefined,
     infoBlock: item.infoBlock || undefined,
@@ -130,6 +131,7 @@ export function sessionToTask(sessionName, info = {}) {
     requesterUserId: info.requesterUserId ?? undefined,
     chatId: info.chatId ?? undefined,
     messageId: info.messageId ?? undefined,
+    ...(info.businessConnectionId && { businessConnectionId: info.businessConnectionId }),
     messageThreadId: info.messageThreadId ?? undefined,
     locale: info.locale || undefined,
     startedAt: toIso(info.launchedAt || info.startTime),
@@ -244,7 +246,8 @@ export async function restoreQueuedTasks({ tasks = {}, queue, telegram, strict =
       skipped.push({ id, reason: 'receipt already resolved' });
       continue;
     }
-    const ctx = task.chatId === undefined ? null : { ...(receipt && { intake: receipt }), telegram: receipt?.telegram ?? telegram, chat: { id: task.chatId }, from: { id: task.requesterUserId ?? null }, message: { message_id: task.replyToMessageId ?? null, message_thread_id: task.messageThreadId ?? null } };
+    const business = receipt?.route?.business ?? task.businessConnectionId;
+    const ctx = task.chatId === undefined ? null : { ...(receipt && { intake: receipt }), telegram: receipt?.telegram ?? telegram, chat: { id: task.chatId }, from: { id: task.requesterUserId ?? null }, message: { ...(business && { business_connection_id: business }), message_id: task.replyToMessageId ?? null, message_thread_id: task.messageThreadId ?? null } };
     const options = { id, operation, createdAt: task.createdAt, url: task.url, args: task.args, ctx, requester: task.requester, infoBlock: task.infoBlock, command: task.command, commandAlias: task.commandAlias, tool: task.tool, perCommandIsolation: task.isolation, urlContext: task.urlContext, showLimits: task.showLimits === true, limitsAtStart: task.limitsAtStart, locale: task.locale };
     let item;
     if (targets.length > 0) {

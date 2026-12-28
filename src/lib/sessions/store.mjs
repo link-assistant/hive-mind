@@ -62,6 +62,7 @@ const PERSISTABLE_FIELDS = [
   'chatId',
   'messageId',
   'replyToMessageId',
+  'businessConnectionId',
   'messageThreadId',
   'startTime',
   'url',

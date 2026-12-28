@@ -352,3 +352,43 @@ test('a restart preserves the original write fault, the verification fault and t
   db.exec('DELETE FROM network_operations');
   assert.equal(queue.failures(key), undefined);
 });
+
+test('business route survives queue and session persistence and cannot complete through another connection', async t => {
+  const { queueItemToTask, restoreQueuedTasks } = await import('../src/lib/telegram/state/instance-state.mjs');
+  const { serializeSessionInfo } = await import('../src/lib/sessions/store.mjs');
+  const { createQueueExecuteCallback } = await import('../src/lib/telegram/solve/queue.mjs');
+  const store = await openIntake(folder(t), { startedAt: 90 });
+  t.after(() => store.close());
+  const incoming = { ...update, message: { ...message, business_connection_id: 'branch' } };
+  store.capture(9, [incoming]);
+  const receipt = store.begin(9, incoming);
+  assert.ok(receipt.claim());
+  receipt.queue('job');
+  const task = queueItemToTask({ status: 'queued', args: ['example'], url: 'example', ctx: { chat: message.chat, message: incoming.message } });
+  assert.equal(task.businessConnectionId, 'branch');
+  assert.throws(() => store.restore(9, 'job', { ...task, businessConnectionId: 'another' }), /route/);
+  const queue = { enqueue: item => item };
+  const telegram = { restoreReceipt: (id, item) => store.restore(9, id, item) };
+  const { restored } = await restoreQueuedTasks({ tasks: { job: task }, queue, telegram });
+  assert.equal(restored[0].ctx.message.business_connection_id, 'branch');
+  let info;
+  const invoke = createQueueExecuteCallback(
+    async () => ({ success: true, output: 'session: task' }),
+    (name, tracked) => {
+      info = serializeSessionInfo(tracked);
+    }
+  );
+  await invoke(restored[0]);
+  assert.equal(info.businessConnectionId, 'branch');
+  const calls = [];
+  const send = async (method, payload) => {
+    calls.push(payload);
+    return { ...route, message_id: 13, business_connection_id: 'another' };
+  };
+  const output = [];
+  t.mock.method(console, 'log', line => output.push(line));
+  assert.deepEqual(await store.results.completion(9, send, 'task', info, 'done'), { pending: 'verify' });
+  assert.equal(calls[0].business_connection_id, 'branch');
+  assert.match(output.join(' '), /"outcome":"uncertain"/);
+  assert.doesNotMatch(output.join(' '), /acknowledged/);
+});

@@ -47,6 +47,7 @@ function authEnvelope(update, mention) {
     from: { id: m.from.id, is_bot: false },
     message_id: m.message_id,
     message_thread_id: m.message_thread_id,
+    ...(m.business_connection_id && { business_connection_id: m.business_connection_id }),
     date: m.date,
     text,
     entities: [{ type: 'bot_command', offset: 0, length: command.length }],
@@ -345,7 +346,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
     const row = db.prepare('SELECT id,state,chat,topic,msg,business FROM receipts LEFT JOIN telegram_routes USING(bot,id) WHERE bot=? AND queue=?').get(bot, queue);
     if (!row) return null;
     if (row.state !== 'queued') return false;
-    if (task && (task.chatId !== row.chat || (task.messageThreadId ?? 0) !== row.topic || (task.replyToMessageId != null && task.replyToMessageId !== row.msg))) throw new Error('Restored Telegram receipt route does not match queue');
+    if (task && (task.chatId !== row.chat || (task.businessConnectionId !== undefined && task.businessConnectionId !== row.business) || (task.messageThreadId ?? 0) !== row.topic || (task.replyToMessageId != null && task.replyToMessageId !== row.msg))) throw new Error('Restored Telegram receipt route does not match queue');
     return { ...outcome(bot, row.id), route: { kind: 'message', chat: row.chat, topic: row.topic, msg: row.msg, business: row.business, notice: task?.messageId } };
   }
   function begin(bot, update) {
@@ -495,7 +496,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
       });
     }
   }
-  return { pendingReview: bot => unverified(db, bot, true), unverified: bot => unverified(db, bot), account: accountOutbox({ db, transaction, now, retentionDays }), transport: botTransport(db), lastPoll: bot => db.prepare('SELECT at FROM polls WHERE bot=?').get(bot)?.at, acknowledgements: acknowledgementStore(db, now), events, history: historyReader(db, now, capture, transaction), poll, results, capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
+  return { pendingReview: bot => unverified(db, bot, true), unverified: bot => unverified(db, bot), account: accountOutbox({ db, transaction, now, retentionDays }), transport: botTransport(db), lastPoll: bot => db.prepare('SELECT at FROM polls WHERE bot=?').get(bot)?.at, acknowledgements: acknowledgementStore(db, now, transaction), events, history: historyReader(db, now, capture, transaction), poll, results, capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
 }
 
 async function sendWithReceipt(receipt, api, method, payload, args, durable = true) {
@@ -629,6 +630,7 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
     ctx.operationId = 'telegram-' + botId + '-' + ctx.update.update_id;
     ctx.noReply = receipt.noReply;
     let notice = receipt.notice();
+    const route = { chat_id: m.chat.id, ...(m.business_connection_id && { business_connection_id: m.business_connection_id }) };
     ctx.intake = {
       ...receipt,
       backgroundRouting: Boolean(recover),
@@ -650,7 +652,7 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
         if (!state || !allowed(ctx)) return;
         const text = state === 'ambiguous' ? 'Previous command outcome unknown. Check /queue before retrying.' : state === 'launching' && /https?:\/\//i.test(m.text) ? 'This URL is being processed. Check /queue for progress.' : 'This command is already being processed.';
         try {
-          await ctx.telegram.callApi('sendMessage', { chat_id: m.chat.id, message_thread_id: m.message_thread_id, reply_to_message_id: m.message_id, text });
+          await ctx.telegram.callApi('sendMessage', { ...route, message_thread_id: m.message_thread_id, reply_to_message_id: m.message_id, text });
         } catch (error) {
           console.warn('[intake] Duplicate notice unavailable', error.response?.error_code || 'network');
         }
@@ -660,16 +662,16 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
         if (parseTelegramCommandPrefix(m.text)?.command === 'auth') {
           // This command may contain credentials. Its body is never journaled.
           if (!receipt.reject('authentication input withheld').changes) return;
-          return sendWithReceipt(receipt, api, 'sendMessage', { chat_id: m.chat.id, message_thread_id: m.message_thread_id, reply_to_message_id: m.message_id, text: 'Authentication command not dispatched. Membership could not be verified. Authentication input was not saved.' }, []).catch(error => console.warn('[intake] Authentication disposition pending', error.response?.error_code || 'network'));
+          return sendWithReceipt(receipt, api, 'sendMessage', { ...route, message_thread_id: m.message_thread_id, reply_to_message_id: m.message_id, text: 'Authentication command not dispatched. Membership could not be verified. Authentication input was not saved.' }, []).catch(error => console.warn('[intake] Authentication disposition pending', error.response?.error_code || 'network'));
         }
-        const pending = !notice ? { chat_id: m.chat.id, message_thread_id: m.message_thread_id, reply_to_message_id: m.message_id, text: 'Command pending. Retrying bot membership checks.' } : null;
+        const pending = !notice ? { ...route, message_thread_id: m.message_thread_id, reply_to_message_id: m.message_id, text: 'Command pending. Retrying bot membership checks.' } : null;
         const changed = receipt.defer(after, pending);
         if (changed && pending) recover?.();
         return changed;
       },
       reject: async reason => {
         if (!receipt.reject(reason).changes || !notice || !allowed(ctx)) return;
-        const payload = { chat_id: m.chat.id, message_id: notice, text: 'Command not dispatched. Multiple bots are present.' };
+        const payload = { ...route, message_id: notice, text: 'Command not dispatched. Multiple bots are present.' };
         try {
           await sendWithReceipt(receipt, api, 'editMessageText', payload, []);
         } catch (error) {

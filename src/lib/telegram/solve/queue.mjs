@@ -1286,6 +1286,7 @@ export function createQueueExecuteCallback(executeStartScreen, trackSessionFn) {
           chatId: item.ctx?.chat?.id,
           ...(item.ctx?.message?.message_id && { replyToMessageId: item.ctx.message.message_id }),
           messageId: item.messageInfo?.messageId,
+          ...(item.ctx?.message?.business_connection_id && { businessConnectionId: item.ctx.message.business_connection_id }),
           messageThreadId: item.messageInfo?.messageThreadId ?? item.ctx?.message?.message_thread_id ?? null,
           startTime: new Date(),
           url: item.url,

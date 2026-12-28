@@ -327,11 +327,12 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
       launch: (session, executionUuid) => transaction(() => recordLaunch(bot, id, session, executionUuid)),
     };
   }
-  function restore(bot, queue) {
-    const row = db.prepare('SELECT id,state FROM receipts WHERE bot=? AND queue=?').get(bot, queue);
+  function restore(bot, queue, task) {
+    const row = db.prepare('SELECT id,state,chat,topic,msg,business FROM receipts LEFT JOIN telegram_routes USING(bot,id) WHERE bot=? AND queue=?').get(bot, queue);
     if (!row) return null;
     if (row.state !== 'queued') return false;
-    return outcome(bot, row.id);
+    if (task && (task.chatId !== row.chat || (task.messageThreadId ?? 0) !== row.topic || (task.replyToMessageId != null && task.replyToMessageId !== row.msg))) throw new Error('Restored Telegram receipt route does not match queue');
+    return { ...outcome(bot, row.id), route: { kind: 'message', chat: row.chat, topic: row.topic, msg: row.msg, business: row.business, notice: task?.messageId } };
   }
   function begin(bot, update) {
     const key = [bot, update.update_id];
@@ -522,14 +523,14 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
   bot.telegram.deliverySummary = () => store.results.summary(bot.botInfo.id);
   bot.telegram.deliverCompletion = (session, info, text, signal) => store.results.completion(bot.botInfo.id, call, session, info, text, signal);
   bot.telegram.restoreReceipt = (queue, task) => {
-    const receipt = store.restore(bot.botInfo.id, queue);
+    const receipt = store.restore(bot.botInfo.id, queue, task);
     if (!receipt || (task?.messageId == null && !task?.replyToMessageId)) return receipt;
     // Restored tasks have no Telegraf update context. Keep their card edit
     // retries isolated from the shared bot client and from every other task.
     const telegram = Object.create(bot.telegram);
     telegram.callApi = (method, payload, ...args) => {
       const matches = method === 'editMessageText' ? task.messageId && payload?.message_id === task.messageId : method === 'sendMessage' && task.replyToMessageId && payload?.reply_to_message_id === task.replyToMessageId;
-      if (!matches || payload?.chat_id !== task.chatId) return call(method, payload, ...args);
+      if (!matches || !matchesEvent(receipt.route, method, payload)) return store.events.send(bot.botInfo.id, null, call, method, payload, ...args);
       return sendWithReceipt(receipt, call, method, payload, args);
     };
     return { ...receipt, telegram };

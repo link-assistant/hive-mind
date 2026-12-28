@@ -742,3 +742,17 @@ test('private archive producer publishes only freshly reviewed scoped history an
   await archive.publishReceipt(request, async () => proof);
   assert.deepEqual(await archive.receipt(request), [29]);
 });
+
+test('restored queue requires its original topic, chat and reply target before rebinding', async t => {
+  const state = await fixture(t);
+  const request = update(27, '/codex example');
+  request.message.message_thread_id = 12;
+  state.store.capture(10, [request]);
+  const receipt = state.store.begin(10, request);
+  receipt.claim();
+  receipt.queue('job');
+  const restart = await state.open();
+  const task = { messageId: 98, chatId: 42, messageThreadId: 12, replyToMessageId: 27 };
+  for (const changed of [{ chatId: 40 }, { messageThreadId: 0 }, { replyToMessageId: 98 }]) assert.throws(() => restart.restore(10, 'job', { ...task, ...changed }), /route/);
+  assert.equal(restart.restore(10, 'job', task).route.msg, 27);
+});

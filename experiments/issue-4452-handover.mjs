@@ -41,11 +41,11 @@ async function restoreQueue(dir, telegram, initial) {
   if (initial) {
     for (const [index, id] of pending.entries()) {
       const url = 'https://github.com/example/repo/issues/' + (index + 1);
-      const update = { update_id: index + 1, message: { message_id: index + 1, chat: { id: 10 }, from: { id: 11 }, text: '/solve ' + url, date: Math.floor(Date.now() / 1000) } };
+      const update = { update_id: index + 1, message: { message_id: index + 1, message_thread_id: 4, chat: { id: 10 }, from: { id: 11 }, text: '/solve ' + url, date: Math.floor(Date.now() / 1000) } };
       intake.capture(10, [update]);
       const receipt = intake.begin(10, update);
       assert.ok(receipt.claim());
-      const item = queue.enqueue({ id, url, args: [url], createdAt: 2000 - 1000 * index, ctx: { intake: receipt, chat: update.message.chat, from: update.message.from, telegram } });
+      const item = queue.enqueue({ id, url, args: [url], createdAt: 2000 - 1000 * index, ctx: { intake: receipt, chat: update.message.chat, from: update.message.from, message: update.message, telegram } });
       item.messageInfo = { chatId: 10, messageId: 30 + index, messageThreadId: 4 };
       if (!index) {
         item.nextAttemptAt = Date.now() + 60000;
@@ -60,6 +60,7 @@ async function restoreQueue(dir, telegram, initial) {
   assert.equal(queue.queue[0].waitingReason, 'preparation retry');
   for (const [index, item] of queue.queue.entries()) {
     assert.ok(item.ctx.intake);
+    assert.equal(item.ctx.message.message_id, index + 1);
     assert.deepEqual(item.messageInfo, { chatId: 10, messageId: 30 + index, messageThreadId: 4 });
   }
   return {
@@ -96,7 +97,12 @@ async function owner(dir, version) {
   setSessionStore(sessionStore);
   const { skipped } = await resumeTrackedSessions({ strict: true, botStartTime: Date.now() / 1000 });
   assert.deepEqual(skipped, []);
-  const telegram = { editMessageText: async (chat, msg) => appendFile(join(dir, 'edits'), [chat, msg].join('/') + '\n') };
+  const telegram = {
+    editMessageText: async (chat, msg) => {
+      await appendFile(join(dir, 'edits'), [chat, msg].join('/') + '\n');
+      return { message_id: msg, chat: { id: chat }, message_thread_id: 4, reply_to_message: { message_id: msg - 29 } };
+    },
+  };
   const info = getActiveSessions()[0].sessionInfo;
   const initial = !info.memoryReports;
   const { instanceState, close, dispatch } = await restoreQueue(dir, telegram, initial);

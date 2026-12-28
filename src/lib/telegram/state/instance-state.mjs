@@ -60,7 +60,7 @@ export function queueItemToTask(item, { dependency = null, tracker = null } = {}
     requester: typeof item.requester === 'string' ? item.requester : undefined,
     requesterUserId: item.requesterUserId ?? undefined,
     chatId: item.messageInfo?.chatId ?? item.ctx?.chat?.id ?? undefined,
-    ...(!item.messageInfo?.messageId && item.ctx?.message?.message_id && { replyToMessageId: item.ctx.message.message_id }),
+    ...(item.ctx?.message?.message_id && { replyToMessageId: item.ctx.message.message_id }),
     messageId: item.messageInfo?.messageId ?? undefined,
     messageThreadId: item.messageInfo?.messageThreadId ?? item.ctx?.message?.message_thread_id ?? undefined,
     locale: item.locale || undefined,
@@ -244,7 +244,7 @@ export async function restoreQueuedTasks({ tasks = {}, queue, telegram, strict =
       skipped.push({ id, reason: 'receipt already resolved' });
       continue;
     }
-    const ctx = task.chatId === undefined ? null : { ...(receipt && { intake: receipt }), telegram: receipt?.telegram ?? telegram, chat: { id: task.chatId }, from: { id: task.requesterUserId ?? null }, message: { message_id: task.replyToMessageId ?? task.messageId ?? null, message_thread_id: task.messageThreadId ?? null } };
+    const ctx = task.chatId === undefined ? null : { ...(receipt && { intake: receipt }), telegram: receipt?.telegram ?? telegram, chat: { id: task.chatId }, from: { id: task.requesterUserId ?? null }, message: { message_id: task.replyToMessageId ?? null, message_thread_id: task.messageThreadId ?? null } };
     const options = { id, operation, createdAt: task.createdAt, url: task.url, args: task.args, ctx, requester: task.requester, infoBlock: task.infoBlock, command: task.command, commandAlias: task.commandAlias, tool: task.tool, perCommandIsolation: task.isolation, urlContext: task.urlContext, showLimits: task.showLimits === true, limitsAtStart: task.limitsAtStart, locale: task.locale };
     let item;
     if (targets.length > 0) {

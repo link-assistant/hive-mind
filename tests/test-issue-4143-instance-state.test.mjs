@@ -38,6 +38,7 @@ await asyncTest('snapshot lists queued, waiting and running tasks with isolation
   const tasks = snapshotTasks({ queue, sessions });
   queue.stop();
   assert(Object.keys(tasks).length === 3, 'two queue items and one live session (finished session skipped)');
+  assert(tasks[first.id].replyToMessageId === 7, 'original reply target survives beside status card 70');
   assert(tasks[first.id].status === 'queued' && tasks[first.id].isolation === 'docker' && tasks[first.id].messageId === 70, 'queued item keeps isolation and its Telegram message');
   const waiting = Object.values(tasks).find(task => task.status === 'waiting');
   assert(waiting.waitsFor[0].itemId === first.id && waiting.dependencyMode === 'success', 'waiting item records what it waits for');

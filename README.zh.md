@@ -504,11 +504,10 @@ Examples:
 #### `/fix` - 自动修复 CI/CD 与依赖
 
 ```
-/fix <github-repository-url> --ci-cd [options]
-/fix <github-repository-url> --update-all-dependencies [options]
+/fix <repository-url> (--all | --ci-cd | --update-all-dependencies) [options]
 
 Examples:
-/fix https://github.com/owner/repo --ci-cd
+/fix owner/repo --all
 /fix owner/repo --ci-cd --tool codex --model gpt-5.5 --think max
 /fix owner/repo --ci-cd --dry-run
 /fix owner/repo --ci-cd --no-solve
@@ -517,6 +516,8 @@ Examples:
 /fix owner/repo --update-all-dependencies --no-merge-dependabot-prs
 /fix owner/repo --update-all-dependencies --dependabot-wait-timeout 60
 ```
+
+`/fix --all` 先修复 CI/CD 直到检查通过，再更新依赖，最后修复更新后出现的 CI/CD 故障。每个阶段最多执行三次。依赖更新至少执行一次，若仍有未关闭的 Dependabot 拉取请求则重复执行，除非使用 `--no-merge-dependabot-prs`。添加 `--repeat-on-major-minor` 后，检测到默认分支上的依赖主版本或次版本升级也会重复执行。CI 未完成时不能开始更新。使用 `--dry-run` 预览或 `--no-solve` 仅创建下一个议题。
 
 `/fix --ci-cd` 会检测目标仓库使用的语言，检查默认分支的最新提交及其 CI/CD 运行情况，并自动创建一个 CI/CD
 修复 issue（使用标准提示词，以及来自

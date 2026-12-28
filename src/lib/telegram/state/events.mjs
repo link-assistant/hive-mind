@@ -1,12 +1,14 @@
 // Account for envelope processing separately from command work. Only pending
 // non-command events need a second body. Never duplicate authentication text.
 import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
+import { isTelegramFormattingError, stripTelegramMarkdown } from '../messages/telegram-safe-reply.mjs';
 import { uploadStore } from './uploads.mjs';
 import { randomUUID } from 'node:crypto';
 import { deliveryContext } from '../delivery.mjs';
 import { createOperations } from '../../network/operations.mjs';
 
 const supported = new Set(['message', 'edited_message', 'my_chat_member', 'chat_member', 'callback_query']);
+const retryPlain = Symbol('retry without markup');
 const required = new Set(['sendContact', 'sendLocation', 'sendVenue', 'sendPoll', 'sendDice', 'sendVideoNote', 'sendInvoice', 'sendGame', 'copyMessage', 'forwardMessage', 'editMessageMedia', 'editMessageCaption', 'sendMessage', 'sendPhoto', 'sendDocument', 'sendVideo', 'sendAudio', 'sendVoice', 'sendMediaGroup', 'sendAnimation', 'sendSticker', 'editMessageText', 'editMessageReplyMarkup', 'answerCallbackQuery']);
 const receiptOf = (method, result, payload) => {
   const messages = Array.isArray(result) ? result : [result];
@@ -87,17 +89,27 @@ export function createEvents(db, transaction, now, retentionDays) {
   function adapter(send, immediate) {
     return {
       verify({ intent }, result) {
+        if (result === retryPlain) return { status: 'partial', checkpoint: { plain: true } };
         const receipt = receiptOf(intent.method, result, intent.payload);
         if (receipt) return { status: 'confirmed', receipt };
         return { status: intent.method.startsWith('editMessage') && result === undefined ? 'replayable' : 'unknown' };
       },
-      async apply({ intent, signal }) {
+      async apply({ intent, checkpoint, signal }) {
+        const payload = { ...intent.payload };
+        const field = typeof payload.caption === 'string' ? 'caption' : 'text';
+        if (checkpoint?.plain) {
+          delete payload.parse_mode;
+          payload[field] = stripTelegramMarkdown(payload[field]);
+        }
         try {
-          const result = await deliveryContext.run({ durable: true, stage: 'response', signal }, () => send(intent.method, uploads.restore(intent.payload, intent.tokens), { signal }));
+          const result = await deliveryContext.run({ durable: true, stage: 'response', signal }, () => send(intent.method, uploads.restore(payload, intent.tokens), { signal }));
           if (immediate) immediate.result = result;
           return result;
         } catch (error) {
           if (intent.method.startsWith('editMessage') && error.response?.error_code === 400 && /message is not modified/i.test(error.response.description)) return true;
+          // A refused parse mode is safe to replace. Persist the correction
+          // on this part so later parts stay ordered and uploads survive.
+          if (payload.parse_mode && payload[field] && error.response?.error_code === 400 && isTelegramFormattingError(error)) return retryPlain;
           if (immediate) immediate.error = error;
           throw error;
         }
@@ -114,7 +126,9 @@ export function createEvents(db, transaction, now, retentionDays) {
       uploads.commit(staged.tokens);
       operations.enqueue({ ...row, intent: { id, method, ...staged } });
     });
-    const status = await operations.run(row, adapter(call, immediate), args[0]?.signal);
+    const transport = adapter(call, immediate);
+    let status = await operations.run(row, transport, args[0]?.signal);
+    if (status === 'ready' && operations.get(row)?.reason === 'partial') status = await operations.run(row, transport, args[0]?.signal);
     if (immediate.error) throw immediate.error;
     if (status !== 'confirmed') throw new Error('Telegram acceptance unresolved');
     return immediate.result ?? true;

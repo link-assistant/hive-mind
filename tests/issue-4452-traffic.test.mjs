@@ -10,6 +10,7 @@ import { Telegraf, Telegram } from 'telegraf';
 import { installIntake, openIntake } from '../src/lib/telegram/state/intake.mjs';
 import { installTelegramCommandRouting } from '../src/lib/telegram/messages/telegram-command-routing.mjs';
 import { deliveryContext } from '../src/lib/telegram/delivery.mjs';
+import { safeSendDocument } from '../src/lib/telegram/messages/telegram-safe-reply.mjs';
 const update = (id, text = 'private') => ({ update_id: id, message: { chat: { id: 42, type: 'private' }, message_id: id, date: 100, from: { id: 42 }, text } });
 const poll = (store, call) => store.poll(10, call, [{ timeout: 50 }], batch => store.capture(10, batch));
 const hour = 3600000;
@@ -330,4 +331,24 @@ test('a sanitized document and album survive removal of the source, preserving b
   assert.deepEqual(received, ['private document', 'second']);
   assert.equal(consumer.health().events.outbound.length, 0);
   assert.equal(consumer.health().events.accepted, 1);
+});
+test('a refused caption falls back inside the same ordered operation with the original upload', async t => {
+  const { store } = await fixture(t);
+  const sent = [];
+  const call = async (method, payload) => {
+    let data = '';
+    for await (const bytes of payload.document.source) data += bytes;
+    sent.push([method, payload.caption, payload.parse_mode, data]);
+    if (sent.length === 1) throw Object.assign(new Error("Bad Request: can't parse entities"), { response: { error_code: 400 } });
+    return { message_id: 77 };
+  };
+  const telegram = { sendDocument: (chatId, document, options) => store.events.send(10, 42, call, 'sendDocument', { chat_id: chatId, document, ...options }) };
+  const result = await safeSendDocument(telegram, 42, { source: Buffer.from('bytes') }, { caption: '*title*', parse_mode: 'Markdown' });
+  assert.equal(result.message_id, 77);
+  assert.deepEqual(sent, [
+    ['sendDocument', '*title*', 'Markdown', 'bytes'],
+    ['sendDocument', 'title', undefined, 'bytes'],
+  ]);
+  assert.equal(store.health().events.accepted, 1);
+  assert.deepEqual(store.health().events.outbound, []);
 });

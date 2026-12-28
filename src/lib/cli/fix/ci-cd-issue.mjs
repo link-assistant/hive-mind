@@ -66,6 +66,7 @@ export async function prepareCiCdIssue({ repository, run = runCommand, warn = me
     defaultBranch,
     commit,
     runs,
+    workflowDataComplete: hasWorkflowInventory && perWorkflowRuns !== null,
     fetchedRuns,
     duplicateRuns: duplicates,
     inactiveWorkflowRuns,

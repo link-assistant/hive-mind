@@ -92,14 +92,14 @@ export async function getDefaultBranch(repository, run, warn) {
   }
 }
 
-/** `{ sha, message, url }` of the latest commit on `branch`, or null. */
+/** `{ sha, message, url, date }` of the latest commit on `branch`, or null. */
 export async function getLatestCommit(repository, branch, run, warn) {
   if (!branch) return null;
   return ghJson({
     run,
     warn,
     endpoint: `repos/${repository.fullName}/commits/${branch}`,
-    jq: '{sha: .sha, message: .commit.message, url: .html_url}',
+    jq: '{sha: .sha, message: .commit.message, url: .html_url, date: .commit.committer.date}',
     label: 'fetch latest commit',
     fallback: null,
   });

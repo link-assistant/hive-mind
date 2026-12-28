@@ -14,7 +14,9 @@ import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
 export const FIX_MODE_CI_CD = 'ci-cd';
 export const FIX_MODE_UPDATE_ALL_DEPENDENCIES = 'update-all-dependencies';
 
-export const FIX_MODES = Object.freeze([Object.freeze({ mode: FIX_MODE_CI_CD, flag: '--ci-cd', description: 'Generate a CI/CD remediation issue and solve it' }), Object.freeze({ mode: FIX_MODE_UPDATE_ALL_DEPENDENCIES, flag: '--update-all-dependencies', description: 'Generate an "update every dependency in every language" issue and solve it' })]);
+export const FIX_MODE_ALL = 'all';
+
+export const FIX_MODES = Object.freeze([Object.freeze({ mode: FIX_MODE_CI_CD, flag: '--ci-cd', description: 'Generate a CI/CD remediation issue and solve it' }), Object.freeze({ mode: FIX_MODE_UPDATE_ALL_DEPENDENCIES, flag: '--update-all-dependencies', description: 'Generate an "update every dependency in every language" issue and solve it' }), Object.freeze({ mode: FIX_MODE_ALL, flag: '--all', description: 'Repair CI/CD, update dependencies and recheck CI/CD' })]);
 
 /**
  * Parse a `/fix` repository argument into a normalized descriptor.
@@ -80,7 +82,7 @@ export function parseFixRepository(value) {
  * the `/solve` argv itself (see `buildSolveArgs`), so the option still reaches
  * `/solve` exactly once.
  */
-export const FIX_OWNED_BOOLEAN_FLAGS = Object.freeze(['--ci-cd', '--update-all-dependencies', '--dry-run', '--no-solve', '--solve', '--no-auto-solve', '--wait-for-ci', '--no-wait-for-ci', '--merge-dependabot-prs', '--no-merge-dependabot-prs', '--help', '-h', '--version']);
+export const FIX_OWNED_BOOLEAN_FLAGS = Object.freeze([...FIX_MODES.map(mode => mode.flag), '--cd-cd', '--repeat-on-major-minor', '--dry-run', '--no-solve', '--solve', '--no-auto-solve', '--wait-for-ci', '--no-wait-for-ci', '--merge-dependabot-prs', '--no-merge-dependabot-prs', '--help', '-h', '--version']);
 
 /**
  * Flags that `/fix` consumes itself and that take a value, either as
@@ -124,6 +126,7 @@ export function partitionFixArgs(rawArgs) {
     repositoryRaw: null,
     ciCd: false,
     updateAllDependencies: false,
+    repeatOnMajorMinor: false,
     modes: [],
     mode: null,
     dryRun: false,
@@ -145,14 +148,15 @@ export function partitionFixArgs(rawArgs) {
 
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
-    if (arg === '--ci-cd') {
-      result.ciCd = true;
-      if (!result.modes.includes(FIX_MODE_CI_CD)) result.modes.push(FIX_MODE_CI_CD);
+    const selected = FIX_MODES.find(entry => entry.flag === (arg === '--cd-cd' ? '--ci-cd' : arg));
+    if (selected) {
+      if (selected.mode === FIX_MODE_CI_CD) result.ciCd = true;
+      if (selected.mode === FIX_MODE_UPDATE_ALL_DEPENDENCIES) result.updateAllDependencies = true;
+      if (!result.modes.includes(selected.mode)) result.modes.push(selected.mode);
       continue;
     }
-    if (arg === '--update-all-dependencies') {
-      result.updateAllDependencies = true;
-      if (!result.modes.includes(FIX_MODE_UPDATE_ALL_DEPENDENCIES)) result.modes.push(FIX_MODE_UPDATE_ALL_DEPENDENCIES);
+    if (arg === '--repeat-on-major-minor') {
+      result.repeatOnMajorMinor = true;
       continue;
     }
     if (arg === '--dry-run') {
@@ -228,6 +232,7 @@ export function partitionFixArgs(rawArgs) {
   }
 
   result.mode = result.modes.length === 1 ? result.modes[0] : null;
+  if (result.repeatOnMajorMinor && result.mode !== FIX_MODE_ALL) result.errors.push('--repeat-on-major-minor requires --all');
   return result;
 }
 

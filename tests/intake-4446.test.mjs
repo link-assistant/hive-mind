@@ -358,7 +358,9 @@ test('an addressed resend resolves the bare pending card in the same topic after
   const store = await openIntake(dir, { now: () => time });
   const peer = update(31, '/fix@PeerBot —update-all-dependencies test/repo —auto-merge');
   const different = update(32, '/fix —update-all-dependencies test/repo');
-  store.capture(10, [original, peer, different], botInfo.username);
+  const solve = update(34, '/codex test/repo —auto-merge');
+  const ci = update(35, '/fix —ci-cd test/repo —auto-merge');
+  store.capture(10, [original, peer, different, solve, ci], botInfo.username);
   const first = store.begin(10, original);
   first.defer(0, { chat_id: 1, message_thread_id: 33, text: 'Pending' });
   await store.deliver(10, async () => ({ message_id: 400 }));
@@ -392,7 +394,7 @@ test('an addressed resend resolves the bare pending card in the same topic after
       .due(10)
       .map(u => u.update_id)
       .sort(),
-    [31, 32]
+    [31, 32, 34, 35]
   );
 });
 

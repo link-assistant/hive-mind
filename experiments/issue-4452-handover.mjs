@@ -3,6 +3,8 @@
 // supervisor, session store, checkpoint, monitor and process changes are real.
 import process from 'node:process';
 import console from 'node:console';
+import { createInterface } from 'node:readline';
+import { serveController } from '../src/hive-manager/maintenance/controller-server.mjs';
 import { fork } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile, appendFile, unlink, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -142,11 +144,25 @@ async function owner(dir, version) {
 
 async function run(backend) {
   assert.ok(['screen', 'tmux'].includes(backend));
-  const dir = await mkdtemp(join(tmpdir(), 'hive-switch-'));
+  const external = process.argv[3] === '--client';
+  const dir = external ? process.env.HIVE_MIND_STATE_DIR : await mkdtemp(join(tmpdir(), 'hive-switch-'));
+  if (external) {
+    // Only use a new, private test directory, never an existing deployment.
+    assert.match(dir, /^\/tmp\/hive-switch-[a-zA-Z0-9-]+$/);
+    await mkdir(dir, { mode: 0o700 });
+  }
   await mkdir(join(dir, 'sock'), { mode: 0o700 });
   Object.assign(process.env, { HIVE_MIND_CLINK: 'off', HOME: dir, SCREENDIR: join(dir, 'sock'), TMUX_TMPDIR: dir, HIVE_MIND_STATE_DIR: dir });
   const controller = createController({ dir, base: dir, deadline: 15000, install: async (_, v) => v, check: async () => {}, launch: file => fork(import.meta.filename, ['owner', dir, file.startsWith(dir) ? '1.0.0' : file.split('/')[0], session], { execArgv: [] }) });
-  let launched = false;
+  let server,
+    input,
+    launched = false;
+  const operate = async (verb, version) => {
+    if (!external) return controller.operate(verb, version);
+    console.log('Awaiting client ' + verb);
+    assert.equal((await input.next()).value, verb);
+    return controller.status();
+  };
   try {
     await writeFile(join(dir, 'package.json'), '{"version":"1.0.0"}');
     const worker = join(dir, 'worker.sh');
@@ -159,11 +175,17 @@ async function run(backend) {
     store.persist(session, { sessionId: session, executionUuid: row.uuid, logPath: row.logPath, isolationBackend: backend, chatId: 10, messageId: 20, startTime: row.startTime });
     await store.flush();
     await controller.boot();
+    if (external) {
+      await mkdir(join(dir, 'controller'), { mode: 0o700 });
+      server = await serveController(controller, join(dir, 'controller/control.sock'));
+      input = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
+    }
     const before = controller.status();
     assert.equal(before.running.active, 1);
     const progress = async () => (await readFile(join(dir, 'progress'), 'utf8')).trim().split('\n').at(-1).split(' ').map(Number);
     const [pid, count] = await progress();
-    const after = await controller.operate('apply', '2.0.0');
+    const after = await operate('apply', '2.0.0');
+    assert.equal(after.running.version, '2.0.0');
     assert.equal(after.running.active, 1);
     assert.equal(before.supervisor, after.supervisor);
     assert.notEqual(before.controller, after.controller);
@@ -171,7 +193,9 @@ async function run(backend) {
     assert.equal(nextPid, pid);
     assert.ok(next > count);
     assert.equal((await waitFor('executing')).uuid, row.uuid);
-    assert.equal((await controller.operate('rollback')).running.active, 0);
+    const restoredStatus = await operate('rollback');
+    assert.equal(restoredStatus.running.version, '1.0.0');
+    assert.equal(restoredStatus.running.active, 0);
     assert.deepEqual(await store.load(), []);
     await controller.shutdown();
     const restored = createSessionStore({ dir });
@@ -190,6 +214,8 @@ async function run(backend) {
     assert.match(posts.at(-1).body, /completed successfully/);
     console.log(backend + ' worker advanced with queue and recovery receipts intact and completed during rollback with one terminal edit.');
   } finally {
+    server?.close();
+    await input?.return();
     await writeFile(join(dir, 'release'), '');
     await controller.shutdown();
     if (launched) await waitFor('executed');

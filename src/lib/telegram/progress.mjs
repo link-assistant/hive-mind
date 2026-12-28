@@ -19,7 +19,10 @@ export async function beginProgress(ctx, text, options = {}, reply = safeReply, 
   const signal = parent ? AbortSignal.any([parent, deadline]) : deadline;
   try {
     const result = await deliveryContext.run({ stage: 'progress', id, signal }, () => reply(ctx, text, { ...route(ctx), ...options }));
-    if (matchesMessage(result, { chat_id: ctx.chat?.id, ...route(ctx) }, false, 'sendMessage', ctx.botInfo?.id)) return { ...receipt, ...result };
+    if (matchesMessage(result, { chat_id: ctx.chat?.id, ...route(ctx) }, false, 'sendMessage', ctx.botInfo?.id)) {
+      ctx.intake?.progressCard?.(result);
+      return { ...receipt, ...result };
+    }
   } catch (error) {
     recordDelivery('progress', deliveryOutcome(error), { error, id, started });
   }
@@ -37,11 +40,11 @@ export async function updateProgress(ctx, receipt, text, options = {}, { edit = 
       recordDelivery('result', outcome, { started, id, verbose: true });
       return true;
     };
-    const { message_thread_id: thread } = route(ctx);
+    const { message_thread_id: thread, business_connection_id: business } = route(ctx);
     try {
       if (receipt.message_id) {
         try {
-          const edited = await edit(ctx.telegram, receipt.chat.id, receipt.message_id, undefined, text, { ...options, ...(thread != null && { message_thread_id: thread }) });
+          const edited = await edit(ctx.telegram, receipt.chat.id, receipt.message_id, undefined, text, { ...options, ...(business && { business_connection_id: business }), ...(thread != null && { message_thread_id: thread }) });
           if (!matchesMessage(edited, { chat_id: ctx.chat?.id, ...route(ctx), message_id: receipt.message_id }, true, 'editMessageText', ctx.botInfo?.id)) return false;
           return delivered();
         } catch (error) {

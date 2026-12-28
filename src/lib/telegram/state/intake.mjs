@@ -148,6 +148,10 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
  DELETE FROM retries WHERE bot=old.bot AND id=old.id;
  END;
  CREATE TABLE IF NOT EXISTS notices(bot INTEGER,id INTEGER,message INTEGER,PRIMARY KEY(bot,id));
+ CREATE TABLE IF NOT EXISTS progress_cards(bot INTEGER,id INTEGER,message INTEGER,PRIMARY KEY(bot,id));
+ CREATE TRIGGER IF NOT EXISTS forget_progress_card AFTER DELETE ON receipts BEGIN
+ DELETE FROM progress_cards WHERE bot=old.bot AND id=old.id;
+ END;
  CREATE TABLE IF NOT EXISTS outgoing(bot INTEGER,id INTEGER,method TEXT,payload TEXT,next INTEGER,attempts INTEGER DEFAULT 0,PRIMARY KEY(bot,id));
  CREATE TRIGGER IF NOT EXISTS retire_pending_notice AFTER UPDATE ON receipts
  WHEN old.state IN ('pending','routing') AND new.state NOT IN ('pending','routing') AND old.delivery='pending' BEGIN
@@ -272,11 +276,19 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
     recordAttempt(bot, id, 'launched', { sessionId: session, executionUuid });
     run("UPDATE receipts SET state='launched',reason=NULL,body=NULL,session=? WHERE bot=? AND id=? AND state IN ('queued','launching','ambiguous')", session, bot, id);
   }
+  // The Bot API omits routing fields from edit requests. Keep the original
+  // reply target for receipt verification, including after a process restart.
+  function expectedCard(bot, id, payload) {
+    if (!payload.message_id) return payload;
+    const card = db.prepare('SELECT chat,topic,msg,business FROM receipts JOIN progress_cards USING(bot,id) LEFT JOIN telegram_routes USING(bot,id) WHERE bot=? AND id=? AND message=?').get(bot, id, payload.message_id);
+    return card ? { ...payload, chat_id: card.chat, message_thread_id: card.topic, business_connection_id: card.business, reply_to_message_id: card.msg } : payload;
+  }
   function outcome(bot, id) {
     const key = [bot, id];
     const saved = db.prepare('SELECT details FROM retries WHERE bot=? AND id=?').get(bot, id);
     return {
       bot,
+      expectedCard: payload => expectedCard(bot, id, payload),
       retry: saved && JSON.parse(saved.details),
       reply: (payload, message, proof) =>
         transaction(() => {
@@ -371,6 +383,11 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
       membership: () => db.prepare("SELECT count(*) pending,min(next) retry FROM receipts WHERE bot=? AND chat=? AND topic=? AND state IN ('pending','routing') AND reason='membership unknown'").get(bot, row.chat, row.topic),
       resumeLookup: row.reason === 'waiting for connectivity' || row.reason === 'resume lookup',
       beginLookup: () => run("UPDATE receipts SET state='reading',reason='lookup',next=? WHERE bot=? AND id=? AND attempts=? AND state='claimed' AND body IS NOT NULL", now() + 120000, ...key, row.attempts + 1).changes,
+      progressCard: message =>
+        transaction(() => {
+          if (!matchesMessage(message, { chat_id: row.chat, message_thread_id: row.topic, reply_to_message_id: row.msg, business_connection_id: messageOf(update).business_connection_id }, false, 'sendMessage', bot)) return;
+          if (run("INSERT OR REPLACE INTO progress_cards SELECT bot,id,? FROM receipts WHERE bot=? AND id=? AND attempts=? AND state IN ('claimed','queued','reading')", message.message_id, ...key, row.attempts + 1).changes) run('INSERT OR REPLACE INTO notices VALUES(?,?,?)', ...key, message.message_id);
+        }),
       lookupProgress: message => run("INSERT OR REPLACE INTO notices SELECT bot,id,? FROM receipts WHERE bot=? AND id=? AND attempts=? AND state='reading'", message, ...key, row.attempts + 1),
       waitLookup: (after = 0) => run("UPDATE receipts SET state='pending',reason='waiting for connectivity',next=? WHERE bot=? AND id=? AND attempts=? AND state='reading'", now() + Math.max(after, retryDelay(row.attempts)), ...key, row.attempts + 1).changes,
       saveResult: (placeholder, text) => results.save(bot, row.id, row.attempts + 1, placeholder, text),
@@ -443,7 +460,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
         const attempt = signal ? AbortSignal.any([signal, deadline]) : deadline;
         // eslint-disable-next-line no-await-in-loop -- serialize Telegram writes under the shared rate limit
         result = await boundedProbe('deliver notice', () => send(row.method, JSON.parse(row.payload), { signal: attempt }), attempt);
-        if (!matchesMessage(result, JSON.parse(row.payload), row.method === 'editMessageText', row.method, bot)) throw new Error('Missing Telegram receipt');
+        if (!matchesMessage(result, expectedCard(bot, row.id, JSON.parse(row.payload)), row.method === 'editMessageText', row.method, bot)) throw new Error('Missing Telegram receipt');
       } catch (error) {
         const outcome = deliveryOutcome(error);
         if (outcome !== 'unchanged') {
@@ -484,7 +501,7 @@ async function sendWithReceipt(receipt, api, method, payload, args, durable = tr
   if (durable) receipt.sendLater(method, payload, null);
   try {
     const result = await api(method, payload, ...args);
-    if (!matchesMessage(result, payload, method === 'editMessageText', method, receipt.bot)) throw new Error('Missing Telegram receipt');
+    if (!matchesMessage(result, receipt.expectedCard(payload), method === 'editMessageText', method, receipt.bot)) throw new Error('Missing Telegram receipt');
     receipt.reply(payload, method === 'sendMessage' && result?.message_id, { method, message: result?.message_id ?? payload.message_id });
     return result;
   } catch (error) {

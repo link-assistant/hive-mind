@@ -782,3 +782,44 @@ test('archive rescans cannot reauthorize a completed or edited message after rec
   assert.deepEqual(reopened.due(10), [unseen]);
   assert.deepEqual(reopened.events.due(10), []);
 });
+
+test('a verified progress card owns its final edit through a contradictory acknowledgement and restart', async t => {
+  const { beginProgress, updateProgress } = await import('../src/lib/telegram/progress.mjs');
+  const state = await fixture(t);
+  const bot = await state.boot();
+  const request = update(71, '/task example/repo');
+  request.message.message_thread_id = 12;
+  request.message.business_connection_id = 'business';
+  const card = { chat: request.message.chat, message_id: 81, message_thread_id: 12, business_connection_id: 'business', reply_to_message: request.message };
+  const writes = [];
+  Telegram.prototype.callApi = async (method, payload) => {
+    writes.push([method, payload]);
+    return method === 'sendMessage' ? card : { ...card, message_thread_id: 99 };
+  };
+  bot.use(async ctx => {
+    const receipt = await beginProgress(ctx, 'working');
+    assert.equal(receipt.message_id, 81);
+    assert.equal(await updateProgress(ctx, receipt, 'finished'), false);
+  });
+  await bot.handleUpdate(request);
+  assert.equal(writes.length, 2);
+  assert.equal(writes[1][0], 'editMessageText');
+  const restarted = await state.open();
+  assert.equal(restarted.health().outgoing, 1);
+  assert.equal(writes[1][1].business_connection_id, 'business');
+  state.time += 180000;
+  const retries = [];
+  await restarted.deliver(10, (method, payload) => {
+    retries.push([method, payload]);
+    return { ...card, reply_to_message: { message_id: 72 } };
+  });
+  assert.equal(restarted.health().outgoing, 1);
+  state.time += 180000;
+  await restarted.deliver(10, (method, payload) => {
+    retries.push([method, payload]);
+    return card;
+  });
+  assert.deepEqual(retries, JSON.parse(JSON.stringify([writes[1], writes[1]])));
+  assert.equal(restarted.health().outgoing, 0);
+  assert.equal(restarted.health().recent[0].delivery, 'delivered');
+});

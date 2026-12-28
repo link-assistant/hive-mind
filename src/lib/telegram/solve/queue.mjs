@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { matchesMessage } from '../state/receipt-proof.mjs';
 import { updateProgress } from '../progress.mjs';
 import { taskOperation } from '../../sessions/task-operation.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
@@ -59,6 +60,7 @@ export function waitingReasonSkeleton(reason) {
 
 function buildQueueItemTelegramOptions(item, verbose) {
   const options = { verbose };
+  if (item.ctx?.message?.business_connection_id) options.business_connection_id = item.ctx.message.business_connection_id;
   const messageThreadId = item.messageInfo?.messageThreadId ?? item.ctx?.message?.message_thread_id ?? null;
   if (messageThreadId !== null) options.message_thread_id = messageThreadId;
   return options;
@@ -708,7 +710,11 @@ export class SolveQueue {
         const receipt = { chat: item.ctx.chat };
         if (!(await updateProgress(item.ctx, receipt, text, buildQueueItemTelegramOptions(item, this.verbose)))) return 'failed';
         item.messageInfo.messageId = receipt.message_id;
-      } else await safeEditMessageText(item.ctx.telegram, chatId, messageId, undefined, text, buildQueueItemTelegramOptions(item, this.verbose));
+      } else {
+        const options = buildQueueItemTelegramOptions(item, this.verbose);
+        const result = await safeEditMessageText(item.ctx.telegram, chatId, messageId, undefined, text, options);
+        if (!matchesMessage(result, { chat_id: chatId, message_id: messageId, message_thread_id: options.message_thread_id ?? 0, business_connection_id: options.business_connection_id }, true, 'editMessageText', item.ctx.botInfo?.id)) return 'failed';
+      }
       item.lastRenderedText = text;
       if (trackUpdateTime) {
         item.lastMessageUpdateTime = Date.now();

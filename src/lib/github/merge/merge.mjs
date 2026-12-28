@@ -34,6 +34,7 @@ import { summarizeCheckStates } from '../../../ci-state/lib/states.mjs';
 // Issue #2182: draft detection and merge-failure classification live in one
 // pure module shared by every merge call site.
 import { classifyMergeError, evaluatePullRequestMergeability } from './merge-error-classification.mjs';
+import { ghPaginated, runLinkGh } from '../issues/issue-link-verification.mjs';
 import { checkIssueCompletionBeforeMerge } from '../issues/completion.mjs';
 import { isRequirementsReportEnabled } from '../../prompts/issue-completion.mjs';
 // Issues #3354/#3357: the one post-merge closing implementation for every merge path.
@@ -757,17 +758,16 @@ export async function getDefaultBranch(owner, repo, verbose = false) {
  * @param {boolean} verbose - Whether to log verbose output
  * @returns {Promise<Array<Object>>} Array of annotation objects
  */
-export async function getCheckRunAnnotations(owner, repo, checkRunId, verbose = false) {
+export async function getCheckRunAnnotations(owner, repo, checkRunId, verbose = false, { strict = false } = {}) {
   try {
-    const { stdout } = await exec(`gh api repos/${owner}/${repo}/check-runs/${checkRunId}/annotations --paginate 2>/dev/null || echo "[]"`);
-    const annotations = JSON.parse(stdout.trim() || '[]');
-
+    const annotations = await ghPaginated(runLinkGh, `repos/${owner}/${repo}/check-runs/${checkRunId}/annotations`);
     if (verbose) {
       console.log(`[VERBOSE] /merge: Check run ${checkRunId} has ${annotations.length} annotations`);
     }
 
     return annotations;
   } catch (error) {
+    if (strict) throw error;
     if (verbose) {
       console.log(`[VERBOSE] /merge: Error fetching annotations for check run ${checkRunId}: ${error.message}`);
     }
@@ -828,8 +828,8 @@ export async function checkForBillingLimitError(owner, repo, prNumber, verbose =
     const sha = prData.headRefOid;
 
     const { stdout: runsJson } = await exec(`gh api "repos/${owner}/${repo}/actions/runs?head_sha=${sha}&per_page=100" --paginate --slurp`);
-    const runIds = JSON.parse(runsJson.trim() || '[]')
-      .flatMap(page => page.workflow_runs || [])
+    const runIds = JSON.parse(runsJson.trim())
+      .flatMap(page => page.workflow_runs)
       .map(run => run.id);
 
     if (verbose) {
@@ -837,12 +837,13 @@ export async function checkForBillingLimitError(owner, repo, prNumber, verbose =
     }
 
     const affectedJobs = [];
+    let unavailable;
     let totalJobs = 0;
 
     for (const runId of runIds) {
       try {
         const { stdout: jobsJson } = await exec(`gh api repos/${owner}/${repo}/actions/runs/${runId}/jobs --paginate --slurp`);
-        const jobs = JSON.parse(jobsJson.trim() || '[]').flatMap(page => page.jobs || []);
+        const jobs = JSON.parse(jobsJson.trim()).flatMap(page => page.jobs);
 
         for (const job of jobs) {
           totalJobs++;
@@ -856,7 +857,7 @@ export async function checkForBillingLimitError(owner, repo, prNumber, verbose =
 
           if (job.conclusion === 'failure' && hasNoSteps && hasNoRunner) {
             // Fetch annotations to confirm billing limit error
-            const annotations = await getCheckRunAnnotations(owner, repo, job.id, verbose);
+            const annotations = await getCheckRunAnnotations(owner, repo, job.id, verbose, { strict: true });
 
             const billingAnnotation = annotations.find(a => a.message?.includes(BILLING_LIMIT_ERROR_PATTERN));
 
@@ -870,6 +871,7 @@ export async function checkForBillingLimitError(owner, repo, prNumber, verbose =
           }
         }
       } catch (error) {
+        unavailable ??= diagnoseFailure('Billing evidence', error);
         if (verbose) {
           console.log(`[VERBOSE] /merge: Error checking jobs for run ${runId}: ${error.message}`);
         }
@@ -877,7 +879,7 @@ export async function checkForBillingLimitError(owner, repo, prNumber, verbose =
     }
 
     const isBillingLimitError = affectedJobs.length > 0;
-    const allJobsAffected = totalJobs > 0 && affectedJobs.length === totalJobs;
+    const allJobsAffected = !unavailable && totalJobs > 0 && affectedJobs.length === totalJobs;
 
     if (verbose && isBillingLimitError) {
       console.log(`[VERBOSE] /merge: Billing limit detected - ${affectedJobs.length}/${totalJobs} jobs affected`);
@@ -888,6 +890,7 @@ export async function checkForBillingLimitError(owner, repo, prNumber, verbose =
       message: isBillingLimitError ? BILLING_LIMIT_ERROR_PATTERN : null,
       affectedJobs,
       allJobsAffected,
+      ...(unavailable && { coverage: 'unavailable', diagnosis: unavailable }),
     };
   } catch (error) {
     if (verbose) {
@@ -895,6 +898,8 @@ export async function checkForBillingLimitError(owner, repo, prNumber, verbose =
     }
     return {
       isBillingLimitError: false,
+      coverage: 'unavailable',
+      diagnosis: diagnoseFailure('Billing evidence', error),
       message: null,
       affectedJobs: [],
       allJobsAffected: false,

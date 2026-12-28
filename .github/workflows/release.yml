@@ -265,7 +265,7 @@ jobs:
           node --test --test-reporter=tap --test-concurrency=1 tests/issue-4452-{inventory,capabilities,progress,network,recovery}.test.mjs | tee "$RUNNER_TEMP/network.tap"
           grep -Fx '# skipped 0' "$RUNNER_TEMP/network.tap"
           grep -Fx '# todo 0' "$RUNNER_TEMP/network.tap"
-          test "$(awk '/^# pass /{print $3}' "$RUNNER_TEMP/network.tap")" -ge 26
+          test "$(awk '/^# pass /{print $3}' "$RUNNER_TEMP/network.tap")" -ge 27
       - name: Run selected source test suite
         id: test-profile
         run: node scripts/source-test-profile.mjs

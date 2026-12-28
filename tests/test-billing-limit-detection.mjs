@@ -132,7 +132,7 @@ await asyncTest('getCheckRunAnnotations returns an array for invalid check run',
 });
 
 await asyncTest('getCheckRunAnnotations returns the annotations GitHub reports', async () => {
-  useFakeGh([{ match: /^api repos\/acme\/app\/check-runs\/42\/annotations --paginate$/, stdout: [{ message: BILLING_LIMIT_ERROR_PATTERN }] }]);
+  useFakeGh([{ match: /^api repos\/acme\/app\/check-runs\/42\/annotations --paginate --slurp$/, stdout: [[{ message: BILLING_LIMIT_ERROR_PATTERN }]] }]);
   const result = await getCheckRunAnnotations('acme', 'app', 42, false);
   assert.deepEqual(result, [{ message: BILLING_LIMIT_ERROR_PATTERN }]);
   useFakeGh();
@@ -216,8 +216,17 @@ const billingRules = ({ genuineFailure = false } = {}) => [
       },
     ],
   },
-  { match: /^api repos\/acme\/app\/check-runs\/1[12]\/annotations --paginate$/, stdout: [{ message: `${BILLING_LIMIT_ERROR_PATTERN}. Please check the 'Billing & plans' section in your settings` }] },
+  { match: /^api repos\/acme\/app\/check-runs\/1[12]\/annotations --paginate --slurp$/, stdout: [[{ message: `${BILLING_LIMIT_ERROR_PATTERN}. Please check the 'Billing & plans' section in your settings` }]] },
 ];
+
+await asyncTest('missing second annotation cannot prove all failed jobs were billing-limited', async () => {
+  useFakeGh([{ match: /check-runs\/12\/annotations/, code: 1, stderr: 'gh: Forbidden (HTTP 403)' }, ...billingRules()]);
+  const result = await checkForBillingLimitError('acme', 'app', 7);
+  assert.equal(result.coverage, 'unavailable');
+  assert.equal(result.allJobsAffected, false);
+  assert.deepEqual(result.affectedJobs, ['Build']);
+  useFakeGh();
+});
 
 await asyncTest('checkForBillingLimitError detects billing-limited jobs from annotations', async () => {
   useFakeGh(billingRules());

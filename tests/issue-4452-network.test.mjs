@@ -197,3 +197,22 @@ test('a saturated service holds slots through body verification and bounds admis
     await Promise.all(reads);
   }
 });
+
+test('an interrupted invitation list cannot be reported as zero pending invitations', async () => {
+  const { pendingInvitations } = await import('../src/lib/github/auth/telegram-accept-invitations.mjs');
+  await assert.rejects(
+    pendingInvitations(async () => {
+      throw reset();
+    }),
+    { code: 'ECONNRESET' }
+  );
+  await assert.rejects(
+    pendingInvitations(async () => ({ stdout: '[[' })),
+    SyntaxError
+  );
+  const list = await pendingInvitations(async args => {
+    assert.deepEqual(args.slice(-2), ['--paginate', '--slurp']);
+    return { stdout: args[1].includes('repository') ? '[[],[{"id":42}]]' : '[[]]' };
+  });
+  assert.deepEqual(list, { repoInvitations: [{ id: 42 }], pendingOrgs: [] });
+});

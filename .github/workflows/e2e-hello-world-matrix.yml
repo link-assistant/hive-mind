@@ -158,6 +158,8 @@ jobs:
           E2E_LOG_DIR: ${{ runner.temp }}/e2e-hello-world-logs
           GH_TOKEN: ${{ steps.gh.outputs.token }}
           AUTOMATION_LAYER: ${{ steps.gh.outputs.layer }}
+          ENABLE_REAL_GITHUB_E2E: 'true'
+          HIVE_MIND_FIXTURE_REPOSITORY: ${{ vars.HIVE_MIND_FIXTURE_REPOSITORY }}
           AUTOMATION_CAN_CREATE_REPOSITORIES: ${{ steps.gh.outputs.can-create-repositories }}
           FORMAL_AI_INSTALL_GRANT: workspace
           ANTHROPIC_API_KEY: ${{ matrix.model != 'formal-ai' && matrix.tool == 'claude' && secrets.ANTHROPIC_API_KEY || '' }}

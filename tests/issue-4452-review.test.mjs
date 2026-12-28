@@ -20,21 +20,21 @@ test('acceptance holds remain visible when CI passes, independent of links', () 
 
 test('commit history requires requested SHA and distinguishes other branches', async () => {
   const sha = 'a'.repeat(40);
-  for (const [head_sha, head_branch, expected] of [
+  for (const [runSha, runBranch, expected] of [
     ['b'.repeat(40), 'main', 'incomplete'],
     [undefined, 'main', 'incomplete'],
     [sha, 'other', 'complete'],
     [sha, 'main', 'complete'],
   ]) {
     const run = async (_, [, path]) => {
-      const value = path.includes('/actions/workflows?') ? [{ workflows: [{ id: 1, state: 'active' }] }] : path.includes('/actions/workflows/1/') ? { workflow_runs: [] } : path.includes('head_sha=') ? [{ workflow_runs: [{ workflow_id: 1, id: 2, head_branch, head_sha, status: 'completed', conclusion: 'success' }] }] : { sha };
+      const value = path.includes('/actions/workflows?') ? [{ workflows: [{ id: 1, state: 'active' }] }] : path.includes('/actions/workflows/1/') ? { workflow_runs: [] } : path.includes('head_sha=') ? [{ workflow_runs: [{ workflow_id: 1, id: 2, head_branch: runBranch, head_sha: runSha, status: 'completed', conclusion: 'success' }] }] : { sha };
       return { code: 0, stdout: path === 'repos/o/r' ? 'main' : JSON.stringify(value) };
     };
     const draft = await prepareCiCdIssue({ repository: { fullName: 'o/r' }, run, warn: assert.fail });
     assert.equal(draft.coverage.commit, expected);
     assert.equal(draft.coverage.state, expected);
-    assert.equal(draft.runs.length, Number(head_branch === 'main' && head_sha === sha));
-    if (head_branch === 'other') assert.equal(draft.coverage.otherBranches, 1);
+    assert.equal(draft.runs.length, Number(runBranch === 'main' && runSha === sha));
+    if (runBranch === 'other') assert.equal(draft.coverage.otherBranches, 1);
   }
 });
 
@@ -84,4 +84,34 @@ test('typed clock sleep without arguments is observable until its own completion
   assert.equal(latest.run, 52315489031);
   observer.observe({ type: 'item.completed', item }, true);
   assert.equal(latest.wait, undefined);
+});
+
+import { createBranchFixture, cleanupBranchFixture } from '../src/lib/github/automation/fixtures/task-fixture.mjs';
+test('fixture authorization precedes GitHub writes and partial resources survive interruption', async () => {
+  const repository = 'example/hive-mind-e2e';
+  const allowed = { ENABLE_REAL_GITHUB_E2E: 'true', HIVE_MIND_FIXTURE_REPOSITORY: repository };
+  const calls = [];
+  const api = async (path, options) => {
+    calls.push([path, options.method]);
+    return { sha: 'fixture' };
+  };
+  const args = { repository, baseBranch: 'e2e/integration/token/feedback-lines', api, runGh: async () => assert.fail('unexpected label write') };
+  for (const env of [{}, { ...allowed, ENABLE_REAL_GITHUB_E2E: '' }, { ...allowed, GITHUB_REPOSITORY: repository }, { ...allowed, HIVE_MIND_FIXTURE_REPOSITORY: 'link-assistant/hive-mind' }]) {
+    await assert.rejects(createBranchFixture({ ...args, env }), /disposable/);
+  }
+  assert.deepEqual(calls, []);
+  let saved;
+  await assert.rejects(
+    createBranchFixture({
+      ...args,
+      env: allowed,
+      onResource: r => {
+        saved = r;
+        throw new Error('interrupted');
+      },
+    }),
+    /interrupted/
+  );
+  assert.deepEqual((await cleanupBranchFixture(saved, { api })).errors, []);
+  assert.deepEqual(calls.at(-1), ['repos/' + repository + '/git/refs/heads/' + args.baseBranch, 'DELETE']);
 });

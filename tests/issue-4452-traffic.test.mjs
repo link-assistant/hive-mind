@@ -756,3 +756,29 @@ test('restored queue requires its original topic, chat and reply target before r
   for (const changed of [{ chatId: 40 }, { messageThreadId: 0 }, { replyToMessageId: 98 }]) assert.throws(() => restart.restore(10, 'job', { ...task, ...changed }), /route/);
   assert.equal(restart.restore(10, 'job', task).route.msg, 27);
 });
+
+test('archive rescans cannot reauthorize a completed or edited message after receipt pruning', async t => {
+  const state = await fixture(t);
+  const { store } = state;
+  const command = update(1, '/about');
+  const original = update(3, '/help');
+  store.capture(10, [command, update(4), { update_id: 5, edited_message: { ...original.message, text: 'removed', edit_date: 100 } }]);
+  const receipt = store.begin(10, command);
+  assert.ok(receipt.claim());
+  receipt.noReply();
+  for (const event of store.events.due(10)) await store.events.handle(10, event, {}, async () => {});
+  state.time += 8 * 24 * hour;
+  assert.deepEqual(store.due(10), []);
+  assert.deepEqual(store.events.due(10), []);
+  assert.equal(store.health().recent.length, 0);
+  const reopened = await state.open();
+  const unseen = update(2, '/help');
+  await reopened.history(
+    10,
+    'test_bot',
+    async () => [command, unseen, original, update(4)],
+    () => true
+  );
+  assert.deepEqual(reopened.due(10), [unseen]);
+  assert.deepEqual(reopened.events.due(10), []);
+});

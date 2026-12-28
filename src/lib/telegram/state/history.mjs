@@ -6,6 +6,25 @@ import { boundedProbe } from '../../runtime/probe-deadline.mjs';
 export function historyReader(db, now, capture, transaction) {
   db.exec('CREATE TABLE IF NOT EXISTS archive_pages(bot INTEGER,chat INTEGER,topic INTEGER,high INTEGER,checked INTEGER,PRIMARY KEY(bot,chat,topic))');
   db.exec('CREATE TABLE IF NOT EXISTS history_boundaries(bot INTEGER PRIMARY KEY,first INTEGER)');
+  // A later archive scan can outlive both receipt and edit retention.
+  // Remember only the retired message key, never its text or sender.
+  db.exec(`CREATE TABLE IF NOT EXISTS retired_messages(bot INTEGER,chat INTEGER,msg INTEGER,
+    PRIMARY KEY(bot,chat,msg)) WITHOUT ROWID;
+    CREATE TRIGGER IF NOT EXISTS retire_message AFTER DELETE ON telegram_events
+    WHEN old.kind IN ('message','edited_message') AND old.chat IS NOT NULL AND old.msg IS NOT NULL BEGIN
+      INSERT OR IGNORE INTO retired_messages VALUES(old.bot,old.chat,old.msg);
+    END;
+    CREATE TRIGGER IF NOT EXISTS retire_edit AFTER DELETE ON edits BEGIN
+      INSERT OR IGNORE INTO retired_messages VALUES(old.bot,old.chat,old.msg);
+    END;
+    CREATE TRIGGER IF NOT EXISTS retire_command AFTER DELETE ON receipts BEGIN
+      INSERT OR IGNORE INTO retired_messages VALUES(old.bot,old.chat,old.msg);
+    END;
+    CREATE INDEX IF NOT EXISTS captured_message ON telegram_events(bot,chat,msg);`);
+  const known = db.prepare(`SELECT 1 FROM retired_messages WHERE bot=$bot AND chat=$chat AND msg=$msg
+    UNION ALL SELECT 1 FROM edits WHERE bot=$bot AND chat=$chat AND msg=$msg
+    UNION ALL SELECT 1 FROM telegram_events WHERE bot=$bot AND chat=$chat AND msg=$msg AND kind IN ('message','edited_message')
+    UNION ALL SELECT 1 FROM receipts WHERE bot=$bot AND chat=$chat AND msg=$msg LIMIT 1`);
   // Migrate existing stores before any new polling checkpoint can move.
   db.exec('INSERT OR IGNORE INTO history_boundaries SELECT bot,at FROM checkpoints');
   return async (bot, username, read, allowed, signal) => {
@@ -68,7 +87,10 @@ export function historyReader(db, now, capture, transaction) {
         continue;
       }
       transaction(() => {
-        capture(bot, page, username, true);
+        // Recheck under the writer lock. Another receiver can have
+        // processed or retired this same message during the archive read.
+        const unseen = page.filter(({ message }) => !known.get({ bot, chat, msg: message.message_id }));
+        if (unseen.length) capture(bot, unseen, username, true);
         db.prepare('INSERT INTO archive_pages VALUES(?,?,?,?,?) ON CONFLICT(bot,chat,topic) DO UPDATE SET high=max(high,excluded.high),checked=excluded.checked').run(bot, chat, topic, next, now());
       });
     }

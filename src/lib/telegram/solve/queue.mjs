@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { updateProgress } from '../progress.mjs';
 import { taskOperation } from '../../sessions/task-operation.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 /* eslint-disable no-await-in-loop -- the consumer polls on an interval and edits queue messages one at a time under the Telegram rate limit */
@@ -703,7 +704,11 @@ export class SolveQueue {
     }
     try {
       const { chatId, messageId } = item.messageInfo;
-      await safeEditMessageText(item.ctx.telegram, chatId, messageId, undefined, text, buildQueueItemTelegramOptions(item, this.verbose));
+      if (!messageId) {
+        const receipt = { chat: item.ctx.chat };
+        if (!(await updateProgress(item.ctx, receipt, text, buildQueueItemTelegramOptions(item, this.verbose)))) return 'failed';
+        item.messageInfo.messageId = receipt.message_id;
+      } else await safeEditMessageText(item.ctx.telegram, chatId, messageId, undefined, text, buildQueueItemTelegramOptions(item, this.verbose));
       item.lastRenderedText = text;
       if (trackUpdateTime) {
         item.lastMessageUpdateTime = Date.now();
@@ -1014,14 +1019,14 @@ export class SolveQueue {
         // Final message update using saved messageInfo
         if (item.ctx && result && savedMessageInfo) {
           const { chatId, messageId } = savedMessageInfo;
-          if (chatId && messageId) {
+          if (chatId) {
             try {
               if (result.warning) {
-                await safeEditMessageText(item.ctx.telegram, chatId, messageId, undefined, `⚠️ ${escapeMarkdown(result.warning)}\n\n${item.infoBlock}`, buildQueueItemTelegramOptions(item, this.verbose));
+                await updateProgress(item.ctx, { chat: { id: chatId }, message_id: messageId }, `⚠️ ${escapeMarkdown(result.warning)}\n\n${item.infoBlock}`, buildQueueItemTelegramOptions(item, this.verbose));
               } else if (result.success) {
                 const sessionInfo = { executionUuid: result.executionUuid || null, isolationBackend: result.isolationBackend || null, infoBlock: item.infoBlock };
                 const response = item.command === 'fix' ? formatLaunchedFixMessage({ sessionName, sessionInfo, locale: item.locale }) : formatExecutingWorkSessionMessage({ sessionName, ...sessionInfo, locale: item.locale });
-                await safeEditMessageText(item.ctx.telegram, chatId, messageId, undefined, response, buildQueueItemTelegramOptions(item, this.verbose));
+                await updateProgress(item.ctx, { chat: { id: chatId }, message_id: messageId }, response, buildQueueItemTelegramOptions(item, this.verbose));
               } else {
                 // Issue #2154: a queued /solve that fails to launch reports the
                 // same way as a direct one — with its session UUID and a note
@@ -1036,7 +1041,7 @@ export class SolveQueue {
                   locale: item.locale,
                   listedInQueue: true,
                 });
-                await safeEditMessageText(item.ctx.telegram, chatId, messageId, undefined, response, buildQueueItemTelegramOptions(item, this.verbose));
+                await updateProgress(item.ctx, { chat: { id: chatId }, message_id: messageId }, response, buildQueueItemTelegramOptions(item, this.verbose));
               }
             } catch (error) {
               // Log message edit failures for debugging
@@ -1056,10 +1061,10 @@ export class SolveQueue {
       console.error(`[solve_queue] Item failed: ${item.id}`, failure.message);
       // Try to update message with error
       const { chatId, messageId } = item.messageInfo || {};
-      if (chatId && messageId && item.ctx) {
+      if (chatId && item.ctx) {
         try {
           const errorText = item.infoBlock ? `❌ ${escapeMarkdown(failure.publicMessage)}\n\n${item.infoBlock}` : `❌ ${escapeMarkdown(failure.publicMessage)}`;
-          await safeEditMessageText(item.ctx.telegram, chatId, messageId, undefined, errorText, buildQueueItemTelegramOptions(item, this.verbose));
+          await updateProgress(item.ctx, { chat: { id: chatId }, message_id: messageId }, errorText, buildQueueItemTelegramOptions(item, this.verbose));
         } catch (editError) {
           // Log the edit failure for debugging
           // See: https://github.com/link-assistant/hive-mind/issues/1062
@@ -1273,6 +1278,7 @@ export function createQueueExecuteCallback(executeStartScreen, trackSessionFn) {
       if (session) {
         trackSessionFn(session, {
           chatId: item.ctx?.chat?.id,
+          ...(!item.messageInfo?.messageId && item.ctx?.message?.message_id && { replyToMessageId: item.ctx.message.message_id }),
           messageId: item.messageInfo?.messageId,
           messageThreadId: item.messageInfo?.messageThreadId ?? item.ctx?.message?.message_thread_id ?? null,
           startTime: new Date(),

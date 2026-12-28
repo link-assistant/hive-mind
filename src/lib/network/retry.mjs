@@ -26,10 +26,13 @@ const transientServiceMessage = /\b(?:http(?: status)?|status code:?) (?:408|425
 // a write on a lost response, a generic reset, or a server error.
 const beforeConnect = new Set(['EAI_AGAIN', 'ENOTFOUND', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT']);
 
-export function isRetryableConnectionError(error, readOnly = true) {
+export function isRetryableConnectionError(error, readOnly = true, { allowPreTlsReset = false } = {}) {
   if (!error || error.continuesInBackground || error.name === 'AbortError' || error instanceof SyntaxError) return false;
   const cause = error.cause ?? error;
   if (beforeConnect.has(cause.code)) return true;
+  // Node reports this exact socket failure before the TLS handshake. A
+  // generic ECONNRESET may instead mean that a write lost its response.
+  if (allowPreTlsReset && !error.response && cause.code === 'ECONNRESET' && /(?:^|reason: )Client network socket disconnected before secure TLS connection was established$/i.test(cause.message)) return true;
   if (!readOnly) return false;
   if (error.name === 'TimeoutError' || cause.code === 'UND_ERR_SOCKET' || /^UND_ERR_(BODY|HEADERS)_TIMEOUT$/.test(cause.code)) return true;
   if (cause instanceof AggregateError && cause.errors.some(item => isRetryableConnectionError(item))) return true;

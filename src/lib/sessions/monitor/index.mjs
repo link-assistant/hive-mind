@@ -461,6 +461,7 @@ async function resolvePullRequestUrlFromSessionLog(logPath, ctx, { verbose = fal
 /** Preserve a forum topic when completion text overflows into follow-up messages. */
 export function buildSessionNotificationOptions(sessionInfo, verbose = false) {
   const options = { verbose };
+  if (!sessionInfo?.messageId && sessionInfo?.replyToMessageId) options.reply_to_message_id = sessionInfo.replyToMessageId;
   if (sessionInfo?.messageThreadId !== null && sessionInfo?.messageThreadId !== undefined) options.message_thread_id = sessionInfo.messageThreadId;
   return options;
 }

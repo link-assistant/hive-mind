@@ -1,3 +1,5 @@
+import { stripTelegramEndpoint } from '../logging/sanitize/credential-sanitization-core.mjs';
+import { deliveryContext, deliveryId, deliveryOutcome, recordDelivery } from './delivery.mjs';
 import { createNetworkRetryWindow } from '../network/retry-window.mjs';
 import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
 import { setTimeout as abortableSleep } from 'node:timers/promises';
@@ -553,7 +555,7 @@ const defaultTracker = new TelegramRateLimitTracker();
 
 export function getTelegramRateLimits(verbose = false) {
   const telegramRateLimit = defaultTracker.getSnapshot();
-  if (verbose) console.log('[VERBOSE] /limits Telegram Bot API telemetry:', JSON.stringify(telegramRateLimit, null, 2));
+  if (verbose) console.log('[VERBOSE] /limits Telegram Bot API telemetry collected');
   return { success: true, telegramRateLimit };
 }
 
@@ -578,7 +580,7 @@ function formatWindows(counts) {
  * @param {number} [options.maxRetries] - retries of a normal-priority request after a real 429
  * @param {(ms: number) => Promise<void>} [options.sleep]
  */
-export function installTelegramRateLimitTracker(telegram, { tracker = defaultTracker, verbose = false, maxWaitMs = DEFAULT_MAX_WAIT_MS, maxRetries = DEFAULT_MAX_RETRIES, networkRetryBudgetMs, sleep = defaultSleep } = {}) {
+export function installTelegramRateLimitTracker(telegram, { tracker = defaultTracker, verbose = false, maxWaitMs = DEFAULT_MAX_WAIT_MS, maxRetries = DEFAULT_MAX_RETRIES, networkRetryBudgetMs, sleep = defaultSleep, random = Math.random, writeDeadlineMs = maxWaitMs + 15000 } = {}) {
   if (!telegram || telegram[TRACKER_INSTALLED]) return telegram;
   const originalCallApi = telegram.callApi;
   if (typeof originalCallApi !== 'function') return telegram;
@@ -587,50 +589,76 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
   // of sending when the wait is not allowed. The request is recorded in the
   // same synchronous step as the decision, so concurrent callers cannot all
   // see the same free slot.
-  async function admit(method, payload, priority, budget) {
+  async function wait(ms, signal) {
+    if (sleep === defaultSleep && signal?.addEventListener) await abortableSleep(ms, undefined, { signal });
+    else await sleep(ms);
+    throwIfAborted(signal);
+  }
+  async function admit(method, payload, priority, budget, signal) {
     for (;;) {
       const plan = tracker.planRequest(method, payload, { priority });
       if (plan.action === 'send') return tracker.recordRequest(method, payload);
-      const chat = payload?.chat_id ?? 'none';
+
       if (plan.action === 'hold' || plan.waitMs > budget.remainingMs) {
         tracker.recordHeld(method, payload, plan, priority);
-        if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} held locally: chat=${chat} priority=${priority} reason=${plan.reason} wait=${Math.ceil(plan.waitMs)}ms budget=${Math.max(0, Math.round(budget.remainingMs))}ms`);
+        if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} held locally: priority=${priority} reason=${plan.reason} wait=${Math.ceil(plan.waitMs)}ms budget=${Math.max(0, Math.round(budget.remainingMs))}ms`);
         throw createTelegramLocalThrottleError({ method, chatId: payload?.chat_id ?? null, retryAfterMs: plan.waitMs, reason: plan.reason });
       }
       tracker.recordDelay(plan.waitMs);
-      if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} delayed ${Math.ceil(plan.waitMs)}ms: chat=${chat} reason=${plan.reason}`);
+      if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} delayed ${Math.ceil(plan.waitMs)}ms: reason=${plan.reason}`);
       budget.remainingMs -= plan.waitMs;
-      await sleep(plan.waitMs);
+      await wait(plan.waitMs, signal);
     }
   }
 
   telegram.callApi = async function governedCallApi(method, payload = {}, ...rest) {
     const priority = getTelegramRequestPriority();
     const budget = { remainingMs: maxWaitMs };
-    const signal = rest[0]?.signal;
+    const readOnly = method.startsWith('get');
+    const context = deliveryContext.getStore();
+    const parent = rest[0]?.signal;
+    const started = Date.now();
+    const id = context?.id || deliveryId();
+    const deadline = readOnly ? null : AbortSignal.timeout(writeDeadlineMs);
+    const signals = [parent, context?.signal, deadline].filter(s => s instanceof AbortSignal);
+    const signal = signals.length > 1 ? AbortSignal.any(signals) : (signals[0] ?? parent);
+    if (!readOnly) rest[0] = { ...rest[0], signal };
+    const report = (outcome, attempt, error) => recordDelivery(method, outcome, { attempt, error, id, started, verbose });
     const window = createNetworkRetryWindow({ signal, networkRetryBudgetMs });
     for (let attempt = 0; ; attempt++) {
-      const pending = await admit(method, payload, priority, budget);
+      throwIfAborted(parent);
+      throwIfAborted(signal);
+      const pending = await admit(method, payload, priority, budget, signal);
+      throwIfAborted(parent);
+      throwIfAborted(signal);
       try {
         const result = await originalCallApi.call(this, method, payload, ...rest);
         tracker.recordSuccess(pending);
+        if (attempt || verbose) recordDelivery(method, 'delivered', { attempt: attempt + 1, id, started, verbose: true });
         if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} accepted${attempt ? ` after ${attempt} retries` : ''}; windows: ${formatWindows(pending.counts)}`);
         return result;
       } catch (error) {
+        // Telegraf's token masking leaves the bot ID and URL intact.
+        // Do not propagate either or the request body to other reporters.
+        for (const detail of [error, error?.cause]) {
+          if (!detail || typeof detail !== 'object' || Object.isFrozen(detail)) continue;
+          for (const key of ['message', 'stack']) {
+            if (typeof detail[key] === 'string' && /api\.telegram\.org/i.test(detail[key])) detail[key] = stripTelegramEndpoint(detail[key]);
+          }
+          if (detail.on?.payload) detail.on = { method };
+        }
         const observed = tracker.recordError(error, pending);
+        report(deliveryOutcome(error), attempt + 1, error);
         if (!observed) {
-          const readOnly = method.startsWith('get');
-          const transport = !error?.response && isRetryableConnectionError(error, readOnly);
+          const transport = !error?.response && isRetryableConnectionError(error, readOnly, { allowPreTlsReset: true });
           const serverError = readOnly && error?.response?.error_code >= 500;
-          const delay = transport ? window.next(attempt + 1, 250) : 250 * 2 ** attempt;
-          const retry = transport ? delay !== null : serverError && attempt < maxRetries && delay <= budget.remainingMs;
+          const delay = transport ? window.next(attempt + 1, readOnly ? 250 : 125 + Math.floor(random() * 126)) : 250 * 2 ** attempt;
+          const retry = transport ? delay !== null && (readOnly || (attempt < maxRetries && delay <= budget.remainingMs)) : serverError && attempt < maxRetries && delay <= budget.remainingMs;
           if (retry && priority !== TELEGRAM_PRIORITY_LOW && !signal?.aborted) {
             tracker.retriedRequests++;
-            if (!transport) budget.remainingMs -= delay;
+            if (!transport || !readOnly) budget.remainingMs -= delay;
             if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} retry in ${delay}ms (attempt ${attempt + 1}, ${transport ? 'transport' : 'server'})`);
-            if (sleep === defaultSleep && signal?.addEventListener) await abortableSleep(delay, undefined, { signal });
-            else await sleep(delay);
-            throwIfAborted(signal);
+            await wait(delay, signal);
             if (transport && window.expired()) throw error;
             continue;
           }
@@ -645,7 +673,7 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
         }
         const retryAfterMs = observed.retryAfterSeconds === null ? null : observed.retryAfterSeconds * SECOND_MS;
         const willRetry = priority !== TELEGRAM_PRIORITY_LOW && attempt < maxRetries && retryAfterMs !== null && retryAfterMs <= budget.remainingMs;
-        console.warn(`[telegram-bot] Telegram Bot API rate limit: method=${observed.method} chat=${observed.chatId ?? 'unknown'} retry_after=${observed.retryAfterSeconds ?? 'unknown'}s window=${observed.ruleId ?? 'unattributed'} windows=${formatWindows(pending.counts)} priority=${priority} at=${new Date(observed.observedAt).toISOString()}${willRetry ? ' (will retry)' : ''}`);
+        console.warn(`[telegram-bot] Telegram Bot API rate limit: method=${observed.method} retry_after=${observed.retryAfterSeconds ?? 'unknown'}s window=${observed.ruleId ?? 'unattributed'} windows=${formatWindows(pending.counts)} priority=${priority} at=${new Date(observed.observedAt).toISOString()}${willRetry ? ' (will retry)' : ''}`);
 
         if (!willRetry) throw error;
         tracker.retriedRequests++;

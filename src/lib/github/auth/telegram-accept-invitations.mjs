@@ -17,12 +17,12 @@
  * @see https://docs.github.com/en/rest/orgs/members
  */
 
+import { beginProgress, updateProgress } from '../../telegram/progress.mjs';
 import { promisify } from 'util';
 import { exec as execCallback } from 'child_process';
 import { ghWithRateLimitRetry, isReadOnlyGhCommand } from '../rate-limit.mjs';
 import { runShell } from '../../git-hosting/routing.mjs';
 import { githubLimits } from '../../config/config.mjs';
-import { safeReply, safeEditMessageText } from '../../telegram/messages/telegram-safe-reply.mjs';
 
 const execRaw = promisify(execCallback);
 // Issue #1726: rate-limit safe gh wrapper.
@@ -155,7 +155,7 @@ export function registerAcceptInvitesCommand(bot, options) {
       return await ctx.reply(errMsg, { reply_to_message_id: ctx.message.message_id });
     }
 
-    const fetchingMessage = await safeReply(ctx, '🔄 Fetching pending GitHub invitations\\.\\.\\.', {
+    const fetchingMessage = await beginProgress(ctx, '🔄 Fetching pending GitHub invitations\\.\\.\\.', {
       reply_to_message_id: ctx.message.message_id,
       parse_mode: 'MarkdownV2',
       verbose: VERBOSE,
@@ -177,7 +177,7 @@ export function registerAcceptInvitesCommand(bot, options) {
     const updateMessage = async () => {
       try {
         const message = buildProgressMessage(state);
-        await safeEditMessageText(ctx.telegram, fetchingMessage.chat.id, fetchingMessage.message_id, undefined, message, { parse_mode: 'MarkdownV2', verbose: VERBOSE });
+        await updateProgress(ctx, fetchingMessage, message, { parse_mode: 'MarkdownV2', verbose: VERBOSE });
       } catch (err) {
         // Ignore "message not modified" errors
         if (!err.message?.includes('message is not modified')) {
@@ -246,7 +246,7 @@ export function registerAcceptInvitesCommand(bot, options) {
     } catch (error) {
       console.error('Error in /accept_invites:', error);
       const escapedError = escapeMarkdown(error.message);
-      await safeEditMessageText(ctx.telegram, fetchingMessage.chat.id, fetchingMessage.message_id, undefined, `❌ Error fetching invitations: ${escapedError}\n\nMake sure \`gh\` CLI is installed and authenticated\\.`, { parse_mode: 'MarkdownV2', verbose: VERBOSE });
+      await updateProgress(ctx, fetchingMessage, `❌ Error fetching invitations: ${escapedError}\n\nMake sure \`gh\` CLI is installed and authenticated\\.`, { parse_mode: 'MarkdownV2', verbose: VERBOSE });
     }
   }
 

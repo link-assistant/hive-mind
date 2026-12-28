@@ -1,3 +1,4 @@
+import { beginProgress, updateProgress } from '../progress.mjs';
 import { taskOperation } from '../../sessions/task-operation.mjs';
 /**
  * Telegram /start and /stop command implementation
@@ -470,10 +471,15 @@ export function registerStartStopCommands(bot, options) {
    */
   async function runStopIsolatedSessionFlow(ctx, sessionId, known) {
     const message = ctx.message;
-    const ack = await safeReply(ctx, `⏹️ Asking session \`${sessionId}\` to stop via \`$ --stop\`…`, {
-      parse_mode: 'Markdown',
-      reply_to_message_id: message.message_id,
-    });
+    const ack = await beginProgress(
+      ctx,
+      `⏹️ Asking session \`${sessionId}\` to stop via \`$ --stop\`…`,
+      {
+        parse_mode: 'Markdown',
+        reply_to_message_id: message.message_id,
+      },
+      safeReply
+    );
 
     const requestedBy = ctx.from?.username ? `@${ctx.from.username}` : ctx.from?.first_name || null;
     let result;
@@ -521,12 +527,7 @@ export function registerStartStopCommands(bot, options) {
     }
     if (warning) lines.push('', '⚠️', '```', warning.slice(0, 1000), '```');
 
-    try {
-      await safeEditMessageText(ctx.telegram, ack.chat.id, ack.message_id, undefined, lines.join('\n'), { verbose: VERBOSE });
-    } catch (error) {
-      console.error('[ERROR] /stop: editMessageText failed, falling back to reply:', error);
-      await safeReply(ctx, lines.join('\n'), { parse_mode: 'Markdown', reply_to_message_id: message.message_id });
-    }
+    await updateProgress(ctx, ack, lines.join('\n'), { verbose: VERBOSE }, { edit: safeEditMessageText, reply: safeReply });
   }
 
   /**

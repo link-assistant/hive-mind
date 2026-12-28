@@ -1,3 +1,4 @@
+import { beginProgress, updateProgress } from '../progress.mjs';
 import { DEFAULT_TOOL } from '../../agents/default-tool.mjs';
 import { normalizeThinkLevel } from '../../agents/think-level.mjs';
 import { parseOrganizationRepositoryUrl } from '../../github/organize/index.mjs';
@@ -101,8 +102,9 @@ export function registerOrganizeCommand(bot, options) {
 
     activeOrganizationRuns.add(repositoryKey);
     let status;
+    const deliver = text => updateProgress(ctx, status, text, {}, { reply: safeReply, edit: () => safeEditMessageText(ctx, status, text) });
     try {
-      status = await safeReply(ctx, `${parsed.dryRun ? '🔎 Planning organization' : '🗂 Organizing'} ${escapeMarkdown(parsed.repository.fullName)}…`, { reply_to_message_id: ctx.message.message_id });
+      status = await beginProgress(ctx, `${parsed.dryRun ? '🔎 Planning organization' : '🗂 Organizing'} ${escapeMarkdown(parsed.repository.fullName)}…`, {}, safeReply);
       const result = await organizeRepository({
         repositoryUrl: parsed.repository.url,
         dryRun: parsed.dryRun,
@@ -118,10 +120,10 @@ export function registerOrganizeCommand(bot, options) {
         log: async message => console.log(await sanitizeForPublication(message)),
       });
       const summary = await formatOrganizationSummary(result);
-      await safeEditMessageText(ctx, status, summary);
+      await deliver(summary);
     } catch (error) {
       const safeError = await sanitizeForPublication(error?.message || String(error));
-      if (status) await safeEditMessageText(ctx, status, `❌ Organization failed: ${safeError}`);
+      if (status) await deliver(`❌ Organization failed: ${safeError}`);
       else await safeReply(ctx, `❌ Organization failed: ${safeError}`, { reply_to_message_id: ctx.message.message_id });
     } finally {
       activeOrganizationRuns.delete(repositoryKey);

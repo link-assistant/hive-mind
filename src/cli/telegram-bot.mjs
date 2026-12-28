@@ -189,7 +189,7 @@ const { formatTelegramLimitsMessage } = await import('../lib/telegram/commands/t
 const { handleShowLimitsFlag, captureStartSnapshotAndAppend } = await import('../lib/telegram/show-limits.mjs'); // #594
 const { getVersionInfo, formatVersionMessage } = await import('../lib/version/info.mjs');
 const { getVersion } = await import('../lib/version/index.mjs');
-const { escapeMarkdown, escapeMarkdownKeepingCodeSpans, escapeMarkdownV2, cleanNonPrintableChars } = await import('../lib/telegram/messages/telegram-markdown.mjs');
+const { escapeMarkdown, escapeMarkdownKeepingCodeSpans, cleanNonPrintableChars } = await import('../lib/telegram/messages/telegram-markdown.mjs');
 const { revealHiddenCharacters } = await import('../lib/github/urls/url-recovery.mjs'); // #2194
 
 const { getSolveQueue, createQueueExecuteCallback } = await import('../lib/telegram/solve/queue.mjs');
@@ -343,7 +343,7 @@ const executeWorkSession = buildExecuteAndUpdateMessage({ signal: launchAbortCon
 let otherDirectLaunches = 0;
 async function executeAndUpdateMessage(ctx, startingMessage, command, ...args) {
   if (instanceState?.isIntakePaused()) {
-    await safeEditMessageText(ctx.telegram, startingMessage.chat.id, startingMessage.message_id, undefined, getStoppedChatRejectMessage(ctx.chat.id, `/${command}`));
+    await updateProgress(ctx, startingMessage, getStoppedChatRejectMessage(ctx.chat.id, `/${command}`));
     return;
   }
   otherDirectLaunches++;
@@ -402,13 +402,14 @@ bot.command('help', async ctx => {
   await safeReply(ctx, message, { fallbackLocale: helpLocale });
 });
 
+const { beginProgress, updateProgress, runLookup } = await import('../lib/telegram/progress.mjs');
 // Issue #3206: /limits and /version wait on usage APIs and CLI --version calls, so they run outside the update loop.
 bot.command(
   'limits',
   detach(async function handleLimitsCommand(ctx) {
     VERBOSE && console.log('[VERBOSE] /limits command received');
     // Add breadcrumb for error tracking
-    await addBreadcrumb({ category: 'telegram.command', message: '/limits command received', level: 'info', data: { chatId: ctx.chat?.id, chatType: ctx.chat?.type, userId: ctx.from?.id, username: ctx.from?.username } });
+    await addBreadcrumb({ category: 'telegram.command', message: '/limits command received', level: 'info', data: { chatType: ctx.chat?.type } });
 
     // Ignore messages sent before bot started
     if (isOldMessage(ctx)) {
@@ -437,14 +438,15 @@ bot.command(
       return;
     }
 
-    // Send "fetching" message to indicate work is in progress
-    const fetchingMessage = await ctx.reply(t('telegram.fetching_limits', {}, { locale: userLocale }), {
-      reply_to_message_id: ctx.message.message_id,
-    });
-
-    // Get all limits using shared cache (3min for API, 2min for system)
-    const message = delegation.remoteOnly ? await delegation.limits(userLocale) : await formatTelegramLimitsMessage(await getAllCachedLimits(VERBOSE), await delegation.view(getSolveQueue({ verbose: VERBOSE })), { locale: userLocale });
-    await safeEditMessageText(ctx.telegram, fetchingMessage.chat.id, fetchingMessage.message_id, undefined, message, { parse_mode: 'Markdown', fallbackLocale: userLocale, verbose: VERBOSE });
+    return runLookup(
+      ctx,
+      'limits',
+      async () => {
+        if (delegation.remoteOnly) return delegation.limits(userLocale);
+        return formatTelegramLimitsMessage(await getAllCachedLimits(VERBOSE), await delegation.view(getSolveQueue({ verbose: VERBOSE })), { locale: userLocale });
+      },
+      { locale: userLocale, verbose: VERBOSE, signal: launchAbortController.signal }
+    );
   })
 );
 bot.command(
@@ -455,18 +457,22 @@ bot.command(
       category: 'telegram.command',
       message: '/version command received',
       level: 'info',
-      data: { chatId: ctx.chat?.id, chatType: ctx.chat?.type, userId: ctx.from?.id, username: ctx.from?.username },
+      data: { chatType: ctx.chat?.type },
     });
     if (isOldMessage(ctx) || isForwardedOrReply(ctx)) return;
     const versionLocale = resolveLocaleFromTelegramCtx(ctx);
     if (!_isGroupChat(ctx)) return await ctx.reply(t('telegram.version_only_in_groups', {}, { locale: versionLocale }), { reply_to_message_id: ctx.message.message_id });
     if (!isTopicAuthorized(ctx)) return await ctx.reply(buildAuthErrorMessage(ctx), { reply_to_message_id: ctx.message.message_id });
-    const fetchingMessage = await ctx.reply(t('telegram.gathering_version', {}, { locale: versionLocale }), {
-      reply_to_message_id: ctx.message.message_id,
-    });
-    const result = await getVersionInfo(VERBOSE);
-    if (!result.success) return await safeEditMessageText(ctx.telegram, fetchingMessage.chat.id, fetchingMessage.message_id, undefined, `❌ ${escapeMarkdownV2(result.error, { preserveCodeBlocks: true })}`, { parse_mode: 'MarkdownV2', fallbackLocale: versionLocale, verbose: VERBOSE });
-    await safeEditMessageText(ctx.telegram, fetchingMessage.chat.id, fetchingMessage.message_id, undefined, t('telegram.version_information_title', {}, { locale: versionLocale }) + '\n\n' + formatVersionMessage(result.versions, { locale: versionLocale }), { parse_mode: 'Markdown', fallbackLocale: versionLocale, verbose: VERBOSE });
+    return runLookup(
+      ctx,
+      'version',
+      async () => {
+        const result = await getVersionInfo(VERBOSE);
+        if (!result.success) throw new Error('Version lookup failed');
+        return t('telegram.version_information_title', {}, { locale: versionLocale }) + '\n\n' + formatVersionMessage(result.versions, { locale: versionLocale });
+      },
+      { locale: versionLocale, verbose: VERBOSE, signal: launchAbortController.signal }
+    );
   })
 );
 
@@ -526,7 +532,7 @@ async function submitWork(ctx, message, command, args, infoBlock, perCommandIsol
   const queue = ensureQueueExecuteCallback(getSolveQueue({ verbose: VERBOSE }));
   const url = urlContext.normalized;
   const locale = resolveLocaleFromTelegramCtx(ctx);
-  const edit = text => safeEditMessageText(ctx.telegram, message.chat.id, message.message_id, undefined, text);
+  const edit = text => updateProgress(ctx, message, text);
   const operation = taskOperation({ command, args });
   const release = launchingUrls.claim(taskKey(url, operation));
   if (!release) return edit(`Already starting ${escapeMarkdown(operation)} for ${escapeMarkdown(url)}`);
@@ -831,7 +837,7 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
     const itemOptions = { url: normalizedUrl, args: argsWithLocale, ctx, requester, infoBlock, commandAlias: solveCommandName, tool: solveTool, perCommandIsolation: effectiveSolveIsolation, urlContext: solveUrlContext, showLimits: solveShowLimits, limitsAtStart: solveLimitsAtStart, locale: solveLocale };
     const waits = waitTargets.length > 0; // #4069: kept out of the tool queue until the awaited tasks are done
     const queueMessage = waits ? buildSolveWaitingForTasksMessage({ locale: solveLocale, infoBlock, waitingText: waitPlan.waitingText }) : buildSolveQueuedMessage({ locale: solveLocale, tool: solveTool, position: toolQueuedCount + 1, infoBlock, reason: check.reason ? escapeMarkdown(check.reason) : '' }); // tool-specific position (#1551)
-    const queuedMessage = await safeReply(ctx, queueMessage, { reply_to_message_id: ctx.message.message_id });
+    const queuedMessage = await beginProgress(ctx, queueMessage, { reply_to_message_id: ctx.message.message_id });
     if (instanceState?.isIntakePaused()) return fail(getStoppedChatRejectMessage(ctx.chat.id, 'Solve'));
     const queueItem = waits ? solveQueue.enqueueAfter({ ...itemOptions, waitingReason: waitPlan.waitingText }, { targets: waitTargets, mode: waitPlan.mode }) : solveQueue.enqueue(itemOptions);
     queueItem.messageInfo = {
@@ -996,7 +1002,7 @@ async function handleHiveCommand(ctx) {
   if (hiveShowLimits) ({ infoBlock, limitsAtStart: hiveLimitsAtStart } = await captureStartSnapshotAndAppend({ infoBlock, tool: hiveTool, verbose: VERBOSE, limitsLib, commandLabel: '/hive', locale: hiveLocale }));
 
   if (await delegation.delegate('hive', injectLanguageIfMissing(args, hiveLocale), text => safeReply(ctx, text, { reply_to_message_id: ctx.message.message_id }))) return;
-  const startingMessage = await safeReply(ctx, formatStartingWorkSessionMessage({ infoBlock, locale: hiveLocale }), { reply_to_message_id: ctx.message.message_id });
+  const startingMessage = await beginProgress(ctx, formatStartingWorkSessionMessage({ infoBlock, locale: hiveLocale }), { reply_to_message_id: ctx.message.message_id });
   // Issue #378: propagate user's effective Telegram locale to the spawned hive session.
   const hiveArgsWithLocale = injectLanguageIfMissing(args, hiveLocale);
   await executeAndUpdateMessage(ctx, startingMessage, 'hive', hiveArgsWithLocale, infoBlock, effectiveHiveIsolation, hiveTool, null, { showLimits: hiveShowLimits, limitsAtStart: hiveLimitsAtStart, locale: hiveLocale });

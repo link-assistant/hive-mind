@@ -61,6 +61,7 @@ import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitizat
 const PERSISTABLE_FIELDS = [
   'chatId',
   'messageId',
+  'replyToMessageId',
   'messageThreadId',
   'startTime',
   'url',

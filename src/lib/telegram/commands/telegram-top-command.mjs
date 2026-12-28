@@ -14,10 +14,11 @@
  * @experimental This feature is marked as experimental
  */
 
+import { beginProgress, updateProgress } from '../progress.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { promisify } from 'util';
 import { exec as execCallback } from 'child_process';
-import { safeReply, safeEditMessageText } from '../messages/telegram-safe-reply.mjs';
+import { safeEditMessageText } from '../messages/telegram-safe-reply.mjs';
 import { isTelegramRateLimitError, TELEGRAM_PRIORITY_LOW, withTelegramRequestPriority } from '../rate-limit.mjs';
 
 const exec = promisify(execCallback);
@@ -131,7 +132,7 @@ export function registerTopCommand(bot, options) {
     }
 
     // Show experimental feature warning
-    await safeReply(ctx, '🧪 *EXPERIMENTAL FEATURE*\n\nThis command is experimental and may have issues. Use with caution.', {
+    await beginProgress(ctx, '🧪 *EXPERIMENTAL FEATURE*\n\nThis command is experimental and may have issues. Use with caution.', {
       reply_to_message_id: ctx.message.message_id,
       verbose: VERBOSE,
     });
@@ -180,7 +181,7 @@ export function registerTopCommand(bot, options) {
     }
 
     // Send initial message with loading indicator
-    const initialMessage = await ctx.reply('🧪 📊 Loading system monitor... (EXPERIMENTAL)', {
+    const initialMessage = await beginProgress(ctx, '🧪 📊 Loading system monitor... (EXPERIMENTAL)', {
       reply_to_message_id: ctx.message.message_id,
       reply_markup: {
         inline_keyboard: [[{ text: '🛑 Stop', callback_data: `stop_top_${chatId}` }]],
@@ -191,7 +192,7 @@ export function registerTopCommand(bot, options) {
     const firstOutput = await captureTopOutput(chatId);
     if (firstOutput) {
       try {
-        await safeEditMessageText(ctx.telegram, chatId, initialMessage.message_id, undefined, `\`\`\`\n${firstOutput}\n\`\`\``, {
+        await updateProgress(ctx, initialMessage, `\`\`\`\n${firstOutput}\n\`\`\``, {
           reply_markup: {
             inline_keyboard: [[{ text: '🛑 Stop', callback_data: `stop_top_${chatId}` }]],
           },
@@ -212,7 +213,7 @@ export function registerTopCommand(bot, options) {
       if (output && output !== lastOutput) {
         try {
           await withTelegramRequestPriority(TELEGRAM_PRIORITY_LOW, () =>
-            safeEditMessageText(ctx.telegram, chatId, initialMessage.message_id, undefined, `\`\`\`\n${output}\n\`\`\``, {
+            updateProgress(ctx, initialMessage, `\`\`\`\n${output}\n\`\`\``, {
               reply_markup: {
                 inline_keyboard: [[{ text: '🛑 Stop', callback_data: `stop_top_${chatId}` }]],
               },

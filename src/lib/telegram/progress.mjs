@@ -1,0 +1,74 @@
+import { t, resolveLocaleFromTelegramCtx } from '../i18n/i18n.mjs';
+import { deliveryContext, deliveryId, deliveryOutcome, recordDelivery } from './delivery.mjs';
+import { safeReply, safeSendMessage, safeEditMessageText, isTelegramMessageNotModifiedError } from './messages/telegram-safe-reply.mjs';
+
+function route(ctx) {
+  const thread = ctx.message?.message_thread_id;
+  return { reply_to_message_id: ctx.message?.message_id, ...(thread != null && { message_thread_id: thread }) };
+}
+
+// Never race the progress send against the result. The governor propagates
+// the short deadline through admission, retry waits and the actual HTTP call.
+export async function beginProgress(ctx, text, options = {}, reply = safeReply, parent) {
+  const receipt = { chat: ctx.chat, message_thread_id: ctx.message?.message_thread_id };
+  const started = Date.now();
+  const id = deliveryId();
+  const deadline = AbortSignal.timeout(5000);
+  const signal = parent ? AbortSignal.any([parent, deadline]) : deadline;
+  try {
+    const result = await deliveryContext.run({ stage: 'progress', id, signal }, () => reply(ctx, text, { ...route(ctx), ...options }));
+    if (result?.message_id) return { ...receipt, ...result };
+  } catch (error) {
+    recordDelivery('progress', deliveryOutcome(error), { error, id, started });
+  }
+  return receipt;
+}
+
+// Return a receipt for subsequent updates. Only a known refusal of the
+// original edit or proof that it never left the client permits a direct send.
+export async function updateProgress(ctx, receipt, text, options = {}, { edit = safeEditMessageText, reply = safeReply, signal } = {}) {
+  if (signal?.aborted) return false;
+  const id = deliveryId();
+  const started = Date.now();
+  return deliveryContext.run({ id, stage: 'result', signal }, async () => {
+    const delivered = (outcome = 'delivered') => {
+      recordDelivery('result', outcome, { started, id, verbose: true });
+      return true;
+    };
+    const { message_thread_id: thread } = route(ctx);
+    try {
+      if (receipt.message_id) {
+        try {
+          await edit(ctx.telegram, receipt.chat.id, receipt.message_id, undefined, text, { ...options, ...(thread != null && { message_thread_id: thread }) });
+          return delivered();
+        } catch (error) {
+          if (isTelegramMessageNotModifiedError(error)) return delivered('unchanged');
+          if (!['uneditable', 'unsent'].includes(deliveryOutcome(error)) || signal?.aborted) throw error;
+        }
+      }
+      const target = { ...route(ctx), ...options };
+      const result = ctx.reply || reply !== safeReply ? await reply(ctx, text, target) : await safeSendMessage(ctx.telegram, receipt.chat.id, text, target);
+      if (result?.message_id) Object.assign(receipt, result);
+      return delivered();
+    } catch (error) {
+      recordDelivery('result', deliveryOutcome(error), { error, id, started });
+      return false;
+    }
+  });
+}
+
+export async function runLookup(ctx, operation, lookup, { locale = resolveLocaleFromTelegramCtx(ctx), verbose = false, signal, reply, edit } = {}) {
+  if (signal?.aborted) return false;
+  const progress = t(operation === 'limits' ? 'telegram.fetching_limits' : 'telegram.gathering_version', {}, { locale });
+  const receipt = await beginProgress(ctx, progress, { fallbackLocale: locale }, reply, signal);
+  if (signal?.aborted) return false;
+  const started = Date.now();
+  let result;
+  try {
+    result = await lookup();
+  } catch (error) {
+    recordDelivery(operation, 'lookup_failed', { error, started });
+    result = t(operation === 'limits' ? 'telegram.failure_limits' : 'telegram.failure_version', {}, { locale });
+  }
+  return updateProgress(ctx, receipt, result, { fallbackLocale: locale, verbose }, { reply, edit, signal });
+}

@@ -20,7 +20,7 @@
 // library) is also used directly by lib.mjs, so it must not depend on this
 // asynchronous Secretlint layer.
 import { log, isENOSPC } from '../../../lib.mjs';
-import { CREDENTIAL_SANITIZATION_ERROR_CODE, CREDENTIAL_SANITIZATION_FAILURE_MESSAGE, createCredentialStreamSanitizer, findCredentialResiduals, maskToken, sanitizeCredentialText } from './credential-sanitization-core.mjs';
+import { CREDENTIAL_SANITIZATION_ERROR_CODE, CREDENTIAL_SANITIZATION_FAILURE_MESSAGE, createCredentialStreamSanitizer, findCredentialResiduals, maskToken, sanitizeCredentialText, stripTelegramEndpoint } from './credential-sanitization-core.mjs';
 import { findDecodableRuns, findEncodedKnownTokenRuns, sanitizeEncodedCredentials } from './encoded-credential-detection.mjs'; // issue #2156: credentials that only appear re-encoded
 import { findCredentialFindings, loadSensitiveDataSanitizer } from './sensitive-data-sanitizer.mjs'; // issues #3739, #3740: the library is the engine
 import { reportError } from '../../telemetry/sentry.mjs';
@@ -792,6 +792,7 @@ export const describeCredentialSanitizationFailure = error => {
  * them. Any scanner failure or residual finding blocks publication.
  */
 export const sanitizeForPublication = async (input, options = {}) => {
+  if (typeof input === 'string') input = stripTelegramEndpoint(input);
   // Issue #2397: remember which step failed so the error can say so.
   let stage = 'primary';
   let findings = [];

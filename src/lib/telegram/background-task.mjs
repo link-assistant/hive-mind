@@ -1,3 +1,4 @@
+import { deliveryCode } from './delivery.mjs';
 /**
  * Run slow command work outside the Telegram update path.
  *
@@ -36,9 +37,9 @@ export function runInBackground(task, { label = 'background task', onError = nul
     stats.failed += 1;
     try {
       if (typeof onError === 'function') onError(error);
-      else logger.error(`[telegram-bot] ${label} failed:`, error);
+      else logger.error(`[telegram-bot] ${label} failed:`, deliveryCode(error));
     } catch (reportError) {
-      logger.error(`[telegram-bot] ${label} failed and reporting the failure failed too:`, reportError, error);
+      logger.error(`[telegram-bot] ${label} failed and reporting the failure failed too:`, deliveryCode(reportError), deliveryCode(error));
     }
   };
   return new Promise(resolve => resolve(task()))

@@ -608,3 +608,79 @@ for (const success of [true, false])
     assert.equal(receipt.launches.length, 1);
     if (!success) assert.equal(receipt.launches[0].code, 'ETIMEDOUT');
   });
+
+test('a failed placeholder and a lost result response cannot be replayed by the outbox after restart', async t => {
+  const { runLookup } = await import('../src/lib/telegram/progress.mjs');
+  const dir = directory(t);
+  let middleware;
+  const botInfo = { id: 10 };
+  await installIntake(
+    {
+      botInfo,
+      use(fn) {
+        middleware = fn;
+      },
+      handleUpdate() {},
+      telegram: { callApi: async () => [] },
+    },
+    { dir, startedAt: 90, allowed: () => true }
+  );
+  const u = update(78, '/limits');
+  const calls = [];
+  const telegram = {
+    async callApi(method, payload) {
+      calls.push([method, payload]);
+      throw Object.assign(new Error('lost response'), { code: 'ECONNRESET' });
+    },
+  };
+  const ctx = { botInfo, update: u, message: u.message, chat: u.message.chat, telegram, reply: (text, extra) => telegram.callApi('sendMessage', { chat_id: 1, text, ...extra }) };
+  let lookups = 0;
+  const handle = () =>
+    middleware(ctx, async () => {
+      assert.ok(ctx.intake.claim());
+      await runLookup(ctx, 'limits', async () => {
+        assert.equal(intakeHealth(dir).outgoing, 0);
+        lookups++;
+        return 'Result';
+      });
+    });
+  await handle();
+  await handle();
+  assert.equal(calls.length, 2);
+  assert.equal(lookups, 1);
+  assert.equal(calls[1][1].reply_to_message_id, 78);
+  const restarted = await openIntake(dir, { now: () => Date.now() + 120000 });
+  t.after(() => restarted.close());
+  await restarted.deliver(10, () => calls.push('unexpected'));
+  assert.equal(calls.length, 2);
+  assert.equal(restarted.health().recent[0].delivery, 'uncertain');
+});
+
+test('an outbox send cannot race a second worker or replay a lost acknowledgement', async t => {
+  const dir = directory(t);
+  let now = 100000;
+  const store = await openIntake(dir, { now: () => now });
+  t.after(() => store.close());
+  const u = update(79);
+  store.capture(10, [u]);
+  const receipt = store.begin(10, u);
+  assert.ok(receipt.claim());
+  receipt.sendLater('sendMessage', { text: 'Result' }, 0);
+  const other = await openIntake(dir, { now: () => now });
+  t.after(() => other.close());
+  let calls = 0;
+  const send = async () => {
+    calls++;
+  };
+  await store.deliver(10, async () => {
+    calls++;
+    now += 120000;
+    await other.deliver(10, send);
+    throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+  });
+  now += 120000;
+  await other.deliver(10, send);
+  assert.equal(calls, 1);
+  assert.equal(other.health().outgoing, 0);
+  assert.equal(other.health().recent[0].delivery, 'uncertain');
+});

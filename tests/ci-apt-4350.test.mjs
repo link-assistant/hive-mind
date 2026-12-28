@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-function install(t, env = {}) {
+function install(t, env = {}, packages = []) {
   const bin = mkdtempSync(join(tmpdir(), 'ocr-'));
   t.after(() => rmSync(bin, { recursive: true, force: true }));
   const stub = (name, body) => writeFileSync(join(bin, name), '#!/bin/sh\n' + body, { mode: 0o755 });
@@ -27,7 +27,7 @@ function install(t, env = {}) {
     esac
   `
   );
-  return spawnSync('sh', ['scripts/install-image-formal-ai-ocr.sh'], { encoding: 'utf8', env: { UPDATE_STATUS: '0', INSTALL_STATUS: '0', PATH: bin + ':/usr/bin:/bin', ...env } });
+  return spawnSync('sh', ['scripts/install-image-formal-ai-ocr.sh', ...packages], { encoding: 'utf8', env: { UPDATE_STATUS: '0', INSTALL_STATUS: '0', PATH: bin + ':/usr/bin:/bin', ...env } });
 }
 
 test('OCR installs both languages without consulting the out-of-sync CRAN source', t => {
@@ -45,4 +45,13 @@ test('OCR keeps a complete installation and propagates Ubuntu failures', t => {
   assert.equal(failed.status, 100);
   assert.doesNotMatch(failed.stdout, /install|cleanup/);
   assert.equal(install(t, { INSTALL_STATUS: '42' }).status, 42);
+});
+
+test('worker images install tmux even when the OCR languages are already present', t => {
+  for (const env of [{}, { SECOND_LANGUAGE: 'rus' }]) {
+    const result = install(t, env, ['tmux']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /install .*--no-install-recommends tmux( |\n)/);
+    assert.equal(result.stdout.includes('tesseract-ocr-eng'), !env.SECOND_LANGUAGE);
+  }
 });

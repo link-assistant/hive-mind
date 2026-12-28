@@ -77,7 +77,7 @@ ENV FORMAL_AI_INSTALL_GRANT=workspace
 ENV FORMAL_AI_ATTACHMENT_OCR_LANGUAGES=eng+rus
 USER root
 COPY scripts/install-image-ubuntu.sh scripts/install-image-formal-ai-ocr.sh /tmp/
-RUN sh /tmp/install-image-formal-ai-ocr.sh
+RUN sh /tmp/install-image-formal-ai-ocr.sh tmux
 USER box
 # Release builds pass the exact published package version here. Bake it as the
 # default child isolation image tag so a parent started via :latest still runs
@@ -290,8 +290,8 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 # Release builds pass HIVE_MIND_VERSION after npm publish, so Docker installs
 # the exact package version that contains the configure-claude bin.
 # Note: start-command provides `$` CLI for isolation modes (--isolation screen/tmux/docker)
-# The Box base image includes screen. For tmux/docker isolation, ensure they are
-# available in the base image or install them separately.
+# Box supplies Screen. Install tmux in the runtime layer above. Docker isolation
+# requires access to a Docker daemon.
 # START_COMMAND_VERSION selects the tested launcher. Version 0.29.1 fixed detached docker
 # `--status`/`--list` reporting a terminal status (`executed`) with the `-1`
 # sentinel while the container is still running (link-foundation/start#136,

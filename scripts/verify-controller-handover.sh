@@ -17,11 +17,7 @@ docker exec "$container" bash -ec '
   cp /probe.mjs "$work/experiments/probe.mjs"
   ln -s "$(hive-source)" "$work/src"
   node "$work/experiments/probe.mjs" screen
-  if command -v tmux >/dev/null; then
-    node "$work/experiments/probe.mjs" tmux
-  else
-    echo "tmux unavailable in this image. Its handover remains unverified."
-  fi
+  node "$work/experiments/probe.mjs" tmux
 '
 after=$(root_identity)
 test "$before" = "$after"

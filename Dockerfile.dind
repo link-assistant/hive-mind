@@ -81,7 +81,7 @@ ENV FORMAL_AI_INSTALL_GRANT=workspace
 ENV FORMAL_AI_ATTACHMENT_OCR_LANGUAGES=eng+rus
 USER root
 COPY scripts/install-image-ubuntu.sh scripts/install-image-formal-ai-ocr.sh /tmp/
-RUN sh /tmp/install-image-formal-ai-ocr.sh
+RUN sh /tmp/install-image-formal-ai-ocr.sh tmux
 USER box
 
 # --- Environment variables ---

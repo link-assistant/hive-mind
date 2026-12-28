@@ -24,7 +24,13 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
 
   async function confirm(entry) {
     try {
-      const pull = JSON.parse(await api('pulls/' + entry.number));
+      const path = 'pulls/' + entry.number;
+      let pull = JSON.parse(await api(path));
+      // The first read can still see the pre-merge test commit.
+      if (pull.merged === false || (pull.merged && !pull.merge_commit_sha)) {
+        await sleep(1000);
+        pull = JSON.parse(await api(path));
+      }
       if (pull.merged === false) {
         entry.outcome = 'failed';
         entry.error = 'GitHub has not completed the merge. Check the merge queue.';
@@ -82,12 +88,18 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
             continue;
           }
           if (state.status !== 'completed') continue;
-          pending.delete(item);
-          if (state.conclusion !== 'cancelled') continue;
+          if (state.conclusion !== 'cancelled') {
+            pending.delete(item);
+            continue;
+          }
           await api(path + '/rerun', '-X', 'POST');
+          pending.delete(item);
           ci.restarted.push(item);
           say('   Restarted push run ' + item.id + ' for the last successful merge #' + entry.number);
         } catch (error) {
+          // The write endpoint can still report a conflict just after the
+          // read endpoint shows completion. Recheck the attempt before retrying.
+          if (/HTTP 409/.test(error.message) && poll + 1 < SETTLE_POLLS) continue;
           warning(entry, 'Could not restart run ' + item.id + ': ' + error.message);
           pending.delete(item);
         }
@@ -100,6 +112,7 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
   // at issue creation. Restore coverage before any long wait for Dependabot.
   const latest = new Map(result.pullRequests.filter(entry => entry.mergeCi?.latest).map(entry => [entry.baseRefName, entry]));
   const touched = new Set();
+  const unlisted = [];
   try {
     for (const [index, entry] of entries.entries()) {
       yield entry;
@@ -122,10 +135,13 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
       if (more) await cancel(entry);
       // GitHub indexes Actions asynchronously. Sweep again after the next
       // merge, including any runs that appeared after a partial first page.
-      if (previous && (await cancel(previous)) === 0) {
-        await sleep(1000);
-        await cancel(previous);
-      }
+      if (previous && (await cancel(previous)) === 0) unlisted.push(previous);
+    }
+    // Share the indexing delay across the batch. Repositories without push
+    // workflows should not pay a delay for every merge.
+    if (unlisted.length) {
+      await sleep(1000);
+      for (const entry of unlisted) await cancel(entry);
     }
   } finally {
     for (const branch of touched) await restore(latest.get(branch));

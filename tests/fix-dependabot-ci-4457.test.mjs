@@ -13,7 +13,7 @@ const workflow = (number, id, extra = {}) => ({ id, head_sha: sha(number), head_
 const ok = value => ({ code: 0, stdout: JSON.stringify(value) });
 const failure = { code: 1, stderr: 'HTTP 403' };
 
-function fixture(prs, { fail = [], view, list = number => [workflow(number, number)], cancel, read, mergeInfo } = {}) {
+function fixture(prs, { fail = [], view, list = number => [workflow(number, number)], cancel, rerun, read, mergeInfo } = {}) {
   const events = [];
   const warnings = [];
   const run = async (command, args) => {
@@ -45,7 +45,7 @@ function fixture(prs, { fail = [], view, list = number => [workflow(number, numb
       if (!op) return ok(read?.(Number(id)) || { status: 'completed', conclusion: 'cancelled', run_attempt: 1 });
       if (!args.includes('POST')) return failure;
       events.push(op + ' ' + id);
-      return (op === 'cancel' && cancel?.(Number(id))) || ok({});
+      return (op === 'cancel' ? cancel : rerun)?.(Number(id)) || ok({});
     }
     return ok({});
   };
@@ -157,4 +157,27 @@ test('restores every cancelled run after a failed tail and reports a stuck cance
   assert.deepEqual(gh.events.slice(-2), ['rerun 1', 'rerun 2']);
   assert.ok(polls > 1 && polls <= 15);
   assert.match(gh.warnings.join(' '), /Run 3/);
+});
+
+test('rechecks transient merge and rerun states before declaring failure', async () => {
+  let reads = 0;
+  let requests = 0;
+  const gh = fixture([pr(1), pr(2)], {
+    fail: [2],
+    mergeInfo: () => ({ merged: ++reads > 1 }),
+    rerun: () => (++requests === 1 ? { code: 1, stderr: 'HTTP 409' } : null),
+  });
+  await gh.merge();
+  assert.deepEqual(gh.events, ['merge 1', 'cancel 1', 'merge 2', 'merge 2', 'rerun 1', 'rerun 1']);
+  assert.deepEqual(gh.warnings, []);
+});
+
+test('a late observation of an earlier external merge cannot cancel a newer push', async () => {
+  const gh = fixture([pr(1, { mergeable: 'CONFLICTING' }), pr(2)], {
+    view: n => ({ ...pr(n), state: 'MERGED', headRefOid: 'updated' }),
+    mergeInfo: n => ({ head: { sha: n === 1 ? 'updated' : 'head2' }, merged_at: '2026-12-01T00:00:0' + n + 'Z' }),
+  });
+  const result = await gh.merge();
+  await reconcileDependabot({ ...gh.options, result });
+  assert.deepEqual(gh.events, ['merge 2', 'cancel 1']);
 });

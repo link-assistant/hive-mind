@@ -32,3 +32,20 @@ After (632b7257a, including delayed recreation and partial recovery)
 Broken Link Checker, run 52321409589 on 871e33cc5
 528 Check Links	UNKNOWN STEP	2026-12-28T15:03:43.6822467Z ##[error]Broken link detected: https://github.com/link-assistant/hive-mind/actions/runs/25109962685/job/73581228475
 842 Links Status	UNKNOWN STEP	2026-12-28T15:04:10.7151523Z ##[error]Pipeline failed. Failing jobs: link-checker
+Recovery race and ordering checks, including the previous regression suite
+✔ rechecks transient merge and rerun states before declaring failure (0.157916ms)
+✔ a late observation of an earlier external merge cannot cancel a newer push (0.151291ms)
+ℹ tests 52
+ℹ suites 0
+ℹ pass 52
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1330.428334
+Checks and release, run 52340771648 on 4ddf8e8e1
+4398 detect-changes	Verify dependency freshness	2026-12-28T16:50:42.7130864Z Dependency freshness: 261/281 declarations current, 23 lockfile entries behind their allowed range
+4444 detect-changes	Verify dependency freshness	2026-12-28T16:50:42.9660216Z Dependency freshness failed: 40 stale, 0 unresolved.
+5158 Pipeline Status	Fail the run when a required job was cancelled or failed	2026-12-28T16:52:02.1152715Z ##[error]Pipeline failed. Failing jobs: detect-changes
+Pinned image tools, runtime defaults and package-lock versions were updated together.
+The #2187 dependency assertions and all six #4430 launcher checks passed locally.

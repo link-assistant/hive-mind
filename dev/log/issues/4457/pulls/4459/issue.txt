@@ -3,15 +3,15 @@ state:	OPEN
 author:	konard (Konstantin Diachenko)
 labels:	documentation, enhancement
 comments:	0
-assignees:	
-projects:	
-milestone:	
+assignees:
+projects:
+milestone:
 issue-type:	Feature
-parent:	
-sub-issues:	
-sub-issues-completed:	
-blocked-by:	
-blocking:	
+parent:
+sub-issues:
+sub-issues-completed:
+blocked-by:
+blocking:
 number:	4457
 --
 So all dependabot pull request must be merged fast, all CI/CD must be skipped immediately, except the last merged pull request.

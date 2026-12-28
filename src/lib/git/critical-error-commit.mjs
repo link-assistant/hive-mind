@@ -266,7 +266,9 @@ export const commitUncommittedChangesOnCriticalError = async ({ tempDir, branchN
     const ref = 'refs/heads/' + branch;
     const read = () => network(() => remoteGit`git ls-remote --refs origin ${ref}`);
     const guarded = retry => network(() => send(retry), true);
-    return verifyPreservationPush({ commit, ref, read, send: guarded, canCreate });
+    const tracking = !canCreate && !history.unverifiedHead && (await git`git rev-parse --verify ${'refs/remotes/origin/' + branch}`);
+    const expected = tracking?.code === 0 ? tracking.stdout.toString().trim() : null;
+    return verifyPreservationPush({ commit, ref, read, send: guarded, canCreate, expected });
   };
   let history = {};
   try {
@@ -376,7 +378,7 @@ export default { BUILD_OUTPUT_DIR_PATTERN, RECOVERY_BRANCH_ENV, classifyUntracke
 
 // Definitive success is either git's own acknowledgement or an exact match
 // on the intended full ref. Failed reads never prove that a push was absent.
-export async function verifyPreservationPush({ commit, ref, read, send, canCreate = false }) {
+export async function verifyPreservationPush({ commit, ref, read, send, canCreate = false, expected }) {
   let result = await send();
   for (let attempt = 0; attempt < 2; attempt++) {
     if (result.code === 0 || !networkFailure(result, { write: true, cli: true }).transient) return result;
@@ -384,7 +386,10 @@ export async function verifyPreservationPush({ commit, ref, read, send, canCreat
     if (probe.code !== 0) break;
     const actual = probe.stdout?.toString().trim();
     if (actual === commit + '\t' + ref) return { code: 0, verified: true };
-    if (actual !== '' || !canCreate || attempt > 0) break;
+    // Only retry an ordinary fast-forward against the independently
+    // fetched old head. Never recreate a missing PR branch or force a ref.
+    const unchanged = expected && actual === expected + '\t' + ref;
+    if (attempt > 0 || !(unchanged || (actual === '' && canCreate))) break;
     result = await send(true);
   }
   return { ...result, unconfirmed: true };

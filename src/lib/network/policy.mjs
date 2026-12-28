@@ -27,7 +27,7 @@ export function networkFailure(error, { write = false, received = false, stage =
   if (error instanceof SyntaxError) return result('malformed', received);
   if (error?.name === 'TimeoutError' || /timed? ?out|deadline exceeded|stream stalled/i.test(text)) return result('timeout', true);
   if (lost.has(source)) return result(source, true);
-  if (hasNetworkEof(text) || isTlsInterruption(text) || /broken pipe|recv failure|RPC failed|stream disconnected|premature close|incomplete response|truncated response|disconnected before secure tls/i.test(text)) return result('interrupted', true);
+  if (hasNetworkEof(text) || isTlsInterruption(text) || /broken pipe|recv failure|RPC failed|stream disconnected|premature close|incomplete response(?! returned, reason: max_output_tokens)|truncated response|disconnected before secure tls/i.test(text)) return result('interrupted', true);
   if (!write && cause instanceof AggregateError && cause.errors.some(e => networkFailure(e).retry)) return result('connect', true);
   const lower = text.toLowerCase();
   if (NETWORK_TRANSIENT_PATTERNS.some(pattern => lower.includes(pattern)) || (!error?.cause && error?.message === 'fetch failed')) return result('transport', true);

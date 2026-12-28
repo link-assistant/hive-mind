@@ -229,17 +229,17 @@ export async function postKillRecoveryNotice({ pullRequestUrl, commentUrl = null
     // is reported on the issue itself (`gh issue comment`).
     const cloud = parseCloudUrl(pullRequestUrl);
     const target = cloud ? [pullRequestUrl, cloud.owner, cloud.repo, cloud.type === 'pull' ? 'pull' : 'issues', String(cloud.number)] : /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(pull|issues)\/(\d+)$/.exec(pullRequestUrl);
-    if (!cloud && reconcile && !commentUrl) commentUrl = await withTarget(pullRequestUrl, () => findRecoveryComment(runCommand, target, receipt));
+    if (reconcile && !commentUrl) commentUrl = await withTarget(pullRequestUrl, () => findRecoveryComment(runCommand, target, receipt));
     const previous = parseCloudUrl(commentUrl);
     if (cloud && (!cloud.valid || !cloud.number)) throw new Error('Invalid session target');
     const id = cloud?.provider === 'gitlab' ? /#note_(\d+)$/.exec(commentUrl)?.[1] : /#comment-(\d+)$/.exec(commentUrl)?.[1];
     const comment = cloud ? (id && previous?.canonical === cloud.canonical ? [commentUrl, cloud.owner, cloud.repo, cloud.type === 'pull' ? 'pull' : 'issues', String(cloud.number), id] : null) : /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(pull|issues)\/(\d+)#issuecomment-(\d+)$/.exec(commentUrl || '');
     const canEdit = comment && target && comment[1] === target[1] && comment[2] === target[2] && comment[3] === target[3] && comment[4] === target[4];
     if (receipt && commentUrl && !canEdit) throw new Error('Receipt comment target mismatch');
-    const sanitizedBody = (await sanitizeForPublication(body)) + (receipt && !cloud ? '\n\n<!-- hive-receipt ' + receipt + ' -->' : '');
+    const sanitizedBody = (await sanitizeForPublication(body)) + (receipt ? '\n\n<!-- hive-receipt ' + receipt + ' -->' : '');
     await writeFile(bodyFile, canEdit ? JSON.stringify({ body: sanitizedBody }) : sanitizedBody);
     // Issue #3552: retried on transient GitHub faults (idempotent if the caller already wrapped it).
-    const result = await withTarget(pullRequestUrl, () => publishRecoveryNotice({ runCommand, canEdit, comment, target, pullRequestUrl, bodyFile, receipt: cloud ? undefined : receipt }));
+    const result = await withTarget(pullRequestUrl, () => publishRecoveryNotice({ runCommand, canEdit, comment, target, pullRequestUrl, bodyFile, receipt }));
     if (result?.code === 0) {
       const url = String(result.stdout?.toString() || '').trim() || null;
       if (verbose) console.log(`[VERBOSE] Posted session outcome notice to ${pullRequestUrl}${url ? ` (${url})` : ''}`);

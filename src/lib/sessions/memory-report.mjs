@@ -85,7 +85,10 @@ export async function publishMemoryReports(session, { pullRequestUrl, runCommand
         item.runtimeLine = formatSessionRuntimeLine({ tool: session.tool });
       }
       const body = kind === 'warning' ? warningBody(item) : restartBody(item);
-      if (item[kind + 'Body'] === body) continue;
+      if (item[kind + 'Body'] === body) {
+        if (item.pending && (await persist()) === false) return false;
+        continue;
+      }
       const commentUrl = item[kind + 'Url'];
       const reconcile = Boolean(item[kind + 'Receipt']);
       const receipt = (item[kind + 'Receipt'] ??= globalThis.crypto.randomUUID());
@@ -103,14 +106,17 @@ export async function publishMemoryReports(session, { pullRequestUrl, runCommand
         item.pending = true;
         item.target = target;
         if (verbose) console.warn(diagnoseFailure('Memory ' + kind + ' publication', posted.error, { attempt: item.number }).message);
-        persist();
+        await persist();
         return false;
       }
       item.target = target;
       item[kind + 'Url'] = url;
       item[kind + 'Body'] = body;
       delete item.pending;
-      persist();
+      if ((await persist()) === false) {
+        item.pending = true;
+        return false;
+      }
     }
   }
   return true;

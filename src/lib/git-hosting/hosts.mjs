@@ -87,3 +87,15 @@ export function parseCloudUrl(original) {
   const canonical = buildUrl({ provider, owner, repo, type, number });
   return { valid: true, original, provider, hostname, protocol: 'https', path: new URL(canonical).pathname, type, owner, repo, number, canonical, normalized: canonical + (match[3] || ''), repairs: [], recovered: false };
 }
+
+// Native discussion handles stay scoped to the exact review or issue.
+export function commentUrlFor(target, id) {
+  const provider = parseCloudUrl(target)?.provider;
+  const fragment = provider === 'gitlab' ? '#note_' : provider === 'bitbucket' ? '#comment-' : '#issuecomment-';
+  return target + fragment + id;
+}
+
+export function commentIdFor(target, url) {
+  const id = /([0-9]+)$/.exec(url || '')?.[1];
+  return id && commentUrlFor(target, id) === url ? id : null;
+}

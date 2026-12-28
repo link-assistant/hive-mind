@@ -1,3 +1,4 @@
+import { commentUrlFor } from '../../git-hosting/hosts.mjs';
 import { withLaunchConfirmation } from '../../../recovery/tool-start.mjs';
 import { toolMemoryReport, monitorOwnsInterruption } from './memory-interruption.mjs';
 import { emitSolveProgress } from './progress.mjs';
@@ -86,7 +87,7 @@ export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv =
     }
     const enabled = resolveOnSessionKillPolicy({ argv, env }) === 'resume';
     const target = $ && owner && repo && prNumber ? hostingPullUrl(owner, repo, prNumber) : null;
-    memory = toolMemoryReport({ result, used, maxAttempts, at: new Date(now()).toISOString(), target, managed: monitorOwnsInterruption(result, env), attach: !!(argv.attachLogs || argv['attach-logs']), post: (body, id) => postComment({ $, owner, repo, targetNumber: prNumber, body, commentId: id }) });
+    memory = toolMemoryReport({ result, used, maxAttempts, at: new Date(now()).toISOString(), target, managed: monitorOwnsInterruption(result, env), attach: !!(argv.attachLogs || argv['attach-logs']), post: postComment === postTrackedComment ? undefined : (body, id) => postComment({ $, owner, repo, targetNumber: prNumber, body, commentId: id }) });
     if (memory) {
       memory.item.stopped = !enabled || used >= maxAttempts || typeof runIteration !== 'function';
       await memory.send();
@@ -116,12 +117,12 @@ export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv =
         await memory.send();
       }
       await announce([RECOVERY_LIFECYCLE_MARKER, event.restart, formatRecoveryLifecycle(event)].filter(Boolean).join('\n'));
-      if (commentId) event.commentUrl = `${hostingPullUrl(owner, repo, prNumber)}#issuecomment-${commentId}`;
+      if (commentId) event.commentUrl = commentUrlFor(target, commentId);
       await log(recoveryLogLine(event));
     };
     await announce(buildToolKillWarningComment({ tool: argv.tool, sessionId, attempt: used, maxAttempts, delayMs }));
     if (memory) await record('waiting', { delayMs });
-    else await log(recoveryLogLine({ kind: 'tool', phase: 'waiting', attempt: used, startedAt, delayMs, at: startedAt, ...(commentId ? { commentUrl: `${hostingPullUrl(owner, repo, prNumber)}#issuecomment-${commentId}` } : {}) }));
+    else await log(recoveryLogLine({ kind: 'tool', phase: 'waiting', attempt: used, startedAt, delayMs, at: startedAt, ...(commentId ? { commentUrl: commentUrlFor(target, commentId) } : {}) }));
     if (delayMs > 0) {
       emitSolveProgress({ phase: 'sleeping', provider: argv.tool, reason: 'recovery-backoff', since: startedAt, nextCheck: new Date(Date.parse(startedAt) + delayMs).toISOString() });
       await log(`   ⏳ Waiting ${Math.round(delayMs / 1000)}s before resuming to spread recovery launches.`);

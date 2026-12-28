@@ -1,3 +1,4 @@
+import { commentIdFor } from '../../../lib/git-hosting/hosts.mjs';
 import { taskOperation } from '../../../lib/sessions/task-operation.mjs';
 import { taskLink } from '../../../lib/sessions/task-target.mjs';
 import { mergeEvidence } from '../../../lib/sessions/stop-outcome.mjs';
@@ -24,7 +25,7 @@ export function sessionEvidence(info) {
         for (const key of ['startedAt', 'observedAt']) if (Number.isFinite(Date.parse(item[key]))) result[key] = new Date(item[key]).toISOString();
         if (/^(?:completed successfully|outcome unknown|ended with exit code \d{1,3}|tool completed successfully|tool attempt failed)$/.test(item.outcome)) result.outcome = item.outcome;
         if (['pending', 'published', 'unavailable'].includes(item.attachment)) result.attachment = item.attachment;
-        for (const key of ['warningUrl', 'startUrl']) if (record.prUrl && typeof item[key] === 'string' && item[key].startsWith(record.prUrl + '#') && /^#issuecomment-\d+$/.test(item[key].slice(record.prUrl.length))) result[key] = item[key];
+        for (const key of ['warningUrl', 'startUrl']) if (record.prUrl && commentIdFor(record.prUrl, item[key])) result[key] = item[key];
         return result;
       });
   }

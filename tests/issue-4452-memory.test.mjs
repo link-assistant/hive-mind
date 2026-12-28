@@ -240,3 +240,42 @@ test('4427 preserved solver telemetry has one fresh interruption and no fresh ki
   assert.equal(warning.peak, 2079821824);
   assert.equal(warning.delta, 2);
 });
+
+import { sessionEvidence } from '../src/hive-manager/task/lib/session-evidence.mjs';
+for (const [target, fragment, author] of [
+  ['https://gitlab.com/group/project/-/merge_requests/8', '#note_', '55'],
+  ['https://bitbucket.org/group/project/pull-requests/8', '#comment-', '{11111111-2222-3333-4444-555555555555}'],
+]) {
+  test('reconcile a lost native receipt, then edit both comments ' + target, async () => {
+    const cards = [];
+    let session = { resolvedPullRequestUrl: target, memoryReports: [{ number: 1, interrupted: true, startedAt: '2026-12-27T01:00:00Z', attachment: 'pending' }] };
+    const runCommand = async (_, raw) => {
+      const args = raw.slice(raw.findIndex(arg => arg === 'pr' || arg === 'api'));
+      if (args[0] === 'pr') {
+        cards.push(await readFile(args.at(-1), 'utf8'));
+        return cards.length === 1 ? { code: 1, stderr: 'lost response' } : { code: 0, stdout: target + fragment + cards.length };
+      }
+      if (args[1] === 'user') return { code: 0, stdout: author };
+      if (args.includes('--paginate')) {
+        assert.equal(args[1], 'repos/group/project/pulls/8/conversation');
+        assert.ok(args.at(-1).includes(author));
+        assert.ok(args.at(-1).includes(cards[0].match(/hive-receipt [0-9a-f-]+/)[0]));
+        return { code: 0, stdout: '1' };
+      }
+      const id = Number(args[1].split('/').pop());
+      assert.equal(args[1], 'repos/group/project/pulls/8/conversation/' + id);
+      cards[id - 1] = JSON.parse(await readFile(args[args.indexOf('--input') + 1], 'utf8')).body;
+      return { code: 0, stdout: target + fragment + id };
+    };
+    assert.equal(await publishMemoryReports(session, { runCommand }), false);
+    session = globalThis.structuredClone(session);
+    assert.equal(await publishMemoryReports(session, { runCommand }), true);
+    Object.assign(session.memoryReports[0], { attachment: 'unavailable', outcome: 'completed successfully' });
+    assert.equal(await publishMemoryReports(session, { runCommand }), true);
+    assert.equal(cards.length, 2);
+    assert.match(cards[0], /unavailable/);
+    assert.ok(cards[1].includes(target + fragment + '1'));
+    assert.match(cards[1], /completed successfully/);
+    assert.equal(sessionEvidence(session).memoryReports[0].startUrl, target + fragment + '2');
+  });
+}

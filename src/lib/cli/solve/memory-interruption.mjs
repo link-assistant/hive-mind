@@ -1,3 +1,4 @@
+import { commentUrlFor, commentIdFor } from '../../git-hosting/hosts.mjs';
 import { observeMemory, publishMemoryReports } from '../../sessions/memory-report.mjs';
 
 export function freshInterruption(result) {
@@ -21,10 +22,12 @@ export function toolMemoryReport({ result, used, maxAttempts, at, target, post, 
     if (!managed && target)
       await publishMemoryReports(session, {
         pullRequestUrl: target,
-        publish: async ({ body, commentUrl }) => {
-          const posted = await post(body, commentUrl?.split('#issuecomment-')[1] || null);
-          return { posted: !!posted?.ok, url: posted?.commentId ? target + '#issuecomment-' + posted.commentId : commentUrl };
-        },
+        publish: !post
+          ? undefined
+          : async ({ body, commentUrl, receipt }) => {
+              const posted = await post(body + '\n\n<!-- hive-receipt ' + receipt + ' -->', commentIdFor(target, commentUrl));
+              return { posted: !!posted?.ok, url: posted?.commentId ? commentUrlFor(target, posted.commentId) : commentUrl };
+            },
       });
   };
   return { item, send };

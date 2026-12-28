@@ -51,11 +51,11 @@ export function noticeEntry(row) {
 }
 
 // For local, authorized inspection only. Do not publish the operation hashes.
-export function unverified(db, bot) {
+export function unverified(db, bot, privateReview = false) {
   const rows = [];
   function add(entry) {
     const probe = request(entry);
-    if (probe) rows.push({ key: probe.key, method: probe.method, part: entry.part, service: entry.service });
+    if (probe) rows.push(privateReview ? { ...probe, ...entry } : { key: probe.key, method: probe.method, part: entry.part, service: entry.service });
   }
   for (const row of db.prepare("SELECT service,owner,operation,part,intent,checkpoint FROM network_operations WHERE service IN ('telegram','bot-api') AND status='verify' AND (? IS NULL OR owner=?)").iterate(bot ?? null, String(bot))) add({ ...row, intent: JSON.parse(row.intent), checkpoint: JSON.parse(row.checkpoint) });
   for (const row of db.prepare('SELECT * FROM outgoing WHERE next=? AND (? IS NULL OR bot=?)').iterate(Number.MAX_SAFE_INTEGER, bot ?? null, bot ?? null)) add(noticeEntry(row));

@@ -1,7 +1,7 @@
 // Optional original Bot API update pages from a separately trusted archive.
 // Authority is separate from bot credentials and never inferred from logs.
-import { createHmac, timingSafeEqual } from 'node:crypto';
-import { open, constants } from 'node:fs/promises';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { open, constants, lstat, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 async function privateFile(path, limit) {
@@ -61,6 +61,66 @@ export function trustedArchive(env = process.env, now = Date.now) {
     if (!/^[0-9a-f]{64}$/.test(query.key)) return;
     const page = await signedPage(query, 'receipt-' + query.key);
     if (page?.key === query.key && page.method === query.method) return page.messages;
+  };
+  // Producer API. Require a separate trusted connector to inspect the
+  // original update or exact accepted attempt. Never sign the input alone.
+  function scopeOf({ bot, chat, topic }) {
+    const scope = [bot, chat, topic].join('_');
+    if (![bot, chat, topic].every(Number.isSafeInteger) || !scopes.has(scope)) throw new Error('Unauthorized archive scope');
+    return scope;
+  }
+  async function publish(name, page) {
+    const stat = await lstat(dir);
+    if (!stat.isDirectory() || stat.uid !== process.getuid?.() || stat.mode & 0o077) throw new Error('Unsafe archive directory');
+    const key = await privateFile(secret, 4096);
+    if (key.length < 32) throw new Error('Missing archive credential');
+    const mac = createHmac('sha256', key).update(JSON.stringify(page)).digest('hex');
+    const data = Buffer.from(JSON.stringify({ page, mac }));
+    if (data.length > 1024 * 1024 || now() - page.checked > 300000) throw new Error('Archive page exceeds limits');
+    const tmp = join(dir, '.pending-' + randomUUID());
+    const handle = await open(tmp, 'wx', 0o600);
+    try {
+      try {
+        await handle.writeFile(data);
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      await rename(tmp, join(dir, name + '.json'));
+    } finally {
+      await rm(tmp, { force: true });
+    }
+  }
+  history.publishHistory = async ({ bot, chat, topic, after }, updates, review) => {
+    const scope = scopeOf({ bot, chat, topic });
+    if (!Number.isSafeInteger(after) || after < 0 || !Array.isArray(updates) || updates.length > 100 || typeof review !== 'function') throw new Error('Invalid archive page');
+    const checked = now();
+    let last = after;
+    const records = [];
+    for (const update of JSON.parse(JSON.stringify(updates))) {
+      const m = update.message;
+      if (!Number.isSafeInteger(update.update_id) || Object.keys(update).length !== 2 || m?.chat?.id !== chat || (m.message_thread_id ?? 0) !== topic || m.edit_date || !Number.isSafeInteger(m.date) || m.date * 1000 > checked || !Number.isSafeInteger(m.message_id) || m.message_id <= last) throw new Error('Invalid archive scope or revision');
+      // eslint-disable-next-line no-await-in-loop -- bounded ordered reviews respect the archive request budget
+      const { authorized, current, priorEffect } = await review({ bot, update: globalThis.structuredClone(update) });
+      if (authorized !== true || current !== true || priorEffect !== 'absent') throw new Error('Archive replay unsafe');
+      records.push({ authorized, current, priorEffect, update });
+      last = m.message_id;
+    }
+    await publish(scope + '_' + after, { bot, chat, topic, after, checked, records });
+  };
+  history.publishReceipt = async (query, verify) => {
+    const { bot, chat, topic, key, method, count } = query;
+    scopeOf({ bot, chat, topic });
+    const checked = now();
+    if (!/^[0-9a-f]{64}$/.test(key) || typeof method !== 'string' || !(method === 'sendMediaGroup' ? Number.isSafeInteger(count) && count >= 2 && count <= 10 : count === 1)) throw new Error('Invalid receipt request');
+    const proof = await verify(query);
+    if (proof?.unique !== true || proof.key !== key || !Array.isArray(proof.messages) || proof.messages.length !== count) throw new Error('Unverified receipt');
+    const messages = proof.messages.map(m => {
+      if (!Number.isSafeInteger(m?.message_id) || m.message_id <= 0 || m.from?.id !== bot || m.from?.is_bot !== true || m.chat?.id !== chat || (m.message_thread_id ?? 0) !== topic) throw new Error('Invalid receipt route');
+      return m.message_id;
+    });
+    if (new Set(messages).size !== count) throw new Error('Duplicate receipt');
+    await publish('receipt-' + key, { bot, chat, topic, key, method, checked, messages });
   };
   return history;
 }

@@ -430,6 +430,12 @@ test('only an independently signed exact receipt can settle a lost message respo
   const recovered = await state.open({ readReceipt: archive.receipt });
   const requests = recovered.unverified(10);
   assert.equal(requests.length, 3);
+  const privateQueries = recovered.pendingReview(10);
+  assert.deepEqual(
+    privateQueries.map(q => q.key),
+    requests.map(q => q.key)
+  );
+  assert.ok(privateQueries.every(q => q.intent && q.bot === 10 && q.chat === 42));
   assert.deepEqual(intakeHealth(state.dir, { receipts: true }).unverified, requests);
   assert.doesNotMatch(JSON.stringify(requests), /private|chat_id/);
   const stage = async (overrides = {}, signer = key) =>
@@ -700,4 +706,39 @@ test('a late earlier archive page is reconciled without replaying newer handled 
     store.events.due(10).map(e => e.update_id),
     [1, 2]
   );
+});
+
+test('private archive producer publishes only freshly reviewed scoped history and unambiguous independent receipts', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'trusted-writer-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'key');
+  await writeFile(path, randomBytes(32), { mode: 0o600 });
+  const archive = trustedArchive({ HIVE_MIND_TELEGRAM_ARCHIVE: dir, HIVE_MIND_TELEGRAM_ARCHIVE_CONSENT: '1', HIVE_MIND_TELEGRAM_ARCHIVE_SCOPES: '10_42_0', HIVE_MIND_TELEGRAM_ARCHIVE_KEY_FILE: path }, () => 100000);
+  const scope = { bot: 10, chat: 42, topic: 0 };
+  const query = { ...scope, after: 0, limit: 100 };
+  const message = update(7, '/queue');
+  const review = async () => ({ authorized: true, current: true, priorEffect: 'absent' });
+  await assert.rejects(
+    archive.publishHistory(query, [message], async () => ({ authorized: true, current: true })),
+    /unsafe/
+  );
+  await assert.rejects(archive.publishHistory({ ...query, chat: 43 }, [message], review), /scope/);
+  await archive.publishHistory(query, [message], review);
+  assert.deepEqual(await archive(query), [message]);
+  const request = { ...scope, key: 'a'.repeat(64), method: 'sendMessage', count: 1 };
+  const proof = { key: request.key, unique: true, messages: [{ message_id: 29, chat: { id: 42 }, from: { id: 10, is_bot: true } }] };
+  await assert.rejects(
+    archive.publishReceipt(request, async () => ({ ...proof, unique: false })),
+    /receipt/
+  );
+  await assert.rejects(
+    archive.publishReceipt(request, async () => ({ ...proof, key: 'b'.repeat(64) })),
+    /receipt/
+  );
+  await assert.rejects(
+    archive.publishReceipt(request, async () => ({ ...proof, messages: [{ ...proof.messages[0], message_thread_id: 5 }] })),
+    /receipt/
+  );
+  await archive.publishReceipt(request, async () => proof);
+  assert.deepEqual(await archive.receipt(request), [29]);
 });

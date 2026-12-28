@@ -473,7 +473,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
       });
     }
   }
-  return { unverified: bot => unverified(db, bot), account: accountOutbox({ db, transaction, now, retentionDays }), transport: botTransport(db), lastPoll: bot => db.prepare('SELECT at FROM polls WHERE bot=?').get(bot)?.at, acknowledgements: acknowledgementStore(db, now), events, history: historyReader(db, now, capture, transaction), poll, results, capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
+  return { pendingReview: bot => unverified(db, bot, true), unverified: bot => unverified(db, bot), account: accountOutbox({ db, transaction, now, retentionDays }), transport: botTransport(db), lastPoll: bot => db.prepare('SELECT at FROM polls WHERE bot=?').get(bot)?.at, acknowledgements: acknowledgementStore(db, now), events, history: historyReader(db, now, capture, transaction), poll, results, capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
 }
 
 async function sendWithReceipt(receipt, api, method, payload, args, durable = true) {

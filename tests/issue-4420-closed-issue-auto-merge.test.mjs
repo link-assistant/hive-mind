@@ -125,7 +125,8 @@ case "$*" in
   "api repos/o/ui"|"api repos/o/ui --jq "*) echo '{"full_name":"o/ui","default_branch":"main"}' ;;
   */sub_issues*) echo '[[]]' ;;
   "api graphql "*) echo '[{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{"nodes":[{"number":337,"repository":{"nameWithOwner":"o/ui"}}]}}}}}]' ;;
-  */check-runs*) echo '[{"check_runs":[{"name":"tests","status":"completed","conclusion":"success"}]}]' ;;
+  */check-runs*) echo '[{"total_count":1,"check_runs":[{"id":1,"app":{"slug":"github-actions"},"head_sha":"${sha}","name":"tests","status":"completed","conclusion":"success"}]}]' ;;
+  */commits/${sha}/status*) echo '[{"sha":"${sha}","total_count":0,"statuses":[]}]' ;;
   *) echo '[]' ;;
 esac
 `,

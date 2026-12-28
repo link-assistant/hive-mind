@@ -9,7 +9,6 @@
  */
 
 import { taskOperation, taskKey } from '../../sessions/task-operation.mjs';
-import { canonicalizeGitHubUrl as canonicalizeQueueUrl } from '../../github/urls/url-parser.mjs';
 import { t } from '../../i18n/i18n.mjs';
 import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
 import { QUEUE_CONFIG } from '../../queue/config.mjs';
@@ -59,9 +58,10 @@ export const solveQueueDependencyMethods = {
     return null;
   },
   /** The most recent finished (started, failed or cancelled) item for a URL. */
-  findRecentByUrl(url) {
-    const key = canonicalizeQueueUrl(url);
-    const items = [...this.completed, ...this.failed, ...(this.cancelled || [])].filter(item => taskKey(item.url, taskOperation(item)) === key);
+  findRecentByUrl(url, operation) {
+    // A URL-only /after reference can name any operation, just like findByUrl.
+    const key = taskKey(url);
+    const items = [...this.completed, ...this.failed, ...(this.cancelled || [])].filter(item => taskKey(item.url) === key && (!operation || taskOperation(item) === operation));
     const at = item => new Date(item.sessionOutcome?.finishedAt || item.startedAt || item.createdAt).getTime() || 0;
     return items.sort((a, b) => at(b) - at(a))[0] || null;
   },

@@ -81,6 +81,9 @@ test('an ambiguous URL stop requires an explicit task ID', async () => {
   assert.equal(queue.queue.length, 2);
   await stop(second.id);
   assert.deepEqual(queue.queue, [first]);
+  assert.equal(queue.findRecentByUrl(alias), second);
+  assert.equal(queue.findRecentByUrl(alias, second.operation), second);
+  assert.equal(queue.findRecentByUrl(alias, first.operation), null);
   assert.equal(taskOperation({ command: 'fix', args: ['–update-all-dependencies'] }), second.operation);
   assert.notEqual(taskOperation({ command: 'fix', args: [] }), second.operation);
 });

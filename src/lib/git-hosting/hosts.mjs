@@ -96,6 +96,8 @@ export function commentUrlFor(target, id) {
 }
 
 export function commentIdFor(target, url) {
-  const id = /([0-9]+)$/.exec(url || '')?.[1];
-  return id && commentUrlFor(target, id) === url ? id : null;
+  const prefix = commentUrlFor(target, '');
+  if (typeof url !== 'string' || !url.startsWith(prefix)) return null;
+  const id = url.slice(prefix.length);
+  return /^[0-9]+$/.test(id) ? id : null;
 }

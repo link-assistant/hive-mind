@@ -1,3 +1,4 @@
+import { workerEvidence } from '../../../lib/sessions/worker-progress.mjs';
 import { commentIdFor } from '../../../lib/git-hosting/hosts.mjs';
 import { taskOperation } from '../../../lib/sessions/task-operation.mjs';
 import { taskLink } from '../../../lib/sessions/task-target.mjs';
@@ -8,6 +9,8 @@ import { taskUuidPattern } from '../../../lib/cli/tasks/launch-failure.mjs';
 // journal entry by execution UUID, never by repository or reusable name.
 export function sessionEvidence(info) {
   const record = {};
+  const worker = workerEvidence(info.worker);
+  if (worker) record.worker = worker;
   if (['ready', 'verify', 'blocked', 'confirmed'].includes(info.completionDelivery)) record.completionDelivery = info.completionDelivery;
   if (info.command || info.operation) record.operation = taskOperation(info);
   const issue = taskLink(info.resolvedIssueUrl || info.issueUrl || info.urlContext?.resolvedIssueUrl || info.fixProgress?.issueUrl || info.url);

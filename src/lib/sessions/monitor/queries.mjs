@@ -301,7 +301,7 @@ export function createSessionRegistryQueries({ activeSessions, normalizeSessionU
         // Issue #2408: a recovery session restarts `startTime`; the queue shows
         // the whole work's active time and how often it had to be recovered.
         rootStartTime: sessionInfo.rootStartTime || null,
-        ...(sessionInfo.solveProgress || sessionInfo.fixProgress ? { progress: currentProgress(sessionInfo) } : {}),
+        ...(sessionInfo.solveProgress || sessionInfo.fixProgress || sessionInfo.worker ? { progress: currentProgress(sessionInfo) } : {}),
         recoveries: sessionInfo.killRecoveryResumed && Number.isFinite(sessionInfo.killRecoveryAttempts) ? sessionInfo.killRecoveryAttempts : 0,
         isolationBackend: sessionInfo.isolationBackend || null,
       });

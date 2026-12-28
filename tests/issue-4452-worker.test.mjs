@@ -1,0 +1,152 @@
+// @hive-mind-test-suite default,pr-essential
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile, appendFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { reportRecoveryLifecycle } from '../src/lib/sessions/recovery-lifecycle.mjs';
+import { sessionEvidence } from '../src/hive-manager/task/lib/session-evidence.mjs';
+import { currentProgress } from '../src/lib/sessions/current-progress.mjs';
+import { startKillRecoverySession } from '../src/lib/sessions/kill/resume.mjs';
+import { withWorkerCheckpoint, createWorkerCheckpoint } from '../src/lib/cli/tasks/worker-checkpoint.mjs';
+import { openWorkerGit } from '../src/lib/cli/tasks/worker-git.mjs';
+import { latestWorker } from '../src/lib/sessions/worker-progress.mjs';
+import { restartBody } from '../src/lib/sessions/memory-report.mjs';
+import { prepareRecoveryWorkspace } from '../src/recovery/workspace.mjs';
+import { summarizeTaskEvidence } from '../src/hive-manager/task/lib/evidence.mjs';
+const at = time => '2026-12-28T' + time + '.000Z';
+const sample = { id: 'aaaaaaaa-1111-4222-8333-444444444444', at: at('17:11:42'), local: '112abc507'.padEnd(40, '1'), pushed: '49c240ed2'.padEnd(40, '2'), localCount: 77, pushedCount: 75, ahead: 2, pinned: true, ci: 'running', run: 52315489031, activity: at('16:22:21'), wake: at('17:17:21'), wait: 'ci' };
+const marker = data => '[HIVE-MIND WORKER] ' + JSON.stringify(data) + '\n';
+async function fixture(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'worker-evidence-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+test('Translator 91 replay separates the recovery number, attempt, session and execution, and ignores monitor writes', async t => {
+  const dir = await fixture(t);
+  const logPath = join(dir, 'task.log');
+  await writeFile(logPath, marker(sample));
+  let now = Date.parse(at('17:12:05'));
+  const sessionInfo = { logPath, killRecoveryResumed: true, killRecoveryAttempts: 2, killRecoveryLogStartBytes: 0, startTime: at('06:57:43'), sessionId: '27d5a167-c9b4-4ab1-8b8e-d25d9c916d79', executionUuid: '53946b31-9081-458f-a29e-219f72bc7f7e' };
+  const report = () => reportRecoveryLifecycle({ sessionName: sessionInfo.sessionId, sessionInfo, options: { recoveryNow: () => now } });
+  const card = await report();
+  assert.match(card, /Attempt 3 · recovery 2/);
+  for (const text of [sample.id, sessionInfo.sessionId, sessionInfo.executionUuid, '112abc507', '49c240ed2', '75 pushed', '2 unpushed', 'CI run 52315489031', '17:17:21', 'Waiting for CI']) assert.ok(card.includes(text), text);
+  assert.equal(currentProgress(sessionInfo).waiting, true);
+  assert.equal(sessionEvidence(sessionInfo).worker.ahead, 2);
+  assert.equal(await report(), null);
+  now = Date.parse(at('17:13:01'));
+  await appendFile(logPath, marker({ ...sample, at: at('17:13:00'), ci: 'success' }));
+  assert.match(await report(), /CI finished before wake/);
+  now = Date.parse(at('17:17:24'));
+  assert.match(await report(), /overdue/);
+  assert.equal(sessionInfo.recoveryLifecycle.lastOutputAt, undefined);
+  await appendFile(logPath, marker({ ...sample, at: at('17:17:29'), activity: at('17:17:29'), ci: 'success', wake: null, wait: null }));
+  now = Date.parse(at('17:17:30'));
+  assert.doesNotMatch(await report(), /overdue|Waiting for CI/);
+  now += 11 * 60000;
+  assert.match(await report(), /possibly stalled/);
+  assert.equal(sessionInfo.recoveryLifecycle.lastOutputAt, undefined);
+});
+
+test('typed wait and early CI completion are independent of the sampling timer', async () => {
+  let now = Date.parse(at('16:22:21'));
+  const events = [];
+  let ci = 'running';
+  const observer = createWorkerCheckpoint(
+    async run => ({ run, ci, local: sample.local, pushed: sample.pushed }),
+    entry => events.push(entry),
+    () => now
+  );
+  observer.observe({ type: 'item.completed', item: { type: 'command_execution', command: "/bin/bash -lc 'gh run view 52315489031 --repo link-foundation/universal-translator'" } }, true);
+  await observer.sample();
+  const request = { type: 'mcp_tool_call', tool: 'sleep', server: 'clock', arguments: { duration_ms: 3300000 } };
+  observer.observe({ type: 'item.started', item: request }, false);
+  assert.equal(events.at(-1).wait, 'ci');
+  assert.equal(events.at(-1).wake, sample.wake);
+  ci = 'success';
+  now += 600000;
+  await observer.sample();
+  const current = events.at(-1);
+  assert.equal(current.run, sample.run);
+  assert.equal(current.activity, sample.activity);
+  assert.match(restartBody({ number: 2, worker: current, workerUpdated: current.at }), /CI finished before wake/);
+  observer.observe({ type: 'item.completed', item: request }, true);
+  assert.equal(events.at(-1).wake, undefined);
+  observer.observe({ type: 'item.completed', item: { type: 'agent_message', text: 'gh run view 123' } }, true);
+  observer.observe({ type: 'item.started', item: { type: 'command_execution', command: 'sleep 60' } }, false);
+  assert.equal(events.at(-1).wait, 'sleep');
+  await observer.stop();
+});
+
+test('head counts use a real attempt baseline, validated PR and exact CI revision', async t => {
+  const tempDir = await fixture(t);
+  const git = (...args) => execFileSync('git', args, { cwd: tempDir, encoding: 'utf8' }).trim();
+  const commit = message => {
+    git('-c', 'user.name=Example', '-c', 'user.email=fixture@example.test', 'commit', '-q', '--allow-empty', '-m', message);
+    return git('rev-parse', 'HEAD');
+  };
+  git('init', '-q', '-b', 'topic');
+  git('remote', 'add', 'origin', 'https://github.com/example/project.git');
+  commit('earlier attempts');
+  const params = { tempDir, branchName: 'topic', owner: 'example', repo: 'project', prNumber: 91 };
+  let pushed,
+    ciHead,
+    ref = 'topic';
+  const read = async path => (path === 'pulls/91' ? { number: 91, head: { ref, repo: { full_name: 'example/project' }, sha: pushed } } : { id: sample.run, head_sha: ciHead, status: 'completed', conclusion: 'success' });
+  const probe = await openWorkerGit(params, undefined, read);
+  const { createRetryProgressObserver } = await import('../src/lib/agents/tools/runtime/retry-progress.mjs');
+  const { parseCodexExecJsonOutput } = await import('../src/lib/agents/tools/codex.mjs');
+  const lines = [];
+  await withWorkerCheckpoint(
+    { ...params, log: line => lines.push(line) },
+    async () => {
+      const { observe } = createRetryProgressObserver({ tool: 'codex', budget: { recordProgress: () => false } });
+      const send = (type, command) => parseCodexExecJsonOutput(JSON.stringify({ type, item: { type: 'command_execution', command, status: 'completed', exit_code: 0 } }), {}, null, { onEvent: observe });
+      send('item.completed', 'gh run view 52315489031 --json status,conclusion');
+      send('item.started', 'sleep 3300');
+    },
+    read
+  );
+  assert.equal(latestWorker(lines.join('\n'), {}, Date.now()).wait, 'ci');
+  pushed = commit('published');
+  commit('local one');
+  const local = commit('local two');
+  ciHead = local;
+  const evidence = await probe(sample.run);
+  assert.equal(evidence.ci, undefined);
+  assert.deepEqual([evidence.local, evidence.pushed, evidence.localCount, evidence.pushedCount, evidence.ahead, evidence.pinned], [local, pushed, 3, 1, 2, true]);
+  ciHead = pushed;
+  assert.equal((await probe(sample.run)).ci, 'success');
+  ref = 'other';
+  assert.equal((await probe(sample.run)).pushed, undefined);
+  const unavailable = await openWorkerGit(params, undefined, async () => {
+    throw new Error('offline');
+  });
+  assert.equal((await unavailable()).ahead, undefined);
+  const last = commit('between samples');
+  await prepareRecoveryWorkspace(tempDir);
+  git('reset', '--soft', pushed);
+  for (const sha of [local, last]) assert.equal(git('rev-parse', 'refs/hive-mind/retained/' + sha), sha);
+});
+
+test('fresh recovery cannot silently orphan local commits', async () => {
+  const sessionInfo = { worker: sample, isolationBackend: 'docker' };
+  const events = [];
+  const unexpected = () => assert.fail('fresh clone would omit local work');
+  const outcome = await startKillRecoverySession({ sessionInfo, sessionName: 'worker', plan: { shouldResume: true, command: { args: [] }, attempt: 3 }, runner: { generateSessionId: unexpected, executeWithIsolation: unexpected }, trackSession: unexpected, skipInPlace: 'workspace unavailable', sleep: async () => {}, onLifecycle: event => events.push(event) });
+  assert.equal(outcome.reason, 'unpushed-workspace-required');
+  assert.match(events.at(-1).reason, /original workspace/);
+});
+
+test('manager excludes quoted, future, malformed and prior-attempt samples and arbitrary metadata', () => {
+  const now = Date.parse(at('17:12:05'));
+  const attempt = { startTime: at('17:00:00') };
+  const invalid = 'quoted ' + marker(sample) + marker({ ...sample, at: at('17:13:00') }) + marker({ ...sample, id: 'secret' }) + marker({ ...sample, at: at('16:59:59') });
+  assert.equal(latestWorker(invalid, attempt, now), null);
+  const text = marker({ ...sample, at: '2025-01-01T00:00:00.000Z', secret: 'private', ci: 'private', wait: 'private' });
+  const report = summarizeTaskEvidence({ text, available: true }, {});
+  assert.equal(report.worker.pushed, sample.pushed);
+  assert.doesNotMatch(JSON.stringify(report.worker), /private/);
+});

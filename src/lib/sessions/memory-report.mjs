@@ -1,3 +1,4 @@
+import { formatWorker, workerEvidence } from './worker-progress.mjs';
 import { diagnoseFailure } from '../runtime/errors/diagnosis.mjs';
 import { postKillRecoveryNotice } from './kill/recovery.mjs';
 import { hasCgroupOom, hasMainOom } from '../../recovery/oom.mjs';
@@ -31,6 +32,8 @@ export function warningBody(item) {
 
 export function restartBody(item) {
   const lines = ['## 🤖 AI Work Session Started', '', 'Automatically resumed at ' + item.startedAt + ' after [the OOM interruption](' + item.warningUrl + ')' + (item.maxAttempts ? ' (recovery ' + item.recovery + '/' + item.maxAttempts + ')' : '') + '.', '', 'Attempt ' + (item.number + 1) + ' · ' + (item.outcome || 'running') + '.'];
+  const worker = workerEvidence(item.worker);
+  if (worker) lines.push('', formatWorker(worker, Date.parse(item.workerUpdated), !item.outcome));
   if (item.runtimeLine) lines.push('', item.runtimeLine);
   return lines.join('\n');
 }

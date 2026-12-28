@@ -1,3 +1,4 @@
+import { withWorkerCheckpoint } from './worker-checkpoint.mjs';
 import { randomUUID } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -33,7 +34,7 @@ export async function runAutonomousTask(tool, params, execute) {
     ...(tool === 'opencode' ? { OPENCODE_DISABLE_AUTOUPDATE: 'true' } : {}),
   };
   try {
-    return await execute(params, taskEnv);
+    return await withWorkerCheckpoint(params, () => execute(params, taskEnv));
   } finally {
     if (process.platform !== 'linux') {
       await params.log?.('Worker cleanup unavailable without Linux procfs.', { verbose: true });

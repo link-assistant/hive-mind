@@ -196,6 +196,10 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
 
     if (!inPlace.resumed) {
       if (sessionInfo.stopRequestedByUser) return stopped();
+      if (sessionInfo.retainedHead || sessionInfo.worker?.ahead > 0) {
+        await notify({ phase: 'failed', attempt: plan.attempt, reason: 'Unpushed commits require the original workspace. A fresh clone cannot restore them.' });
+        return fail('unpushed-workspace-required');
+      }
       if (inPlace.unverifiedDisk || inPlace.reason === 'container-unverified') {
         await notify({ phase: 'failed', attempt: plan.attempt, reason: inPlace.error });
         return fail(inPlace.unverifiedDisk ? 'disk-unverified' : inPlace.reason);
@@ -229,6 +233,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
       newSessionId,
       {
         ...sessionInfo,
+        worker: undefined,
         containerName,
         dockerContainerName: containerName,
         sessionNameHistory: [...new Set([...(sessionInfo.sessionNameHistory || []), sessionInfo.dockerContainerName || sessionName])],

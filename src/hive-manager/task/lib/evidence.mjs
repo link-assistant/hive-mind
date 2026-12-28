@@ -1,3 +1,4 @@
+import { latestWorker } from '../../../lib/sessions/worker-progress.mjs';
 import { readAgentLimit } from '../../../lib/agents/codex/agent-limit-log.mjs';
 import { sessionEvidence } from './session-evidence.mjs';
 import { providerObservations } from './worker-observations.mjs';
@@ -163,6 +164,8 @@ export function summarizeTaskEvidence({ available, bounded, text = '', initialLi
     const command = String(attempt.command ?? '');
     if (command.includes('/tmp/hive-mind-disk-baseline-') && command.includes('while [ ! -e "$gate" ];') && launchFailure.running === false) launch.taskNeverStarted = true;
   }
+  const worker = latestWorker(text || '', attempt, Date.now());
+  if (worker) launch.worker = worker;
   if (attempt.memoryReports) launch.memoryReports = sessionEvidence(attempt).memoryReports;
   if (attempt.stopOutcome) launch.stopOutcome = attempt.stopOutcome;
   if (!available) return { available, signature, ...launch };

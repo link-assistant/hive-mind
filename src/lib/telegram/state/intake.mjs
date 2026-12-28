@@ -7,6 +7,7 @@ import { acknowledgementStore } from './acknowledgements.mjs';
 import { createEvents, eventHealth } from './events.mjs';
 import { accountOutbox, botTransport } from './adapters.mjs';
 import { trustedArchive } from './archive.mjs';
+import { matchesMessage, unverified, confirmedMessages, noticeEntry } from './receipt-proof.mjs';
 import { historyReader } from './history.mjs';
 import { pollingHealth, pollingState } from './polling.mjs';
 import { createResultQueue } from './results.mjs';
@@ -78,11 +79,11 @@ function report(db, now) {
   return { events: eventHealth(db, now), intervals, polls, results, uncertain: db.prepare('SELECT count(*) n FROM outgoing WHERE next=?').get(inFlight).n, gaps, topics: lag.topics, lastProcessed: lag.lastProcessed, pending: stats.pending, oldestMs: stats.oldest ? now - stats.oldest : 0, preview, recent, checkpoints: db.prepare("SELECT high,at,max(0,? - at) ageMs,(SELECT count(*) FROM receipts r WHERE r.bot=c.bot AND r.id<=c.high AND r.state IN ('pending','routing','claimed','reading','launching','ambiguous','expired')) unresolvedThroughCheckpoint FROM checkpoints c").all(now), outgoing: db.prepare('SELECT count(*) n FROM outgoing WHERE next<?').get(inFlight).n };
 }
 
-export function intakeHealth(dir) {
+export function intakeHealth(dir, { receipts = false } = {}) {
   let db;
   try {
     db = new DatabaseSync(join(dir, fileName), { readOnly: true });
-    return report(db, Date.now());
+    return receipts ? { unverified: unverified(db) } : report(db, Date.now());
   } catch {
     return { coverage: 'unavailable' };
   } finally {
@@ -90,7 +91,7 @@ export function intakeHealth(dir) {
   }
 }
 
-export async function openIntake(dir, { now = Date.now, startedAt = 0, retentionDays = 7, buffered = false } = {}) {
+export async function openIntake(dir, { now = Date.now, startedAt = 0, retentionDays = 7, buffered = false, readReceipt } = {}) {
   if (!Number.isSafeInteger(retentionDays) || retentionDays < 2) throw new Error('Receipt retention must cover at least two days');
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, fileName);
@@ -160,9 +161,9 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
       throw error;
     }
   }
-  const events = createEvents(db, transaction, now, retentionDays);
+  const events = createEvents(db, transaction, now, retentionDays, readReceipt);
   const poll = pollingState(db, now, transaction);
-  const results = createResultQueue({ db, transaction, now });
+  const results = createResultQueue({ db, transaction, now, readReceipt });
   // Compare all pages from a reconnect to the same pre-start boundary.
   // Advancing the high-water mark must not age out subsequent pages.
   const prior = new Map(
@@ -399,8 +400,26 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
       .all(bot, now())
       .map(row => JSON.parse(row.body));
   }
+  let lastProbe = 0;
+  async function verifyNotices(bot, signal) {
+    const rows = db.prepare('SELECT rowid,* FROM outgoing WHERE bot=? AND next=? AND rowid>? ORDER BY rowid LIMIT 5').all(bot, inFlight, lastProbe);
+    lastProbe = rows.length === 5 ? rows.at(-1).rowid : 0;
+    await Promise.all(
+      rows.map(async row => {
+        const deadline = AbortSignal.timeout(5000);
+        const attempt = signal ? AbortSignal.any([signal, deadline]) : deadline;
+        const messages = await boundedProbe('verify Telegram notice', () => confirmedMessages({ ...noticeEntry(row), signal: attempt }, readReceipt), attempt).catch(() => undefined);
+        if (!messages || attempt.aborted) return;
+        transaction(() => {
+          if (!run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=? AND next=?', bot, row.id, row.payload, inFlight).changes) return;
+          outcome(bot, row.id).reply(null, messages[0], { method: row.method, message: messages[0] });
+        });
+      })
+    );
+  }
   async function deliver(bot, send, signal) {
     await results.deliver(bot, send, { signal });
+    if (readReceipt && !signal?.aborted) await verifyNotices(bot, signal);
     const rows = db.prepare('SELECT * FROM outgoing WHERE bot=? AND next<=? ORDER BY next LIMIT 5').all(bot, now());
     for (const row of rows) {
       if (signal?.aborted) break;
@@ -416,7 +435,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
         const attempt = signal ? AbortSignal.any([signal, deadline]) : deadline;
         // eslint-disable-next-line no-await-in-loop -- serialize Telegram writes under the shared rate limit
         result = await boundedProbe('deliver notice', () => send(row.method, JSON.parse(row.payload), { signal: attempt }), attempt);
-        if (!result?.message_id && !(row.method === 'editMessageText' && result === true)) throw new Error('Missing Telegram receipt');
+        if (!matchesMessage(result, JSON.parse(row.payload), row.method === 'editMessageText') && !(row.method === 'editMessageText' && result === true)) throw new Error('Missing Telegram receipt');
       } catch (error) {
         const outcome = deliveryOutcome(error);
         if (outcome !== 'unchanged') {
@@ -447,7 +466,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
       });
     }
   }
-  return { account: accountOutbox({ db, transaction, now }), transport: botTransport(db), lastPoll: bot => db.prepare('SELECT at FROM polls WHERE bot=?').get(bot)?.at, acknowledgements: acknowledgementStore(db, now), events, history: historyReader(db, now, capture, transaction), poll, results, capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
+  return { unverified: bot => unverified(db, bot), account: accountOutbox({ db, transaction, now }), transport: botTransport(db), lastPoll: bot => db.prepare('SELECT at FROM polls WHERE bot=?').get(bot)?.at, acknowledgements: acknowledgementStore(db, now), events, history: historyReader(db, now, capture, transaction), poll, results, capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
 }
 
 async function sendWithReceipt(receipt, api, method, payload, args, durable = true) {
@@ -457,7 +476,7 @@ async function sendWithReceipt(receipt, api, method, payload, args, durable = tr
   if (durable) receipt.sendLater(method, payload, null);
   try {
     const result = await api(method, payload, ...args);
-    if (!result?.message_id && !(method === 'editMessageText' && result === true)) throw new Error('Missing Telegram receipt');
+    if (!matchesMessage(result, payload, method === 'editMessageText') && !(method === 'editMessageText' && result === true)) throw new Error('Missing Telegram receipt');
     receipt.reply(payload, method === 'sendMessage' && result?.message_id, { method, message: result?.message_id ?? payload.message_id });
     return result;
   } catch (error) {
@@ -472,9 +491,9 @@ async function sendWithReceipt(receipt, api, method, payload, args, durable = tr
   }
 }
 
-export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, onPoll, now, readHistory, webhookSecret, replyPolicy, retentionDays, adapter, buffered = false }) {
+export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, onPoll, now, readHistory, readReceipt, webhookSecret, replyPolicy, retentionDays, adapter, buffered = false }) {
   readHistory ??= trustedArchive(process.env, now);
-  const store = await openIntake(dir, { startedAt, now, retentionDays, buffered });
+  const store = await openIntake(dir, { startedAt, now, retentionDays, buffered, readReceipt: readReceipt ?? readHistory?.receipt });
   const capture = updates => {
     const ids = store.capture(bot.botInfo.id, updates, bot.botInfo.username);
     for (const id of ids) {

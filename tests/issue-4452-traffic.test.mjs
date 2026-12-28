@@ -8,7 +8,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Telegraf, Telegram } from 'telegraf';
-import { installIntake, openIntake } from '../src/lib/telegram/state/intake.mjs';
+import { installIntake, openIntake, intakeHealth } from '../src/lib/telegram/state/intake.mjs';
 import { installTelegramCommandRouting } from '../src/lib/telegram/messages/telegram-command-routing.mjs';
 import { deliveryContext } from '../src/lib/telegram/delivery.mjs';
 import { safeSendDocument } from '../src/lib/telegram/messages/telegram-safe-reply.mjs';
@@ -22,7 +22,7 @@ async function fixture(t) {
     for (const s of stores) s.close();
     await rm(dir, { recursive: true, force: true });
   });
-  const state = { time: 100000, writes: [] };
+  const state = { dir, time: 100000, writes: [] };
   const options = { dir, now: () => state.time, startedAt: 90, allowed: () => true, webhookSecret: 'fixture' };
   state.open = async (extra = {}) => {
     const store = await openIntake(dir, { ...options, ...extra });
@@ -389,4 +389,96 @@ test('a concurrent recovery scan cannot expire a fresh inline auth command befor
   state.store.capture(10, [event]);
   assert.deepEqual(state.store.due(10), []);
   assert.ok(state.store.begin(10, event).claim());
+});
+test('only an independently signed exact receipt can settle a lost message response after restart', async t => {
+  const state = await fixture(t);
+  const dir = await mkdtemp(join(tmpdir(), 'proof-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const key = randomBytes(32),
+    path = join(dir, 'key');
+  await writeFile(path, key, { mode: 0o600 });
+  const archive = trustedArchive({ HIVE_MIND_TELEGRAM_ARCHIVE: dir, HIVE_MIND_TELEGRAM_ARCHIVE_CONSENT: '1', HIVE_MIND_TELEGRAM_ARCHIVE_SCOPES: '10_42_0', HIVE_MIND_TELEGRAM_ARCHIVE_KEY_FILE: path }, () => state.time);
+  const store = state.store;
+  const first = update(11, '/limits'),
+    second = update(12, '/version');
+  store.capture(10, [first, second]);
+  const receipt = store.begin(10, first);
+  receipt.claim();
+  receipt.beginLookup();
+  await receipt.saveResult(null, 'private result');
+  const another = store.begin(10, second);
+  another.claim();
+  another.sendLater('sendMessage', { chat_id: 42, text: 'private reply' }, null);
+  let sends = 0;
+  const lost = async () => {
+    sends++;
+    throw Object.assign(new Error('lost'), { code: 'ECONNRESET' });
+  };
+  await store.deliver(10, lost);
+  await assert.rejects(
+    store.events.send(10, 13, lost, 'sendMediaGroup', {
+      chat_id: 42,
+      media: [
+        { type: 'photo', media: 'a' },
+        { type: 'photo', media: 'b' },
+      ],
+    })
+  );
+  const recovered = await state.open({ readReceipt: archive.receipt });
+  const requests = recovered.unverified(10);
+  assert.equal(requests.length, 3);
+  assert.deepEqual(intakeHealth(state.dir, { receipts: true }).unverified, requests);
+  assert.doesNotMatch(JSON.stringify(requests), /private|chat_id/);
+  const stage = async (overrides = {}, signer = key) =>
+    Promise.all(
+      requests.map(async ({ key: operation, method }, index) => {
+        const page = { key: operation, bot: 10, chat: 42, topic: 0, method, checked: state.time, messages: method === 'sendMediaGroup' ? [17, 18] : [100 + index], ...overrides };
+        const mac = createHmac('sha256', signer).update(JSON.stringify(page)).digest('hex');
+        await writeFile(join(dir, 'receipt-' + operation + '.json'), JSON.stringify({ page, mac }), { mode: 0o600 });
+      })
+    );
+  async function tick() {
+    state.time += 60000;
+    await recovered.deliver(10, lost);
+    await recovered.events.recover(10, lost);
+  }
+  await tick();
+  for (const overrides of [{ chat: 99 }, { topic: 1 }, { key: 'other' }, { messages: [] }, { messages: [7, 7] }, { messages: [0] }, { checked: 1 }, { bot: 9 }, { method: 'sendPhoto' }]) {
+    state.time += 600000;
+    await stage(overrides);
+    await tick();
+    assert.equal(recovered.unverified(10).length, 3);
+  }
+  state.time += 600000;
+  await stage({}, randomBytes(32));
+  await tick();
+  assert.equal(recovered.unverified(10).length, 3);
+  state.time += 600000;
+  await stage();
+  await recovered.deliver(10, lost);
+  await recovered.events.recover(10, lost);
+  assert.equal(sends, 2);
+  assert.equal(recovered.begin(10, first), false);
+  assert.deepEqual(recovered.unverified(10), []);
+  assert.equal(recovered.health().uncertain, 0);
+  assert.deepEqual(recovered.health().results, []);
+  assert.equal(recovered.health().events.outbound.length, 0);
+  assert.ok(recovered.health().recent.every(r => r.delivery === 'delivered'));
+});
+test('a provisional, misrouted or duplicate message ID cannot confirm a required response', async t => {
+  const { store } = await fixture(t);
+  const send = (id, reply) => store.events.send(10, id, async () => reply, 'sendMessage', { chat_id: 42, message_thread_id: 2, text: 'reply' });
+  await assert.rejects(send(1, { message_id: 0 }));
+  await assert.rejects(send(2, { message_id: 10, chat: { id: 42 }, message_thread_id: 3 }));
+  await assert.rejects(
+    store.events.send(10, 3, async () => [{ message_id: 1 }, { message_id: 1 }], 'sendMediaGroup', {
+      chat_id: 42,
+      media: [
+        { type: 'photo', media: 'a' },
+        { type: 'photo', media: 'b' },
+      ],
+    })
+  );
+  assert.equal(store.health().events.accepted, 0);
+  assert.equal(store.health().events.outbound[0].total, 3);
 });

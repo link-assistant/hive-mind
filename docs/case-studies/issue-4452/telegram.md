@@ -47,6 +47,14 @@ A trusted producer must verify current access, original identity, current revisi
 
 The reader rotates through known scopes with a bounded page per scope. It requests IDs after the saved cursor plus earlier unresolved IDs. Application permissions still apply. It rejects updates predating the boundary, changes of identity and edited revisions. Empty pages leave coverage unknown. If neither Telegram nor an authorized archive retained a record, its contents cannot be recovered. A recovered record does not certify the rest of the interval.
 
+### Independent evidence for a missing send response
+
+Use `node src/cli/telegram-intake.mjs --receipts` in the protected state directory environment. It lists the method, service, part and operation digest for uncertain direct sends with a numeric destination. Keep the list private. A digest identifies the saved operation and checkpoint. It cannot prove that Telegram accepted the message.
+
+An authorized archive producer with access to the protected journal can independently match an actual Telegram message to the bot, chat, topic, business account, reply target, exact content, attachments and part. Require unambiguous evidence for that specific attempt. Never match by text alone. If verified, publish `receipt-KEY.json` with the same permissions, scope, consent, signing and five-minute freshness requirements as a history page. Use the operation digest for KEY. The signed page contains key, bot, chat, topic, method, checked and messages. The last field is an ordered array of distinct positive Telegram message IDs, one per album item or one for a single send.
+
+The recovery loop checks for these receipts on later verification attempts. It can resolve a command reply, a saved lookup, a completion or a media send without repeating the handler or the send. An embedder can instead supply a trusted readReceipt function that receives the request and abort signal and returns the verified IDs. A missing record, incomplete album, stale approval or failed check leaves acceptance uncertain. The archive cannot authorize another send or prove recipient delivery. Run the signed receipt case in `tests/issue-4452-traffic.test.mjs` for the producer format and rejection controls.
+
 ## Adapter capabilities
 
 The contract follows [Anygram's initialized adapter interface](https://github.com/link-foundation/anygram/blob/cbda283c9711ecc96df60cb48b18b41586d27d50/src/adapters.js). The npm name anygram currently identifies a different project. No automatic download or credential discovery occurs. Applications supply an initialized adapter with a verified identity. The required CI gate enumerates the registry and rejects missing, skipped or pending tests.

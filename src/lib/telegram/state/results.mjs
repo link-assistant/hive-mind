@@ -2,13 +2,14 @@
 // Telegram can converge by editing a known ID. sendMessage has no client
 // idempotency key or history lookup, so an unknown send stays unresolved.
 import { createHash, randomUUID } from 'node:crypto';
+import { matchesMessage, confirmedMessages } from './receipt-proof.mjs';
 import { createOperations } from '../../network/operations.mjs';
 import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs';
 import { splitTelegramMessageText, stripTelegramMarkdown, isTelegramFormattingError } from '../messages/telegram-safe-reply.mjs';
 import { deliveryContext, deliveryId, deliveryOutcome, recordDelivery } from '../delivery.mjs';
 
 const service = 'telegram';
-export function createResultQueue({ db, transaction, now }) {
+export function createResultQueue({ db, transaction, now, readReceipt }) {
   const operations = createOperations({
     db,
     transaction,
@@ -58,11 +59,16 @@ export function createResultQueue({ db, transaction, now }) {
   }
   async function deliver(bot, send, { id, signal } = {}) {
     const adapter = {
-      verify({ intent, checkpoint }, reply) {
+      async verify(entry, reply) {
+        const { intent, checkpoint } = entry;
+        if (reply === undefined && readReceipt) {
+          const messages = await confirmedMessages(entry, readReceipt);
+          if (messages) return { status: 'confirmed', receipt: { message_id: messages[0] } };
+        }
         const edit = intent.message_id && !checkpoint?.direct;
         if (!reply) return { status: edit ? 'replayable' : 'unknown' };
         if (reply.next) return { status: 'partial', checkpoint: reply.next };
-        if (reply.message_id && (!edit || reply.message_id === intent.message_id) && (!reply.chat || reply.chat.id === intent.chat_id)) return { status: 'confirmed', receipt: { message_id: reply.message_id } };
+        if (matchesMessage(reply, intent, edit)) return { status: 'confirmed', receipt: { message_id: reply.message_id } };
         return { status: 'unknown' };
       },
       async apply({ intent, checkpoint, attempt, signal: attemptSignal }) {

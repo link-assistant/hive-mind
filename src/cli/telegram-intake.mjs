@@ -9,7 +9,11 @@ import { backoff, networkFailure } from '../lib/network/policy.mjs';
 
 const dir = process.env.HIVE_MIND_STATE_DIR;
 if (!dir) throw new Error('Set HIVE_MIND_STATE_DIR to the private intake volume');
-if (process.argv.includes('--health')) {
+if (process.argv.includes('--receipts')) {
+  const report = intakeHealth(dir, { receipts: true });
+  console.log(JSON.stringify(report));
+  if (!report.unverified) process.exitCode = 1;
+} else if (process.argv.includes('--health')) {
   const health = intakeHealth(dir);
   console.log(JSON.stringify(health));
   if (!health.polls?.length || health.polls.some(row => row.ageMs > 120000 || row.disconnected) || health.gaps.length) process.exitCode = 1;

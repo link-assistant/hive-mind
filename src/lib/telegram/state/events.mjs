@@ -2,6 +2,7 @@
 // non-command events need a second body. Never duplicate authentication text.
 import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
 import { isTelegramFormattingError, stripTelegramMarkdown } from '../messages/telegram-safe-reply.mjs';
+import { matchesMessage, confirmedMessages } from './receipt-proof.mjs';
 import { uploadStore } from './uploads.mjs';
 import { randomUUID } from 'node:crypto';
 import { deliveryContext } from '../delivery.mjs';
@@ -13,10 +14,10 @@ const required = new Set(['sendContact', 'sendLocation', 'sendVenue', 'sendPoll'
 const receiptOf = (method, result, payload) => {
   const messages = Array.isArray(result) ? result : [result];
   if (method === 'sendMediaGroup' && messages.length !== payload.media.length) return;
-  if (messages.length && messages.every(m => Number.isSafeInteger(m?.message_id) && (!m.chat || m.chat.id === payload.chat_id) && (!method.startsWith('edit') || !payload.message_id || payload.message_id === m.message_id))) return { messages: messages.map(m => m.message_id) };
+  if (messages.length && messages.every(m => matchesMessage(m, payload, method.startsWith('edit'))) && new Set(messages.map(m => m.message_id)).size === messages.length) return { messages: messages.map(m => m.message_id) };
   if (result === true && (method.startsWith('editMessage') || method === 'answerCallbackQuery')) return { accepted: true };
 };
-export function createEvents(db, transaction, now, retentionDays) {
+export function createEvents(db, transaction, now, retentionDays, readReceipt) {
   db.exec(`
  CREATE TABLE IF NOT EXISTS telegram_events(bot INTEGER,id INTEGER,kind TEXT,chat INTEGER,topic INTEGER,msg INTEGER,received INTEGER,state TEXT,reason TEXT,body TEXT,required INTEGER,PRIMARY KEY(bot,id));
  CREATE INDEX IF NOT EXISTS event_pending ON telegram_events(bot,state,received);
@@ -88,7 +89,12 @@ export function createEvents(db, transaction, now, retentionDays) {
   // each native method, all JSON parameters and the original event linkage.
   function adapter(send, immediate) {
     return {
-      verify({ intent }, result) {
+      async verify(entry, result) {
+        const { intent } = entry;
+        if (result === undefined && readReceipt) {
+          const messages = await confirmedMessages(entry, readReceipt);
+          if (messages) return { status: 'confirmed', receipt: { messages } };
+        }
         if (result === retryPlain) return { status: 'partial', checkpoint: { plain: true } };
         const receipt = receiptOf(intent.method, result, intent.payload);
         if (receipt) return { status: 'confirmed', receipt };

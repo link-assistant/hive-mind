@@ -243,6 +243,11 @@ test('inventory distinguishes a running executable from a replaced binary and se
   assert.equal(release.releases.desired, '3.0.0');
   assert.equal(release.workers.newDockerImageTag, '1.0.0');
   assert.equal(release.deps.other, 'unknown');
+  assert.deepEqual(release.activation.controllerRestart, ['Telegram', 'controller CLIs', 'private dependencies', 'selected private gh- helpers']);
+  assert.deepEqual(release.activation.drainAndReplace, ['supervisor', 'global manager', 'agent CLIs', 'worker images', 'runtime', 'global helpers', 'sidecars']);
+  assert.equal(release.activation.versionSources.remoteClient, 'unknown');
+  assert.equal(release.releases.nodeRuntime, process.versions.node);
+  assert.match(release.activation.replacement, /drain queue/);
 });
 
 import { helperPins, readiness, stageHelpers, verifyHelpers } from '../src/hive-manager/maintenance/controller-components.mjs';

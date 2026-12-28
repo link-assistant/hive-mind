@@ -57,6 +57,13 @@ export async function releaseInventory(root, base, desired, env = process.env) {
     deps,
     requiredDependencies: selected.dependencies || {},
     workers: { retained: 'Keep existing installations and workspaces for resume', newControllerChildren: selected.version, newDockerImageTag: pinned?.[1] || 'custom or mutable', dockerRuntime: 'Verify worker version at launch' },
-    activation: { controllerRestart: ['Telegram', 'controller CLIs', 'private dependencies', 'selected private gh- helpers'], drainAndReplace: ['supervisor', 'global manager', 'agent CLIs', 'worker images', 'runtime', 'global helpers', 'sidecars'] },
+    activation: {
+      controllerRestart: ['Telegram', 'controller CLIs', 'private dependencies', 'selected private gh- helpers'],
+      drainAndReplace: ['supervisor', 'global manager', 'agent CLIs', 'worker images', 'runtime', 'global helpers', 'sidecars'],
+      selection: { controller: 'exact release', helpers: 'registered private gh- packages at exact versions' },
+      retainedWorkers: 'Keep launcher, runtime, image and working tree through resume',
+      replacement: 'Pause intake, drain queue and retries, preserve state and image, replace root, verify before resuming',
+      versionSources: { managerClient: 'base package in root', stagedManager: 'selected package only', nodeRuntime: 'supervisor process', runningVersions: 'executable device and inode match', otherProcesses: 'unknown', remoteClient: 'unknown' },
+    },
   };
 }

@@ -137,7 +137,7 @@ export function createController({ dir, base, args = [], install = stage, check 
     phase = 'checking';
     let switched = false;
     try {
-      if (action === 'plan') return { ...status(), desired: version, desiredHelpers: helpers, components: 'bot, Hive Mind CLIs, manager and private dependencies on controller restart', ...(await inspect(selection.root, base, version, selection.helpers, helpers)) };
+      if (action === 'plan') return { ...status(), desired: version, desiredHelpers: helpers, components: 'bot, controller CLIs, private dependencies and selected private helpers on controller restart', ...(await inspect(selection.root, base, version, selection.helpers, helpers)) };
       if (action === 'verify') {
         await check(selection.root, selection.version, args, selection.helpers);
         if (!healthy(child)) throw new Error('Controller unhealthy');

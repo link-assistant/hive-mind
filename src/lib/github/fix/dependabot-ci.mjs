@@ -1,0 +1,158 @@
+/**
+ * Keep push CI on the last successful Dependabot merge per base (#4457).
+ *
+ * A [skip ci] commit has no run ID to restart if a later merge fails. Cancel
+ * the push runs instead, remembering exactly which attempts we stopped. A
+ * successful gh exit can mean "queued", so use the merged PR's SHA, never
+ * its test merge, its head, or a moving branch tip.
+ */
+import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
+import { commandOutput, getRunsForCommit } from './github.mjs';
+
+const ACTIVE = new Set(['requested', 'queued', 'waiting', 'pending', 'in_progress']);
+const SETTLE_POLLS = 15;
+
+export async function* withDependabotCi(entries, { repository, run, result, say, warn = say, verbose, sleep = interruptibleDelay }) {
+  const api = (path, ...args) => commandOutput(run, 'gh', ['api', 'repos/' + repository.fullName + '/' + path, ...args]);
+  const trace = message => {
+    if (verbose) say('   [VERBOSE] ' + message);
+  };
+  const warning = (entry, message) => {
+    entry.ciWarning = true;
+    warn('⚠️  Dependabot #' + entry.number + ' CI/CD: ' + message);
+  };
+
+  async function confirm(entry) {
+    try {
+      const path = 'pulls/' + entry.number;
+      let pull = JSON.parse(await api(path));
+      // The first read can still see the pre-merge test commit.
+      if (pull.merged === false || (pull.merged && !pull.merge_commit_sha)) {
+        await sleep(1000);
+        pull = JSON.parse(await api(path));
+      }
+      if (pull.merged === false) {
+        entry.outcome = 'failed';
+        entry.error = 'GitHub has not completed the merge. Check the merge queue.';
+      }
+      if (pull.merged === true && pull.base?.ref === entry.baseRefName && pull.head?.sha === entry.headRefOid && /^[0-9a-f]{40}$/i.test(pull.merge_commit_sha)) {
+        trace('#' + entry.number + ' merged into ' + entry.baseRefName + ' at ' + pull.merge_commit_sha);
+        return { sha: pull.merge_commit_sha, mergedAt: pull.merged_at, latest: true, cancelled: [], restarted: [] };
+      }
+      warning(entry, 'Could not confirm the merge on the expected base. Leaving previous CI/CD enabled.');
+    } catch (error) {
+      warning(entry, 'Could not read the merge commit: ' + error.message);
+    }
+    return null;
+  }
+
+  async function cancel(entry) {
+    const ci = entry.mergeCi;
+    let failed = false;
+    const runs = await getRunsForCommit(repository, ci.sha, run, message => {
+      failed = true;
+      warning(entry, message);
+    });
+    if (failed) return null;
+    const pushes = runs.filter(item => item.head_sha === ci.sha && item.head_branch === entry.baseRefName && item.event === 'push');
+    trace('#' + entry.number + ' has ' + pushes.length + ' matching push run(s)');
+    for (const item of pushes) {
+      // Manual reruns belong to their initiator. Only supersede a retry
+      // when this batch itself requested it in an earlier pass.
+      if (item.run_attempt > 1 && !ci.restarted.some(previous => previous.id === item.id && previous.attempt + 1 === item.run_attempt)) continue;
+      if (!Number.isSafeInteger(item.id) || !ACTIVE.has(item.status) || ci.cancelled.some(previous => previous.id === item.id && previous.attempt === item.run_attempt)) continue;
+      try {
+        await api('actions/runs/' + item.id + '/cancel', '-X', 'POST');
+        ci.cancelled.push({ id: item.id, attempt: item.run_attempt });
+        say('   Requested cancellation of intermediate push run ' + item.id + ' for #' + entry.number);
+      } catch (error) {
+        warning(entry, 'Could not cancel run ' + item.id + ': ' + error.message);
+      }
+    }
+    return pushes.length;
+  }
+
+  // Cancellation is asynchronous. Poll only our own accepted requests on
+  // the fallback commit, never wait for a build to pass or rerun a newer attempt.
+  async function restore(entry) {
+    const ci = entry.mergeCi;
+    const pending = new Set(ci.cancelled);
+    for (let poll = 0; pending.size && poll < SETTLE_POLLS; poll++) {
+      if (poll) await sleep(1000);
+      for (const item of pending) {
+        const path = 'actions/runs/' + item.id;
+        try {
+          const state = JSON.parse(await api(path));
+          if (state.run_attempt != null && state.run_attempt !== item.attempt) {
+            pending.delete(item);
+            continue;
+          }
+          if (state.status !== 'completed') continue;
+          if (state.conclusion !== 'cancelled') {
+            pending.delete(item);
+            continue;
+          }
+          await api(path + '/rerun', '-X', 'POST');
+          pending.delete(item);
+          ci.restarted.push(item);
+          say('   Restarted push run ' + item.id + ' for the last successful merge #' + entry.number);
+        } catch (error) {
+          // The write endpoint can still report a conflict just after the
+          // read endpoint shows completion. Recheck the attempt before retrying.
+          if (/HTTP 409/.test(error.message) && poll + 1 < SETTLE_POLLS) continue;
+          warning(entry, 'Could not restart run ' + item.id + ': ' + error.message);
+          pending.delete(item);
+        }
+      }
+    }
+    for (const item of pending) warning(entry, 'Run ' + item.id + ' did not finish cancelling in time to restart it.');
+  }
+
+  // One pass is the immediate batch, one polling sweep, or a reconciliation
+  // at issue creation. Restore coverage before any long wait for Dependabot.
+  const latest = new Map(result.pullRequests.filter(entry => entry.mergeCi?.latest).map(entry => [entry.baseRefName, entry]));
+  const touched = new Set();
+  const unlisted = [];
+  try {
+    for (const [index, entry] of entries.entries()) {
+      yield entry;
+      if (entry.outcome !== 'merged' || !entry.baseRefName || (entries.length === 1 && result.pullRequests.length === 1)) continue;
+      const branch = entry.baseRefName;
+      const previous = latest.get(branch);
+      const more = entries.slice(index + 1).some(candidate => !candidate.isDraft && candidate.baseRefName === branch);
+      const ci = await confirm(entry);
+      if (!ci) continue;
+      entry.mergeCi = ci;
+      // A PR observed as MERGED during reconciliation can predate our last merge.
+      if (previous && previous.mergeCi.mergedAt > ci.mergedAt) {
+        ci.latest = false;
+        await cancel(entry);
+        continue;
+      }
+      latest.set(branch, entry);
+      touched.add(branch);
+      if (previous) previous.mergeCi.latest = false;
+      if (more) await cancel(entry);
+      // GitHub indexes Actions asynchronously. Sweep again after the next
+      // merge, including any runs that appeared after a partial first page.
+      if (previous && (await cancel(previous)) === 0) unlisted.push(previous);
+    }
+    // Share the indexing delay across the batch. Repositories without push
+    // workflows should not pay a delay for every merge.
+    if (unlisted.length) {
+      await sleep(1000);
+      for (const entry of unlisted) await cancel(entry);
+    }
+  } finally {
+    for (const branch of touched) await restore(latest.get(branch));
+  }
+}
+
+export function describeMergeCi(entry) {
+  const ci = entry.mergeCi;
+  const notes = [];
+  if (ci?.cancelled.length) notes.push('requested cancellation of ' + ci.cancelled.length + ' push run(s)');
+  if (ci?.restarted.length) notes.push('requested a rerun of ' + ci.restarted.length + ' for the last successful merge');
+  if (entry.ciWarning) notes.push('verify push CI/CD manually');
+  return notes.length ? ' — ' + notes.join(', ') : '';
+}

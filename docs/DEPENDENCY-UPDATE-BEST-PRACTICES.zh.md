@@ -211,6 +211,8 @@ fix owner/repo --update-all-dependencies --dry-run
 fix owner/repo --update-all-dependencies --no-solve
 ```
 
+对于每个基础分支，工具会立即请求取消由 Dependabot 中间合并提交触发且仍在运行或排队的 GitHub Actions push 工作流。最后一次成功合并保留 CI/CD。如果后续合并失败或被跳过，工具会重新运行它在最后一次成功合并上取消的工作流。必需的 PR 检查、手动运行和无关的推送不受影响。取消和重新运行需要 Actions 写入权限。工作流可能在 GitHub 列出它之前就已启动。使用 `--verbose` 查看合并提交的 SHA 和匹配的运行记录，并在生成的 issue 中查看恢复警告。
+
 issue 以 **Open Dependabot pull requests handled before this issue was created** 一节开头：列出每个已合并的 pull request 及其合并时未通过的检查，并以粗体要求修复这些合并引入的所有构建、测试、lint、安全和弃用错误，直到默认分支的 CI/CD 重新变绿——且不得回退这些更新。合并使用仓库允许的第一种合并方式（merge commit、squash、rebase），用 `--match-head-commit` 锁定被检查的提交；如果只是分支规则（必需检查、必需评审、分支落后）阻止合并，则用 `--admin` 重试一次。GitHub 尚未计算出的可合并状态（`UNKNOWN`）会先重新读取。每个 pull request 都会先与基础分支比较：如果基础分支已经把它升级的每个依赖（包括 `global.json` 中的 .NET SDK 和 Rust 工具链）固定在相同或更新的版本，就以"已被取代"关闭，并在评论中列出这些版本，即使 GitHub 报告它可以合并（[issue #4061](https://github.com/link-assistant/hive-mind/issues/4061)）。与基础分支冲突的 pull request（"the merge commit cannot be cleanly created"）绝不会用 `--admin` 重试，而是请 Dependabot 重建它（`@dependabot recreate`）。如果要求分支保持最新的 ruleset 即使在 `--admin` 下也拒绝合并（"Repository rule violations found"），会列出该 ruleset 及其必需检查，请 Dependabot 变基该 pull request（`@dependabot rebase`），并在必需检查通过后合并。Dependabot 有三分钟推送重建或变基后的提交，整个等待受 `--dependabot-wait-timeout <分钟>` 限制（默认 30；`0` 表示不等待）。当 Dependabot 的配置不再覆盖其文件时，它不会自行关闭这类 pull request（[issue #3863](https://github.com/link-assistant/hive-mind/issues/3863)）。仍然无法合并的 pull request（草稿、未通过的必需检查、在等待时间内未完成的重建或变基）保持打开并列在 issue 中，由求解器在其 pull request 中应用这些更新。`--dry-run` 只列出将被合并、关闭或重建的内容，`--no-merge-dependabot-prs` 关闭此步骤。`/task --update-all-dependencies` 遵循相同规则：
 
 ```bash

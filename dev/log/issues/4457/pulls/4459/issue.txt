@@ -1,0 +1,23 @@
+title:	--update-all-dependencies must skip all merges CI/CD automatically except last one
+state:	OPEN
+author:	konard (Konstantin Diachenko)
+labels:	documentation, enhancement
+comments:	0
+assignees:
+projects:
+milestone:
+issue-type:	Feature
+parent:
+sub-issues:
+sub-issues-completed:
+blocked-by:
+blocking:
+number:	4457
+--
+So all dependabot pull request must be merged fast, all CI/CD must be skipped immediately, except the last merged pull request.
+
+If merge of last pull request failed we restart CI/CD for the pull request before that.
+
+We need to collect data related about the issue to this repository, make sure we compile that data to `./dev/log/issues/{i-id}/pulls/{p-id}` folder, and use it to do deep case study analysis (also make sure to search online for additional facts and data), list of each and all requirements from the issue, and propose possible solutions and solution plans for each requirement (we should also check known existing components/libraries online, that solve similar problem or can help in solutions).
+
+Please plan and execute everything in this single pull request and a single working session, you have unlimited time and context, as context auto-compacts and you can continue indefinitely, until each and every requirement fully addressed, and everything is totally done.

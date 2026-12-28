@@ -78,10 +78,12 @@ function makeQueue(result) {
     infoBlock: 'Issue: https://github.com/link-assistant/hive-mind/issues/2154',
     tool: 'codex',
     ctx: {
+      chat: { id: 42 },
       from: { id: 7 },
       telegram: {
-        editMessageText: async (_chatId, _messageId, _inline, text) => {
+        editMessageText: async (chatId, messageId, _inline, text) => {
           edits.push(text);
+          return { chat: { id: chatId }, message_id: messageId };
         },
       },
     },

@@ -56,9 +56,12 @@ function harness(overrides = {}) {
     getStoppedChatRejectMessage: () => 'stopped',
     safeReply: async (_ctx, text) => {
       calls.replies.push(text);
-      return { chat: { id: 10 }, message_id: 11 };
+      return { chat: { id: 10 }, message_id: 11, reply_to_message: { message_id: 30 } };
     },
-    safeEditMessageText: async (_ctx, message, text) => calls.edits.push({ message, text }),
+    safeEditMessageText: async (_ctx, message, text) => {
+      calls.edits.push({ message, text });
+      return { ...message, text };
+    },
     organizeRepository: async options => {
       calls.runs.push(options);
       return {

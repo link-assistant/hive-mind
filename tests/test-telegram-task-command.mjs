@@ -209,11 +209,12 @@ await test('task issue creation replies with the created issue URL', async () =>
     message: { message_id: 300, text: `/task ${repoUrl}\n${issueText}` },
     reply: async (text, options) => {
       replies.push({ text, options });
-      return { chat: { id: 100 }, message_id: 301 };
+      return { chat: { id: 100 }, message_id: 301, reply_to_message: { message_id: 300 } };
     },
     telegram: {
       editMessageText: async (chatId, messageId, inlineMessageId, text, options) => {
         edits.push({ chatId, messageId, inlineMessageId, text, options });
+        return { chat: { id: chatId }, message_id: messageId, reply_to_message: { message_id: 300 } };
       },
     },
   };
@@ -270,10 +271,11 @@ await test('/task --ci-cd creates the standard CI/CD issue without starting /fix
     chat: { id: 100, type: 'group' },
     from: { id: 200, username: 'tester' },
     message: { message_id: 300, text: `/task —ci-cd ${repoUrl}` },
-    reply: async () => ({ chat: { id: 100 }, message_id: 301 }),
+    reply: async () => ({ chat: { id: 100 }, message_id: 301, reply_to_message: { message_id: 300 } }),
     telegram: {
       editMessageText: async (chatId, messageId, inlineMessageId, text) => {
         edits.push({ chatId, messageId, inlineMessageId, text });
+        return { chat: { id: chatId }, message_id: messageId, reply_to_message: { message_id: 300 } };
       },
     },
   };
@@ -324,10 +326,11 @@ await test('handleTaskCommand creates issue when replying with repo and issue te
       text: `/task ${repoUrl}`,
       reply_to_message: { message_id: 250, text: issueText },
     },
-    reply: async () => ({ chat: { id: 100 }, message_id: 301 }),
+    reply: async () => ({ chat: { id: 100 }, message_id: 301, reply_to_message: { message_id: 300 } }),
     telegram: {
       editMessageText: async (chatId, messageId, inlineMessageId, text) => {
         edits.push({ chatId, messageId, text });
+        return { chat: { id: chatId }, message_id: messageId, reply_to_message: { message_id: 300 } };
       },
     },
   };
@@ -378,7 +381,7 @@ function buildTaskCtx(message) {
     chat: { id: 100, type: 'group' },
     from: { id: 200, username: 'tester' },
     message: { message_id: 300, ...message },
-    reply: async () => ({ chat: { id: 100 }, message_id: 301 }),
+    reply: async () => ({ chat: { id: 100 }, message_id: 301, reply_to_message: { message_id: 300 } }),
     telegram: { editMessageText: async () => {} },
   };
 }

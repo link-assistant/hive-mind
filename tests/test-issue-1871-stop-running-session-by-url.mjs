@@ -125,7 +125,7 @@ function makeCtx({ text = '/stop', repliedTo = null, chatType = 'private', chatI
     from: { id: fromId, username: 'tester', first_name: 'Test' },
     message: { message_id: 7, text, date: Math.floor(Date.now() / 1000), reply_to_message: repliedTo },
     reply: async (t, opts) => {
-      const r = { chat: { id: chatId }, message_id: 100 + replies.length, text: t, opts };
+      const r = { chat: { id: chatId }, message_id: 100 + replies.length, reply_to_message: { message_id: 7 }, text: t, opts };
       replies.push(r);
       return r;
     },
@@ -133,7 +133,7 @@ function makeCtx({ text = '/stop', repliedTo = null, chatType = 'private', chatI
       getChatMember: async () => ({ status: 'creator' }),
       editMessageText: async (cId, mId, _x, newText, opts) => {
         edits.push({ chatId: cId, messageId: mId, text: newText, opts });
-        return true;
+        return { chat: { id: cId }, message_id: mId, reply_to_message: { message_id: 7 } };
       },
     },
   };

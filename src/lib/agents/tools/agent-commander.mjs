@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { observeWorker, withWorkerCheckpoint } from '../../cli/tasks/worker-checkpoint.mjs';
+import { isRetryProgressEvent } from './runtime/retry-progress.mjs';
 import { nativeCodexFlags, reasoningFlags, tierFlags } from '../codex/cli-flags.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
@@ -424,26 +426,30 @@ export const executeWithAgentCommander = async params => {
   const controller = module.agent(controllerOptions);
   const dryRun = isPrepareOnly(argv);
   await log(`\n[agent-commander] Starting ${tool} execution${dryRun ? ' (dry-run)' : ''}...`);
-  await controller.start({
-    dryRun,
-    attached: true,
-    onOutput: chunk => {
-      if (chunk.type === 'stderr') process.stderr.write(chunk.data);
-      else process.stdout.write(chunk.data);
-    },
-  });
+  const run = async () => {
+    await controller.start({
+      dryRun,
+      onMessage: data => observeWorker(data, isRetryProgressEvent(tool, data)),
+      attached: true,
+      onOutput: chunk => {
+        if (chunk.type === 'stderr') process.stderr.write(chunk.data);
+        else process.stdout.write(chunk.data);
+      },
+    });
 
-  if (dryRun) {
-    await log('🧪 Command prepared; AI execution skipped.');
-    return createPreparedToolResult();
-  }
+    if (dryRun) {
+      await log('🧪 Command prepared; AI execution skipped.');
+      return createPreparedToolResult();
+    }
 
-  const result = await controller.stop();
-  await log(`[agent-commander] ${tool} exited with code ${result.exitCode}`);
-  const summary = summarizeAgentCommanderResult({ result, tool, model: argv.model });
-  const cost = formatCost(summary.publicPricingEstimate, summary.anthropicTotalCostUSD, summary.pricingInfo);
-  if (cost) await log(cost);
-  return summary;
+    const result = await controller.stop();
+    await log(`[agent-commander] ${tool} exited with code ${result.exitCode}`);
+    const summary = summarizeAgentCommanderResult({ result, tool, model: argv.model });
+    const cost = formatCost(summary.publicPricingEstimate, summary.anthropicTotalCostUSD, summary.pricingInfo);
+    if (cost) await log(cost);
+    return summary;
+  };
+  return dryRun ? run() : withWorkerCheckpoint(params, run);
 };
 
 export const checkForUncommittedChanges = async (tempDir, owner, repo, branchName, $, log = defaultLog, autoCommit = false, autoRestartEnabled = true) => {

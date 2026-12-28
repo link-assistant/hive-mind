@@ -10,12 +10,14 @@ export function observeWorker(data, progress) {
 
 // Recognize typed calls, never natural language or the output of a command.
 function action(data) {
-  const block = data?.type === 'assistant' && Array.isArray(data.message?.content) ? data.message.content.find(x => x?.type === 'tool_use') : null;
-  const start = data?.type === 'item.started' || !!block || data?.type === 'tool_use';
-  const item = data?.item || block || data?.part;
-  const name = item?.name || item?.tool;
-  const input = item?.input || item?.arguments || item?.state?.input;
-  const command = item?.type === 'command_execution' ? item.command : ['Bash', 'bash', 'shell'].includes(name) ? input?.command : null;
+  const step = data?.event === 'step_update' ? data.step_update : null;
+  const item = data?.item || data?.part || data?.toolCall || step?.tool_info || data;
+  const name = item?.name || item?.tool || item?.tool_name;
+  const status = item?.state?.status ?? step?.state;
+  const end = data?.type === 'item.completed' || data?.type === 'tool_result' || ['completed', 'error', 'DONE', 'FAILED'].includes(status);
+  const start = !end && (data?.type === 'item.started' || data?.type === 'tool_use' || (step?.tool_info && status === 'RUNNING'));
+  const input = item?.input || item?.arguments || item?.parameters || item?.state?.input;
+  const command = item?.type === 'command_execution' ? item.command : ['Bash', 'bash', 'shell', 'run_shell_command', 'run_command'].includes(name) ? input?.command : null;
   const raw = typeof command === 'string' ? command.trim() : '';
   const cmd = /^(?:\/\S+\/)?(?:ba|z)?sh -l?c (['"])(.*)\1$/.exec(raw)?.[2] ?? raw;
   const seconds = /^sleep (\d+(?:\.\d+)?)([smh]?)$/.exec(cmd);
@@ -23,7 +25,7 @@ function action(data) {
   const duration = seconds ? Number(seconds[1]) * ({ h: 3600000, m: 60000 }[seconds[2]] || 1000) : (input?.duration_ms ?? item?.duration_ms);
   const ci = /^gh (?:run (?:view|watch|list)|pr checks)(?: [\w.,/=-]+)*$/.test(cmd);
   const run = Number(/^gh run (?:view|watch) (\d+)(?: |$)/.exec(cmd)?.[1]);
-  return { start, sleep, call: item?.id ?? item?.call_id, duration, ci: ci && item?.status !== 'failed' && !item?.exit_code, run: Number.isSafeInteger(run) && run > 0 ? run : undefined };
+  return { start, end, sleep, call: item?.callID ?? item?.call_id ?? item?.tool_use_id ?? item?.tool_id ?? item?.id ?? step?.step_index, duration, ci: ci && item?.status !== 'failed' && !item?.exit_code, run: Number.isSafeInteger(run) && run > 0 ? run : undefined };
 }
 
 export function createWorkerCheckpoint(probe, emit, now = Date.now) {
@@ -61,8 +63,15 @@ export function createWorkerCheckpoint(probe, emit, now = Date.now) {
       return pending;
     },
     observe(data, progress) {
-      const { start, sleep, call, duration, ci, run } = action(data);
-      if (!start && !progress && data?.type !== 'item.completed') return;
+      if (['assistant', 'user'].includes(data?.type) && Array.isArray(data.message?.content)) {
+        for (const block of data.message.content) {
+          if (block?.type === (data.type === 'assistant' ? 'tool_use' : 'tool_result')) this.observe(block, progress);
+        }
+        if (progress) activity = now();
+        return;
+      }
+      const { start, end, sleep, call, duration, ci, run } = action(data);
+      if (!start && !progress && !end) return;
       if (progress || start) activity = now();
       if (start && sleep) {
         const forCi = intent && now() - intent.time <= 300000;
@@ -75,7 +84,7 @@ export function createWorkerCheckpoint(probe, emit, now = Date.now) {
       }
       if (ci && (progress || start)) intent = { time: now(), run };
       else if (start || data?.item?.type === 'command_execution') intent = null;
-      if (!start && (call != null || sleep) && sleeps.delete(call)) {
+      if (end && (call != null || sleep) && sleeps.delete(call)) {
         wait = [...sleeps.values()].at(-1);
         if (!ci) intent = null;
         publish();

@@ -113,3 +113,66 @@ test('every registered host, solve tool, adapter and backend returns a complete 
         }
   assert.equal(completed.size, providers.length * modes.length * (tools.length + AGENT_COMMANDER_TOOLS.size));
 });
+
+import { createJsonOutputStream } from 'agent-commander';
+import { executeWithAgentCommander } from '../src/lib/agents/tools/agent-commander.mjs';
+import { withWorkerCheckpoint } from '../src/lib/cli/tasks/worker-checkpoint.mjs';
+import { createRetryProgressObserver } from '../src/lib/agents/tools/runtime/retry-progress.mjs';
+import { WORKER_MARKER } from '../src/lib/sessions/worker-progress.mjs';
+
+const pairs = {
+  codex: [
+    { type: 'item.started', item: { type: 'tool_call', tool: 'sleep', id: 'item_121' } },
+    { type: 'item.completed', item: { id: 'item_121' } },
+  ],
+  claude: [
+    { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'sleep 10' }, id: 'clock' }] } },
+    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'clock' }] } },
+  ],
+  gemini: [
+    { type: 'tool_use', tool_name: 'run_shell_command', parameters: { command: 'sleep 10' }, tool_id: 'clock' },
+    { type: 'tool_result', tool_id: 'clock' },
+  ],
+  opencode: ['running', 'completed'].map(status => ({ type: 'tool_use', part: { callID: 'clock', tool: 'bash', state: { status, input: { command: 'sleep 10' } } } })),
+  antigravity: ['RUNNING', 'DONE'].map(state => ({ event: 'step_update', step_update: { step_index: 1, state, tool_info: { name: 'run_command', parameters: { command: 'sleep 10' } } } })),
+};
+pairs.qwen = pairs.claude;
+pairs.agent = [
+  { type: 'tool_use', id: 'clock', name: 'bash', input: { command: 'sleep 10' } },
+  { type: 'tool_result', id: 'clock' },
+];
+for (const [tool, events] of Object.entries(pairs))
+  test(tool + ' native observation and commander stream retain typed sleep until the matching result', async () => {
+    const records = [];
+    const log = async line => {
+      if (line.startsWith(WORKER_MARKER)) records.push(JSON.parse(line.slice(WORKER_MARKER.length)));
+    };
+    const check = () => {
+      assert.ok(records.some(r => r.wait === 'sleep'));
+      assert.equal(records.at(-1).wait, undefined);
+      records.length = 0;
+    };
+    const progress = createRetryProgressObserver({ tool, budget: { recordProgress: () => false } });
+    await withWorkerCheckpoint({ log }, async () => events.forEach(event => progress.observe(event)));
+    check();
+    if (!AGENT_COMMANDER_TOOLS.has(tool)) return;
+    const agentCommanderModule = {
+      isToolSupported,
+      agent: () => ({
+        start: async ({ onMessage }) => {
+          const stream = createJsonOutputStream({ onMessage: ({ message }) => onMessage(message) });
+          for (const event of events) {
+            const line = JSON.stringify(event);
+            stream.process({ chunk: line.slice(0, 6) });
+            stream.process({ chunk: line.slice(6) + '\n' });
+          }
+          stream.flush();
+        },
+        stop: async () => ({ exitCode: 0, metadata: { success: true } }),
+      }),
+    };
+    const argv = { tool, model: defaultModels[tool], codexPath: '/nonexistent/isolated-codex' };
+    const promptModule = { buildUserPrompt: () => 'example', buildSystemPrompt: () => 'fixture' };
+    await executeWithAgentCommander({ agentCommanderModule, argv, log, promptModule });
+    check();
+  });

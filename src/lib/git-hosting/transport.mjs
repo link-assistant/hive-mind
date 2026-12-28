@@ -39,12 +39,13 @@ export async function taskCredentials(provider, env, run = execute) {
 export const missingFeature = error => error.code === 'ENOENT' || /^\s*(?:error:\s*)?(?:unknown (?:command|flag|shorthand flag)|unrecognized option|unsupported (?:command|flag)|unknown JSON field)\b/i.test(error.stderr || '');
 
 export class Transport {
-  constructor(name, { run = execute, fetch = globalThis.fetch, env = process.env, trace, signal, apiOnly = false } = {}) {
+  constructor(name, { run = execute, fetch = globalThis.fetch, env = process.env, trace, signal, maxAttempts = 3, apiOnly = false } = {}) {
     this.host = hosts[name];
     this.run = run;
     this.fetch = fetch;
     this.env = env;
     this.signal = signal;
+    this.maxAttempts = maxAttempts;
     this.trace = trace;
     this.apiOnly = apiOnly;
   }
@@ -70,7 +71,7 @@ export class Transport {
           signal,
           service: hostname,
           timeoutMs: 60000,
-          maxAttempts: 3,
+          maxAttempts: this.maxAttempts,
           readOnly: method === 'GET' || method === 'HEAD',
           read: value => {
             if (!headersOnly && !raw) return value.trim() ? JSON.parse(value) : null;
@@ -107,14 +108,14 @@ export class Transport {
       const text = await response.text();
       return { response, value: raw ? text : headersOnly ? response : text ? JSON.parse(text) : null };
     };
-    let { response, value } = await fetchWithRetry(graphql ? 'https://gitlab.com/api/graphql' : url.href, { method, headers, body: form ?? input, redirect: (name === 'bitbucket' || jobLog) && method === 'GET' ? 'manual' : 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000) }, { fetchImpl: this.fetch, read, timeoutMs: 60000, maxAttempts: 3 });
+    let { response, value } = await fetchWithRetry(graphql ? 'https://gitlab.com/api/graphql' : url.href, { method, headers, body: form ?? input, redirect: (name === 'bitbucket' || jobLog) && method === 'GET' ? 'manual' : 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000) }, { fetchImpl: this.fetch, read, timeoutMs: 60000, maxAttempts: this.maxAttempts });
     if (jobLog && response.status === 302) {
       // GitHub issues a temporary signed URL. Do not send the API credential
       // to the log storage host or follow any further redirects.
       const storage = new URL(response.headers.get('location'));
       await response.body?.cancel();
       if (storage.protocol !== 'https:' || storage.username || storage.password) throw new Error('Invalid job log redirect');
-      ({ response, value } = await fetchWithRetry(storage.href, { method: 'GET', redirect: 'error', signal: signal ?? AbortSignal.timeout(60000) }, { fetchImpl: this.fetch, read, timeoutMs: 60000, maxAttempts: 3 }));
+      ({ response, value } = await fetchWithRetry(storage.href, { method: 'GET', redirect: 'error', signal: signal ?? AbortSignal.timeout(60000) }, { fetchImpl: this.fetch, read, timeoutMs: 60000, maxAttempts: this.maxAttempts }));
     }
     // Bitbucket's diff and diffstat endpoints redirect to a revision pair.
     // Re-enter through the origin check before sending any credentials.
@@ -132,7 +133,8 @@ export class Transport {
         if (/(?:pull|merge) request already exists/i.test(detail)) throw Object.assign(new Error(`${diagnostic} HTTP ${response.status} (a pull request already exists)`), { status: response.status });
       }
       const tracker = name === 'bitbucket' && path.includes('/issues') && [404, 410].includes(response.status);
-      throw Object.assign(new Error(`${diagnostic} HTTP ${response.status} ${response.statusText || ''}${tracker ? ' (check Bitbucket issue tracker availability and permissions)' : ''}`), { status: response.status });
+      const retryAfter = response.headers?.get?.('retry-after');
+      throw Object.assign(new Error(`${diagnostic} HTTP ${response.status} ${response.statusText || ''}${tracker ? ' (check Bitbucket issue tracker availability and permissions)' : ''}`), { status: response.status, ...(retryAfter && { response: { status: response.status, headers: { 'retry-after': retryAfter } } }) });
     }
     return value;
   }

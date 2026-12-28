@@ -267,7 +267,7 @@ export function registerTaskCommands(bot, options) {
       });
 
       const input = { repository: creation.repository, title: creation.title, body: creation.issueText };
-      if (ctx.intake?.createIssue) return ctx.intake.createIssue(input, createTaskIssueFn);
+      if (ctx.intake?.createIssue) return ctx.intake.createIssue(input, options.createTaskIssue);
       try {
         const createdIssue = await createTaskIssueFn(input);
         await editTelegramMessage(ctx, statusMessage, `Created issue:\n${createdIssue.url}\n\nReply to this message with /solve to start a solution.`);

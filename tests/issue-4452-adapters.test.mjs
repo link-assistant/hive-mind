@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Telegraf } from 'telegraf';
 import { protocols } from '../src/lib/telegram/state/adapters.mjs';
+import { getProvider } from '../src/lib/git-hosting/index.mjs';
 import { installIntake, openIntake } from '../src/lib/telegram/state/intake.mjs';
 
 const bots = ['bot', 'grammy', 'telegraf', 'node-telegram-bot-api'];
@@ -350,3 +351,65 @@ test('MTProto channel checkpoints are isolated from global cursors, validate sco
   assert.ok(calls.every(c => c.method === 'updates.getChannelDifference'));
   assert.equal(store.health().accounts.streams[0].seen, null);
 });
+
+for (const [provider, repository, path] of [
+  ['github', 'https://github.com/team/project', 'issues/17'],
+  ['gitlab', 'https://gitlab.com/team/group/project', '-/issues/17'],
+  ['bitbucket', 'https://bitbucket.org/team/project', 'issues/17'],
+]) {
+  test(provider + ' uses one journal owner across throttling, truncated creation and delayed native issue readback', async t => {
+    const { options, clock } = await fixture(t);
+    const request = { update_id: 7, message: { date: 100, message_id: 44, chat: { id: 5, type: 'private' }, from: { id: 5 }, text: '/task ' + repository + '\nRepair' } };
+    const input = { repository: { url: repository }, title: 'Repair', body: 'Repair' };
+    const url = repository + '/' + path;
+    const writes = [];
+    const reads = [];
+    const fetch = async (endpoint, init) => {
+      if (init.method === 'POST') {
+        writes.push(JSON.parse(init.body));
+        if (writes.length === 1) return new globalThis.Response('', { status: 429, headers: { 'Retry-After': '60' } });
+        return new globalThis.Response('{"id":', { status: 201 });
+      }
+      reads.push(endpoint);
+      const native = { github: { number: 17, html_url: url }, gitlab: { iid: 17, web_url: url }, bitbucket: { id: 17, links: { html: { href: url } } } }[provider];
+      const rows = reads.length === 1 ? [] : [{ ...writes[1], id: 17, ...(reads.length > 2 && native) }];
+      return globalThis.Response.json(provider === 'bitbucket' ? { values: rows } : rows);
+    };
+    const issueProvider = (name, config) => getProvider(name, { ...config, apiOnly: true, env: {}, fetch });
+    const open = async () => {
+      const store = await openIntake(options.dir, { ...options, issueProvider });
+      t.after(() => store.close());
+      return store;
+    };
+    const submitted = await open();
+    submitted.capture(10, [request]);
+    const submit = async (store, update) => {
+      const receipt = store.begin(10, update);
+      assert.ok(receipt.claim());
+      await receipt.createIssue(input);
+    };
+    await submit(submitted, request);
+    assert.equal(writes.length, 1);
+    const next = await open();
+    clock.time += 59000;
+    assert.deepEqual(next.due(10), []);
+    clock.time += 1000;
+    await submit(next, next.due(10)[0]);
+    assert.equal(writes.length, 2);
+    assert.deepEqual(writes[1], writes[0]);
+    assert.match(JSON.stringify(writes[1]), /hive-mind:task-issue:/);
+    const recovered = await open();
+    const replies = [];
+    for (let i = 1; i <= 3; i++) {
+      clock.time += 300000;
+      await recovered.deliver(10, async (method, payload) => {
+        replies.push(payload.text);
+        return { chat: request.message.chat, message_id: 50, reply_to_message: request.message };
+      });
+      assert.equal(reads.length, i);
+      assert.equal(replies.length, i === 3 ? 1 : 0);
+      assert.equal(writes.length, 2);
+    }
+    assert.ok(replies[0].includes(url));
+  });
+}

@@ -34,17 +34,22 @@ export function taskIssues({ db, transaction, now, issueProvider = getProvider, 
     },
   });
   db.exec("CREATE TRIGGER IF NOT EXISTS forget_task_issue AFTER DELETE ON receipts BEGIN DELETE FROM network_operations WHERE service='task-issue' AND owner=cast(old.bot AS TEXT) AND operation=cast(old.id AS TEXT); END;");
-  const adapter = create => ({
+  const adapter = authorization => ({
     async apply({ intent, signal }) {
-      if (!create) throw new Error('Issue creation requires an authorized handler');
+      if (!authorization) throw new Error('Issue creation requires an authorized handler');
       signal.throwIfAborted();
-      return create(intent);
+      if (authorization.create) return authorization.create(intent);
+      // Bypass the standalone CLI helper's retry loop. One journal lease
+      // owns exactly one native create, including response body parsing.
+      const target = parseUrl(intent.repository.url);
+      const provider = issueProvider(target.provider ?? 'github', { signal, maxAttempts: 1 });
+      return provider.createIssue({ owner: target.owner, repo: target.repo, title: intent.title, body: intent.body, requireIssueIdentity: true });
     },
     async verify({ intent, signal }, response) {
       const target = parseUrl(intent.repository.url);
       if (response === undefined) {
         const provider = issueProvider(target.provider ?? 'github', { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) });
-        const issues = await provider.listIssues({ owner: target.owner, repo: target.repo, state: 'all', limit: 100 });
+        const issues = await provider.listIssues({ owner: target.owner, repo: target.repo, state: 'all', limit: 100, requireIssueIdentity: true });
         // A bounded listing can confirm a positive match. Missing, edited,
         // incomplete or ambiguous records never authorize another creation.
         const matches = issues.filter(issue => issue.title === intent.title && issue.body?.trim() === intent.body.trim());
@@ -73,7 +78,7 @@ export function taskIssues({ db, transaction, now, issueProvider = getProvider, 
       }
       return true;
     });
-    if (admitted) await operations.run(key, adapter(create));
+    if (admitted) await operations.run(key, adapter({ create }));
   }
   async function reconcile(bot, signal) {
     // An owner may have stopped between enqueue and acquiring the first

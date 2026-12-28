@@ -1,12 +1,12 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { ghWithRateLimitRetry } from '../../github/rate-limit.mjs';
+import { ghWithRateLimitRetry } from '../rate-limit.mjs';
 import { isHead } from '../../sessions/worker-progress.mjs';
 const execute = promisify(execFile);
 const repository = /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/i;
 
 function status(runs, sha) {
-  if (!Array.isArray(runs) || runs.some(item => item?.head_sha !== sha)) return;
+  if (!Array.isArray(runs) || runs.some(item => item?.head_sha !== sha || !Number.isSafeInteger(item.id) || item.id <= 0) || new Set(runs.map(item => item.id)).size !== runs.length) return;
   if (!runs.length) return 'none';
   if (runs.some(item => !['queued', 'waiting', 'pending', 'requested', 'in_progress', 'completed'].includes(item.status))) return;
   if (runs.some(item => item.status !== 'completed')) return 'running';

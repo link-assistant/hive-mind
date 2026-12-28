@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { WORKER_MARKER } from '../../sessions/worker-progress.mjs';
-import { openWorkerGit } from './worker-git.mjs';
+import { openWorkerGit } from '../../github/task/worker-git.mjs';
 
 const current = new AsyncLocalStorage();
 export function observeWorker(data, progress) {

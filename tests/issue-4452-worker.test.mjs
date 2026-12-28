@@ -10,7 +10,7 @@ import { sessionEvidence } from '../src/hive-manager/task/lib/session-evidence.m
 import { currentProgress } from '../src/lib/sessions/current-progress.mjs';
 import { startKillRecoverySession } from '../src/lib/sessions/kill/resume.mjs';
 import { withWorkerCheckpoint, createWorkerCheckpoint } from '../src/lib/cli/tasks/worker-checkpoint.mjs';
-import { openWorkerGit } from '../src/lib/cli/tasks/worker-git.mjs';
+import { openWorkerGit } from '../src/lib/github/task/worker-git.mjs';
 import { latestWorker } from '../src/lib/sessions/worker-progress.mjs';
 import { restartBody } from '../src/lib/sessions/memory-report.mjs';
 import { prepareRecoveryWorkspace } from '../src/recovery/workspace.mjs';
@@ -119,6 +119,14 @@ test('head counts use a real attempt baseline, validated PR and exact CI revisio
   assert.deepEqual([evidence.local, evidence.pushed, evidence.localCount, evidence.pushedCount, evidence.ahead, evidence.pinned], [local, pushed, 3, 1, 2, true]);
   ciHead = pushed;
   assert.equal((await probe(sample.run)).ci, 'success');
+  const run = await read('actions/runs/' + sample.run);
+  let runs = [run, run];
+  const aggregate = await openWorkerGit(params, undefined, path => (path.startsWith('pulls/') ? read(path) : { total_count: runs.length, workflow_runs: runs }));
+  assert.equal((await aggregate()).ci, undefined);
+  runs = [{ ...run, id: undefined }];
+  assert.equal((await aggregate()).ci, undefined);
+  runs = [run, { ...run, id: run.id + 1 }];
+  assert.equal((await aggregate()).ci, 'success');
   ref = 'other';
   assert.equal((await probe(sample.run)).pushed, undefined);
   const unavailable = await openWorkerGit(params, undefined, async () => {

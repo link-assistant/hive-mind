@@ -1,3 +1,4 @@
+import { taskOperation } from '../../sessions/task-operation.mjs';
 /**
  * Telegram /start and /stop command implementation
  *
@@ -610,6 +611,16 @@ export function registerStartStopCommands(bot, options) {
     const name = getTelegramCommandArgumentsText(message?.text)
       .replace(/(?:^|\s)--force(?=\s|$)/g, '')
       .trim();
+    if (/^[a-z0-9_.-]+$/i.test(name)) {
+      const queue = getSolveQueue?.();
+      const queueItem = [...(queue?.queue || []), ...(queue?.dependencies?.list() || [])].find(item => item.id === name);
+      if (queueItem) {
+        if (!(await authorizeTargetedStop(ctx, 'URL', { queueItem }))) return;
+        if (!queue.cancel(name)) return safeReply(ctx, 'Task already starting. Use its session ID.');
+        await updateQueueCardForCancellation(queueItem, queueItem.url, queueItem.tool, ctx.from?.username, { safeEditMessageText, verbose: VERBOSE });
+        return safeReply(ctx, `Cancelled \`${name}\` (${escapeMarkdown(taskOperation(queueItem))}).`);
+      }
+    }
     // A resumed container name may include its root session UUID.
     let namedSession;
     if (name !== target.value && /^[a-z\d][a-z\d_.-]*$/i.test(name)) {
@@ -650,6 +661,10 @@ export function registerStartStopCommands(bot, options) {
         const active = options.getActiveSessions().filter(({ sessionInfo: info }) => !info.retainedForResume && !info.completionNotifiedAt && matchesTaskLink(url, info));
         const queued = [...(queue?.queue || []), ...(queue?.dependencies?.list() || []), ...(queue?.processing?.values() || [])].filter(item => matchesTaskLink(url, item) && !active.some(entry => entry.sessionName === item.sessionName));
         if (active.length || queued.length) {
+          const matches = [...active.map(({ sessionInfo, sessionName }) => [taskOperation(sessionInfo), sessionInfo.sessionId || sessionName]), ...queued.map(item => [taskOperation(item), item.sessionName || item.id])];
+          if (new Set(matches.map(([operation]) => operation)).size > 1) {
+            return safeReply(ctx, 'Multiple operations match. Choose one:\n' + matches.map(([operation, id]) => escapeMarkdown(operation + ' /stop ' + id)).join('\n'));
+          }
           const stopping = Promise.all(
             active.map(async ({ sessionName, sessionInfo }) => {
               if (!(await authorizeTargetedStop(ctx, 'URL', { sessionInfo }))) return;

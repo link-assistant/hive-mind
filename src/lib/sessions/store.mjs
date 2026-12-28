@@ -65,6 +65,7 @@ const PERSISTABLE_FIELDS = [
   'startTime',
   'url',
   'command',
+  'operation',
   'commandAlias',
   'isolationBackend',
   'sessionId',

@@ -20,6 +20,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/4143
  */
 
+import { taskOperation } from '../../sessions/task-operation.mjs';
 import { resourceHealth } from '../../resources/health.mjs';
 import { previousSamples, sampleHealth, sampleHistory } from '../../limits/sample-health.mjs';
 import { probeHealth } from '../../runtime/probe-deadline.mjs';
@@ -50,6 +51,7 @@ export function queueItemToTask(item, { dependency = null, tracker = null } = {}
     status: item.status,
     url: item.url,
     tool: item.tool,
+    operation: taskOperation(item),
     command: item.command || 'solve',
     commandAlias: item.commandAlias || undefined,
     isolation: item.perCommandIsolation || undefined,
@@ -89,6 +91,7 @@ export function sessionToTask(sessionName, info = {}) {
     url: info.url || undefined,
     resolvedIssueUrl: info.resolvedIssueUrl || undefined,
     tool: info.tool || undefined,
+    operation: taskOperation(info),
     command: info.command || undefined,
     commandAlias: info.commandAlias || undefined,
     isolation: info.isolationBackend || 'none',
@@ -227,8 +230,9 @@ export async function restoreQueuedTasks({ tasks = {}, queue, telegram, strict =
           return restoredTarget;
         })
       : [];
-    const conflict = queue.findLaunchConflict ? queue.findLaunchConflict(task.url, targets) : queue.findByUrl?.(task.url);
-    const active = conflict || (!isAwaitedTaskUrl(targets, task.url) && (await isUrlActive(task.url)));
+    const operation = taskOperation(task);
+    const conflict = queue.findLaunchConflict ? queue.findLaunchConflict(task.url, targets, operation) : queue.findByUrl?.(task.url, operation);
+    const active = conflict || (!isAwaitedTaskUrl(targets, task.url) && (await isUrlActive(task.url, operation)));
     if (active && (typeof active.isActive !== 'boolean' || active.isActive)) {
       skipped.push({ id, reason: 'already queued or running' });
       continue;
@@ -239,7 +243,7 @@ export async function restoreQueuedTasks({ tasks = {}, queue, telegram, strict =
       continue;
     }
     const ctx = task.chatId === undefined ? null : { ...(receipt && { intake: receipt }), telegram: receipt?.telegram ?? telegram, chat: { id: task.chatId }, from: { id: task.requesterUserId ?? null }, message: { message_id: task.messageId ?? null, message_thread_id: task.messageThreadId ?? null } };
-    const options = { id, createdAt: task.createdAt, url: task.url, args: task.args, ctx, requester: task.requester, infoBlock: task.infoBlock, command: task.command, commandAlias: task.commandAlias, tool: task.tool, perCommandIsolation: task.isolation, urlContext: task.urlContext, showLimits: task.showLimits === true, limitsAtStart: task.limitsAtStart, locale: task.locale };
+    const options = { id, operation, createdAt: task.createdAt, url: task.url, args: task.args, ctx, requester: task.requester, infoBlock: task.infoBlock, command: task.command, commandAlias: task.commandAlias, tool: task.tool, perCommandIsolation: task.isolation, urlContext: task.urlContext, showLimits: task.showLimits === true, limitsAtStart: task.limitsAtStart, locale: task.locale };
     let item;
     if (targets.length > 0) {
       item = queue.enqueueAfter({ ...options, waitingReason: task.waitingReason }, { targets, mode: task.dependencyMode || 'success' });

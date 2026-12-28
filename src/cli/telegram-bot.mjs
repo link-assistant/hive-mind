@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { taskKey, taskOperation } from '../lib/sessions/task-operation.mjs';
 import { buildUrl } from '../lib/git-hosting/hosts.mjs';
 import { loadTelegramConfiguration, moveTelegramSecretsOffArgv } from '../lib/telegram/private-configuration.mjs';
 moveTelegramSecretsOffArgv();
@@ -526,17 +527,20 @@ async function submitWork(ctx, message, command, args, infoBlock, perCommandIsol
   const url = urlContext.normalized;
   const locale = resolveLocaleFromTelegramCtx(ctx);
   const edit = text => safeEditMessageText(ctx.telegram, message.chat.id, message.message_id, undefined, text);
-  const release = launchingUrls.claim(url);
-  if (!release) return edit(`Already starting ${escapeMarkdown(url)}`);
+  const operation = taskOperation({ command, args });
+  const release = launchingUrls.claim(taskKey(url, operation));
+  if (!release) return edit(`Already starting ${escapeMarkdown(operation)} for ${escapeMarkdown(url)}`);
   try {
-    if (queue.findByUrl(url) || (await hasActiveSessionForUrlAsync(url, VERBOSE)).isActive) return edit(`Already queued or running ${escapeMarkdown(url)}`);
+    const conflict = queue.findLaunchConflict(url, [], operation);
+    const match = conflict?.id ?? (await hasActiveSessionForUrlAsync(url, VERBOSE, { operation })).sessionName;
+    if (match) return edit(`Already queued or running ${escapeMarkdown(operation)} (${escapeMarkdown(match)}) for ${escapeMarkdown(url)}`);
     const check = await queue.canStartCommand({ tool, args, url, locale });
     if (instanceState?.isIntakePaused()) return edit(getStoppedChatRejectMessage(ctx.chat.id, command));
     if (check.rejected) return edit(escapeMarkdown(check.rejectReason || 'Rejected'));
     const position = (queue.getStats().queuedByTool[tool] || 0) + 1;
     await edit(buildSolveQueuedMessage({ locale, tool, position, infoBlock, reason: escapeMarkdown(check.reason || '') }));
     if (instanceState?.isIntakePaused()) return edit(getStoppedChatRejectMessage(ctx.chat.id, command));
-    const item = queue.enqueue({ command, args, url, tool, perCommandIsolation, ctx, infoBlock, locale, urlContext, requester: buildUserMention({ user: ctx.from, parseMode: 'Markdown' }) });
+    const item = queue.enqueue({ command, operation, args, url, tool, perCommandIsolation, ctx, infoBlock, locale, urlContext, requester: buildUserMention({ user: ctx.from, parseMode: 'Markdown' }) });
     item.messageInfo = { chatId: message.chat.id, messageId: message.message_id, messageThreadId: message.message_thread_id ?? ctx.message?.message_thread_id ?? null };
     await instanceState?.tick();
   } finally {
@@ -788,17 +792,17 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
   const existingItem = lookup.findLaunchConflict(normalizedUrl, waitTargets);
   if (existingItem) {
     const statusText = existingItem.status === 'starting' || existingItem.status === 'started' ? 'being processed' : 'already in the queue';
-    return fail(t('telegram.url_status_active', { statusText, url: escapeMarkdown(normalizedUrl), status: existingItem.status }, { locale: solveLocale })); // telegram-markdown-ok: status is a QueueItemStatus value (queued, waiting, starting, ...)
+    return fail(t('telegram.url_status_active', { statusText, url: escapeMarkdown(normalizedUrl), status: escapeMarkdown('solve ' + existingItem.id + ' ' + existingItem.status) }, { locale: solveLocale })); // telegram-markdown-ok: status is a QueueItemStatus value (queued, waiting, starting, ...)
   }
   // The launch below runs in the background, so a second command for the same
   // URL can arrive before the session is tracked; the claim covers that window.
-  const releaseLaunchClaim = launchingUrls.claim(normalizedUrl);
+  const releaseLaunchClaim = launchingUrls.claim(taskKey(normalizedUrl));
   if (!releaseLaunchClaim) {
     return fail(t('telegram.url_status_active', { statusText: 'being processed', url: escapeMarkdown(normalizedUrl), status: 'starting' }, { locale: solveLocale }));
   }
   try {
     // Issue #1567: Prevent concurrent sessions on the same PR/issue
-    const activeSession = await hasActiveSessionForUrlAsync(normalizedUrl, VERBOSE);
+    const activeSession = await hasActiveSessionForUrlAsync(normalizedUrl, VERBOSE, { operation: 'solve' });
     if (activeSession.isActive && !isAwaitedTaskUrl(waitTargets, normalizedUrl)) {
       const messageKey = activeSession.status === 'paused' ? 'telegram.url_session_paused' : 'telegram.url_session_running';
       return fail(t(messageKey, { url: escapeMarkdown(normalizedUrl), session: activeSession.sessionName }, { locale: solveLocale })); // telegram-markdown-ok: telegram.url_session_running shows the session name in a code span
@@ -1006,7 +1010,7 @@ const { registerPauseResumeCommands } = await import('../lib/telegram/commands/t
 const { registerLogCommand } = await import('../lib/telegram/commands/telegram-log-command.mjs');
 registerTopCommand(bot, sharedCommandOpts);
 const { handleStopCommand } = registerStartStopCommands(bot, { ...sharedCommandOpts, signal: launchAbortController.signal, getSolveQueue, getActiveSessions, stopTrackedDockerSession, findRunningSessionByUrl: (url, verbose) => findStoppableSessionByUrl(url, verbose) });
-const taskControlHandlers = registerPauseResumeCommands(bot, { ...sharedCommandOpts, getSolveQueue, isIntakePaused: instanceState?.isIntakePaused, claimUrl: url => launchingUrls.claim(url.replace(/#.*$/, '').replace(/\/+$/, '').toLowerCase()) });
+const taskControlHandlers = registerPauseResumeCommands(bot, { ...sharedCommandOpts, getSolveQueue, isIntakePaused: instanceState?.isIntakePaused, claimUrl: (url, operation) => launchingUrls.claim(taskKey(url, operation)) });
 await registerLogCommand(bot, sharedCommandOpts);
 await registerTerminalWatchCommand(bot, sharedCommandOpts);
 // Issue #1745: hidden /tokens command for chat owners (private DMs only,
@@ -1238,7 +1242,7 @@ async function onBotLaunched() {
   if (isShuttingDown) return;
   const queue = getSolveQueue({ verbose: VERBOSE });
   await queue.hydrateRecentFailures({ isQueued: id => Boolean(bot.telegram.restoreReceipt?.(id)) }).catch(error => console.warn('[solve_queue] Failed history unavailable', error.code || error.name));
-  const restore = tasks => stateLib.restoreQueuedTasks({ strict: supervised, tasks, queue: ensureQueueExecuteCallback(queue), telegram: bot.telegram, isUrlActive: url => hasActiveSessionForUrlAsync(url, VERBOSE), log: message => console.log(`[bot-state] ${message}`) });
+  const restore = tasks => stateLib.restoreQueuedTasks({ strict: supervised, tasks, queue: ensureQueueExecuteCallback(queue), telegram: bot.telegram, isUrlActive: (url, operation) => hasActiveSessionForUrlAsync(url, VERBOSE, { operation }), log: message => console.log(`[bot-state] ${message}`) });
   await instanceState?.start({ queue: delegation.remoteOnly ? null : queue, getActiveSessions, getSubscribers: subscribersLib.getSubscribers, restoreSubscribers: subscribersLib.restoreSubscribers, onSubscribersChanged: subscribersLib.onSubscribersChanged, getStoppedChats: chatStopModule.getStoppedChats, restoreStoppedChats: chatStopModule.restoreStoppedChats, onStoppedChatsChanged: chatStopModule.onStoppedChatsChanged, getLaunchingCount: () => launchingUrls.size + otherDirectLaunches, restore: delegation.remoteOnly ? null : restore });
   if (isShuttingDown) return;
   if (supervised && instanceState.isIntakePaused() && !instanceState.isDraining()) throw new Error('Controller could not publish restored state');

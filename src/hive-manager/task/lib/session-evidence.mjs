@@ -1,3 +1,4 @@
+import { taskOperation } from '../../../lib/sessions/task-operation.mjs';
 import { taskLink } from '../../../lib/sessions/task-target.mjs';
 import { mergeEvidence } from '../../../lib/sessions/stop-outcome.mjs';
 import { taskUuidPattern } from '../../../lib/cli/tasks/launch-failure.mjs';
@@ -6,6 +7,7 @@ import { taskUuidPattern } from '../../../lib/cli/tasks/launch-failure.mjs';
 // journal entry by execution UUID, never by repository or reusable name.
 export function sessionEvidence(info) {
   const record = {};
+  if (info.command || info.operation) record.operation = taskOperation(info);
   const issue = taskLink(info.resolvedIssueUrl || info.issueUrl || info.urlContext?.resolvedIssueUrl || info.fixProgress?.issueUrl || info.url);
   const pull = taskLink(info.resolvedPullRequestUrl || info.prUrl || info.livePullRequest?.url || info.url);
   if (issue?.type === 'issue') record.issueUrl = issue.normalized;
@@ -48,12 +50,12 @@ export function linkedTaskList(output, records) {
   if (output.startsWith('Executions\n'))
     return output.replace(/^(UUID:\s*([a-f0-9-]+))$/gim, (line, _, uuid) => {
       const row = records.get(uuid);
-      return [line, row?.issueUrl && 'Issue:             ' + row.issueUrl, row?.prUrl && 'Pull request:      ' + row.prUrl].filter(Boolean).join('\n');
+      return [line, row?.operation && 'Operation:         ' + row.operation, row?.issueUrl && 'Issue:             ' + row.issueUrl, row?.prUrl && 'Pull request:      ' + row.prUrl].filter(Boolean).join('\n');
     });
   if (output.startsWith('executions\n'))
     return output.replace(/^ {4}([a-f0-9-]+)$/gim, (line, uuid) => {
       const row = records.get(uuid);
-      return [line, row?.issueUrl && '      issueUrl "' + row.issueUrl + '"', row?.prUrl && '      prUrl "' + row.prUrl + '"'].filter(Boolean).join('\n');
+      return [line, row?.operation && '      operation "' + row.operation + '"', row?.issueUrl && '      issueUrl "' + row.issueUrl + '"', row?.prUrl && '      prUrl "' + row.prUrl + '"'].filter(Boolean).join('\n');
     });
   return output;
 }

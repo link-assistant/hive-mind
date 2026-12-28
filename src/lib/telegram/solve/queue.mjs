@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { taskOperation } from '../../sessions/task-operation.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 /* eslint-disable no-await-in-loop -- the consumer polls on an interval and edits queue messages one at a time under the Telegram rate limit */
 /**
@@ -222,7 +223,8 @@ export class SolveQueue {
    * @returns {SolveQueueItem|null} The found item or null
    * @see https://github.com/link-assistant/hive-mind/issues/1080
    */
-  findByUrl(url) {
+  findByUrl(url, operation) {
+    if (operation) return this.findLaunchConflict(url, [], operation);
     // Issue #2166: `/solve` and `/stop` must agree on what "the same task" means.
     // Comparing raw strings made `…/pull/18` and `…/pull/18#issuecomment-123`
     // two different tasks, so a chat owner could not stop a task they had just
@@ -895,7 +897,7 @@ export class SolveQueue {
     }
     for (let i = this.completed.length - 1; i >= 0 && !item && urlKey; i--) {
       const candidate = this.completed[i];
-      if (!candidate.sessionOutcome && normalizeQueueUrl(candidate.url) === urlKey && (!tool || (candidate.tool || 'claude') === tool)) item = candidate;
+      if (taskOperation(candidate) === 'solve' && !candidate.sessionOutcome && normalizeQueueUrl(candidate.url) === urlKey && (!tool || (candidate.tool || 'claude') === tool)) item = candidate;
     }
     if (!item) {
       // Issue #3469: a command that could start at once never became a queue item;
@@ -1275,6 +1277,7 @@ export function createQueueExecuteCallback(executeStartScreen, trackSessionFn) {
           messageThreadId: item.messageInfo?.messageThreadId ?? item.ctx?.message?.message_thread_id ?? null,
           startTime: new Date(),
           url: item.url,
+          operation: taskOperation(item),
           command: item.command || 'solve',
           commandAlias: item.commandAlias || null,
           tool: item.tool || 'claude',

@@ -1,3 +1,4 @@
+import { taskKey, taskOperation } from '../task-operation.mjs';
 import { currentProgress } from '../current-progress.mjs';
 /**
  * Read-only queries over the session-monitor registry.
@@ -103,7 +104,7 @@ export function createSessionRegistryQueries({ activeSessions, normalizeSessionU
     const normalizedUrl = normalizeSessionUrl(url);
     let retained = null;
     for (const [sessionName, sessionInfo] of activeSessions.entries()) {
-      if ((sessionInfo.retainedForResume && !includeRetained) || ((!sessionInfo.url || normalizeSessionUrl(sessionInfo.url) !== normalizedUrl) && !matchesTaskLink(url, sessionInfo, { includeChildren: false }))) {
+      if ((sessionInfo.retainedForResume && !includeRetained) || ((!sessionInfo.url || normalizeSessionUrl(sessionInfo.url) !== normalizedUrl) && taskKey(url) !== taskKey(sessionInfo.url) && !matchesTaskLink(url, sessionInfo, { includeChildren: false }))) {
         continue;
       }
       // Issue #1586: skip expired non-isolation sessions — they are no longer running.
@@ -153,7 +154,8 @@ export function createSessionRegistryQueries({ activeSessions, normalizeSessionU
     const normalizedUrl = normalizeSessionUrl(url);
     for (const [sessionName, sessionInfo] of activeSessions.entries()) {
       if (sessionName === options.exceptSessionName) continue;
-      if ((!sessionInfo.url || normalizeSessionUrl(sessionInfo.url) !== normalizedUrl) && !matchesTaskLink(url, sessionInfo, { includeChildren: false })) {
+      if (options.operation && taskOperation(sessionInfo) !== options.operation) continue;
+      if ((!sessionInfo.url || normalizeSessionUrl(sessionInfo.url) !== normalizedUrl) && taskKey(url) !== taskKey(sessionInfo.url) && !matchesTaskLink(url, sessionInfo, { includeChildren: false })) {
         continue;
       }
       if (sessionInfo.explicitResumePending) return { isActive: true, sessionName, status: 'resuming' };
@@ -290,6 +292,7 @@ export function createSessionRegistryQueries({ activeSessions, normalizeSessionU
         processIds,
         screenSessionName,
         url: sessionInfo.url || null,
+        ...(sessionInfo.command && { operation: taskOperation(sessionInfo) }),
         ...(sessionInfo.resolvedIssueUrl && { resolvedIssueUrl: sessionInfo.resolvedIssueUrl }),
         tool: sessionInfo.tool || 'claude',
         status,

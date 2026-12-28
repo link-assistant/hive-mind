@@ -216,5 +216,5 @@ export async function collectTaskEvidence(tasks, selection) {
   const { task, attempts, entry } = selectAttempt(tasks, selection);
   if (!entry) throw new HiveManagerError('ATTEMPT_NOT_FOUND', 'No recorded attempt has the selected number.');
   const evidence = await attemptEvidence(task, attempts, entry);
-  return { id: task.uuid, sessionId: task.sessionId, issueUrl: task.issueUrl || evidence.issueUrl, prUrl: task.prUrl || evidence.prUrl, attempt: entry.number, status: entry.status, exitCode: entry.exitCode ?? null, startedAt: timestamp(entry.startedAt), finishedAt: timestamp(entry.endTime ?? entry.finishedAt), controller: await correlatedEvents(task, entry), evidence };
+  return { id: task.uuid, sessionId: task.sessionId, operation: task.operation, issueUrl: task.issueUrl || evidence.issueUrl, prUrl: task.prUrl || evidence.prUrl, attempt: entry.number, status: entry.status, exitCode: entry.exitCode ?? null, startedAt: timestamp(entry.startedAt), finishedAt: timestamp(entry.endTime ?? entry.finishedAt), controller: await correlatedEvents(task, entry), evidence };
 }

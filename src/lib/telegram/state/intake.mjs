@@ -9,6 +9,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { constants, mkdir, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { taskKey, taskOperation } from '../../sessions/task-operation.mjs';
+import { taskLink } from '../../sessions/task-target.mjs';
+import { SOLVE_COMMAND_NAMES, parseCommandArgs } from '../solve/command.mjs';
 import { buildFixCommandArgs } from '../commands/telegram-fix-args.mjs';
 import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
 
@@ -18,6 +21,20 @@ const replayLifetime = 86400000;
 const fileName = 'telegram-intake.sqlite';
 const retryDelay = attempt => Math.round(Math.min(300000, 3000 * 2 ** Math.min(7, attempt)) * (1 + Math.random() / 4));
 const messageOf = update => update.message || update.edited_message;
+
+function receiptIntent(prefix, text) {
+  const command = prefix.command;
+  if (command === 'fix') {
+    const { repository, args } = buildFixCommandArgs(text);
+    if (repository) return taskKey(repository.url, taskOperation({ command, args }));
+  }
+  if (SOLVE_COMMAND_NAMES.includes(command) || command === 'task') {
+    const args = parseCommandArgs(text);
+    const targets = args.filter(arg => taskLink(arg));
+    if (targets.length === 1) return taskKey(targets[0], taskOperation({ command, args }));
+  }
+  return [command, text.slice(prefix.length).normalize('NFC').trim()].join('\0');
+}
 
 function report(db, now) {
   const unresolved = "state IN ('pending','routing','claimed','launching','ambiguous','expired')";
@@ -150,9 +167,9 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
         const ignored = Boolean(edited || update.edited_message || m.forward_origin || m.forward_from || m.forward_date || m.is_automatic_forward || (m.date < startedAt && (!checkpoint || m.date * 1000 < Math.floor(checkpoint / 1000) * 1000 || now() - m.date * 1000 > replayLifetime)));
         const mention = prefix.botMention?.toLowerCase();
         const recipient = mention === username?.toLowerCase() ? '' : mention || '';
-        const args = prefix.command === 'fix' ? JSON.stringify(buildFixCommandArgs(m.text).args) : m.text.slice(prefix.length).normalize('NFC').trim();
+        const key = receiptIntent(prefix, m.text);
         const intent = createHash('sha256')
-          .update([prefix.command, recipient, args, m.reply_to_message?.message_id || 0].join('\0'))
+          .update([key, recipient, m.reply_to_message?.message_id || 0].join('\0'))
           .digest('hex');
         // Never retain authentication material for replay.
         const sensitive = prefix.command === 'auth';

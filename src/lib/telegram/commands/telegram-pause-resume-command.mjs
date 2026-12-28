@@ -1,4 +1,5 @@
 /** Commands accept the same task identifiers and replies as /stop. */
+import { taskOperation } from '../../sessions/task-operation.mjs';
 import { extractStopTarget, isStopTargetRequester } from './telegram-start-stop-command.mjs';
 import { safeReply as defaultSafeReply } from '../messages/telegram-safe-reply.mjs';
 import { resolveLocaleFromTelegramCtx, t } from '../../i18n/i18n.mjs';
@@ -73,10 +74,11 @@ export function registerPauseResumeCommands(bot, options = {}) {
     let release;
     try {
       if (command === 'resume' && info.url) {
-        release = claimUrl?.(info.url);
+        const operation = taskOperation(info);
+        release = claimUrl?.(info.url, operation);
         if (claimUrl && !release) return await reply(tr('telegram.task_control_conflict'));
-        const active = await monitor.hasActiveSessionForUrlAsync?.(info.url, VERBOSE, { exceptSessionName: sessionName });
-        const queued = getSolveQueue?.()?.findLaunchConflict(info.url, []);
+        const active = await monitor.hasActiveSessionForUrlAsync?.(info.url, VERBOSE, { exceptSessionName: sessionName, operation });
+        const queued = getSolveQueue?.()?.findLaunchConflict(info.url, [], operation);
         if (active?.isActive || (queued && ![sessionName, info.sessionId, info.rootSessionName].includes(queued.sessionName))) return await reply(tr('telegram.task_control_conflict'));
       }
       if (command === 'resume' && isIntakePaused?.()) return await reply(getStoppedChatRejectMessage(ctx.chat.id, '/resume'));

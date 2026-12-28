@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { taskKey, taskOperation } from '../../sessions/task-operation.mjs';
 import { describeStopOutcome } from '../../sessions/stop-outcome.mjs';
 import { taskUuidPattern } from '../../cli/tasks/launch-failure.mjs';
 import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
@@ -93,7 +94,7 @@ export function formatQueueHistorySection({ items, emoji, label, max, locale, wi
   for (const item of [...items].reverse().slice(0, max)) {
     // Issue #3215: a solve that finished without changes is listed as done, but not as a success.
     const noChanges = item.sessionOutcome?.noChanges === true;
-    section += `${indent}  ${noChanges ? '⚠️' : emoji} ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl, item.resolvedPullRequestUrl)}`;
+    section += `${indent}  ${noChanges ? '⚠️' : emoji} ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl, item.resolvedPullRequestUrl)}${taskOperation(item) === 'solve' ? '' : ' · ' + taskOperation(item)}`;
     if (withError && item.error) section += ` — ${escapeTopLevelMarkdown(item.error)}`;
     else if (noChanges) section += ` — ${escapeTopLevelMarkdown(lt('queue_no_changes', {}, { locale }))}`;
     if (withError && item.sessionName) section += ` (\`${item.sessionName.replace(/[\r\n`]/g, '')}\`)`;
@@ -144,7 +145,7 @@ export function collectExecutingItems({ processingItems = [], sessionItems = [],
 
   for (const item of processingItems) {
     if (item.tool !== tool) continue;
-    const key = normalizeQueueUrl(item.url) || item.id;
+    const key = taskKey(item.url, taskOperation(item)) || item.id;
     byKey.set(key, {
       url: item.url,
       ...linkedIssue(item),
@@ -157,7 +158,7 @@ export function collectExecutingItems({ processingItems = [], sessionItems = [],
     if ((session.tool || 'claude') !== tool) continue;
     if (!session.url && !session.pid && !(byExecution && session.sessionName)) continue;
     const identity = session.sessionName || session.id || (session.pid ? `pid:${session.pid}` : null);
-    const key = (byExecution && identity) || normalizeQueueUrl(session.url) || identity;
+    const key = (byExecution && identity) || taskKey(session.url, taskOperation(session)) || identity;
     if (key && byKey.has(key)) continue; // already represented by an in-memory item
     // Issue #2408: a recovery session counts from when the work started.
     const since = session.pausedAt || session.rootStartTime || session.startTime || session.startedAt || session.createdAt;
@@ -206,7 +207,7 @@ export function formatQueueExecutingItems({ items, max = Infinity, locale, label
   for (const item of items.slice(0, max)) {
     // Issue #2408: `🔁 N` marks work that was automatically recovered N times.
     const recovered = item.recoveries > 0 ? `, 🔁 ${item.recoveries}` : '';
-    out += `${itemIndent}• ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl, item.resolvedPullRequestUrl)} (${item.paused ? '⏸' : item.progress?.header || (item.progress?.waiting ? '⏳' : '▶️')} ${formatDuration(item.waitMs, { locale })}${recovered})\n`;
+    out += `${itemIndent}• ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl, item.resolvedPullRequestUrl)}${taskOperation(item) === 'solve' ? '' : ' · ' + taskOperation(item)} (${item.paused ? '⏸' : item.progress?.header || (item.progress?.waiting ? '⏳' : '▶️')} ${formatDuration(item.waitMs, { locale })}${recovered})\n`;
   }
   if (items.length > max) {
     out += `${itemIndent}  ... ${lt('queue_and_more', { count: items.length - max }, { locale })}\n`;
@@ -295,13 +296,13 @@ export function formatQueueSessionFailure(outcome, locale = null) {
  * @returns {{completed: Array, failed: Array, executingHidden: Array}}
  */
 export function partitionQueueHistory({ completed = [], failed = [], executing = [], locale = null } = {}) {
-  const executingKeys = new Set(executing.map(item => normalizeQueueUrl(item.url)).filter(Boolean));
+  const executingKeys = new Set(executing.map(item => taskKey(item.url, taskOperation(item))).filter(Boolean));
   const done = [];
   const failedAfterLaunch = [];
   const executingHidden = [];
   for (const item of completed) {
     const outcome = item.sessionOutcome || null;
-    if (!outcome && executingKeys.has(normalizeQueueUrl(item.url))) {
+    if (!outcome && executingKeys.has(taskKey(item.url, taskOperation(item)))) {
       executingHidden.push(item);
     } else if (outcome?.failed) {
       failedAfterLaunch.push({ ...linkedIssue(item), sessionName: item.sessionName, executionUuid: item.executionUuid, url: item.url, urlContext: item.urlContext, tool: item.tool, createdAt: item.createdAt, startedAt: item.startedAt, sessionOutcome: outcome, error: formatQueueSessionFailure(outcome, locale) });
@@ -378,7 +379,7 @@ export function formatQueuePendingItems({ items, max = Infinity, locale, label }
   const itemIndent = label ? '    ' : '  ';
   let out = label ? `  *${label}* (${items.length}):\n` : '';
   for (const item of items.slice(0, max)) {
-    out += `${itemIndent}• ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl, item.resolvedPullRequestUrl)} (⏳ ${formatDuration(item.waitMs, { locale })})\n`;
+    out += `${itemIndent}• ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl, item.resolvedPullRequestUrl)}${taskOperation(item) === 'solve' ? '' : ' · ' + taskOperation(item)} (⏳ ${formatDuration(item.waitMs, { locale })})\n`;
     if (item.retryReason) out += `${itemIndent}  ⏳ ${escapeMarkdown(item.retryReason)}\n`;
   }
   if (items.length > max) {
@@ -687,5 +688,6 @@ export function hydrateFailedQueueItems({ queue, events, SolveQueueItemClass, is
 
 export function linkedIssue(item) {
   const resolvedIssueUrl = item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl;
-  return { ...(resolvedIssueUrl && { resolvedIssueUrl }), ...(item.resolvedPullRequestUrl && { resolvedPullRequestUrl: item.resolvedPullRequestUrl }) };
+  const operation = taskOperation(item);
+  return { ...(operation !== 'solve' && { operation }), ...(resolvedIssueUrl && { resolvedIssueUrl }), ...(item.resolvedPullRequestUrl && { resolvedPullRequestUrl: item.resolvedPullRequestUrl }) };
 }

@@ -169,3 +169,26 @@ test('a changed head invalidates both CI inventories before returning', async ()
   assert.equal(result.sha, head);
   assert.equal(summarizeCheckStates(result.allChecks).status, 'failure');
 });
+
+import { api } from '../src/lib/git-hosting/api.mjs';
+import { getProvider } from '../src/lib/git-hosting/index.mjs';
+test('API-only adapter preserves total and SHA before combining status pages', async () => {
+  const p = getProvider('github', { apiOnly: true });
+  const path = 'repos/o/r/commits/abcdef0/status';
+  const rows = Array.from({ length: 101 }, (_, n) => ({ id: n + 1, context: 'check-' + n, state: n === 100 ? 'failure' : 'success' }));
+  const response = (statuses, total = 101) => ({ sha: 'abcdef0', statuses, total_count: total });
+  p.client.request = async url => response(new URL(url).searchParams.has('page') ? rows.slice(100) : rows.slice(0, 100));
+  const page = await api(p, path, { paginate: true });
+  assert.equal(page.statuses.at(-1).state, 'failure');
+  for (const value of [response(rows.slice(0, 2)), { ...response([], 0), sha: 'old' }]) {
+    p.client.request = async () => value;
+    await assert.rejects(api(p, path, { paginate: true }), /inventory/);
+  }
+});
+
+test('approval checks require Actions and the evaluated head, even if a status context mimics the app', async () => {
+  for (const check of [{ type: 'status', provider: 'github-actions', sha: 'head' }, { provider: 'github-actions' }, { sha: 'head' }]) {
+    const result = await findTerminalCommitCiBlocker({ sha: 'head', probeActions: false, approvalChecks: [{ ...check, conclusion: 'action_required' }] });
+    assert.equal(result.blocker, null);
+  }
+});

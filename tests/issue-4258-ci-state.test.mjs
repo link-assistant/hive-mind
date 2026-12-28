@@ -311,9 +311,9 @@ test('pull-request-ci: a started PR run skips the probe; an approval run or chec
     const result = await findTerminalCommitCiBlocker({ owner: 'o', repo: 'r', runs: [run], deps: noProbe });
     assert.equal(result.blocker?.type, CI_STOP_REASONS.APPROVAL_REQUIRED);
   }
-  const check = await findTerminalCommitCiBlocker({ owner: 'o', repo: 'r', approvalChecks: [{ name: 'build', status: 'completed', conclusion: 'action_required' }], probeActions: false });
+  const check = await findTerminalCommitCiBlocker({ owner: 'o', repo: 'r', approvalChecks: [{ provider: 'github-actions', name: 'build', status: 'completed', conclusion: 'action_required' }], probeActions: false });
   assert.equal(check.blocker?.type, CI_STOP_REASONS.APPROVAL_REQUIRED);
-  const outOfBand = await findTerminalCommitCiBlocker({ owner: 'o', repo: 'r', runs: [{ event: 'workflow_dispatch', status: 'completed', conclusion: 'action_required', checkSuiteId: 9 }], approvalChecks: [{ name: 'dispatch', conclusion: 'action_required', checkSuiteId: 9 }], probeActions: false });
+  const outOfBand = await findTerminalCommitCiBlocker({ owner: 'o', repo: 'r', runs: [{ event: 'workflow_dispatch', status: 'completed', conclusion: 'action_required', checkSuiteId: 9 }], approvalChecks: [{ provider: 'github-actions', name: 'dispatch', conclusion: 'action_required', checkSuiteId: 9 }], probeActions: false });
   assert.equal(outOfBand.blocker, null);
 });
 

@@ -49,7 +49,7 @@ export const CHECK_STATES = Object.freeze({
 
 /** `action_required` as a status (workflow runs) or as a conclusion (check and workflow runs). */
 const needsAction = item => APPROVAL_STATUSES.includes(item?.status) || APPROVAL_CONCLUSIONS.includes(item?.conclusion);
-export const isApprovalRequired = item => needsAction(item) && (item?.type === 'check_run' || item?.app || item?.provider !== undefined ? providerOf(item) === 'github-actions' : true);
+export const isApprovalRequired = item => needsAction(item) && item?.type !== 'status' && (item?.type === 'check_run' || item?.app || item?.provider !== undefined ? providerOf(item) === 'github-actions' : true);
 
 /**
  * Classify one check run, commit status (already mapped to status/conclusion)

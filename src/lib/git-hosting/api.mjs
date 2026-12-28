@@ -159,10 +159,16 @@ export async function api(p, endpoint, { method = 'GET', body = {}, paginate, de
         params.endCursor = next;
       }
     }
+    const combined = /\/commits\/([a-f\d]+)\/status(?:\?|$)/i.exec(endpoint);
+    if (paginate && method === 'GET' && combined) {
+      const sha = combined[1];
+      const items = await p.client.list(endpoint, { key: 'statuses', verifyTotal: true, sha });
+      return { sha, statuses: items, total_count: items.length };
+    }
     if (paginate && method === 'GET' && !endpoint.includes('/actions/') && !endpoint.includes('check-runs') && !endpoint.includes('/compare/') && !endpoint.includes('/status?') && !endpoint.endsWith('/status')) return p.client.list(endpoint);
     if (paginate && method === 'GET' && /\/(?:runs|check-runs|jobs)\b/.test(endpoint)) {
       const key = endpoint.includes('check-runs') ? 'check_runs' : endpoint.includes('/jobs') ? 'jobs' : 'workflow_runs';
-      const list = await p.client.list(endpoint, { key });
+      const list = await p.client.list(endpoint, { key, verifyTotal: true });
       return { [key]: list, total_count: list.length };
     }
     return p.client.request(endpoint, { method, body: method === 'GET' ? undefined : body });

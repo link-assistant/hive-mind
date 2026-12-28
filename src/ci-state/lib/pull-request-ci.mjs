@@ -9,7 +9,7 @@
 
 import { ACTIONS_STATES, probeActionsAvailability } from '../../lib/github/ci/actions-availability.mjs';
 import { assessCiReachability, buildActionsDisabledBlocker, buildApprovalRequiredBlocker } from './decision.mjs';
-import { matchesHead } from './provider.mjs';
+import { matchesHead, providerOf } from './provider.mjs';
 import { isApprovalRequired, splitRunsByRelevance } from './states.mjs';
 
 const loadSignals = async () => import('../../lib/github/merge/ci-signals.mjs');
@@ -66,7 +66,7 @@ const STARTED_RUN_STATUSES = new Set(['in_progress', 'completed']);
 export const findTerminalCommitCiBlocker = async ({ owner, repo, prNumber = null, sha = null, runs = [], approvalChecks = [], probeActions = true, verbose = false, deps = {} } = {}) => {
   const { relevant, outOfBand } = splitRunsByRelevance((runs || []).filter(run => matchesHead(run, sha)));
   const outOfBandSuites = new Set(outOfBand.filter(run => run?.checkSuiteId != null).map(run => String(run.checkSuiteId)));
-  const checks = (approvalChecks || []).filter(check => isApprovalRequired(check) && matchesHead(check, sha)).filter(check => check?.checkSuiteId == null || !outOfBandSuites.has(String(check.checkSuiteId)));
+  const checks = (approvalChecks || []).filter(check => providerOf(check) === 'github-actions' && isApprovalRequired(check) && matchesHead(check, sha)).filter(check => check?.checkSuiteId == null || !outOfBandSuites.has(String(check.checkSuiteId)));
   const checkSuites = new Set(checks.filter(check => check?.checkSuiteId != null).map(check => String(check.checkSuiteId)));
   const approvalRuns = relevant.filter(run => isApprovalRequired(run) && (run?.checkSuiteId == null || !checkSuites.has(String(run.checkSuiteId))));
   const approvalItems = [...checks, ...approvalRuns];
@@ -74,7 +74,7 @@ export const findTerminalCommitCiBlocker = async ({ owner, repo, prNumber = null
   if (approvalItems.length > 0) return { ...result, blocker: buildApprovalRequiredBlocker({ owner, repo, items: approvalItems }) };
   if (!probeActions || relevant.some(run => STARTED_RUN_STATUSES.has(run?.status))) return result;
   const assess = deps.assessActions || assessActionsForPullRequest;
-  const assessment = await assess({ owner, repo, prNumber, sha, runs: runs || [], verbose, deps });
+  const assessment = await assess({ owner, repo, prNumber, sha, runs: [...relevant, ...outOfBand], verbose, deps });
   return { ...result, blocker: assessment?.blocker || null, actions: assessment?.actions || null };
 };
 

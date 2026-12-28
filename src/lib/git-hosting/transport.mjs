@@ -120,8 +120,9 @@ export class Transport {
     return raw ? text : text ? JSON.parse(text) : null;
   }
 
-  async list(endpoint, { limit = Infinity, key } = {}) {
+  async list(endpoint, { limit = Infinity, key, verifyTotal = false, sha } = {}) {
     const items = [];
+    let total;
     const bitbucket = this.host.name === 'bitbucket';
     const url = new URL(endpoint, this.host.api);
     const size = Math.min(100, limit);
@@ -135,13 +136,19 @@ export class Transport {
       const data = await this.request(next);
       const values = key ? data[key] : bitbucket ? data.values : data;
       if (!Array.isArray(values)) throw new Error(`Invalid ${this.host.displayName} collection`);
+      if (verifyTotal) {
+        total ??= data.total_count;
+        if (!Number.isSafeInteger(total) || total !== data.total_count || (sha && data.sha !== sha) || items.length + values.length > total) throw new Error('Invalid paginated ' + key + ' inventory');
+      }
       items.push(...values);
+      if (verifyTotal && items.length === total) break;
       if (bitbucket) next = data.next;
       else {
         url.searchParams.set('page', String(page + 1));
         next = values.length >= size ? url.href : null;
       }
     }
+    if (verifyTotal && items.length !== total) throw new Error('Incomplete paginated ' + key + ' inventory');
     return items.slice(0, limit);
   }
 }

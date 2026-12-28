@@ -5,7 +5,7 @@ export function checkIdentity(check, sha) {
 
 export const providerOf = check => check?.provider || check?.app?.slug;
 export const isCodacy = check => /^codacy(?:-production)?$/i.test(providerOf(check) || '');
-export const matchesHead = (item, sha) => !sha || !(item?.sha || item?.head_sha || item?.headSha) || (item.sha || item.head_sha || item.headSha) === sha;
+export const matchesHead = (item, sha) => !sha || (item?.sha || item?.head_sha || item?.headSha) === sha;
 
 export function codacyFeedback({ owner, repo, prNumber }) {
   if (!owner || !repo || !Number.isSafeInteger(Number(prNumber)) || Number(prNumber) < 1) return ['Open the Codacy check details on the current pull request and read the current findings.'];
@@ -15,8 +15,8 @@ export function codacyFeedback({ owner, repo, prNumber }) {
 function inventory(pages, key, sha) {
   if (!sha || !Array.isArray(pages) || !pages.length || pages.some(page => !Array.isArray(page?.[key]) || page.truncated)) throw new Error('Missing CI inventory: ' + key);
   const rows = pages.flatMap(page => page[key]);
-  const ids = new Set(rows.map(row => row?.id));
-  if (ids.size !== rows.length || rows.some(row => !row?.id) || pages.some(page => page.total_count !== rows.length)) throw new Error('Incomplete CI inventory: ' + key);
+  const ids = new Set(rows.map(row => String(row?.id)));
+  if (ids.size !== rows.length || rows.some(row => !(Number.isSafeInteger(row?.id) && row.id > 0) && !(typeof row?.id === 'string' && row.id.trim())) || pages.some(page => page.total_count !== rows.length)) throw new Error('Incomplete CI inventory: ' + key);
   return rows;
 }
 
@@ -28,13 +28,14 @@ export function checksForHead(pages, sha) {
 
 export function statusesForHead(pages, sha) {
   const statuses = inventory(pages, 'statuses', sha);
-  if (pages.some(page => page.sha !== sha) || statuses.some(row => !row.context?.trim() || !row.state || !matchesHead(row, sha)) || new Set(statuses.map(row => row.context.toLowerCase())).size !== statuses.length) throw new Error('Invalid combined status inventory or evaluated head');
+  if (pages.some(page => page.sha !== sha) || statuses.some(row => !row.context?.trim() || !row.state || ((row.sha || row.head_sha || row.headSha) && !matchesHead(row, sha))) || new Set(statuses.map(row => row.context.toLowerCase())).size !== statuses.length) throw new Error('Invalid combined status inventory or evaluated head');
   return statuses.map(row => ({
     type: 'status',
     id: row.id,
     provider: row.context,
     name: row.context,
     title: row.description || null,
+    completed_at: row.updated_at || row.created_at,
     sha,
     status: row.state === 'pending' ? 'in_progress' : 'completed',
     conclusion: row.state === 'pending' ? null : row.state,

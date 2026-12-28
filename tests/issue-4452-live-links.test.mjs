@@ -104,3 +104,56 @@ test('manager keeps the verified pair and memory evidence when a session, contai
   assert.equal(report.evidence.memoryReports[0].warningUrl, memoryReports[0].warningUrl);
   assert.equal(report.evidence.memoryReports[0].kills, 2);
 });
+
+import { scanLogForLivePullRequestUrl } from '../src/lib/sessions/live-pr-link.mjs';
+import { rename } from 'node:fs/promises';
+test('terminal scan drains split producer records and flushes an unterminated final line after rotation', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'split-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, 'worker.log');
+  const url = 'https://github.com/o/r';
+  const ctx = taskLink(url);
+  const issueUrl = url + '/issues/40',
+    prUrl = url + '/pull/41';
+  await writeFile(file, 'Issue URL: ' + issueUrl + '\nPR URL: ' + prUrl);
+  const options = { sessionInfo: { url, logPath: file }, completed: true };
+  await reportLivePullRequestLink(options);
+  assert.equal(options.sessionInfo.resolvedIssueUrl, issueUrl);
+  assert.equal(options.sessionInfo.resolvedPullRequestUrl, prUrl);
+  const cursor = options.sessionInfo.livePullRequest;
+  await rename(file, file + '.1');
+  await writeFile(file, '[HIVE-MIND SOLVE] ' + JSON.stringify({ padding: 'x'.repeat(3500), issueUrl, prUrl }));
+  const partial = await scanLogForLivePullRequestUrl(file, ctx, { ...cursor, chunkBytes: 1500 });
+  assert.equal(partial.url, null);
+  const final = await scanLogForLivePullRequestUrl(file, ctx, { ...partial, completed: true, chunkBytes: 100 });
+  assert.equal(final.url, prUrl);
+  assert.equal(final.issueUrl, issueUrl);
+});
+test('429 throttles edits while discovery continues through handover and recovery', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'delayed-link-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const logPath = join(dir, 'task.log'),
+    url = 'https://github.com/a/b';
+  const edits = [];
+  const options = {
+    now: 1000,
+    bot: { telegram: {} },
+    sessionName: 'example',
+    sessionInfo: { url, logPath, messageId: 1, chatId: 1 },
+    editMessage: async (...args) => {
+      edits.push(args[4]);
+      if (edits.length === 1) throw Object.assign(new Error('wait'), { response: { error_code: 429, parameters: { retry_after: 45 } } });
+    },
+  };
+  await writeFile(logPath, 'Issue URL: ' + url + '/issues/40\n');
+  await reportLivePullRequestLink(options);
+  options.sessionInfo = globalThis.structuredClone(options.sessionInfo);
+  options.sessionInfo.recoveryLifecycle = { phase: 'running', attempt: 1 };
+  await appendFile(logPath, 'PR URL: ' + url + '/pull/41\n');
+  await reportLivePullRequestLink({ ...options, now: 2100 });
+  assert.equal(options.sessionInfo.resolvedPullRequestUrl, url + '/pull/41');
+  assert.equal(edits.length, 1);
+  await reportLivePullRequestLink({ ...options, now: 47000 });
+  assert.equal(edits.length, 2);
+  for (const value of ['Recovery', '/issues/40', '/pull/41']) assert.ok(edits[1].includes(value), edits[1]);
+});

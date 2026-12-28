@@ -255,7 +255,7 @@ async function runMode(parsed, draft, maintenance = false) {
     if (!maintenance) return submit(endpoint, 'solve', args);
     // The next gate needs the result of this solve, not just a queue receipt.
     const code = await hiveDispatcher(endpoint, false)(args);
-    if (!solveFinished(code)) throw new Error(`Orchestrated solve exited with code ${code}`);
+    if (!solveFinished(code)) throw new Error(describeChildExit({ command: 'Orchestrated solve', code }));
     await reconcile(issue);
     return;
   }

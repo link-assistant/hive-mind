@@ -265,3 +265,25 @@ export async function getRepositoryFiles(repository, branch, run, warn) {
   });
   return { files: asArray(tree?.files), truncated: Boolean(tree?.truncated) };
 }
+
+/** External checks and commit statuses for a GitHub head, excluding Actions runs. */
+export async function getHeadChecks(repository, sha, run) {
+  if (!repository.url.startsWith('https://github.com/')) return [];
+  const root = `repos/${repository.fullName}/commits/${sha}`;
+  const pages = async path => JSON.parse(await commandOutput(run, 'gh', ['api', `${root}/${path}?per_page=100`, '--paginate', '--slurp']));
+  const checks = (await pages('check-runs')).flatMap(page => page.check_runs).filter(check => check.app?.slug !== 'github-actions');
+  for (const { statuses } of await pages('status')) {
+    for (const { context, state, target_url: targetUrl } of statuses) checks.push({ name: context, html_url: targetUrl, status: state === 'pending' ? 'pending' : 'completed', conclusion: state === 'pending' ? null : state });
+  }
+  return checks.map(check => ({ ...check, head_sha: sha }));
+}
+
+/** Unified comparison across a complete dependency update, including merges. */
+export async function getCommitDiff(repository, before, after, run) {
+  const diff = await commandOutput(run, 'gh', ['api', `repos/${repository.fullName}/compare/${before}...${after}`, '-H', 'Accept: application/vnd.github.diff']);
+  // The REST fallback for installations without gh returns JSON.
+  if (!diff.startsWith('{')) return diff;
+  const { files } = JSON.parse(diff);
+  if (files.length >= 300) throw new Error('GitHub dependency comparison may be truncated');
+  return files.map(file => `diff --git a/${file.filename} b/${file.filename}\n${file.patch || ''}`).join('\n');
+}

@@ -2,7 +2,7 @@
 // Dependabot merges. An available registry version is not an applied upgrade.
 import { getProviderForUrl } from '../../git-hosting/index.mjs';
 import { collectDependencies, parseUnifiedDiff, parseVersion } from '../../github/fix/dependabot-superseded.mjs';
-import { commandOutput, runCommand } from '../../github/fix/github.mjs';
+import { getCommitDiff, runCommand } from '../../github/fix/github.mjs';
 import { DEPENDENCY_ECOSYSTEMS, matchesEcosystem } from './update-dependencies.mjs';
 
 function pins(lines, path) {
@@ -36,12 +36,7 @@ async function readDiff(repository, before, after, run, provider) {
   }
   if (provider.bb) return provider.client.request(`${provider.path(repository)}/diff/${after}..${before}`, { raw: true });
 
-  const diff = await commandOutput(run, 'gh', ['api', `repos/${repository.fullName}/compare/${before}...${after}`, '-H', 'Accept: application/vnd.github.diff']);
-  // The REST fallback for installations without gh returns JSON.
-  if (!diff.startsWith('{')) return diff;
-  const { files } = JSON.parse(diff);
-  if (files.length >= 300) throw new Error('GitHub dependency comparison may be truncated');
-  return files.map(file => `diff --git a/${file.filename} b/${file.filename}\n${file.patch || ''}`).join('\n');
+  return getCommitDiff(repository, before, after, run);
 }
 
 export async function appliedUpgrades(repository, before, after, run = runCommand, provider = getProviderForUrl(repository.url)) {

@@ -3,7 +3,7 @@ import { summarizeCheckStates } from '../../../ci-state/lib/states.mjs';
 import { BRANCH_CI_START_GRACE_MS } from '../../github/ci/branch-ci-health.mjs';
 import { FIX_CI_WAIT_POLL_INTERVAL_MS, isIgnoredQueuedRun, isPendingRun } from '../../github/fix/ci-wait.mjs';
 import { listOpenDependabotPullRequests } from '../../github/fix/dependabot-merge.mjs';
-import { commandOutput, getLatestCommit, runCommand } from '../../github/fix/github.mjs';
+import { getHeadChecks, getLatestCommit, runCommand } from '../../github/fix/github.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { FIX_MODE_CI_CD, FIX_MODE_UPDATE_ALL_DEPENDENCIES } from './args.mjs';
 import { buildCiCdIssueBody } from './ci-cd.mjs';
@@ -15,17 +15,6 @@ const LIMIT = 3;
 // The usual /fix wait only asks if CI is idle. For --all, all latest active
 // workflow runs must pass, including workflows last triggered below HEAD.
 // Also check external checks and commit statuses that have no Actions run.
-async function headChecks(repository, sha, run) {
-  if (!repository.url.startsWith('https://github.com/')) return [];
-  const root = `repos/${repository.fullName}/commits/${sha}`;
-  const pages = async path => JSON.parse(await commandOutput(run, 'gh', ['api', `${root}/${path}?per_page=100`, '--paginate', '--slurp']));
-  const checks = (await pages('check-runs')).flatMap(page => page.check_runs).filter(check => check.app?.slug !== 'github-actions');
-  for (const { statuses } of await pages('status')) {
-    for (const { context, state, target_url: targetUrl } of statuses) checks.push({ name: context, html_url: targetUrl, status: state === 'pending' ? 'pending' : 'completed', conclusion: state === 'pending' ? null : state });
-  }
-  return checks.map(check => ({ ...check, head_sha: sha }));
-}
-
 export async function inspectCi(parsed, { run = runCommand, now = Date.now, sleep = interruptibleDelay, log = console.log } = {}) {
   const { repository } = parsed;
   const deadline = now() + parsed.ciWaitTimeoutMinutes * 60000;
@@ -35,7 +24,7 @@ export async function inspectCi(parsed, { run = runCommand, now = Date.now, slee
     if (!defaultBranch || !commit?.sha || !workflowDataComplete) throw new Error('Could not verify default-branch CI/CD. Check repository and workflow read permissions.');
     // The exact-commit fallback can include a topic branch at the same SHA.
     const runs = draft.runs.filter(item => !item.head_branch || item.head_branch === defaultBranch);
-    const external = await headChecks(repository, commit.sha, run);
+    const external = await getHeadChecks(repository, commit.sha, run);
     const checks = [...runs.filter(item => !isPendingRun(item) || !isIgnoredQueuedRun(item)), ...external];
     if (external.length || runs.length !== draft.runs.length) {
       draft.runs = [...runs, ...external];

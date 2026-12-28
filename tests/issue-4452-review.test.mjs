@@ -5,7 +5,7 @@ import { prepareCiCdIssue } from '../src/lib/cli/fix/ci-cd-issue.mjs';
 import { fetchClosingIssueReferences } from '../src/lib/github/issues/issue-link-verification.mjs';
 import { lookupPullRequestIssue } from '../src/lib/github/issues/pull-request-issue-url.mjs';
 import { createAntigravityUsageTracker } from '../src/lib/agents/antigravity/pricing.mjs';
-import { findMergePrerequisiteDeclarations } from '../src/lib/github/merge/merge-prerequisites.mjs';
+import { checkMergePrerequisites, findMergePrerequisiteDeclarations } from '../src/lib/github/merge/merge-prerequisites.mjs';
 import { createWorkerCheckpoint } from '../src/lib/cli/tasks/worker-checkpoint.mjs';
 import { formatWorker, workerEvidence } from '../src/lib/sessions/worker-progress.mjs';
 
@@ -114,4 +114,13 @@ test('fixture authorization precedes GitHub writes and partial resources survive
   );
   assert.deepEqual((await cleanupBranchFixture(saved, { api })).errors, []);
   assert.deepEqual(calls.at(-1), ['repos/' + repository + '/git/refs/heads/' + args.baseBranch, 'DELETE']);
+});
+
+test('unreadable comments and a later page with an acceptance hold both prevent readiness', async () => {
+  for (const pages of [null, [[], [{ body: '## Working session summary\nAcceptance remains incomplete.' }]]]) {
+    const commandRunner = async strings => ({ code: 0, stdout: JSON.stringify(strings.at(-1).includes('--slurp') ? pages : { body: 'CI passed' }) });
+    const result = await checkMergePrerequisites({ owner: 'o', repo: 'r', prNumber: 1, commandRunner });
+    assert.equal(result.ok, Boolean(pages));
+    assert.equal(result.unresolved.length, 1);
+  }
 });

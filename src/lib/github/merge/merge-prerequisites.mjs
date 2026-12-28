@@ -195,12 +195,16 @@ export const checkReferenceState = async (reference, commandRunner) => {
 export const checkMergePrerequisites = async ({ owner, repo, prNumber, issueNumber, commandRunner }) => {
   const context = { owner, repo, selfNumbers: [prNumber, issueNumber] };
   const pullRequest = await readJson(commandRunner, run => run`gh api repos/${owner}/${repo}/pulls/${prNumber}`);
-  const comments = await readJson(commandRunner, run => run`gh api ${conversationPath(owner, repo, prNumber)} --paginate`);
+  const pages = await readJson(commandRunner, run => run`gh api ${conversationPath(owner, repo, prNumber)} --paginate --slurp`);
+  const comments = Array.isArray(pages) && pages.every(Array.isArray) ? pages.flat() : null;
+  const ok = typeof pullRequest?.body === 'string' || pullRequest?.body === null;
+
   const sources = [
     { source: 'pull request description', text: pullRequest?.body || '' },
     { source: 'working session summary', text: latestSessionSummary(comments) },
   ];
   const prerequisites = [];
+  if (!ok || !comments) prerequisites.push({ source: !ok ? 'pull request description' : 'working session summary', text: 'Acceptance could not be checked. Retry the GitHub lookup.', references: [], resolved: false });
   const stateCache = new Map();
   for (const { source, text } of sources) {
     for (const declaration of findMergePrerequisiteDeclarations(text, context)) {
@@ -215,7 +219,7 @@ export const checkMergePrerequisites = async ({ owner, repo, prNumber, issueNumb
       prerequisites.push({ source, text: declaration.text, references, resolved });
     }
   }
-  return { ok: pullRequest !== null, prerequisites, unresolved: prerequisites.filter(prerequisite => !prerequisite.resolved) };
+  return { ok: ok && Boolean(comments), prerequisites, unresolved: prerequisites.filter(prerequisite => !prerequisite.resolved) };
 };
 
 const describeReference = reference => `[${reference.owner}/${reference.repo}#${reference.number}](${reference.url}) is ${reference.state === 'unknown' ? 'in an unknown state (it could not be read)' : reference.state === 'merged' ? 'merged' : reference.kind === 'pull request' ? `${reference.state} and not merged` : reference.state}`;

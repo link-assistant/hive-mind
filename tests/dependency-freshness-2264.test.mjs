@@ -315,7 +315,7 @@ for (const packageName of ['@link-assistant/claude-profiles', 'gh-setup-git-iden
 
   const result = await updateAgenticClisWhenIdle({ env, run, force: true, getActiveTasksImpl: async () => [] });
   assert.deepEqual(result.updated, [{ id: 'gh-upload-log', from: '0.1.0', to: '0.9.1' }]);
-  assert.equal(commands.includes('bun install -g gh-upload-log@latest'), true);
+  assert.equal(commands.includes('bun install -g gh-upload-log@0.9.1'), true);
   fs.rmSync(stateDir, { recursive: true, force: true });
 }
 
@@ -341,7 +341,7 @@ assert.equal(parseBunGlobalPackageVersion('/home/box/.bun/install/global node_mo
   const result = await updateAgenticClisWhenIdle({ env, run, force: true, getActiveTasksImpl: async () => [] });
   assert.deepEqual(result.updated, [{ id: 'gh-load-issue', from: '0.3.2', to: '0.3.3' }]);
   assert.equal(commands.includes('bun pm ls -g'), true, 'a failed --version probe falls back to Bun package metadata');
-  assert.equal(commands.includes('bun install -g gh-load-issue@latest'), true);
+  assert.equal(commands.includes('bun install -g gh-load-issue@0.3.3'), true);
   fs.rmSync(stateDir, { recursive: true, force: true });
 }
 

@@ -294,7 +294,7 @@
   "src/lib/agents/claude/runtime/uncommitted-changes.mjs": "13d66839321b538b git=1 manager=1 telemetry=1",
   "src/lib/agents/claude/runtime/usage-limit-sources.mjs": "df9c4503e226e545 agent=8 dependency=3 http=2 identity=26",
   "src/lib/agents/cli/agentic-cli-install.mjs": "d0463ce76e7f026d dependency=6 process=2",
-  "src/lib/agents/cli/agentic-cli-updater.mjs": "450ac67a162637c7 attachment=2 checks=1 dependency=6 hosting=5 http=8 image=1 package=2 process=2",
+  "src/lib/agents/cli/agentic-cli-updater.mjs": "e6c0f90ec9535fe0 attachment=2 checks=1 dependency=6 hosting=5 http=5 image=1 package=2 process=2",
   "src/lib/agents/codex/agent-limit-log.mjs": "6e3fed3db08e3b44 process=1",
   "src/lib/agents/codex/agent-limit.mjs": "9409f13ca6028138 dependency=1 identity=2",
   "src/lib/agents/codex/auth-docker.mjs": "b5f4d571d074242f dependency=2 identity=9 image=2",

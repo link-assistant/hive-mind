@@ -39,7 +39,7 @@ import { withStateLock } from '../../runtime/state-lock.mjs';
 import { getInstalledCodexStockManifest } from '../codex/installed-stock.mjs';
 import { codexStockSkillsDigest } from '../codex/stock/skills.mjs';
 import { publishBunCliUpdate, updateNativeClaude } from './agentic-cli-install.mjs';
-import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
+import { sanitizeTerminalText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -298,11 +298,13 @@ async function readNpmPublishedVersion(target, { run = execFileAsync, timeoutMs 
 /** Latest version the vendor publishes for one CLI, or null when unreachable. */
 export const readLatestPublishedVersion = (target, options) => (target.installer === 'antigravity' ? readAntigravityPublishedVersion(options) : readNpmPublishedVersion(target, options));
 
-/** Reinstall one CLI at the latest published version. */
-export const installAgenticCli = async (target, { run = execFileAsync, timeoutMs = DEFAULT_INSTALL_TIMEOUT_MS, env = process.env } = {}) => {
-  if (target.installer === 'antigravity') return retryNetwork(remaining => run(env.ANTIGRAVITY_PATH || target.binary, ['update'], { encoding: 'utf8', env, timeout: remaining }), { timeoutMs });
-  if (target.installer === 'self') return retryNetwork(remaining => run(target.binary, target.updateArgs ?? ['update'], { encoding: 'utf8', timeout: remaining }), { timeoutMs });
-  return retryNetwork(remaining => run('bun', ['install', '-g', `${target.package}@latest`], { encoding: 'utf8', timeout: remaining }), { timeoutMs });
+// A failed installer can already have changed the active version. The idle
+// loop owns reconciliation under its lock, never retry a process as a read.
+export const installAgenticCli = async (target, { run = execFileAsync, timeoutMs = DEFAULT_INSTALL_TIMEOUT_MS, env = process.env, version = 'latest' } = {}) => {
+  const options = { encoding: 'utf8', timeout: timeoutMs };
+  if (target.installer === 'antigravity') return run(env.ANTIGRAVITY_PATH || target.binary, ['update'], { ...options, env });
+  if (target.installer === 'self') return run(target.binary, target.updateArgs ?? ['update'], options);
+  return run('bun', ['install', '-g', `${target.package}@${version}`], options);
 };
 
 /**
@@ -329,7 +331,7 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
         const previous = state.tools[target.id];
         const checkedAt = Date.parse(previous?.checkedAt ?? '');
         const interval = previous?.failedCheck ? Math.min(60_000, minIntervalMs) : minIntervalMs;
-        return force || !Number.isFinite(checkedAt) || nowMs - checkedAt >= interval;
+        return force || (previous?.pending && !previous.failedCheck) || !Number.isFinite(checkedAt) || nowMs - checkedAt >= interval;
       });
       if (!targets.length) {
         if (verbose && log) await log('[VERBOSE] agentic-cli-updater: there are no selected CLIs due for a refresh');
@@ -351,6 +353,18 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
       for (let target of targets) {
         tools[target.id] = { ...tools[target.id], checkedAt: now().toISOString(), failedCheck: false };
         const installed = await readInstalledCliVersion(target, { run, env, fsImpl, log, verbose });
+        const pending = tools[target.id].pending;
+        if (pending && installed && pending.to === installed) {
+          updated.push({ id: target.id, from: pending.from, to: installed });
+          delete tools[target.id].pending;
+          Object.assign(tools[target.id], { version: installed, previousVersion: pending.from, updatedAt: now().toISOString() });
+          continue;
+        }
+        if (pending && !installed) {
+          tools[target.id].failedCheck = true;
+          failed.push({ id: target.id, installed, latest: pending.to, error: 'installed version unknown after interrupted update' });
+          continue;
+        }
         if (!installed) {
           // Not installed on this host (image variants differ); nothing to refresh.
           if (verbose && log) await log(`[VERBOSE] agentic-cli-updater: ${target.id} is not installed here; skipping`);
@@ -371,6 +385,9 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
           failed.push({ id: target.id, installed, error });
           continue;
         }
+        // The active version and current publication have both been read.
+        // Supersede an older incomplete selection only after these probes.
+        delete tools[target.id].pending;
         if (latest === installed) {
           upToDate.push({ id: target.id, version: installed });
           tools[target.id] = { ...tools[target.id], version: installed, checkedAt: now().toISOString() };
@@ -378,6 +395,9 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
         }
 
         if (log) await log(`⬆️ Updating ${target.id} ${installed} → ${latest}`);
+        tools[target.id].pending = { from: installed, to: latest };
+        await writeAgenticCliState({ ...state, tools }, { env, fsImpl });
+        let installError;
         try {
           if (target.id === 'codex' && imageStockCommand(target, env)) {
             // Preserve provenance if the global Codex home still holds stock
@@ -389,13 +409,10 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
             }
           }
           if (npmVersion && managedAgentIds.has(target.id)) await updateManagedImpl(target, npmVersion, { env, run, fsImpl });
-          else await installAgenticCli(target, { run, env });
+          else await installAgenticCli(target, { run, env, version: latest });
         } catch (error) {
-          tools[target.id].failedCheck = true;
-          const message = sanitizeCredentialText(error?.stderr?.toString?.().trim() || error?.message || String(error));
-          if (log) await log(`⚠️ Could not update ${target.id}: ${message}`);
-          failed.push({ id: target.id, installed, latest, error: message });
-          continue;
+          const diagnostic = error?.stderr?.toString?.().trim() || error?.message || String(error);
+          installError = sanitizeTerminalText(diagnostic.replace(/https?:\/\/\S+/gi, '[URL]'));
         }
 
         // Verify the installed package rather than trusting the installer's exit
@@ -404,13 +421,15 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
         // temporarily broken upstream entry points.
         const after = await readInstalledCliVersion(target, { run, env, fsImpl, log, verbose });
         if (after === latest) {
+          delete tools[target.id].pending;
+          if (installError && log) await log(`⚠️ ${target.id} installer reported an error but version ${after} was verified: ${installError}`);
           updated.push({ id: target.id, from: installed, to: after });
           tools[target.id] = { ...tools[target.id], version: after, previousVersion: installed, updatedAt: now().toISOString(), checkedAt: now().toISOString() };
         } else {
           tools[target.id].failedCheck = true;
           // Issue #2571: the production log said "2 failed" and nothing else —
           // the install exited 0, so only this check knew why.
-          const error = `after install the binary reports ${after ?? 'nothing'}`;
+          const error = installError || `after install the binary reports ${after ?? 'nothing'}`;
           if (log) await log(`⚠️ Could not update ${target.id}: ${error} (expected ${latest})`);
           failed.push({ id: target.id, installed, latest, error });
         }

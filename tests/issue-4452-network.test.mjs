@@ -216,3 +216,67 @@ test('an interrupted invitation list cannot be reported as zero pending invitati
   });
   assert.deepEqual(list, { repoInvitations: [{ id: 42 }], pendingOrgs: [] });
 });
+
+async function helperHost(t) {
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { updateAgenticClisWhenIdle, readAgenticCliState, writeAgenticCliState } = await import('../src/lib/agents/cli/agentic-cli-updater.mjs');
+  const dir = await mkdtemp(join(tmpdir(), 'helper-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const id = 'gh-upload-log';
+  const env = { HIVE_MIND_STATE_DIR: dir, HIVE_MIND_AGENTIC_CLI_UPDATE_ONLY: id };
+  return { id, env, updateAgenticClisWhenIdle, readAgenticCliState, writeAgenticCliState };
+}
+
+test('an idle helper update survives a lost install response and reconciles the selected version on restart', async t => {
+  const { id, env, updateAgenticClisWhenIdle, readAgenticCliState, writeAgenticCliState } = await helperHost(t);
+  let installed = '1.0.0';
+  let lookups = 0;
+  const installs = [];
+  const run = async (command, args) => {
+    if (command === id) return { stdout: installed };
+    if (command === 'npm') {
+      lookups++;
+      return { stdout: '1.0.1' };
+    }
+    if (command === 'bun' && args[0] === 'install') {
+      installs.push({ target: args.at(-1), plan: (await readAgenticCliState({ env })).tools[id]?.pending });
+      installed = '1.0.1';
+      if (installs.length === 1) throw reset();
+      return {};
+    }
+    throw new Error('Unexpected command');
+  };
+  const check = () => updateAgenticClisWhenIdle({ env, run, getActiveTasksImpl: async () => [] });
+  const after = await check();
+  assert.equal(installs.length, 1);
+  assert.deepEqual(installs[0], { target: id + '@1.0.1', plan: { from: '1.0.0', to: '1.0.1' } });
+  assert.deepEqual(after.updated, [{ id, from: '1.0.0', to: '1.0.1' }]);
+  const state = await readAgenticCliState({ env });
+  assert.equal(state.tools[id].pending, undefined);
+  state.tools[id].pending = { from: '1.0.1', to: '1.0.2' };
+  await writeAgenticCliState(state, { env });
+  installed = '1.0.2';
+  assert.deepEqual((await check()).updated, [{ id, from: '1.0.1', to: '1.0.2' }]);
+  assert.equal(lookups, 1);
+  assert.equal(installs.length, 1);
+});
+
+test('an unknown installed version keeps the interrupted refresh pending without replay', async t => {
+  const { id, env, updateAgenticClisWhenIdle, readAgenticCliState } = await helperHost(t);
+  let installs = 0;
+  const run = async (command, args) => {
+    if (command === id && installs === 0) return { stdout: '1.0.0' };
+    if (command === 'npm') return { stdout: '1.0.1' };
+    if (command === 'bun' && args[0] === 'install') installs++;
+    throw reset();
+  };
+  const messages = [];
+  const check = () => updateAgenticClisWhenIdle({ env, run, force: true, log: line => messages.push(line), getActiveTasksImpl: async () => [] });
+  assert.match((await check()).failed[0].error, /ECONNRESET/);
+  assert.match((await check()).failed[0].error, /installed version unknown/);
+  assert.doesNotMatch(messages.join(' '), /secret|example.invalid/);
+  assert.deepEqual((await readAgenticCliState({ env })).tools[id].pending, { from: '1.0.0', to: '1.0.1' });
+  assert.equal(installs, 1);
+});

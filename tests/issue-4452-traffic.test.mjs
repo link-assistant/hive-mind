@@ -587,3 +587,39 @@ test('a blocked notification to another chat cannot block the required reply or 
   assert.equal(state.store.health().events.pending, 1);
   assert.equal(state.store.health().events.outbound[0].status, 'blocked');
 });
+
+test('claiming a command does not establish completion or move the processed cursor', async t => {
+  const { store } = await fixture(t);
+  const event = update(5, '/about');
+  store.capture(10, [event]);
+  const receipt = store.begin(10, event);
+  receipt.claim();
+  assert.equal(store.health().lastProcessed, null);
+  assert.equal(store.health().events.scopes[0].processed, null);
+  receipt.noReply();
+  assert.equal(store.health().lastProcessed, 5);
+  assert.equal(store.health().events.scopes[0].unresolved, 0);
+});
+
+test('explicit replies in another topic or to a different message cannot clear an outstanding response', async t => {
+  const { store } = await fixture(t);
+  let sent = 0;
+  const call = async () => ({ message_id: ++sent, chat: { id: 42 } });
+  for (const [id, options] of [
+    [1, { message_thread_id: 999 }],
+    [2, { reply_parameters: { message_id: 500 } }],
+    [3, { reply_to_message_id: 998 }],
+  ]) {
+    const event = update(id);
+    store.capture(10, [event]);
+    await store.events.handle(
+      10,
+      event,
+      {},
+      () => store.events.send(10, id, call, 'sendMessage', { chat_id: 42, text: 'side', ...options }),
+      () => true
+    );
+  }
+  assert.equal(sent, 3);
+  assert.equal(store.health().events.pending, 3);
+});

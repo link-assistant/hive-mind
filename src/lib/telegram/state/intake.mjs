@@ -138,6 +138,11 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
  CREATE TABLE IF NOT EXISTS checkpoints(bot INTEGER PRIMARY KEY,high INTEGER,at INTEGER);
  CREATE TABLE IF NOT EXISTS edits(bot INTEGER,chat INTEGER,msg INTEGER,received INTEGER,PRIMARY KEY(bot,chat,msg));
  CREATE TABLE IF NOT EXISTS processed(bot INTEGER,chat INTEGER,topic INTEGER,msg INTEGER,PRIMARY KEY(bot,chat,topic));
+ CREATE TRIGGER IF NOT EXISTS command_processed AFTER UPDATE OF state ON receipts
+ WHEN new.state IN ('handled','queued','launched','failed','rejected','cancelled','duplicate') AND old.state<>new.state BEGIN
+ INSERT INTO processed VALUES(new.bot,new.chat,new.topic,new.msg)
+ ON CONFLICT(bot,chat,topic) DO UPDATE SET msg=max(msg,excluded.msg);
+ END;
  CREATE TABLE IF NOT EXISTS retries(bot INTEGER,id INTEGER,details TEXT,PRIMARY KEY(bot,id));
  CREATE TRIGGER IF NOT EXISTS discard_retry AFTER DELETE ON receipts BEGIN
  DELETE FROM retries WHERE bot=old.bot AND id=old.id;
@@ -354,7 +359,6 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
         run(`INSERT OR IGNORE INTO notices SELECT bot,?,message FROM receipts JOIN notices USING(bot,id) WHERE ${unresolved} ORDER BY received LIMIT 1`, row.id, ...scope);
         run(`UPDATE receipts SET state='duplicate',reason='resolved by resend',body=NULL WHERE ${unresolved}`, ...scope);
         run("UPDATE receipts SET state='claimed',reason='awaiting handler outcome',next=? WHERE bot=? AND id=?", now() + 120000, ...key);
-        run('INSERT INTO processed VALUES(?,?,?,?) ON CONFLICT(bot,chat,topic) DO UPDATE SET msg=max(msg,excluded.msg)', bot, row.chat, row.topic, row.msg);
         return true;
       });
     return {

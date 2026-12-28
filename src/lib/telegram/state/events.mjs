@@ -21,6 +21,11 @@ export function createEvents(db, transaction, now, retentionDays, readReceipt) {
   db.exec(`
  CREATE TABLE IF NOT EXISTS telegram_events(bot INTEGER,id INTEGER,kind TEXT,chat INTEGER,topic INTEGER,msg INTEGER,received INTEGER,state TEXT,reason TEXT,body TEXT,required INTEGER,PRIMARY KEY(bot,id));
  CREATE INDEX IF NOT EXISTS event_pending ON telegram_events(bot,state,received);
+ CREATE TRIGGER IF NOT EXISTS event_processed AFTER UPDATE OF state ON telegram_events
+ WHEN new.state IN ('complete','ignored') AND new.kind IN ('message','edited_message') AND new.chat IS NOT NULL AND new.msg IS NOT NULL BEGIN
+ INSERT INTO processed VALUES(new.bot,new.chat,new.topic,new.msg)
+ ON CONFLICT(bot,chat,topic) DO UPDATE SET msg=max(msg,excluded.msg);
+ END;
  CREATE TABLE IF NOT EXISTS telegram_acceptance(bot INTEGER,id INTEGER,method TEXT,receipt TEXT,at INTEGER);
  CREATE INDEX IF NOT EXISTS acceptance_lookup ON telegram_acceptance(bot,id);
  CREATE TRIGGER IF NOT EXISTS forget_event AFTER DELETE ON telegram_events BEGIN
@@ -138,8 +143,11 @@ export function createEvents(db, transaction, now, retentionDays, readReceipt) {
     const row = { service: 'bot-api', owner: bot, operation: id == null ? randomUUID() : 'event-' + id, part: 0 };
     // A notification to another destination needs its own ordering and
     // receipt, independent of the reply owed to the original sender.
-    const side = id != null && payload.chat_id != null && db.prepare('SELECT 1 FROM telegram_events WHERE bot=? AND id=? AND chat<>?').get(bot, id, payload.chat_id);
-    if (side) row.operation += '-chat-' + payload.chat_id;
+    const target = payload.reply_parameters?.message_id ?? payload.reply_to_message_id;
+    const topic = payload.message_thread_id;
+    const original = id != null && db.prepare('SELECT chat,topic,msg FROM telegram_events WHERE bot=? AND id=?').get(bot, id);
+    const side = original && ((payload.chat_id != null && original.chat !== payload.chat_id) || (topic != null && original.topic !== topic) || (target != null && original.msg !== target) || (payload.reply_parameters?.chat_id != null && original.chat !== payload.reply_parameters.chat_id));
+    if (side) row.operation += payload.chat_id != null && original.chat !== payload.chat_id ? '-chat-' + payload.chat_id : '-side-' + JSON.stringify([topic, target, payload.reply_parameters?.chat_id]);
     const replyId = side ? null : id;
     const immediate = {};
     const staged = await uploads.prepare(payload, args[0]?.signal);

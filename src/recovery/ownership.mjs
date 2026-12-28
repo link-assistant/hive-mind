@@ -1,3 +1,4 @@
+import { taskKey, taskOperation } from '../lib/sessions/task-operation.mjs';
 import { taskLinks } from '../lib/sessions/task-target.mjs';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
@@ -56,13 +57,19 @@ export async function claimPullRequest({ owner, repo, prNumber, directory = proc
 }
 
 export function sameTaskActive(info, others) {
-  const urls = record => taskLinks(record).map(url => url.toLowerCase().split(/[?#]/)[0].replace(/\/$/, ''));
+  // Admission and recovery must agree even after restoring only operation
+  // and target. A concrete PR still has its own exclusive Git writer lock.
+  const urls = record =>
+    taskLinks(record)
+      .filter(url => typeof url === 'string')
+      .map(url => taskKey(url.split(/[?#]/)[0].replace(/\/$/, ''), taskOperation(record)))
+      .filter(Boolean);
   const targets = new Set(urls(info));
-  return [...(typeof others === 'function' ? others() : others)].some(other => other !== info && !other.completionNotifiedAt && !other.retainedForResume && urls(other).some(url => targets.has(url)));
+  return [...(typeof others === 'function' ? others() : others)].some(other => other !== info && (other.explicitResumePending || (!other.completionNotifiedAt && !other.retainedForResume)) && urls(other).some(url => targets.has(url)));
 }
 
 export async function recoveryBlocked({ sessionName, sessionInfo, runner, others = [] }) {
-  if (sameTaskActive(sessionInfo, others)) return 'another session is tracking this URL';
+  if (sameTaskActive(sessionInfo, others)) return 'another session is tracking this URL for ' + taskOperation(sessionInfo);
   if (sessionInfo.isolationBackend !== 'docker' || !runner.listRunningDockerNames) return null;
   const names = [sessionName, sessionInfo.sessionId, sessionInfo.containerName, sessionInfo.dockerContainerName, sessionInfo.rootSessionName, ...(sessionInfo.sessionNameHistory || [])].filter(Boolean);
   const roots = new Set(names.map(name => name.replace(/(?:-resume-\d+)+$/, '')));

@@ -270,7 +270,7 @@ test('resume after stopping retains the clone, latest AI session and cumulative 
   const logPath = join(dir, 'task.log');
   await writeFile(logPath, 'Creating temporary directory: /tmp/original-clone\n📌 Session ID: first-session-123\n📌 Session ID: last-session-456\n');
   monitor.setSessionStore(store);
-  monitor.trackSession(SESSION, info({ logPath, retainedForResume: true, completionNotifiedAt: WHEN, containerFilesystemInheritedBytes: 20, containerResourceLimits: { diskBytes: 1000 } }));
+  monitor.trackSession(SESSION, info({ logPath, retainedForResume: true, completionNotifiedAt: WHEN, worker: { wait: 'ci' }, retainedHead: 'a'.repeat(40), containerFilesystemInheritedBytes: 20, containerResourceLimits: { diskBytes: 1000 } }));
   assert.equal((await monitor.resumeStoppedSession(EXECUTION)).success, true);
   const [[verb, id, options]] = state.calls;
   assert.deepEqual([verb, id, options.requireRetained], ['resume', EXECUTION, true]);
@@ -279,6 +279,8 @@ test('resume after stopping retains the clone, latest AI session and cumulative 
   const [saved] = await store.load();
   assert.equal(saved.sessionName, NEXT);
   assert.equal(saved.sessionInfo.containerFilesystemInheritedBytes, 120);
+  assert.equal(saved.sessionInfo.worker, undefined);
+  assert.equal(saved.sessionInfo.retainedHead, 'a'.repeat(40));
   assert.equal(saved.sessionInfo.completionNotifiedAt, undefined);
   assert.equal((await store.load()).length, 1);
   assert.match((await monitor.resumeStoppedSession(SESSION)).error, /already running/);

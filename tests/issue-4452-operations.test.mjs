@@ -87,3 +87,39 @@ test('an ambiguous URL stop requires an explicit task ID', async () => {
   assert.equal(taskOperation({ command: 'fix', args: ['–update-all-dependencies'] }), second.operation);
   assert.notEqual(taskOperation({ command: 'fix', args: [] }), second.operation);
 });
+
+test('automatic recovery keys active owners by operation and canonical target in either order', async () => {
+  const { recoveryBlocked } = await import('../src/recovery/ownership.mjs');
+  for (const [sessionInfo, other] of [
+    [solve, fix],
+    [fix, solve],
+  ]) {
+    const check = entry => recoveryBlocked({ sessionName: 'recovering', sessionInfo, others: () => [entry] });
+    assert.equal(await check(other), null);
+    assert.equal(await check({ ...other, url: alias }), null);
+    const restored = { operation: taskOperation(sessionInfo), url: alias, sessionId: 'matching-session' };
+    assert.match(await check(restored), new RegExp('tracking.*' + restored.operation));
+    assert.equal(await check({ ...restored, completionNotifiedAt: new Date() }), null);
+    assert.equal(await check({ ...restored, retainedForResume: true }), null);
+    assert.match(await check({ ...restored, retainedForResume: true, completionNotifiedAt: new Date(), explicitResumePending: true }), /tracking/);
+  }
+});
+test('pause and resume by URL cannot choose the wrong operation', async () => {
+  const { registerPauseResumeCommands } = await import('../src/lib/telegram/commands/telegram-pause-resume-command.mjs');
+  const entries = [solve, fix].map(item => ({ sessionName: item.command, sessionInfo: { ...item, requesterUserId: 42, isolationBackend: 'docker' } }));
+  const actions = [],
+    replies = [];
+  const act = async id => {
+    actions.push(id);
+    return { success: true, sessionId: id };
+  };
+  const handlers = registerPauseResumeCommands({ command() {} }, { safeReply: async (_, text) => replies.push(text), monitor: { getActiveSessions: () => entries, findStoppableSessionByUrl: () => entries[0], findTrackedSessionByIdentifier: name => entries.find(x => x.sessionName === name), pauseTrackedSession: act, resumeStoppedSession: act } });
+  const invoke = (command, target) => handlers[command]({ chat: { type: 'private' }, from: { id: 42 }, message: { text: '/' + command + ' ' + target } });
+  for (const command of ['pause', 'resume']) {
+    await invoke(command, url);
+    assert.deepEqual(actions, []);
+    assert.match(replies.at(-1), /update-all-dependencies/);
+    await invoke(command, 'fix');
+    assert.deepEqual(actions.splice(0), ['fix']);
+  }
+});

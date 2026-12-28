@@ -223,7 +223,8 @@ export function buildTelegramFormattingFallbackText(text, options = {}) {
   return `${getFormattingFallbackWarning(locale)}\n\n${stripTelegramMarkdown(text)}`;
 }
 
-function logFormattingFailure(scope, error, text) {
+function logFormattingFailure(scope, error, text, verbose, fallbackText) {
+  if (verbose && fallbackText) console.error(`[telegram-bot] Failing message (${Buffer.byteLength(text)} bytes), Fallback message (${Buffer.byteLength(fallbackText)} bytes)`);
   console.error(`[telegram-bot] ${scope}: formatted Telegram message failed code=${deliveryCode(error)} bytes=${Buffer.byteLength(text)}`);
 }
 

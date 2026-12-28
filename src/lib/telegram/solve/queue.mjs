@@ -1021,17 +1021,17 @@ export class SolveQueue {
           const { chatId, messageId } = savedMessageInfo;
           if (chatId) {
             try {
+              let response;
               if (result.warning) {
-                await updateProgress(item.ctx, { chat: { id: chatId }, message_id: messageId }, `⚠️ ${escapeMarkdown(result.warning)}\n\n${item.infoBlock}`, buildQueueItemTelegramOptions(item, this.verbose));
+                response = `⚠️ ${escapeMarkdown(result.warning)}\n\n${item.infoBlock}`;
               } else if (result.success) {
                 const sessionInfo = { executionUuid: result.executionUuid || null, isolationBackend: result.isolationBackend || null, infoBlock: item.infoBlock };
-                const response = item.command === 'fix' ? formatLaunchedFixMessage({ sessionName, sessionInfo, locale: item.locale }) : formatExecutingWorkSessionMessage({ sessionName, ...sessionInfo, locale: item.locale });
-                await updateProgress(item.ctx, { chat: { id: chatId }, message_id: messageId }, response, buildQueueItemTelegramOptions(item, this.verbose));
+                response = item.command === 'fix' ? formatLaunchedFixMessage({ sessionName, sessionInfo, locale: item.locale }) : formatExecutingWorkSessionMessage({ sessionName, ...sessionInfo, locale: item.locale });
               } else {
                 // Issue #2154: a queued /solve that fails to launch reports the
                 // same way as a direct one — with its session UUID and a note
                 // that nothing was started, instead of a bare error dump.
-                const response = formatFailedLaunchMessage({
+                response = formatFailedLaunchMessage({
                   executionUuid: result.executionUuid,
                   commandName: item.command || 'solve',
                   sessionName: sessionName === 'unknown' ? null : sessionName,
@@ -1041,12 +1041,12 @@ export class SolveQueue {
                   locale: item.locale,
                   listedInQueue: true,
                 });
-                await updateProgress(item.ctx, { chat: { id: chatId }, message_id: messageId }, response, buildQueueItemTelegramOptions(item, this.verbose));
               }
+              if (!(await updateProgress(item.ctx, { chat: { id: chatId }, message_id: messageId }, response, buildQueueItemTelegramOptions(item, this.verbose)))) console.error('[solve_queue] Failed to update message. Telegram delivery unconfirmed.');
             } catch (error) {
               // Log message edit failures for debugging
               // See: https://github.com/link-assistant/hive-mind/issues/1062
-              console.error(`[solve_queue] Failed to update message for item ${item.id}: ${error.message}`);
+              console.error('[solve_queue] Failed to update message', diagnoseFailure('Telegram notification', error).message);
             }
           }
         }
@@ -1064,7 +1064,7 @@ export class SolveQueue {
       if (chatId && item.ctx) {
         try {
           const errorText = item.infoBlock ? `❌ ${escapeMarkdown(failure.publicMessage)}\n\n${item.infoBlock}` : `❌ ${escapeMarkdown(failure.publicMessage)}`;
-          await updateProgress(item.ctx, { chat: { id: chatId }, message_id: messageId }, errorText, buildQueueItemTelegramOptions(item, this.verbose));
+          if (!(await updateProgress(item.ctx, { chat: { id: chatId }, message_id: messageId }, errorText, buildQueueItemTelegramOptions(item, this.verbose)))) console.error('[solve_queue] Failed to update error message. Telegram delivery unconfirmed.');
         } catch (editError) {
           // Log the edit failure for debugging
           // See: https://github.com/link-assistant/hive-mind/issues/1062

@@ -411,33 +411,10 @@ bot.command(
     // Add breadcrumb for error tracking
     await addBreadcrumb({ category: 'telegram.command', message: '/limits command received', level: 'info', data: { chatType: ctx.chat?.type } });
 
-    // Ignore messages sent before bot started
-    if (isOldMessage(ctx)) {
-      VERBOSE && console.log('[VERBOSE] /limits ignored: old message');
-      return;
-    }
-    // Ignore forwarded or reply messages
-    if (isForwardedOrReply(ctx)) {
-      VERBOSE && console.log('[VERBOSE] /limits ignored: forwarded or reply');
-      return;
-    }
-
+    if (isOldMessage(ctx) || isForwardedOrReply(ctx)) return;
     const userLocale = resolveLocaleFromTelegramCtx(ctx);
-    if (!_isGroupChat(ctx)) {
-      if (VERBOSE) {
-        console.log('[VERBOSE] /limits ignored: not a group chat');
-      }
-      await ctx.reply(t('telegram.limits_only_in_groups', {}, { locale: userLocale }), { reply_to_message_id: ctx.message.message_id });
-      return;
-    }
-    if (!isTopicAuthorized(ctx)) {
-      if (VERBOSE) {
-        console.log('[VERBOSE] /limits ignored: not authorized');
-      }
-      await ctx.reply(buildAuthErrorMessage(ctx), { reply_to_message_id: ctx.message.message_id });
-      return;
-    }
-
+    if (!_isGroupChat(ctx)) return ctx.reply(t('telegram.limits_only_in_groups', {}, { locale: userLocale }), { reply_to_message_id: ctx.message.message_id });
+    if (!isTopicAuthorized(ctx)) return ctx.reply(buildAuthErrorMessage(ctx), { reply_to_message_id: ctx.message.message_id });
     return runLookup(
       ctx,
       'limits',
@@ -453,12 +430,7 @@ bot.command(
   'version',
   detach(async function handleVersionCommand(ctx) {
     VERBOSE && console.log('[VERBOSE] /version command received');
-    await addBreadcrumb({
-      category: 'telegram.command',
-      message: '/version command received',
-      level: 'info',
-      data: { chatType: ctx.chat?.type },
-    });
+    await addBreadcrumb({ category: 'telegram.command', message: '/version command received', level: 'info', data: { chatType: ctx.chat?.type } });
     if (isOldMessage(ctx) || isForwardedOrReply(ctx)) return;
     const versionLocale = resolveLocaleFromTelegramCtx(ctx);
     if (!_isGroupChat(ctx)) return await ctx.reply(t('telegram.version_only_in_groups', {}, { locale: versionLocale }), { reply_to_message_id: ctx.message.message_id });

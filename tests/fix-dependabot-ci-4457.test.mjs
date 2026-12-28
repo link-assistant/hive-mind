@@ -181,3 +181,18 @@ test('a late observation of an earlier external merge cannot cancel a newer push
   await reconcileDependabot({ ...gh.options, result });
   assert.deepEqual(gh.events, ['merge 2', 'cancel 1']);
 });
+
+test('a full Dependabot listing includes older pages before choosing the last merge', async () => {
+  const prs = Array.from({ length: 101 }, (_, index) => pr(index + 1, { isDraft: index > 0 && index < 100 }));
+  const gh = fixture(prs, { view: n => ({ ...pr(n), author: { login: 'app/dependabot' }, state: 'OPEN' }) });
+  const run = async (command, args) => {
+    if (args[0] === 'pr' && args[1] === 'list') return ok(prs.slice(1));
+    if (args[0] === 'api' && args[1].includes('/pulls?')) {
+      if (!args.includes('--paginate')) return failure;
+      return { code: 0, stdout: '101\n1\n1\n' };
+    }
+    return gh.options.run(command, args);
+  };
+  await gh.merge({ run });
+  assert.deepEqual(gh.events, ['merge 1', 'cancel 1', 'merge 101']);
+});

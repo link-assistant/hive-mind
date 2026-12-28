@@ -56,7 +56,7 @@ export const DEPENDABOT_AUTHOR = 'app/dependabot';
 /** Logins Dependabot appears under, depending on the API that reports it. */
 export const DEPENDABOT_LOGINS = Object.freeze(['app/dependabot', 'dependabot[bot]', 'dependabot']);
 
-/** Upper bound on the pull requests looked at in one run. */
+/** Size of the initial Dependabot search before checking for additional pages. */
 export const DEPENDABOT_PR_LIMIT = 100;
 
 /** How many times an `UNKNOWN` mergeability is re-read, and how long to wait between reads. */
@@ -234,6 +234,18 @@ async function getMergeSettings(repository, run, warn) {
 export async function listOpenDependabotPullRequests(repository, run = runCommand) {
   const output = await commandOutput(run, 'gh', ['pr', 'list', '--repo', repository.fullName, '--author', DEPENDABOT_AUTHOR, '--state', 'open', '--limit', String(DEPENDABOT_PR_LIMIT), '--json', DEPENDABOT_PR_FIELDS.join(',')]);
   const list = output ? JSON.parse(output) : [];
+  // A full search result can omit the oldest updates. Collect missing numbers
+  // before merging so closing PRs cannot move them between pages (#4457).
+  if (Array.isArray(list) && list.length === DEPENDABOT_PR_LIMIT) {
+    const known = new Set(list.map(pr => pr.number));
+    const numbers = await commandOutput(run, 'gh', ['api', `repos/${repository.fullName}/pulls?state=open&per_page=100`, '--paginate', '--jq', '.[] | select(.user.login == "dependabot[bot]") | .number']);
+    for (const number of new Set(numbers.split(/\s+/).filter(Boolean).map(Number))) {
+      if (known.has(number)) continue;
+      const state = await readPullRequestState(repository, number, run);
+      if (!state) throw new Error(`Could not read Dependabot #${number} from the extended listing`);
+      if (state.state === 'OPEN' && isDependabotAuthor(state.author)) list.push({ ...state, number });
+    }
+  }
   return (Array.isArray(list) ? list : [])
     .filter(pullRequest => !pullRequest.author || isDependabotAuthor(pullRequest.author))
     .map(pullRequest => ({

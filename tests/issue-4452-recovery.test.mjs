@@ -240,3 +240,39 @@ test('verify after a crash between acceptance and local commit, resume only abse
   await queue.run({ ...row, part: 2 }, adapter);
   assert.equal(attempts, 2);
 });
+
+test('retain membership, edit and ambiguous send evidence beyond a day and twenty disconnects', async t => {
+  const dir = folder(t);
+  let now = 100000;
+  const open = () => openIntake(dir, { now: () => now });
+  let store = await open();
+  const pending = { update_id: 52, message: { ...message, message_id: 13, text: '/queue' } };
+  const unknown = { update_id: 53, message: { ...message, message_id: 14, text: '/version' } };
+  store.capture(9, [update, pending, unknown]);
+  store.begin(9, pending).defer();
+  const edit = store.begin(9, update);
+  const send = store.begin(9, unknown);
+  assert.ok(edit.claim() && send.claim());
+  edit.sendLater('editMessageText', { message_id: 91, text: 'edit' }, 0);
+  send.sendLater('sendMessage', { text: 'unknown' }, null);
+  for (let i = 0; i < 22; i++) {
+    now += 86400000;
+    await store.deliver(9, async () => {
+      throw interrupted();
+    });
+    assert.equal(store.health().outgoing, 1);
+  }
+  store.close();
+  now += 86400000;
+  store = await open();
+  t.after(() => store.close());
+  assert.deepEqual(store.due(9), [pending]);
+  const effects = [];
+  await store.deliver(9, async (method, payload) => {
+    effects.push([method, payload.message_id]);
+    throw Object.assign(new Error('message is not modified'), { response: { error_code: 400 } });
+  });
+  assert.deepEqual(effects, [['editMessageText', 91]]);
+  assert.equal(store.health().uncertain, 1);
+  assert.equal(store.health().outgoing, 0);
+});

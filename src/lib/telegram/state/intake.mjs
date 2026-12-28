@@ -2,6 +2,7 @@
  * Only unclaimed commands may be replayed. A crash after a claim needs
  * reconciliation with the queue or detached worker, never a blind replay.
  */
+import { boundedProbe } from '../../runtime/probe-deadline.mjs';
 import { createResultQueue } from './results.mjs';
 import { deliveryContext, deliveryOutcome } from '../delivery.mjs';
 import { sqliteCode } from '../../runtime/sqlite-code.mjs';
@@ -40,7 +41,7 @@ function report(db, now) {
   const results = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='network_operations'").get() ? db.prepare("SELECT r.rowid receipt,n.part,n.status,n.reason,n.attempts,n.ready,n.floor,n.lease FROM network_operations n JOIN receipts r ON r.bot=n.owner AND r.id=n.operation WHERE n.service='telegram' AND n.status!='confirmed' ORDER BY n.ready LIMIT 40").all() : [];
   const gaps = db.prepare('SELECT reason,count(*) AS count FROM clues GROUP BY reason').all();
   const lag = db.prepare('SELECT count(*) AS topics, max(msg) AS lastProcessed FROM processed').get();
-  return { results, gaps, topics: lag.topics, lastProcessed: lag.lastProcessed, pending: stats.pending, oldestMs: stats.oldest ? now - stats.oldest : 0, preview, recent, checkpoints: db.prepare("SELECT high,at,max(0,? - at) ageMs,(SELECT count(*) FROM receipts r WHERE r.bot=c.bot AND r.id<=c.high AND r.state IN ('pending','routing','claimed','reading','launching','ambiguous','expired')) unresolvedThroughCheckpoint FROM checkpoints c").all(now), outgoing: db.prepare('SELECT count(*) n FROM outgoing WHERE next<?').get(inFlight).n };
+  return { results, uncertain: db.prepare('SELECT count(*) n FROM outgoing WHERE next=?').get(inFlight).n, gaps, topics: lag.topics, lastProcessed: lag.lastProcessed, pending: stats.pending, oldestMs: stats.oldest ? now - stats.oldest : 0, preview, recent, checkpoints: db.prepare("SELECT high,at,max(0,? - at) ageMs,(SELECT count(*) FROM receipts r WHERE r.bot=c.bot AND r.id<=c.high AND r.state IN ('pending','routing','claimed','reading','launching','ambiguous','expired')) unresolvedThroughCheckpoint FROM checkpoints c").all(now), outgoing: db.prepare('SELECT count(*) n FROM outgoing WHERE next<?').get(inFlight).n };
 }
 
 export function intakeHealth(dir) {
@@ -231,6 +232,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
         }),
       failedReply: (payload, status = 'failed') =>
         transaction(() => {
+          if (status === 'uncertain') return; // keep the private in-flight payload for reconciliation
           if (run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=?', ...key, JSON.stringify(payload)).changes) run('UPDATE receipts SET delivery=? WHERE bot=? AND id=?', status, ...key);
         }),
       retryReply: (payload, delay) =>
@@ -242,7 +244,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
           // No lease expiry for a send already dispatched. A crash can
           // leave its outcome unknown, never proof of non-delivery.
           run('UPDATE receipts SET delivery=? WHERE bot=? AND id=?', delay === null ? 'uncertain' : 'pending', ...key);
-          run('INSERT OR REPLACE INTO outgoing VALUES(?,?,?,?,?,0)', ...key, method, JSON.stringify(payload), delay === null ? inFlight : now() + delay);
+          run('INSERT OR REPLACE INTO outgoing VALUES(?,?,?,?,?,0)', ...key, method, JSON.stringify(payload), delay === null ? (method === 'editMessageText' ? now() + 120000 : inFlight) : now() + delay);
         }),
 
       finish: (state, result) =>
@@ -334,10 +336,11 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
     // or a computed response can never enter the handler through this path.
     run("UPDATE receipts SET state='pending',reason='resume lookup' WHERE bot=? AND state='reading' AND next<=?", bot, now());
     run("UPDATE receipts SET state='ambiguous',reason='verify handler outcome' WHERE bot=? AND state='claimed' AND next<=?", bot, now());
-    run("UPDATE receipts SET state='expired',reason='revalidate manually',body=NULL WHERE bot=? AND state IN ('pending','routing') AND ((received<? AND coalesce(reason,'') NOT IN ('waiting for connectivity','resume lookup')) OR (body IS NULL AND next<=?))", bot, now() - replayLifetime, now() - 60000);
+    run("UPDATE receipts SET state='expired',reason='revalidate manually',body=NULL WHERE bot=? AND state IN ('pending','routing') AND body IS NULL AND next<=?", bot, now() - 60000);
     run('DELETE FROM edits WHERE rowid IN (SELECT rowid FROM edits WHERE bot=? AND received<? LIMIT 50)', bot, now() - 2 * 86400000);
-    // Discard stale in-flight payloads, retaining the uncertain receipt.
-    run('DELETE FROM outgoing WHERE bot=? AND next=? AND id IN (SELECT id FROM receipts WHERE bot=? AND received<?)', bot, inFlight, bot, now() - replayLifetime);
+    // Only edits have a known destination and can converge after a crash.
+    // The in-flight direct send is retained until independent evidence arrives.
+    run("UPDATE outgoing SET next=? WHERE bot=? AND next=? AND method='editMessageText' AND id IN (SELECT id FROM receipts WHERE bot=? AND received<?)", now(), bot, inFlight, bot, now() - 120000);
     run("DELETE FROM notices WHERE bot=? AND NOT EXISTS(SELECT 1 FROM receipts r WHERE r.bot=notices.bot AND r.id=notices.id AND r.state IN ('pending','routing','claimed','reading','queued'))", bot);
     run("DELETE FROM receipts WHERE rowid IN (SELECT rowid FROM receipts WHERE bot=? AND received<? AND state IN ('handled','duplicate','rejected','cancelled','launched','failed') AND coalesce(delivery,'') NOT IN ('pending','uncertain','blocked') AND NOT EXISTS(SELECT 1 FROM outgoing o WHERE o.bot=receipts.bot AND o.id=receipts.id) LIMIT 50)", bot, now() - 7 * 86400000);
     return db
@@ -349,21 +352,26 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
     await results.deliver(bot, send, { signal });
     const rows = db.prepare('SELECT * FROM outgoing WHERE bot=? AND next<=? ORDER BY next LIMIT 5').all(bot, now());
     for (const row of rows) {
+      if (signal?.aborted) break;
       const claimed = transaction(() => {
-        if (!run('UPDATE outgoing SET next=? WHERE bot=? AND id=? AND next=? AND payload=?', inFlight, bot, row.id, row.next, row.payload).changes) return false;
+        if (!run('UPDATE outgoing SET next=? WHERE bot=? AND id=? AND next=? AND payload=?', row.method === 'editMessageText' ? now() + 120000 : inFlight, bot, row.id, row.next, row.payload).changes) return false;
         run("UPDATE receipts SET delivery='uncertain' WHERE bot=? AND id=?", bot, row.id);
         return true;
       });
       if (!claimed) continue;
       let result;
       try {
+        const deadline = AbortSignal.timeout(30000);
+        const attempt = signal ? AbortSignal.any([signal, deadline]) : deadline;
         // eslint-disable-next-line no-await-in-loop -- serialize Telegram writes under the shared rate limit
-        result = await send(row.method, JSON.parse(row.payload));
+        result = await boundedProbe('deliver notice', () => send(row.method, JSON.parse(row.payload), { signal: attempt }), attempt);
+        if (!result?.message_id && !(row.method === 'editMessageText' && result === true)) throw new Error('Missing Telegram receipt');
       } catch (error) {
         const outcome = deliveryOutcome(error);
         if (outcome !== 'unchanged') {
-          if (!['throttled', 'unsent'].includes(outcome) || row.attempts >= 20) {
-            const status = ['uncertain', 'cancelled'].includes(outcome) ? 'uncertain' : 'failed';
+          if (['uncertain', 'cancelled'].includes(outcome) && row.method !== 'editMessageText') continue;
+          if (['refused', 'uneditable'].includes(outcome)) {
+            const status = 'failed';
             transaction(() => {
               if (run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=?', bot, row.id, row.payload).changes) run('UPDATE receipts SET delivery=? WHERE bot=? AND id=?', status, bot, row.id);
             });
@@ -397,6 +405,7 @@ async function sendWithReceipt(receipt, api, method, payload, args, durable = tr
   if (durable) receipt.sendLater(method, payload, null);
   try {
     const result = await api(method, payload, ...args);
+    if (!result?.message_id && !(method === 'editMessageText' && result === true)) throw new Error('Missing Telegram receipt');
     receipt.reply(payload, method === 'sendMessage' && result?.message_id);
     return result;
   } catch (error) {
@@ -405,7 +414,7 @@ async function sendWithReceipt(receipt, api, method, payload, args, durable = tr
     if (outcome === 'unchanged') receipt.reply(payload);
     // A failed result edit that never left the client is replaced by
     // updateProgress, so the outbox must not also deliver it later.
-    else if (durable && (outcome === 'throttled' || (outcome === 'unsent' && !(stage === 'result' && method === 'editMessageText')))) receipt.retryReply(payload, after * 1000 || retryDelay(0));
+    else if (durable && ((method === 'editMessageText' && ['uncertain', 'cancelled'].includes(outcome)) || outcome === 'throttled' || (outcome === 'unsent' && !(stage === 'result' && method === 'editMessageText')))) receipt.retryReply(payload, after * 1000 || retryDelay(0));
     else if (durable) receipt.failedReply(payload, ['uncertain', 'cancelled'].includes(outcome) ? 'uncertain' : 'failed');
     throw error;
   }

@@ -49,17 +49,35 @@ async function exercise(provider, tool, isolationBackend, commander) {
   const status = { cgroupMemory: { oomKills: 1 } };
   observeMemory(session, status, { running: true });
   const cards = new Map();
-  const publish = async ({ body, commentUrl }) => {
-    const url = commentUrl || commentUrlFor(prUrl, cards.size + 1);
-    cards.set(url, body);
+  let inserts = 0;
+  let marker;
+  const publish = async ({ body, commentUrl, receipt, reconcile }) => {
+    const url = commentUrlFor(prUrl, 1);
+    if (!reconcile) {
+      inserts++;
+      marker = receipt;
+      cards.set(url, body);
+      throw Object.assign(new Error('stream disconnected'), { code: 'ECONNRESET' });
+    }
+    assert.equal(receipt, marker);
+    if (!commentUrl) assert.equal(cards.get(url), body);
+    else {
+      assert.equal(commentUrl, url);
+      cards.set(url, body);
+    }
     return { posted: true, url };
   };
-  await publishMemoryReports(session, { publish });
+  assert.equal(await publishMemoryReports(session, { publish }), false);
+  assert.equal(session.memoryReports[0].pending, true);
+  assert.equal(session.memoryReports[0].warningUrl, undefined);
   const restored = deserializeSessionInfo(JSON.parse(JSON.stringify(serializeSessionInfo(session))));
   assert.equal(restored.tool, tool);
   assert.equal(restored.isolationBackend, isolationBackend);
+  await publishMemoryReports(restored, { publish });
+  assert.equal(restored.memoryReports[0].warningUrl, commentUrlFor(prUrl, 1));
   observeMemory(restored, status, { exitCode: 0 });
   await publishMemoryReports(restored, { publish });
+  assert.equal(inserts, 1);
   assert.equal(cards.size, 1);
   assert.match([...cards.values()][0], /finished successfully/);
   const evidence = sessionEvidence(restored);

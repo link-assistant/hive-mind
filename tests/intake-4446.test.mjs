@@ -96,6 +96,7 @@ test('atomic claims and rate-limited outgoing delivery remain independent', asyn
   let calls = 0;
   const send = async () => {
     calls++;
+    return { message_id: 12 };
   };
   await store.deliver(10, send);
   assert.equal(calls, 0);
@@ -380,7 +381,16 @@ test('an addressed resend resolves the bare pending card in the same topic after
   await installIntake(bot, { dir, startedAt: original.message.date, allowed: () => true });
   const resend = update(33, '/fix@OWNbot https://github.com/test/repo --update-all-dependencies --auto-merge');
   resend.message.date = Math.floor(Date.now() / 1000);
-  const ctx = { botInfo, update: resend, telegram: { callApi: async (method, payload) => sent.push({ method, payload }) } };
+  const ctx = {
+    botInfo,
+    update: resend,
+    telegram: {
+      callApi: async (method, payload) => {
+        sent.push({ method, payload });
+        return { message_id: payload.message_id };
+      },
+    },
+  };
   await middleware(ctx, async () => {
     assert.ok(ctx.intake.claim());
     ctx.intake.queue('one');
@@ -671,6 +681,7 @@ test('an outbox send cannot race a second worker or replay a lost acknowledgemen
   let calls = 0;
   const send = async () => {
     calls++;
+    return { message_id: 12 };
   };
   await store.deliver(10, async () => {
     calls++;

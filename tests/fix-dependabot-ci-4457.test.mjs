@@ -14,6 +14,7 @@ const ok = value => ({ code: 0, stdout: JSON.stringify(value) });
 const failure = { code: 1, stderr: 'HTTP 403' };
 
 function fixture(prs, { fail = [], view, list = number => [workflow(number, number)], cancel, rerun, read, mergeInfo } = {}) {
+  const identities = new Map();
   const events = [];
   const warnings = [];
   const run = async (command, args) => {
@@ -38,19 +39,20 @@ function fixture(prs, { fail = [], view, list = number => [workflow(number, numb
       const n = Number(query.get('head_sha').replace(/^a+/, ''));
       if (!args.includes('--paginate') || !args.includes('--slurp')) return failure;
       const runs = list(n);
+      for (const row of runs) identities.set(row.id, row);
       return ok(runs.length ? runs.map(item => ({ workflow_runs: [item] })) : [{ workflow_runs: [], total_count: 0 }]);
     }
     const runApi = action.match(/\/actions\/runs\/(\d+)(?:\/(cancel|rerun))?$/);
     if (runApi) {
       const [, id, op] = runApi;
-      if (!op) return ok(read?.(Number(id)) || { status: 'completed', conclusion: 'cancelled', run_attempt: 1 });
+      if (!op) return ok({ ...identities.get(Number(id)), run_attempt: undefined, ...(read?.(Number(id)) || { status: 'completed', conclusion: 'cancelled', run_attempt: 1 }) });
       if (!args.includes('POST')) return failure;
       events.push(op + ' ' + id);
       return (op === 'cancel' ? cancel : rerun)?.(Number(id)) || ok({});
     }
     return ok({});
   };
-  const options = { repository, run, warn: message => warnings.push(message), sleep: async () => {}, waitTimeoutMs: 0 };
+  const options = { ciJournal: ':memory:', repository, run, warn: message => warnings.push(message), sleep: async () => {}, waitTimeoutMs: 0 };
   return { events, warnings, options, merge: extra => mergeDependabotPullRequests({ ...options, ...extra }) };
 }
 
@@ -68,7 +70,7 @@ test('a failed last merge restores only the previous success, waiting for cancel
   let polls = 0;
   const gh = fixture([pr(1), pr(2), pr(3)], {
     fail: [3],
-    read: () => (++polls === 1 ? { status: 'in_progress' } : null),
+    read: () => (++polls === 1 ? { status: 'in_progress', run_attempt: 1 } : null),
   });
   const result = await gh.merge();
   assert.deepEqual(gh.events, ['merge 1', 'cancel 1', 'merge 2', 'cancel 2', 'merge 3', 'merge 3', 'rerun 2']);
@@ -156,7 +158,7 @@ test('restores every cancelled run after a failed tail and reports a stuck cance
   });
   await gh.merge();
   assert.deepEqual(gh.events.slice(-2), ['rerun 1', 'rerun 2']);
-  assert.ok(polls > 1 && polls <= 15);
+  assert.ok(polls > 1 && polls <= 16);
   assert.match(gh.warnings.join(' '), /Run 3/);
 });
 
@@ -225,4 +227,33 @@ test('a different SHA in the commit response prevents cancellation of the incomp
   await gh.merge();
   assert.deepEqual(gh.events, ['merge 1', 'merge 2']);
   assert.match(gh.warnings.join(' '), /incomplete/);
+});
+
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+test('cancellation first visible on poll 16 still restores the final successful merge', async () => {
+  let reads = 0;
+  const gh = fixture([pr(1), pr(2)], { fail: [2], read: () => (++reads <= 15 ? { status: 'in_progress', run_attempt: 1 } : null) });
+  await gh.merge();
+  assert.deepEqual(
+    gh.events.filter(e => e.startsWith('rerun')),
+    ['rerun 1']
+  );
+});
+test('an empty later pass reopens owned obligations after rate limits but never repeats an uncertain POST', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'dependabot-'));
+  t.after(() => rmSync(dir, { force: true, recursive: true }));
+  const ciJournal = join(dir, 'actions.sqlite');
+  const reset = { code: 1, stderr: 'connection reset by peer' };
+  const first = fixture([pr(1), pr(2)], { fail: [2], list: () => [1, 2, 3, 4].map(id => workflow(1, id)), cancel: id => (id === 2 ? reset : null), read: id => (id === 3 ? { ...workflow(1, id), run_attempt: 2, status: 'completed', conclusion: 'cancelled' } : null), rerun: id => (id === 4 ? reset : { code: 1, stderr: 'HTTP 429 Too Many Requests' }) });
+  await first.merge({ ciJournal });
+  const next = fixture([], { read: id => ({ ...workflow(1, id), status: 'completed', conclusion: 'cancelled' }) });
+  await next.merge({ ciJournal, dryRun: true });
+  assert.deepEqual(next.events, []);
+  await next.merge({ ciJournal });
+  await next.merge({ ciJournal });
+  assert.deepEqual(next.events, ['rerun 1']);
+  assert.match(next.warnings.join(' '), /unconfirmed/i);
 });

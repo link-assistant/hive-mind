@@ -6,15 +6,24 @@
  * successful gh exit can mean "queued", so use the merged PR's SHA, never
  * its test merge, its head, or a moving branch tip.
  */
+import { cancellationJournal } from './dependabot-journal.mjs';
 import { networkFailure } from '../../network/policy.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { commandOutput, getRunsForCommit } from './github.mjs';
 
 const ACTIVE = new Set(['requested', 'queued', 'waiting', 'pending', 'in_progress']);
-const SETTLE_POLLS = 15;
+const SETTLE_POLLS = 16;
+const journals = new WeakMap();
+export async function recoverDependabotCi(options, ciJournal) {
+  if (options.result.dryRun) return;
+  journals.set(options.result, ciJournal);
+  // Reconcile even when listing open PRs fails or returns an empty page.
+  await withDependabotCi([], { ...options, recover: true }).next();
+}
 
-export async function* withDependabotCi(entries, { repository, run, result, say, warn = say, verbose, sleep = interruptibleDelay }) {
+export async function* withDependabotCi(entries, { repository, run, result, say, warn = say, verbose, sleep = interruptibleDelay, recover = false }) {
+  const journal = await cancellationJournal(repository.fullName, result.dryRun ? ':memory:' : journals.get(result));
   const api = (path, ...args) => commandOutput(run, 'gh', ['api', 'repos/' + repository.fullName + '/' + path, ...args]);
   const trace = message => {
     if (verbose) say('   [VERBOSE] ' + message);
@@ -68,14 +77,18 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
       if (item.run_attempt > 1 && !ci.restarted.some(previous => previous.id === item.id && previous.attempt + 1 === item.run_attempt)) continue;
       const sameAttempt = previous => previous.id === item.id && previous.attempt === item.run_attempt;
       if (!Number.isSafeInteger(item.id) || !Number.isSafeInteger(item.run_attempt) || item.run_attempt < 1 || !ACTIVE.has(item.status) || ci.cancelled.some(sameAttempt) || ci.unconfirmed?.some(sameAttempt)) continue;
+      const attempt = { id: item.id, attempt: item.run_attempt };
+      if (!journal.reserve(entry, attempt)) continue;
       try {
         await api('actions/runs/' + item.id + '/cancel', '-X', 'POST');
-        ci.cancelled.push({ id: item.id, attempt: item.run_attempt });
+        journal.move(attempt, 'cancelling', ci.latest ? 'owned' : 'superseded');
+        ci.cancelled.push(attempt);
         say('   Requested cancellation of intermediate push run ' + item.id + ' for #' + entry.number);
       } catch (error) {
         // A later sweep can still see a stale active run. Without a receipt
         // neither repeat this POST nor claim ownership of a manual cancellation.
         const uncertain = networkFailure(error, { write: true, cli: true }).certainty === 'unknown';
+        if (!uncertain) journal.move(attempt, 'cancelling', 'refused');
         if (uncertain) (ci.unconfirmed ??= []).push({ id: item.id, attempt: item.run_attempt });
         const detail = diagnoseFailure('Cancel run ' + item.id, error).message;
         warning(entry, uncertain ? 'Cancellation unconfirmed. ' + detail : detail);
@@ -95,21 +108,40 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
         const path = 'actions/runs/' + item.id;
         try {
           const state = JSON.parse(await api(path));
-          if (state.status !== 'completed') continue;
-          if (!Number.isSafeInteger(state.run_attempt)) {
+          if (state.id !== item.id || state.head_sha !== ci.sha || state.head_branch !== entry.baseRefName || state.event !== 'push') {
+            warning(entry, 'Cannot verify the identity of run ' + item.id);
+            pending.delete(item);
+            continue;
+          }
+          const prior = item.state ?? 'owned';
+          if (!Number.isSafeInteger(state.run_attempt) || state.run_attempt < item.attempt) {
             warning(entry, 'Cannot verify the attempt for run ' + item.id + '.');
             pending.delete(item);
             continue;
           }
-          if (state.run_attempt !== item.attempt) {
+          if (state.run_attempt > item.attempt || (state.status === 'completed' && state.conclusion && state.conclusion !== 'cancelled')) {
+            journal.move(item, prior, 'finished');
             pending.delete(item);
             continue;
           }
-          if (state.conclusion !== 'cancelled') {
+          if (prior !== 'owned') {
+            warning(entry, 'Run ' + item.id + ' ' + prior + ' response unconfirmed. Verify ownership before another write.');
             pending.delete(item);
             continue;
           }
-          await api(path + '/rerun', '-X', 'POST');
+          if (state.status !== 'completed' || state.conclusion !== 'cancelled') continue;
+          // Compare-and-set reserves the write even across competing processes.
+          if (!journal.move(item, 'owned', 'rerunning')) {
+            pending.delete(item);
+            continue;
+          }
+          try {
+            await api(path + '/rerun', '-X', 'POST');
+          } catch (error) {
+            if (/HTTP (?:409|429)\b/.test(error.message) || networkFailure(error, { write: true, cli: true }).certainty !== 'unknown') journal.move(item, 'rerunning', 'owned');
+            throw error;
+          }
+          journal.move(item, 'rerunning', 'restored');
           pending.delete(item);
           ci.restarted.push(item);
           say('   Restarted push run ' + item.id + ' for the last successful merge #' + entry.number);
@@ -122,7 +154,7 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
         }
       }
     }
-    for (const item of pending) warning(entry, 'Run ' + item.id + ' did not finish cancelling in time to restart it.');
+    for (const item of pending) warning(entry, 'Run ' + item.id + ' still awaiting cancellation. Restoration saved for the next dependency pass.');
   }
 
   // One pass is the immediate batch, one polling sweep, or a reconciliation
@@ -131,6 +163,12 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
   const touched = new Set();
   const unlisted = [];
   try {
+    if (recover) {
+      for (const item of journal.pending()) {
+        const prior = { number: item.pr, baseRefName: item.branch, mergeCi: { sha: item.sha, cancelled: [item], restarted: [] } };
+        await restore(prior);
+      }
+    }
     for (const [index, entry] of entries.entries()) {
       yield entry;
       if (entry.outcome !== 'merged' || !entry.baseRefName || (entries.length === 1 && result.pullRequests.length === 1)) continue;
@@ -148,7 +186,10 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
       }
       latest.set(branch, entry);
       touched.add(branch);
-      if (previous) previous.mergeCi.latest = false;
+      if (previous) {
+        previous.mergeCi.latest = false;
+        journal.supersede(previous);
+      }
       if (more) await cancel(entry);
       // GitHub indexes Actions asynchronously. Sweep again after the next
       // merge, including any runs that appeared after a partial first page.
@@ -161,7 +202,11 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
       for (const entry of unlisted) await cancel(entry);
     }
   } finally {
-    for (const branch of touched) await restore(latest.get(branch));
+    try {
+      for (const branch of touched) await restore(latest.get(branch));
+    } finally {
+      journal.close();
+    }
   }
 }
 

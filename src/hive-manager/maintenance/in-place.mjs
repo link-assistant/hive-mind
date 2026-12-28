@@ -32,7 +32,7 @@ async function supervise() {
 
 async function main() {
   if (!action || action === '--help') {
-    console.log('hive-manager in-place supervise | status | plan VERSION | apply VERSION | verify | rollback');
+    console.log('hive-manager in-place supervise | status | plan VERSION [HELPER@VERSION,...] | apply VERSION [HELPER@VERSION,...] | verify | rollback');
     return;
   }
   if (action === 'supervise') {
@@ -41,7 +41,7 @@ async function main() {
     await chmod(dir, 0o700);
     return withStateLock('supervisor', supervise, { mode: 'pid', timeoutMs: 0, heartbeatMs: 30000 });
   }
-  if (!['status', 'verify', 'plan', 'apply', 'rollback'].includes(action) || args.length !== (['plan', 'apply'].includes(action) ? 1 : 0)) throw new Error('Expected status, verify, rollback, plan VERSION or apply VERSION');
+  if (!['status', 'verify', 'plan', 'apply', 'rollback'].includes(action) || !(['plan', 'apply'].includes(action) ? [1, 2] : [0]).includes(args.length) || args.some(arg => /\s/.test(arg))) throw new Error('Expected status, verify, rollback, plan VERSION or apply VERSION');
   const client = connect(socket);
   await once(client, 'connect');
   client.write([action, ...args].join(' ') + '\n');

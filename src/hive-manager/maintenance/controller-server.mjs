@@ -14,9 +14,9 @@ export async function serveController(controller, socket) {
       if (input.length > 256) return client.destroy();
       if (!input.includes('\n')) return;
       client.pause();
-      if (!/^[a-z-]+(?: [a-z0-9.+-]+)?\n$/i.test(input)) return client.end(JSON.stringify({ failed: 'Invalid controller request' }));
-      const [verb, version] = input.trim().split(' ');
-      void controller.operate(verb, version).then(
+      if (!/^[a-z-]+(?: [a-z0-9.+-]+(?: [a-z0-9.,@+-]+)?)?\n$/i.test(input)) return client.end(JSON.stringify({ failed: 'Invalid controller request' }));
+      const [verb, version, helpers] = input.trim().split(' ');
+      void controller.operate(verb, version, helpers).then(
         data => !client.destroyed && client.end(JSON.stringify(data)),
         e => !client.destroyed && client.end(JSON.stringify({ failed: e.message, ...controller.status() }))
       );

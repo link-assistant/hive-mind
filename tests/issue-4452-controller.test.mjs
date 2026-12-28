@@ -159,8 +159,12 @@ test('host, SSH and container clients use one supervisor even after a caller exi
   await completed;
   assert.equal((await exec(...inside, 'verify')).running.version, '2.0.0');
   for (const prefix of [remote, host, inside]) {
-    assert.equal((await exec(...prefix, 'apply', '2.1.0')).running.version, '2.1.0');
-    assert.equal((await exec(...prefix, 'rollback')).running.version, '2.0.0');
+    const installed = await exec(...prefix, 'apply', '2.1.0', 'gh-load-issue@1.0.0');
+    assert.equal(installed.running.version, '2.1.0');
+    assert.equal(installed.helpers['gh-load-issue'], '1.0.0');
+    const restored = await exec(...prefix, 'rollback');
+    assert.equal(restored.running.version, '2.0.0');
+    assert.deepEqual(restored.helpers, {});
   }
 });
 
@@ -239,4 +243,56 @@ test('inventory distinguishes a running executable from a replaced binary and se
   assert.equal(release.releases.desired, '3.0.0');
   assert.equal(release.workers.newDockerImageTag, '1.0.0');
   assert.equal(release.deps.other, 'unknown');
+});
+
+import { helperPins, readiness, stageHelpers, verifyHelpers } from '../src/hive-manager/maintenance/controller-components.mjs';
+import { AGENTIC_CLI_TARGETS } from '../src/lib/agents/cli/agentic-cli-updater.mjs';
+
+test('registry inventory uses selected credentials without exposing probe output or assuming auth', async () => {
+  const calls = [];
+  const env = { HIVE_MIND_CONTROLLER_HOSTS: 'gitlab,bitbucket', HIVE_MIND_CONTROLLER_TOOLS: 'codex,antigravity,claude', HIVE_MIND_CODEX_CLI_VERSION: '2.0.0' };
+  const report = await readiness(env, {
+    full: true,
+    auth: async name => {
+      calls.push(name);
+      if (name === 'bitbucket') throw new Error('private');
+    },
+    run: async (tool, args) => {
+      if (args[0] === 'auth') throw new Error('private');
+      return { stdout: '2.0.0' };
+    },
+  });
+  assert.deepEqual(calls, ['gitlab', 'bitbucket']);
+  for (const target of AGENTIC_CLI_TARGETS) assert.equal(report.tools[target.binary], '2.0.0');
+  assert.equal(report.tools.glab, '2.0.0');
+  assert.deepEqual(report.failures, ['bitbucket', 'claude']);
+  assert.equal(report.desiredTools.codex, '2.0.0');
+  assert.equal(report.toolAuth.codex, 'authenticated');
+  assert.match(report.toolAuth.antigravity, /unknown/);
+  assert.doesNotMatch(JSON.stringify(report), /private/);
+  await assert.rejects(readiness({ HIVE_MIND_CONTROLLER_TOOLS: 'missing' }), /Unknown/);
+});
+
+test('private helpers expose only selected exact versions and verify their package and binary', async t => {
+  for (const spec of ['gh@1.0.0', 'codex@2.1.1', 'gh-other@1.2.3', 'gh-load-issue@latest', 'gh-load-issue@1.0.0,gh-load-issue@1.1.0', 'gh-load-issue@^2.1.0']) assert.throws(() => helperPins(spec), /Drain/);
+  const helpers = helperPins('gh-load-issue@1.0.0');
+  const root = await mkdtemp(join(tmpdir(), 'helper-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await stageHelpers(root, helpers, async (file, args) => {
+    assert.equal(file, 'npm');
+    assert.ok(args.includes('--ignore-scripts'));
+    assert.equal(args.at(-1), 'gh-load-issue@1.0.0');
+    const dir = join(args[2], 'node_modules');
+    await mkdir(join(dir, 'gh-load-issue'), { recursive: true });
+    await mkdir(join(dir, '.bin'));
+    await writeFile(join(dir, 'gh-load-issue/package.json'), '{"name":"gh-load-issue","version":"1.0.0"}');
+    await writeFile(join(dir, 'gh-load-issue/cli'), '#!/bin/sh\necho 1.0.0\n', { mode: 0o700 });
+    await symlink('../gh-load-issue/cli', join(dir, '.bin/gh-load-issue'));
+  });
+  const env = { PATH: join(root, '.hive-helpers/bin') };
+  await verifyHelpers(root, helpers, env);
+  await assert.rejects(
+    verifyHelpers(root, helpers, env, async () => ({ stdout: '2.0.0' })),
+    /mismatch/
+  );
 });

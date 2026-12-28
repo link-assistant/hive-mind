@@ -7,13 +7,13 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import semver from 'semver';
 import { diagnoseFailure } from '../../lib/runtime/errors/diagnosis.mjs';
-import { assertGhAuthenticatedInToolEnv } from '../../lib/github/auth/tool-env-gh-auth.mjs';
+import { helperPins, stageHelpers, verifyHelpers, readiness } from './controller-components.mjs';
 
 const exec = promisify(execFile);
 const pkg = '@link-assistant/hive-mind';
 const read = async path => JSON.parse(await readFile(path, 'utf8'));
 const script = root => join(root, 'src/cli/telegram-bot.mjs');
-const envFor = root => ({ ...process.env, PATH: [join(root, 'node_modules/.bin'), join(root, '../../.bin'), process.env.PATH].join(':') });
+const envFor = (root, helpers = {}) => ({ ...process.env, PATH: [...(Object.keys(helpers).length ? [join(root, '.hive-helpers/bin')] : []), join(root, 'node_modules/.bin'), join(root, '../../.bin'), process.env.PATH].join(':') });
 const probe = { timeout: 30000, maxBuffer: 65536 };
 const healthy = child => child?.health && child.health.monitoring && child.health.dispatch && Date.now() - child.health.lastPoll < 90000 && Date.now() - child.updated < 15000;
 
@@ -21,31 +21,32 @@ export function matchesVersion(reported, expected) {
   return reported === expected || (typeof reported === 'string' && reported.startsWith(expected + '.') && /^[a-f0-9]{7,40}$/.test(reported.slice(expected.length + 1)));
 }
 
-export async function stage(dir, version) {
+export async function stage(dir, version, helpers = {}) {
   const prefix = await mkdtemp(join(dir, 'release-'));
   await exec('npm', ['install', '--prefix', prefix, '--ignore-scripts', '--no-audit', '--no-fund', pkg + '@' + version], { timeout: 300000 });
-  return join(prefix, 'node_modules', pkg);
+  const root = join(prefix, 'node_modules', pkg);
+  await stageHelpers(root, helpers);
+  return root;
 }
 
-export async function checkRelease(root, version, args) {
+export async function checkRelease(root, version, args, helpers = {}) {
   const meta = await read(join(root, 'package.json'));
   const contract = await read(join(root, 'src/hive-manager/maintenance/controller.json'));
   if (meta.name !== pkg || (version && meta.version !== version) || !semver.satisfies(process.version, meta.engines.node) || contract.protocol !== 1 || contract.state !== 1) throw new Error('Incompatible release or state schema');
-  const env = envFor(root);
+  const env = envFor(root, helpers);
+  await verifyHelpers(root, helpers, env);
   const result = await exec(process.execPath, [script(root), '--version'], { ...probe, env });
   if (!matchesVersion(result.stdout.trim(), meta.version)) throw new Error('Bot version mismatch');
   await exec(process.execPath, [script(root), ...args, '--dry-run'], { ...probe, env });
-  await assertGhAuthenticatedInToolEnv({ toolEnv: env, tool: 'controller', run: (file, argv, options) => exec(file, argv, { ...options, ...probe }) });
+  const report = await readiness(env);
+  if (report.failures.length) throw new Error('Controller readiness failed for ' + report.failures.join(', '));
   return meta.version;
 }
 
-export async function inventory(root, base = root, desired) {
-  const tools = {};
-  for (const tool of ['node', 'bun', 'npm', 'gh', '$', 'codex', 'claude', 'agent', 'gemini', 'opencode', 'qwen', 'git', 'docker', 'tmux', 'screen', 'bash']) {
-    const result = await exec(tool, ['--version'], probe).catch(() => null);
-    tools[tool] = result?.stdout.match(/\b\d+\.\d+\.\d+[\w.-]*/)?.[0] || 'unknown';
-  }
-  return { tools, ...(await runningTools(tools)), ...(await releaseInventory(root, base, desired)) };
+export async function inventory(root, base = root, desired, helpers = {}, requested = helpers) {
+  const env = envFor(root, helpers);
+  const report = await readiness(env, { full: true, helpers: requested });
+  return { ...report, ...(await runningTools(report.tools, { path: env.PATH })), ...(await releaseInventory(root, base, desired)) };
 }
 
 export function createController({ dir, base, args = [], install = stage, check = checkRelease, launch = fork, inspect = inventory, deadline = 120000 }) {
@@ -56,7 +57,7 @@ export function createController({ dir, base, args = [], install = stage, check 
     error = null,
     diagnosis = null,
     closing = false;
-  const status = () => ({ phase, error, diagnosis, supervisor: process.pid, selected: selection?.version, rollback: selection?.previous?.version, controller: child?.pid, running: child?.health, healthy: Boolean(healthy(child)) });
+  const status = () => ({ phase, error, diagnosis, supervisor: process.pid, selected: selection?.version, helpers: selection?.helpers || {}, rollback: selection?.previous?.version, controller: child?.pid, running: child?.health, healthy: Boolean(healthy(child)) });
   const save = async next => {
     await writeFile(journal + '.tmp', JSON.stringify(next), { mode: 0o600, flush: true });
     await rename(journal + '.tmp', journal);
@@ -83,7 +84,7 @@ export function createController({ dir, base, args = [], install = stage, check 
     });
   async function start(release) {
     if (child || closing) throw new Error('Cannot overlap controllers');
-    const worker = launch(script(release.root), args, { env: { ...envFor(release.root), HIVE_CONTROLLER_PROTOCOL: '1' }, execArgv: [] });
+    const worker = launch(script(release.root), args, { env: { ...envFor(release.root, release.helpers), HIVE_CONTROLLER_PROTOCOL: '1' }, execArgv: [] });
     child = worker;
     worker.on('message', m => {
       if (m?.type === 'health' && matchesVersion(m.version, release.version)) {
@@ -122,10 +123,12 @@ export function createController({ dir, base, args = [], install = stage, check 
     const release = selection.previous || selection;
     await stop();
     await start(release);
-    await save({ root: release.root, version: release.version });
+    await save({ root: release.root, version: release.version, helpers: release.helpers });
     phase = 'idle';
   }
-  async function operate(action, version) {
+  async function operate(action, version, spec) {
+    if (spec && !['apply', 'plan'].includes(action)) throw new Error('Unexpected helper selection');
+    const helpers = helperPins(spec);
     if (action === 'status') return status();
     if (phase !== 'idle' || closing) throw new Error('Update busy or controller offline');
     if (!['verify', 'plan', 'apply', 'rollback'].includes(action)) throw new Error('Unknown operation');
@@ -134,16 +137,16 @@ export function createController({ dir, base, args = [], install = stage, check 
     phase = 'checking';
     let switched = false;
     try {
-      if (action === 'plan') return { ...status(), desired: version, components: 'bot, Hive Mind CLIs, manager and private dependencies on controller restart', ...(await inspect(selection.root, base, version)) };
+      if (action === 'plan') return { ...status(), desired: version, desiredHelpers: helpers, components: 'bot, Hive Mind CLIs, manager and private dependencies on controller restart', ...(await inspect(selection.root, base, version, selection.helpers, helpers)) };
       if (action === 'verify') {
-        await check(selection.root, selection.version, args);
+        await check(selection.root, selection.version, args, selection.helpers);
         if (!healthy(child)) throw new Error('Controller unhealthy');
-        return { ...status(), ...(await inspect(selection.root, base, version)) };
+        return { ...status(), ...(await inspect(selection.root, base, version, selection.helpers)) };
       }
       phase = 'staging';
-      const candidate = action === 'apply' ? { root: await install(dir, version), version } : selection.previous;
+      const candidate = action === 'apply' ? { root: await install(dir, version, helpers), version, helpers } : selection.previous;
       phase = 'preflight';
-      await check(candidate.root, candidate.version, args);
+      await check(candidate.root, candidate.version, args, candidate.helpers);
       if (!healthy(child)) throw new Error('Controller unhealthy');
       phase = 'draining';
       await stop(true);
@@ -151,9 +154,9 @@ export function createController({ dir, base, args = [], install = stage, check 
       phase = 'activating';
       await start(candidate);
       phase = 'verifying';
-      await check(candidate.root, candidate.version, args);
+      await check(candidate.root, candidate.version, args, candidate.helpers);
       if (!healthy(child)) throw new Error('Lost controller health after activation');
-      await save({ ...candidate, previous: { root: selection.root, version: selection.version } });
+      await save({ ...candidate, previous: { root: selection.root, version: selection.version, helpers: selection.helpers } });
       error = null;
       diagnosis = null;
     } catch (e) {

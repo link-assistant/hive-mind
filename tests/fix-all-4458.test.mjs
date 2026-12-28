@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { test } from 'node:test';
 import { buildSolveArgs, partitionFixArgs } from '../src/lib/cli/fix/args.mjs';
 import { inspectCi, runFixAll } from '../src/lib/cli/fix/all.mjs';
@@ -27,6 +30,21 @@ test('CLI and Telegram keep maintenance flags out of individual solve commands',
   }
   assert.equal(partitionFixArgs(['owner/repo', '--cd-cd']).mode, ci);
   assert.match(await validateFixCommandOptions(['owner/repo', '--ci-cd', '--repeat-on-major-minor']), /requires --all/);
+});
+
+test('a solve without changes still rechecks the repository and permits final repairs', { timeout: 30000 }, async () => {
+  const fixture = fileURLToPath(new URL('../experiments/issue-4458-fix-preload.mjs', import.meta.url));
+  const cli = fileURLToPath(new URL('../src/cli/fix.mjs', import.meta.url));
+  const { stdout } = await promisify(execFile)(process.execPath, ['--max-old-space-size=192', '--import', fixture, cli, 'fixture/project', '--all', '--tool', 'codex'], {
+    env: { ...process.env, HIVE_MIND_SOLVE_NO_CHANGES_EXIT_CODE: '5' },
+  });
+  const solves = stdout.match(/^Fixture solve .+$/gm);
+  assert.deepEqual(
+    solves.map(line => line.includes('--update-all-dependencies')),
+    [false, true, false]
+  );
+  assert.ok(solves.every(line => line.endsWith('--tool codex')));
+  assert.match(stdout, /maintenance finished with green CI/);
 });
 
 function scenario(states, args = [], options = {}) {
@@ -131,6 +149,7 @@ function fakeGitHub({ runs, statuses = [], checks = [], date, denied = false }) 
     if (path.endsWith('/commits/main')) return ok({ sha: 'head', date });
     if (path.includes('/actions/workflows?')) return ok([{ workflows: [{ id: 1, state: 'active' }] }]);
     if (path.includes('/workflows/1/runs?')) return ok({ workflow_runs: [runs.length > 1 ? runs.shift() : runs[0]] });
+    if (path.includes('/actions/runs?head_sha=')) return ok([{ workflow_runs: runs }]);
     if (path.includes('/check-runs?')) return ok([{ check_runs: checks }]);
     if (path.includes('/status?')) return denied ? { code: 1, stderr: 'access denied' } : ok([{ statuses }]);
     throw new Error('Unexpected request ' + path);
@@ -148,7 +167,7 @@ test('a new head with stale green history waits for registration and for queued 
 });
 
 test('a pending, cancelled, failed, unreadable or externally red check never authorizes updates', async () => {
-  for (const options of [{ runs: [{ ...passed, conclusion: 'cancelled' }] }, { runs: [passed], statuses: [{ state: 'failure' }] }, { runs: [passed], checks: [{ ...passed, conclusion: 'failure' }] }]) {
+  for (const options of [{ runs: [{ ...passed, head_branch: 'topic' }] }, { runs: [{ ...passed, conclusion: 'cancelled' }] }, { runs: [passed], statuses: [{ state: 'failure' }] }, { runs: [passed], checks: [{ ...passed, conclusion: 'failure' }] }]) {
     assert.equal((await inspectCi(parse(), { run: fakeGitHub(options), log })).green, false);
   }
   for (const flag of ['--no-wait-for-ci', '--ci-wait-timeout=0']) await assert.rejects(inspectCi(parse(flag), { run: fakeGitHub({ runs: [pending] }), log }), /still pending/);

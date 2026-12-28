@@ -105,23 +105,39 @@ cleanup	UNKNOWN STEP	2026-12-28T12:32:20.3240028Z ##[error]1384 fixture branch(e
 cleanup	UNKNOWN STEP	2026-12-28T12:32:20.3476013Z ##[error]Process completed with exit code 1.
 
 node --test --test-concurrency=1 tests/fix-all-4458.test.mjs tests/test-fix-{ci-cd,ci-wait-3326,update-dependencies}.mjs tests/fix-dependabot-*.test.mjs tests/test-issue-2166-command-hardening.mjs
-✔ CLI and Telegram keep maintenance flags out of individual solve commands (14.607292ms)
-✔ independent 3 + 3 + 3 limits, with fresh Dependabot discovery and a green check after each repair (0.243375ms)
-✔ green CI and no Dependabot PRs still run the updater once, with no version probe (0.064875ms)
-✔ red initial CI blocks dependencies and red final CI cannot report success (0.242209ms)
-✔ outstanding PRs stop at three and partial update errors still trigger final repairs (0.17825ms)
-✔ version repeats are independent of Dependabot and compare successive branch heads (0.103875ms)
-✔ preview both conditional phases without repeating, or create only the next issue with --no-solve (0.395542ms)
-✔ detect applied major/minor upgrades by file and package, ignoring patches, additions, downgrades and unrelated text (2.405ms)
-✔ a new head with stale green history waits for registration and for queued CI before deciding (1.44375ms)
-✔ a pending, cancelled, failed, unreadable or externally red check never authorizes updates (0.983ms)
-✔ GitLab and Bitbucket compare the new head against the old one in provider order (0.168375ms)
-✔ the green decision is discarded if the branch moves during inspection (0.174833ms)
-ℹ tests 69
+✔ CLI and Telegram keep maintenance flags out of individual solve commands (19.275792ms)
+✔ a solve without changes still rechecks the repository and permits final repairs (726.408709ms)
+✔ independent 3 + 3 + 3 limits, with fresh Dependabot discovery and a green check after each repair (0.426792ms)
+✔ green CI and no Dependabot PRs still run the updater once, with no version probe (0.0995ms)
+✔ red initial CI blocks dependencies and red final CI cannot report success (0.364375ms)
+✔ outstanding PRs stop at three and partial update errors still trigger final repairs (0.17175ms)
+✔ version repeats are independent of Dependabot and compare successive branch heads (0.092791ms)
+✔ preview both conditional phases without repeating, or create only the next issue with --no-solve (0.081041ms)
+✔ detect applied major/minor upgrades by file and package, ignoring patches, additions, downgrades and unrelated text (2.6675ms)
+✔ a new head with stale green history waits for registration and for queued CI before deciding (1.821083ms)
+✔ a pending, cancelled, failed, unreadable or externally red check never authorizes updates (1.191875ms)
+✔ GitLab and Bitbucket compare the new head against the old one in provider order (0.14225ms)
+✔ the green decision is discarded if the branch moves during inspection (0.176584ms)
+ℹ tests 70
 ℹ suites 0
-ℹ pass 69
+ℹ pass 70
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 3362.16771
+ℹ duration_ms 4467.542503
+
+CLI regression in the first draft of --all. The fixture supplies a completed
+no-change solve for the middle pass and an independent CI regression.
+Before the correction the final repair passed but the CLI reported
+"solve exited with code 5". The test now verifies all three solve calls,
+the flags of each, and the final green result.
+
+PR 6306f203a, dependency freshness check 52374149105, lines 4413–4417.
+The same changes were required on 52374226139. The targeted lock refresh
+was npm update get-intrinsic --package-lock-only --ignore-scripts.
+detect-changes	Verify dependency freshness	2026-12-28T20:00:32.2746532Z STALE package-lock.json#async-function: async-function absent -> 1.0.0 (npm update)
+detect-changes	Verify dependency freshness	2026-12-28T20:00:32.2747093Z STALE package-lock.json#async-generator-function: async-generator-function absent -> 1.0.0 (npm update)
+detect-changes	Verify dependency freshness	2026-12-28T20:00:32.2747484Z STALE package-lock.json#generator-function: generator-function absent -> 2.0.1 (npm update)
+detect-changes	Verify dependency freshness	2026-12-28T20:00:32.2747899Z STALE package-lock.json#get-intrinsic: get-intrinsic 1.3.0 -> 1.3.2 (npm update)
+detect-changes	Verify dependency freshness	2026-12-28T20:00:32.2748307Z Dependency freshness failed: 4 stale, 0 unresolved.

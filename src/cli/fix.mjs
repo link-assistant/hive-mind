@@ -21,6 +21,7 @@ import { selectCliTarget } from '../lib/git-hosting/context.mjs';
 import path from 'path';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
+import { getSolveNoChangesExitCode } from '../lib/cli/solve/exit-codes.mjs';
 import { runFixAll } from '../lib/cli/fix/all.mjs';
 import { FIX_MODE_ALL, FIX_MODE_CI_CD, FIX_MODE_UPDATE_ALL_DEPENDENCIES, FIX_MODES, buildSolveArgs, partitionFixArgs } from '../lib/cli/fix/args.mjs';
 import { summarizeRunFailures } from '../lib/cli/fix/ci-cd.mjs';
@@ -245,6 +246,8 @@ async function runMode(parsed, draft, maintenance = false) {
   await reconcile(issue);
   console.log(fixProgressLogLine({ outstanding: pendingPulls(), phase: 'solving', issueUrl: issue.url, branch, ciOutcome, waitedMs: ciWaitedMs }));
 
+  // A completed no-op still needs fresh CI and Dependabot checks in --all.
+  const solveFinished = code => code === 0 || (maintenance && code === getSolveNoChangesExitCode());
   const { routing } = await import('../orchestrator/lib/options.mjs');
   const { endpoint, args } = routing(solveArgs);
   if (endpoint) {
@@ -252,7 +255,7 @@ async function runMode(parsed, draft, maintenance = false) {
     if (!maintenance) return submit(endpoint, 'solve', args);
     // The next gate needs the result of this solve, not just a queue receipt.
     const code = await hiveDispatcher(endpoint, false)(args);
-    if (code !== 0) throw new Error(`Orchestrated solve exited with code ${code}`);
+    if (!solveFinished(code)) throw new Error(`Orchestrated solve exited with code ${code}`);
     await reconcile(issue);
     return;
   }
@@ -268,7 +271,7 @@ async function runMode(parsed, draft, maintenance = false) {
     // Issue #2135: `signal` used to be dropped here, so a solve child that
     // aborted on a V8 heap limit was reported as "solve exited with code null".
     child.on('close', (code, signal) => {
-      if (code === 0) resolve();
+      if (solveFinished(code)) resolve();
       else reject(new Error(describeChildExit({ command: 'solve', code, signal })));
     });
   });

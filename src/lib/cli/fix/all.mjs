@@ -31,11 +31,13 @@ export async function inspectCi(parsed, { run = runCommand, now = Date.now, slee
   const deadline = now() + parsed.ciWaitTimeoutMinutes * 60000;
   for (;;) {
     const draft = await prepareCiCdIssue({ repository, run, log });
-    const { commit, defaultBranch, runs, workflowDataComplete } = draft;
+    const { commit, defaultBranch, workflowDataComplete } = draft;
     if (!defaultBranch || !commit?.sha || !workflowDataComplete) throw new Error('Could not verify default-branch CI/CD. Check repository and workflow read permissions.');
+    // The exact-commit fallback can include a topic branch at the same SHA.
+    const runs = draft.runs.filter(item => !item.head_branch || item.head_branch === defaultBranch);
     const external = await headChecks(repository, commit.sha, run);
     const checks = [...runs.filter(item => !isPendingRun(item) || !isIgnoredQueuedRun(item)), ...external];
-    if (external.length) {
+    if (external.length || runs.length !== draft.runs.length) {
       draft.runs = [...runs, ...external];
       draft.body = buildCiCdIssueBody(draft);
     }

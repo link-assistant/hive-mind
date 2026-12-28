@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { fork } from 'node:child_process';
-import { tmpdir } from 'node:os';
+import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
 import { createController } from '../src/hive-manager/maintenance/controller.mjs';
 import { launchBotWithRetry } from '../src/lib/telegram/bot-launcher.mjs';
@@ -98,6 +98,31 @@ import { mkdir, symlink } from 'node:fs/promises';
 import { connect } from 'node:net';
 import { once } from 'node:events';
 
+// Optional integration with the installed OpenSSH server on stdin/stdout.
+// No listening socket, permanent user keys or host configuration changes.
+async function sshClient(t, env) {
+  const sshd = process.env.HIVE_MIND_TEST_SSHD;
+  if (!sshd) {
+    await writeFile(join(env.HOME, 'ssh'), '#!/bin/bash\n[[ "$1 $2 $3" == "-T -- test-host" ]] || exit 16\nexec bash -c "$4"\n', { mode: 0o700 });
+    return [];
+  }
+  const keys = await mkdtemp(join(homedir(), '.hive-ssh-test-'));
+  t.after(() => rm(keys, { recursive: true, force: true }));
+  // The host and client use separate key pairs and a private known hosts file.
+  for (const path of [sshd, keys, env.HOME]) assert.match(path, /^\/[a-zA-Z0-9_./-]+$/);
+  const searchPath = env.PATH.split(':')
+    .filter(entry => /^\/[a-zA-Z0-9_./+-]+$/.test(entry))
+    .join(':');
+  const generate = name => promisify(execFile)('ssh-keygen', ['-q', '-t', 'ed25519', '-f', join(keys, name), '-N', '']);
+  await generate('host');
+  await generate('client');
+  await writeFile(join(keys, 'hosts'), 'test-host ' + (await readFile(join(keys, 'host.pub'), 'utf8')));
+  await writeFile(join(keys, 'server.conf'), ['HostKey ' + keys + '/host', 'AuthorizedKeysFile ' + keys + '/client.pub', 'PasswordAuthentication no', 'KbdInteractiveAuthentication no', 'DisableForwarding yes', 'AuthenticationMethods publickey', 'PermitTTY no', 'PermitRootLogin no', 'UsePAM no', 'UseDNS no', 'SetEnv HOME=' + env.HOME + ' PATH=' + searchPath + ' HIVE_MIND_STATE_DIR=' + env.HOME + ' npm_config_offline=true', ''].join('\n'));
+  const config = join(keys, 'client.conf');
+  await writeFile(config, ['Host test-host', 'StrictHostKeyChecking yes', 'UserKnownHostsFile ' + keys + '/hosts', 'GlobalKnownHostsFile /dev/null', 'IdentityFile ' + keys + '/client', 'IdentitiesOnly yes', 'BatchMode yes', 'ProxyCommand ' + sshd + ' -ie -f ' + keys + '/server.conf', ''].join('\n'));
+  return ['--ssh-config', config];
+}
+
 test('host, SSH and container clients use one supervisor even after a caller exits', { timeout: 30000, skip: process.platform !== 'linux' }, async t => {
   const dir = await mkdtemp(join(tmpdir(), 'control-'));
   const state = join(dir, 'controller');
@@ -106,7 +131,6 @@ test('host, SSH and container clients use one supervisor even after a caller exi
   const manager = join(dir, 'hive-manager');
   await symlink(join(process.cwd(), 'src/hive-manager/cli.sh'), manager);
   await writeFile(join(dir, 'docker'), '#!/bin/bash\n[[ "$1 $2 $3 $4 $5" == "exec --user box -i hive-mind" ]] || exit 15\nshift 5\nexec "$@"\n', { mode: 0o700 });
-  await writeFile(join(dir, 'ssh'), '#!/bin/bash\n[[ "$1 $2 $3" == "-T -- test-host" ]] || exit 16\nexec bash -c "$4"\n', { mode: 0o700 });
   const env = { PATH: dir + ':' + process.env.PATH, HOME: dir, HIVE_MIND_STATE_DIR: dir, npm_config_offline: 'true' };
   const exec = async (...args) => JSON.parse((await promisify(execFile)(manager, args, { env })).stdout);
   const stateData = { active: ['docker', 'screen', 'tmux', 'recovery-2'], queue: ['waiting'], completed: [] };
@@ -137,7 +161,7 @@ test('host, SSH and container clients use one supervisor even after a caller exi
   await controller.boot();
   const inside = ['in-place'];
   const host = ['deploy', '--name', 'hive-mind', ...inside];
-  const remote = ['--host', 'test-host', ...host];
+  const remote = [...(await sshClient(t, env)), '--host', 'test-host', ...host];
   for (const prefix of [inside, host, remote]) assert.equal((await exec(...prefix, 'status')).controller, controller.status().controller);
   const client = connect(socket);
   await once(client, 'connect');

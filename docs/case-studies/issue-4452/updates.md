@@ -68,3 +68,7 @@ The subprocess test takes an exclusive polling lease, changes simulated task sta
 | Remote manager and unmatched processes       | Unknown from the root                                                                     | Verify independently on the host                                                     |
 
 The Docker verification job runs scripts/verify-controller-handover.sh against the installed candidate without networking or a daemon socket in the test root. Compare the logged container ID, PID 1 host PID, start and restart count before and after rollback. The Screen replay checks the worker UUID, PID and progress, queue order, receipt ownership, warning and restart ordering and terminal edit. It runs tmux too when installed. This test uses a synthetic controller health source and simulated remote effects. It cannot verify production authentication, SSH or nested Docker workers.
+
+### Local OpenSSH transport
+
+On Linux with an unprivileged account and OpenSSH installed, run `HIVE_MIND_TEST_SSHD=/usr/sbin/sshd node --test --test-name-pattern='host, SSH and container clients' tests/issue-4452-controller.test.mjs`. The test starts sshd in pipe mode for each connection and pins an ephemeral host key. It opens no listening port. The client uses its own temporary key. The controller and manager run locally, with a simulated Docker command and installer. This verifies SSH transport, command quoting and supervisor ownership without connecting to a production host.

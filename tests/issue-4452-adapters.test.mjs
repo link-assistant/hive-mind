@@ -283,3 +283,70 @@ test('periodic account startup processes retained work, stops cleanly and preser
   await client.sync({ handle, receive });
   assert.equal(calls, 1);
 });
+
+test('TDLib commits each push before returning to the client and detaches on abort or a rejected event', async t => {
+  const { store, options } = await fixture(t);
+  const { EventEmitter } = await import('node:events');
+  const source = new EventEmitter();
+  source.invoke = assert.fail;
+  const client = store.account(10, { kind: 'tdl', protocol: 'tdlib', client: source });
+  const control = new AbortController();
+  const faults = [];
+  const attach = () => client.listen({ normalize: update => ({ ...original, body: update.message }), signal: control.signal, onError: error => faults.push(error) });
+  attach();
+  const update = { _: 'updateNewMessage', message: { chat_id: 7, id: 8 } };
+  source.emit('update', update);
+  source.emit('update', update);
+  assert.equal(store.health().accounts.pending, 1);
+  source.emit('update', { ...update, message: { ...update.message, id: 9 } });
+  assert.equal(source.listenerCount('update'), 0);
+  assert.equal(faults.length, 1);
+  assert.equal(store.health().accounts.streams[0].fault, 'gap');
+  attach();
+  control.abort();
+  assert.equal(source.listenerCount('update'), 0);
+  const restart = await openIntake(options.dir, options);
+  t.after(() => restart.close());
+  await restart.account(10, { kind: 'tdl', protocol: 'tdlib', client: source }).sync({
+    handle: ({ event }) => {
+      assert.deepEqual(event.body, update.message);
+      return { disposition: 'no-reply' };
+    },
+  });
+  assert.equal(store.health().accounts.pending, 0);
+});
+
+test('MTProto channel checkpoints are isolated from global cursors, validate scope and survive restart', async t => {
+  const { store, options } = await fixture(t);
+  const calls = [];
+  let reply;
+  const adapter = {
+    kind: 'mtproto',
+    protocol: 'mtproto',
+    invoke: async request => {
+      calls.push(request);
+      return reply;
+    },
+  };
+  const channel = { _: 'inputChannel', channel_id: 123, access_hash: '42' };
+  const normalize = m => ({ ...original, id: 'channel:123:' + m.id, chat: -1000000000123 });
+  const sync = (db, pts = 7) => db.account(10, adapter).syncChannel({ channel, pts, normalize });
+  reply = { _: 'updates.channelDifference', pts: 8, new_messages: [{ id: 8, peer_id: { channel_id: 124 } }], other_updates: [] };
+  await assert.rejects(sync(store), /channel/);
+  reply.new_messages[0].peer_id.channel_id = 123;
+  await sync(store);
+  assert.equal(store.health().accounts.pending, 1);
+  const restart = await openIntake(options.dir, options);
+  t.after(() => restart.close());
+  reply = { _: 'updates.channelDifferenceTooLong', pts: 90 };
+  await assert.rejects(sync(restart), /gap/);
+  assert.equal(store.health().accounts.channels[0].fault, 'gap');
+  reply = { _: 'updates.channelDifferenceEmpty', pts: 8 };
+  await sync(restart, 900);
+  assert.deepEqual(
+    calls.map(c => c.params.pts),
+    [7, 7, 8, 8]
+  );
+  assert.ok(calls.every(c => c.method === 'updates.getChannelDifference'));
+  assert.equal(store.health().accounts.streams[0].seen, null);
+});

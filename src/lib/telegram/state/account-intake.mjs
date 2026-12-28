@@ -1,5 +1,6 @@
 // A connector supplies an authorized difference page. Neither a chat message
 // ID nor an empty response is a substitute for the account's native cursor.
+import { tdListener, channelReader } from './account-connectors.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createOperations } from '../../network/operations.mjs';
@@ -10,9 +11,10 @@ const dispositions = new Set(['filtered', 'unsupported', 'unauthorized', 'cancel
 const digest = data => createHash('sha256').update(JSON.stringify(data)).digest('hex');
 const lost = () => new Error('Another owner controls account intake');
 
-export function accountIntake({ db, transaction, now, retentionDays, account, service, enqueue, recover }) {
+export function accountIntake({ db, transaction, now, retentionDays, account, service, enqueue, recover, client, invoke }) {
   db.exec(`CREATE TABLE IF NOT EXISTS account_streams(
  account INTEGER PRIMARY KEY, service TEXT, cursor TEXT, owner TEXT, until INTEGER, seen INTEGER, fault TEXT);
+ CREATE TABLE IF NOT EXISTS account_channels(account INTEGER,channel INTEGER,pts INTEGER,owner TEXT,until INTEGER,seen INTEGER,fault TEXT,PRIMARY KEY(account,channel));
  CREATE TABLE IF NOT EXISTS account_events(
  operation TEXT PRIMARY KEY,account INTEGER,chat INTEGER,topic INTEGER,msg INTEGER,received INTEGER,
  fingerprint TEXT,state TEXT,parts INTEGER DEFAULT 0);
@@ -150,7 +152,9 @@ export function accountIntake({ db, transaction, now, retentionDays, account, se
       });
     }
   }
-  return { sync, start, supplyReply };
+  const context = { db, transaction, now, account, capture };
+  const connector = service === 'account-tdl' ? { listen: tdListener({ ...context, client }) } : { syncChannel: channelReader({ ...context, invoke }) };
+  return { sync, start, supplyReply, ...connector };
 }
 
 export function accountHealth(db, now) {
@@ -170,7 +174,8 @@ export function accountHealth(db, now) {
     FROM account_events e JOIN account_streams s USING(account) GROUP BY e.account,chat,topic`
     )
     .all();
-  return { streams, inbound, scopes, pending: scopes.reduce((n, row) => n + row.unresolved, 0) };
+  const channels = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='account_channels'").get() ? db.prepare('SELECT rowid scope,seen,fault,max(0,?-seen) ageMs FROM account_channels').all(now) : [];
+  return { streams, channels, inbound, scopes, pending: scopes.reduce((n, row) => n + row.unresolved, 0) };
 }
 
 function checkedCursor(state, previous) {

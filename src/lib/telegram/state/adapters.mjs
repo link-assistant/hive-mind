@@ -100,6 +100,6 @@ export function accountOutbox({ db, transaction, now, retentionDays }) {
       const row = operations.get(key(operation, part));
       if (row) return { status: row.status, reason: row.reason, attempts: row.attempts, receipt: JSON.parse(row.receipt) };
     }
-    return { ...(td ? {} : { difference: normalize => differenceReader(invoke, normalize) }), ...accountIntake({ db, transaction, now, retentionDays, account, service, enqueue, recover }), enqueue, status, recover, cancel: (operation, part = 0) => operations.cancel(key(operation, part)) };
+    return { ...(td ? {} : { difference: normalize => differenceReader(invoke, normalize) }), ...accountIntake({ db, transaction, now, retentionDays, account, service, enqueue, recover, client: adapter.client, invoke }), enqueue, status, recover, cancel: (operation, part = 0) => operations.cancel(key(operation, part)) };
   };
 }

@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdir, readFile, realpath, symlink } from 'node:fs/promises';
+import { mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import semver from 'semver';
 import { AGENTIC_CLI_TARGETS, parseCliVersion } from '../../lib/agents/cli/agentic-cli-updater.mjs';
@@ -17,6 +17,7 @@ const versions = [
   'bun',
   'npm',
   '$',
+  'start-agent',
   'git',
   'docker',
   'tmux',
@@ -40,6 +41,16 @@ export function helperPins(spec) {
   return selected;
 }
 
+// Some npm packages use a shell/JavaScript polyglot that fails under
+// dash. Invoke those JavaScript files via Node from the private bin only.
+async function helperEntry(dir, id) {
+  const pkg = join(dir, 'node_modules', id);
+  const executable = await realpath(join(dir, 'node_modules/.bin', id));
+  if (!executable.startsWith(pkg + '/')) throw new Error('Invalid staged helper path');
+  const wrapper = /\.[cm]?js$/.test(executable) && (await readFile(executable, 'utf8')).startsWith('#!/usr/bin/env sh\n') ? '#!/bin/sh\nexec node "${0%/*}/../node_modules/.bin/' + id + '" "$@"\n' : null;
+  return { pkg, executable, wrapper, bin: join(dir, 'bin', id) };
+}
+
 // Expose only explicitly selected executables. Transitive .bin entries must
 // never shadow the manager, bot or worker runtime.
 export async function stageHelpers(root, helpers, run = exec) {
@@ -48,16 +59,20 @@ export async function stageHelpers(root, helpers, run = exec) {
   await mkdir(dir);
   await run('npm', ['install', '--prefix', dir, '--ignore-scripts', '--no-audit', '--no-fund', ...Object.entries(helpers).map(([id, v]) => id + '@' + v)], { timeout: 300000 });
   await mkdir(join(dir, 'bin'));
-  for (const id of Object.keys(helpers)) await symlink(join('../node_modules/.bin', id), join(dir, 'bin', id));
+  for (const id of Object.keys(helpers)) {
+    const { bin, wrapper } = await helperEntry(dir, id);
+    if (wrapper) await writeFile(bin, wrapper, { flag: 'wx', mode: 0o700 });
+    else await symlink(join('../node_modules/.bin', id), bin);
+  }
 }
 
 export async function verifyHelpers(root, helpers, env, run = exec) {
   const dir = join(root, '.hive-helpers');
   for (const [id, version] of Object.entries(helpers)) {
-    const pkg = join(dir, 'node_modules', id);
+    const { pkg, executable, wrapper, bin } = await helperEntry(dir, id);
     const meta = JSON.parse(await readFile(join(pkg, 'package.json'), 'utf8'));
-    const executable = await realpath(join(dir, 'bin', id));
-    if (meta.name !== id || meta.version !== version || !executable.startsWith(pkg + '/') || (await versionOf(id, env, run)) !== version) throw new Error('Staged helper mismatch for ' + id);
+    const valid = wrapper ? (await readFile(bin, 'utf8')) === wrapper : (await realpath(bin)) === executable;
+    if (meta.name !== id || meta.version !== version || !valid || (await versionOf(id, env, run)) !== version) throw new Error('Staged helper mismatch for ' + id);
   }
 }
 

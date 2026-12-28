@@ -286,10 +286,10 @@ test('private helpers expose only selected exact versions and verify their packa
     await mkdir(join(dir, 'gh-load-issue'), { recursive: true });
     await mkdir(join(dir, '.bin'));
     await writeFile(join(dir, 'gh-load-issue/package.json'), '{"name":"gh-load-issue","version":"1.0.0"}');
-    await writeFile(join(dir, 'gh-load-issue/cli'), '#!/bin/sh\necho 1.0.0\n', { mode: 0o700 });
-    await symlink('../gh-load-issue/cli', join(dir, '.bin/gh-load-issue'));
+    await writeFile(join(dir, 'gh-load-issue/cli.mjs'), '#!/usr/bin/env sh\nconsole.log("1.0.0")\n', { mode: 0o700 });
+    await symlink('../gh-load-issue/cli.mjs', join(dir, '.bin/gh-load-issue'));
   });
-  const env = { PATH: join(root, '.hive-helpers/bin') };
+  const env = { PATH: join(root, '.hive-helpers/bin') + ':' + process.env.PATH };
   await verifyHelpers(root, helpers, env);
   await assert.rejects(
     verifyHelpers(root, helpers, env, async () => ({ stdout: '2.0.0' })),

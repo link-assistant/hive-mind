@@ -2,7 +2,7 @@
 
 ## Summary
 
-CI run [25109962685](https://github.com/link-assistant/hive-mind/actions/runs/25109962685/job/73581228475) on `main`
+CI run 25109962685 (job 73581228475, [incident #1724](https://github.com/link-assistant/hive-mind/issues/1724)) on `main`
 failed in the `test-suites` job. The root cause is a **flaky `npm install -g` triggered by `use-m`** during test
 file imports — npm intermittently fails with `ENOTEMPTY: directory not empty, rmdir` when reinstalling a global
 package whose previous install left files behind.

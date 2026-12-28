@@ -16,9 +16,9 @@ const foreign = 'https://github.com/team/project/issues/42';
 const block = resolvedIssueUrl => buildTelegramInfoBlock({ urlKind: 'pullRequest', url: pr, requester: 'tester', resolvedIssueUrl, optionsRaw: '--verbose', locale: 'en' });
 
 test('PR-origin links require positive evidence and never guess from a branch', async () => {
-  assert.equal(await pullRequestIssueUrl(context, { body: 'Fixes #7' }), local);
-  assert.equal(await pullRequestIssueUrl(context, { body: 'Closes team/project#42' }), foreign);
-  assert.equal(await pullRequestIssueUrl(context, { body: 'Resolves ' + foreign }), foreign);
+  assert.equal(await pullRequestIssueUrl(context, { body: 'Fixes #7', closingIssuesReferences: [{ url: local }] }), local);
+  assert.equal(await pullRequestIssueUrl(context, { body: 'Closes team/project#42', closingIssuesReferences: [{ url: foreign }] }), foreign);
+  assert.equal(await pullRequestIssueUrl(context, { body: 'Resolves ' + foreign, closingIssuesReferences: [{ url: foreign }] }), foreign);
   assert.equal(await pullRequestIssueUrl(context, { body: 'See #7', headRefName: 'issue-7' }), null);
   assert.equal(await pullRequestIssueUrl(context, {}), undefined);
   assert.equal(await pullRequestIssueUrl(context, { body: '', closingIssuesReferences: [{ url: foreign }] }), foreign);

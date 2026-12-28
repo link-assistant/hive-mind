@@ -74,7 +74,7 @@ export async function repairRequiredIssueLinks({ owner, repo, issueNumber, prNum
   let body = '';
   try {
     for (const [field, value] of Object.entries({ owner, repo, prNumber })) if (!value) throw new Error('Missing pull request field ' + field);
-    if (!issueNumber || Number(issueNumber) === Number(prNumber)) {
+    if (!issueNumber || (currentHost().name === 'github' && Number(issueNumber) === Number(prNumber))) {
       const snapshot = await fetchPullRequestIssueScope({ owner, repo, prNumber, run });
       issueNumber = snapshot.primaryIssue?.number;
       if (!issueNumber) return { checked: true, updated: false, body: snapshot.pr.body || '', issueRef: null, conflicts: [] };

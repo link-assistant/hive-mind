@@ -260,8 +260,17 @@ export async function resolvePullRequestPrimaryIssue({ owner, repo, body, branch
 
 // A closing keyword in prose can precede a PR number. A missing or
 // inaccessible node is not evidence that it is safe to discard a requirement.
-async function isIssueTarget({ owner, repo, number }, run) {
-  if (currentHost().name !== 'github') return true;
+export function isPullRequestSelf(issue, { owner, repo, prNumber }) {
+  return currentHost().name === 'github' && isSameRepository(issue, { owner, repo }) && Number(issue.number) === Number(prNumber);
+}
+
+export async function isIssueTarget({ owner, repo, number }, run) {
+  if (currentHost().name !== 'github') {
+    const issue = await ghJson(run, ['api', `repos/${owner}/${repo}/issues/${number}`]);
+    const url = parseCloudUrl(issue?.html_url || issue?.url || issue?.web_url);
+    if (!url?.valid || url.type !== 'issue' || url.provider !== currentHost().name || issueKey(url) !== issueKey({ owner, repo, number })) throw new Error('Cannot confirm native issue identity');
+    return true;
+  }
   const query = 'query($owner:String!,$repo:String!,$number:Int!) { repository(owner:$owner,name:$repo) { issueOrPullRequest(number:$number) { __typename } } }';
   const response = await ghJson(run, ['api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${number}`]);
   const type = response?.data?.repository?.issueOrPullRequest?.__typename;
@@ -271,7 +280,7 @@ async function isIssueTarget({ owner, repo, number }, run) {
 }
 
 export async function primaryScope({ owner, repo, issueNumber, prNumber, run, foreign }) {
-  if (!issueNumber || Number(issueNumber) === Number(prNumber)) return [];
+  if (!issueNumber || isPullRequestSelf({ owner, repo, number: issueNumber }, { owner, repo, prNumber })) return [];
   try {
     return await fetchRequiredIssueScope({ owner, repo, issueNumber, run, foreign });
   } catch (error) {
@@ -297,7 +306,7 @@ export async function fetchPullRequestIssueScope({ owner, repo, prNumber, issueN
   const issues = await primaryScope({ owner, repo, issueNumber, prNumber, run, foreign: subIssues });
   const seen = new Set(issues.map(issueKey));
   for (const entry of references) {
-    if (seen.has(issueKey(entry))) continue;
+    if (seen.has(issueKey(entry)) || isPullRequestSelf(entry, { owner, repo, prNumber })) continue;
     seen.add(issueKey(entry));
     if (await isIssueTarget(entry, run)) issues.push(entry);
   }
@@ -377,7 +386,12 @@ export async function fetchClosingIssueReferences({ owner, repo, prNumber, run =
       });
     }
     const { body } = await p.getPullRequest(pull);
-    return extractClosingIssueReferences(body).map(issue => issueKey({ owner: issue.owner || owner, repo: issue.repo || repo, number: issue.number }));
+    const keys = [];
+    for (const ref of extractClosingIssueReferences(body)) {
+      const target = { owner: ref.owner || owner, repo: ref.repo || repo, number: Number(ref.number) };
+      if (await isIssueTarget(target, run)) keys.push(issueKey(target));
+    }
+    return keys;
   }
   const pages = await ghJson(run, ['api', 'graphql', '--paginate', '--slurp', '-f', `query=${CLOSING_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${prNumber}`]);
   if (!Array.isArray(pages) || !pages.length || pages.at(-1)?.data?.repository?.pullRequest?.closingIssuesReferences?.pageInfo?.hasNextPage) throw new Error('Incomplete GitHub closing issue references');

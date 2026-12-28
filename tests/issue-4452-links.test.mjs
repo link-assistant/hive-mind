@@ -35,3 +35,33 @@ test('Start #291 refreshes missing intake and excludes PRs from repair, verifica
   const run = args => (args.some(arg => arg.includes('issueOrPullRequest')) ? { code: 0, stdout: '{"data":{}}' } : github.run(args));
   assert.equal((await checkIssueLinksBeforeMerge({ ...params, run })).blocker.reason, 'issue_link_verification_failed');
 });
+
+import { pullRequestIssueUrl, lookupPullRequestIssue } from '../src/lib/github/issues/pull-request-issue-url.mjs';
+import { withTarget } from '../src/lib/git-hosting/context.mjs';
+import { primaryScope, isIssueTarget } from '../src/lib/github/issues/issue-link-verification.mjs';
+
+test('typed closing issues override self references and ambiguous prose, including a later page', async () => {
+  const ctx = { owner: 'o', repo: 'r', number: 41 };
+  const url = 'https://github.com/o/r/issues/40';
+  for (const body of ['Fixes #41', 'Fixes #41 and closes #40']) assert.equal(await pullRequestIssueUrl(ctx, { body, closingIssuesReferences: [{ url }] }), url);
+  assert.equal(await pullRequestIssueUrl(ctx, { body: 'The upstream process fix other/repo#123 is still open.' }), undefined);
+  const run = args => {
+    assert.ok(args.includes('--paginate'));
+    return { stdout: JSON.stringify([[], [40]].map((numbers, i) => ({ data: { repository: { pullRequest: { closingIssuesReferences: { pageInfo: { hasNextPage: i === 0 }, nodes: numbers.map(number => ({ number, repository: { nameWithOwner: 'o/r' } })) } } } } }))) };
+  };
+  assert.equal(await lookupPullRequestIssue(ctx, { body: 'Fixes #41' }, run), url);
+});
+for (const provider of ['gitlab', 'bitbucket'])
+  test(provider + ' checks equal-number issues independently from reviews', () =>
+    withTarget({ provider }, async () => {
+      const url = provider === 'gitlab' ? 'https://gitlab.com/o/r/-/issues/41' : 'https://bitbucket.org/o/r/issues/41';
+      const ctx = { owner: 'o', repo: 'r', number: 41, provider };
+      const run = args => ({ stdout: JSON.stringify(args[1].endsWith('/sub_issues') ? [[]] : { html_url: url, number: 41, body: '' }) });
+      assert.equal(await pullRequestIssueUrl(ctx, { body: 'Fixes #41' }, run), url);
+      assert.equal((await primaryScope({ ...ctx, issueNumber: 41, prNumber: 41, run })).length, 1);
+      await assert.rejects(
+        isIssueTarget(ctx, () => ({ stdout: '{"number":41}' })),
+        /identity/
+      );
+    })
+  );

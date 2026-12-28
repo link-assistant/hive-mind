@@ -51,7 +51,7 @@ export function createOperations({ db, transaction, now = Date.now, random = Mat
     if (!claim) return;
     const deadline = AbortSignal.timeout(attemptMs);
     const signal = parent ? AbortSignal.any([parent, deadline]) : deadline;
-    const entry = { ...row, intent: JSON.parse(claim.intent), checkpoint: JSON.parse(claim.checkpoint), signal };
+    const entry = { ...row, attempt: claim.attempts + 1, intent: JSON.parse(claim.intent), checkpoint: JSON.parse(claim.checkpoint), signal };
     let verifying = claim.status === 'verify';
     let dispatched = false;
     let verdict;

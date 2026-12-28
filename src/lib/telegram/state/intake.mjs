@@ -540,6 +540,7 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
   });
   return signal => {
     let running = false;
+    let wakePending = false;
     let nextScan = 0;
     const tick = async () => {
       if (running || signal.aborted || !bot.botInfo) return;
@@ -561,9 +562,18 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
         console.error('[intake] Reconciliation failed', sqliteCode(error) || error.code || error.name);
       } finally {
         running = false;
+        if (wakePending) {
+          wakePending = false;
+          void tick();
+        }
       }
     };
-    recover = () => void tick();
+    // A healthy poll can land after deliver() took its snapshot but
+    // before the scan finishes. Coalesce signals without losing the wake.
+    recover = () => {
+      if (running) wakePending = true;
+      else void tick();
+    };
     void tick();
     const timer = setInterval(tick, 5000);
     timer.unref();

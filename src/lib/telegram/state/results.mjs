@@ -1,7 +1,7 @@
 // The lookup owns computation. This adapter owns only its saved result.
 // Telegram can converge by editing a known ID. sendMessage has no client
 // idempotency key or history lookup, so an unknown send stays unresolved.
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createOperations } from '../../network/operations.mjs';
 import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs';
 import { splitTelegramMessageText, stripTelegramMarkdown, isTelegramFormattingError } from '../messages/telegram-safe-reply.mjs';
@@ -35,7 +35,7 @@ export function createResultQueue({ db, transaction, now }) {
       if (!chunks.length) throw new Error('Empty completion');
       transaction(() => {
         if (operations.get(key)) return;
-        for (const [part, chunk] of chunks.entries()) operations.enqueue({ ...key, part, intent: { chat_id: info.chatId, reply_to_message_id: info.replyToMessageId, message_thread_id: info.messageThreadId, ...(part === 0 && info.messageId && { message_id: info.messageId }), text: chunk, parse_mode: 'Markdown' } });
+        for (const [part, chunk] of chunks.entries()) operations.enqueue({ ...key, part, intent: { correlation: randomUUID(), chat_id: info.chatId, reply_to_message_id: info.replyToMessageId, message_thread_id: info.messageThreadId, ...(part === 0 && info.messageId && { message_id: info.messageId }), text: chunk, parse_mode: 'Markdown' } });
       });
     }
     await deliver(bot, send, { id, signal });
@@ -50,7 +50,7 @@ export function createResultQueue({ db, transaction, now }) {
       const target = db.prepare("SELECT chat,topic,msg FROM receipts WHERE bot=? AND id=? AND state='reading' AND attempts=?").get(bot, id, attempt);
       if (!target) return false;
       for (const [part, chunk] of chunks.entries()) {
-        operations.enqueue({ service, owner: bot, operation: id, part, intent: { chat_id: target.chat, reply_to_message_id: target.msg, ...(target.topic && { message_thread_id: target.topic }), ...(part === 0 && placeholder && { message_id: placeholder }), text: chunk, parse_mode: 'Markdown' } });
+        operations.enqueue({ service, owner: bot, operation: id, part, intent: { correlation: randomUUID(), chat_id: target.chat, reply_to_message_id: target.msg, ...(target.topic && { message_thread_id: target.topic }), ...(part === 0 && placeholder && { message_id: placeholder }), text: chunk, parse_mode: 'Markdown' } });
       }
       db.prepare("UPDATE receipts SET state='handled',body=NULL,delivery='pending',reason=NULL WHERE bot=? AND id=?").run(bot, id);
       return true;
@@ -65,8 +65,8 @@ export function createResultQueue({ db, transaction, now }) {
         if (reply.message_id && (!edit || reply.message_id === intent.message_id) && (!reply.chat || reply.chat.id === intent.chat_id)) return { status: 'confirmed', receipt: { message_id: reply.message_id } };
         return { status: 'unknown' };
       },
-      async apply({ intent, checkpoint, signal: attemptSignal }) {
-        const payload = { ...intent };
+      async apply({ intent, checkpoint, attempt, signal: attemptSignal }) {
+        const { correlation = deliveryId(), ...payload } = intent;
         if (checkpoint?.direct) delete payload.message_id;
         if (checkpoint?.plain) {
           delete payload.parse_mode;
@@ -79,15 +79,14 @@ export function createResultQueue({ db, transaction, now }) {
         }
         const method = edit ? 'editMessageText' : 'sendMessage';
         const started = Date.now();
-        const correlation = deliveryId();
         return deliveryContext.run({ stage: 'result', durable: true, id: correlation, signal: attemptSignal }, async () => {
           try {
             const result = await send(method, payload, { signal: attemptSignal });
-            recordDelivery(method, result?.message_id ? 'acknowledged' : 'uncertain', { started, verbose: true });
+            recordDelivery(method, result?.message_id ? 'acknowledged' : 'uncertain', { attempt, started, verbose: true });
             return result;
           } catch (error) {
             const outcome = deliveryOutcome(error);
-            recordDelivery(method, outcome, { started, error });
+            recordDelivery(method, outcome, { attempt, started, error });
             if (edit && outcome === 'unchanged') return { message_id: payload.message_id };
             if (edit && outcome === 'uneditable') return { next: { ...checkpoint, direct: true } };
             if (outcome === 'refused' && isTelegramFormattingError(error) && !checkpoint?.plain) return { next: { ...checkpoint, plain: true } };

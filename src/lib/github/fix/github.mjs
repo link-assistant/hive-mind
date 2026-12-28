@@ -135,8 +135,12 @@ function normalizeWorkflowRuns(value) {
 
 function completePages(pages, key) {
   if (!Array.isArray(pages) || !pages.length || pages.some(page => !Array.isArray(page?.[key]) || page.truncated || page[key].some(item => !item?.id))) return false;
-  const count = pages.reduce((sum, page) => sum + page[key].length, 0);
-  return pages.every(page => page.total_count == null || page.total_count <= count);
+  const rows = pages.flatMap(page => page[key]);
+  const count = rows.length;
+  if (new Set(rows.map(row => String(row.id))).size !== count) return false;
+  if (key === 'workflows' && rows.some(row => !['active', 'deleted', 'disabled_fork', 'disabled_inactivity', 'disabled_manually'].includes(row.state))) return false;
+  if (key === 'workflow_runs' && rows.some(row => !row.workflow_id || !row.head_branch || !(row.status || row.conclusion))) return false;
+  return pages.every(page => page.total_count == null || page.total_count === count);
 }
 
 function history(pages) {
@@ -182,6 +186,12 @@ export async function getLatestRunsForWorkflows(repository, branch, workflows, r
   const maxPages = 10;
   const responses = await Promise.all(
     workflows.map(async workflow => {
+      const seen = new Set();
+      const invalidRun = item => {
+        if (!item?.id || !item.head_branch || item.workflow_id !== workflow.id || !(item.status || item.conclusion) || seen.has(item.id)) return true;
+        seen.add(item.id);
+        return false;
+      };
       for (let page = 1; page <= maxPages; page += 1) {
         const response = await ghJson({
           run,
@@ -190,7 +200,7 @@ export async function getLatestRunsForWorkflows(repository, branch, workflows, r
           label: `fetch ${workflow.name || workflow.id} runs while finding branch ${branch}`,
           fallback: null,
         });
-        if (!Array.isArray(response?.workflow_runs) || response.truncated || response.workflow_runs.some(item => !item?.id)) return null;
+        if (!Array.isArray(response?.workflow_runs) || response.truncated || response.workflow_runs.some(invalidRun)) return null;
         const pageRuns = normalizeWorkflowRuns([response]);
         const branchRun = pageRuns.find(item => item.head_branch === branch);
         if (branchRun) return branchRun;
@@ -206,8 +216,8 @@ export async function getLatestRunsForWorkflows(repository, branch, workflows, r
         label: `fetch the latest indexed ${workflow.name || workflow.id} run for branch ${branch}`,
         fallback: null,
       });
-      if (!Array.isArray(response?.workflow_runs) || response.truncated || response.workflow_runs.some(item => !item?.id)) return null;
-      return normalizeWorkflowRuns([response]).find(item => item.head_branch === branch);
+      if (!Array.isArray(response?.workflow_runs) || response.truncated || response.workflow_runs.some(invalidRun)) return null;
+      return normalizeWorkflowRuns([response]).find(item => item.head_branch === branch) || null;
     })
   );
   // Returning the successful subset would look authoritative while silently

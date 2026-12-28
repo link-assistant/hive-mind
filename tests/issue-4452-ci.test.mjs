@@ -120,3 +120,52 @@ test('rejected labels record the missing metadata but uncertain creation never a
   await assert.rejects(partial.create(), /lookup unavailable/);
   assert.equal(partial.count(), 1);
 });
+
+import * as provider from '../src/ci-state/lib/provider.mjs';
+import { reconcileStaleCIBlockers } from '../src/lib/github/merge/auto-merge-helpers.mjs';
+
+test('CLEAN cannot discard external, unidentified or current failures', () => {
+  const blockers = [{ type: 'ci_failure' }];
+  const clean = { mergeable: true, mergeableState: 'MERGEABLE', mergeStateStatus: 'CLEAN', headSha: 'abc' };
+  for (const check of [{ type: 'status', conclusion: 'failure' }, { type: 'status', conclusion: 'error' }, { provider: 'github-actions', conclusion: 'failure' }, {}]) assert.deepEqual(reconcileStaleCIBlockers(blockers, { status: 'failure', sha: 'abc', checks: [check] }, clean), blockers);
+});
+test('reject duplicate, unidentified and wrong-head inventories, preserve a second-page failure', () => {
+  const check = { id: 1, name: 'Build', head_sha: 'abc', app: { slug: 'github-actions' }, status: 'completed', conclusion: 'success' };
+  for (const checks of [[check, check], [{}], [{ ...check, app: null }], [{ ...check, head_sha: 'old' }]]) assert.throws(() => provider.checksForHead([{ check_runs: checks, total_count: checks.length }], 'abc'));
+  const pages = ['success', 'error'].map((state, i) => ({ sha: 'abc', total_count: 2, statuses: [{ state, context: 'CI' + i, id: i + 1 }] }));
+  assert.equal(summarizeCheckStates(provider.statusesForHead(pages, 'abc')).status, 'failure');
+  for (const invalid of [[pages[0]], [pages[0], pages[0]], [{ ...pages[0], sha: 'old' }, pages[1]]]) assert.throws(() => provider.statusesForHead(invalid, 'abc'));
+});
+test('missing workflow state, branch or duplicate IDs cannot certify zero runs', async () => {
+  for (const workflows of [
+    [{ id: 1 }],
+    [{ id: 1, state: 'active' }],
+    [
+      { id: 1, state: 'disabled_manually' },
+      { id: 1, state: 'disabled_manually' },
+    ],
+  ]) {
+    const run = async (_, args) => ({ code: 0, stdout: args[1] === 'repos/o/r' ? 'main' : JSON.stringify(args[1].includes('workflows?') ? [{ workflows }] : args[1].includes('/1/runs') ? { workflow_runs: [{ id: 10, workflow_id: 1 }] } : args[1].includes('actions/runs') ? [{ workflow_runs: [] }] : { sha: 'abc' }) });
+    const draft = await prepareCiCdIssue({ repository: { fullName: 'o/r' }, run });
+    assert.notEqual(draft.coverage.state, 'complete');
+    assert.doesNotMatch(draft.body, /runs found:\*\* 0/);
+  }
+});
+
+test('a changed head invalidates both CI inventories before returning', async () => {
+  const { readPullRequestChecks } = await import('../src/lib/github/merge/merge.mjs');
+  let head = 'aaaaaaa';
+  let count = 0;
+  const result = await readPullRequestChecks('team', 'repo', 1, async command => {
+    if (command.startsWith('gh pr')) return { stdout: JSON.stringify({ headRefOid: head }) };
+    assert.match(command, /--paginate --slurp/);
+    if (command.includes('check-runs')) return { stdout: '[{"total_count":0,"check_runs":[]}]' };
+    const pages = ['success', 'failure'].map((state, i) => ({ sha: head, total_count: 2, statuses: [{ id: i + 1, context: 'status' + i, state }] }));
+    head = 'bbbbbbb';
+    count++;
+    return { stdout: JSON.stringify(pages) };
+  });
+  assert.equal(count, 2);
+  assert.equal(result.sha, head);
+  assert.equal(summarizeCheckStates(result.allChecks).status, 'failure');
+});

@@ -12,21 +12,43 @@ export function codacyFeedback({ owner, repo, prNumber }) {
   return [`Read the [Codacy findings for this PR](https://app.codacy.com/api/v3/analysis/organizations/gh/${encodeURIComponent(owner)}/repositories/${encodeURIComponent(repo)}/pull-requests/${prNumber}/issues).`];
 }
 
-// A response for a different head cannot establish either success or failure.
-// Keep an incomplete inventory out of the "no checks registered" path as well.
+function inventory(pages, key, sha) {
+  if (!sha || !Array.isArray(pages) || !pages.length || pages.some(page => !Array.isArray(page?.[key]) || page.truncated)) throw new Error('Missing CI inventory: ' + key);
+  const rows = pages.flatMap(page => page[key]);
+  const ids = new Set(rows.map(row => row?.id));
+  if (ids.size !== rows.length || rows.some(row => !row?.id) || pages.some(page => page.total_count !== rows.length)) throw new Error('Incomplete CI inventory: ' + key);
+  return rows;
+}
+
 export function checksForHead(pages, sha) {
-  if (!sha || !Array.isArray(pages) || !pages.length || pages.some(page => !Array.isArray(page?.check_runs))) throw new Error('Missing GitHub check-run inventory');
-  const checks = pages.flatMap(page => page.check_runs);
-  if (pages.some(page => page.total_count > checks.length)) throw new Error('Incomplete GitHub check-run inventory');
-  if (checks.some(check => !check || !matchesHead(check, sha))) throw new Error('GitHub check runs do not match the evaluated head');
+  const checks = inventory(pages, 'check_runs', sha);
+  if (checks.some(check => !check.name?.trim() || !check.app?.slug?.trim() || !check.status || check.head_sha !== sha)) throw new Error('Missing check identity or mismatched evaluated head');
   return checks;
 }
 
-// CLEAN can reconcile an old Actions rerun (#2031). It says nothing about
-// an external quality gate that is not required by branch protection.
-export function hasExternalFailure(ci) {
-  return [...(ci.failedChecks || []), ...(ci.checks || [])].some(check => {
-    const provider = providerOf(check);
-    return (provider || check.type === 'check_run') && provider !== 'github-actions' && (check.status === 'action_required' || ['action_required', 'failure', 'timed_out', 'startup_failure'].includes(check.conclusion));
-  });
+export function statusesForHead(pages, sha) {
+  const statuses = inventory(pages, 'statuses', sha);
+  if (pages.some(page => page.sha !== sha) || statuses.some(row => !row.context?.trim() || !row.state || !matchesHead(row, sha)) || new Set(statuses.map(row => row.context.toLowerCase())).size !== statuses.length) throw new Error('Invalid combined status inventory or evaluated head');
+  return statuses.map(row => ({
+    type: 'status',
+    id: row.id,
+    provider: row.context,
+    name: row.context,
+    title: row.description || null,
+    sha,
+    status: row.state === 'pending' ? 'in_progress' : 'completed',
+    conclusion: row.state === 'pending' ? null : row.state,
+    description: row.description || null,
+    html_url: row.target_url || null,
+    detailsUrl: row.target_url || null,
+  }));
+}
+
+// CLEAN alone cannot supersede even an optional failing Actions job. Require
+// a later successful execution of the same job, suite, provider and revision.
+export function supersededFailures(ci, merge) {
+  if (!ci?.sha || ci.sha !== merge?.headSha || ci.hasQueued || ci.hasPending || ci.hasApproval) return false;
+  const checks = [...(ci.checks || []), ...(ci.failedChecks || []), ...(ci.cancelledChecks || [])];
+  const failed = checks.filter(check => !['success', 'neutral', 'skipped'].includes(check.conclusion));
+  return failed.length > 0 && failed.every(check => check.type === 'check_run' && providerOf(check) === 'github-actions' && check.sha === ci.sha && check.name && check.checkSuiteId && ['failure', 'timed_out', 'startup_failure', 'cancelled'].includes(check.conclusion) && checks.some(next => next.type === check.type && providerOf(next) === 'github-actions' && next.name === check.name && next.sha === ci.sha && next.checkSuiteId === check.checkSuiteId && next.conclusion === 'success' && next.id > check.id && Date.parse(next.startedAt) > Date.parse(check.startedAt)));
 }

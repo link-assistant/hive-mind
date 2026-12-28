@@ -40,7 +40,7 @@ export async function statuses(provider, target, sha) {
   return data.map(entry => {
     const name = entry.name || entry.key;
     const run = workflowRun({ ...entry, status: entry.status || entry.state });
-    return { ...run, name, context: name, target_url: entry.target_url || entry.url, state: run.conclusion === 'success' ? 'success' : run.conclusion ? 'failure' : 'pending' };
+    return { ...run, id: run.id ?? entry.key, app: { slug: provider.name }, head_sha: run.head_sha || entry.commit?.hash || sha, name, context: name, target_url: entry.target_url || entry.url, state: run.conclusion === 'success' ? 'success' : run.conclusion ? 'failure' : 'pending' };
   });
 }
 

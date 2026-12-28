@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { hasExternalFailure } from '../../../ci-state/lib/provider.mjs';
+import { supersededFailures } from '../../../ci-state/lib/provider.mjs';
 /**
  * GitHub Repository-Wide Actions Monitoring
  *
@@ -317,7 +317,7 @@ export async function checkCIConsensus({ owner, repo, prNumber, sha, waitForAllR
     if (relevantChecks.length === 0 && outOfBandChecks.length > 0) {
       checkRunsOK = true;
       checkRunsNote = `ignored ${outOfBandChecks.length} non-passing check(s) from out-of-band workflow runs (${[...new Set(outOfBandChecks.map(check => check.event))].join(', ')})`;
-    } else if (ciStatus.status === 'failure' && !hasExternalFailure(ciStatus) && isAuthoritativeCleanMergeState(mergeStatus) && !ciStatus.hasPending && !ciStatus.hasQueued) {
+    } else if (ciStatus.status === 'failure' && supersededFailures(ciStatus, mergeStatus) && isAuthoritativeCleanMergeState(mergeStatus) && !ciStatus.hasPending && !ciStatus.hasQueued) {
       checkRunsOK = true;
       checkRunsNote = `GitHub reports the PR CLEAN/MERGEABLE; ignored ${relevantChecks.length} stale non-passing check(s)`;
     }

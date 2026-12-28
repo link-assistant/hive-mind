@@ -563,7 +563,7 @@ await asyncTest('getWorkflowRunsForSha returns empty array for nonexistent SHA',
 });
 
 await asyncTest('getWorkflowRunsForSha maps every paginated workflow run', async () => {
-  const run = id => ({ id, status: 'completed', conclusion: 'cancelled', name: `CI ${id}`, html_url: `https://github.com/acme/app/actions/runs/${id}`, path: '.github/workflows/ci.yml', event: 'pull_request', check_suite_id: id * 10, created_at: '2026-01-01T00:00:00Z', run_started_at: null, updated_at: null });
+  const run = id => ({ id, head_sha: 'abc1234def', status: 'completed', conclusion: 'cancelled', name: `CI ${id}`, html_url: `https://github.com/acme/app/actions/runs/${id}`, path: '.github/workflows/ci.yml', event: 'pull_request', check_suite_id: id * 10, created_at: '2026-01-01T00:00:00Z', run_started_at: null, updated_at: null });
   useFakeGh([{ match: /^api repos\/acme\/app\/actions\/runs\?head_sha=abc1234def&per_page=100 --paginate --slurp$/, stdout: [{ workflow_runs: [run(1)] }, { workflow_runs: [run(2)] }] }]);
   const result = await getWorkflowRunsForSha('acme', 'app', 'abc1234def', false);
   useFakeGh();
@@ -843,8 +843,8 @@ console.log('\n📋 getDetailedCIStatus Categorization Tests\n');
 
 const ciStatusRules = (checkRuns, statuses = []) => [
   { match: /^pr view 7 --repo acme\/app --json headRefOid$/, stdout: { headRefOid: 'abc1234def' } },
-  { match: /^api repos\/acme\/app\/commits\/abc1234def\/check-runs --paginate --slurp$/, stdout: [{ check_runs: checkRuns }] },
-  { match: /^api repos\/acme\/app\/commits\/abc1234def\/status --jq \.statuses$/, stdout: statuses },
+  { match: /^api repos\/acme\/app\/commits\/abc1234def\/check-runs --paginate --slurp$/, stdout: [{ total_count: checkRuns.length, check_runs: checkRuns.map(check => ({ ...check, app: { slug: 'github-actions' }, head_sha: 'abc1234def' })) }] },
+  { match: /^api repos\/acme\/app\/commits\/abc1234def\/status --paginate --slurp$/, stdout: [{ sha: 'abc1234def', total_count: statuses.length, statuses: statuses.map((s, i) => ({ ...s, id: i + 1 })) }] },
 ];
 
 await asyncTest('getDetailedCIStatus reports cancelled when checks were cancelled without failures', async () => {

@@ -745,6 +745,7 @@ await test('buildCreateIssueArgs passes the issue type and labels to gh', () => 
 await test('shared CI/CD issue service collects context and creates the same typed issue', async () => {
   const repository = parseFixRepository('owner/repo');
   const calls = [];
+  const unexpected = [];
   const run = async (command, args) => {
     calls.push({ command, args });
     const endpoint = args[1] || '';
@@ -771,13 +772,17 @@ await test('shared CI/CD issue service collects context and creates the same typ
     if (args[0] === 'api' && endpoint.includes('actions/workflows/1/runs?')) {
       return {
         code: 0,
-        stdout: JSON.stringify({ workflow_runs: [{ name: 'CI', workflow_id: 1, head_branch: 'main', status: 'completed', conclusion: 'failure', html_url: 'https://github.com/owner/repo/actions/runs/1' }] }),
+        stdout: JSON.stringify({ workflow_runs: [{ id: 1, name: 'CI', workflow_id: 1, head_branch: 'main', status: 'completed', conclusion: 'failure', html_url: 'https://github.com/owner/repo/actions/runs/1' }] }),
         stderr: '',
       };
     }
+    if (endpoint === 'graphql' && args.some(s => s.includes('issueTypes'))) return { code: 0, stdout: JSON.stringify({ data: { repository: { issueTypes: { nodes: [{ name: 'Bug' }] } } } }) };
+    if (endpoint.startsWith('repos/owner/repo/issues?state=open')) return { code: 0, stdout: '[]' };
+    if (args.includes('search/issues')) return { code: 0, stdout: '{"items":[]}' };
     if (args[0] === 'issue' && args[1] === 'create') {
       return { code: 0, stdout: 'https://github.com/owner/repo/issues/7\n', stderr: '' };
     }
+    unexpected.push(args);
     return { code: 1, stdout: '', stderr: `Unexpected command: ${command} ${args.join(' ')}` };
   };
 
@@ -789,6 +794,9 @@ await test('shared CI/CD issue service collects context and creates the same typ
   assert.match(prepared.body, /js-ai-driven-development-pipeline-template/);
 
   const issue = await createCiCdIssue({ repository, prepared, run });
+  assert.deepEqual(unexpected, []);
+  assert.match(prepared.body, /actions\/runs\/1/);
+  assert.equal(prepared.coverage.state, 'complete');
   assert.equal(issue.url, 'https://github.com/owner/repo/issues/7');
   const createCall = calls.find(call => call.args[0] === 'issue' && call.args[1] === 'create');
   assert.ok(createCall);

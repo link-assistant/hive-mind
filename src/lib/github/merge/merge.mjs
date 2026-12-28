@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
-import { checkIdentity, checksForHead } from '../../../ci-state/lib/provider.mjs';
+import { checkIdentity, checksForHead, statusesForHead } from '../../../ci-state/lib/provider.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 /**
@@ -339,6 +339,40 @@ export async function getAllReadyPRs(owner, repo, verbose = false) {
   return result;
 }
 
+export async function readPullRequestChecks(owner, repo, prNumber, read = exec) {
+  const head = async () => JSON.parse((await read(`gh pr view ${prNumber} --repo ${owner}/${repo} --json headRefOid`)).stdout).headRefOid;
+  let sha = await head();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!/^[a-f0-9]{7,64}$/i.test(sha)) throw new Error('Missing or invalid PR head');
+    const pages = async endpoint => JSON.parse((await read(`gh api repos/${owner}/${repo}/commits/${sha}/${endpoint} --paginate --slurp`)).stdout);
+    const checkRuns = checksForHead(await pages('check-runs'), sha);
+    // Native adapters expose their commit statuses as checks already.
+    const statuses = currentHost().name === 'github' ? statusesForHead(await pages('status'), sha) : [];
+    const current = await head();
+    if (current === sha)
+      return {
+        sha,
+        allChecks: [
+          ...checkRuns.map(check => ({
+            ...checkIdentity(check, sha),
+            name: check.name,
+            status: check.status,
+            conclusion: check.conclusion,
+            type: 'check_run',
+            id: check.id,
+            description: check.output?.title || check.output?.summary || null,
+            html_url: check.html_url || check.details_url || null,
+            checkSuiteId: check.check_suite?.id ?? null,
+            startedAt: check.started_at,
+          })),
+          ...statuses,
+        ],
+      };
+    sha = current;
+  }
+  throw new Error('PR head changed repeatedly during CI inspection');
+}
+
 /**
  * Check CI/CD status for a PR
  * @param {string} owner - Repository owner
@@ -349,38 +383,7 @@ export async function getAllReadyPRs(owner, repo, verbose = false) {
  */
 export async function checkPRCIStatus(owner, repo, prNumber, verbose = false) {
   try {
-    // Get the PR's head SHA
-    const { stdout: prJson } = await exec(`gh pr view ${prNumber} --repo ${owner}/${repo} --json headRefOid`);
-    const prData = JSON.parse(prJson.trim());
-    const sha = prData.headRefOid;
-
-    const { stdout: checksJson } = await exec(`gh api repos/${owner}/${repo}/commits/${sha}/check-runs --paginate --slurp`);
-    const checkRuns = checksForHead(JSON.parse(checksJson.trim() || '[]'), sha);
-
-    // Get commit statuses (some CI systems use status API instead of checks API)
-    const { stdout: statusJson } = await exec(`gh api repos/${owner}/${repo}/commits/${sha}/status --jq '.statuses'`);
-    const statuses = JSON.parse(statusJson.trim() || '[]');
-
-    // Combine both check runs and statuses
-    const allChecks = [
-      ...checkRuns.map(check => ({
-        ...checkIdentity(check, sha),
-        name: check.name,
-        status: check.status,
-        conclusion: check.conclusion,
-        type: 'check_run',
-        description: check.output?.title || check.output?.summary || null,
-        html_url: check.html_url || check.details_url || null,
-        checkSuiteId: check.check_suite?.id ?? null,
-      })),
-      ...statuses.map(status => ({
-        name: status.context,
-        status: status.state === 'pending' ? 'in_progress' : 'completed',
-        conclusion: status.state === 'pending' ? null : status.state === 'success' ? 'success' : status.state === 'failure' ? 'failure' : status.state,
-        type: 'status',
-        description: status.description || null,
-      })),
-    ];
+    const { sha, allChecks } = await readPullRequestChecks(owner, repo, prNumber);
 
     // Issue #1304: If no checks exist yet, treat as pending
     // This handles the race condition where CI hasn't started yet after a commit is pushed.
@@ -995,44 +998,7 @@ export async function rerunFailedJobs(owner, repo, runId, verbose = false) {
  */
 export async function getDetailedCIStatus(owner, repo, prNumber, verbose = false) {
   try {
-    // Get the PR's head SHA
-    const { stdout: prJson } = await exec(`gh pr view ${prNumber} --repo ${owner}/${repo} --json headRefOid`);
-    const prData = JSON.parse(prJson.trim());
-    const sha = prData.headRefOid;
-
-    const { stdout: checksJson } = await exec(`gh api repos/${owner}/${repo}/commits/${sha}/check-runs --paginate --slurp`);
-    const checkRuns = checksForHead(JSON.parse(checksJson.trim() || '[]'), sha);
-
-    // Get commit statuses
-    const { stdout: statusJson } = await exec(`gh api repos/${owner}/${repo}/commits/${sha}/status --jq '.statuses'`);
-    const statuses = JSON.parse(statusJson.trim() || '[]');
-
-    // Build detailed checks list
-    // Issue #1712: Include html_url so the user-facing waiting message can include
-    // a clickable link for each pending/failing check.
-    const allChecks = [
-      ...checkRuns.map(check => ({
-        ...checkIdentity(check, sha),
-        name: check.name,
-        status: check.status, // queued, in_progress, completed
-        conclusion: check.conclusion, // success, failure, cancelled, timed_out, skipped, neutral, action_required, stale, null
-        type: 'check_run',
-        id: check.id,
-        description: check.output?.title || check.output?.summary || null,
-        html_url: check.html_url || check.details_url || null,
-        // Issue #4048: joins the check to its workflow run (and that run's `event`).
-        checkSuiteId: check.check_suite?.id ?? null,
-      })),
-      ...statuses.map(status => ({
-        name: status.context,
-        status: status.state === 'pending' ? 'in_progress' : 'completed',
-        conclusion: status.state === 'pending' ? null : status.state === 'success' ? 'success' : status.state === 'failure' ? 'failure' : status.state,
-        type: 'status',
-        id: null,
-        description: status.description || null,
-        html_url: status.target_url || null,
-      })),
-    ];
+    const { sha, allChecks } = await readPullRequestChecks(owner, repo, prNumber);
 
     // No checks yet
     if (allChecks.length === 0) {
@@ -1162,7 +1128,8 @@ export async function getWorkflowRunsForSha(owner, repo, sha, verbose = false, {
       .flatMap(page => page.workflow_runs || [])
       // Issue #4048: event/checkSuiteId tell out-of-band (workflow_dispatch, schedule) runs apart;
       // createdAt/runStartedAt let callers detect runs that have been queued for hours.
-      .map(run => ({ id: run.id, status: run.status, conclusion: run.conclusion, name: run.name, html_url: run.html_url, path: run.path, event: run.event || null, checkSuiteId: run.check_suite_id ?? null, createdAt: run.created_at || null, runStartedAt: run.run_started_at || null, updatedAt: run.updated_at || null }));
+      .filter(run => run.head_sha === sha)
+      .map(run => ({ sha: run.head_sha, provider: 'github-actions', id: run.id, status: run.status, conclusion: run.conclusion, name: run.name, html_url: run.html_url, path: run.path, event: run.event || null, checkSuiteId: run.check_suite_id ?? null, createdAt: run.created_at || null, runStartedAt: run.run_started_at || null, updatedAt: run.updated_at || null }));
 
     if (verbose) {
       // Issue #1712: Include the commit URL (not just SHA) and the workflow run html_url

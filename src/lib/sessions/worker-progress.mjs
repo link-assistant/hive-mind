@@ -18,9 +18,9 @@ export function workerEvidence(data) {
   if (result.local && data.pinned === true) result.pinned = true;
   if (result.pushed && ['running', 'success', 'failure', 'cancelled', 'completed', 'none'].includes(data.ci)) result.ci = data.ci;
   if (result.pushed && Number.isSafeInteger(data.run) && data.run > 0) result.run = data.run;
-  if (['ci', 'sleep'].includes(data.wait) && timestamp(data.wake)) {
+  if (['ci', 'sleep'].includes(data.wait) && (data.wake == null || timestamp(data.wake))) {
     result.wait = data.wait;
-    result.wake = data.wake;
+    if (data.wake) result.wake = data.wake;
   }
   if (timestamp(data.checked) && data.checked <= data.at) result.checked = data.checked;
   return result;
@@ -47,6 +47,7 @@ export function latestWorker(text, info, now) {
 
 export function workerStatus(worker, now) {
   if (worker.wait) {
+    if (!worker.wake) return 'Sleep observed · deadline unknown' + (worker.wait === 'ci' ? ' · CI ' + (worker.ci ?? 'unknown') : '');
     if (now >= Date.parse(worker.wake)) return 'Wake overdue';
     if (worker.wait === 'sleep') return 'Planned sleep';
     if (['success', 'failure', 'cancelled', 'completed'].includes(worker.ci)) return 'CI finished before wake';
@@ -58,7 +59,7 @@ export function workerStatus(worker, now) {
 
 export function formatWorker(worker, now, active = true) {
   const count = (n, label) => (n ?? 'unknown') + ' ' + label;
-  const lines = ['Attempt ID ' + worker.id, 'Git since attempt start · ' + count(worker.localCount, 'local') + ' ' + (worker.local?.slice(0, 12) ?? 'unknown') + ' · ' + count(worker.pushedCount, 'pushed') + ' ' + (worker.pushed?.slice(0, 12) ?? 'unknown') + ' · ' + count(worker.ahead, 'unpushed') + (worker.pinned ? ' (retained ref)' : ''), (worker.run ? 'CI run ' + worker.run : 'Actions on pushed head') + ' · ' + (worker.ci ?? 'unknown') + ' · sampled ' + (worker.checked || worker.at)];
+  const lines = ['Attempt ID ' + worker.id, 'Git since attempt start · ' + count(worker.localCount, 'local') + ' ' + (worker.local?.slice(0, 12) ?? 'unknown') + ' · ' + count(worker.pushedCount, 'pushed') + ' ' + (worker.pushed?.slice(0, 12) ?? 'unknown') + ' · ' + count(worker.ahead, 'unpushed') + (worker.pinned ? ' (retained ref)' : ''), (worker.run ? 'CI run ' + worker.run : 'CI on pushed head') + ' · ' + (worker.ci ?? 'unknown') + ' · sampled ' + (worker.checked || worker.at)];
   if (worker.activity) lines.push('Last worker activity ' + worker.activity);
   if (active) lines.push(workerStatus(worker, now) + (worker.wake ? ' · ' + (worker.wait === 'ci' ? 'CI wait' : 'sleep') + ' · wake ' + worker.wake : ''));
   return lines.join('\n');

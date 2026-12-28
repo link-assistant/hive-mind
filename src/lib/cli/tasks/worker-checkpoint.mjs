@@ -19,14 +19,16 @@ function action(data) {
   const raw = typeof command === 'string' ? command.trim() : '';
   const cmd = /^(?:\/\S+\/)?(?:ba|z)?sh -l?c (['"])(.*)\1$/.exec(raw)?.[2] ?? raw;
   const seconds = /^sleep (\d+(?:\.\d+)?)([smh]?)$/.exec(cmd);
-  const duration = seconds ? Number(seconds[1]) * ({ h: 3600000, m: 60000 }[seconds[2]] || 1000) : (name === 'sleep' && item.server === 'clock') || name === 'mcp__clock__sleep' ? input?.duration_ms : 0;
+  const sleep = Boolean(seconds || name === 'mcp__clock__sleep' || (name === 'sleep' && (item.server === 'clock' || (item.type === 'tool_call' && !item.server))));
+  const duration = seconds ? Number(seconds[1]) * ({ h: 3600000, m: 60000 }[seconds[2]] || 1000) : (input?.duration_ms ?? item?.duration_ms);
   const ci = /^gh (?:run (?:view|watch|list)|pr checks)(?: [\w.,/=-]+)*$/.test(cmd);
   const run = Number(/^gh run (?:view|watch) (\d+)(?: |$)/.exec(cmd)?.[1]);
-  return { start, duration, ci, run: Number.isSafeInteger(run) && run > 0 ? run : undefined };
+  return { start, sleep, call: item?.id ?? item?.call_id, duration, ci: ci && item?.status !== 'failed' && !item?.exit_code, run: Number.isSafeInteger(run) && run > 0 ? run : undefined };
 }
 
 export function createWorkerCheckpoint(probe, emit, now = Date.now) {
   const id = randomUUID();
+  const sleeps = new Map();
   let activity = now(),
     intent,
     wait,
@@ -37,14 +39,14 @@ export function createWorkerCheckpoint(probe, emit, now = Date.now) {
   const publish = () => {
     if (closed) return;
     const record = { id, ...git, at: iso(now()), activity: iso(activity), ...wait };
-    if (wait?.wait === 'ci' && intent?.run !== git.run) {
+    if (wait?.wait === 'ci' && wait.run !== git.run) {
       delete record.ci;
       delete record.run;
     }
     emit(record);
   };
   const check = async () => {
-    const target = wait?.wait === 'ci' || (intent && now() - intent.time <= 300000) ? intent?.run : undefined;
+    const target = wait?.wait === 'ci' ? wait.run : intent && now() - intent.time <= 300000 ? intent.run : undefined;
     const result = await probe(target);
     if (closed) return;
     if (result.local && git.local && result.local !== git.local) activity = now();
@@ -59,20 +61,22 @@ export function createWorkerCheckpoint(probe, emit, now = Date.now) {
       return pending;
     },
     observe(data, progress) {
-      const { start, duration, ci, run } = action(data);
+      const { start, sleep, call, duration, ci, run } = action(data);
       if (!start && !progress && data?.type !== 'item.completed') return;
-      if (start && Number.isFinite(duration) && duration > 0 && duration <= 43200000) {
+      if (progress || start) activity = now();
+      if (start && sleep) {
         const forCi = intent && now() - intent.time <= 300000;
-        wait = { wait: forCi ? 'ci' : 'sleep', wake: iso(now() + duration) };
-        activity = now();
+        const known = Number.isFinite(duration) && duration > 0 && duration <= 43200000;
+        const currentWait = { wait: forCi ? 'ci' : 'sleep', ...(forCi && { run: intent.run }), ...(known && { wake: iso(now() + duration) }) };
+        sleeps.set(call, currentWait);
+        wait = currentWait;
         publish();
         return;
       }
       if (ci && (progress || start)) intent = { time: now(), run };
       else if (start || data?.item?.type === 'command_execution') intent = null;
-      if (progress || start) activity = now();
-      if (wait && (progress || start || data?.type === 'item.completed')) {
-        wait = null;
+      if (!start && (call != null || sleep) && sleeps.delete(call)) {
+        wait = [...sleeps.values()].at(-1);
         if (!ci) intent = null;
         publish();
       }
@@ -87,9 +91,9 @@ export function createWorkerCheckpoint(probe, emit, now = Date.now) {
 export async function withWorkerCheckpoint(params, execute, readApi) {
   const controller = new AbortController();
   const probe = await openWorkerGit(params, controller.signal, readApi).catch(() => null);
-  if (!probe) return execute();
+
   const writes = new Set();
-  const worker = createWorkerCheckpoint(probe, record => {
+  const worker = createWorkerCheckpoint(probe ?? (async () => ({})), record => {
     const line = WORKER_MARKER + JSON.stringify(record);
     if (!params.log) return console.log(line);
     const write = Promise.resolve()

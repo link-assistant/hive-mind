@@ -47,7 +47,7 @@ test('typed closing issues override self references and ambiguous prose, includi
   assert.equal(await pullRequestIssueUrl(ctx, { body: 'The upstream process fix other/repo#123 is still open.' }), undefined);
   const run = args => {
     assert.ok(args.includes('--paginate'));
-    return { stdout: JSON.stringify([[], [40]].map((numbers, i) => ({ data: { repository: { pullRequest: { closingIssuesReferences: { pageInfo: { hasNextPage: i === 0 }, nodes: numbers.map(number => ({ number, repository: { nameWithOwner: 'o/r' } })) } } } } }))) };
+    return { stdout: JSON.stringify([[], [40]].map((numbers, i) => ({ data: { repository: { pullRequest: { closingIssuesReferences: { pageInfo: { hasNextPage: i === 0, endCursor: i ? null : 'next' }, nodes: numbers.map(number => ({ number, repository: { nameWithOwner: 'o/r' } })) } } } } }))) };
   };
   assert.equal(await lookupPullRequestIssue(ctx, { body: 'Fixes #41' }, run), url);
 });

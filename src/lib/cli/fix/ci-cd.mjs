@@ -463,6 +463,7 @@ export function buildCiCdIssueBody({ repository, defaultBranch, commit, runs, la
   const sections = [
     `### ${runsHeading}`,
     ...(gap ? ['', gap] : []),
+    ...(coverage?.otherBranches ? ['', `Excluded ${coverage.otherBranches} run(s) for this commit on other branches.`] : []),
     '',
     gap && !total ? '' : buildRunsSection(uniqueRuns, { emptyMessage: runsEmptyMessage, includeCommit: runsSource === 'branch' }),
     '',

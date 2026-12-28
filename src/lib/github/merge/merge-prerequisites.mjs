@@ -141,6 +141,12 @@ export const findMergePrerequisiteDeclarations = (text, { owner, repo, selfNumbe
   const isSelf = ref => ref.owner?.toLowerCase() === String(owner || '').toLowerCase() && ref.repo?.toLowerCase() === String(repo || '').toLowerCase() && (ref.type ? Number(selfNumbers[ref.type === 'pull' ? 0 : 1]) === ref.number : self.has(ref.number));
   const declarations = [];
   for (const line of proseLines(text)) {
+    // Acceptance is independent of issue state and green automated checks.
+    // Never resolve an explicit hold just because a nearby link has closed.
+    if (/\b(?:acceptance(?: criteria)?(?: and [^.!?\n]{1,100})? (?:is|remains?|are) (?:incomplete|open|pending|blocked|unverified)|goal status:\s*blocked|(?:keep|leave) (?:this |the )?(?:pr|pull request) unmerged|do not merge (?:this|yet))\b/i.test(line)) {
+      declarations.push({ text: 'Acceptance remains open. Verify outstanding requirements before merging.', references: [] });
+      continue;
+    }
     const declaration = matchDeclaration(line);
     if (!declaration) continue;
     // Issue-closing lines ("Fixes #12") are never prerequisites, even when they mention one.

@@ -59,7 +59,7 @@ function fixture({ owner = 'o', repo = 'r', prNumber, tree, body, linked = [], i
       const nodes = Object.fromEntries([...query.matchAll(/\bi(\d+): issue/g)].map(([, number]) => [`i${number}`, { closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] } }]));
       return json({ data: { repository: nodes } });
     }
-    if (endpoint === 'graphql') return json([{ data: { repository: { pullRequest: { closingIssuesReferences: { nodes: state.linked.map(number => ({ number, repository: { nameWithOwner: `${owner}/${repo}` } })) } } } } }]);
+    if (endpoint === 'graphql') return json([{ data: { repository: { pullRequest: { closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: state.linked.map(number => ({ number, repository: { nameWithOwner: `${owner}/${repo}` } })) } } } } }]);
     if (endpoint === `repos/${owner}/${repo}`) return json({ default_branch: 'main' });
     if (endpoint === `repos/${owner}/${repo}/pulls/${prNumber}`) return json(pr);
     const match = endpoint.match(/^repos\/[^/]+\/[^/]+\/issues\/(\d+)(\/sub_issues)?$/);

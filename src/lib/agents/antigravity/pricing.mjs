@@ -28,28 +28,36 @@ const sumAntigravityUsage = (first, second) => {
 // agy result totals cover the entire conversation, including resumed turns.
 // Only completed steps after the most recent snapshot can add to those totals.
 export const createAntigravityUsageTracker = () => {
-  let snapshot = null;
-  let pending = null;
-  const seen = new Set();
+  const totals = {};
+  const steps = new Map();
+  // A snapshot supersedes only the counters it actually supplies. Remember
+  // which step fields it covers, even if that step reported them late.
+  const covered = {};
+  let sequence = 0;
   return {
     step(step) {
       if (step?.state !== 'DONE' && step?.state !== 'ERROR') return;
       const usage = readAntigravityUsage(step.usage);
       if (!usage) return;
       const id = step.step_id ?? step.id;
-      if (id != null && seen.has(id)) return;
-      if (id != null) seen.add(id);
-      pending = sumAntigravityUsage(pending, usage);
+      const record = steps.get(id) ?? { sequence: ++sequence, usage: {} };
+      if (id != null) steps.set(id, record);
+      for (const [key, value] of Object.entries(usage)) {
+        if (record.sequence <= covered[key]) continue;
+        const prior = record.usage[key] ?? 0;
+        if (value < prior) continue;
+        totals[key] = (totals[key] ?? 0) + value - prior;
+        record.usage[key] = value;
+      }
     },
     result(result) {
-      const usage = readAntigravityUsage(result.usage);
-      if (!usage) return;
-      // Each supplied result field is cumulative. An omitted field still
-      // includes completed steps since the preceding snapshot.
-      snapshot = { ...sumAntigravityUsage(snapshot, pending), ...usage };
-      pending = null;
+      for (const [key, value] of Object.entries(readAntigravityUsage(result.usage) ?? {})) {
+        if (value < totals[key]) continue;
+        totals[key] = value;
+        covered[key] = sequence;
+      }
     },
-    totals: () => sumAntigravityUsage(snapshot, pending),
+    totals: () => (Object.keys(totals).length ? { thinkingTokens: 0, cacheReadTokens: 0, ...totals } : null),
   };
 };
 
@@ -60,6 +68,7 @@ export const calculateAntigravityPricing = async (selector, usage) => {
   if (!usage) return null;
 
   const modelId = antigravityModelId(selector);
+  if (usage.inputTokens == null || usage.outputTokens == null) return { modelId, tokenUsage: usage, totalCostUSD: null, error: 'Incomplete token usage' };
   const modelInfo = modelId === 'auto' ? null : await fetchModelInfo(modelId, { preferredProviderIds: ['google'] });
   const base = {
     modelId: modelInfo?.canonical_model_id || modelInfo?.id || modelId,
@@ -104,6 +113,11 @@ export const applyAntigravityPricing = async (result, { model, planningResult, p
   const usageComplete = (result.resultModelUsage || isFormalAiModel(model)) && (!planningResult || planningResult.resultModelUsage || isFormalAiModel(planModel));
   const modelIds = new Set([...Object.keys(workerUsage), ...Object.keys(planUsage)]);
   const modelUsage = Object.fromEntries([...modelIds].map(id => [id, { ...sumAntigravityUsage(workerUsage[id], planUsage[id]), cacheCreationTokens: 0 }]));
+  for (const [id, combined] of Object.entries(modelUsage)) {
+    for (const field of ['inputTokens', 'outputTokens']) {
+      if ([workerUsage[id], planUsage[id]].some(usage => usage && usage[field] == null)) delete combined[field];
+    }
+  }
   const prices = [];
   let tokenUsage = null;
   for (const [id, usage] of Object.entries(modelUsage)) {

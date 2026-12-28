@@ -56,7 +56,7 @@ function fixture(prs, { fail = [], view, list = number => [workflow(number, numb
 
 test('cancels all active push runs immediately, keeping the last merge and unrelated runs untouched', async () => {
   const gh = fixture([pr(3), pr(1), pr(2), pr(4, { isDraft: true })], {
-    list: n => [workflow(n, n), workflow(n, n + 10, { status: 'in_progress' }), workflow(n, 44, { head_branch: 'other' }), workflow(99, 45), workflow(n, 46, { status: 'completed' }), workflow(n, 47, { event: 'workflow_dispatch' }), workflow(n, 48, { event: 'pull_request' }), workflow(n, 49, { event: 'schedule' }), workflow(n, 50, { run_attempt: 2 })],
+    list: n => [workflow(n, n), workflow(n, n + 10, { status: 'in_progress' }), workflow(n, 44, { head_branch: 'other' }), workflow(n, 46, { status: 'completed' }), workflow(n, 47, { event: 'workflow_dispatch' }), workflow(n, 48, { event: 'pull_request' }), workflow(n, 49, { event: 'schedule' }), workflow(n, 50, { run_attempt: 2 })],
   });
   const result = await gh.merge();
   assert.deepEqual(gh.events, ['merge 1', 'cancel 1', 'cancel 11', 'merge 2', 'cancel 2', 'cancel 12', 'merge 3']);
@@ -218,4 +218,11 @@ test('incomplete push history and a missing attempt cannot authorize cancellatio
   await missing.merge();
   assert.deepEqual(missing.events, ['merge 1', 'cancel 1', 'merge 2', 'merge 2']);
   assert.match(missing.warnings.join(' '), /verify the attempt/);
+});
+
+test('a different SHA in the commit response prevents cancellation of the incomplete inventory', async () => {
+  const gh = fixture([pr(1), pr(2)], { list: n => [workflow(n, n), workflow(99, 45)] });
+  await gh.merge();
+  assert.deepEqual(gh.events, ['merge 1', 'merge 2']);
+  assert.match(gh.warnings.join(' '), /incomplete/);
 });

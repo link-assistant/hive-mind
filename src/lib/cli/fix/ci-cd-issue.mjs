@@ -45,8 +45,10 @@ export async function prepareCiCdIssue({ repository, run = runCommand, warn = me
   if (runs.length === 0 && (!hasWorkflowInventory || activeWorkflows.length > 0)) {
     const { runs: commitRuns, state } = await getRunsForCommit(repository, commit?.sha, run, warn);
     coverage.commit = state;
-    if (commitRuns.length > 0) {
-      runs = activeWorkflowIds.size > 0 ? commitRuns.filter(item => item.workflow_id == null || activeWorkflowIds.has(item.workflow_id)) : commitRuns;
+    const matching = commitRuns.filter(item => item.head_branch === defaultBranch);
+    coverage.otherBranches = commitRuns.filter(item => item.head_branch && item.head_branch !== defaultBranch).length;
+    if (matching.length > 0) {
+      runs = activeWorkflowIds.size > 0 ? matching.filter(item => item.workflow_id == null || activeWorkflowIds.has(item.workflow_id)) : matching;
       runsSource = 'commit';
     }
   }

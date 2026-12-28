@@ -231,7 +231,10 @@ export async function getLatestRunsForWorkflows(repository, branch, workflows, r
 export async function getRunsForCommit(repository, sha, run, warn) {
   if (!sha) return history(null);
   const pages = await ghJson({ run, warn, endpoint: `repos/${repository.fullName}/actions/runs?head_sha=${sha}&per_page=100`, label: 'fetch CI/CD runs', fallback: null, paginate: true });
-  return history(pages);
+  const result = history(pages);
+  const matching = result.runs.filter(item => item.head_sha === sha);
+  if (matching.length !== result.runs.length) return { state: 'incomplete', runs: matching };
+  return result;
 }
 
 /** Recent Actions runs on a branch (the primary CI/CD health source). */

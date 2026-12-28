@@ -394,12 +394,27 @@ export async function fetchClosingIssueReferences({ owner, repo, prNumber, run =
     return keys;
   }
   const pages = await ghJson(run, ['api', 'graphql', '--paginate', '--slurp', '-f', `query=${CLOSING_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${prNumber}`]);
-  if (!Array.isArray(pages) || !pages.length || pages.at(-1)?.data?.repository?.pullRequest?.closingIssuesReferences?.pageInfo?.hasNextPage) throw new Error('Incomplete GitHub closing issue references');
-  return pages.flatMap(page => {
-    const nodes = page?.data?.repository?.pullRequest?.closingIssuesReferences?.nodes;
-    if (page?.errors || !Array.isArray(nodes) || nodes.some(node => !node?.repository?.nameWithOwner || !Number.isSafeInteger(node.number))) throw new Error('Cannot read GitHub closing issue references');
-    return nodes.map(node => `${node.repository.nameWithOwner}#${node.number}`.toLowerCase());
-  });
+  if (!Array.isArray(pages) || !pages.length) throw new Error('Incomplete GitHub closing issue references');
+  const cursors = new Set();
+  const keys = new Set();
+  for (const [index, page] of pages.entries()) {
+    const connection = page?.data?.repository?.pullRequest?.closingIssuesReferences;
+    const { nodes, pageInfo } = connection ?? {};
+    if (page?.errors || !Array.isArray(nodes) || pageInfo?.hasNextPage !== index < pages.length - 1) throw new Error('Incomplete GitHub closing issue references pageInfo');
+    if (pageInfo.hasNextPage) {
+      const cursor = pageInfo.endCursor;
+      if (typeof cursor !== 'string' || !cursor.trim() || cursors.has(cursor)) throw new Error('Invalid GitHub closing issue references endCursor');
+      cursors.add(cursor);
+    }
+    for (const node of nodes) {
+      const slug = node?.repository?.nameWithOwner;
+      if (typeof slug !== 'string' || !/^[\w-]+\/[\w.-]+$/.test(slug) || !Number.isSafeInteger(node.number) || node.number <= 0) throw new Error('Cannot identify GitHub closing issue');
+      const key = slug.toLowerCase() + '#' + node.number;
+      if (keys.has(key)) throw new Error('Repeated GitHub closing issue reference');
+      keys.add(key);
+    }
+  }
+  return [...keys];
 }
 
 /**

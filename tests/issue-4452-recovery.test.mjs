@@ -311,3 +311,44 @@ test('session completion keeps a frozen result through monitor restart, deletion
   assert.equal(calls[0][1].message_thread_id, undefined);
   assert.deepEqual(calls[2][1], { chat_id: 12, reply_to_message_id: 18, message_thread_id: 22, text: 'original', parse_mode: 'Markdown' });
 });
+
+test('a restart preserves the original write fault, the verification fault and the HTTP retry floor', async t => {
+  const path = join(folder(t), 'operations.sqlite');
+  let now = 100000;
+  const open = () => {
+    const db = new DatabaseSync(path);
+    return { db, queue: createOperations({ db, transaction: work => work(), now: () => now }) };
+  };
+  const key = { service: 'bot-api', owner: 9, operation: 'result-51', part: 0 };
+  const first = open();
+  first.queue.enqueue({ ...key, intent: { text: 'do not copy into diagnostics' } });
+  const adapter = {
+    apply: () => {
+      throw Object.assign(new Error('write interrupted chat_id=34567', { cause: interrupted() }), { code: 'ECONNRESET' });
+    },
+    verify: () => {
+      throw Object.assign(new Error('history offline'), { response: { status: 429, headers: new globalThis.Headers({ 'Retry-After': '60' }) } });
+    },
+  };
+  assert.equal(await first.queue.run(key, adapter), 'verify');
+  first.db.close();
+  const { db, queue } = open();
+  t.after(() => db.close());
+  now += 10000;
+  assert.equal(await queue.run(key, adapter), 'verify');
+  queue.wake('bot-api', 9);
+  assert.deepEqual(queue.due('bot-api', 9), []);
+  assert.equal(queue.get(key).ready, now + 60000);
+  const { original, latest } = queue.failures(key);
+  assert.equal(original.stage, 'apply');
+  assert.equal(original.attempt, 1);
+  assert.match(original.message, /write interrupted.*ECONNRESET.*lost response/);
+  assert.equal(latest.stage, 'verify');
+  assert.match(latest.message, /history offline/);
+  assert.doesNotMatch(JSON.stringify(queue.failures(key)), /34567|do not copy/);
+  now += 60000;
+  assert.equal(await queue.run(key, { verify: () => ({ status: 'confirmed', receipt: 41 }) }), 'confirmed');
+  assert.equal(queue.failures(key).original.message, original.message);
+  db.exec('DELETE FROM network_operations');
+  assert.equal(queue.failures(key), undefined);
+});

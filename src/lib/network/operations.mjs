@@ -1,8 +1,17 @@
 // Use the caller's private SQLite database. enqueue and onChange participate
 // in its transactions, so command completion and the delivery obligation
 // cannot be committed separately. Nothing from intent or receipt is logged.
+import { diagnoseFailure } from '../runtime/errors/diagnosis.mjs';
+import { parseRetryAfterMs } from './retry.mjs';
 import { boundedProbe } from '../runtime/probe-deadline.mjs';
 import { backoff, networkFailure, withNetworkSlot } from './policy.mjs';
+
+function retryFloor(error, now) {
+  const headers = error?.response?.headers;
+  const header = headers?.get?.('retry-after') ?? headers?.['retry-after'] ?? headers?.['Retry-After'];
+  const delay = Math.max(parseRetryAfterMs(header, now) || 0, 1000 * (Number(error?.response?.parameters?.retry_after) || 0));
+  return Number.isFinite(delay) ? delay : 0;
+}
 
 const encode = value => JSON.stringify(value ?? null);
 const terminal = new Set(['confirmed', 'cancelled', 'blocked']);
@@ -13,10 +22,22 @@ export function createOperations({ db, transaction, now = Date.now, random = Mat
  status TEXT,reason TEXT,attempts INTEGER DEFAULT 0,ready INTEGER DEFAULT 0,
  floor INTEGER DEFAULT 0,lease INTEGER DEFAULT 0,generation INTEGER DEFAULT 0,
  PRIMARY KEY(service,owner,operation,part));
+ CREATE TABLE IF NOT EXISTS network_failures(
+ service TEXT,owner TEXT,operation TEXT,part INTEGER,original TEXT,latest TEXT,
+ PRIMARY KEY(service,owner,operation,part));
+ CREATE TRIGGER IF NOT EXISTS forget_network_failures AFTER DELETE ON network_operations BEGIN
+ DELETE FROM network_failures WHERE service=old.service AND owner=old.owner AND operation=old.operation AND part=old.part;
+ END;
  CREATE INDEX IF NOT EXISTS network_due ON network_operations(service,owner,ready,lease);`);
   const key = row => [row.service, String(row.owner), String(row.operation), row.part];
   const where = 'service=? AND owner=? AND operation=? AND part=?';
   const get = row => db.prepare('SELECT * FROM network_operations WHERE ' + where).get(...key(row));
+  // Only the private database reader can access excerpts. Do not include
+  // them in health reports, public notifications, trace logs or replay data.
+  function failures(row) {
+    const evidence = db.prepare('SELECT original,latest FROM network_failures WHERE ' + where).get(...key(row));
+    if (evidence) return { original: JSON.parse(evidence.original), latest: JSON.parse(evidence.latest) };
+  }
   function enqueue(row) {
     const body = encode(row.intent);
     const inserted = db.prepare("INSERT OR IGNORE INTO network_operations(service,owner,operation,part,intent,status) VALUES(?,?,?,?,?,'ready')").run(...key(row), body);
@@ -56,6 +77,7 @@ export function createOperations({ db, transaction, now = Date.now, random = Mat
     let dispatched = false;
     let verdict;
     let fault;
+    let evidence;
     try {
       verdict = await withNetworkSlot(row.service, signal, async () => {
         const prior = verifying ? await boundedProbe('verify effect', () => adapter.verify(entry), signal) : { status: 'absent' };
@@ -70,7 +92,8 @@ export function createOperations({ db, transaction, now = Date.now, random = Mat
       });
     } catch (error) {
       fault = networkFailure(error, { write: !verifying, stage: verifying ? 'verify' : 'apply' });
-      const retryAfter = 1000 * (error?.response?.parameters?.retry_after || 0);
+      evidence = encode({ ...fault, ...diagnoseFailure('Network ' + fault.stage, error, { attempt: entry.attempt, at: new Date(now()).toISOString() }) });
+      const retryAfter = retryFloor(error, now());
       if (!verifying && fault.certainty === 'refused' && !fault.transient) verdict = { status: 'blocked', code: fault.code };
       else if (fault.code === 'certificate') verdict = { status: 'blocked', code: 'certificate' };
       else verdict = { status: !verifying && (!dispatched || fault.retry) ? 'absent' : 'unknown', offline: true, retryAfter };
@@ -78,6 +101,9 @@ export function createOperations({ db, transaction, now = Date.now, random = Mat
     const state = transaction(() => {
       const current = get(row);
       if (!current || current.generation !== claim.generation) return;
+      if (evidence) {
+        db.prepare('INSERT INTO network_failures VALUES(?,?,?,?,?,?) ON CONFLICT(service,owner,operation,part) DO UPDATE SET latest=excluded.latest').run(...key(row), evidence, evidence);
+      }
       const confirmed = verdict?.status === 'confirmed' && verdict.receipt != null;
       const partial = verdict?.status === 'partial' && verdict.checkpoint != null;
       const status = confirmed ? 'confirmed' : verdict?.status === 'blocked' ? 'blocked' : partial || verdict?.status === 'absent' ? 'ready' : 'verify';
@@ -95,5 +121,5 @@ export function createOperations({ db, transaction, now = Date.now, random = Mat
     }
     return state;
   }
-  return { enqueue, get, due, wake, cancel, run };
+  return { enqueue, get, due, wake, cancel, run, failures };
 }

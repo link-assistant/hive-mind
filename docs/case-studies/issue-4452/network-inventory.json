@@ -513,7 +513,7 @@
   "src/lib/github/automation/commands/formal-ai-draft-health.mjs": "f2faddf633229ba2 automation=1 checks=1 hosting=2",
   "src/lib/github/automation/commands/formal-ai-draft.mjs": "847640451d3c8d75 agent=2 attachment=1 automation=1 dependency=5 hosting=5 http=8 identity=2 image=5 process=5",
   "src/lib/github/automation/dependabot-health.mjs": "2633c74754ec74d5 http=2 identity=2 process=2",
-  "src/lib/github/automation/dependency-freshness.mjs": "56ab736bef62f488 attachment=8 automation=2 dependency=2 hosting=3 http=19 identity=10 image=17 package=24 process=5",
+  "src/lib/github/automation/dependency-freshness.mjs": "941ea6f59514f322 attachment=8 automation=2 dependency=2 hosting=3 http=19 identity=10 image=17 package=24 process=5",
   "src/lib/github/automation/dispatch-checks.mjs": "32ce0d07ab1732c0 checks=2",
   "src/lib/github/automation/e2e-hello-world.mjs": "259ef65dfdef0436 checks=7 dependency=1 http=3 process=1",
   "src/lib/github/automation/fixtures/cleanup-task-fixtures.mjs": "60f9c0e7e4705205 http=3",

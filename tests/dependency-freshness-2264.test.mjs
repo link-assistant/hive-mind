@@ -14,7 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { AGENTIC_CLI_TARGETS, parseBunGlobalPackageVersion, updateAgenticClisWhenIdle } from '../src/lib/agents/cli/agentic-cli-updater.mjs';
-import { assessVersionPin, checkDependencyRecords, collectDependencyRecords, parseGitHubActionPins, parseNpmPackagePins, parseUseMLiteralPins, resolveDockerHubLatest, resolveGitHubLatest, resolveNodeLatest, resolveNpmLatest } from '../src/lib/github/automation/dependency-freshness.mjs';
+import { assessVersionPin, checkDependencyRecords, collectDependencyRecords, imagePinRecord, parseGitHubActionPins, parseNpmPackagePins, parseUseMLiteralPins, resolveDockerHubLatest, resolveGitHubLatest, resolveNodeLatest, resolveNpmLatest } from '../src/lib/github/automation/dependency-freshness.mjs';
 
 const repositoryRoot = path.resolve(import.meta.dirname, '..');
 
@@ -76,6 +76,27 @@ assert.equal(
   assert.equal(latest, '1.98.1', 'only stable X.Y.Z tags count, so variant and floating tags cannot win');
   assert.match(requestedUrls[0], /^https:\/\/hub\.docker\.com\/v2\/repositories\/library\/rust\/tags\?/);
   assert.equal(assessVersionPin({ current: '1.98', latest, policy: 'minor' }).current, true, 'a GitHub-only 1.99.0 tag no longer makes rust:1.98 stale');
+}
+
+// #4452. Docker Hub published Rust 1.101.0 and its Bookworm variant
+// before an amd64 image existed. The CI runner could only pull 1.100.
+{
+  const record = imagePinRecord('rust:1.100-slim-bookworm');
+  const linux = architecture => ({ os: 'linux', architecture, status: 'active', digest: 'sha256:' + 'a'.repeat(64) });
+  const both = [linux('amd64'), linux('arm64')];
+  const current = { name: '1.100-slim-bookworm', images: both };
+  const candidate = { name: '1.101-slim-bookworm', images: [linux('arm64'), linux('386')] };
+  const results = [{ name: '1.101.0', images: both }, { name: '1.100.0' }, current, candidate];
+  const resolve = () => resolveDockerHubLatest('library/rust', record, { fetchImpl: async () => ({ ok: true, json: async () => ({ results }) }) });
+  assert.equal(await resolve(), '1.100.0');
+  candidate.images.push({ ...linux('amd64'), os: 'windows' });
+  assert.equal(await resolve(), '1.100.0');
+  candidate.images.push(linux('amd64'));
+  assert.equal(await resolve(), '1.101.0');
+  candidate.images.at(-1).digest = 'invalid';
+  await assert.rejects(resolve(), /platform evidence/);
+  delete candidate.images;
+  await assert.rejects(resolve(), /platform evidence/);
 }
 
 await assert.rejects(resolveDockerHubLatest('library/empty', {}, { fetchImpl: async () => ({ ok: true, json: async () => ({ results: [{ name: 'latest' }] }) }) }), /no semantic tags/, 'a registry answer without versions is an error, never a pass');

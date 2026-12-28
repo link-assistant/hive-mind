@@ -155,3 +155,23 @@ test('Git and GitHub subprocesses preserve an uncertain result without repeating
     }
   }
 });
+
+test('a lost push acknowledgement reads the exact remote ref and retries only confirmed absence', async () => {
+  const { verifyPreservationPush } = await import('../src/lib/git/critical-error-commit.mjs');
+  const ref = 'refs/heads/recovery/topic';
+  const commit = 'abc';
+  for (const outcome of ['confirmed', 'absent', 'unavailable', 'changed']) {
+    let calls = 0;
+    let remote = outcome === 'changed' ? 'other' : null;
+    const send = async retry => {
+      calls++;
+      if (outcome === 'confirmed' || retry) remote = commit;
+      return { code: 128, stderr: 'connection reset by peer' };
+    };
+    const read = async () => ({ code: outcome === 'unavailable' ? 1 : 0, stdout: remote ? remote + '\t' + ref + '\n' : '' });
+    const result = await verifyPreservationPush({ commit, ref, read, send, canCreate: true });
+    assert.equal(calls, outcome === 'absent' ? 2 : 1);
+    assert.equal(result.code === 0, remote === commit);
+    if (remote !== commit) assert.ok(result.unconfirmed);
+  }
+});

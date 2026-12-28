@@ -105,7 +105,7 @@
     "decimal.js-light": "^2.5.1",
     "getenv": "2.0.0",
     "jpeg-js": "0.4.4",
-    "links-notation": "0.35.1",
+    "links-notation": "0.36.0",
     "lino-arguments": "0.4.1",
     "lino-i18n": "^0.6.1",
     "lino-rest-api": "^0.2.1",

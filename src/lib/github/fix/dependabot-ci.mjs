@@ -6,6 +6,8 @@
  * successful gh exit can mean "queued", so use the merged PR's SHA, never
  * its test merge, its head, or a moving branch tip.
  */
+import { networkFailure } from '../../network/policy.mjs';
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { commandOutput, getRunsForCommit } from './github.mjs';
 
@@ -41,7 +43,7 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
       }
       warning(entry, 'Could not confirm the merge on the expected base. Leaving previous CI/CD enabled.');
     } catch (error) {
-      warning(entry, 'Could not read the merge commit: ' + error.message);
+      warning(entry, diagnoseFailure('Read merge commit', error).message);
     }
     return null;
   }
@@ -49,24 +51,34 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
   async function cancel(entry) {
     const ci = entry.mergeCi;
     let failed = false;
-    const runs = await getRunsForCommit(repository, ci.sha, run, message => {
+    const { runs, state } = await getRunsForCommit(repository, ci.sha, run, message => {
       failed = true;
       warning(entry, message);
     });
     if (failed) return null;
+    if (state !== 'complete') {
+      warning(entry, 'Push workflow history is ' + state + '. Leaving CI enabled.');
+      return null;
+    }
     const pushes = runs.filter(item => item.head_sha === ci.sha && item.head_branch === entry.baseRefName && item.event === 'push');
     trace('#' + entry.number + ' has ' + pushes.length + ' matching push run(s)');
     for (const item of pushes) {
       // Manual reruns belong to their initiator. Only supersede a retry
       // when this batch itself requested it in an earlier pass.
       if (item.run_attempt > 1 && !ci.restarted.some(previous => previous.id === item.id && previous.attempt + 1 === item.run_attempt)) continue;
-      if (!Number.isSafeInteger(item.id) || !ACTIVE.has(item.status) || ci.cancelled.some(previous => previous.id === item.id && previous.attempt === item.run_attempt)) continue;
+      const sameAttempt = previous => previous.id === item.id && previous.attempt === item.run_attempt;
+      if (!Number.isSafeInteger(item.id) || !Number.isSafeInteger(item.run_attempt) || item.run_attempt < 1 || !ACTIVE.has(item.status) || ci.cancelled.some(sameAttempt) || ci.unconfirmed?.some(sameAttempt)) continue;
       try {
         await api('actions/runs/' + item.id + '/cancel', '-X', 'POST');
         ci.cancelled.push({ id: item.id, attempt: item.run_attempt });
         say('   Requested cancellation of intermediate push run ' + item.id + ' for #' + entry.number);
       } catch (error) {
-        warning(entry, 'Could not cancel run ' + item.id + ': ' + error.message);
+        // A later sweep can still see a stale active run. Without a receipt
+        // neither repeat this POST nor claim ownership of a manual cancellation.
+        const uncertain = networkFailure(error, { write: true, cli: true }).certainty === 'unknown';
+        if (uncertain) (ci.unconfirmed ??= []).push({ id: item.id, attempt: item.run_attempt });
+        const detail = diagnoseFailure('Cancel run ' + item.id, error).message;
+        warning(entry, uncertain ? 'Cancellation unconfirmed. ' + detail : detail);
       }
     }
     return pushes.length;
@@ -83,11 +95,16 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
         const path = 'actions/runs/' + item.id;
         try {
           const state = JSON.parse(await api(path));
-          if (state.run_attempt != null && state.run_attempt !== item.attempt) {
+          if (state.status !== 'completed') continue;
+          if (!Number.isSafeInteger(state.run_attempt)) {
+            warning(entry, 'Cannot verify the attempt for run ' + item.id + '.');
             pending.delete(item);
             continue;
           }
-          if (state.status !== 'completed') continue;
+          if (state.run_attempt !== item.attempt) {
+            pending.delete(item);
+            continue;
+          }
           if (state.conclusion !== 'cancelled') {
             pending.delete(item);
             continue;
@@ -100,7 +117,7 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
           // The write endpoint can still report a conflict just after the
           // read endpoint shows completion. Recheck the attempt before retrying.
           if (/HTTP 409/.test(error.message) && poll + 1 < SETTLE_POLLS) continue;
-          warning(entry, 'Could not restart run ' + item.id + ': ' + error.message);
+          warning(entry, diagnoseFailure('Restart run ' + item.id, error).message);
           pending.delete(item);
         }
       }

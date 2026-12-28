@@ -9,7 +9,7 @@ import { buildDependabotPullRequestsSection, mergeDependabotPullRequests, reconc
 const repository = { fullName: 'example/project' };
 const pr = (number, extra = {}) => ({ number, baseRefName: 'main', headRefOid: 'head' + number, mergeable: 'MERGEABLE', ...extra });
 const sha = number => String(number).padStart(40, 'a');
-const workflow = (number, id, extra = {}) => ({ id, head_sha: sha(number), head_branch: 'main', event: 'push', status: 'queued', run_attempt: 1, ...extra });
+const workflow = (number, id, extra = {}) => ({ id, workflow_id: 123, head_sha: sha(number), head_branch: 'main', event: 'push', status: 'queued', run_attempt: 1, ...extra });
 const ok = value => ({ code: 0, stdout: JSON.stringify(value) });
 const failure = { code: 1, stderr: 'HTTP 403' };
 
@@ -37,7 +37,8 @@ function fixture(prs, { fail = [], view, list = number => [workflow(number, numb
       const query = new URL(action, 'https://api.github.com').searchParams;
       const n = Number(query.get('head_sha').replace(/^a+/, ''));
       if (!args.includes('--paginate') || !args.includes('--slurp')) return failure;
-      return ok(list(n).map(item => ({ workflow_runs: [item] })));
+      const runs = list(n);
+      return ok(runs.length ? runs.map(item => ({ workflow_runs: [item] })) : [{ workflow_runs: [], total_count: 0 }]);
     }
     const runApi = action.match(/\/actions\/runs\/(\d+)(?:\/(cancel|rerun))?$/);
     if (runApi) {
@@ -195,4 +196,26 @@ test('a full Dependabot listing includes older pages before choosing the last me
   };
   await gh.merge({ run });
   assert.deepEqual(gh.events, ['merge 1', 'cancel 1', 'merge 101']);
+});
+
+test('a lost cancellation receipt cannot trigger another POST or imply a confirmed cancellation', async () => {
+  const gh = fixture([pr(1), pr(2)], { cancel: () => ({ code: 1, stderr: 'connection reset by peer' }) });
+  const result = await gh.merge();
+  assert.deepEqual(gh.events, ['merge 1', 'cancel 1', 'merge 2']);
+  const ci = result.pullRequests[0].mergeCi;
+  assert.deepEqual(ci.cancelled, []);
+  assert.deepEqual(ci.unconfirmed, [{ id: 1, attempt: 1 }]);
+  assert.match(gh.warnings.join(' '), /unconfirmed.*connection reset/i);
+  assert.doesNotMatch(buildDependabotPullRequestsSection(result), /requested cancellation/);
+});
+
+test('incomplete push history and a missing attempt cannot authorize cancellation or rerun', async () => {
+  const gh = fixture([pr(1), pr(2)], { list: n => [workflow(n, 1), workflow(n, 2, { workflow_id: undefined })] });
+  await gh.merge();
+  assert.deepEqual(gh.events, ['merge 1', 'merge 2']);
+  assert.match(gh.warnings.join(' '), /incomplete/);
+  const missing = fixture([pr(1), pr(2)], { fail: [2], list: n => [workflow(n, 1), workflow(n, 2, { run_attempt: undefined })], read: () => ({ status: 'completed', conclusion: 'cancelled' }) });
+  await missing.merge();
+  assert.deepEqual(missing.events, ['merge 1', 'cancel 1', 'merge 2', 'merge 2']);
+  assert.match(missing.warnings.join(' '), /verify the attempt/);
 });

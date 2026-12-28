@@ -1,4 +1,5 @@
 /** @hive-mind-test-suite default */
+import { verifyAdmission } from '../experiments/issue-4452-admission.mjs';
 import { inspectRuntime } from '../experiments/issue-4452-codex-runtime.mjs';
 import { describeAgentLimit } from '../src/lib/agents/codex/agent-limit-log.mjs';
 import test from 'node:test';
@@ -51,6 +52,7 @@ test('fresh and recovered scopes use 256 spawned threads with the primary outsid
     const limit = (await config(task.codexHome)).agents?.[key];
     assert.equal(limit, 256);
     if (process.env.HIVE_MIND_CODEX_RUNTIME_PROBE === '1') assert.deepEqual(await inspectRuntime(task.codexHome), { limit: 256, v2: undefined });
+    if (process.env.HIVE_MIND_CODEX_RUNTIME_PROBE === '1' && process.env.HIVE_MIND_CODEX_BINARY) await verifyAdmission(task.codexHome, { admitted: 5, resume: Boolean(env.HIVE_MIND_KILL_RECOVERY) });
     assert.equal(task.agentLimit.source, 'default');
     // Simulate admission and release. No processes, memory reservations or real agents.
     const open = new Set(['primary']);
@@ -63,6 +65,17 @@ test('fresh and recovered scopes use 256 spawned threads with the primary outsid
     assert.equal(open.size, 257);
     await task.dispose();
   }
+});
+
+test('the operator can set a public two-child ceiling independent of the V2 default', async t => {
+  const { run, baseCodexHome } = await fixture(t);
+  await writeFile(join(baseCodexHome, 'config.toml'), '[agents]\n' + key + ' = 2\n');
+  const task = await run();
+  assert.deepEqual(task.agentLimit, { limit: 2, source: 'operator' });
+  assert.equal((await config(task.codexHome)).agents[key], 2);
+  if (process.env.HIVE_MIND_CODEX_RUNTIME_PROBE === '1') assert.deepEqual(await inspectRuntime(task.codexHome), { limit: 2, v2: undefined });
+  if (process.env.HIVE_MIND_CODEX_RUNTIME_PROBE === '1' && process.env.HIVE_MIND_CODEX_BINARY) await verifyAdmission(task.codexHome, { admitted: 2, reject: true });
+  await task.dispose();
 });
 
 test('nested Docker workers and router retain the override without projecting roles or credentials', async t => {
@@ -80,6 +93,7 @@ test('nested Docker workers and router retain the override without projecting ro
     assert.deepEqual({ ...(await config(task.codexHome)).agents }, { [key]: 12 });
     assert.equal(task.agentLimit.source, plan === direct ? 'operator' : 'forwarded');
     if (process.env.HIVE_MIND_CODEX_RUNTIME_PROBE === '1') assert.deepEqual(await inspectRuntime(task.codexHome), { limit: 12, v2: undefined });
+    if (process.env.HIVE_MIND_CODEX_RUNTIME_PROBE === '1' && process.env.HIVE_MIND_CODEX_BINARY) await verifyAdmission(task.codexHome, { admitted: 5 });
     await task.dispose();
   }
 });
@@ -89,6 +103,7 @@ test('manager records the worker ceiling and separate V2 constraint after Formal
   await writeFile(join(baseCodexHome, 'config.toml'), '[agents]\nmax_threads=12\n[features.multi_agent_v2]\n' + key + '=4\n');
   const task = await run();
   if (process.env.HIVE_MIND_CODEX_RUNTIME_PROBE === '1') assert.deepEqual(await inspectRuntime(task.codexHome), { limit: 12, v2: 4 });
+  if (process.env.HIVE_MIND_CODEX_RUNTIME_PROBE === '1' && process.env.HIVE_MIND_CODEX_BINARY) await verifyAdmission(task.codexHome, { admitted: 3, reject: true });
   const formal = join(root, 'formal');
   await mkdir(formal);
   await writeFile(join(formal, 'config.toml'), 'model_provider = "formal"\n');

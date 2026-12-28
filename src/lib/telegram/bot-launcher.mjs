@@ -151,6 +151,13 @@ export async function launchBotWithRetry(bot, launchOptions, retryOptions = {}) 
     let preparing = false;
 
     try {
+      if (launchOptions.bufferedIntake) {
+        // The independent receiver owns polling and acknowledgements.
+        bot.botInfo ??= await bot.telegram.getMe();
+        preparing = true;
+        await (beforePolling ?? onLaunch)?.();
+        return;
+      }
       // Step 1: Delete webhook to prevent webhook/polling conflict
       if (verbose) console.log(`[VERBOSE] Launch attempt ${attempt}: deleting webhook...`);
       await bot.telegram.deleteWebhook({ drop_pending_updates: launchOptions?.dropPendingUpdates ?? true });

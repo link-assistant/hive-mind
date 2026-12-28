@@ -567,10 +567,10 @@ test('only committed, distinct receipt IDs are logged for polling and webhooks',
   const ignored = update(90);
   ignored.message.from.is_bot = true;
   const bot = { botInfo: { id: 10 }, use() {}, handleUpdate() {}, telegram: { callApi: async () => [ignored, update(91)] } };
-  await installIntake(bot, { dir, startedAt: 90, allowed: () => true, logReceipt: (bot, id) => seen.push([bot, id]) });
+  await installIntake(bot, { dir, startedAt: 90, allowed: () => true, webhookSecret: 'fixture', logReceipt: (bot, id) => seen.push([bot, id]) });
   await bot.telegram.callApi('getUpdates');
   await bot.telegram.callApi('getUpdates');
-  await bot.handleUpdate(update(92), {});
+  await bot.handleUpdate(update(92), { req: { headers: { 'x-telegram-bot-api-secret-token': 'fixture' } } });
   assert.deepEqual(seen, [
     [10, 91],
     [10, 92],

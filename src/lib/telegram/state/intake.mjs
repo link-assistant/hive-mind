@@ -3,6 +3,9 @@
  * reconciliation with the queue or detached worker, never a blind replay.
  */
 import { boundedProbe } from '../../runtime/probe-deadline.mjs';
+import { acknowledgementStore } from './acknowledgements.mjs';
+import { createEvents, eventHealth } from './events.mjs';
+import { trustedArchive } from './archive.mjs';
 import { historyReader } from './history.mjs';
 import { pollingHealth, pollingState } from './polling.mjs';
 import { createResultQueue } from './results.mjs';
@@ -13,7 +16,7 @@ import { scanIntakeLog } from './intake-log.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { constants, mkdir, open } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { buildFixCommandArgs } from '../commands/telegram-fix-args.mjs';
 import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
 
@@ -45,10 +48,11 @@ function report(db, now) {
   const results = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='network_operations'").get() ? db.prepare("SELECT r.rowid receipt,CASE WHEN n.operation LIKE 'completion-%' THEN 'completion' ELSE 'lookup' END kind,n.part,n.status,n.reason,n.attempts,n.ready,n.floor,n.lease FROM network_operations n LEFT JOIN receipts r ON r.bot=n.owner AND r.id=n.operation WHERE n.service='telegram' AND n.status!='confirmed' ORDER BY n.ready LIMIT 40").all() : [];
   const gaps = db.prepare('SELECT reason,count(*) AS count FROM clues GROUP BY reason').all();
   const polls = pollingHealth(db, now);
+  const intervals = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='blind_intervals'").get() ? db.prepare("SELECT start,end,'unknown' coverage FROM blind_intervals ORDER BY start DESC LIMIT 40").all() : [];
   const unverifiable = polls.filter(row => row.gap || row.ageMs >= replayLifetime).length;
   if (unverifiable) gaps.push({ reason: 'polling beyond Telegram retention', count: unverifiable });
   const lag = db.prepare('SELECT count(*) AS topics, max(msg) AS lastProcessed FROM processed').get();
-  return { polls, results, uncertain: db.prepare('SELECT count(*) n FROM outgoing WHERE next=?').get(inFlight).n, gaps, topics: lag.topics, lastProcessed: lag.lastProcessed, pending: stats.pending, oldestMs: stats.oldest ? now - stats.oldest : 0, preview, recent, checkpoints: db.prepare("SELECT high,at,max(0,? - at) ageMs,(SELECT count(*) FROM receipts r WHERE r.bot=c.bot AND r.id<=c.high AND r.state IN ('pending','routing','claimed','reading','launching','ambiguous','expired')) unresolvedThroughCheckpoint FROM checkpoints c").all(now), outgoing: db.prepare('SELECT count(*) n FROM outgoing WHERE next<?').get(inFlight).n };
+  return { events: eventHealth(db, now), intervals, polls, results, uncertain: db.prepare('SELECT count(*) n FROM outgoing WHERE next=?').get(inFlight).n, gaps, topics: lag.topics, lastProcessed: lag.lastProcessed, pending: stats.pending, oldestMs: stats.oldest ? now - stats.oldest : 0, preview, recent, checkpoints: db.prepare("SELECT high,at,max(0,? - at) ageMs,(SELECT count(*) FROM receipts r WHERE r.bot=c.bot AND r.id<=c.high AND r.state IN ('pending','routing','claimed','reading','launching','ambiguous','expired')) unresolvedThroughCheckpoint FROM checkpoints c").all(now), outgoing: db.prepare('SELECT count(*) n FROM outgoing WHERE next<?').get(inFlight).n };
 }
 
 export function intakeHealth(dir) {
@@ -63,7 +67,8 @@ export function intakeHealth(dir) {
   }
 }
 
-export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
+export async function openIntake(dir, { now = Date.now, startedAt = 0, retentionDays = 7 } = {}) {
+  if (!Number.isSafeInteger(retentionDays) || retentionDays < 2) throw new Error('Receipt retention must cover at least two days');
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, fileName);
   const fd = await open(file, constants.O_RDWR | constants.O_NOFOLLOW | constants.O_CREAT, 0o600);
@@ -121,6 +126,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
  END;`);
   const run = (sql, ...args) => db.prepare(sql).run(...args);
   function transaction(fn) {
+    if (db.isTransaction) return fn();
     db.exec('BEGIN IMMEDIATE');
     try {
       const result = fn();
@@ -131,7 +137,8 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       throw error;
     }
   }
-  const poll = pollingState(db, now);
+  const events = createEvents(db, transaction, now, retentionDays);
+  const poll = pollingState(db, now, transaction);
   const results = createResultQueue({ db, transaction, now });
   // Compare all pages from a reconnect to the same pre-start boundary.
   // Advancing the high-water mark must not age out subsequent pages.
@@ -142,7 +149,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       .map(row => [row.bot, row.at])
   );
   const checkpointed = new Set(prior.keys());
-  function capture(bot, updates, username) {
+  function capture(bot, updates, username, reviewed = false) {
     if (!Number.isSafeInteger(bot)) throw new Error('Missing Telegram receiver identity');
     if (!updates.length) {
       // A quiet first poll also establishes a boundary for the next owner.
@@ -160,6 +167,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
         if (!Number.isSafeInteger(update.update_id)) throw new Error('Invalid Telegram update ID');
         const m = messageOf(update);
         const prefix = parseTelegramCommandPrefix(m?.text);
+        events.capture(bot, update, Boolean(prefix && m.from && !m.from.is_bot && m.chat && !update.edited_message));
         if (update.edited_message && m?.chat) {
           // Even an edit removing the command can arrive first.
           run('INSERT OR REPLACE INTO edits VALUES(?,?,?,?)', bot, m.chat.id, m.message_id, now());
@@ -168,7 +176,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
         if (!prefix || m.from?.is_bot || !m.chat || !m.from) continue;
         const revision = m.edit_date || 0;
         const edited = db.prepare('SELECT 1 FROM edits WHERE bot=? AND chat=? AND msg=?').get(bot, m.chat.id, m.message_id);
-        const ignored = Boolean(edited || update.edited_message || m.forward_origin || m.forward_from || m.forward_date || m.is_automatic_forward || (m.date < startedAt && (!checkpoint || m.date * 1000 < Math.floor(checkpoint / 1000) * 1000 || now() - m.date * 1000 > replayLifetime)));
+        const ignored = Boolean(edited || update.edited_message || m.forward_origin || m.forward_from || m.forward_date || m.is_automatic_forward || (!reviewed && m.date < startedAt && (!checkpoint || m.date * 1000 < Math.floor(checkpoint / 1000) * 1000 || now() - m.date * 1000 > replayLifetime)));
         const mention = prefix.botMention?.toLowerCase();
         const recipient = mention === username?.toLowerCase() ? '' : mention || '';
         // Receipts reconcile exact resends, including command options, across
@@ -197,7 +205,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
         );
         if (inserted.changes) accepted.push(update.update_id);
       }
-      run('INSERT INTO checkpoints VALUES(?,?,?) ON CONFLICT(bot) DO UPDATE SET high=max(high,excluded.high),at=excluded.at', bot, Math.max(...updates.map(u => u.update_id)), now());
+      if (!reviewed) run('INSERT INTO checkpoints VALUES(?,?,?) ON CONFLICT(bot) DO UPDATE SET high=max(high,excluded.high),at=excluded.at', bot, Math.max(...updates.map(u => u.update_id)), now());
     });
     checkpointed.add(bot);
     return accepted;
@@ -236,8 +244,9 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
     const saved = db.prepare('SELECT details FROM retries WHERE bot=? AND id=?').get(bot, id);
     return {
       retry: saved && JSON.parse(saved.details),
-      reply: (payload, message) =>
+      reply: (payload, message, proof) =>
         transaction(() => {
+          if (proof) events.accept(bot, id, proof.method, { messages: [proof.message] });
           if (payload) {
             run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=?', ...key, JSON.stringify(payload));
             if (db.prepare('SELECT 1 FROM outgoing WHERE bot=? AND id=?').get(...key)) return;
@@ -323,6 +332,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       });
     return {
       ...outcome(...key),
+      noReply: () => run("UPDATE receipts SET state='handled',reason='handler declined reply',body=NULL WHERE bot=? AND id=? AND state='claimed' AND attempts=?", ...key, row.attempts + 1),
       queueId: row.queue,
       membership: () => db.prepare("SELECT count(*) pending,min(next) retry FROM receipts WHERE bot=? AND chat=? AND topic=? AND state IN ('pending','routing') AND reason='membership unknown'").get(bot, row.chat, row.topic),
       resumeLookup: row.reason === 'waiting for connectivity' || row.reason === 'resume lookup',
@@ -358,7 +368,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
     // The in-flight direct send is retained until independent evidence arrives.
     run("UPDATE outgoing SET next=? WHERE bot=? AND next=? AND method='editMessageText' AND id IN (SELECT id FROM receipts WHERE bot=? AND received<?)", now(), bot, inFlight, bot, now() - 120000);
     run("DELETE FROM notices WHERE bot=? AND NOT EXISTS(SELECT 1 FROM receipts r WHERE r.bot=notices.bot AND r.id=notices.id AND r.state IN ('pending','routing','claimed','reading','queued'))", bot);
-    run("DELETE FROM receipts WHERE rowid IN (SELECT rowid FROM receipts WHERE bot=? AND received<? AND state IN ('handled','duplicate','rejected','cancelled','launched','failed') AND coalesce(delivery,'') NOT IN ('pending','uncertain','blocked') AND NOT EXISTS(SELECT 1 FROM outgoing o WHERE o.bot=receipts.bot AND o.id=receipts.id) LIMIT 50)", bot, now() - 7 * 86400000);
+    run("DELETE FROM receipts WHERE rowid IN (SELECT rowid FROM receipts WHERE bot=? AND received<? AND state IN ('handled','duplicate','rejected','cancelled','launched','failed') AND coalesce(delivery,'') NOT IN ('pending','uncertain','blocked') AND NOT EXISTS(SELECT 1 FROM outgoing o WHERE o.bot=receipts.bot AND o.id=receipts.id) LIMIT 50)", bot, now() - retentionDays * 86400000);
     return db
       .prepare("SELECT body FROM receipts WHERE bot=? AND state IN ('pending','routing') AND next<=? AND body IS NOT NULL ORDER BY received LIMIT 5")
       .all(bot, now())
@@ -406,12 +416,13 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       }
       transaction(() => {
         if (!run('DELETE FROM outgoing WHERE bot=? AND id=? AND payload=?', bot, row.id, row.payload).changes) return;
+        events.accept(bot, row.id, row.method, { messages: [result?.message_id ?? JSON.parse(row.payload).message_id] });
         if (row.method === 'sendMessage' && result?.message_id) run('INSERT OR REPLACE INTO notices VALUES(?,?,?)', bot, row.id, result.message_id);
         run("UPDATE receipts SET delivery='delivered',state=CASE WHEN state='claimed' THEN 'handled' ELSE state END WHERE bot=? AND id=?", bot, row.id);
       });
     }
   }
-  return { history: historyReader(db, now, capture), poll, results, capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
+  return { lastPoll: bot => db.prepare('SELECT at FROM polls WHERE bot=?').get(bot)?.at, acknowledgements: acknowledgementStore(db, now), events, history: historyReader(db, now, capture, transaction), poll, results, capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
 }
 
 async function sendWithReceipt(receipt, api, method, payload, args, durable = true) {
@@ -422,7 +433,7 @@ async function sendWithReceipt(receipt, api, method, payload, args, durable = tr
   try {
     const result = await api(method, payload, ...args);
     if (!result?.message_id && !(method === 'editMessageText' && result === true)) throw new Error('Missing Telegram receipt');
-    receipt.reply(payload, method === 'sendMessage' && result?.message_id);
+    receipt.reply(payload, method === 'sendMessage' && result?.message_id, { method, message: result?.message_id ?? payload.message_id });
     return result;
   } catch (error) {
     const after = error?.response?.parameters?.retry_after;
@@ -436,11 +447,18 @@ async function sendWithReceipt(receipt, api, method, payload, args, durable = tr
   }
 }
 
-export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, onPoll, now, readHistory }) {
-  const store = await openIntake(dir, { startedAt, now });
+export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, onPoll, now, readHistory, webhookSecret, replyPolicy, retentionDays, buffered = false }) {
+  readHistory ??= trustedArchive(process.env, now);
+  const store = await openIntake(dir, { startedAt, now, retentionDays });
   const capture = updates => {
     const ids = store.capture(bot.botInfo.id, updates, bot.botInfo.username);
-    for (const id of ids) logReceipt?.(bot.botInfo.id, id);
+    for (const id of ids) {
+      try {
+        logReceipt?.(bot.botInfo.id, id);
+      } catch {
+        console.warn('[intake] Receipt diagnostics unavailable');
+      }
+    }
   };
   bot.telegram.reconcileReceipts = tasks => store.reconcile(bot.botInfo.id, tasks);
   const call = bot.telegram.callApi.bind(bot.telegram);
@@ -462,7 +480,7 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
   let recover;
   let nextScan = 0;
   bot.telegram.callApi = async (method, ...args) => {
-    if (method !== 'getUpdates') return call(method, ...args);
+    if (method !== 'getUpdates') return store.events.send(bot.botInfo?.id, null, call, method, ...args);
     return store.poll(
       bot.botInfo.id,
       call,
@@ -478,7 +496,8 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
       reconnected => {
         onPoll?.();
         if (reconnected) nextScan = 0;
-        if (store.results.wake(bot.botInfo.id) || reconnected) recover?.();
+        const woken = store.events.wake(bot.botInfo.id);
+        if (store.results.wake(bot.botInfo.id) || woken || reconnected) recover?.();
       }
     );
   };
@@ -486,6 +505,12 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
   const handle = bot.handleUpdate.bind(bot);
   bot.handleUpdate = async (update, response) => {
     if (response) {
+      const provided = response.req?.headers?.['x-telegram-bot-api-secret-token'];
+      if (!webhookSecret || typeof provided !== 'string' || Buffer.byteLength(provided) !== Buffer.byteLength(webhookSecret) || !timingSafeEqual(Buffer.from(provided), Buffer.from(webhookSecret))) {
+        response.statusCode = 403;
+        response.end();
+        return;
+      }
       try {
         capture([update]);
       } catch (error) {
@@ -499,8 +524,17 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
   };
   bot.use(async (ctx, next) => {
     const m = messageOf(ctx.update);
-    if (!parseTelegramCommandPrefix(m?.text) || m.from?.is_bot || !m.from) return next();
     const botId = ctx.botInfo.id;
+    // Inline webhook replies cannot return evidence of acceptance.
+    ctx.telegram.webhookReply = false;
+    ctx.requestAcknowledgement = (text, options) => store.acknowledgements.request(ctx, text, options);
+    if (ctx.update.edited_message || !parseTelegramCommandPrefix(m?.text) || m.from?.is_bot || !m.from) {
+      capture([ctx.update]);
+      const native = ctx.telegram.callApi.bind(ctx.telegram);
+      ctx.telegram.callApi = (method, ...args) => store.events.send(botId, ctx.update.update_id, native, method, ...args);
+      const acknowledgement = ctx.callbackQuery?.message && ctx.callbackQuery.data?.startsWith('hm:');
+      return store.events.handle(botId, ctx.update, ctx, acknowledgement ? () => store.acknowledgements.receive(ctx) : next, replyPolicy);
+    }
     let receipt = store.begin(botId, ctx.update);
     if (receipt === null) {
       capture([ctx.update]);
@@ -512,6 +546,8 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
       return;
     }
     const api = ctx.telegram.callApi.bind(ctx.telegram);
+    ctx.operationId = 'telegram-' + botId + '-' + ctx.update.update_id;
+    ctx.noReply = receipt.noReply;
     let notice = receipt.notice();
     ctx.intake = {
       ...receipt,
@@ -558,7 +594,8 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
       },
     };
     ctx.telegram.callApi = async (method, payload, ...args) => {
-      if (!['sendMessage', 'editMessageText'].includes(method) || payload?.chat_id !== m.chat.id) return api(method, payload, ...args);
+      if (payload?.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data?.startsWith('hm:')) return store.events.send(botId, ctx.update.update_id, api, method, payload, ...args);
+      if (!['sendMessage', 'editMessageText'].includes(method) || payload?.chat_id !== m.chat.id) return store.events.send(botId, ctx.update.update_id, api, method, payload, ...args);
       if (notice && method === 'sendMessage' && (payload.message_thread_id || 0) === (m.message_thread_id || 0)) {
         payload = { ...payload, message_id: notice };
         delete payload.message_thread_id;
@@ -574,22 +611,36 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
   return signal => {
     let running = false;
     let wakePending = false;
+    let previousPoll;
 
     const tick = async () => {
       if (running || signal.aborted || !bot.botInfo) return;
       running = true;
       try {
-        for (const update of store.due(bot.botInfo.id)) {
+        if (buffered) {
+          const at = store.lastPoll(bot.botInfo.id);
+          if (at && at !== previousPoll) {
+            previousPoll = at;
+            onPoll?.(at);
+            store.events.wake(bot.botInfo.id);
+            store.results.wake(bot.botInfo.id);
+          }
+        }
+        for (const update of [...store.events.due(bot.botInfo.id), ...store.due(bot.botInfo.id)]) {
           if (signal.aborted) break;
           // eslint-disable-next-line no-await-in-loop -- preserve command order within each replay batch
-          await bot.handleUpdate(update);
+          await bot.handleUpdate(update).catch(() => console.warn('[intake] Handler interrupted. Check pending receipts.'));
         }
         await store.deliver(bot.botInfo.id, call, signal);
+        await store.events.recover(bot.botInfo.id, call, signal);
+        await store.acknowledgements.remind(bot.botInfo.id, bot.telegram.callApi.bind(bot.telegram), signal);
         if (Date.now() >= nextScan) {
           nextScan = Date.now() + 30000;
           if (readHistory) await store.history(bot.botInfo.id, bot.botInfo.username, readHistory, allowed, signal).catch(error => console.warn('[intake] History unavailable', error.name));
           await store.scan(bot.botInfo.id).catch(error => console.warn('[intake] Receipt log unavailable', error.code || error.name));
           const health = store.health();
+          if (health.polls.some(row => row.ageMs > 120000)) console.warn('[intake] No successful Telegram poll for over two minutes');
+          if (health.events?.inbound.some(row => ['pending', 'processing', 'missing'].includes(row.state) && Date.now() - row.oldest > 300000)) console.warn('[intake] Aging event receipts', health.events.pending);
           if (health.oldestMs > 300000 || health.gaps.length || health.uncertain) console.warn('[intake] Aging or unaccounted updates', health.pending, health.gaps.length, health.uncertain);
         }
       } catch (error) {
@@ -610,7 +661,14 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
     };
     void tick();
     const timer = setInterval(tick, 5000);
-    timer.unref();
-    signal.addEventListener('abort', () => clearInterval(timer), { once: true });
+    if (!buffered) timer.unref();
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearInterval(timer);
+        if (bot.botInfo) store.poll.release(bot.botInfo.id);
+      },
+      { once: true }
+    );
   };
 }

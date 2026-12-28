@@ -1,0 +1,302 @@
+// @hive-mind-test-suite default,pr-essential
+import { createHmac, randomBytes } from 'node:crypto';
+import { trustedArchive } from '../src/lib/telegram/state/archive.mjs';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Telegraf, Telegram } from 'telegraf';
+import { installIntake, openIntake } from '../src/lib/telegram/state/intake.mjs';
+import { installTelegramCommandRouting } from '../src/lib/telegram/messages/telegram-command-routing.mjs';
+import { deliveryContext } from '../src/lib/telegram/delivery.mjs';
+const update = (id, text = 'private') => ({ update_id: id, message: { chat: { id: 42, type: 'private' }, message_id: id, date: 100, from: { id: 42 }, text } });
+const poll = (store, call) => store.poll(10, call, [{ timeout: 50 }], batch => store.capture(10, batch));
+const hour = 3600000;
+async function fixture(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'traffic-'));
+  const stores = [];
+  t.after(async () => {
+    for (const s of stores) s.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const state = { time: 100000, writes: [] };
+  const options = { dir, now: () => state.time, startedAt: 90, allowed: () => true, webhookSecret: 'fixture' };
+  state.open = async () => {
+    const store = await openIntake(dir, options);
+    stores.push(store);
+    return store;
+  };
+  state.store = await state.open();
+  state.boot = async (extra = {}) => {
+    t.mock.method(Telegram.prototype, 'callApi', async function (method, payload) {
+      assert.equal(this.webhookReply, false);
+      state.writes.push([method, payload]);
+      return method === 'answerCallbackQuery' ? true : { message_id: payload.message_id || 500, chat: { id: payload.chat_id } };
+    });
+    const bot = new Telegraf('fixture');
+    bot.botInfo = { id: 10, is_bot: true, username: 'test_bot' };
+    state.start = await installIntake(bot, { ...options, ...extra });
+    installTelegramCommandRouting(bot, {});
+    return bot;
+  };
+  return state;
+}
+test('a standby cannot poll until takeover, then a stale owner cannot commit a late batch', async t => {
+  const state = await fixture(t);
+  const second = await state.open();
+  const pending = Promise.withResolvers();
+  const delayed = poll(state.store, () => pending.promise);
+  let attempts = 0;
+  const call = async () => {
+    attempts++;
+    return [update(7)];
+  };
+  await assert.rejects(poll(second, call), { code: 'POLL_OWNER' });
+  assert.equal(attempts, 0);
+  state.time += 80000;
+  await poll(second, call);
+  pending.resolve([update(35)]);
+  await assert.rejects(delayed, { code: 'POLL_OWNER' });
+  assert.equal(state.store.health().polls[0].offset, 8);
+  assert.deepEqual(state.store.events.due(10), [update(7)]);
+});
+test('malformed batch rolls back events, edits, commands and cursor before a clean redelivery', async t => {
+  const { store } = await fixture(t);
+  const batch = [update(2, '/about'), update(4), { update_id: 7, poll: {} }];
+  await assert.rejects(
+    poll(store, async () => [...batch, { update_id: null }]),
+    /Invalid Telegram/
+  );
+  assert.equal(store.health().events.inbound.length, 0);
+  assert.equal(store.health().pending, 0);
+  assert.equal(store.health().polls.length, 0);
+  await poll(store, async () => batch);
+  await poll(store, async (_, options) => {
+    assert.equal(options.offset, 8);
+    return batch;
+  });
+  assert.equal(store.health().events.pending, 1);
+  assert.equal(store.health().pending, 1);
+  assert.equal(store.health().events.inbound.find(i => i.kind === 'other').reason, 'unsupported update');
+});
+for (const hours of [25, 96])
+  test('independent intake keeps acknowledged work through ' + hours + ' hours of consumer downtime', async t => {
+    const state = await fixture(t);
+    const { store } = state;
+    const first = update(1, '/about');
+    const next = update(3, '/help');
+    await poll(store, async () => [next, first, update(2)]);
+    await poll(store, async (_, options) => {
+      assert.equal(options.offset, 4);
+      return [];
+    });
+    for (let h = 0; h < hours; h++) {
+      state.time += hour;
+      await poll(store, async () => []);
+    }
+    const consumer = await state.open();
+    const second = consumer.begin(10, next);
+    assert.ok(second.claim());
+    second.reply();
+    assert.deepEqual(consumer.due(10), [first]);
+    assert.equal(consumer.health().events.scopes[0].processed, 3);
+    assert.equal(consumer.health().events.scopes[0].unresolved, 2);
+    assert.equal(consumer.health().gaps.length, 0);
+    assert.ok(consumer.begin(10, first).claim());
+    assert.equal(store.begin(10, first), false);
+    state.time += hours * hour;
+    await poll(store, async () => []);
+    assert.match(consumer.health().gaps[0].reason, /retention/);
+  });
+test('webhook authenticates before capture, fails closed on storage errors and uses a separate confirmed request', async t => {
+  const state = await fixture(t);
+  const bot = await state.boot({ replyPolicy: () => true });
+  const handle = async (event, token = 'fixture') => {
+    const response = {
+      writableEnded: false,
+      statusCode: 200,
+      req: { headers: { 'x-telegram-bot-api-secret-token': token } },
+      end() {
+        this.writableEnded = true;
+      },
+    };
+    await bot.handleUpdate(event, response);
+    assert.ok(response.writableEnded);
+    return response.statusCode;
+  };
+  bot.on('message', ctx => ctx.reply('private result'));
+  assert.equal(await handle(update(2), 'invalid'), 403);
+  assert.equal(state.store.health().events.inbound.length, 0);
+  assert.equal(await handle({ update_id: null }), 503);
+  assert.equal(await handle(update(2)), 200);
+  assert.equal(await handle(update(2)), 200);
+  assert.equal(state.writes.length, 1);
+  const events = state.store.health().events;
+  assert.equal(events.accepted, 1);
+  assert.equal(events.pending, 0);
+  assert.equal(events.read, 'unknown');
+  assert.doesNotMatch(JSON.stringify(events), /fixture|private/);
+});
+test('noncommand processing distinguishes missing responses, explicit no-reply, progress, edits and duplicate callbacks', async t => {
+  const state = await fixture(t);
+  const bot = await state.boot({ replyPolicy: () => true });
+  bot.on('message', ctx => (ctx.message.message_id === 2 ? ctx.noReply() : deliveryContext.run({ stage: 'progress' }, () => ctx.reply('loading'))));
+  bot.on('edited_message', ctx => ctx.noReply());
+  bot.on('callback_query', ctx => ctx.answerCbQuery());
+  const callback = { update_id: 5, callback_query: { id: '5', from: { id: 42 }, data: 'action', message: update(2).message } };
+  for (const event of [update(1), update(2), { update_id: 3, edited_message: update(2).message }, callback, callback]) {
+    await bot.handleUpdate(event);
+  }
+  const events = state.store.health().events;
+  assert.equal(state.writes.length, 2);
+  assert.equal(events.pending, 1);
+  assert.equal(events.accepted, 1);
+  assert.equal(events.inbound.find(i => i.state === 'missing').kind, 'message');
+  assert.equal(events.inbound.filter(i => i.reason === 'handler declined reply').length, 2);
+});
+test('sender-bound acknowledgement survives restart, rejects a different sender and bounds reminders', async t => {
+  const state = await fixture(t);
+  const bot = await state.boot();
+  bot.on('message', ctx => ctx.requestAcknowledgement('private'));
+  await bot.handleUpdate(update(2, '/confirm'));
+  const data = state.writes[0][1].reply_markup.inline_keyboard[0][0].callback_data;
+  const consumer = await state.open();
+  const callback = (id, sender) => bot.handleUpdate({ update_id: id, callback_query: { id: String(id), from: { id: sender }, data, message: update(500).message } });
+  await callback(3, 50);
+  assert.equal(consumer.health().events.acknowledgements[0].state, 'waiting');
+  const reminders = [];
+  for (let i = 0; i < 4; i++) {
+    state.time += hour;
+    await consumer.acknowledgements.remind(10, async (method, payload) => reminders.push([method, payload]));
+  }
+  assert.equal(reminders.length, 2);
+  assert.equal(consumer.health().events.acknowledgements[0].state, 'escalated');
+  await callback(4, 42);
+  assert.equal(consumer.health().events.acknowledgements[0].state, 'acknowledged');
+  assert.equal(state.writes.length, 3);
+  assert.equal(consumer.health().events.read, 'unknown');
+});
+test('native JSON sends preserve routing, flood waits, lost responses and refusal across restart', async t => {
+  const state = await fixture(t);
+  const effects = [];
+  const payload = { chat_id: 42, business_connection_id: 'private', message_thread_id: 2, reply_parameters: { message_id: 8 }, parse_mode: 'HTML', text: 'private' };
+  const send = async (_method, data) => {
+    effects.push(data);
+    return { message_id: 42, chat: { id: 42 } };
+  };
+  for (const [id, error] of [
+    [1, { code: 'EAI_AGAIN' }],
+    [2, { response: { error_code: 429, parameters: { retry_after: 60 } } }],
+    [3, { response: { error_code: 403 } }],
+    [4, { code: 'ECONNRESET' }],
+  ]) {
+    await assert.rejects(
+      state.store.events.send(
+        10,
+        id,
+        async () => {
+          if (id === 4) effects.push(payload);
+          throw Object.assign(new Error('private'), error);
+        },
+        'sendMessage',
+        payload
+      )
+    );
+  }
+  const consumer = await state.open();
+  consumer.events.wake(10);
+  await consumer.events.recover(10, send);
+  assert.deepEqual(effects, [payload, payload]);
+  state.time += hour;
+  await consumer.events.recover(10, send);
+  assert.deepEqual(effects, [payload, payload, payload]);
+  const events = consumer.health().events;
+  assert.equal(events.accepted, 2);
+  assert.deepEqual(events.outbound.map(o => o.status).sort(), ['blocked', 'verify']);
+  assert.doesNotMatch(JSON.stringify(events), /private/);
+});
+test('a trusted archive repairs a multi-day blind interval only after a fresh, authorized check of the original update', async t => {
+  const state = await fixture(t);
+  const { store } = state;
+  const dir = await mkdtemp(join(tmpdir(), 'trusted-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const key = randomBytes(32);
+  const path = join(dir, 'key');
+  await writeFile(path, key, { mode: 0o600 });
+  const env = { HIVE_MIND_TELEGRAM_ARCHIVE: dir, HIVE_MIND_TELEGRAM_ARCHIVE_KEY_FILE: path, HIVE_MIND_TELEGRAM_ARCHIVE_SCOPES: '10_42_0' };
+  assert.throws(() => trustedArchive(env), /consent/);
+  const read = trustedArchive({ ...env, HIVE_MIND_TELEGRAM_ARCHIVE_CONSENT: '1' }, () => state.time);
+  const recover = () => store.history(10, 'test_bot', read, () => true);
+  const first = update(1, '/about');
+  await recover();
+  assert.deepEqual(store.due(10), []);
+  await poll(store, async () => [first]);
+  const receipt = store.begin(10, first);
+  receipt.claim();
+  receipt.reply();
+  state.time += 96 * hour;
+  await poll(store, async () => []);
+  assert.deepEqual(
+    store.health().intervals.map(row => ({ ...row })),
+    [{ start: 100000, end: state.time, coverage: 'unknown' }]
+  );
+  const lost = update(4, '/help');
+  lost.message.date = 1000;
+  const record = { update: lost, current: true, authorized: true, priorEffect: 'absent' };
+  async function stage(changes = {}, checked = state.time, signingKey = key) {
+    const page = { bot: 10, chat: 42, topic: 0, after: 1, checked, records: [{ ...record, ...changes }] };
+    const mac = createHmac('sha256', signingKey).update(JSON.stringify(page)).digest('hex');
+    await writeFile(join(dir, '10_42_0_1.json'), JSON.stringify({ page, mac }), { mode: 0o600 });
+  }
+  await stage({}, state.time, randomBytes(32));
+  await assert.rejects(recover(), /Unverified/);
+  await stage({}, state.time - hour);
+  await assert.rejects(recover(), /review time/);
+  await stage({ priorEffect: 'unknown' });
+  await assert.rejects(recover(), /unsafe/);
+  await stage({ current: false });
+  await assert.rejects(recover(), /unsafe/);
+  await stage({ authorized: false });
+  await assert.rejects(recover(), /unsafe/);
+  assert.deepEqual(store.due(10), []);
+  await stage();
+  await recover();
+  await recover();
+  assert.deepEqual(store.due(10), [lost]);
+  assert.equal(store.health().polls[0].offset, 0);
+  assert.equal(store.health().gaps.length, 1);
+});
+test('ordered follow-ups and a handler interrupted after its first reply remain independently observable', async t => {
+  const state = await fixture(t);
+  const { store } = state;
+  const event = update(42);
+  store.capture(10, [event]);
+  const calls = [];
+  const call = async (method, payload) => {
+    calls.push(payload.text);
+    if (calls.length === 1) throw Object.assign(new Error('offline'), { code: 'ENOTFOUND' });
+    return { message_id: calls.length };
+  };
+  const reply = text => store.events.send(10, 42, call, 'sendMessage', { chat_id: 42, text });
+  await assert.rejects(
+    store.events.handle(
+      10,
+      event,
+      {},
+      async () => {
+        await assert.rejects(reply('one'));
+        await reply('two');
+      },
+      () => true
+    )
+  );
+  assert.deepEqual(calls, ['one']);
+  const after = await state.open();
+  after.events.wake(10);
+  await after.events.recover(10, call);
+  await after.events.recover(10, call);
+  assert.deepEqual(calls, ['one', 'one', 'two']);
+  assert.equal(after.health().events.accepted, 2);
+  assert.equal(after.health().events.inbound[0].reason, 'handler interrupted');
+});

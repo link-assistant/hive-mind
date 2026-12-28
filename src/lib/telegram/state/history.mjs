@@ -3,13 +3,18 @@
 // a user account, an ID jump, or a manager log.
 import { boundedProbe } from '../../runtime/probe-deadline.mjs';
 
-export function historyReader(db, now, capture) {
+export function historyReader(db, now, capture, transaction) {
   db.exec('CREATE TABLE IF NOT EXISTS history_pages(bot INTEGER,chat INTEGER,topic INTEGER,high INTEGER,checked INTEGER,PRIMARY KEY(bot,chat,topic))');
+  db.exec('CREATE TABLE IF NOT EXISTS history_boundaries(bot INTEGER PRIMARY KEY,first INTEGER)');
   return async (bot, username, read, allowed, signal) => {
+    const checkpoint = db.prepare('SELECT at FROM checkpoints WHERE bot=?').get(bot);
+    if (!checkpoint) return;
+    db.prepare('INSERT OR IGNORE INTO history_boundaries VALUES(?,?)').run(bot, checkpoint.at);
+    const first = db.prepare('SELECT first FROM history_boundaries WHERE bot=?').get(bot).first;
     const topics = db
       .prepare(
         `WITH topics AS (SELECT chat,topic FROM processed WHERE bot=? UNION SELECT chat,topic FROM receipts WHERE bot=?)
-    SELECT t.chat,t.topic,max(coalesce(p.msg,0),coalesce(h.high,0)) AS high FROM topics t
+    SELECT t.chat,t.topic,coalesce(h.high,p.msg,0) AS high FROM topics t
     LEFT JOIN processed p ON p.bot=? AND p.chat=t.chat AND p.topic=t.topic
     LEFT JOIN history_pages h ON h.bot=? AND h.chat=t.chat AND h.topic=t.topic
     ORDER BY h.checked,t.chat,t.topic LIMIT 4`
@@ -37,12 +42,18 @@ export function historyReader(db, now, capture) {
         const message = entry?.message;
         const id = message?.message_id;
         if (!Number.isSafeInteger(id) || message.chat?.id !== chat || (message.message_thread_id || 0) !== topic || !Number.isSafeInteger(message.date) || !allowed({ chat: message.chat, message })) throw new Error('History outside authorized scope');
+        if (message.edit_date || message.date < Math.floor(first / 1000) || message.date > Math.floor(now() / 1000) || !Number.isSafeInteger(entry.update_id)) throw new Error('Unverified message revision or age');
+        const prior = db.prepare('SELECT chat,topic,msg FROM telegram_events WHERE bot=? AND id=?').get(bot, entry.update_id);
+        if (prior && (prior.chat !== chat || prior.topic !== topic || prior.msg !== id)) throw new Error('History identity changed');
         if (id <= high && unresolved.includes(id)) continue;
         if (id <= next) throw new Error('Unexpected history order');
         next = id;
       }
-      capture(bot, page, username);
-      db.prepare('INSERT INTO history_pages VALUES(?,?,?,?,?) ON CONFLICT(bot,chat,topic) DO UPDATE SET high=max(high,excluded.high),checked=excluded.checked').run(bot, chat, topic, next, now());
+      if (!page.length) continue;
+      transaction(() => {
+        capture(bot, page, username, true);
+        db.prepare('INSERT INTO history_pages VALUES(?,?,?,?,?) ON CONFLICT(bot,chat,topic) DO UPDATE SET high=max(high,excluded.high),checked=excluded.checked').run(bot, chat, topic, next, now());
+      });
     }
   };
 }

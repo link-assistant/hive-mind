@@ -1,10 +1,18 @@
 // The Bot API acknowledges everything below the requested offset. Only use
 // cursors saved *after* the receipt transaction, never a webhook update ID,
 // a message ID, or a caller's guess at the last update.
+import { randomUUID } from 'node:crypto';
+import { boundedProbe } from '../../runtime/probe-deadline.mjs';
 import { networkFailure } from '../../network/policy.mjs';
 
 const retention = 86400000;
-export function pollingState(db, now) {
+export function pollingState(db, now, transaction) {
+  const owner = randomUUID();
+  db.exec('CREATE TABLE IF NOT EXISTS poll_leases(bot INTEGER PRIMARY KEY,owner TEXT,generation INTEGER,until INTEGER)');
+  const busy = () => Object.assign(new Error('Another intake owns polling'), { name: 'FetchError', code: 'POLL_OWNER' });
+  const release = bot => db.prepare('UPDATE poll_leases SET until=0 WHERE bot=? AND owner=?').run(bot, owner);
+  const active = new Set();
+  db.exec('CREATE TABLE IF NOT EXISTS blind_intervals(bot INTEGER,start INTEGER,end INTEGER,PRIMARY KEY(bot,start))');
   db.exec('CREATE TABLE IF NOT EXISTS polls(bot INTEGER PRIMARY KEY,offset INTEGER,at INTEGER,disconnected INTEGER,gap INTEGER)');
   const get = bot => db.prepare('SELECT * FROM polls WHERE bot=?').get(bot);
   function offset(bot) {
@@ -14,12 +22,32 @@ export function pollingState(db, now) {
     const last = db.prepare('SELECT at FROM checkpoints WHERE bot=?').get(bot);
     return row && last && now() - last.at < retention && now() - row.at < retention ? row.offset : 0;
   }
-  async function poll(bot, call, args, capture, onPoll) {
+  async function poll(bot, call, args, capture, onPoll = () => {}) {
+    if (active.has(bot)) throw busy();
+    const claim = db.prepare(`INSERT INTO poll_leases VALUES(?,?,1,?) ON CONFLICT(bot) DO UPDATE SET owner=excluded.owner,generation=generation+1,until=excluded.until WHERE owner=excluded.owner OR until<=? RETURNING generation`).get(bot, owner, now() + 75000, now());
+    if (!claim) throw busy();
+    active.add(bot);
+    const parent = args[1]?.signal;
+    const controller = new AbortController();
+    const stop = () => controller.abort();
+    if (parent?.aborted) stop();
+    else parent?.addEventListener?.('abort', stop, { once: true });
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(65000)]);
+    try {
+      return await request(bot, call, args, capture, onPoll, claim.generation, signal);
+    } finally {
+      active.delete(bot);
+      parent?.removeEventListener?.('abort', stop);
+      if (!args[0]?.timeout || parent?.aborted) release(bot);
+    }
+  }
+  poll.release = release;
+  async function request(bot, call, args, capture, onPoll, generation, signal) {
     const [options = {}, ...rest] = args;
     const cursor = offset(bot);
     let batch;
     try {
-      batch = await call('getUpdates', { ...options, offset: cursor }, ...rest);
+      batch = await boundedProbe('Telegram poll', () => call('getUpdates', { ...options, offset: cursor }, { ...rest[0], signal }), AbortSignal.timeout(65000));
       if (!Array.isArray(batch)) throw new SyntaxError('Incomplete update batch');
     } catch (error) {
       if (rest[0]?.signal?.aborted) throw error;
@@ -36,17 +64,26 @@ export function pollingState(db, now) {
       if (error.response?.error_code) throw error;
       throw Object.assign(new Error('Telegram poll interrupted'), { name: 'FetchError', code });
     }
-    capture(batch);
-    const previous = get(bot);
-    const at = now();
-    const gap = previous && at - previous.at >= retention;
-    if (gap) console.warn('[intake] Telegram retention exceeded. Earlier updates cannot be verified.');
-    // Telegraf performs one final limit=1 read on shutdown without
-    // dispatching it. Let the next owner see that update again.
-    const next = options.limit === 1 || !batch.length ? cursor : Math.max(cursor, ...batch.map(update => update.update_id + 1));
-    db.prepare('INSERT INTO polls VALUES(?,?,?,NULL,?) ON CONFLICT(bot) DO UPDATE SET offset=excluded.offset,at=excluded.at,disconnected=NULL,gap=coalesce(excluded.gap,gap)').run(bot, next, at, gap ? at : null);
-    if (previous?.disconnected) console.info('[intake] Telegram polling recovered');
-    onPoll(Boolean(previous?.disconnected));
+    const reconnected = transaction(() => {
+      if (!db.prepare('SELECT 1 FROM poll_leases WHERE bot=? AND owner=? AND generation=? AND until>?').get(bot, owner, generation, now())) throw busy();
+      const previous = get(bot);
+      const at = now();
+      const gap = previous && at - previous.at >= retention;
+      if (gap) {
+        db.prepare('INSERT OR IGNORE INTO blind_intervals VALUES(?,?,?)').run(bot, previous.at, at);
+        db.prepare('INSERT OR IGNORE INTO history_boundaries VALUES(?,?)').run(bot, previous.at);
+        db.prepare('INSERT OR IGNORE INTO history_pages SELECT bot,chat,topic,msg,0 FROM processed WHERE bot=?').run(bot);
+        console.warn('[intake] Telegram retention exceeded. Earlier updates cannot be verified.');
+      }
+      capture(batch);
+      // Telegraf performs one final limit=1 read on shutdown without
+      // dispatching it. Let the next owner see that update again.
+      const next = options.limit === 1 || !batch.length ? cursor : Math.max(cursor, ...batch.map(update => update.update_id + 1));
+      db.prepare('INSERT INTO polls VALUES(?,?,?,NULL,?) ON CONFLICT(bot) DO UPDATE SET offset=excluded.offset,at=excluded.at,disconnected=NULL,gap=coalesce(excluded.gap,gap)').run(bot, next, at, gap ? at : null);
+      return Boolean(previous?.disconnected);
+    });
+    if (reconnected) console.info('[intake] Telegram polling recovered');
+    onPoll(reconnected);
     return batch;
   }
   return poll;

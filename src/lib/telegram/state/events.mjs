@@ -1,0 +1,151 @@
+// Account for envelope processing separately from command work. Only pending
+// non-command events need a second body. Never duplicate authentication text.
+import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
+import { randomUUID } from 'node:crypto';
+import { deliveryContext } from '../delivery.mjs';
+import { createOperations } from '../../network/operations.mjs';
+
+const supported = new Set(['message', 'edited_message', 'my_chat_member', 'chat_member', 'callback_query']);
+const required = new Set(['sendContact', 'sendLocation', 'sendVenue', 'sendPoll', 'sendDice', 'sendVideoNote', 'sendInvoice', 'sendGame', 'copyMessage', 'forwardMessage', 'editMessageMedia', 'editMessageCaption', 'sendMessage', 'sendPhoto', 'sendDocument', 'sendVideo', 'sendAudio', 'sendVoice', 'sendMediaGroup', 'sendAnimation', 'sendSticker', 'editMessageText', 'editMessageReplyMarkup', 'answerCallbackQuery']);
+const receiptOf = (method, result, payload) => {
+  const messages = Array.isArray(result) ? result : [result];
+  if (method === 'sendMediaGroup' && messages.length !== payload.media.length) return;
+  if (messages.length && messages.every(m => Number.isSafeInteger(m?.message_id) && (!m.chat || m.chat.id === payload.chat_id) && (!method.startsWith('edit') || !payload.message_id || payload.message_id === m.message_id))) return { messages: messages.map(m => m.message_id) };
+  if (result === true && (method.startsWith('editMessage') || method === 'answerCallbackQuery')) return { accepted: true };
+};
+export function createEvents(db, transaction, now, retentionDays) {
+  db.exec(`
+ CREATE TABLE IF NOT EXISTS telegram_events(bot INTEGER,id INTEGER,kind TEXT,chat INTEGER,topic INTEGER,msg INTEGER,received INTEGER,state TEXT,reason TEXT,body TEXT,required INTEGER,PRIMARY KEY(bot,id));
+ CREATE INDEX IF NOT EXISTS event_pending ON telegram_events(bot,state,received);
+ CREATE TABLE IF NOT EXISTS telegram_acceptance(bot INTEGER,id INTEGER,method TEXT,receipt TEXT,at INTEGER);
+ CREATE INDEX IF NOT EXISTS acceptance_lookup ON telegram_acceptance(bot,id);
+ CREATE TRIGGER IF NOT EXISTS forget_event AFTER DELETE ON telegram_events BEGIN
+ DELETE FROM telegram_acceptance WHERE bot=old.bot AND id=old.id;
+ END;`);
+  const operations = createOperations({
+    db,
+    transaction,
+    now,
+    onChange: row => {
+      if (row.status !== 'confirmed') return;
+      const { id, method, payload } = JSON.parse(row.intent);
+      const token = payload.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data;
+      if (token?.startsWith('hm:') && method === 'sendMessage') db.prepare("UPDATE acknowledgements SET state='waiting',message=? WHERE token=? AND state='sending'").run(JSON.parse(row.receipt).messages[0], token);
+      if (id != null) accept(row.owner, id, method, JSON.parse(row.receipt));
+      db.prepare("UPDATE network_operations SET intent='null' WHERE service=? AND owner=? AND operation=? AND part=?").run(row.service, row.owner, row.operation, row.part);
+    },
+  });
+  function accept(bot, id, method, receipt) {
+    if (!receipt) return;
+    db.prepare("UPDATE receipts SET state='handled',delivery='delivered',body=NULL,reason=NULL WHERE bot=? AND id=? AND state='claimed' AND NOT EXISTS(SELECT 1 FROM outgoing WHERE bot=? AND id=?)").run(bot, id, bot, id);
+    db.prepare('INSERT INTO telegram_acceptance VALUES(?,?,?,?,?)').run(bot, id, method, JSON.stringify(receipt), now());
+    db.prepare("UPDATE telegram_events SET state='complete',reason='Telegram accepted',body=NULL WHERE bot=? AND id=? AND state='missing' AND reason='required reply outstanding'").run(bot, id);
+  }
+  function capture(bot, update, command) {
+    const kind = Object.keys(update).find(key => key !== 'update_id') || 'unknown';
+    const message = update.message || update.edited_message || update.callback_query?.message;
+    const sensitive = parseTelegramCommandPrefix(message?.text)?.command === 'auth';
+    const visible = supported.has(kind) && (!sensitive || command);
+    const status = command ? 'command' : visible ? 'pending' : 'ignored';
+    const reason = visible ? null : sensitive ? 'authentication input withheld' : 'unsupported update';
+    db.prepare('INSERT OR IGNORE INTO telegram_events VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(bot, update.update_id, visible ? kind : 'other', message?.chat?.id ?? null, message?.message_thread_id || 0, message?.message_id ?? null, now(), status, reason, status === 'pending' ? JSON.stringify(update) : null, Number(command || kind === 'callback_query'));
+  }
+  function due(bot) {
+    const cutoff = now() - retentionDays * 86400000;
+    db.prepare("DELETE FROM acknowledgements WHERE bot=? AND state='acknowledged' AND next<?").run(bot, cutoff);
+    db.prepare("DELETE FROM network_operations WHERE rowid IN (SELECT rowid FROM network_operations n WHERE service='bot-api' AND owner=? AND status='confirmed' AND floor<? AND NOT EXISTS(SELECT 1 FROM network_operations other WHERE other.service=n.service AND other.owner=n.owner AND other.operation=n.operation AND other.status!='confirmed') LIMIT 100)").run(String(bot), cutoff);
+    db.prepare("DELETE FROM telegram_events WHERE rowid IN (SELECT rowid FROM telegram_events WHERE bot=? AND received<? AND state IN ('complete','ignored','command') AND NOT EXISTS(SELECT 1 FROM receipts r WHERE r.bot=telegram_events.bot AND r.id=telegram_events.id) LIMIT 100)").run(bot, cutoff);
+    return db
+      .prepare("SELECT body FROM telegram_events WHERE bot=? AND state='pending' ORDER BY received,id LIMIT 10")
+      .all(bot)
+      .map(row => JSON.parse(row.body));
+  }
+  const finish = (bot, id, reason) => db.prepare("UPDATE telegram_events SET state='ignored',body=NULL,reason=? WHERE bot=? AND id=? AND state='processing'").run(reason, bot, id);
+  async function handle(bot, update, ctx, next, policy) {
+    const id = update.update_id;
+    const mustReply = policy?.(ctx) ?? Boolean(update.callback_query);
+    if (!db.prepare("UPDATE telegram_events SET state='processing',required=? WHERE bot=? AND id=? AND state='pending'").run(Number(mustReply), bot, id).changes) return;
+    ctx.operationId = 'telegram-' + bot + '-' + id;
+    ctx.noReply = () => finish(bot, id, 'handler declined reply');
+    try {
+      const result = await next();
+      if (db.prepare('SELECT 1 FROM telegram_acceptance WHERE bot=? AND id=? AND receipt IS NOT NULL').get(bot, id)) db.prepare("UPDATE telegram_events SET state='complete',reason='Telegram accepted',body=NULL WHERE bot=? AND id=? AND state='processing'").run(bot, id);
+      else if (mustReply) db.prepare("UPDATE telegram_events SET state='missing',reason='required reply outstanding' WHERE bot=? AND id=? AND state='processing'").run(bot, id);
+      else finish(bot, id, 'no reply required');
+      return result;
+    } catch (error) {
+      db.prepare("UPDATE telegram_events SET state='missing',reason='handler interrupted' WHERE bot=? AND id=? AND state='processing'").run(bot, id);
+      throw error;
+    }
+  }
+  // For Bot API operations outside the command and lookup outboxes. Keep
+  // each native method, all JSON parameters and the original event linkage.
+  function adapter(send, immediate) {
+    return {
+      verify({ intent }, result) {
+        const receipt = receiptOf(intent.method, result, intent.payload);
+        if (receipt) return { status: 'confirmed', receipt };
+        return { status: intent.method.startsWith('editMessage') && result === undefined ? 'replayable' : 'unknown' };
+      },
+      async apply({ intent, signal }) {
+        try {
+          const result = await deliveryContext.run({ durable: true, stage: 'response', signal }, () => send(intent.method, immediate?.payload ?? intent.payload, { signal }));
+          if (immediate) immediate.result = result;
+          return result;
+        } catch (error) {
+          if (intent.method.startsWith('editMessage') && error.response?.error_code === 400 && /message is not modified/i.test(error.response.description)) return true;
+          if (immediate) immediate.error = error;
+          throw error;
+        }
+      },
+    };
+  }
+  async function send(bot, id, call, method, payload = {}, ...args) {
+    if (!required.has(method) || deliveryContext.getStore()?.stage) return call(method, payload, ...args);
+    const row = { service: 'bot-api', owner: bot, operation: id == null ? randomUUID() : 'event-' + id, part: 0 };
+    const immediate = { payload };
+    // An upload stream cannot be reconstructed from its enumerable fields.
+    const binary = Object.values(payload).some(value => value?.source != null || Buffer.isBuffer(value)) || payload.media?.some?.(item => item.media?.source != null);
+    if (binary) {
+      const event = db.prepare('INSERT INTO telegram_acceptance VALUES(?,?,?,NULL,?)').run(bot, id, method, now());
+      const result = await call(method, payload, ...args);
+      const proof = receiptOf(method, result, payload);
+      if (proof)
+        transaction(() => {
+          db.prepare('DELETE FROM telegram_acceptance WHERE rowid=?').run(event.lastInsertRowid);
+          accept(bot, id, method, proof);
+        });
+      return result;
+    }
+    transaction(() => {
+      row.part = db.prepare("SELECT coalesce(max(part)+1,0) n FROM network_operations WHERE service='bot-api' AND owner=? AND operation=?").get(String(bot), row.operation).n;
+      operations.enqueue({ ...row, intent: { id, method, payload } });
+    });
+    const status = await operations.run(row, adapter(call, immediate), args[0]?.signal);
+    if (immediate.error) throw immediate.error;
+    if (status !== 'confirmed') throw new Error('Telegram acceptance unresolved');
+    return immediate.result ?? true;
+  }
+  async function recover(bot, call, signal) {
+    const batch = operations.due('bot-api', bot);
+    await Promise.all(batch.map(row => operations.run(row, adapter(call), signal)));
+  }
+  return { capture, handle, due, send, recover, accept, wake: bot => operations.wake('bot-api', bot) };
+}
+export function eventHealth(db, now) {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='telegram_events'").get()) return;
+  const inbound = db.prepare('SELECT kind,state,reason,count(*) total,min(received) oldest FROM telegram_events GROUP BY kind,state,reason').all();
+  const scopes = db
+    .prepare(
+      `SELECT min(e.rowid) scope,max(e.msg) seen,max(CASE WHEN e.state IN ('complete','ignored') THEN e.msg ELSE p.msg END) processed,
+    sum(e.state IN ('pending','missing','processing') OR coalesce(r.state IN ('pending','routing','reading','claimed','launching','ambiguous','expired'),0)) unresolved
+    FROM telegram_events e LEFT JOIN processed p USING(bot,chat,topic) LEFT JOIN receipts r USING(bot,id) WHERE e.chat IS NOT NULL GROUP BY e.bot,e.chat,e.topic LIMIT 100`
+    )
+    .all();
+  for (const scope of scopes) scope.coverage = scope.unresolved ? 'pending' : 'unknown';
+  const unconfirmed = db.prepare('SELECT count(*) n FROM telegram_acceptance WHERE receipt IS NULL').get().n;
+  const outbound = db.prepare("SELECT status,reason,count(*) total,max(attempts) attempts,min(ready) next FROM network_operations WHERE service='bot-api' AND status!='confirmed' GROUP BY status,reason").all();
+  const accepted = db.prepare('SELECT count(*) n FROM telegram_acceptance WHERE receipt IS NOT NULL').get().n;
+  const acknowledgements = db.prepare('SELECT state,count(*) total FROM acknowledgements GROUP BY state').all();
+  return { acknowledgements, inbound, scopes, unconfirmed, outbound, accepted, pending: inbound.filter(r => ['processing', 'pending', 'missing'].includes(r.state)).reduce((n, r) => n + r.total, 0), recipientDelivery: 'unknown', read: 'unknown', at: now };
+}

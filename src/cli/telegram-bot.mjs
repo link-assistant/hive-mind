@@ -261,9 +261,10 @@ const startIntake = config.dryRun
   : await (
       await import('../lib/telegram/state/intake.mjs')
     ).installIntake(bot, {
-      onPoll: () => {
-        lastPoll = Date.now();
+      onPoll: (at = Date.now()) => {
+        lastPoll = at;
       },
+      buffered: process.env.HIVE_MIND_TELEGRAM_BUFFERED_INTAKE === '1',
       dir: resolveBotStateDir(),
       startedAt: BOT_START_TIME,
       allowed: isTopicAuthorized,
@@ -1037,36 +1038,7 @@ registerLeakNotifier(async ({ owner, repo, prNumber, tokenHits = [] }) => {
 if (VERBOSE) {
   bot.on('message', (ctx, next) => {
     const msg = ctx.message;
-    console.log('[VERBOSE] Message:', {
-      chatId: ctx.chat?.id,
-      chatType: ctx.chat?.type,
-      isForum: ctx.chat?.is_forum,
-      isTopicMsg: msg?.is_topic_message,
-      threadId: msg?.message_thread_id,
-      date: msg?.date,
-      text: msg?.text?.substring(0, 100),
-      user: ctx.from?.username || ctx.from?.id,
-      botStartTime: BOT_START_TIME,
-      isOld: isOldMessage(ctx),
-      isForwarded: isForwardedOrReply(ctx),
-      isAuthorized: isChatAuthorized(ctx.chat?.id),
-    });
-    if (msg) {
-      console.log('[VERBOSE] Msg fields:', Object.keys(msg));
-      // Log entities for command matching diagnostics (issue #1207)
-      if (msg.entities) {
-        console.log('[VERBOSE] Entities:', JSON.stringify(msg.entities));
-      }
-      console.log('[VERBOSE] Forward/reply:', {
-        forward_origin: msg.forward_origin,
-        forward_from: msg.forward_from,
-        forward_from_chat: msg.forward_from_chat,
-        forward_date: msg.forward_date,
-        reply_to_message: msg.reply_to_message,
-        reply_id: msg.reply_to_message?.message_id,
-        forum_topic_created: msg.reply_to_message?.forum_topic_created,
-      });
-    }
+    console.log('[VERBOSE] Message:', { chatType: ctx.chat?.type, topic: Boolean(msg?.is_topic_message), entityCount: msg?.entities?.length ?? 0, isOld: isOldMessage(ctx), isForwarded: isForwardedOrReply(ctx), isAuthorized: isChatAuthorized(ctx.chat?.id) });
     return next();
   });
 }
@@ -1112,9 +1084,12 @@ bot.on('message', async (ctx, next) => {
     }
   }
   const handler = fallbackHandlers[extracted.command];
-  if (!handler) return next();
+  if (!handler) {
+    ctx.noReply?.();
+    return next();
+  }
   // Log that fallback was triggered - this indicates bot.command() entity matching failed
-  console.warn(`[WARNING] Command /${extracted.command} matched by text fallback, not by entity-based bot.command(). ` + `Entities: ${JSON.stringify(ctx.message.entities || [])}. ` + `User: ${ctx.from?.username || ctx.from?.id}. ` + `This may indicate a Telegram client entity issue (issue #1207).`);
+  console.warn(`[WARNING] Command /${extracted.command} matched by text fallback, not by entity-based bot.command(). ` + `Entity count: ${ctx.message.entities?.length ?? 0}. ` + `This may indicate a Telegram client entity issue (issue #1207).`);
 
   await handler(ctx);
 });
@@ -1246,6 +1221,7 @@ if (!supervised) startSessionMonitoringOnce();
 launchBotWithRetry(
   bot,
   {
+    bufferedIntake: !config.dryRun && process.env.HIVE_MIND_TELEGRAM_BUFFERED_INTAKE === '1',
     allowedUpdates: TELEGRAM_ROUTING_UPDATES,
     dropPendingUpdates: false, // Checkpoint and revalidate retained updates on reconnect.
   },

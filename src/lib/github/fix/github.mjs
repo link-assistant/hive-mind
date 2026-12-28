@@ -14,6 +14,7 @@
  * stop the issue from being generated from the data that *was* readable.
  */
 
+import { checksForHead, statusesForHead } from '../../../ci-state/lib/provider.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { spawn } from 'child_process';
 import { describeChildExit } from '../../runtime/child-exit.mjs';
@@ -297,10 +298,8 @@ export async function getHeadChecks(repository, sha, run) {
   if (!repository.url.startsWith('https://github.com/')) return [];
   const root = `repos/${repository.fullName}/commits/${sha}`;
   const pages = async path => JSON.parse(await commandOutput(run, 'gh', ['api', `${root}/${path}?per_page=100`, '--paginate', '--slurp']));
-  const checks = (await pages('check-runs')).flatMap(page => page.check_runs).filter(check => check.app?.slug !== 'github-actions');
-  for (const { statuses } of await pages('status')) {
-    for (const { context, state, target_url: targetUrl } of statuses) checks.push({ name: context, html_url: targetUrl, status: state === 'pending' ? 'pending' : 'completed', conclusion: state === 'pending' ? null : state });
-  }
+  const checks = checksForHead(await pages('check-runs'), sha).filter(check => check.app.slug !== 'github-actions');
+  checks.push(...statusesForHead(await pages('status'), sha));
   return checks.map(check => ({ ...check, head_sha: sha }));
 }
 

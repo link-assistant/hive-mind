@@ -2,6 +2,7 @@
  * Only unclaimed commands may be replayed. A crash after a claim needs
  * reconciliation with the queue or detached worker, never a blind replay.
  */
+import { accountHealth } from './account-intake.mjs';
 import { boundedProbe } from '../../runtime/probe-deadline.mjs';
 import { acknowledgementStore } from './acknowledgements.mjs';
 import { createEvents, eventHealth } from './events.mjs';
@@ -76,7 +77,7 @@ function report(db, now) {
   const unverifiable = polls.filter(row => row.gap || row.ageMs >= replayLifetime).length;
   if (unverifiable) gaps.push({ reason: 'polling beyond Telegram retention', count: unverifiable });
   const lag = db.prepare('SELECT count(*) AS topics, max(msg) AS lastProcessed FROM processed').get();
-  return { events: eventHealth(db, now), intervals, polls, results, uncertain: db.prepare('SELECT count(*) n FROM outgoing WHERE next=?').get(inFlight).n, gaps, topics: lag.topics, lastProcessed: lag.lastProcessed, pending: stats.pending, oldestMs: stats.oldest ? now - stats.oldest : 0, preview, recent, checkpoints: db.prepare("SELECT high,at,max(0,? - at) ageMs,(SELECT count(*) FROM receipts r WHERE r.bot=c.bot AND r.id<=c.high AND r.state IN ('pending','routing','claimed','reading','launching','ambiguous','expired')) unresolvedThroughCheckpoint FROM checkpoints c").all(now), outgoing: db.prepare('SELECT count(*) n FROM outgoing WHERE next<?').get(inFlight).n };
+  return { accounts: accountHealth(db, now), events: eventHealth(db, now), intervals, polls, results, uncertain: db.prepare('SELECT count(*) n FROM outgoing WHERE next=?').get(inFlight).n, gaps, topics: lag.topics, lastProcessed: lag.lastProcessed, pending: stats.pending, oldestMs: stats.oldest ? now - stats.oldest : 0, preview, recent, checkpoints: db.prepare("SELECT high,at,max(0,? - at) ageMs,(SELECT count(*) FROM receipts r WHERE r.bot=c.bot AND r.id<=c.high AND r.state IN ('pending','routing','claimed','reading','launching','ambiguous','expired')) unresolvedThroughCheckpoint FROM checkpoints c").all(now), outgoing: db.prepare('SELECT count(*) n FROM outgoing WHERE next<?').get(inFlight).n };
 }
 
 export function intakeHealth(dir, { receipts = false } = {}) {
@@ -466,7 +467,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
       });
     }
   }
-  return { unverified: bot => unverified(db, bot), account: accountOutbox({ db, transaction, now }), transport: botTransport(db), lastPoll: bot => db.prepare('SELECT at FROM polls WHERE bot=?').get(bot)?.at, acknowledgements: acknowledgementStore(db, now), events, history: historyReader(db, now, capture, transaction), poll, results, capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
+  return { unverified: bot => unverified(db, bot), account: accountOutbox({ db, transaction, now, retentionDays }), transport: botTransport(db), lastPoll: bot => db.prepare('SELECT at FROM polls WHERE bot=?').get(bot)?.at, acknowledgements: acknowledgementStore(db, now), events, history: historyReader(db, now, capture, transaction), poll, results, capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
 }
 
 async function sendWithReceipt(receipt, api, method, payload, args, durable = true) {

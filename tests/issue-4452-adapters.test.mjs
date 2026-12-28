@@ -97,3 +97,189 @@ for (const kind of accounts)
     assert.equal(resumed.status('stable', 1).receipt.messageId, 18);
     assert.equal(reopened.health().events.outbound.length, 0);
   });
+
+function accountFixture(kind, effects) {
+  const td = kind === 'tdl';
+  async function invoke(request) {
+    effects.push(request);
+    if (effects.length === 1) throw Object.assign(new Error('lost response'), { code: 'ECONNRESET' });
+    if (td) return { _: 'message', chat_id: 7, id: 18 };
+    return { updates: [{ _: 'updateMessageID', random_id: request.params.random_id, id: 18 }] };
+  }
+  const adapter = { kind, protocol: protocols[kind], invoke, client: { invoke } };
+  const parts = ['one', 'two'].map(text => (td ? { chat_id: 7, input_message_content: { _: 'inputMessageText', text: { text } } } : { peer: { _: 'inputPeerSelf' }, message: text }));
+  return { adapter, parts };
+}
+const original = { id: 'message:7:8', chat: 7, topic: 2, message: 8, body: { text: '/limits secret' } };
+for (const kind of accounts)
+  test(kind + ' commits incoming pages before cursor advancement and retries only unresolved effects', async t => {
+    const { store, clock, options } = await fixture(t);
+    const effects = [];
+    const { adapter, parts } = accountFixture(kind, effects);
+    const client = store.account(10, adapter);
+    const updates = [original, { ...original, id: 'edit:7:8:1' }, { ...original, id: 'callback:43', message: 9 }];
+    const page = { cursor: { pts: 23 }, updates };
+    const handled = [];
+    const handle = async ({ event, operation }) => {
+      handled.push(operation);
+      if (event.id === original.id) return { parts, result: { value: 'private' } };
+      return { disposition: 'filtered' };
+    };
+    await assert.rejects(client.sync({ receive: async () => ({ ...page, updates: [original, {}] }), handle }), /Invalid/);
+    assert.equal(store.health().accounts.pending, 0);
+    await client.sync({
+      receive: async ({ cursor }) => {
+        assert.equal(cursor, null);
+        return page;
+      },
+    });
+    assert.equal(store.health().accounts.pending, 3);
+    clock.time += 96 * 3600000;
+    const reopened = await openIntake(options.dir, options);
+    t.after(() => reopened.close());
+    const resumed = reopened.account(10, adapter, async () => ({ status: 'confirmed', messageId: 17 }));
+    await resumed.sync({
+      receive: async ({ cursor }) => {
+        assert.deepEqual(cursor, page.cursor);
+        return page;
+      },
+      handle,
+    });
+    assert.equal(handled.length, 3);
+    assert.equal(new Set(handled).size, 3);
+    assert.equal(effects.length, 1);
+    assert.equal(store.health().accounts.scopes[0].processed, 9);
+    assert.equal(store.health().accounts.scopes[0].unresolved, 1);
+    assert.doesNotMatch(JSON.stringify(store.health()), /secret|private|message:7|"pts"/);
+    clock.time += 60000;
+    await resumed.sync({ handle });
+    await resumed.sync({ handle });
+    assert.equal(effects.length, 2);
+    assert.equal(handled.length, 3);
+    assert.equal(store.health().accounts.pending, 0);
+    assert.equal(resumed.status(handled[0]).receipt.messageId, 17);
+    assert.equal(resumed.status(handled[0], 1).receipt.messageId, 18);
+    assert.throws(() => reopened.account(10, accountFixture(kind === 'tdl' ? 'gramjs' : 'tdl', []).adapter), /changed/);
+  });
+
+test('account takeover fences stale pages and requires proof before resuming an interrupted handler', async t => {
+  const { store, clock, options } = await fixture(t);
+  const { adapter, parts } = accountFixture('gramjs', []);
+  const first = store.account(10, adapter);
+  const reopened = await openIntake(options.dir, options);
+  t.after(() => reopened.close());
+  const second = reopened.account(10, adapter);
+  let calls = 0;
+  const handle = async () => {
+    calls++;
+    throw new Error('ambiguous');
+  };
+  const receive = async () => ({ cursor: 2, updates: [original] });
+  await assert.rejects(
+    first.sync({
+      receive: async () => {
+        await assert.rejects(second.sync({ receive }), /owner/);
+        clock.time += 60000;
+        await second.sync({ receive, handle });
+        return { cursor: 1, updates: [{ ...original, id: 'late' }] };
+      },
+    }),
+    /owner/
+  );
+  clock.time += 60000;
+  await second.sync({
+    handle,
+    receive: async ({ cursor }) => {
+      assert.equal(cursor, 2);
+      return receive();
+    },
+  });
+  assert.equal(calls, 1);
+  assert.equal(store.health().accounts.pending, 1);
+  clock.time += 60000;
+  await second.sync({ handle, reconcile: async () => ({ status: 'confirmed', outcome: { parts } }) });
+  assert.equal(calls, 1);
+  assert.ok(store.health().events.outbound.some(row => row.status === 'verify'));
+});
+
+test('a missing account reply is visible and cannot be satisfied by a later no-reply disposition', async t => {
+  const { store } = await fixture(t);
+  const client = store.account(10, accountFixture('mtproto', []).adapter);
+  const receive = async () => ({ cursor: 5, updates: [original, { ...original, id: 'other', chat: 8 }] });
+  await client.sync({ receive, handle: async ({ event }) => (event.chat === 8 ? { disposition: 'no-reply' } : undefined) });
+  const health = store.health().accounts;
+  assert.equal(health.pending, 1);
+  assert.equal(health.inbound.find(r => r.state === 'missing').total, 1);
+  assert.throws(() => client.supplyReply(original.id, [{}]), /Invalid/);
+  const { parts } = accountFixture('mtproto', []);
+  assert.equal(client.supplyReply(original.id, parts), true);
+  assert.equal(client.supplyReply(original.id, parts), false);
+  assert.equal(store.health().accounts.pending, 1);
+});
+
+for (const kind of accounts.filter(name => name !== 'tdl'))
+  test(kind + ' bootstraps the current account state once and resumes slices without skipping an unverified interval', async t => {
+    const { store, options } = await fixture(t);
+    const initial = { pts: 12, qts: 0, date: 100, seq: 4 };
+    const checkpoint = { ...initial, pts: 13 };
+    const calls = [];
+    let response = { _: 'updates.state', ...initial };
+    const adapter = {
+      kind,
+      protocol: 'mtproto',
+      async invoke(request) {
+        calls.push(request);
+        return response;
+      },
+    };
+    const normalize = (update, group) => ({ ...original, id: group + ':' + update.id });
+    const first = store.account(10, adapter);
+    await first.sync({ receive: first.difference(normalize) });
+    assert.equal(calls[0].method, 'updates.getState');
+    assert.equal(store.health().accounts.pending, 0);
+    response = { _: 'updates.differenceSlice', intermediate_state: checkpoint, new_messages: [{ id: 8 }], other_updates: [{ id: 8 }], new_encrypted_messages: [] };
+    await first.sync({ receive: first.difference(normalize) });
+    assert.equal(calls[1].method, 'updates.getDifference');
+    assert.equal(calls[1].params.pts, 12);
+    assert.equal(store.health().accounts.pending, 2);
+    const db = await openIntake(options.dir, options);
+    t.after(() => db.close());
+    const client = db.account(10, adapter);
+    const receive = client.difference(normalize);
+    response = { _: 'updates.differenceTooLong', pts: 50000 };
+    await assert.rejects(client.sync({ receive }), /gap/);
+    assert.equal(store.health().accounts.streams[0].fault, 'gap');
+    response = { className: 'updates.Difference', state: initial, newMessages: [], otherUpdates: [], newEncryptedMessages: [] };
+    await assert.rejects(client.sync({ receive }), /cursor/);
+    response = { className: 'updates.DifferenceEmpty', date: 150, seq: 5 };
+    await client.sync({ receive });
+    response = { className: 'updates.Difference', state: { ...checkpoint, date: 160, seq: 6 }, newMessages: [], otherUpdates: [], newEncryptedMessages: [] };
+    await client.sync({ receive });
+    assert.equal(calls.at(-1).params.date, 150);
+    assert.ok(calls.slice(2).every(call => call.params.pts === 13));
+    assert.equal(store.health().accounts.pending, 2);
+  });
+
+test('periodic account startup processes retained work, stops cleanly and preserves deduplication after pruning', async t => {
+  const { store, clock } = await fixture(t);
+  const client = store.account(10, accountFixture('mtproto', []).adapter);
+  const receive = async () => ({ cursor: 5, updates: [original] });
+  await client.sync({ receive });
+  const controller = new AbortController();
+  let calls = 0;
+  const handle = async () => {
+    calls++;
+    return { disposition: 'no-reply' };
+  };
+  const running = client.start({ handle, signal: controller.signal });
+  await new Promise(resolve => setImmediate(resolve));
+  controller.abort();
+  await running;
+  assert.equal(calls, 1);
+  assert.equal(store.health().accounts.pending, 0);
+  clock.time += 8 * 86400000;
+  await client.sync({ handle });
+  assert.deepEqual(store.health().accounts.inbound, []);
+  await client.sync({ handle, receive });
+  assert.equal(calls, 1);
+});

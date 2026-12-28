@@ -130,7 +130,7 @@ export async function taskHealth({ identifier, recheck, audit } = {}) {
     coverageErrors: snapshot.errors.length,
     intake: intake.state,
     heartbeatAgeMs: age(instance.heartbeatAt),
-    degraded: !snapshot.consistent || report?.coverage.incomplete || ['missing', 'unreadable'].includes(journal.state) || Boolean(journal.malformed) || rows.some(row => row.stale) || probes?.resources?.some(r => r.code) || volumes.some(v => v.reason) || Boolean(receipts.events?.acknowledgements.some(row => row.state === 'escalated') || receipts.events?.pending || receipts.events?.unconfirmed || receipts.events?.outbound.length || receipts.polls?.some(poll => poll.disconnected || poll.ageMs > 120000) || receipts.results?.length || receipts.pending || receipts.gaps?.length || receipts.outgoing || receipts.uncertain || receipts.coverage) || stale || !probes || probes.degraded || !docker || !records,
+    degraded: !snapshot.consistent || report?.coverage.incomplete || ['missing', 'unreadable'].includes(journal.state) || Boolean(journal.malformed) || rows.some(row => row.stale) || probes?.resources?.some(r => r.code) || volumes.some(v => v.reason) || Boolean(receipts.accounts?.pending || receipts.accounts?.streams.some(row => row.fault || row.ageMs > 120000) || receipts.events?.acknowledgements.some(row => row.state === 'escalated') || receipts.events?.pending || receipts.events?.unconfirmed || receipts.events?.outbound.length || receipts.polls?.some(poll => poll.disconnected || poll.ageMs > 120000) || receipts.results?.length || receipts.pending || receipts.gaps?.length || receipts.outgoing || receipts.uncertain || receipts.coverage) || stale || !probes || probes.degraded || !docker || !records,
     probes,
     quota,
     queued: queued.length,

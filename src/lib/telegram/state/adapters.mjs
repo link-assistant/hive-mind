@@ -1,3 +1,4 @@
+import { accountIntake, differenceReader } from './account-intake.mjs';
 // Accept initialized Anygram adapters. Never discover accounts, open another
 // session or fall back to a different transport when verification fails.
 import { randomBytes } from 'node:crypto';
@@ -36,7 +37,7 @@ export function botTransport(db) {
 
 // Account adapters are intentionally separate from Bot API updates. They
 // have a different identity, cursor and schema. No inferred read receipts.
-export function accountOutbox({ db, transaction, now }) {
+export function accountOutbox({ db, transaction, now, retentionDays }) {
   const operations = createOperations({
     db,
     transaction,
@@ -99,6 +100,6 @@ export function accountOutbox({ db, transaction, now }) {
       const row = operations.get(key(operation, part));
       if (row) return { status: row.status, reason: row.reason, attempts: row.attempts, receipt: JSON.parse(row.receipt) };
     }
-    return { enqueue, status, recover, cancel: (operation, part = 0) => operations.cancel(key(operation, part)) };
+    return { ...(td ? {} : { difference: normalize => differenceReader(invoke, normalize) }), ...accountIntake({ db, transaction, now, retentionDays, account, service, enqueue, recover }), enqueue, status, recover, cancel: (operation, part = 0) => operations.cancel(key(operation, part)) };
   };
 }

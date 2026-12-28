@@ -19,6 +19,8 @@ import { constants, mkdir, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { buildFixCommandArgs } from '../commands/telegram-fix-args.mjs';
+import { parseAuthRequest } from '../commands/telegram-auth-command.mjs';
+import { isForwardedOrReply } from '../messages/telegram-message-filters.mjs';
 import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
 
 // Match unresolved commands throughout their replay lifetime. The incident
@@ -28,6 +30,26 @@ const replayLifetime = 86400000;
 const fileName = 'telegram-intake.sqlite';
 const retryDelay = attempt => Math.round(Math.min(300000, 3000 * 2 ** Math.min(7, attempt)) * (1 + Math.random() / 4));
 const messageOf = update => update.message || update.edited_message;
+
+// The independent receiver never forwards raw authentication input. Only
+// reconstruct values accepted by the command's closed action/provider lists.
+// An invalid request becomes a usage request. Preserve private-chat checks.
+function authEnvelope(update, mention) {
+  const m = update.message;
+  const { action, provider, error } = parseAuthRequest(m.text);
+  const command = mention ? '/auth@' + mention : '/auth';
+  const text = error ? command : command + ' --' + action + ' ' + provider;
+  const message = {
+    chat: { id: m.chat.id, type: m.chat.type },
+    from: { id: m.from.id, is_bot: false },
+    message_id: m.message_id,
+    message_thread_id: m.message_thread_id,
+    date: m.date,
+    text,
+    entities: [{ type: 'bot_command', offset: 0, length: command.length }],
+  };
+  return { update_id: update.update_id, message };
+}
 
 function report(db, now) {
   const unresolved = "state IN ('pending','routing','claimed','reading','launching','ambiguous','expired')";
@@ -68,7 +90,7 @@ export function intakeHealth(dir) {
   }
 }
 
-export async function openIntake(dir, { now = Date.now, startedAt = 0, retentionDays = 7 } = {}) {
+export async function openIntake(dir, { now = Date.now, startedAt = 0, retentionDays = 7, buffered = false } = {}) {
   if (!Number.isSafeInteger(retentionDays) || retentionDays < 2) throw new Error('Receipt retention must cover at least two days');
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, fileName);
@@ -186,8 +208,10 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
         const intent = createHash('sha256')
           .update([prefix.command, recipient, args, m.reply_to_message?.message_id || 0].join('\0'))
           .digest('hex');
-        // Never retain authentication material for replay.
         const sensitive = prefix.command === 'auth';
+        const refuseAuth = buffered && sensitive && (recipient || isForwardedOrReply({ message: m }));
+        const rejected = ignored || refuseAuth;
+        const envelope = rejected ? null : sensitive ? (buffered ? authEnvelope(update, prefix.botMention) : null) : update;
         const inserted = run(
           `INSERT OR IGNORE INTO receipts(bot,id,chat,topic,sender,msg,revision,received,intent,body,state,reason)
  VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -200,9 +224,9 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
           revision,
           now(),
           intent,
-          ignored || sensitive ? null : JSON.stringify(update),
-          ignored ? 'rejected' : 'pending',
-          ignored ? 'edited, forwarded or old' : null
+          envelope && JSON.stringify(envelope),
+          rejected ? 'rejected' : 'pending',
+          ignored ? 'edited, forwarded or old' : refuseAuth ? 'authentication target or origin' : null
         );
         if (inserted.changes) accepted.push(update.update_id);
       }
@@ -363,7 +387,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
     // or a computed response can never enter the handler through this path.
     run("UPDATE receipts SET state='pending',reason='resume lookup' WHERE bot=? AND state='reading' AND next<=?", bot, now());
     run("UPDATE receipts SET state='ambiguous',reason='verify handler outcome' WHERE bot=? AND state='claimed' AND next<=?", bot, now());
-    run("UPDATE receipts SET state='expired',reason='revalidate manually',body=NULL WHERE bot=? AND state IN ('pending','routing') AND body IS NULL AND next<=?", bot, now() - 60000);
+    run("UPDATE receipts SET state='expired',reason='revalidate manually',body=NULL WHERE bot=? AND state IN ('pending','routing') AND body IS NULL AND max(received,next)<=?", bot, now() - 60000);
     run('DELETE FROM edits WHERE rowid IN (SELECT rowid FROM edits WHERE bot=? AND received<? LIMIT 50)', bot, now() - 2 * 86400000);
     // Only edits have a known destination and can converge after a crash.
     // The in-flight direct send is retained until independent evidence arrives.
@@ -450,7 +474,7 @@ async function sendWithReceipt(receipt, api, method, payload, args, durable = tr
 
 export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, onPoll, now, readHistory, webhookSecret, replyPolicy, retentionDays, adapter, buffered = false }) {
   readHistory ??= trustedArchive(process.env, now);
-  const store = await openIntake(dir, { startedAt, now, retentionDays });
+  const store = await openIntake(dir, { startedAt, now, retentionDays, buffered });
   const capture = updates => {
     const ids = store.capture(bot.botInfo.id, updates, bot.botInfo.username);
     for (const id of ids) {

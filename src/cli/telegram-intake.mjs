@@ -17,7 +17,7 @@ if (process.argv.includes('--health')) {
   if (!process.env.TELEGRAM_BOT_TOKEN) throw new Error('A bot credential is required');
   const telegram = protectTelegramClient(new Telegram(process.env.TELEGRAM_BOT_TOKEN));
   const call = telegram.callApi.bind(telegram);
-  const store = await openIntake(dir, { startedAt: Math.floor(Date.now() / 1000) });
+  const store = await openIntake(dir, { startedAt: Math.floor(Date.now() / 1000), buffered: true });
   const controller = new AbortController();
   const { signal } = controller;
   for (const name of ['SIGINT', 'SIGTERM']) process.once(name, () => controller.abort());

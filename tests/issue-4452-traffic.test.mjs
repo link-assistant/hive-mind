@@ -1,4 +1,5 @@
 // @hive-mind-test-suite default,pr-essential
+import { registerAuthCommand } from '../src/lib/telegram/commands/telegram-auth-command.mjs';
 import { createHmac, randomBytes } from 'node:crypto';
 import { trustedArchive } from '../src/lib/telegram/state/archive.mjs';
 import { test } from 'node:test';
@@ -23,8 +24,8 @@ async function fixture(t) {
   });
   const state = { time: 100000, writes: [] };
   const options = { dir, now: () => state.time, startedAt: 90, allowed: () => true, webhookSecret: 'fixture' };
-  state.open = async () => {
-    const store = await openIntake(dir, options);
+  state.open = async (extra = {}) => {
+    const store = await openIntake(dir, { ...options, ...extra });
     stores.push(store);
     return store;
   };
@@ -351,4 +352,41 @@ test('a refused caption falls back inside the same ordered operation with the or
   ]);
   assert.equal(store.health().events.accepted, 1);
   assert.deepEqual(store.health().events.outbound, []);
+});
+test('the receiver retains only normalized auth actions and dispatch still checks the operator', async t => {
+  const state = await fixture(t);
+  const receiver = await state.open({ buffered: true });
+  const messages = [update(31, '/auth@test_bot --status gh'), update(32, '/auth private-input'), update(33, '/auth --login=codex'), update(34, '/auth@other_bot --login gh'), update(35, '/auth --status gh')];
+  messages[0].message.from.first_name = 'private-input';
+  messages[2].message.from.id = 65;
+  messages[4].message.forward_sender_name = 'private-input';
+  receiver.capture(10, messages, 'test_bot');
+  const pending = state.store.due(10);
+  assert.deepEqual(
+    pending.map(row => row.message.text),
+    ['/auth@test_bot --status gh', '/auth', '/auth --login codex']
+  );
+  assert.doesNotMatch(JSON.stringify(pending), /private-input/);
+  const bot = await state.boot({ buffered: true });
+  const calls = [];
+  registerAuthCommand(bot, {
+    allowedChats: [42],
+    runCommand: async (command, args) => {
+      calls.push([command, args]);
+      return { code: 0, stdout: 'ok' };
+    },
+  });
+  await Promise.all(pending.map(row => bot.handleUpdate(row)));
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0][1].includes('status'));
+  assert.equal(state.writes.filter(([, p]) => p.text?.includes('Usage: /auth')).length, 1);
+  assert.equal(state.writes.filter(([, p]) => p.text?.includes('only available to owners')).length, 1);
+  assert.equal(state.store.health().pending, 0);
+});
+test('a concurrent recovery scan cannot expire a fresh inline auth command before dispatch', async t => {
+  const state = await fixture(t);
+  const event = update(45, '/auth --status gh');
+  state.store.capture(10, [event]);
+  assert.deepEqual(state.store.due(10), []);
+  assert.ok(state.store.begin(10, event).claim());
 });

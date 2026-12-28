@@ -37,6 +37,8 @@ node examples/issue-4452-telegram.mjs buffered
 
 For Hive Mind use `HIVE_MIND_TELEGRAM_BUFFERED_INTAKE=1` on the normal consumer with the same token and directory. Keep a single application consumer. Stop only the example consumer, send /hello, check polling health and restart the consumer. The offline tests advance a simulated clock by 25 and 96 hours, then repeat with every receiver down. Same-host replicas cover process loss. Host or volume failure needs an independent archive. SQLite on an arbitrary network share is unsupported.
 
+The independent receiver keeps only the recognized action and provider for /auth, along with the routing metadata needed for authorization. Unknown input becomes a usage request. Commands addressed to a different bot, forwards and replies cannot become login requests. The handler checks private chat and current operator access before calling the provider. Keep device codes and credential-bearing output out of replay storage.
+
 ## Trusted history
 
 An opt-in archive supplies original Bot API updates. The receiver never assumes a user identity. Set `HIVE_MIND_TELEGRAM_ARCHIVE` to a protected directory, `HIVE_MIND_TELEGRAM_ARCHIVE_CONSENT=1`, `HIVE_MIND_TELEGRAM_ARCHIVE_SCOPES` to a comma-separated allowlist of numeric bot_chat_topic tuples (topic zero outside forums), and `HIVE_MIND_TELEGRAM_ARCHIVE_KEY_FILE` to an owner-only file containing at least 32 independent random bytes. The key grants replay authority. Never use a bot token for it.

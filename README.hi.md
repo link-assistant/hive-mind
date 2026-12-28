@@ -514,11 +514,10 @@ mergeable होने तक wait करता है। Merge-conflict skips �
 #### `/fix` - CI/CD और dependencies स्वतः ठीक करें
 
 ```
-/fix <github-repository-url> --ci-cd [options]
-/fix <github-repository-url> --update-all-dependencies [options]
+/fix <repository-url> (--all | --ci-cd | --update-all-dependencies) [options]
 
 Examples:
-/fix https://github.com/owner/repo --ci-cd
+/fix owner/repo --all
 /fix owner/repo --ci-cd --tool codex --model gpt-5.5 --think max
 /fix owner/repo --ci-cd --dry-run
 /fix owner/repo --ci-cd --no-solve
@@ -527,6 +526,8 @@ Examples:
 /fix owner/repo --update-all-dependencies --no-merge-dependabot-prs
 /fix owner/repo --update-all-dependencies --dependabot-wait-timeout 60
 ```
+
+`/fix --all` पहले CI/CD की जाँचें सफल होने तक उन्हें ठीक करता है, फिर निर्भरताएँ अपडेट करता है और अंत में अपडेट के बाद आई CI/CD की समस्याएँ ठीक करता है। हर चरण में अधिकतम तीन प्रयास होते हैं। अपडेट कम से कम एक बार चलता है और खुले Dependabot PR रहने पर दोहराया जाता है, जब तक कि आप `--no-merge-dependabot-prs` न दें। डिफ़ॉल्ट ब्रांच पर किसी निर्भरता का मेजर या माइनर संस्करण बढ़ने पर भी अपडेट दोहराने के लिए `--repeat-on-major-minor` जोड़ें। लंबित CI जाँचें अपडेट रोकती हैं। पूर्वावलोकन के लिए `--dry-run` या सिर्फ़ अगला इश्यू बनाने के लिए `--no-solve` इस्तेमाल करें।
 
 `/fix --ci-cd` लक्ष्य रिपॉज़िटरी की भाषाओं का पता लगाता है, डिफ़ॉल्ट ब्रांच के नवीनतम कमिट और उसके CI/CD रनों
 की जाँच करता है, और स्वचालित रूप से एक CI/CD सुधार issue बनाता है (मानक प्रॉम्प्ट और

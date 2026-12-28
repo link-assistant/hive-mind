@@ -1,0 +1,25 @@
+title:	`/fix --all`
+state:	OPEN
+author:	konard (Konstantin Diachenko)
+labels:	documentation, enhancement
+comments:	0
+assignees:
+projects:
+milestone:
+issue-type:	Feature
+parent:
+sub-issues:
+sub-issues-completed:
+blocked-by:
+blocking:
+number:	4458
+--
+We need to add `/fix --all`, option that will loop `/fix --cd-cd` up to 3 times, once CI/CD is fully green we loop `/fix --update-all-dependencies` up to 3 times, until no more dependabot pull requests (enabled by default) and no detectable major/minor versions applied (that should be implemented but disabled by default), and if CI/CD will be red after updates we go back to looping of `/fix --cd-cd` up to 3 times.
+
+So `/fix --all` is looping of `/fix --cd-cd`, after that looping of `/fix --update-all-dependencies`, and after that looping of `/fix --cd-cd`.
+
+So it will effectively do total maintenance for any repository.
+
+We need to collect data related about the issue to this repository, make sure we compile that data to `./dev/log/issues/{i-id}/pulls/{p-id}` folder, and use it to do deep case study analysis (also make sure to search online for additional facts and data), list of each and all requirements from the issue, and propose possible solutions and solution plans for each requirement (we should also check known existing components/libraries online, that solve similar problem or can help in solutions).
+
+Please plan and execute everything in this single pull request and a single working session, you have unlimited time and context, as context auto-compacts and you can continue indefinitely, until each and every requirement fully addressed, and everything is totally done.

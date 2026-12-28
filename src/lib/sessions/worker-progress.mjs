@@ -16,7 +16,7 @@ export function workerEvidence(data) {
   }
   if (result.local && result.pushed && Number.isSafeInteger(data.ahead) && data.ahead >= 0) result.ahead = data.ahead;
   if (result.local && data.pinned === true) result.pinned = true;
-  if (result.pushed && ['running', 'success', 'failure', 'cancelled', 'completed', 'none'].includes(data.ci)) result.ci = data.ci;
+  if (result.pushed && ['running', 'success', 'failure', 'cancelled', 'skipped', 'completed', 'none'].includes(data.ci)) result.ci = data.ci;
   if (result.pushed && Number.isSafeInteger(data.run) && data.run > 0) result.run = data.run;
   if (['ci', 'sleep'].includes(data.wait) && (data.wake == null || timestamp(data.wake))) {
     result.wait = data.wait;
@@ -50,7 +50,7 @@ export function workerStatus(worker, now) {
     if (!worker.wake) return 'Sleep observed · deadline unknown' + (worker.wait === 'ci' ? ' · CI ' + (worker.ci ?? 'unknown') : '');
     if (now >= Date.parse(worker.wake)) return 'Wake overdue';
     if (worker.wait === 'sleep') return 'Planned sleep';
-    if (['success', 'failure', 'cancelled', 'completed'].includes(worker.ci)) return 'CI finished before wake';
+    if (['success', 'failure', 'cancelled', 'skipped', 'completed'].includes(worker.ci)) return 'CI finished before wake';
     return 'Waiting for CI';
   }
   if (now - Date.parse(worker.activity || worker.at) >= 600000) return 'No recent work observed · possibly stalled';

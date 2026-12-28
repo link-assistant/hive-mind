@@ -1,9 +1,9 @@
 import { currentHost } from './context.mjs';
 
 // Discard credentials and reject local paths or remotes on a different host.
-export function remoteRepositoryPath(url) {
+export function remoteRepositoryPath(url, host = currentHost()) {
   const remote = /^(?:https:\/\/(?:[^/@]+@)?|(?:ssh:\/\/)?git@)([\w.-]+)[:/]([\w.-]+(?:\/[\w.-]+)*\/[\w.-]+?)(?:\.git)?$/.exec(url.trim());
-  return remote?.[1].toLowerCase() === currentHost().hostname ? remote[2] : null;
+  return remote?.[1].toLowerCase() === host.hostname ? remote[2] : null;
 }
 
 export async function branchPushRepository({ $, tempDir, branchName }) {

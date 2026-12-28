@@ -39,16 +39,17 @@ export async function taskCredentials(provider, env, run = execute) {
 export const missingFeature = error => error.code === 'ENOENT' || /^\s*(?:error:\s*)?(?:unknown (?:command|flag|shorthand flag)|unrecognized option|unsupported (?:command|flag)|unknown JSON field)\b/i.test(error.stderr || '');
 
 export class Transport {
-  constructor(name, { run = execute, fetch = globalThis.fetch, env = process.env, trace, apiOnly = false } = {}) {
+  constructor(name, { run = execute, fetch = globalThis.fetch, env = process.env, trace, signal, apiOnly = false } = {}) {
     this.host = hosts[name];
     this.run = run;
     this.fetch = fetch;
     this.env = env;
+    this.signal = signal;
     this.trace = trace;
     this.apiOnly = apiOnly;
   }
 
-  async request(endpoint, { method = 'GET', body, raw = false, headersOnly = false, form, signal, redirects = 0 } = {}) {
+  async request(endpoint, { method = 'GET', body, raw = false, headersOnly = false, form, signal = this.signal, redirects = 0 } = {}) {
     const { name, api, cliTool, hostname } = this.host;
     const graphql = name === 'gitlab' && endpoint === 'graphql';
     const url = new URL(endpoint, api);

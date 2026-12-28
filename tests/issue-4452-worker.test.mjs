@@ -158,3 +158,59 @@ test('manager excludes quoted, future, malformed and prior-attempt samples and a
   assert.equal(report.worker.pushed, sample.pushed);
   assert.doesNotMatch(JSON.stringify(report.worker), /private/);
 });
+
+import { GitHostingProvider } from '../src/lib/git-hosting/provider.mjs';
+import { statuses } from '../src/lib/git-hosting/checks.mjs';
+for (const name of ['gitlab', 'bitbucket'])
+  test(name + ' observer preserves local evidence and checks the exact fork pipeline', async t => {
+    const tempDir = await fixture(t);
+    const git = (...args) => execFileSync('git', args, { cwd: tempDir, encoding: 'utf8' }).trim();
+    const commit = () => git('-c', 'user.name=Example', '-c', 'user.email=fixture@example.test', 'commit', '-q', '--allow-empty', '-m', 'change');
+    git('init', '-q', '-b', 'topic');
+    commit();
+    const pushed = git('rev-parse', 'HEAD');
+    const gl = name === 'gitlab';
+    const owner = gl ? 'team/subgroup' : 'team';
+    const api = new GitHostingProvider(name);
+    const target = { owner, repo: 'project', number: 7, type: 'pull' };
+    const params = { tempDir, branchName: 'topic', owner, repo: 'project', prNumber: 7, prUrl: api.buildUrl(target), hostingProvider: api };
+    const offline = await openWorkerGit(params);
+    const fork = gl ? 'fork/sub/project' : 'fork/project';
+    git('remote', 'add', 'origin', 'git@' + api.client.host.hostname + ':' + fork + '.git');
+    const probe = await openWorkerGit(params);
+    commit();
+    assert.equal((await offline()).localCount, 1);
+    let sha = pushed;
+    const paths = [];
+    api.client.request = async path => {
+      paths.push(path);
+      if (path === api.route(target)) return gl ? { iid: 7, source_branch: 'topic', sha: pushed, source_project_id: 5, target_project_id: 2 } : { id: 7, source: { branch: { name: 'topic' }, commit: { hash: pushed }, repository: { full_name: fork } } };
+      if (path === 'projects/5') return { id: 5, path_with_namespace: fork };
+      if (!path.includes('/pipelines?')) throw new Error('unexpected path');
+      return gl ? [{ id: 4, ref: 'topic', sha, status: 'canceled' }] : { values: [{ uuid: '{aaaaaaaa-bbbb-4444-8888-cccccccccccc}', target: { commit: { hash: sha }, ref_name: 'topic' }, state: { result: { name: 'STOPPED' } } }] };
+    };
+    const result = await probe();
+    assert.equal(result.pushed, pushed);
+    assert.equal(result.ahead, 1);
+    assert.equal(result.pinned, true);
+    assert.equal(result.ci, 'cancelled');
+    assert.ok(paths.at(-1).includes(api.path({ owner: fork.slice(0, -8), repo: 'project' })));
+    sha = 'b'.repeat(40);
+    assert.equal((await probe()).ci, undefined);
+  });
+
+test('native commit statuses distinguish skipped, cancelled and unknown and validate commit identity', async () => {
+  const api = new GitHostingProvider('gitlab');
+  const sha = 'a'.repeat(40);
+  const target = { owner: 'a', repo: 'b' };
+  for (const [status, state] of [
+    ['skipped', 'skipped'],
+    ['canceled', 'cancelled'],
+    [undefined, 'unknown'],
+  ]) {
+    api.client.list = async () => [{ name: 'lint', id: 1, status, sha }];
+    assert.equal((await statuses(api, target, sha))[0].state, state);
+  }
+  api.client.list = async () => [{ name: 'lint', id: 1, status: 'success', sha: 'b'.repeat(40) }];
+  await assert.rejects(statuses(api, target, sha), /identity/);
+});

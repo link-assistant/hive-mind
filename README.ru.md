@@ -515,11 +515,10 @@ pull request, например на предыдущую команду `/codex 
 #### `/fix` — Автоматическое исправление CI/CD и зависимостей
 
 ```
-/fix <github-repository-url> --ci-cd [options]
-/fix <github-repository-url> --update-all-dependencies [options]
+/fix <repository-url> (--all | --ci-cd | --update-all-dependencies) [options]
 
 Examples:
-/fix https://github.com/owner/repo --ci-cd
+/fix owner/repo --all
 /fix owner/repo --ci-cd --tool codex --model gpt-5.5 --think max
 /fix owner/repo --ci-cd --dry-run
 /fix owner/repo --ci-cd --no-solve
@@ -528,6 +527,8 @@ Examples:
 /fix owner/repo --update-all-dependencies --no-merge-dependabot-prs
 /fix owner/repo --update-all-dependencies --dependabot-wait-timeout 60
 ```
+
+`/fix --all` исправляет CI/CD до успешного прохождения проверок, обновляет зависимости и исправляет возможные сбои CI/CD после обновления. На каждый этап даётся до трёх попыток. Обновление запускается хотя бы раз и повторяется при наличии открытых PR Dependabot, если не указан `--no-merge-dependabot-prs`. Добавьте `--repeat-on-major-minor`, чтобы повторять обновление при обнаружении повышения основной или дополнительной версии зависимости в ветке по умолчанию. Незавершённые проверки блокируют обновления. Для предварительного просмотра используйте `--dry-run`, для создания только следующей задачи — `--no-solve`.
 
 `/fix --ci-cd` определяет языки целевого репозитория, анализирует последний коммит ветки по умолчанию и его
 запуски CI/CD и автоматически создаёт issue для исправления CI/CD (используя стандартный промпт и шаблоны из

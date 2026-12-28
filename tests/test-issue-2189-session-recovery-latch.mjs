@@ -133,6 +133,7 @@ const persisted = deserializeSessionInfo(
   serializeSessionInfo({
     chatId: 42,
     startTime: new Date('2026-08-30T13:00:00.000Z'),
+    completionDelivery: 'confirmed',
     completionNotifiedAt: '2026-08-30T14:07:49.000Z',
     completionExitCode: 139,
     completionStatus: 'executed',

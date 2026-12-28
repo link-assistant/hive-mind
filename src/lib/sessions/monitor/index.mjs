@@ -321,7 +321,7 @@ export function untrackSession(sessionName, verbose = false, details = {}) {
  * @returns {number} Number of active sessions
  */
 export function getActiveSessionCount(verbose = false) {
-  const count = [...activeSessions.values()].filter(info => info.explicitResumePending || (!isSessionPaused(info) && !info.retainedForResume)).length;
+  const count = [...activeSessions.values()].filter(info => info.explicitResumePending || (!isSessionPaused(info) && !info.retainedForResume && !info.completionDelivery)).length;
   if (verbose) console.log(`[VERBOSE] Active sessions: ${count}`);
   return count;
 }
@@ -635,6 +635,16 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     const runner = options.isolationRunner || (await getIsolationRunner());
     await reconcileInterruptedResume({ sessionName, sessionInfo }, runner, verbose);
     return;
+  }
+  if (sessionInfo.completionDelivery && sessionInfo.completionDelivery !== 'confirmed' && bot.telegram?.deliverCompletion) {
+    const delivery = await bot.telegram.deliverCompletion(sessionName, sessionInfo);
+    if (delivery?.pending && delivery.pending !== 'missing') {
+      if (delivery.pending !== sessionInfo.completionDelivery) {
+        sessionInfo.completionDelivery = delivery.pending;
+        await persistSessionSnapshot(sessionName, sessionInfo);
+      }
+      return;
+    }
   }
   if (sessionInfo.retainedForResume) {
     if (sessionInfo.stopOutcome) {
@@ -1109,7 +1119,23 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       const notificationOptions = buildSessionNotificationOptions(sessionInfo, verbose);
       let delivered = true;
       try {
-        if (sessionInfo.messageId) {
+        // A resumed worker takes ownership of the old card. Never leave a
+        // stale completion edit queued against its replacement.
+        if (bot.telegram.deliverCompletion && !killRecovery.resumed) {
+          const result = await bot.telegram.deliverCompletion(sessionName, sessionInfo, message);
+          if (!result?.message_id) {
+            const state = result?.pending || 'verify';
+            if (sessionInfo.completionDelivery !== state) logEvent('session_completion_pending', { sessionName, state });
+            sessionInfo.completionDelivery = state;
+            sessionInfo.completionStatus = resolvedStatus || 'finished';
+            sessionInfo.completionExitCode = finalExitCode ?? null;
+            await persistSessionSnapshot(sessionName, sessionInfo);
+            return;
+          }
+          sessionInfo.completionDelivery = 'confirmed';
+          notifyFromChatId = sessionInfo.chatId;
+          notifyMessageId = result.message_id;
+        } else if (sessionInfo.messageId) {
           await safeEditMessageText(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, notificationOptions);
           notifyFromChatId = sessionInfo.chatId;
           notifyMessageId = sessionInfo.messageId;
@@ -1124,7 +1150,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           // The replacement owns the Telegram card and possibly the same
           // execution UUID. Finish the old PR report without polling it again.
           delivered = false;
-          console.warn(`[session-monitor] Telegram handoff failed for ${sessionName}: ${error.message}`);
+          console.warn('[session-monitor]', diagnoseFailure('Telegram handoff', error).message);
         }
       }
       // Latch successful delivery before best-effort fan-out and cleanup (#2189).
@@ -1195,8 +1221,9 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       });
       completeSession(sessionName, completionExitForAudit(finalExitCode), verbose, resolvedStatus);
     } catch (error) {
-      console.error(`Failed to send completion notification for ${sessionName}:`, error);
-      sessionInfo.lastNotificationError = error.message;
+      const diagnosis = diagnoseFailure('Completion notification', error);
+      console.error('[session-monitor]', diagnosis.message);
+      sessionInfo.lastNotificationError = diagnosis.publicMessage;
       sessionInfo.lastKnownStatus = statusResult?.status || sessionInfo.lastKnownStatus || null;
       sessionInfo.lastKnownExitCode = exitCode ?? sessionInfo.lastKnownExitCode ?? null;
       if (verbose) {

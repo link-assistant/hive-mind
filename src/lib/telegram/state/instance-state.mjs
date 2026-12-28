@@ -102,6 +102,7 @@ export function sessionToTask(sessionName, info = {}) {
     launchAttempt: info.launchAttempt,
     startup: info.startup,
     stopPending: info.stopPending || info.stopRequestedByUser ? 'yes' : undefined,
+    completionDelivery: info.completionDelivery,
     phase: progress.phase,
     phaseAt: progress.at,
     phaseReason: progress.reason,

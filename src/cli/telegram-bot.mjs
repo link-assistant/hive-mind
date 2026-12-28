@@ -486,7 +486,7 @@ registerAcceptInvitesCommand(bot, { ...sharedCommandOpts, detachHandler: handler
 const { registerMergeCommand } = await import('../lib/telegram/merge/command.mjs');
 const { handleMergeCommand } = registerMergeCommand(bot, { ...sharedCommandOpts, delegation, detachHandler: handler => detach(handler, { lane: mergeLane }) });
 const { registerSolveQueueCommand } = await import('../lib/telegram/solve/queue-command.mjs');
-const { handleSolveQueueCommand } = registerSolveQueueCommand(bot, { ...sharedCommandOpts, controllerStats: () => ({ sessions: getActiveSessionCount(), handlers: handlerWatchdog.getStats().running, background: getBackgroundTaskStats().running }), getSolveQueue, delegation, safeReply, resolveLocale: resolveLocaleFromTelegramCtx });
+const { handleSolveQueueCommand } = registerSolveQueueCommand(bot, { ...sharedCommandOpts, controllerStats: () => ({ deliveries: bot.telegram.deliverySummary?.(), sessions: getActiveSessionCount(), handlers: handlerWatchdog.getStats().running, background: getBackgroundTaskStats().running }), getSolveQueue, delegation, safeReply, resolveLocale: resolveLocaleFromTelegramCtx });
 // Issue #2202 (R5): /models lists the merged model catalogue per tool.
 const { registerModelsCommand } = await import('../lib/telegram/commands/telegram-models-command.mjs');
 const { handleModelsCommand } = registerModelsCommand(bot, { ...sharedCommandOpts, safeReply, detachHandler: handler => detach(handler, { lane: modelsLane }) });

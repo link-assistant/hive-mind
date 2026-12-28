@@ -90,6 +90,7 @@ const PERSISTABLE_FIELDS = [
   'logPath',
   'args',
   'completionNotifiedAt',
+  'completionDelivery',
   'completionRecordedFor',
   'completionExitCode',
   'completionStatus',

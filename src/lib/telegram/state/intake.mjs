@@ -38,7 +38,7 @@ function report(db, now) {
       row.execution = row.launches.at(-1)?.execution ?? null;
     }
   }
-  const results = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='network_operations'").get() ? db.prepare("SELECT r.rowid receipt,n.part,n.status,n.reason,n.attempts,n.ready,n.floor,n.lease FROM network_operations n JOIN receipts r ON r.bot=n.owner AND r.id=n.operation WHERE n.service='telegram' AND n.status!='confirmed' ORDER BY n.ready LIMIT 40").all() : [];
+  const results = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='network_operations'").get() ? db.prepare("SELECT r.rowid receipt,CASE WHEN n.operation LIKE 'completion-%' THEN 'completion' ELSE 'lookup' END kind,n.part,n.status,n.reason,n.attempts,n.ready,n.floor,n.lease FROM network_operations n LEFT JOIN receipts r ON r.bot=n.owner AND r.id=n.operation WHERE n.service='telegram' AND n.status!='confirmed' ORDER BY n.ready LIMIT 40").all() : [];
   const gaps = db.prepare('SELECT reason,count(*) AS count FROM clues GROUP BY reason').all();
   const lag = db.prepare('SELECT count(*) AS topics, max(msg) AS lastProcessed FROM processed').get();
   return { results, uncertain: db.prepare('SELECT count(*) n FROM outgoing WHERE next=?').get(inFlight).n, gaps, topics: lag.topics, lastProcessed: lag.lastProcessed, pending: stats.pending, oldestMs: stats.oldest ? now - stats.oldest : 0, preview, recent, checkpoints: db.prepare("SELECT high,at,max(0,? - at) ageMs,(SELECT count(*) FROM receipts r WHERE r.bot=c.bot AND r.id<=c.high AND r.state IN ('pending','routing','claimed','reading','launching','ambiguous','expired')) unresolvedThroughCheckpoint FROM checkpoints c").all(now), outgoing: db.prepare('SELECT count(*) n FROM outgoing WHERE next<?').get(inFlight).n };
@@ -428,6 +428,8 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
   };
   bot.telegram.reconcileReceipts = tasks => store.reconcile(bot.botInfo.id, tasks);
   const call = bot.telegram.callApi.bind(bot.telegram);
+  bot.telegram.deliverySummary = () => store.results.summary(bot.botInfo.id);
+  bot.telegram.deliverCompletion = (session, info, text, signal) => store.results.completion(bot.botInfo.id, call, session, info, text, signal);
   bot.telegram.restoreReceipt = (queue, task) => {
     const receipt = store.restore(bot.botInfo.id, queue);
     if (!receipt || (task?.messageId == null && !task?.replyToMessageId)) return receipt;

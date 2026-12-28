@@ -40,7 +40,9 @@ function commandText(key, params = {}, locale = null, fallback = key) {
  * @returns {{ handleSolveQueueCommand: Function }} The command handler for use in text fallback
  */
 export function controllerStatus(view, stats, at = new Date()) {
-  return ['Root bot responding at ' + at.toISOString(), 'Tracked sessions ' + stats.sessions + ' · active handlers ' + stats.handlers + ' · background jobs ' + stats.background, 'Orchestrator ' + (view.orchestratorStatus || 'no active connection'), 'Solve queue'].join('\n');
+  const pending = stats.deliveries;
+  const summary = pending ? ['Telegram results pending ' + pending.pending + ' · verifying ' + pending.verifying + ' · blocked ' + pending.blocked + (pending.next ? ' · next check ' + new Date(pending.next).toISOString() : '')] : [];
+  return ['Root bot responding at ' + at.toISOString(), 'Tracked sessions ' + stats.sessions + ' · active handlers ' + stats.handlers + ' · background jobs ' + stats.background, 'Orchestrator ' + (view.orchestratorStatus || 'no active connection'), ...summary, 'Solve queue'].join('\n');
 }
 
 export function registerSolveQueueCommand(bot, options) {

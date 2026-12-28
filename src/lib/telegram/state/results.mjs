@@ -1,6 +1,7 @@
 // The lookup owns computation. This adapter owns only its saved result.
 // Telegram can converge by editing a known ID. sendMessage has no client
 // idempotency key or history lookup, so an unknown send stays unresolved.
+import { createHash } from 'node:crypto';
 import { createOperations } from '../../network/operations.mjs';
 import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs';
 import { splitTelegramMessageText, stripTelegramMarkdown, isTelegramFormattingError } from '../messages/telegram-safe-reply.mjs';
@@ -19,6 +20,29 @@ export function createResultQueue({ db, transaction, now }) {
     },
   });
   db.exec("CREATE TRIGGER IF NOT EXISTS forget_results AFTER DELETE ON receipts BEGIN DELETE FROM network_operations WHERE service='telegram' AND owner=cast(old.bot AS TEXT) AND operation=cast(old.id AS TEXT); END;");
+  // Session notifications share Telegram pacing and the delivery journal,
+  // but have no incoming command to replay. Use a disjoint non-numeric ID.
+  async function completion(bot, send, session, info, text, signal) {
+    const id =
+      'completion-' +
+      createHash('sha256')
+        .update(JSON.stringify([session, info.executionUuid, info.startTime, info.killRecoveryAttempts || 0, info.chatId, info.messageId, info.messageThreadId]))
+        .digest('hex');
+    const key = { service, owner: bot, operation: id, part: 0 };
+    if (text == null && !operations.get(key)) return { pending: 'missing' };
+    if (!operations.get(key)) {
+      const chunks = splitTelegramMessageText(await sanitizeForPublication(text));
+      if (!chunks.length) throw new Error('Empty completion');
+      transaction(() => {
+        if (operations.get(key)) return;
+        for (const [part, chunk] of chunks.entries()) operations.enqueue({ ...key, part, intent: { chat_id: info.chatId, reply_to_message_id: info.replyToMessageId, message_thread_id: info.messageThreadId, ...(part === 0 && info.messageId && { message_id: info.messageId }), text: chunk, parse_mode: 'Markdown' } });
+      });
+    }
+    await deliver(bot, send, { id, signal });
+    const pending = db.prepare("SELECT status FROM network_operations WHERE service=? AND owner=? AND operation=? AND status!='confirmed' ORDER BY part LIMIT 1").get(service, String(bot), id);
+    if (pending) return { pending: pending.status };
+    return JSON.parse(operations.get(key).receipt);
+  }
   async function save(bot, id, attempt, placeholder, text) {
     const chunks = splitTelegramMessageText(await sanitizeForPublication(text));
     if (!chunks.length) throw new Error('Empty lookup result');
@@ -49,7 +73,10 @@ export function createResultQueue({ db, transaction, now }) {
           payload.text = stripTelegramMarkdown(payload.text);
         }
         const edit = Boolean(payload.message_id);
-        if (edit) delete payload.reply_to_message_id;
+        if (edit) {
+          delete payload.reply_to_message_id;
+          delete payload.message_thread_id;
+        }
         const method = edit ? 'editMessageText' : 'sendMessage';
         const started = Date.now();
         const correlation = deliveryId();
@@ -79,5 +106,9 @@ export function createResultQueue({ db, transaction, now }) {
     }
     if (id != null) return db.prepare('SELECT delivery FROM receipts WHERE bot=? AND id=?').get(bot, id)?.delivery === 'delivered';
   }
-  return { save, deliver, wake: bot => operations.wake(service, bot) };
+  function summary(bot) {
+    const row = db.prepare(`SELECT count(*) pending, sum(status='verify') verifying, sum(status='blocked') blocked, min(CASE WHEN status!='blocked' THEN max(ready,lease) END) next FROM network_operations WHERE service=? AND owner=? AND status!='confirmed' AND part=(SELECT min(part) FROM network_operations p WHERE p.service=network_operations.service AND p.owner=network_operations.owner AND p.operation=network_operations.operation AND p.status!='confirmed')`).get(service, String(bot));
+    return row.pending ? { ...row } : null;
+  }
+  return { save, deliver, completion, summary, wake: bot => operations.wake(service, bot) };
 }

@@ -46,7 +46,7 @@ import { readLastSessionIdFromLog } from './resume.mjs';
  * `PERSISTABLE_FIELDS` in lib/sessions/store.mjs) precisely so the latch and the
  * cache survive the restart that would otherwise replay the whole pipeline.
  */
-export const COMPLETION_STATE_FIELDS = ['completionNotifiedAt', 'completionExitCode', 'completionStatus', 'lastToolSessionId'];
+export const COMPLETION_STATE_FIELDS = ['completionNotifiedAt', 'completionDelivery', 'completionExitCode', 'completionStatus', 'lastToolSessionId'];
 
 /**
  * Whether this session's completion notification was already delivered.

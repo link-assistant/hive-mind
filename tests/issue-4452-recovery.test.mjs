@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { controllerStatus } from '../src/lib/telegram/solve/queue-command.mjs';
 import { openIntake } from '../src/lib/telegram/state/intake.mjs';
 import { runLookup } from '../src/lib/telegram/progress.mjs';
 import { createOperations } from '../src/lib/network/operations.mjs';
@@ -275,4 +276,37 @@ test('retain membership, edit and ambiguous send evidence beyond a day and twent
   assert.deepEqual(effects, [['editMessageText', 91]]);
   assert.equal(store.health().uncertain, 1);
   assert.equal(store.health().outgoing, 0);
+});
+
+test('session completion keeps a frozen result through monitor restart, deletion and reply fallback', async t => {
+  const dir = folder(t);
+  let now = 5000;
+  const open = () => openIntake(dir, { now: () => now });
+  const info = { chatId: 12, messageId: 19, messageThreadId: 22, replyToMessageId: 18, executionUuid: 'worker-one', startTime: 100 };
+  let store = await open();
+  const calls = [];
+  const send = async (method, payload) => {
+    calls.push([method, payload]);
+    if (calls.length === 1) throw interrupted('EAI_AGAIN');
+    if (method === 'editMessageText') throw Object.assign(new Error('message to edit not found'), { response: { error_code: 400 } });
+    return { message_id: 29 };
+  };
+  assert.deepEqual(await store.results.completion(9, send, 'task', info, 'original'), { pending: 'ready' });
+  assert.equal(store.health().results[0].kind, 'completion');
+  assert.match(controllerStatus({}, { deliveries: store.results.summary(9) }), /results pending 1 .*verifying 0 .*blocked 0 .*next check/);
+  assert.equal(store.results.summary(10), null);
+  assert.deepEqual(await store.results.completion(9, send, 'task', info), { pending: 'ready' });
+  store.close();
+  now += 100000;
+  store = await open();
+  t.after(() => store.close());
+  await store.deliver(9, send);
+  assert.deepEqual(await store.results.completion(9, send, 'task', info, 'later'), { message_id: 29 });
+  assert.equal(store.health().results.length, 0);
+  assert.deepEqual(
+    calls.map(([method]) => method),
+    ['editMessageText', 'editMessageText', 'sendMessage']
+  );
+  assert.equal(calls[0][1].message_thread_id, undefined);
+  assert.deepEqual(calls[2][1], { chat_id: 12, reply_to_message_id: 18, message_thread_id: 22, text: 'original', parse_mode: 'Markdown' });
 });

@@ -2,6 +2,7 @@
  * Only unclaimed commands may be replayed. A crash after a claim needs
  * reconciliation with the queue or detached worker, never a blind replay.
  */
+import { createResultQueue } from './results.mjs';
 import { deliveryContext, deliveryOutcome } from '../delivery.mjs';
 import { sqliteCode } from '../../runtime/sqlite-code.mjs';
 import { startupEvidence, taskUuidPattern } from '../../cli/tasks/launch-failure.mjs';
@@ -22,7 +23,7 @@ const retryDelay = attempt => Math.round(Math.min(300000, 3000 * 2 ** Math.min(7
 const messageOf = update => update.message || update.edited_message;
 
 function report(db, now) {
-  const unresolved = "state IN ('pending','routing','claimed','launching','ambiguous','expired')";
+  const unresolved = "state IN ('pending','routing','claimed','reading','launching','ambiguous','expired')";
   const stats = db.prepare(`SELECT count(*) pending,min(received) oldest FROM receipts WHERE ${unresolved}`).get();
   const preview = db.prepare(`SELECT rowid receipt,state,reason,attempts,queue,session,delivery,received,next FROM receipts WHERE ${unresolved} ORDER BY received LIMIT 40`).all();
   const recent = db.prepare('SELECT rowid receipt,state,reason,queue,session,delivery FROM receipts ORDER BY received DESC LIMIT 20').all();
@@ -36,9 +37,10 @@ function report(db, now) {
       row.execution = row.launches.at(-1)?.execution ?? null;
     }
   }
+  const results = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='network_operations'").get() ? db.prepare("SELECT r.rowid receipt,n.part,n.status,n.reason,n.attempts,n.ready,n.floor,n.lease FROM network_operations n JOIN receipts r ON r.bot=n.owner AND r.id=n.operation WHERE n.service='telegram' AND n.status!='confirmed' ORDER BY n.ready LIMIT 40").all() : [];
   const gaps = db.prepare('SELECT reason,count(*) AS count FROM clues GROUP BY reason').all();
   const lag = db.prepare('SELECT count(*) AS topics, max(msg) AS lastProcessed FROM processed').get();
-  return { gaps, topics: lag.topics, lastProcessed: lag.lastProcessed, pending: stats.pending, oldestMs: stats.oldest ? now - stats.oldest : 0, preview, recent, checkpoints: db.prepare("SELECT high,at,max(0,? - at) ageMs,(SELECT count(*) FROM receipts r WHERE r.bot=c.bot AND r.id<=c.high AND r.state IN ('pending','routing','claimed','launching','ambiguous','expired')) unresolvedThroughCheckpoint FROM checkpoints c").all(now), outgoing: db.prepare('SELECT count(*) n FROM outgoing WHERE next<?').get(inFlight).n };
+  return { results, gaps, topics: lag.topics, lastProcessed: lag.lastProcessed, pending: stats.pending, oldestMs: stats.oldest ? now - stats.oldest : 0, preview, recent, checkpoints: db.prepare("SELECT high,at,max(0,? - at) ageMs,(SELECT count(*) FROM receipts r WHERE r.bot=c.bot AND r.id<=c.high AND r.state IN ('pending','routing','claimed','reading','launching','ambiguous','expired')) unresolvedThroughCheckpoint FROM checkpoints c").all(now), outgoing: db.prepare('SELECT count(*) n FROM outgoing WHERE next<?').get(inFlight).n };
 }
 
 export function intakeHealth(dir) {
@@ -114,6 +116,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       throw error;
     }
   }
+  const results = createResultQueue({ db, transaction, now });
   // Compare all pages from a reconnect to the same pre-start boundary.
   // Advancing the high-water mark must not age out subsequent pages.
   const prior = new Map(
@@ -284,7 +287,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
         if (lease?.state !== 'routing' || lease.attempts !== row.attempts + 1) return false;
         const scope = [bot, row.chat, row.topic, row.sender, row.intent, row.id, row.received, replayLifetime];
         const matches = 'bot=? AND chat=? AND topic=? AND sender=? AND intent=? AND id<>? AND abs(received-?)<=?';
-        const uncertain = db.prepare(`SELECT state FROM receipts WHERE ${matches} AND state IN ('claimed','launching','ambiguous') LIMIT 1`).get(...scope);
+        const uncertain = db.prepare(`SELECT state FROM receipts WHERE ${matches} AND state IN ('claimed','reading','launching','ambiguous') LIMIT 1`).get(...scope);
         if (uncertain) {
           // The original receipt owns reconciliation. This refused resend
           // must not suppress a later request once the original resolves.
@@ -304,6 +307,11 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
     return {
       ...outcome(...key),
       queueId: row.queue,
+      resumeLookup: row.reason === 'waiting for connectivity' || row.reason === 'resume lookup',
+      beginLookup: () => run("UPDATE receipts SET state='reading',reason='lookup',next=? WHERE bot=? AND id=? AND attempts=? AND state='claimed' AND body IS NOT NULL", now() + 120000, ...key, row.attempts + 1).changes,
+      lookupProgress: message => run("INSERT OR REPLACE INTO notices SELECT bot,id,? FROM receipts WHERE bot=? AND id=? AND attempts=? AND state='reading'", message, ...key, row.attempts + 1),
+      waitLookup: (after = 0) => run("UPDATE receipts SET state='pending',reason='waiting for connectivity',next=? WHERE bot=? AND id=? AND attempts=? AND state='reading'", now() + Math.max(after, retryDelay(row.attempts)), ...key, row.attempts + 1).changes,
+      saveResult: (placeholder, text) => results.save(bot, row.id, row.attempts + 1, placeholder, text),
       replay: row.attempts > 0 || messageOf(update).date < startedAt || row.received < startedAt * 1000,
       claim,
       duplicate: () => duplicateReason,
@@ -322,19 +330,23 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
     };
   }
   function due(bot) {
+    // Only interrupted read-only work may regain a claim. A running launch
+    // or a computed response can never enter the handler through this path.
+    run("UPDATE receipts SET state='pending',reason='resume lookup' WHERE bot=? AND state='reading' AND next<=?", bot, now());
     run("UPDATE receipts SET state='ambiguous',reason='verify handler outcome' WHERE bot=? AND state='claimed' AND next<=?", bot, now());
-    run("UPDATE receipts SET state='expired',reason='revalidate manually',body=NULL WHERE bot=? AND state IN ('pending','routing') AND (received<? OR (body IS NULL AND next<=?))", bot, now() - replayLifetime, now() - 60000);
+    run("UPDATE receipts SET state='expired',reason='revalidate manually',body=NULL WHERE bot=? AND state IN ('pending','routing') AND ((received<? AND coalesce(reason,'') NOT IN ('waiting for connectivity','resume lookup')) OR (body IS NULL AND next<=?))", bot, now() - replayLifetime, now() - 60000);
     run('DELETE FROM edits WHERE rowid IN (SELECT rowid FROM edits WHERE bot=? AND received<? LIMIT 50)', bot, now() - 2 * 86400000);
     // Discard stale in-flight payloads, retaining the uncertain receipt.
     run('DELETE FROM outgoing WHERE bot=? AND next=? AND id IN (SELECT id FROM receipts WHERE bot=? AND received<?)', bot, inFlight, bot, now() - replayLifetime);
-    run("DELETE FROM notices WHERE bot=? AND NOT EXISTS(SELECT 1 FROM receipts r WHERE r.bot=notices.bot AND r.id=notices.id AND r.state IN ('pending','routing','claimed','queued'))", bot);
-    run("DELETE FROM receipts WHERE rowid IN (SELECT rowid FROM receipts WHERE bot=? AND received<? AND state IN ('handled','duplicate','rejected','cancelled','launched','failed') AND NOT EXISTS(SELECT 1 FROM outgoing o WHERE o.bot=receipts.bot AND o.id=receipts.id) LIMIT 50)", bot, now() - 7 * 86400000);
+    run("DELETE FROM notices WHERE bot=? AND NOT EXISTS(SELECT 1 FROM receipts r WHERE r.bot=notices.bot AND r.id=notices.id AND r.state IN ('pending','routing','claimed','reading','queued'))", bot);
+    run("DELETE FROM receipts WHERE rowid IN (SELECT rowid FROM receipts WHERE bot=? AND received<? AND state IN ('handled','duplicate','rejected','cancelled','launched','failed') AND coalesce(delivery,'') NOT IN ('pending','uncertain','blocked') AND NOT EXISTS(SELECT 1 FROM outgoing o WHERE o.bot=receipts.bot AND o.id=receipts.id) LIMIT 50)", bot, now() - 7 * 86400000);
     return db
       .prepare("SELECT body FROM receipts WHERE bot=? AND state IN ('pending','routing') AND next<=? AND body IS NOT NULL ORDER BY received LIMIT 5")
       .all(bot, now())
       .map(row => JSON.parse(row.body));
   }
-  async function deliver(bot, send) {
+  async function deliver(bot, send, signal) {
+    await results.deliver(bot, send, { signal });
     const rows = db.prepare('SELECT * FROM outgoing WHERE bot=? AND next<=? ORDER BY next LIMIT 5').all(bot, now());
     for (const row of rows) {
       const claimed = transaction(() => {
@@ -375,7 +387,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       });
     }
   }
-  return { capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
+  return { results, capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
 }
 
 async function sendWithReceipt(receipt, api, method, payload, args, durable = true) {
@@ -420,12 +432,14 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
     };
     return { ...receipt, telegram };
   };
+  let recover;
   bot.telegram.callApi = async (method, ...args) => {
     const result = await call(method, ...args);
     if (method === 'getUpdates') {
       try {
         capture(result);
         onPoll?.();
+        if (store.results.wake(bot.botInfo.id)) recover?.();
       } catch (error) {
         console.error('[intake] Poll receipt persistence failed. Offset withheld.', sqliteCode(error) || error.code || error.name);
         throw error;
@@ -466,6 +480,10 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
     let notice = receipt.notice();
     ctx.intake = {
       ...receipt,
+      deliverResult: async (placeholder, text, signal) => {
+        if (!(await receipt.saveResult(placeholder, text))) return false;
+        return store.results.deliver(botId, api, { id: ctx.update.update_id, signal });
+      },
       claim: () => {
         if (!receipt.claim()) return false;
         notice = receipt.notice();
@@ -521,7 +539,7 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
           // eslint-disable-next-line no-await-in-loop -- preserve command order within each replay batch
           await bot.handleUpdate(update);
         }
-        await store.deliver(bot.botInfo.id, call);
+        await store.deliver(bot.botInfo.id, call, signal);
         if (Date.now() >= nextScan) {
           nextScan = Date.now() + 30000;
           await store.scan(bot.botInfo.id);
@@ -534,6 +552,7 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
         running = false;
       }
     };
+    recover = () => void tick();
     void tick();
     const timer = setInterval(tick, 5000);
     timer.unref();

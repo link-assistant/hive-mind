@@ -613,9 +613,11 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
 
   telegram.callApi = async function governedCallApi(method, payload = {}, ...rest) {
     const priority = getTelegramRequestPriority();
-    const budget = { remainingMs: maxWaitMs };
     const readOnly = method.startsWith('get');
     const context = deliveryContext.getStore();
+    // The durable queue owns retries. A long wait becomes a saved 429
+    // deadline instead of an ambiguous timeout during pacing.
+    const budget = { remainingMs: context?.durable ? 0 : maxWaitMs };
     const parent = rest[0]?.signal;
     const started = Date.now();
     const id = context?.id || deliveryId();
@@ -648,6 +650,7 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
           if (detail.on?.payload) detail.on = { method };
         }
         const observed = tracker.recordError(error, pending);
+        if (context?.durable) throw error;
         report(deliveryOutcome(error), attempt + 1, error);
         if (!observed) {
           const transport = !error?.response && isRetryableConnectionError(error, readOnly, { allowPreTlsReset: true });

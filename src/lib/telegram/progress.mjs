@@ -1,3 +1,4 @@
+import { networkFailure } from '../network/policy.mjs';
 import { t, resolveLocaleFromTelegramCtx } from '../i18n/i18n.mjs';
 import { deliveryContext, deliveryId, deliveryOutcome, recordDelivery } from './delivery.mjs';
 import { safeReply, safeSendMessage, safeEditMessageText, isTelegramMessageNotModifiedError } from './messages/telegram-safe-reply.mjs';
@@ -59,16 +60,25 @@ export async function updateProgress(ctx, receipt, text, options = {}, { edit = 
 
 export async function runLookup(ctx, operation, lookup, { locale = resolveLocaleFromTelegramCtx(ctx), verbose = false, signal, reply, edit } = {}) {
   if (signal?.aborted) return false;
+  const intake = ctx.intake;
+  if (intake?.beginLookup && !intake.beginLookup()) return false;
   const progress = t(operation === 'limits' ? 'telegram.fetching_limits' : 'telegram.gathering_version', {}, { locale });
-  const receipt = await beginProgress(ctx, progress, { fallbackLocale: locale }, reply, signal);
+  const receipt = intake?.resumeLookup ? { chat: ctx.chat, message_id: intake.notice() } : await beginProgress(ctx, progress, { fallbackLocale: locale }, reply, signal);
+  if (receipt.message_id) intake?.lookupProgress?.(receipt.message_id);
   if (signal?.aborted) return false;
   const started = Date.now();
   let result;
   try {
     result = await lookup();
   } catch (error) {
+    if (intake?.waitLookup && (networkFailure(error).retry || signal?.aborted)) {
+      intake.waitLookup(1000 * (error?.response?.parameters?.retry_after || 0));
+      recordDelivery(operation, 'waiting', { error, started });
+      return false;
+    }
     recordDelivery(operation, 'lookup_failed', { error, started });
     result = t(operation === 'limits' ? 'telegram.failure_limits' : 'telegram.failure_version', {}, { locale });
   }
+  if (intake?.deliverResult) return intake.deliverResult(receipt.message_id, result, signal);
   return updateProgress(ctx, receipt, result, { fallbackLocale: locale, verbose }, { reply, edit, signal });
 }

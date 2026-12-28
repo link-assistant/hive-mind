@@ -1,0 +1,242 @@
+// @hive-mind-test-suite default,pr-essential
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openIntake } from '../src/lib/telegram/state/intake.mjs';
+import { runLookup } from '../src/lib/telegram/progress.mjs';
+import { createOperations } from '../src/lib/network/operations.mjs';
+
+const interrupted = (code = 'ECONNRESET') => Object.assign(new Error('lost response'), { code });
+const message = { message_id: 12, from: { id: 4 }, chat: { id: 88, type: 'supergroup' }, message_thread_id: 39, date: 100, text: '/limits' };
+const update = { message, update_id: 51 };
+function folder(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'delivery-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+async function lookup(store, send, work) {
+  const receipt = store.begin(9, update);
+  assert.ok(receipt.claim());
+  const ctx = {
+    message,
+    chat: message.chat,
+    reply: (text, extra) => send('sendMessage', { text, ...extra }),
+    intake: {
+      ...receipt,
+      deliverResult: async (id, text) => {
+        assert.ok(await receipt.saveResult(id, text));
+        return store.results.deliver(9, send, { id: update.update_id });
+      },
+    },
+  };
+  return runLookup(ctx, 'limits', work);
+}
+
+test('persist the computed result through a prolonged outage, restart and failed recovery, with one lookup', async t => {
+  const dir = folder(t);
+  let now = 100000;
+  const open = () => openIntake(dir, { now: () => now });
+  let store = await open();
+  store.capture(9, [update]);
+  const calls = [];
+  const remote = [];
+  let lookups = 0;
+  const api = async (method, payload) => {
+    calls.push([method, payload]);
+    if (calls.length <= 3) throw interrupted('EAI_AGAIN');
+    remote.push(payload);
+    return { message_id: 71, chat: message.chat };
+  };
+  assert.equal(
+    await lookup(store, api, () => {
+      lookups++;
+      return 'Saved usage';
+    }),
+    false
+  );
+  assert.equal(calls.length, 2);
+  assert.equal(store.health().recent[0].state, 'handled');
+  assert.equal(store.health().results.length, 1);
+  assert.doesNotMatch(JSON.stringify(store.health()), /Saved usage|chat_id/);
+  store.close();
+  now += 10 * 86400000;
+  store = await open();
+  assert.deepEqual(store.due(9), []);
+  await store.deliver(9, api);
+  assert.equal(calls.length, 3);
+  store.close();
+  const first = await open();
+  const second = await open();
+  t.after(() => {
+    first.close();
+    second.close();
+  });
+  assert.equal(first.results.wake(9), 1);
+  await Promise.all([first.deliver(9, api), second.deliver(9, api)]);
+  assert.deepEqual(first.health().results, []);
+  assert.equal(first.health().recent[0].delivery, 'delivered');
+  assert.equal(first.begin(9, update), false);
+  assert.equal(lookups, 1);
+  assert.deepEqual(remote, [{ chat_id: 88, reply_to_message_id: 12, message_thread_id: 39, text: 'Saved usage', parse_mode: 'Markdown' }]);
+  assert.equal(calls.length, 4);
+});
+
+test('an accepted edit converges on the same message after a lost receipt and never resends a completed part', async t => {
+  const dir = folder(t);
+  let now = 100000;
+  let store = await openIntake(dir, { now: () => now });
+  store.capture(9, [update]);
+  const calls = [];
+  const remote = new Map();
+  const send = async (method, payload) => {
+    calls.push(method);
+    if (method === 'editMessageText') {
+      assert.equal(payload.message_id, 17);
+      if (remote.get(17) === payload.text) throw Object.assign(new Error('message is not modified'), { response: { error_code: 400, description: 'message is not modified' } });
+      remote.set(17, payload.text);
+      throw interrupted();
+    }
+    const messageId = 17 + remote.size;
+    remote.set(messageId, payload.text);
+    return { message_id: messageId };
+  };
+  const text = 'a'.repeat(4096) + 'b'.repeat(800);
+  assert.equal(await lookup(store, send, () => text), false);
+  assert.equal(store.health().recent[0].delivery, 'uncertain');
+  store.close();
+  now += 120000;
+  store = await openIntake(dir, { now: () => now });
+  t.after(() => store.close());
+  await store.deliver(9, send);
+  await store.deliver(9, send);
+  assert.equal(store.health().recent[0].delivery, 'delivered');
+  assert.equal([...remote.values()].join(''), text);
+  assert.deepEqual(calls, ['sendMessage', 'editMessageText', 'editMessageText', 'sendMessage']);
+});
+
+test('retry_after survives healthy polls, lost direct acknowledgement remains unresolved and cannot duplicate', async t => {
+  let now = 100000;
+  const store = await openIntake(folder(t), { now: () => now });
+  t.after(() => store.close());
+  store.capture(9, [update]);
+  let calls = 0;
+  const remote = [];
+  const send = async (method, payload) => {
+    if (++calls === 1) throw interrupted('ENOTFOUND');
+    if (calls === 2) throw Object.assign(new Error('slow down'), { response: { error_code: 429, parameters: { retry_after: 120 } } });
+    remote.push(payload);
+    throw interrupted();
+  };
+  await lookup(store, send, () => 'Usage');
+  now += 100000;
+  store.results.wake(9);
+  await store.deliver(9, send);
+  assert.equal(calls, 2);
+  now += 20000;
+  await store.deliver(9, send);
+  now += 86400000;
+  await store.deliver(9, send);
+  assert.equal(remote.length, 1);
+  assert.equal(store.health().results[0].reason, 'reconcile');
+  assert.equal(store.health().recent[0].delivery, 'uncertain');
+});
+
+test('an unavailable read releases the handler and reuses its progress ID on recovery', async t => {
+  let now = 100000;
+  const store = await openIntake(folder(t), { now: () => now });
+  t.after(() => store.close());
+  store.capture(9, [update]);
+  const methods = [];
+  const send = async (method, payload) => {
+    methods.push(method);
+    return { message_id: payload.message_id || 72 };
+  };
+  await lookup(store, send, () => {
+    throw interrupted();
+  });
+  assert.equal(store.health().preview[0].reason, 'waiting for connectivity');
+  now += 120000;
+  assert.deepEqual(store.due(9), [update]);
+  assert.ok(await lookup(store, send, () => 'Available'));
+  assert.deepEqual(methods, ['sendMessage', 'editMessageText']);
+});
+
+test('verify after a crash between acceptance and local commit, resume only absent work and honor cancellation', async t => {
+  const file = join(folder(t), 'queue');
+  let now = 0;
+  let crash = true;
+  let db;
+  const open = () => {
+    db = new DatabaseSync(file);
+    const transaction = fn => {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const result = fn();
+        db.exec('COMMIT');
+        return result;
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    };
+    return createOperations({
+      db,
+      now: () => now,
+      transaction,
+      onChange() {
+        if (crash) throw new Error('crash before receipt commit');
+      },
+    });
+  };
+  let queue = open();
+  const row = { owner: 'worker', service: 'fixture', operation: 'ordered', part: 0, intent: { expected: 'record' } };
+  const remote = new Set();
+  let attempts = 0;
+  let failProbe = false;
+  const adapter = {
+    async apply({ part }) {
+      attempts++;
+      remote.add(part);
+      return part;
+    },
+    async verify({ part }) {
+      if (failProbe) throw interrupted();
+      return remote.has(part) ? { status: 'confirmed', receipt: { part } } : { status: 'absent' };
+    },
+  };
+  for (let part = 0; part < 4; part++) queue.enqueue({ ...row, part });
+  await assert.rejects(queue.run(row, adapter), /crash/);
+  db.close();
+  crash = false;
+  now += 90000;
+  queue = open();
+  t.after(() => db.close());
+  failProbe = true;
+  await queue.run(row, adapter);
+  assert.equal(queue.get(row).status, 'verify');
+  assert.equal(attempts, 1);
+  failProbe = false;
+  now += 90000;
+  await queue.run(row, adapter);
+  assert.equal(queue.get(row).status, 'confirmed');
+  assert.equal(attempts, 1);
+  const next = { ...row, part: 1 };
+  await queue.run(next, {
+    ...adapter,
+    apply: async () => {
+      throw interrupted();
+    },
+  });
+  now += 90000;
+  await queue.run(next, adapter);
+  assert.equal(queue.get(next).status, 'confirmed');
+  assert.deepEqual([...remote], [0, 1]);
+  assert.equal(attempts, 2);
+  assert.ok(queue.cancel({ ...row, part: 2 }));
+  await queue.run({ ...row, part: 2 }, adapter);
+  assert.equal(attempts, 2);
+});

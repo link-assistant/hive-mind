@@ -58,6 +58,13 @@ export function createResultQueue({ db, transaction, now, readReceipt }) {
       return true;
     });
   }
+  // Commit the host receipt and Telegram delivery obligation together.
+  function issueResult(bot, id, text) {
+    const target = db.prepare("SELECT chat,topic,msg,business,message FROM receipts LEFT JOIN telegram_routes USING(bot,id) LEFT JOIN progress_cards USING(bot,id) WHERE bot=? AND id=? AND state='ambiguous' AND reason='verify task issue'").get(bot, id);
+    if (!target) return;
+    operations.enqueue({ service, owner: bot, operation: id, part: 0, intent: { correlation: randomUUID(), chat_id: target.chat, ...(target.business && { business_connection_id: target.business }), reply_to_message_id: target.msg, ...(target.topic && { message_thread_id: target.topic }), ...(target.message && { message_id: target.message }), text, disable_web_page_preview: true } });
+    db.prepare("UPDATE receipts SET state='handled',body=NULL,delivery='pending',reason=NULL WHERE bot=? AND id=?").run(bot, id);
+  }
   async function deliver(bot, send, { id, signal } = {}) {
     const adapter = {
       async verify(entry, reply) {
@@ -117,5 +124,5 @@ export function createResultQueue({ db, transaction, now, readReceipt }) {
     const row = db.prepare(`SELECT count(*) pending, sum(status='verify') verifying, sum(status='blocked') blocked, min(CASE WHEN status!='blocked' THEN max(ready,lease) END) next FROM network_operations WHERE service=? AND owner=? AND status!='confirmed' AND part=(SELECT min(part) FROM network_operations p WHERE p.service=network_operations.service AND p.owner=network_operations.owner AND p.operation=network_operations.operation AND p.status!='confirmed')`).get(service, String(bot));
     return row.pending ? { ...row } : null;
   }
-  return { save, deliver, completion, summary, wake: bot => operations.wake(service, bot) };
+  return { save, issueResult, deliver, completion, summary, wake: bot => operations.wake(service, bot) };
 }

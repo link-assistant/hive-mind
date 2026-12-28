@@ -823,3 +823,123 @@ test('a verified progress card owns its final edit through a contradictory ackno
   assert.equal(restarted.health().outgoing, 0);
   assert.equal(restarted.health().recent[0].delivery, 'delivered');
 });
+
+for (const [host, repo, path] of [
+  ['github.com', 'team/project', 'issues'],
+  ['gitlab.com', 'org/team/project', '-/issues'],
+  ['bitbucket.org', 'team/project', 'issues'],
+]) {
+  test(host + ' reconciles a lost task issue response once after restart without replaying the command', async t => {
+    const state = await fixture(t);
+    const url = 'https://' + host + '/' + repo;
+    const request = update(72, '/task ' + url + '\nRestore connection');
+    state.store.capture(10, [request]);
+    const intake = state.store.begin(10, request);
+    assert.ok(intake.claim());
+    let accepted;
+    let creates = 0;
+    await intake.createIssue({ repository: { url }, title: 'Restore connection', body: 'Restore connection' }, async input => {
+      creates++;
+      accepted = { ...input, number: 17, url: url + '/' + path + '/17' };
+      throw Object.assign(new Error('connection lost after dispatch'), { code: 'ECONNRESET' });
+    });
+    assert.equal(creates, 1);
+    assert.match(accepted.body, /<!-- hive-mind:task-issue:[a-f0-9-]+ -->/);
+    assert.doesNotMatch(accepted.body, /telegram|chat_id|update_id/);
+    let page = [{ ...accepted, url: 'https://github.com/other/repo/issues/17' }];
+    const options = { issueProvider: () => ({ listIssues: async () => page }) };
+    const first = await state.open(options);
+    const second = await state.open(options);
+    const delivered = [];
+    const send = async (method, payload) => {
+      delivered.push([method, payload]);
+      return { chat: request.message.chat, message_id: 90, reply_to_message: request.message };
+    };
+    state.time += 180000;
+    assert.deepEqual(first.due(10), []);
+    await first.deliver(10, send);
+    assert.equal(delivered.length, 0);
+    page = [accepted, { ...accepted, number: 18, url: url + '/' + path + '/18' }];
+    state.time += 180000;
+    await second.deliver(10, send);
+    assert.equal(delivered.length, 0);
+    page = [accepted];
+    state.time += 180000;
+    await Promise.all([first.deliver(10, send), second.deliver(10, send)]);
+    assert.equal(creates, 1);
+    assert.equal(delivered.length, 1);
+    assert.equal(delivered[0][0], 'sendMessage');
+    assert.ok(delivered[0][1].text.includes(accepted.url));
+    assert.equal(delivered[0][1].reply_to_message_id, 72);
+    assert.equal(second.health().recent[0].delivery, 'delivered');
+  });
+}
+
+test('the authorized task handler commits the created issue and edits its verified progress card once', async t => {
+  const { registerTaskCommands } = await import('../src/lib/telegram/commands/telegram-task-command.mjs');
+  const state = await fixture(t);
+  const bot = await state.boot();
+  const request = update(73, '/task https://github.com/team/project\nRestore connection');
+  const calls = [];
+  const { handleTaskCommand } = registerTaskCommands(
+    { command() {} },
+    {
+      taskEnabled: true,
+      addBreadcrumb: async () => {},
+      isOldMessage: () => false,
+      isGroupChat: () => true,
+      isTopicAuthorized: () => true,
+      isChatStopped: () => false,
+      createTaskIssue: async input => {
+        calls.push(input);
+        return { number: 17, url: 'https://github.com/team/project/issues/17' };
+      },
+    }
+  );
+  bot.use(handleTaskCommand);
+  Telegram.prototype.callApi.mock.mockImplementation(async (method, payload) => {
+    state.writes.push([method, payload]);
+    return { chat: request.message.chat, message_id: 81, reply_to_message: request.message };
+  });
+  await bot.handleUpdate(request);
+  await bot.handleUpdate(request);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].body, /hive-mind:task-issue:/);
+  assert.deepEqual(
+    state.writes.map(([method]) => method),
+    ['sendMessage', 'editMessageText']
+  );
+  assert.equal(state.writes[1][1].message_id, 81);
+  assert.match(state.writes[1][1].text, /issues\/17/);
+  assert.equal(state.store.health().recent[0].delivery, 'delivered');
+});
+
+test('proved pre-connect failure re-enters authorization with the same issue marker and no automatic background creation', async t => {
+  const state = await fixture(t);
+  const request = update(74, '/task https://github.com/team/project\nReconnect');
+  const input = { repository: { url: 'https://github.com/team/project' }, title: 'Reconnect', body: 'Reconnect' };
+  const writes = [];
+  const create = async intent => {
+    writes.push(intent.body);
+    if (writes.length === 1) throw Object.assign(new Error('connect failed'), { code: 'ECONNREFUSED' });
+    return { number: 17, url: 'https://github.com/team/project/issues/17' };
+  };
+  state.store.capture(10, [request]);
+  const original = state.store.begin(10, request);
+  assert.ok(original.claim());
+  await original.createIssue(input, create);
+  assert.deepEqual(state.store.due(10), []);
+  const restarted = await state.open();
+  state.time += 300000;
+  await restarted.deliver(10, () => assert.fail('no premature reply'));
+  assert.equal(writes.length, 1);
+  const [pending] = restarted.due(10);
+  const retry = restarted.begin(10, pending);
+  await retry.createIssue(input, create);
+  assert.equal(writes.length, 1);
+  assert.ok(retry.claim());
+  await retry.createIssue(input, create);
+  assert.equal(writes.length, 2);
+  assert.equal(writes[1], writes[0]);
+  assert.deepEqual(restarted.due(10), []);
+});

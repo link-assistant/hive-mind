@@ -6,4 +6,4 @@ trap 'rm -f "$log"' EXIT
 node --test --test-reporter=tap --test-concurrency=1 tests/fix-dependabot-ci-4457.test.mjs tests/issue-4452-{review,inventory,capabilities,progress,network,recovery,membership,traffic,adapters,worker,operations}.test.mjs experiments/issue-4452-telegraf-replay.mjs | tee "$log"
 grep -Fx '# skipped 0' "$log"
 grep -Fx '# todo 0' "$log"
-test "$(awk '/^# pass /{print $3}' "$log")" -ge 138
+test "$(awk '/^# pass /{print $3}' "$log")" -ge 143

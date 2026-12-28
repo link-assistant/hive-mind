@@ -266,12 +266,10 @@ export function registerTaskCommands(bot, options) {
         parse_mode: undefined,
       });
 
+      const input = { repository: creation.repository, title: creation.title, body: creation.issueText };
+      if (ctx.intake?.createIssue) return ctx.intake.createIssue(input, createTaskIssueFn);
       try {
-        const createdIssue = await createTaskIssueFn({
-          repository: creation.repository,
-          title: creation.title,
-          body: creation.issueText,
-        });
+        const createdIssue = await createTaskIssueFn(input);
         await editTelegramMessage(ctx, statusMessage, `Created issue:\n${createdIssue.url}\n\nReply to this message with /solve to start a solution.`);
       } catch (error) {
         await editTelegramMessage(ctx, statusMessage, `Error creating issue:\n${error.message || String(error)}`);

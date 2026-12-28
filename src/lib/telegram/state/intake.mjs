@@ -11,6 +11,7 @@ import { trustedArchive } from './archive.mjs';
 import { matchesEvent, matchesMessage, unverified, confirmedMessages, noticeEntry } from './receipt-proof.mjs';
 import { historyReader } from './history.mjs';
 import { pollingHealth, pollingState } from './polling.mjs';
+import { taskIssues } from './task-issues.mjs';
 import { createResultQueue } from './results.mjs';
 import { deliveryContext, deliveryOutcome } from '../delivery.mjs';
 import { sqliteCode } from '../../runtime/sqlite-code.mjs';
@@ -70,7 +71,7 @@ function report(db, now) {
       row.execution = row.launches.at(-1)?.execution ?? null;
     }
   }
-  const results = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='network_operations'").get() ? db.prepare("SELECT r.rowid receipt,CASE WHEN n.operation LIKE 'completion-%' THEN 'completion' ELSE 'lookup' END kind,n.part,n.status,n.reason,n.attempts,n.ready,n.floor,n.lease FROM network_operations n LEFT JOIN receipts r ON r.bot=n.owner AND r.id=n.operation WHERE n.service='telegram' AND n.status!='confirmed' ORDER BY n.ready LIMIT 40").all() : [];
+  const results = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='network_operations'").get() ? db.prepare("SELECT r.rowid receipt,CASE WHEN n.service='task-issue' THEN 'task-issue' WHEN n.operation LIKE 'completion-%' THEN 'completion' ELSE 'lookup' END kind,n.part,n.status,n.reason,n.attempts,n.ready,n.floor,n.lease FROM network_operations n LEFT JOIN receipts r ON r.bot=n.owner AND r.id=n.operation WHERE n.service IN ('telegram','task-issue') AND n.status!='confirmed' ORDER BY n.ready LIMIT 40").all() : [];
   const gaps = db.prepare('SELECT reason,count(*) AS count FROM clues GROUP BY reason').all();
   const polls = pollingHealth(db, now);
   const intervals = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='blind_intervals'").get() ? db.prepare("SELECT start,end,'unknown' coverage FROM blind_intervals ORDER BY start DESC LIMIT 40").all() : [];
@@ -92,7 +93,7 @@ export function intakeHealth(dir, { receipts = false } = {}) {
   }
 }
 
-export async function openIntake(dir, { now = Date.now, startedAt = 0, retentionDays = 7, buffered = false, readReceipt } = {}) {
+export async function openIntake(dir, { now = Date.now, startedAt = 0, retentionDays = 7, buffered = false, readReceipt, issueProvider } = {}) {
   if (!Number.isSafeInteger(retentionDays) || retentionDays < 2) throw new Error('Receipt retention must cover at least two days');
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, fileName);
@@ -174,6 +175,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
   const events = createEvents(db, transaction, now, retentionDays, readReceipt);
   const poll = pollingState(db, now, transaction);
   const results = createResultQueue({ db, transaction, now, readReceipt });
+  const issues = taskIssues({ db, transaction, now, issueProvider, results });
   // Compare all pages from a reconnect to the same pre-start boundary.
   // Advancing the high-water mark must not age out subsequent pages.
   const prior = new Map(
@@ -382,6 +384,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
       queueId: row.queue,
       membership: () => db.prepare("SELECT count(*) pending,min(next) retry FROM receipts WHERE bot=? AND chat=? AND topic=? AND state IN ('pending','routing') AND reason='membership unknown'").get(bot, row.chat, row.topic),
       resumeLookup: row.reason === 'waiting for connectivity' || row.reason === 'resume lookup',
+      createIssue: (input, create) => issues.submit(bot, row.id, row.attempts + 1, input, create),
       beginLookup: () => run("UPDATE receipts SET state='reading',reason='lookup',next=? WHERE bot=? AND id=? AND attempts=? AND state='claimed' AND body IS NOT NULL", now() + 120000, ...key, row.attempts + 1).changes,
       progressCard: message =>
         transaction(() => {
@@ -443,6 +446,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
     );
   }
   async function deliver(bot, send, signal) {
+    await issues.reconcile(bot, signal);
     await results.deliver(bot, send, { signal });
     if (readReceipt && !signal?.aborted) await verifyNotices(bot, signal);
     const rows = db.prepare('SELECT * FROM outgoing WHERE bot=? AND next<=? ORDER BY next LIMIT 5').all(bot, now());
@@ -628,6 +632,10 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
     ctx.intake = {
       ...receipt,
       backgroundRouting: Boolean(recover),
+      createIssue: async (input, create) => {
+        await receipt.createIssue(input, create);
+        await store.results.deliver(botId, api, { id: ctx.update.update_id });
+      },
       deliverResult: async (placeholder, text, signal) => {
         if (!(await receipt.saveResult(placeholder, text))) return false;
         return store.results.deliver(botId, api, { id: ctx.update.update_id, signal });

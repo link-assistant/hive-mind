@@ -1,7 +1,7 @@
 // Account for envelope processing separately from command work. Only pending
 // non-command events need a second body. Never duplicate authentication text.
 import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
-import { isTelegramFormattingError, stripTelegramMarkdown } from '../messages/telegram-safe-reply.mjs';
+import { isTelegramTargetBadRequestError, stripTelegramMarkdown } from '../messages/telegram-safe-reply.mjs';
 import { matchesMessage, confirmedMessages } from './receipt-proof.mjs';
 import { uploadStore } from './uploads.mjs';
 import { randomUUID } from 'node:crypto';
@@ -27,23 +27,32 @@ export function createEvents(db, transaction, now, retentionDays, readReceipt) {
  DELETE FROM telegram_acceptance WHERE bot=old.bot AND id=old.id;
  END;`);
   const uploads = uploadStore(db, now);
+  function commandDelivery(row, id, chat) {
+    if (id == null || chat == null) return;
+    // A later queued part cannot hide an earlier lost response. Keep the
+    // command's handler state independent of its aggregate delivery state.
+    const first = db.prepare("SELECT status FROM network_operations WHERE service='bot-api' AND owner=? AND operation=? AND status!='confirmed' ORDER BY part LIMIT 1").get(String(row.owner), row.operation);
+    const delivery = !first ? 'delivered' : first.status === 'verify' ? 'uncertain' : first.status === 'ready' ? 'pending' : first.status;
+    db.prepare("UPDATE receipts SET delivery=? WHERE bot=? AND id=? AND chat=? AND state!='reading' AND NOT EXISTS(SELECT 1 FROM outgoing WHERE bot=? AND id=?)").run(delivery, row.owner, id, chat, row.owner, id);
+  }
   const operations = createOperations({
     db,
     transaction,
     now,
     onChange: row => {
-      if (row.status !== 'confirmed') return;
       const { id, method, payload, tokens } = JSON.parse(row.intent);
+      commandDelivery(row, id, payload.chat_id);
+      if (row.status !== 'confirmed') return;
       if (tokens) uploads.remove(tokens);
       const token = payload.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data;
       if (token?.startsWith('hm:') && method === 'sendMessage') db.prepare("UPDATE acknowledgements SET state='waiting',message=? WHERE token=? AND state='sending'").run(JSON.parse(row.receipt).messages[0], token);
-      if (id != null) accept(row.owner, id, method, JSON.parse(row.receipt));
+      if (id != null) accept(row.owner, id, method, JSON.parse(row.receipt), payload.chat_id);
       db.prepare("UPDATE network_operations SET intent='null' WHERE service=? AND owner=? AND operation=? AND part=?").run(row.service, row.owner, row.operation, row.part);
     },
   });
-  function accept(bot, id, method, receipt) {
+  function accept(bot, id, method, receipt, chat = null) {
     if (!receipt) return;
-    db.prepare("UPDATE receipts SET state='handled',delivery='delivered',body=NULL,reason=NULL WHERE bot=? AND id=? AND state='claimed' AND NOT EXISTS(SELECT 1 FROM outgoing WHERE bot=? AND id=?)").run(bot, id, bot, id);
+    db.prepare("UPDATE receipts SET state='handled',body=NULL,reason=NULL WHERE bot=? AND id=? AND (? IS NULL OR chat=?) AND state='claimed' AND NOT EXISTS(SELECT 1 FROM outgoing WHERE bot=? AND id=?)").run(bot, id, chat, chat, bot, id);
     db.prepare('INSERT INTO telegram_acceptance VALUES(?,?,?,?,?)').run(bot, id, method, JSON.stringify(receipt), now());
     db.prepare("UPDATE telegram_events SET state='complete',reason='Telegram accepted',body=NULL WHERE bot=? AND id=? AND state='missing' AND reason='required reply outstanding'").run(bot, id);
   }
@@ -105,6 +114,8 @@ export function createEvents(db, transaction, now, retentionDays, readReceipt) {
         const field = typeof payload.caption === 'string' ? 'caption' : 'text';
         if (checkpoint?.plain) {
           delete payload.parse_mode;
+          delete payload.entities;
+          delete payload.caption_entities;
           payload[field] = stripTelegramMarkdown(payload[field]);
         }
         try {
@@ -115,7 +126,7 @@ export function createEvents(db, transaction, now, retentionDays, readReceipt) {
           if (intent.method.startsWith('editMessage') && error.response?.error_code === 400 && /message is not modified/i.test(error.response.description)) return true;
           // A refused parse mode is safe to replace. Persist the correction
           // on this part so later parts stay ordered and uploads survive.
-          if (payload.parse_mode && payload[field] && error.response?.error_code === 400 && isTelegramFormattingError(error)) return retryPlain;
+          if (payload.parse_mode && payload[field] && error.response?.error_code === 400 && !isTelegramTargetBadRequestError(error)) return retryPlain;
           if (immediate) immediate.error = error;
           throw error;
         }
@@ -125,12 +136,18 @@ export function createEvents(db, transaction, now, retentionDays, readReceipt) {
   async function send(bot, id, call, method, payload = {}, ...args) {
     if (!required.has(method) || deliveryContext.getStore()?.stage) return call(method, payload, ...args);
     const row = { service: 'bot-api', owner: bot, operation: id == null ? randomUUID() : 'event-' + id, part: 0 };
+    // A notification to another destination needs its own ordering and
+    // receipt, independent of the reply owed to the original sender.
+    const side = id != null && payload.chat_id != null && db.prepare('SELECT 1 FROM telegram_events WHERE bot=? AND id=? AND chat<>?').get(bot, id, payload.chat_id);
+    if (side) row.operation += '-chat-' + payload.chat_id;
+    const replyId = side ? null : id;
     const immediate = {};
     const staged = await uploads.prepare(payload, args[0]?.signal);
     transaction(() => {
       row.part = db.prepare("SELECT coalesce(max(part)+1,0) n FROM network_operations WHERE service='bot-api' AND owner=? AND operation=?").get(String(bot), row.operation).n;
       uploads.commit(staged.tokens);
-      operations.enqueue({ ...row, intent: { id, method, ...staged } });
+      operations.enqueue({ ...row, intent: { id: replyId, method, ...staged } });
+      commandDelivery(row, replyId, payload.chat_id);
     });
     const transport = adapter(call, immediate);
     let status = await operations.run(row, transport, args[0]?.signal);

@@ -482,3 +482,108 @@ test('a provisional, misrouted or duplicate message ID cannot confirm a required
   assert.equal(store.health().events.accepted, 0);
   assert.equal(store.health().events.outbound[0].total, 3);
 });
+test('a second command reply cannot erase or overtake an unconfirmed first part across restart', async t => {
+  const state = await fixture(t);
+  const effects = [];
+  const bot = await state.boot({
+    adapter: {
+      protocol: 'bot',
+      kind: 'telegraf',
+      bot: async (method, payload) => {
+        effects.push(payload.text);
+        if (payload.text === 'first') throw Object.assign(new Error('lost response'), { code: 'ECONNRESET' });
+        return { message_id: 2 };
+      },
+    },
+  });
+  let handlers = 0;
+  bot.on('message', async ctx => {
+    handlers++;
+    await ctx.reply('first').catch(() => {});
+    await ctx.reply('second').catch(() => {});
+  });
+  const command = update(40, '/about');
+  await bot.handleUpdate(command);
+  assert.deepEqual(effects, ['first']);
+  assert.equal(state.store.health().recent[0].delivery, 'uncertain');
+  const [probe] = state.store.unverified(10);
+  assert.ok(probe);
+  let evidence;
+  const reopened = await state.open({ readReceipt: async query => (query.key === probe.key ? evidence : undefined) });
+  const send = async (method, payload) => {
+    effects.push(payload.text);
+    return { message_id: 2 };
+  };
+  const drain = async () => {
+    state.time += hour;
+    await reopened.events.recover(10, send);
+  };
+  await drain();
+  assert.deepEqual(effects, ['first']);
+  evidence = [1];
+  await drain();
+  assert.equal(reopened.health().recent[0].delivery, 'pending');
+  await drain();
+  await bot.handleUpdate(command);
+  assert.deepEqual(effects, ['first', 'second']);
+  assert.equal(handlers, 1);
+  assert.equal(reopened.health().recent[0].delivery, 'delivered');
+  assert.equal(reopened.health().events.accepted, 2);
+});
+test('a side notification cannot settle a command and a refused parse mode keeps its original position', async t => {
+  const state = await fixture(t);
+  const calls = [];
+  const bot = await state.boot({
+    adapter: {
+      protocol: 'bot',
+      kind: 'telegraf',
+      bot: async (method, payload) => {
+        calls.push([payload.chat_id, payload.text]);
+        if (payload.parse_mode) throw Object.assign(new Error('Bad Request'), { response: { error_code: 400, description: 'Bad Request' } });
+        return { message_id: calls.length, chat: { id: payload.chat_id } };
+      },
+    },
+  });
+  bot.on('message', async ctx => {
+    await ctx.telegram.sendMessage(43, 'side');
+    assert.equal(state.store.health().recent[0].state, 'claimed');
+    await ctx.reply('*first*', { parse_mode: 'Markdown' });
+    await ctx.reply('second');
+  });
+  await bot.handleUpdate(update(41, '/about'));
+  assert.deepEqual(calls, [
+    [43, 'side'],
+    [42, '*first*'],
+    [42, 'first'],
+    [42, 'second'],
+  ]);
+  assert.equal(state.store.health().recent[0].delivery, 'delivered');
+  assert.equal(state.store.health().events.accepted, 2);
+});
+test('a blocked notification to another chat cannot block the required reply or satisfy an unrelated event', async t => {
+  const state = await fixture(t);
+  const calls = [];
+  const bot = await state.boot({
+    replyPolicy: () => true,
+    adapter: {
+      protocol: 'bot',
+      kind: 'telegraf',
+      bot: async (method, payload) => {
+        calls.push(payload.text);
+        if (payload.text === 'blocked') throw Object.assign(new Error('forbidden'), { response: { error_code: 403 } });
+        return { message_id: calls.length, chat: { id: payload.chat_id } };
+      },
+    },
+  });
+  bot.on('message', async ctx => {
+    if (ctx.message.message_id === 43) return ctx.telegram.sendMessage(43, 'unrelated');
+    await ctx.telegram.sendMessage(43, 'blocked').catch(() => {});
+    await ctx.reply('required').catch(() => {});
+  });
+  await bot.handleUpdate(update(42, '/about'));
+  await bot.handleUpdate(update(43));
+  assert.deepEqual(calls, ['blocked', 'required', 'unrelated']);
+  assert.equal(state.store.health().recent[0].delivery, 'delivered');
+  assert.equal(state.store.health().events.pending, 1);
+  assert.equal(state.store.health().events.outbound[0].status, 'blocked');
+});

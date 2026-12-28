@@ -655,7 +655,11 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
         method = 'editMessageText';
         notice = null;
       }
-      return sendWithReceipt(receipt, api, method, payload, args, parseTelegramCommandPrefix(m.text)?.command !== 'auth');
+      // The replaceable notice slot is for a single status card. Ordinary
+      // replies share the ordered event outbox with attachments and buttons.
+      const sensitive = parseTelegramCommandPrefix(m.text)?.command === 'auth';
+      if (!sensitive && !deliveryContext.getStore()?.stage) return store.events.send(botId, ctx.update.update_id, api, method, payload, ...args);
+      return sendWithReceipt(receipt, api, method, payload, args, !sensitive);
     };
     return next();
   });

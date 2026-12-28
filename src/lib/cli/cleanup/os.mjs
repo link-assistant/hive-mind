@@ -27,6 +27,7 @@ import { wrapRunnerWithTransientRetry } from '../../github/operation-retry.mjs';
 import { extractTaskRefsFromCommand, isDockerIsolationSessionName, parseDockerContainerExitCode, parseRemoteUrl } from './index.mjs';
 import { correlateProcesses, parseStartCommandLogMetadata, redactProcessText } from '../../runtime/process-debug.mjs';
 import { buildSystemCleanupPlan, estimateSystemCleanupPlan, formatSystemCleanupEstimateLine, formatSystemCleanupTotalLine } from '../../resources/system-cleanup-estimates.mjs';
+import { containerEvidencePending, evidencePending } from '../../github/logs/retention.mjs';
 import { getProtectedTaskContainerNames } from '../../sessions/store.mjs';
 
 // Issue #3552: the `gh` calls below are retried on transient GitHub faults.
@@ -868,6 +869,7 @@ export async function getActiveTasks(options = {}) {
  */
 export async function removePath(targetPath) {
   try {
+    if (await evidencePending(targetPath)) return false;
     await fs.promises.rm(targetPath, { recursive: true, force: true });
     return true;
   } catch {
@@ -886,7 +888,7 @@ export async function removeDockerContainer(containerName) {
   if (!isDockerIsolationSessionName(containerName)) return false;
   if ((await getProtectedTaskContainerNames()).has(containerName)) return false;
   const state = await tryExecAsync('docker', ['inspect', '--format', '{{.State.Paused}}', containerName], { timeout: 30000 });
-  if (!state || state.trim() !== 'false') return false;
+  if (!state || state.trim() !== 'false' || (await containerEvidencePending(containerName))) return false;
   return (await tryExecAsync('docker', ['rm', '--', containerName], { timeout: 180000, stdio: ['ignore', 'pipe', 'pipe'] })) !== null;
 }
 
@@ -908,8 +910,14 @@ export async function removeDockerContainer(containerName) {
 export async function runSystemCleanup(options = {}) {
   const { apt = false, journal = false, docker = false, npm = false, journalVacuumTime = '2weeks', dryRun = false, useSudo = false, logFn = () => {}, execFn = tryExecAsync } = options;
   const protectedNames = docker ? await getProtectedTaskContainerNames() : new Set();
-  const containerNames = protectedNames.size ? await execFn('docker', ['ps', '-a', '--format', '{{.Names}}']) : '';
-  const protectedContainer = protectedNames.size > 0 && (containerNames == null || containerNames.split('\n').some(name => protectedNames.has(name)));
+  const containerNames = docker && (!dryRun || protectedNames.size) ? await execFn('docker', ['ps', '-a', '--format', '{{.Names}}']) : '';
+  let protectedContainer = containerNames == null;
+  for (const name of containerNames?.split('\n') ?? []) {
+    if (protectedNames.has(name) || (isDockerIsolationSessionName(name) && (await containerEvidencePending(name)))) {
+      protectedContainer = true;
+      break;
+    }
+  }
   if (protectedContainer) await logFn('   Docker system prune skipped to preserve retained task files.');
   const plan = buildSystemCleanupPlan({ apt, journal, docker: docker && !protectedContainer, npm, journalVacuumTime, useSudo });
   const results = [];

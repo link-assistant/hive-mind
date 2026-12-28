@@ -423,7 +423,7 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
       }
       for (const warning of artifacts.hookWarnings || []) await log?.(warning.message, { level: 'warning' });
       await verifyDevelopmentLogFile(path.join(artifactRoot, artifacts.metadataRelativePath), artifacts.metadataRelativePath);
-      if (artifacts.omitted.length) await log?.('Development log contains a manifest for omitted files. No external artifact upload was confirmed.', { level: 'warning' });
+      if (artifacts.omitted.length) await log?.('Development log evidence pending retrieval. Keep the workspace and verify the manifest objects before cleanup.', { level: 'warning' });
     }
 
     for (const relativePath of publicationPaths) {

@@ -2,6 +2,7 @@
  * @hive-mind-test-suite default
  */
 
+import { containerEvidencePending, evidencePending } from '../src/lib/github/logs/retention.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
@@ -88,6 +89,9 @@ test('publication only commits its own session files and preserves evidence afte
   assert.equal(large.copiedLogRelativePath, null);
   assert.equal(large.omitted[0].reason, 'size-limit');
   assert.equal(large.omitted[0].sha256.length, 64);
+  assert.ok(await evidencePending(repositoryPath));
+  git('gc', '--prune=now');
+  assert.equal(git('rev-parse', large.omitted[0].artifact.ref).trim(), large.omitted[0].artifact.oid);
   assert.equal(git('cat-file', 'blob', large.omitted[0].artifact.oid), await readFile(logFile, 'utf8'));
   await writeFile(join(repositoryPath, '.gitignore'), 'ignored.txt\n**/sessions/ignored/\n');
   assert.equal((await publish('ignored')).skipped, 'ignored');
@@ -149,4 +153,15 @@ test('publication only commits its own session files and preserves evidence afte
   assert.doesNotMatch(failed.diagnosis.message, /SYNTHETIC_SECRET/);
   assert.match(failed.diagnosis.secondary[0].message, /Unable to update index/);
   assert.match(git('diff', '--cached', '--name-only'), /unstage/);
+});
+
+test('automatic container deletion is blocked for retained evidence and incomplete inventories', async () => {
+  assert.equal(await containerEvidencePending('task', async () => ({ stdout: 'A /tmp/repo/.git/hive-mind-pending-evidence\n' })), true);
+  assert.equal(
+    await containerEvidencePending('task', async () => {
+      throw new Error('closed');
+    }),
+    true
+  );
+  assert.equal(await containerEvidencePending('task', async () => ({ stdout: 'C /tmp/repo/.git/config\n' })), false);
 });

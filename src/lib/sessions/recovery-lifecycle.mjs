@@ -74,6 +74,10 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
     // Nested tool retries have their own PR comments. Keep the enclosing
     // container's identity for its heartbeats and final result.
     const tail = await readLogTailText(logPath, { maxBytes: 32768, minByteOffset: sessionLogStartBytes(sessionInfo) });
+    if (tail?.includes('Development log evidence pending retrieval.') && !sessionInfo.evidencePending) {
+      sessionInfo.evidencePending = true;
+      persist();
+    }
     const sample = latestWorker(tail, sessionInfo, now);
     if (sample && sample.at !== sessionInfo.worker?.at) {
       sessionInfo.worker = sample;

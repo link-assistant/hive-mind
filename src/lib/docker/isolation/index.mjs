@@ -1,3 +1,4 @@
+import { containerEvidencePending, retentionWarning } from '../../github/logs/retention.mjs';
 import { gateDiagnosis } from '../../cli/tasks/launch-failure.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { listRunningDockerNames, checkDockerContainerRunning, getDockerContainerWritableLayerSize } from './inventory.mjs';
@@ -974,6 +975,7 @@ export async function removeDockerContainer(containerName, verbose = false, { fo
     return { success: false, output: '', error: 'missing container name' };
   }
   if (force && (await inspectDockerContainerState(containerName, verbose)) === 'paused') return { success: false, output: '', error: 'Container is paused.' };
+  if (!force && (await containerEvidencePending(containerName))) return { success: false, output: '', error: retentionWarning };
   const args = ['rm', ...(force ? ['-f'] : []), '--', containerName];
   try {
     const { stdout, stderr } = await promisify(execFile)('docker', args, { timeout: DOCKER_CLI_TIMEOUT_MS });

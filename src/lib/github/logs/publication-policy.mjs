@@ -1,3 +1,4 @@
+import { retainPublication } from './retention.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import fs from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
@@ -65,12 +66,15 @@ export async function preparePublication(root, run, tree, artifacts) {
   const paths = [metadata];
   const omitted = [];
   // Keep the verified copy out of the commit, index and working tree.
-  // A local Git blob can be retrieved until unreachable objects are pruned.
+  // Pin the object before exposing its ID, independently of branch tips.
   const preserve = async path => {
+    await retainPublication(root);
     const result = await run`git hash-object -w --no-filters -- ${path}`;
     const oid = result.stdout?.toString().trim();
     if (result.code !== 0 || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid)) throw new Error('Unable to preserve oversized sanitized log locally');
-    return { storage: 'local Git object database', oid, availability: 'Worker repository only, until Git pruning. No external artifact store configured.' };
+    const ref = 'refs/hive-mind/evidence/' + oid;
+    if ((await run`git update-ref ${ref} ${oid}`).code !== 0) throw new Error('Unable to pin sanitized log');
+    return { storage: 'local Git object database', oid, ref, availability: 'Worker retained pending verified retrieval. No external copy confirmed.' };
   };
   const select = async file => {
     if (!file || (await ignored(run, file))) return null;

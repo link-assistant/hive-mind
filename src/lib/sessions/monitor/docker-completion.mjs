@@ -42,7 +42,7 @@ export function buildDockerTaskContainerCompletionAction({ sessionName, sessionI
   const successful = isSuccessfulTaskCompletion({ exitCode, status, command: sessionInfo.command });
   // Policy alone cannot establish that interrupted edits and local commits
   // are safe to delete. The manager verifies the stopped task backup.
-  const shouldKeep = Boolean(sessionInfo.retainedHead || sessionInfo.worker?.ahead > 0) || sessionInfo.stopRequestedByUser || keepPolicy === 'always' || !successful;
+  const shouldKeep = Boolean(sessionInfo.evidencePending || sessionInfo.retainedHead || sessionInfo.worker?.ahead > 0) || sessionInfo.stopRequestedByUser || keepPolicy === 'always' || !successful;
   const resumeAvailable = shouldKeep && !containerRemoved && isStoppedDockerState(dockerState) && (Boolean(sessionInfo.stopRequestedByUser) || !successful);
   // Issue #2889: the snapshot images of the container's resume chain go with it.
   const snapshotImages = [...new Set([...snapshotImagesForContainer(containerName), ...(Array.isArray(sessionInfo.killRecoverySnapshotImages) ? sessionInfo.killRecoverySnapshotImages : [])])];
@@ -57,7 +57,7 @@ export function buildDockerTaskContainerCompletionAction({ sessionName, sessionI
     shouldRemove: !shouldKeep,
     containerRemoved,
     snapshotImages,
-    extraSection: shouldKeep && !containerRemoved && isStoppedDockerState(dockerState) ? [formatDockerTaskContainerKeptSection({ containerName, keepPolicy: sessionInfo.stopRequestedByUser ? 'stopped by request' : keepPolicy }), ...(resumeAvailable ? [`Resume: \`/resume ${sessionName}\``] : [])].join('\n') : '',
+    extraSection: shouldKeep && !containerRemoved && isStoppedDockerState(dockerState) ? [...(sessionInfo.evidencePending ? ['Development log evidence pending retrieval.'] : []), formatDockerTaskContainerKeptSection({ containerName, keepPolicy: sessionInfo.stopRequestedByUser ? 'stopped by request' : keepPolicy }), ...(resumeAvailable ? [`Resume: \`/resume ${sessionName}\``] : [])].join('\n') : '',
   };
 }
 

@@ -144,7 +144,7 @@ export function eventHealth(db, now) {
     .all();
   for (const scope of scopes) scope.coverage = scope.unresolved ? 'pending' : 'unknown';
   const unconfirmed = db.prepare('SELECT count(*) n FROM telegram_acceptance WHERE receipt IS NULL').get().n;
-  const outbound = db.prepare("SELECT status,reason,count(*) total,max(attempts) attempts,min(ready) next FROM network_operations WHERE service='bot-api' AND status!='confirmed' GROUP BY status,reason").all();
+  const outbound = db.prepare("SELECT service,status,reason,count(*) total,max(attempts) attempts,min(ready) next FROM network_operations WHERE (service='bot-api' OR service LIKE 'account-%') AND status!='confirmed' GROUP BY service,status,reason").all();
   const accepted = db.prepare('SELECT count(*) n FROM telegram_acceptance WHERE receipt IS NOT NULL').get().n;
   const acknowledgements = db.prepare('SELECT state,count(*) total FROM acknowledgements GROUP BY state').all();
   return { acknowledgements, inbound, scopes, unconfirmed, outbound, accepted, pending: inbound.filter(r => ['processing', 'pending', 'missing'].includes(r.state)).reduce((n, r) => n + r.total, 0), recipientDelivery: 'unknown', read: 'unknown', at: now };

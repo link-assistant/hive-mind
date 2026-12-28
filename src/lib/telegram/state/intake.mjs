@@ -5,6 +5,7 @@
 import { boundedProbe } from '../../runtime/probe-deadline.mjs';
 import { acknowledgementStore } from './acknowledgements.mjs';
 import { createEvents, eventHealth } from './events.mjs';
+import { accountOutbox, botTransport } from './adapters.mjs';
 import { trustedArchive } from './archive.mjs';
 import { historyReader } from './history.mjs';
 import { pollingHealth, pollingState } from './polling.mjs';
@@ -422,7 +423,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
       });
     }
   }
-  return { lastPoll: bot => db.prepare('SELECT at FROM polls WHERE bot=?').get(bot)?.at, acknowledgements: acknowledgementStore(db, now), events, history: historyReader(db, now, capture, transaction), poll, results, capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
+  return { account: accountOutbox({ db, transaction, now }), transport: botTransport(db), lastPoll: bot => db.prepare('SELECT at FROM polls WHERE bot=?').get(bot)?.at, acknowledgements: acknowledgementStore(db, now), events, history: historyReader(db, now, capture, transaction), poll, results, capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
 }
 
 async function sendWithReceipt(receipt, api, method, payload, args, durable = true) {
@@ -447,7 +448,7 @@ async function sendWithReceipt(receipt, api, method, payload, args, durable = tr
   }
 }
 
-export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, onPoll, now, readHistory, webhookSecret, replyPolicy, retentionDays, buffered = false }) {
+export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, onPoll, now, readHistory, webhookSecret, replyPolicy, retentionDays, adapter, buffered = false }) {
   readHistory ??= trustedArchive(process.env, now);
   const store = await openIntake(dir, { startedAt, now, retentionDays });
   const capture = updates => {
@@ -461,7 +462,13 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
     }
   };
   bot.telegram.reconcileReceipts = tasks => store.reconcile(bot.botInfo.id, tasks);
-  const call = bot.telegram.callApi.bind(bot.telegram);
+  const local = bot.telegram.callApi.bind(bot.telegram);
+  const binding = adapter ?? { kind: 'telegraf', protocol: 'bot', bot: local };
+  let bound;
+  const bind = id => (bound ??= store.transport(id, binding));
+  if (bot.botInfo) bind(bot.botInfo.id);
+  else if (adapter) throw new Error('Initialize custom bot identity before installing intake');
+  const call = (method, ...args) => (bot.botInfo ? bind(bot.botInfo.id) : local)(method, ...args);
   bot.telegram.deliverySummary = () => store.results.summary(bot.botInfo.id);
   bot.telegram.deliverCompletion = (session, info, text, signal) => store.results.completion(bot.botInfo.id, call, session, info, text, signal);
   bot.telegram.restoreReceipt = (queue, task) => {
@@ -525,12 +532,13 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
   bot.use(async (ctx, next) => {
     const m = messageOf(ctx.update);
     const botId = ctx.botInfo.id;
+    bind(botId);
     // Inline webhook replies cannot return evidence of acceptance.
     ctx.telegram.webhookReply = false;
     ctx.requestAcknowledgement = (text, options) => store.acknowledgements.request(ctx, text, options);
     if (ctx.update.edited_message || !parseTelegramCommandPrefix(m?.text) || m.from?.is_bot || !m.from) {
       capture([ctx.update]);
-      const native = ctx.telegram.callApi.bind(ctx.telegram);
+      const native = adapter ? call : ctx.telegram.callApi.bind(ctx.telegram);
       ctx.telegram.callApi = (method, ...args) => store.events.send(botId, ctx.update.update_id, native, method, ...args);
       const acknowledgement = ctx.callbackQuery?.message && ctx.callbackQuery.data?.startsWith('hm:');
       return store.events.handle(botId, ctx.update, ctx, acknowledgement ? () => store.acknowledgements.receive(ctx) : next, replyPolicy);
@@ -545,7 +553,7 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
       receipt.reject('policy');
       return;
     }
-    const api = ctx.telegram.callApi.bind(ctx.telegram);
+    const api = adapter ? call : ctx.telegram.callApi.bind(ctx.telegram);
     ctx.operationId = 'telegram-' + botId + '-' + ctx.update.update_id;
     ctx.noReply = receipt.noReply;
     let notice = receipt.notice();
@@ -617,6 +625,7 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
       if (running || signal.aborted || !bot.botInfo) return;
       running = true;
       try {
+        bind(bot.botInfo.id);
         if (buffered) {
           const at = store.lastPoll(bot.botInfo.id);
           if (at && at !== previousPoll) {

@@ -192,7 +192,10 @@ export async function launchBotWithRetry(bot, launchOptions, retryOptions = {}) 
       const backoff = calculateRetryDelay(attempt, backoffConfig);
       const transport = !error.response && isRetryableConnectionError(error);
       window ??= createNetworkRetryWindow(retryOptions);
-      const delayMs = transport ? window.next(1, backoff) : backoff;
+      // Durable polling keeps probing after an individual retry burst.
+      // Callers with an explicit budget retain their requested bound.
+      const persistent = launchOptions?.dropPendingUpdates === false && retryOptions.networkRetryBudgetMs == null;
+      const delayMs = transport && !persistent ? window.next(1, backoff) : backoff;
       if (delayMs === null) throw error;
 
       console.warn(`⚠️  Bot launch attempt ${attempt} failed` + ` (${deliveryCode(error)}).` + ` Retrying in ${formatDelay(delayMs)}...`);

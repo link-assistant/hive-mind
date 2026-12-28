@@ -117,7 +117,7 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
   function requiresAddress(ctx, chatId, selfId) {
     const known = knownPeers.get(chatId);
     const inFlight = checks.get(chatId);
-    if (inFlight && inFlight.known === known) return inFlight.result;
+    if (inFlight && inFlight.known === known && !(inFlight.settled && ctx.intake?.replay)) return inFlight.result;
 
     const peerIds = new Set([...(known ?? []), ...(configuredByChat.get(chatId) ?? [])]);
     peerIds.delete(selfId);
@@ -129,12 +129,12 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
     const result = Promise.allSettled([lookup('getChatAdministrators', { return_bots: true }), discovery && !ids.length ? lookup('getChatMemberCount') : null, ...ids.map(id => lookup('getChatMember', { user_id: id }))])
       .then(async ([admins, memberCount, ...members]) => {
         if (checks.get(chatId)?.result !== result || known !== knownPeers.get(chatId)) return 'unknown'; // Membership changed while the lookup was in flight.
-        const adminList = admins.status === 'fulfilled' && Array.isArray(admins.value) ? admins.value : null;
+        const adminList = admins.status === 'fulfilled' && Array.isArray(admins.value) && admins.value.every(entry => Number.isSafeInteger(entry?.user?.id)) ? admins.value : null;
         const otherAdmins = (adminList ?? []).map(({ user }) => user).filter(user => user?.is_bot && user.id !== selfId);
         const peerAdmins = otherAdmins.filter(isPeer);
         const next = new Set(known);
         let peerPresent = peerAdmins.length > 0;
-        let uncertain = !adminList;
+        let uncertain = !adminList || (discovery && !ids.length && (!Number.isSafeInteger(memberCount.value) || memberCount.value < 1));
         for (const [index, id] of ids.entries()) {
           const member = members[index].status === 'fulfilled' ? members[index].value : null;
           if (member?.user?.id !== id) uncertain = true;
@@ -149,7 +149,7 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
         discovery?.observeCandidates(ctx, otherAdmins, id => isKnown(chatId, id));
         if (peerPresent) return 'addressed';
         // A failed read is not evidence that this bot is alone.
-        if (uncertain) log(`Could not verify membership in chat ${chatId}`);
+        if (uncertain) log('Could not verify membership. Deferring command.');
         if (uncertain || memberCount.status === 'rejected') return { unknown: true, after: 1000 * Math.max(...[admins, memberCount, ...members].map(item => Number(item.reason?.response?.parameters?.retry_after) || 0)) };
         const accountedFor = new Set([selfId, ...adminList.map(({ user }) => user?.id)].filter(Number.isSafeInteger)).size;
         return memberCount.value === accountedFor ? 'solo' : 'discover';
@@ -158,7 +158,7 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
         value => {
           if (checks.get(chatId)?.result === result) {
             if (!discovery || value === 'unknown' || value?.unknown) checks.delete(chatId);
-            else checks.set(chatId, { known: knownPeers.get(chatId), result });
+            else checks.set(chatId, { known: knownPeers.get(chatId), result, settled: true });
           }
           return value;
         },
@@ -231,24 +231,33 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
     // human /version handler or the bare-command gate that it is discovering.
     if (command && message.from?.is_bot) return discovery.reply(ctx);
     if (!bareCommand) return dispatch();
-    const membership = await requiresAddress(ctx, chatId, selfId);
-    if (membership === 'unknown' || membership?.unknown) return ctx.intake?.defer(membership.after);
-    if (membership === 'addressed') return ctx.intake?.reject('peer present');
-    const pending = discovery?.waitForDiscovery(ctx, knowsPeer, membership === 'discover');
-    if (!pending) return dispatch();
-    // A later Telegram polling batch can contain the identity reply. Holding
-    // this update open would prevent Telegraf from reading that batch.
-    void runInBackground(
-      async () => {
-        if (!(await pending) || knownPeers.get(chatId)?.size) return ctx.intake?.defer();
-        // A reply or a new peer's probe can expose another candidate during
-        // the first round. Give the live probes one bounded round to finish.
-        const followUp = discovery.waitForDiscovery(ctx, knowsPeer, false);
-        if (followUp && !(await followUp)) return ctx.intake?.defer();
-        if (!knownPeers.get(chatId)?.size) await dispatch();
-      },
-      { label: 'Telegram command discovery', onError: onError && (error => onError(error, ctx)) }
-    );
+    async function routeBare() {
+      const membership = await requiresAddress(ctx, chatId, selfId);
+      if (membership === 'unknown' || membership?.unknown) return ctx.intake?.defer(membership.after);
+      if (membership === 'addressed') return ctx.intake?.reject('peer present');
+      const pending = discovery?.waitForDiscovery(ctx, knowsPeer, membership === 'discover');
+      if (!pending) return dispatch();
+      // A later Telegram polling batch can contain the identity reply. Holding
+      // this update open would prevent Telegraf from reading that batch.
+      void runInBackground(
+        async () => {
+          const verified = await pending;
+          if (knownPeers.get(chatId)?.size) return ctx.intake?.reject('peer present');
+          if (!verified) return ctx.intake?.defer();
+          // A reply or a new peer's probe can expose another candidate during
+          // the first round. Give the live probes one bounded round to finish.
+          const followUp = discovery.waitForDiscovery(ctx, knowsPeer, false);
+          if (followUp && !(await followUp)) return ctx.intake?.defer();
+          if (knownPeers.get(chatId)?.size) return ctx.intake?.reject('peer present');
+          await dispatch();
+        },
+        { label: 'Telegram command discovery', onError: onError && (error => onError(error, ctx)) }
+      );
+    }
+    // A durable receipt owns recovery. A slow membership request must
+    // never keep Telegraf from fetching the next batch.
+    if (!ctx.intake?.backgroundRouting) return routeBare();
+    void runInBackground(routeBare, { label: 'Telegram membership', onError: onError && (error => onError(error, ctx)) });
   });
 
   // Called after getMe and polling ownership have been established. Use the

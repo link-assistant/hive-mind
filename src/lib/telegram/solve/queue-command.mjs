@@ -99,7 +99,9 @@ export function registerSolveQueueCommand(bot, options) {
     // Processing counts are actual running system processes (via pgrep)
     // See: https://github.com/link-assistant/hive-mind/issues/1267
     const summary = options.controllerStats ? controllerStatus(solveQueue, options.controllerStats()) + '\n' : '';
-    const message = summary + (await solveQueue.formatDetailedStatus({ locale }));
+    const membership = ctx.intake?.membership?.();
+    const waiting = membership?.pending ? 'Membership checks pending ' + membership.pending + ' · next check ' + new Date(membership.retry).toISOString() + '\n' : '';
+    const message = summary + waiting + (await solveQueue.formatDetailedStatus({ locale }));
 
     // Issue #2823: a long status is split here, where its structure is known,
     // so every continuation message repeats its tool and list headers instead

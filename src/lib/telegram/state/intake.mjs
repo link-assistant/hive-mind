@@ -3,6 +3,8 @@
  * reconciliation with the queue or detached worker, never a blind replay.
  */
 import { boundedProbe } from '../../runtime/probe-deadline.mjs';
+import { historyReader } from './history.mjs';
+import { pollingHealth, pollingState } from './polling.mjs';
 import { createResultQueue } from './results.mjs';
 import { deliveryContext, deliveryOutcome } from '../delivery.mjs';
 import { sqliteCode } from '../../runtime/sqlite-code.mjs';
@@ -31,7 +33,9 @@ function report(db, now) {
   const trace = db.prepare('SELECT state,delivery,at FROM transitions WHERE receipt=? ORDER BY rowid DESC LIMIT 20');
   // A read-only manager can run against a journal from before this migration.
   const launches = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='receipt_launches'").get() && db.prepare('SELECT state,session,execution,stage,code,at FROM receipt_launches WHERE receipt=? ORDER BY rowid DESC LIMIT 6');
+  const routes = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='routing_events'").get() && db.prepare('SELECT attempt,decision,retryAt,at FROM routing_events WHERE receipt=? ORDER BY rowid DESC LIMIT 10');
   for (const row of [...preview, ...recent]) {
+    if (routes) row.routing = routes.all(row.receipt).reverse();
     row.trace = trace.all(row.receipt).reverse();
     if (launches) {
       row.launches = launches.all(row.receipt).reverse();
@@ -40,8 +44,11 @@ function report(db, now) {
   }
   const results = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='network_operations'").get() ? db.prepare("SELECT r.rowid receipt,CASE WHEN n.operation LIKE 'completion-%' THEN 'completion' ELSE 'lookup' END kind,n.part,n.status,n.reason,n.attempts,n.ready,n.floor,n.lease FROM network_operations n LEFT JOIN receipts r ON r.bot=n.owner AND r.id=n.operation WHERE n.service='telegram' AND n.status!='confirmed' ORDER BY n.ready LIMIT 40").all() : [];
   const gaps = db.prepare('SELECT reason,count(*) AS count FROM clues GROUP BY reason').all();
+  const polls = pollingHealth(db, now);
+  const unverifiable = polls.filter(row => row.gap || row.ageMs >= replayLifetime).length;
+  if (unverifiable) gaps.push({ reason: 'polling beyond Telegram retention', count: unverifiable });
   const lag = db.prepare('SELECT count(*) AS topics, max(msg) AS lastProcessed FROM processed').get();
-  return { results, uncertain: db.prepare('SELECT count(*) n FROM outgoing WHERE next=?').get(inFlight).n, gaps, topics: lag.topics, lastProcessed: lag.lastProcessed, pending: stats.pending, oldestMs: stats.oldest ? now - stats.oldest : 0, preview, recent, checkpoints: db.prepare("SELECT high,at,max(0,? - at) ageMs,(SELECT count(*) FROM receipts r WHERE r.bot=c.bot AND r.id<=c.high AND r.state IN ('pending','routing','claimed','reading','launching','ambiguous','expired')) unresolvedThroughCheckpoint FROM checkpoints c").all(now), outgoing: db.prepare('SELECT count(*) n FROM outgoing WHERE next<?').get(inFlight).n };
+  return { polls, results, uncertain: db.prepare('SELECT count(*) n FROM outgoing WHERE next=?').get(inFlight).n, gaps, topics: lag.topics, lastProcessed: lag.lastProcessed, pending: stats.pending, oldestMs: stats.oldest ? now - stats.oldest : 0, preview, recent, checkpoints: db.prepare("SELECT high,at,max(0,? - at) ageMs,(SELECT count(*) FROM receipts r WHERE r.bot=c.bot AND r.id<=c.high AND r.state IN ('pending','routing','claimed','reading','launching','ambiguous','expired')) unresolvedThroughCheckpoint FROM checkpoints c").all(now), outgoing: db.prepare('SELECT count(*) n FROM outgoing WHERE next<?').get(inFlight).n };
 }
 
 export function intakeHealth(dir) {
@@ -84,6 +91,13 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
  CREATE TRIGGER IF NOT EXISTS forgotten AFTER DELETE ON receipts BEGIN
  DELETE FROM transitions WHERE receipt=old.rowid;
  END;
+ CREATE TABLE IF NOT EXISTS routing_events(receipt INTEGER,attempt INTEGER,decision TEXT,retryAt INTEGER,at INTEGER);
+ CREATE INDEX IF NOT EXISTS routing_receipt ON routing_events(receipt);
+ CREATE TRIGGER IF NOT EXISTS record_routing AFTER UPDATE ON receipts WHEN old.state='routing' AND new.state<>'routing' BEGIN
+ INSERT INTO routing_events VALUES(new.rowid,new.attempts,CASE WHEN new.state='claimed' THEN 'claimed' ELSE coalesce(new.reason,new.state) END,CASE WHEN new.state='pending' THEN new.next END,unixepoch()*1000);
+ DELETE FROM routing_events WHERE receipt=new.rowid AND rowid NOT IN (SELECT rowid FROM routing_events WHERE receipt=new.rowid ORDER BY rowid DESC LIMIT 10);
+ END;
+ CREATE TRIGGER IF NOT EXISTS forget_routing AFTER DELETE ON receipts BEGIN DELETE FROM routing_events WHERE receipt=old.rowid; END;
  CREATE TABLE IF NOT EXISTS receipt_launches(receipt INTEGER,state TEXT,session TEXT,execution TEXT,stage TEXT,code TEXT,at INTEGER);
  CREATE INDEX IF NOT EXISTS launch_by_receipt ON receipt_launches(receipt);
  CREATE TRIGGER IF NOT EXISTS forget_launches AFTER DELETE ON receipts BEGIN
@@ -117,6 +131,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       throw error;
     }
   }
+  const poll = pollingState(db, now);
   const results = createResultQueue({ db, transaction, now });
   // Compare all pages from a reconnect to the same pre-start boundary.
   // Advancing the high-water mark must not age out subsequent pages.
@@ -309,6 +324,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
     return {
       ...outcome(...key),
       queueId: row.queue,
+      membership: () => db.prepare("SELECT count(*) pending,min(next) retry FROM receipts WHERE bot=? AND chat=? AND topic=? AND state IN ('pending','routing') AND reason='membership unknown'").get(bot, row.chat, row.topic),
       resumeLookup: row.reason === 'waiting for connectivity' || row.reason === 'resume lookup',
       beginLookup: () => run("UPDATE receipts SET state='reading',reason='lookup',next=? WHERE bot=? AND id=? AND attempts=? AND state='claimed' AND body IS NOT NULL", now() + 120000, ...key, row.attempts + 1).changes,
       lookupProgress: message => run("INSERT OR REPLACE INTO notices SELECT bot,id,? FROM receipts WHERE bot=? AND id=? AND attempts=? AND state='reading'", message, ...key, row.attempts + 1),
@@ -395,7 +411,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0 } = {}) {
       });
     }
   }
-  return { results, capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
+  return { history: historyReader(db, now, capture), poll, results, capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
 }
 
 async function sendWithReceipt(receipt, api, method, payload, args, durable = true) {
@@ -420,8 +436,8 @@ async function sendWithReceipt(receipt, api, method, payload, args, durable = tr
   }
 }
 
-export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, onPoll }) {
-  const store = await openIntake(dir, { startedAt });
+export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, onPoll, now, readHistory }) {
+  const store = await openIntake(dir, { startedAt, now });
   const capture = updates => {
     const ids = store.capture(bot.botInfo.id, updates, bot.botInfo.username);
     for (const id of ids) logReceipt?.(bot.botInfo.id, id);
@@ -444,19 +460,27 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
     return { ...receipt, telegram };
   };
   let recover;
+  let nextScan = 0;
   bot.telegram.callApi = async (method, ...args) => {
-    const result = await call(method, ...args);
-    if (method === 'getUpdates') {
-      try {
-        capture(result);
+    if (method !== 'getUpdates') return call(method, ...args);
+    return store.poll(
+      bot.botInfo.id,
+      call,
+      args,
+      batch => {
+        try {
+          capture(batch);
+        } catch (error) {
+          console.error('[intake] Poll receipt persistence failed. Offset withheld.', sqliteCode(error) || error.code || error.name);
+          throw error;
+        }
+      },
+      reconnected => {
         onPoll?.();
-        if (store.results.wake(bot.botInfo.id)) recover?.();
-      } catch (error) {
-        console.error('[intake] Poll receipt persistence failed. Offset withheld.', sqliteCode(error) || error.code || error.name);
-        throw error;
+        if (reconnected) nextScan = 0;
+        if (store.results.wake(bot.botInfo.id) || reconnected) recover?.();
       }
-    }
-    return result;
+    );
   };
   // Telegraf ends the HTTP response even on middleware errors.
   const handle = bot.handleUpdate.bind(bot);
@@ -491,6 +515,7 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
     let notice = receipt.notice();
     ctx.intake = {
       ...receipt,
+      backgroundRouting: Boolean(recover),
       deliverResult: async (placeholder, text, signal) => {
         if (!(await receipt.saveResult(placeholder, text))) return false;
         return store.results.deliver(botId, api, { id: ctx.update.update_id, signal });
@@ -511,8 +536,16 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
         }
       },
       defer: after => {
-        const pending = receipt.retried && !notice && allowed(ctx) ? { chat_id: m.chat.id, message_thread_id: m.message_thread_id, reply_to_message_id: m.message_id, text: 'Command pending. Retrying bot membership checks.' } : null;
-        return receipt.defer(after, pending);
+        if (!allowed(ctx)) return receipt.reject('policy');
+        if (parseTelegramCommandPrefix(m.text)?.command === 'auth') {
+          // This command may contain credentials. Its body is never journaled.
+          if (!receipt.reject('authentication input withheld').changes) return;
+          return sendWithReceipt(receipt, api, 'sendMessage', { chat_id: m.chat.id, message_thread_id: m.message_thread_id, reply_to_message_id: m.message_id, text: 'Authentication command not dispatched. Membership could not be verified. Authentication input was not saved.' }, []).catch(error => console.warn('[intake] Authentication disposition pending', error.response?.error_code || 'network'));
+        }
+        const pending = !notice ? { chat_id: m.chat.id, message_thread_id: m.message_thread_id, reply_to_message_id: m.message_id, text: 'Command pending. Retrying bot membership checks.' } : null;
+        const changed = receipt.defer(after, pending);
+        if (changed && pending) recover?.();
+        return changed;
       },
       reject: async reason => {
         if (!receipt.reject(reason).changes || !notice || !allowed(ctx)) return;
@@ -541,7 +574,7 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
   return signal => {
     let running = false;
     let wakePending = false;
-    let nextScan = 0;
+
     const tick = async () => {
       if (running || signal.aborted || !bot.botInfo) return;
       running = true;
@@ -554,9 +587,10 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
         await store.deliver(bot.botInfo.id, call, signal);
         if (Date.now() >= nextScan) {
           nextScan = Date.now() + 30000;
-          await store.scan(bot.botInfo.id);
+          if (readHistory) await store.history(bot.botInfo.id, bot.botInfo.username, readHistory, allowed, signal).catch(error => console.warn('[intake] History unavailable', error.name));
+          await store.scan(bot.botInfo.id).catch(error => console.warn('[intake] Receipt log unavailable', error.code || error.name));
           const health = store.health();
-          if (health.oldestMs > 300000 || health.gaps.length) console.warn('[intake] Aging or unaccounted updates', health.pending, health.gaps.length);
+          if (health.oldestMs > 300000 || health.gaps.length || health.uncertain) console.warn('[intake] Aging or unaccounted updates', health.pending, health.gaps.length, health.uncertain);
         }
       } catch (error) {
         console.error('[intake] Reconciliation failed', sqliteCode(error) || error.code || error.name);

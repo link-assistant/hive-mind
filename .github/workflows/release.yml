@@ -258,8 +258,7 @@ jobs:
         run: node scripts/preinstall-use-m-packages.mjs
       - name: Check bot state with the Docker image's Link CLI version
         run: bash scripts/check-bot-state-with-link-cli.sh
-      - name: Require network fault and recovery cases
-        run: bash scripts/check-network-recovery.sh
+      - { name: 'Require network fault and recovery cases', run: bash scripts/check-network-recovery.sh }
       - name: Run selected source test suite
         id: test-profile
         run: node scripts/source-test-profile.mjs

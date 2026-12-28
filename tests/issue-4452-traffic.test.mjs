@@ -300,3 +300,34 @@ test('ordered follow-ups and a handler interrupted after its first reply remain 
   assert.equal(after.health().events.accepted, 2);
   assert.equal(after.health().events.inbound[0].reason, 'handler interrupted');
 });
+test('a sanitized document and album survive removal of the source, preserving byte and part order', async t => {
+  const state = await fixture(t);
+  const path = join(tmpdir(), 'upload-' + randomBytes(12).toString('hex'));
+  await writeFile(path, 'private document', { mode: 0o600 });
+  t.after(() => rm(path, { force: true }));
+  const payload = {
+    chat_id: 42,
+    media: [
+      { type: 'document', media: { source: path, filename: 'result.txt' } },
+      { type: 'document', media: { source: Buffer.from('second') } },
+    ],
+  };
+  const offline = async () => {
+    throw Object.assign(new Error('offline'), { code: 'ENETUNREACH' });
+  };
+  await assert.rejects(state.store.events.send(10, 42, offline, 'sendMediaGroup', payload));
+  await rm(path);
+  const consumer = await state.open();
+  const received = [];
+  consumer.events.wake(10);
+  await consumer.events.recover(10, async (method, data) => {
+    assert.equal(method, 'sendMediaGroup');
+    for (const item of data.media) {
+      for await (const chunk of item.media.source) received.push(chunk.toString());
+    }
+    return [{ message_id: 10 }, { message_id: 11 }];
+  });
+  assert.deepEqual(received, ['private document', 'second']);
+  assert.equal(consumer.health().events.outbound.length, 0);
+  assert.equal(consumer.health().events.accepted, 1);
+});

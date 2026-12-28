@@ -1,6 +1,7 @@
 // Account for envelope processing separately from command work. Only pending
 // non-command events need a second body. Never duplicate authentication text.
 import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
+import { uploadStore } from './uploads.mjs';
 import { randomUUID } from 'node:crypto';
 import { deliveryContext } from '../delivery.mjs';
 import { createOperations } from '../../network/operations.mjs';
@@ -22,13 +23,15 @@ export function createEvents(db, transaction, now, retentionDays) {
  CREATE TRIGGER IF NOT EXISTS forget_event AFTER DELETE ON telegram_events BEGIN
  DELETE FROM telegram_acceptance WHERE bot=old.bot AND id=old.id;
  END;`);
+  const uploads = uploadStore(db, now);
   const operations = createOperations({
     db,
     transaction,
     now,
     onChange: row => {
       if (row.status !== 'confirmed') return;
-      const { id, method, payload } = JSON.parse(row.intent);
+      const { id, method, payload, tokens } = JSON.parse(row.intent);
+      if (tokens) uploads.remove(tokens);
       const token = payload.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data;
       if (token?.startsWith('hm:') && method === 'sendMessage') db.prepare("UPDATE acknowledgements SET state='waiting',message=? WHERE token=? AND state='sending'").run(JSON.parse(row.receipt).messages[0], token);
       if (id != null) accept(row.owner, id, method, JSON.parse(row.receipt));
@@ -51,6 +54,7 @@ export function createEvents(db, transaction, now, retentionDays) {
     db.prepare('INSERT OR IGNORE INTO telegram_events VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(bot, update.update_id, visible ? kind : 'other', message?.chat?.id ?? null, message?.message_thread_id || 0, message?.message_id ?? null, now(), status, reason, status === 'pending' ? JSON.stringify(update) : null, Number(command || kind === 'callback_query'));
   }
   function due(bot) {
+    uploads.prune();
     const cutoff = now() - retentionDays * 86400000;
     db.prepare("DELETE FROM acknowledgements WHERE bot=? AND state='acknowledged' AND next<?").run(bot, cutoff);
     db.prepare("DELETE FROM network_operations WHERE rowid IN (SELECT rowid FROM network_operations n WHERE service='bot-api' AND owner=? AND status='confirmed' AND floor<? AND NOT EXISTS(SELECT 1 FROM network_operations other WHERE other.service=n.service AND other.owner=n.owner AND other.operation=n.operation AND other.status!='confirmed') LIMIT 100)").run(String(bot), cutoff);
@@ -89,7 +93,7 @@ export function createEvents(db, transaction, now, retentionDays) {
       },
       async apply({ intent, signal }) {
         try {
-          const result = await deliveryContext.run({ durable: true, stage: 'response', signal }, () => send(intent.method, immediate?.payload ?? intent.payload, { signal }));
+          const result = await deliveryContext.run({ durable: true, stage: 'response', signal }, () => send(intent.method, uploads.restore(intent.payload, intent.tokens), { signal }));
           if (immediate) immediate.result = result;
           return result;
         } catch (error) {
@@ -103,23 +107,12 @@ export function createEvents(db, transaction, now, retentionDays) {
   async function send(bot, id, call, method, payload = {}, ...args) {
     if (!required.has(method) || deliveryContext.getStore()?.stage) return call(method, payload, ...args);
     const row = { service: 'bot-api', owner: bot, operation: id == null ? randomUUID() : 'event-' + id, part: 0 };
-    const immediate = { payload };
-    // An upload stream cannot be reconstructed from its enumerable fields.
-    const binary = Object.values(payload).some(value => value?.source != null || Buffer.isBuffer(value)) || payload.media?.some?.(item => item.media?.source != null);
-    if (binary) {
-      const event = db.prepare('INSERT INTO telegram_acceptance VALUES(?,?,?,NULL,?)').run(bot, id, method, now());
-      const result = await call(method, payload, ...args);
-      const proof = receiptOf(method, result, payload);
-      if (proof)
-        transaction(() => {
-          db.prepare('DELETE FROM telegram_acceptance WHERE rowid=?').run(event.lastInsertRowid);
-          accept(bot, id, method, proof);
-        });
-      return result;
-    }
+    const immediate = {};
+    const staged = await uploads.prepare(payload, args[0]?.signal);
     transaction(() => {
       row.part = db.prepare("SELECT coalesce(max(part)+1,0) n FROM network_operations WHERE service='bot-api' AND owner=? AND operation=?").get(String(bot), row.operation).n;
-      operations.enqueue({ ...row, intent: { id, method, payload } });
+      uploads.commit(staged.tokens);
+      operations.enqueue({ ...row, intent: { id, method, ...staged } });
     });
     const status = await operations.run(row, adapter(call, immediate), args[0]?.signal);
     if (immediate.error) throw immediate.error;

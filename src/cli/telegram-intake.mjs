@@ -22,12 +22,14 @@ if (process.argv.includes('--health')) {
   const { signal } = controller;
   for (const name of ['SIGINT', 'SIGTERM']) process.once(name, () => controller.abort());
   let bot;
+  let bound;
   let failures = 0;
   try {
     while (!signal.aborted) {
       try {
         bot ??= await call('getMe', {}, { signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) });
-        await store.poll(bot.id, call, [{ timeout: 50, allowed_updates: TELEGRAM_ROUTING_UPDATES }, { signal }], updates => store.capture(bot.id, updates, bot.username));
+        bound ??= store.transport(bot.id, { kind: 'telegraf', protocol: 'bot', bot: call });
+        await store.poll(bot.id, bound, [{ timeout: 50, allowed_updates: TELEGRAM_ROUTING_UPDATES }, { signal }], updates => store.capture(bot.id, updates, bot.username));
         failures = 0;
       } catch (error) {
         if (signal.aborted) break;

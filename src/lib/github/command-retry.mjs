@@ -28,7 +28,7 @@ export function createCommandRetries({ log, sleep }) {
    * @throws {Error} Last error if all attempts fail or error is non-transient
    */
   const ghRetry = async (fn, options = {}) => {
-    const { maxAttempts = 3, delay = 1000, backoff = 2, label = 'gh command', retryTruncatedReply = false } = options;
+    const { maxAttempts = 3, delay = 1000, backoff = 2, label = 'gh command', retryTruncatedReply } = options;
     return retryGitHubOperation(fn, { label, noun: '', maxAttempts, networkMaxAttempts: options.maxAttempts ?? Infinity, networkRetryBudgetMs: options.networkRetryBudgetMs, signal: options.signal, delayMs: delay, backoff, sharedBudget: true, retryTruncatedReply, sleep, log: retryLog(log), rateLimit: await sharedBudgetRateLimit(label) });
   };
 
@@ -81,7 +81,7 @@ export function createCommandRetries({ log, sleep }) {
    * @returns {Promise<{stdout: string, stderr: string, code: number}>} Command result
    */
   const ghCmdRetry = async (cmdFn, options = {}) => {
-    const { maxAttempts = 3, delay = 1000, backoff = 2, label = 'gh command', retryTruncatedReply = false } = options;
+    const { maxAttempts = 3, delay = 1000, backoff = 2, label = 'gh command', retryTruncatedReply } = options;
     return retryGitHubOperation(cmdFn, {
       label,
       noun: '',
@@ -141,6 +141,7 @@ export function createCommandRetries({ log, sleep }) {
     return retryGitHubOperation(cmdFn, {
       label,
       noun: 'git',
+      write: options.write ?? (options.retryTruncatedReply === false || /push/i.test(label)),
       maxAttempts,
       networkMaxAttempts: options.maxAttempts ?? networkAttemptLimit('maxGitRetries'),
       networkRetryBudgetMs: options.networkRetryBudgetMs,

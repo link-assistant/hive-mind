@@ -1,4 +1,4 @@
-import { fetchWithRetry } from '../network/retry.mjs';
+import { fetchWithRetry, retryNetwork } from '../network/retry.mjs';
 import { execFile } from 'node:child_process';
 import { hosts, hostingEnvironment } from './hosts.mjs';
 
@@ -64,7 +64,18 @@ export class Transport {
       this.trace?.(`${diagnostic} via ${cliTool}`);
       try {
         const env = name === 'gitlab' && token ? { ...this.env, GITLAB_TOKEN: token } : this.env;
-        const text = await this.run(cliTool, args, input, { env, signal });
+        const invoke = remaining => this.run(cliTool, args, input, { env, signal, timeout: remaining });
+        const text = await retryNetwork(invoke, {
+          signal,
+          service: hostname,
+          timeoutMs: 60000,
+          maxAttempts: 3,
+          readOnly: method === 'GET' || method === 'HEAD',
+          read: value => {
+            if (!headersOnly && !raw) return value.trim() ? JSON.parse(value) : null;
+            return value;
+          },
+        });
         if (headersOnly) {
           const headers = new globalThis.Headers();
           for (const line of text.split(/\r?\n/)) {
@@ -74,7 +85,7 @@ export class Transport {
           }
           return { headers };
         }
-        return raw ? text : text.trim() ? JSON.parse(text) : null;
+        return text;
       } catch (error) {
         // A timeout, malformed reply, or remote rejection can follow a
         // successful mutation. Only retry failures known to precede a request.
@@ -88,14 +99,21 @@ export class Transport {
     if (input !== undefined) headers['Content-Type'] = 'application/json';
     this.trace?.(`${diagnostic} via REST`);
     const jobLog = name === 'github' && raw && /^repos\/[^/]+\/[^/]+\/actions\/jobs\/\d+\/logs$/.test(path);
-    let response = await fetchWithRetry(graphql ? 'https://gitlab.com/api/graphql' : url.href, { method, headers, body: form ?? input, redirect: (name === 'bitbucket' || jobLog) && method === 'GET' ? 'manual' : 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000) }, { fetchImpl: this.fetch });
+    // Complete parsing inside the read attempt. A successful status alone
+    // cannot certify a complete body, and a partial mutation is never replayed.
+    const read = async response => {
+      if (!response.ok) return { response };
+      const text = await response.text();
+      return { response, value: raw ? text : headersOnly ? response : text ? JSON.parse(text) : null };
+    };
+    let { response, value } = await fetchWithRetry(graphql ? 'https://gitlab.com/api/graphql' : url.href, { method, headers, body: form ?? input, redirect: (name === 'bitbucket' || jobLog) && method === 'GET' ? 'manual' : 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000) }, { fetchImpl: this.fetch, read, timeoutMs: 60000, maxAttempts: 3 });
     if (jobLog && response.status === 302) {
       // GitHub issues a temporary signed URL. Do not send the API credential
       // to the log storage host or follow any further redirects.
       const storage = new URL(response.headers.get('location'));
       await response.body?.cancel();
       if (storage.protocol !== 'https:' || storage.username || storage.password) throw new Error('Invalid job log redirect');
-      response = await fetchWithRetry(storage.href, { method: 'GET', redirect: 'error', signal: signal ?? AbortSignal.timeout(60000) }, { fetchImpl: this.fetch });
+      ({ response, value } = await fetchWithRetry(storage.href, { method: 'GET', redirect: 'error', signal: signal ?? AbortSignal.timeout(60000) }, { fetchImpl: this.fetch, read, timeoutMs: 60000, maxAttempts: 3 }));
     }
     // Bitbucket's diff and diffstat endpoints redirect to a revision pair.
     // Re-enter through the origin check before sending any credentials.
@@ -115,9 +133,7 @@ export class Transport {
       const tracker = name === 'bitbucket' && path.includes('/issues') && [404, 410].includes(response.status);
       throw Object.assign(new Error(`${diagnostic} HTTP ${response.status} ${response.statusText || ''}${tracker ? ' (check Bitbucket issue tracker availability and permissions)' : ''}`), { status: response.status });
     }
-    const text = await response.text();
-    if (headersOnly) return response;
-    return raw ? text : text ? JSON.parse(text) : null;
+    return value;
   }
 
   async list(endpoint, { limit = Infinity, key, verifyTotal = false, sha } = {}) {

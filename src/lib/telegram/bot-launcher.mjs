@@ -1,3 +1,4 @@
+import { deliveryCode } from './delivery.mjs';
 /* eslint-disable no-await-in-loop -- launch attempts are retried one after another with a delay */
 /**
  * Bot launcher with exponential backoff retry for Telegraf polling mode.
@@ -10,6 +11,7 @@
  * @see https://core.telegram.org/bots/api#getupdates
  */
 
+import { networkFailure } from '../network/policy.mjs';
 import { isRetryableConnectionError } from '../network/retry.mjs';
 import { createNetworkRetryWindow } from '../network/retry-window.mjs';
 
@@ -40,7 +42,7 @@ const NON_RETRYABLE_CODES = new Set([401]);
  * @returns {boolean} true if the error is retryable
  */
 export function isRetryableError(error) {
-  if (NON_RETRYABLE_CODES.has(error.code)) {
+  if (NON_RETRYABLE_CODES.has(error.code) || ['certificate', 'cancelled', 'permission', 'authentication', 'proxy-authentication'].includes(networkFailure(error).code)) {
     return false;
   }
   return true;
@@ -130,10 +132,10 @@ export async function launchBotWithRetry(bot, launchOptions, retryOptions = {}) 
     try {
       const result = onLaunch();
       if (result && typeof result.catch === 'function') {
-        result.catch(error => console.error(`[telegram-bot-launcher] onLaunch callback failed: ${error.message}`));
+        result.catch(error => console.error(`[telegram-bot-launcher] onLaunch callback failed: ${deliveryCode(error)}`));
       }
     } catch (error) {
-      console.error(`[telegram-bot-launcher] onLaunch callback failed: ${error.message}`);
+      console.error(`[telegram-bot-launcher] onLaunch callback failed: ${deliveryCode(error)}`);
     }
   };
 
@@ -182,7 +184,7 @@ export async function launchBotWithRetry(bot, launchOptions, retryOptions = {}) 
       if (preparing) throw error;
       // Check if the error is retryable
       if (!isRetryableError(error)) {
-        console.error(`❌ Non-retryable error (${error.code}): ${error.message}`);
+        console.error(`❌ Non-retryable error (${deliveryCode(error)})`);
         throw error;
       }
 
@@ -193,12 +195,12 @@ export async function launchBotWithRetry(bot, launchOptions, retryOptions = {}) 
       const delayMs = transport ? window.next(1, backoff) : backoff;
       if (delayMs === null) throw error;
 
-      console.warn(`⚠️  Bot launch attempt ${attempt} failed` + ` (${error.code || 'unknown'}): ${error.message}.` + ` Retrying in ${formatDelay(delayMs)}...`);
+      console.warn(`⚠️  Bot launch attempt ${attempt} failed` + ` (${deliveryCode(error)}).` + ` Retrying in ${formatDelay(delayMs)}...`);
 
       if (verbose) {
         console.warn(`[VERBOSE] Retry delay: ${delayMs}ms, next attempt: ${attempt + 1}`);
         if (error.response) {
-          console.warn('[VERBOSE] API response:', JSON.stringify(error.response));
+          console.warn('[VERBOSE] API response:', deliveryCode(error));
         }
       }
 

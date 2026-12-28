@@ -175,3 +175,25 @@ test('a lost push acknowledgement reads the exact remote ref and retries only co
     if (remote !== commit) assert.ok(result.unconfirmed);
   }
 });
+
+test('a saturated service holds slots through body verification and bounds admission', async () => {
+  const body = Promise.withResolvers();
+  let transfers = 0;
+  const options = {
+    fetchImpl: async () => {
+      transfers++;
+      return { ok: true, json: () => body.promise };
+    },
+  };
+  const reads = Array.from({ length: 6 }, () => fetchJsonWithRetry(target, {}, options));
+  const keepAlive = setTimeout(() => body.resolve('deadline missed'), 2000);
+  try {
+    await assert.rejects(fetchJsonWithRetry(target, {}, { ...options, timeoutMs: 20 }), { name: 'TimeoutError' });
+    assert.equal(transfers, 6);
+    assert.equal((await fetchJsonWithRetry('https://other.invalid', {}, { fetchImpl: async () => new globalThis.Response('42') })).data, 42);
+  } finally {
+    body.resolve('ok');
+    clearTimeout(keepAlive);
+    await Promise.all(reads);
+  }
+});

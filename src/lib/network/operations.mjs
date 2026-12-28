@@ -55,6 +55,7 @@ export function createOperations({ db, transaction, now = Date.now, random = Mat
     let verifying = claim.status === 'verify';
     let dispatched = false;
     let verdict;
+    let fault;
     try {
       verdict = await withNetworkSlot(row.service, signal, async () => {
         const prior = verifying ? await boundedProbe('verify effect', () => adapter.verify(entry), signal) : { status: 'absent' };
@@ -68,13 +69,13 @@ export function createOperations({ db, transaction, now = Date.now, random = Mat
         return boundedProbe('verify receipt', () => adapter.verify(entry, reply), signal);
       });
     } catch (error) {
-      const fault = networkFailure(error, { write: !verifying, stage: verifying ? 'verify' : 'apply' });
+      fault = networkFailure(error, { write: !verifying, stage: verifying ? 'verify' : 'apply' });
       const retryAfter = 1000 * (error?.response?.parameters?.retry_after || 0);
       if (!verifying && fault.certainty === 'refused' && !fault.transient) verdict = { status: 'blocked', code: fault.code };
       else if (fault.code === 'certificate') verdict = { status: 'blocked', code: 'certificate' };
       else verdict = { status: !verifying && (!dispatched || fault.retry) ? 'absent' : 'unknown', offline: true, retryAfter };
     }
-    return transaction(() => {
+    const state = transaction(() => {
       const current = get(row);
       if (!current || current.generation !== claim.generation) return;
       const confirmed = verdict?.status === 'confirmed' && verdict.receipt != null;
@@ -88,6 +89,11 @@ export function createOperations({ db, transaction, now = Date.now, random = Mat
       onChange(result);
       return status;
     });
+    if (state && process.env.HIVE_MIND_NETWORK_DEBUG === '1' && (claim.reason !== get(row)?.reason || claim.status !== state)) {
+      const event = { service: row.service, stage: fault?.stage || 'receipt', code: fault?.code, certainty: fault?.certainty, attempt: claim.attempts + 1, status: state, at: new Date(now()).toISOString() };
+      console.info('[network]', JSON.stringify(event));
+    }
+    return state;
   }
   return { enqueue, get, due, wake, cancel, run };
 }

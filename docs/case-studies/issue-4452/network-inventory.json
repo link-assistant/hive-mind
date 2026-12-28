@@ -712,7 +712,7 @@
   "src/lib/models/public-model-inventories.mjs": "55038ded00c1c2f4 agent=1",
   "src/lib/network/operations.mjs": "505a41c498846c10 bot=2 image=3 process=1",
   "src/lib/network/policy.mjs": "d68d3d055c271435 agent=2 http=5 identity=2 manager=3",
-  "src/lib/network/retry.mjs": "5396535059e191a7 dependency=1 http=10",
+  "src/lib/network/retry.mjs": "2847f01519a2676e dependency=1 http=11",
   "src/lib/organize/ai.mjs": "e51b74e433697793 agent=3 dependency=4 hosting=3 identity=1 process=6",
   "src/lib/organize/index.mjs": "5fe08f8bc81408b6 bot=1 dependency=2 http=3",
   "src/lib/organize/plan.mjs": "8cc8227feeb8d848 hosting=3 http=2",

@@ -48,11 +48,17 @@ export async function retryNetwork(request, { signal, timeoutMs, readOnly = true
     let transport = false;
     let retryAfter;
     try {
-      const invoke = () => request(deadline === Infinity ? timeoutMs : Math.max(1, deadline - Date.now()));
-      response = service ? await withNetworkSlot(service, signal, invoke) : await invoke();
-      const status = response?.status;
-      if (!readOnly || (!transientStatuses.has(status) && !(status >= 500 && status <= 599)) || (status === 429 && !retryRateLimit)) return await read(response);
-      retryAfter = parseRetryAfterMs(response.headers?.get?.('retry-after'));
+      const invoke = async () => {
+        if (Date.now() >= deadline) throw new globalThis.DOMException('Request deadline exceeded', 'TimeoutError');
+        response = await request(deadline === Infinity ? timeoutMs : Math.max(1, deadline - Date.now()));
+        const status = response?.status;
+        if (!readOnly || (!transientStatuses.has(status) && !(status >= 500 && status <= 599)) || (status === 429 && !retryRateLimit)) return { value: await read(response) };
+        retryAfter = parseRetryAfterMs(response.headers?.get?.('retry-after'));
+      };
+      const budget = deadline === Infinity ? null : AbortSignal.timeout(Math.min(2147483647, Math.max(1, deadline - Date.now())));
+      const admission = budget && signal instanceof AbortSignal ? AbortSignal.any([signal, budget]) : budget || signal;
+      const completed = service ? await withNetworkSlot(service, admission, invoke) : await invoke();
+      if (completed) return completed.value;
     } catch (error) {
       // Once a response exists, a body read failure cannot be a pre-connect failure.
       if (response && (!readOnly || response.ok === false)) throw error;
@@ -105,7 +111,7 @@ export function fetchWithRetry(url, init = {}, { fetchImpl = globalThis.fetch, a
     return fetchImpl(url, { ...init, signal: attemptSignal });
   };
   // Streams and Request bodies cannot be reused.
-  if (body != null && typeof body !== 'string') return request().then(options.read);
+  if (body != null && typeof body !== 'string') return retryNetwork(request, { service, ...options, signal, readOnly: false, maxAttempts: 1 });
   return retryNetwork(request, { service, ...options, signal, readOnly });
 }
 

@@ -121,7 +121,11 @@ export function providerObservations() {
     else if (/model.*cache.*ttl|cache.*ttl.*model/i.test(line)) count('invalidCacheTtl');
     else if (/refresh.*models?.*tim(?:e[ds]? out|eout)|models?.*refresh.*tim(?:e[ds]? out|eout)/i.test(line)) count('modelRefreshTimeouts');
     else if (/websocket/i.test(line)) count('webSocketWarnings');
-    else if (/mcp.*(?:startup|initializ|start.*failed)/i.test(line)) count(/required/i.test(line) ? 'requiredMcpWarnings' : 'mcpWarnings');
+    else if (/mcp.*(?:startup|initializ|start.*failed)/i.test(line)) {
+      const message = record[1].replace(/"(?:[^"\\]|\\.)*"/g, '');
+      const required = /\brequired\b/i.test(message) && !/\b(?:optional|not\s+required|never\s+required|non-required|required\s*[:=]\s*false)\b/i.test(message);
+      count(required ? 'requiredMcpWarnings' : 'mcpWarnings');
+    }
   }
 
   function stream(event) {

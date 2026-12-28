@@ -141,3 +141,31 @@ test('successful Pay3flow recovery separates a launcher heap hint from the actua
   assert.equal(text.match(/Exit Reason/g).length, 1);
   assert.match(text, /launcherMemoryHint/);
 });
+
+test('request previews, quoted errors and optional MCP failures retain their meaning', () => {
+  const alerts = [];
+  observeRootOutput({ event: (_, data) => alerts.push(data) }, ['[telegram-send] sendMessage → chat=1 message=429 chars=55 text="ok"', 'editMessageText text="failed ECONNRESET"', 'getUpdates HTTP 429 Too Many Requests', 'sendMessage failed ECONNRESET'].join('\n'));
+  assert.deepEqual(alerts, [
+    { operation: 'getUpdates', reason: '429' },
+    { operation: 'sendMessage', reason: 'ECONNRESET' },
+  ]);
+  const summary = summarizeTaskEvidence({ available: true, text: 'WARN codex_core::mcp: optional mcp startup failed, not required' }, { exitCode: 0 });
+  assert.equal(summary.providerEvidence.mcpWarnings, 1);
+  assert.equal(summary.providerEvidence.requiredMcpWarnings, undefined);
+});
+
+test('short topic IDs and container labels correlate without overriding conflicting execution IDs', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'labels-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const task = { uuid: 'execution-a', chatId: -12345, threadId: 1 };
+  const startedAt = '2026-12-26T00:05:00Z';
+  const labels = { 'start-command.uuid': task.uuid };
+  const rows = [{ chatId: -12345, messageThreadId: 1 }, { chatId: -12345, messageThreadId: 2 }, { containerLabels: labels }, { executionUuid: 'execution-b', labels }];
+  await writeFile(join(dir, 'root.log'), rows.map((row, i) => new Date(Date.parse(startedAt) + i).toISOString() + ' INFO EVENT session_tracked ' + JSON.stringify(row)).join('\n'));
+  const report = await correlatedEvents(task, { number: 1, startedAt, finishedAt: startedAt }, { dir });
+  assert.deepEqual(
+    report.sources[2].events.map(event => event.scope),
+    ['mention', 'owned', 'mention']
+  );
+  assert.doesNotMatch(JSON.stringify(report), /execution-a|-12345/);
+});

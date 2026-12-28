@@ -88,6 +88,7 @@ test('publication only commits its own session files and preserves evidence afte
   assert.equal(large.copiedLogRelativePath, null);
   assert.equal(large.omitted[0].reason, 'size-limit');
   assert.equal(large.omitted[0].sha256.length, 64);
+  assert.equal(git('cat-file', 'blob', large.omitted[0].artifact.oid), await readFile(logFile, 'utf8'));
   await writeFile(join(repositoryPath, '.gitignore'), 'ignored.txt\n**/sessions/ignored/\n');
   assert.equal((await publish('ignored')).skipped, 'ignored');
   await writeFile(join(repositoryPath, '.gitignore'), 'ignored.txt\n**/sessions/test-session/\n');

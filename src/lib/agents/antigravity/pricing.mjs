@@ -11,8 +11,8 @@ const readAntigravityUsage = usage => {
     thinkingTokens: usage?.thinking_tokens ?? usage?.reasoning_tokens,
     cacheReadTokens: usage?.cache_read_tokens,
   };
-  if (!Object.values(counts).some(Number.isFinite)) return null;
-  return Object.fromEntries(Object.entries(counts).map(([field, count]) => [field, Number.isFinite(count) && count >= 0 ? count : 0]));
+  const valid = Object.entries(counts).filter(([, value]) => Number.isSafeInteger(value) && value >= 0);
+  return valid.length ? Object.fromEntries(valid) : null;
 };
 
 const sumAntigravityUsage = (first, second) => {
@@ -30,14 +30,23 @@ const sumAntigravityUsage = (first, second) => {
 export const createAntigravityUsageTracker = () => {
   let snapshot = null;
   let pending = null;
+  const seen = new Set();
   return {
     step(step) {
-      if (step?.state === 'DONE' || step?.state === 'ERROR') pending = sumAntigravityUsage(pending, readAntigravityUsage(step.usage));
+      if (step?.state !== 'DONE' && step?.state !== 'ERROR') return;
+      const usage = readAntigravityUsage(step.usage);
+      if (!usage) return;
+      const id = step.step_id ?? step.id;
+      if (id != null && seen.has(id)) return;
+      if (id != null) seen.add(id);
+      pending = sumAntigravityUsage(pending, usage);
     },
     result(result) {
       const usage = readAntigravityUsage(result.usage);
       if (!usage) return;
-      snapshot = usage;
+      // Each supplied result field is cumulative. An omitted field still
+      // includes completed steps since the preceding snapshot.
+      snapshot = { ...sumAntigravityUsage(snapshot, pending), ...usage };
       pending = null;
     },
     totals: () => sumAntigravityUsage(snapshot, pending),

@@ -12,8 +12,13 @@ export function transportFields(data) {
 
 export function observeRootOutput(logger, chunk) {
   for (const line of chunk.split('\n')) {
-    const operation = operations.exec(line)?.[1];
-    const reason = reasonFor(line);
+    // A request preview contains arbitrary user text and numeric identifiers.
+    // Only classify the transport result, including structured HTTP failures.
+    const result = line.replace(/\b(?:text|payload|body|caption)=.*/i, '').replace(/"(?:[^"\\]|\\.)*"/g, '');
+    if (/→|✓ delivered|\bsuccess(?:ful)?\b/i.test(result)) continue;
+    const operation = operations.exec(result)?.[1];
+    const reason = reasonFor(result.replace(/\b(?:message|chat|topic|thread|chars|bytes|attempt|id)=\S+/gi, ''));
+    if (/^\d+$/.test(reason) && !/\b(?:HTTP|status|error(?:_code)?|failed|retry|too many requests|conflict)\b|✗|❌/i.test(result)) continue;
     if (operation && reason) logger.event('transport_warning', { operation, reason });
   }
 }

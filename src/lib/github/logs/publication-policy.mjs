@@ -64,6 +64,14 @@ export async function preparePublication(root, run, tree, artifacts) {
   const limit = await publicationLimit(root, run, artifacts);
   const paths = [metadata];
   const omitted = [];
+  // Keep the verified copy out of the commit, index and working tree.
+  // A local Git blob can be retrieved until unreachable objects are pruned.
+  const preserve = async path => {
+    const result = await run`git hash-object -w --no-filters -- ${path}`;
+    const oid = result.stdout?.toString().trim();
+    if (result.code !== 0 || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid)) throw new Error('Unable to preserve oversized sanitized log locally');
+    return { storage: 'local Git object database', oid, availability: 'Worker repository only, until Git pruning. No external artifact store configured.' };
+  };
   const select = async file => {
     if (!file || (await ignored(run, file))) return null;
     const path = join(tree, file);
@@ -71,7 +79,7 @@ export async function preparePublication(root, run, tree, artifacts) {
     if (size > limit) {
       const hash = createHash('sha256');
       for await (const chunk of createReadStream(path)) hash.update(chunk);
-      omitted.push({ name: file.split('/').at(-1), bytes: size, sha256: hash.digest('hex'), reason: 'size-limit', artifact: null });
+      omitted.push({ name: file.split('/').at(-1), bytes: size, sha256: hash.digest('hex'), reason: 'size-limit', artifact: await preserve(path) });
       return null;
     }
     // Compress only the verified text copy. Keep the original line endings,
@@ -81,7 +89,7 @@ export async function preparePublication(root, run, tree, artifacts) {
       const compressed = await promisify(gzip)(content);
       const archive = file + '.gz';
       if (compressed.length > limit || (await ignored(run, archive))) {
-        omitted.push({ name: file.split('/').at(-1), bytes: size, reason: 'archive-unavailable', artifact: null });
+        omitted.push({ name: file.split('/').at(-1), bytes: size, reason: 'archive-unavailable', artifact: await preserve(path) });
         return null;
       }
       await fs.writeFile(join(tree, archive), compressed, { flag: 'wx', mode: 0o600 });

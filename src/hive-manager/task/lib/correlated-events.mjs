@@ -42,10 +42,14 @@ function describe(line, task, attempt) {
     } catch {
       /* Retain only a possible mention. */
     }
-  const sessionMatch = [task.sessionName, task.sessionId, task.options?.sessionName, attempt.sessionName].some(id => id && [data?.sessionName, data?.sessionId].includes(id));
+  const labels = data?.containerLabels ?? data?.labels ?? data?.container?.Config?.Labels;
+  const executions = [data?.executionUuid, labels?.['start-command.uuid']].filter(Boolean);
+  const topic = data?.messageThreadId ?? data?.threadId ?? data?.message_thread_id;
+  const chatMatch = task.chatId != null && String(data?.chatId) === String(task.chatId) && (task.threadId == null || String(topic) === String(task.threadId));
+  const sessionMatch = [task.sessionName, task.sessionId, task.options?.sessionName, attempt.sessionName].some(id => id && [data?.sessionName, data?.sessionId, labels?.['start-command.session']].includes(id));
   const queueMatch = task.queueId && data?.queueId === task.queueId;
-  const owned = Boolean(data && (data.executionUuid ? task.uuid === data.executionUuid : sessionMatch || queueMatch) && (recovery || data.attempt == null || data.attempt === attempt.number));
-  const related = [task.uuid, task.sessionId, task.sessionName, task.options?.sessionName, attempt.sessionName, task.issueUrl, task.prUrl, task.url, task.containerName, attempt.containerName, task.options?.containerName, task.queueId].some(value => matches(value, line)) || (matches(task.chatId, line) && (!task.threadId || matches(task.threadId, line)));
+  const owned = Boolean(data && (executions.length ? executions.every(id => task.uuid === id) : sessionMatch || queueMatch) && (recovery || data.attempt == null || data.attempt === attempt.number));
+  const related = chatMatch || [task.uuid, task.sessionId, task.sessionName, task.options?.sessionName, attempt.sessionName, task.issueUrl, task.prUrl, task.url, task.containerName, attempt.containerName, task.options?.containerName, task.queueId].some(value => matches(value, line)) || (matches(task.chatId, line) && (!task.threadId || matches(task.threadId, line)));
   const scope = owned ? 'owned' : related ? 'mention' : lifecycle.test(event) ? 'context' : null;
   const observation = { at, scope, event: event || 'activity' };
   if (origin) observation.boot = origin[1];

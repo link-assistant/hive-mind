@@ -8,6 +8,7 @@ import { sanitizeForPublication } from '../../logging/sanitize/token-sanitizatio
 import { splitTelegramMessageText, stripTelegramMarkdown, isTelegramFormattingError } from '../messages/telegram-safe-reply.mjs';
 import { deliveryContext, deliveryId, deliveryOutcome, recordDelivery } from '../delivery.mjs';
 
+const unchanged = Symbol('unchanged');
 const service = 'telegram';
 export function createResultQueue({ db, transaction, now, readReceipt }) {
   const operations = createOperations({
@@ -48,10 +49,10 @@ export function createResultQueue({ db, transaction, now, readReceipt }) {
     const chunks = splitTelegramMessageText(await sanitizeForPublication(text));
     if (!chunks.length) throw new Error('Empty lookup result');
     return transaction(() => {
-      const target = db.prepare("SELECT chat,topic,msg FROM receipts WHERE bot=? AND id=? AND state='reading' AND attempts=?").get(bot, id, attempt);
+      const target = db.prepare("SELECT chat,topic,msg,business FROM receipts LEFT JOIN telegram_routes USING(bot,id) WHERE bot=? AND id=? AND state='reading' AND attempts=?").get(bot, id, attempt);
       if (!target) return false;
       for (const [part, chunk] of chunks.entries()) {
-        operations.enqueue({ service, owner: bot, operation: id, part, intent: { correlation: randomUUID(), chat_id: target.chat, reply_to_message_id: target.msg, ...(target.topic && { message_thread_id: target.topic }), ...(part === 0 && placeholder && { message_id: placeholder }), text: chunk, parse_mode: 'Markdown' } });
+        operations.enqueue({ service, owner: bot, operation: id, part, intent: { correlation: randomUUID(), chat_id: target.chat, ...(target.business && { business_connection_id: target.business }), reply_to_message_id: target.msg, ...(target.topic && { message_thread_id: target.topic }), ...(part === 0 && placeholder && { message_id: placeholder }), text: chunk, parse_mode: 'Markdown' } });
       }
       db.prepare("UPDATE receipts SET state='handled',body=NULL,delivery='pending',reason=NULL WHERE bot=? AND id=?").run(bot, id);
       return true;
@@ -68,7 +69,8 @@ export function createResultQueue({ db, transaction, now, readReceipt }) {
         const edit = intent.message_id && !checkpoint?.direct;
         if (!reply) return { status: edit ? 'replayable' : 'unknown' };
         if (reply.next) return { status: 'partial', checkpoint: reply.next };
-        if (matchesMessage(reply, intent, edit)) return { status: 'confirmed', receipt: { message_id: reply.message_id } };
+        if (edit && reply === unchanged) return { status: 'confirmed', receipt: { message_id: intent.message_id } };
+        if (matchesMessage(reply, intent, edit, edit ? 'editMessageText' : 'sendMessage', bot)) return { status: 'confirmed', receipt: { message_id: reply.message_id } };
         return { status: 'unknown' };
       },
       async apply({ intent, checkpoint, attempt, signal: attemptSignal }) {
@@ -93,7 +95,7 @@ export function createResultQueue({ db, transaction, now, readReceipt }) {
           } catch (error) {
             const outcome = deliveryOutcome(error);
             recordDelivery(method, outcome, { attempt, started, error });
-            if (edit && outcome === 'unchanged') return { message_id: payload.message_id };
+            if (edit && outcome === 'unchanged') return unchanged;
             if (edit && outcome === 'uneditable') return { next: { ...checkpoint, direct: true } };
             if (outcome === 'refused' && isTelegramFormattingError(error) && !checkpoint?.plain) return { next: { ...checkpoint, plain: true } };
             throw error;

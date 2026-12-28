@@ -34,7 +34,7 @@ async function fixture(t) {
     t.mock.method(Telegram.prototype, 'callApi', async function (method, payload) {
       assert.equal(this.webhookReply, false);
       state.writes.push([method, payload]);
-      return method === 'answerCallbackQuery' ? true : { message_id: payload.message_id || 500, chat: { id: payload.chat_id } };
+      return method === 'answerCallbackQuery' ? true : { message_id: payload.message_id || 500, chat: { id: payload.chat_id }, message_thread_id: payload.message_thread_id, reply_to_message: { message_id: payload.reply_parameters?.message_id ?? payload.reply_to_message_id } };
     });
     const bot = new Telegraf('fixture');
     bot.botInfo = { id: 10, is_bot: true, username: 'test_bot' };
@@ -185,7 +185,7 @@ test('native JSON sends preserve routing, flood waits, lost responses and refusa
   const payload = { chat_id: 42, business_connection_id: 'private', message_thread_id: 2, reply_parameters: { message_id: 8 }, parse_mode: 'HTML', text: 'private' };
   const send = async (_method, data) => {
     effects.push(data);
-    return { message_id: 42, chat: { id: 42 } };
+    return { message_id: 42, chat: { id: 42 }, message_thread_id: 2, business_connection_id: 'private', reply_to_message: { message_id: 8 } };
   };
   for (const [id, error] of [
     [1, { code: 'EAI_AGAIN' }],
@@ -247,9 +247,9 @@ test('a trusted archive repairs a multi-day blind interval only after a fresh, a
   lost.message.date = 1000;
   const record = { update: lost, current: true, authorized: true, priorEffect: 'absent' };
   async function stage(changes = {}, checked = state.time, signingKey = key) {
-    const page = { bot: 10, chat: 42, topic: 0, after: 1, checked, records: [{ ...record, ...changes }] };
+    const page = { bot: 10, chat: 42, topic: 0, after: 0, checked, records: [{ ...record, ...changes }] };
     const mac = createHmac('sha256', signingKey).update(JSON.stringify(page)).digest('hex');
-    await writeFile(join(dir, '10_42_0_1.json'), JSON.stringify({ page, mac }), { mode: 0o600 });
+    await writeFile(join(dir, '10_42_0_0.json'), JSON.stringify({ page, mac }), { mode: 0o600 });
   }
   await stage({}, state.time, randomBytes(32));
   await assert.rejects(recover(), /Unverified/);
@@ -278,7 +278,7 @@ test('ordered follow-ups and a handler interrupted after its first reply remain 
   const call = async (method, payload) => {
     calls.push(payload.text);
     if (calls.length === 1) throw Object.assign(new Error('offline'), { code: 'ENOTFOUND' });
-    return { message_id: calls.length };
+    return { message_id: calls.length, chat: { id: 42 } };
   };
   const reply = text => store.events.send(10, 42, call, 'sendMessage', { chat_id: 42, text });
   await assert.rejects(
@@ -327,7 +327,10 @@ test('a sanitized document and album survive removal of the source, preserving b
     for (const item of data.media) {
       for await (const chunk of item.media.source) received.push(chunk.toString());
     }
-    return [{ message_id: 10 }, { message_id: 11 }];
+    return [
+      { message_id: 10, chat: { id: data.chat_id } },
+      { message_id: 11, chat: { id: data.chat_id } },
+    ];
   });
   assert.deepEqual(received, ['private document', 'second']);
   assert.equal(consumer.health().events.outbound.length, 0);
@@ -341,7 +344,7 @@ test('a refused caption falls back inside the same ordered operation with the or
     for await (const bytes of payload.document.source) data += bytes;
     sent.push([method, payload.caption, payload.parse_mode, data]);
     if (sent.length === 1) throw Object.assign(new Error("Bad Request: can't parse entities"), { response: { error_code: 400 } });
-    return { message_id: 77 };
+    return { message_id: 77, chat: { id: payload.chat_id } };
   };
   const telegram = { sendDocument: (chatId, document, options) => store.events.send(10, 42, call, 'sendDocument', { chat_id: chatId, document, ...options }) };
   const result = await safeSendDocument(telegram, 42, { source: Buffer.from('bytes') }, { caption: '*title*', parse_mode: 'Markdown' });
@@ -492,7 +495,7 @@ test('a second command reply cannot erase or overtake an unconfirmed first part 
       bot: async (method, payload) => {
         effects.push(payload.text);
         if (payload.text === 'first') throw Object.assign(new Error('lost response'), { code: 'ECONNRESET' });
-        return { message_id: 2 };
+        return { message_id: 2, chat: { id: payload.chat_id } };
       },
     },
   });
@@ -512,7 +515,7 @@ test('a second command reply cannot erase or overtake an unconfirmed first part 
   const reopened = await state.open({ readReceipt: async query => (query.key === probe.key ? evidence : undefined) });
   const send = async (method, payload) => {
     effects.push(payload.text);
-    return { message_id: 2 };
+    return { message_id: 2, chat: { id: payload.chat_id } };
   };
   const drain = async () => {
     state.time += hour;
@@ -604,7 +607,7 @@ test('claiming a command does not establish completion or move the processed cur
 test('explicit replies in another topic or to a different message cannot clear an outstanding response', async t => {
   const { store } = await fixture(t);
   let sent = 0;
-  const call = async () => ({ message_id: ++sent, chat: { id: 42 } });
+  const call = async (_, payload) => ({ message_id: ++sent, chat: { id: 42 }, message_thread_id: payload.message_thread_id, reply_to_message: { message_id: payload.reply_to_message_id ?? payload.reply_parameters?.message_id } });
   for (const [id, options] of [
     [1, { message_thread_id: 999 }],
     [2, { reply_parameters: { message_id: 500 } }],
@@ -622,4 +625,79 @@ test('explicit replies in another topic or to a different message cannot clear a
   }
   assert.equal(sent, 3);
   assert.equal(store.health().events.pending, 3);
+});
+
+test('only an answer to the captured callback or a response in the captured topic satisfies the obligation', async t => {
+  const state = await fixture(t);
+  const { store } = state;
+  const event = update(1);
+  event.message.message_thread_id = 12;
+  const cb = { update_id: 2, callback_query: { id: 'A', message: event.message } };
+  store.capture(10, [event, cb]);
+  const call = async () => ({ message_id: 55, chat: { id: 42 }, message_thread_id: 99 });
+  await store.events.handle(
+    10,
+    event,
+    {},
+    () => store.events.send(10, 1, call, 'sendMessage', { chat_id: 42, text: 'other' }).catch(() => {}),
+    () => true
+  );
+  await store.events.handle(10, cb, {}, () => store.events.send(10, 2, async () => true, 'answerCallbackQuery', { callback_query_id: 'B' }));
+  assert.equal(store.health().events.pending, 2);
+  const reopened = await state.open();
+  await reopened.events.send(10, 2, async () => true, 'answerCallbackQuery', { callback_query_id: 'A' });
+  assert.equal(reopened.health().events.pending, 1);
+  await reopened.events.send(10, 1, async () => ({ message_id: 56, chat: { id: 42 }, message_thread_id: 12 }), 'sendMessage', { chat_id: 42, message_thread_id: 12, text: 'right' });
+  assert.equal(reopened.health().events.pending, 0);
+});
+
+test('first archive page starts before handled maxima and discovers allowlisted archive-only topics', async t => {
+  const state = await fixture(t);
+  const { store } = state;
+  for (const i of [1, 3]) {
+    const event = update(i);
+    store.capture(10, [event]);
+    await store.events.handle(10, event, {}, async () => {});
+    state.time += 1000;
+  }
+  const remote = update(4);
+  remote.message.chat.id = 43;
+  const read = async ({ chat, after }) => (after === 0 ? [chat === 42 ? update(2) : remote] : []);
+  read.scopes = () => [{ chat: 43, topic: 0 }];
+  state.time += 25 * hour;
+  const consumer = await state.open();
+  await consumer.history(10, 'test_bot', read, () => true);
+  assert.deepEqual(
+    consumer.events.due(10).map(e => e.update_id),
+    [2, 4]
+  );
+});
+
+test('message receipts require route evidence while copyMessage accepts its documented ID-only response', async t => {
+  const { store } = await fixture(t);
+  const payload = { chat_id: 42, message_thread_id: 12, business_connection_id: 'b', reply_parameters: { message_id: 50 } };
+  const good = { message_id: 55, chat: { id: 42 }, message_thread_id: 12, business_connection_id: 'b', reply_to_message: { message_id: 50 } };
+  for (const field of ['chat', 'message_thread_id', 'business_connection_id', 'reply_to_message']) {
+    await assert.rejects(store.events.send(10, null, async () => ({ ...good, [field]: undefined }), 'sendMessage', payload));
+  }
+  await store.events.send(10, null, async () => good, 'sendMessage', payload);
+  await store.events.send(10, null, async () => ({ message_id: 5 }), 'copyMessage', payload);
+  assert.equal(store.health().events.outbound[0].total, 4);
+});
+
+test('a late earlier archive page is reconciled without replaying newer handled messages', async t => {
+  const { store } = await fixture(t);
+  store.capture(10, [update(1)]);
+  let late = false;
+  const read = async ({ after }) => (after ? [] : late ? [update(2), update(3)] : [update(3)]);
+  const scan = () => store.history(10, 'test_bot', read, () => true);
+  await scan();
+  await store.events.handle(10, update(3), {}, async () => {});
+  late = true;
+  await scan();
+  await scan();
+  assert.deepEqual(
+    store.events.due(10).map(e => e.update_id),
+    [1, 2]
+  );
 });

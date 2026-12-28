@@ -4,27 +4,37 @@
 import { boundedProbe } from '../../runtime/probe-deadline.mjs';
 
 export function historyReader(db, now, capture, transaction) {
-  db.exec('CREATE TABLE IF NOT EXISTS history_pages(bot INTEGER,chat INTEGER,topic INTEGER,high INTEGER,checked INTEGER,PRIMARY KEY(bot,chat,topic))');
+  db.exec('CREATE TABLE IF NOT EXISTS archive_pages(bot INTEGER,chat INTEGER,topic INTEGER,high INTEGER,checked INTEGER,PRIMARY KEY(bot,chat,topic))');
   db.exec('CREATE TABLE IF NOT EXISTS history_boundaries(bot INTEGER PRIMARY KEY,first INTEGER)');
+  // Migrate existing stores before any new polling checkpoint can move.
+  db.exec('INSERT OR IGNORE INTO history_boundaries SELECT bot,at FROM checkpoints');
   return async (bot, username, read, allowed, signal) => {
     const checkpoint = db.prepare('SELECT at FROM checkpoints WHERE bot=?').get(bot);
     if (!checkpoint) return;
     db.prepare('INSERT OR IGNORE INTO history_boundaries VALUES(?,?)').run(bot, checkpoint.at);
     const first = db.prepare('SELECT first FROM history_boundaries WHERE bot=?').get(bot).first;
+    // Only an archive read can advance archive coverage. The largest
+    // processed ID says nothing about earlier unseen updates.
+    for (const { chat, topic } of read.scopes?.(bot) ?? []) {
+      if (!Number.isSafeInteger(chat) || !Number.isSafeInteger(topic) || topic < 0) throw new Error('Invalid archive scope');
+      db.prepare('INSERT OR IGNORE INTO archive_pages VALUES(?,?,?,0,0)').run(bot, chat, topic);
+    }
     const topics = db
       .prepare(
-        `WITH topics AS (SELECT chat,topic FROM processed WHERE bot=? UNION SELECT chat,topic FROM receipts WHERE bot=?)
-    SELECT t.chat,t.topic,coalesce(h.high,p.msg,0) AS high FROM topics t
-    LEFT JOIN processed p ON p.bot=? AND p.chat=t.chat AND p.topic=t.topic
-    LEFT JOIN history_pages h ON h.bot=? AND h.chat=t.chat AND h.topic=t.topic
-    ORDER BY h.checked,t.chat,t.topic LIMIT 4`
+        `WITH topics AS (
+      SELECT chat,topic FROM telegram_events WHERE bot=? AND chat IS NOT NULL
+      UNION SELECT chat,topic FROM processed WHERE bot=?
+      UNION SELECT chat,topic FROM archive_pages WHERE bot=?)
+      SELECT t.chat,t.topic,coalesce(h.high,0) AS high,h.checked FROM topics t
+      LEFT JOIN archive_pages h ON h.bot=? AND h.chat=t.chat AND h.topic=t.topic
+      ORDER BY h.checked,t.chat,t.topic LIMIT 4`
       )
       .all(bot, bot, bot, bot);
-    for (const { chat, topic, high } of topics) {
+    for (const { chat, topic, high, checked } of topics) {
       const scope = { chat: { id: chat }, message: { message_thread_id: topic || undefined } };
       // Rotate denied or unavailable scopes too. A few stale chats must
       // not starve later authorized pages.
-      db.prepare('INSERT INTO history_pages VALUES(?,?,?,?,?) ON CONFLICT(bot,chat,topic) DO UPDATE SET checked=excluded.checked').run(bot, chat, topic, high, now());
+      db.prepare('INSERT INTO archive_pages VALUES(?,?,?,?,?) ON CONFLICT(bot,chat,topic) DO UPDATE SET checked=excluded.checked').run(bot, chat, topic, high, now());
       if (!allowed(scope)) continue;
       const unresolved = db
         .prepare("SELECT msg FROM receipts WHERE bot=? AND chat=? AND topic=? AND msg<=? AND state IN ('pending','routing','reading','claimed','launching','ambiguous') ORDER BY msg LIMIT 50")
@@ -41,18 +51,25 @@ export function historyReader(db, now, capture, transaction) {
       for (const entry of page) {
         const message = entry?.message;
         const id = message?.message_id;
-        if (!Number.isSafeInteger(id) || message.chat?.id !== chat || (message.message_thread_id || 0) !== topic || !Number.isSafeInteger(message.date) || !allowed({ chat: message.chat, message })) throw new Error('History outside authorized scope');
+        if (!Number.isSafeInteger(id) || id <= 0 || message.chat?.id !== chat || (message.message_thread_id || 0) !== topic || !Number.isSafeInteger(message.date) || !allowed({ chat: message.chat, message })) throw new Error('History outside authorized scope');
         if (message.edit_date || message.date < Math.floor(first / 1000) || message.date > Math.floor(now() / 1000) || !Number.isSafeInteger(entry.update_id)) throw new Error('Unverified message revision or age');
         const prior = db.prepare('SELECT chat,topic,msg FROM telegram_events WHERE bot=? AND id=?').get(bot, entry.update_id);
         if (prior && (prior.chat !== chat || prior.topic !== topic || prior.msg !== id)) throw new Error('History identity changed');
+        const seen = db.prepare("SELECT id FROM telegram_events WHERE bot=? AND chat=? AND topic=? AND msg=? AND kind='message'").get(bot, chat, topic, id);
+        if (seen && seen.id !== entry.update_id) throw new Error('History identity changed');
         if (id <= high && unresolved.includes(id)) continue;
         if (id <= next) throw new Error('Unexpected history order');
         next = id;
       }
-      if (!page.length) continue;
+      if (!page.length) {
+        // Restart a bounded sweep at the end. A signed page may acquire
+        // an older record after a previous pass, including during outages.
+        if (high && checked != null) db.prepare('UPDATE archive_pages SET high=0 WHERE bot=? AND chat=? AND topic=? AND high=?').run(bot, chat, topic, high);
+        continue;
+      }
       transaction(() => {
         capture(bot, page, username, true);
-        db.prepare('INSERT INTO history_pages VALUES(?,?,?,?,?) ON CONFLICT(bot,chat,topic) DO UPDATE SET high=max(high,excluded.high),checked=excluded.checked').run(bot, chat, topic, next, now());
+        db.prepare('INSERT INTO archive_pages VALUES(?,?,?,?,?) ON CONFLICT(bot,chat,topic) DO UPDATE SET high=max(high,excluded.high),checked=excluded.checked').run(bot, chat, topic, next, now());
       });
     }
   };

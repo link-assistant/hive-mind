@@ -35,7 +35,7 @@ async function fixture(t) {
       return state.peer ? 2 : 1;
     }
     state.writes.push([method, payload]);
-    return { message_id: payload.message_id || 600 + state.writes.length };
+    return { message_id: payload.message_id || 600 + state.writes.length, chat: { id: payload.chat_id }, message_thread_id: payload.message_thread_id, reply_to_message: { message_id: payload.reply_to_message_id } };
   });
   state.boot = async () => {
     const bot = new Telegraf('fixture');
@@ -200,13 +200,13 @@ test('trusted history pages are scoped to unresolved and unseen messages in auth
   const pages = [];
   const read = async ({ chat, topic, after, unresolved }) => {
     pages.push([chat, topic, after, unresolved]);
-    return after === 10 ? [pending, update(13, '/top')] : [];
+    return after === 0 ? [pending, update(13, '/top')] : [];
   };
   const authorize = ctx => ctx.chat.id === -1;
   await store.history(10, 'test_bot', read, authorize);
   await store.history(10, 'test_bot', read, authorize);
   assert.deepEqual(pages, [
-    [-1, 33, 10, [2]],
+    [-1, 33, 0, []],
     [-1, 33, 13, [2, 13]],
   ]);
   assert.deepEqual(

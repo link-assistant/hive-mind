@@ -52,6 +52,11 @@ export function trustedArchive(env = process.env, now = Date.now) {
       return update;
     });
   }
+  history.scopes = bot =>
+    [...scopes]
+      .map(scope => scope.split('_').map(Number))
+      .filter(([id]) => id === bot)
+      .map(([, chat, topic]) => ({ chat, topic }));
   history.receipt = async query => {
     if (!/^[0-9a-f]{64}$/.test(query.key)) return;
     const page = await signedPage(query, 'receipt-' + query.key);

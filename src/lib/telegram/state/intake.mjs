@@ -8,7 +8,7 @@ import { acknowledgementStore } from './acknowledgements.mjs';
 import { createEvents, eventHealth } from './events.mjs';
 import { accountOutbox, botTransport } from './adapters.mjs';
 import { trustedArchive } from './archive.mjs';
-import { matchesMessage, unverified, confirmedMessages, noticeEntry } from './receipt-proof.mjs';
+import { matchesEvent, matchesMessage, unverified, confirmedMessages, noticeEntry } from './receipt-proof.mjs';
 import { historyReader } from './history.mjs';
 import { pollingHealth, pollingState } from './polling.mjs';
 import { createResultQueue } from './results.mjs';
@@ -181,6 +181,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
   const checkpointed = new Set(prior.keys());
   function capture(bot, updates, username, reviewed = false) {
     if (!Number.isSafeInteger(bot)) throw new Error('Missing Telegram receiver identity');
+    if (!checkpointed.has(bot)) run('INSERT OR IGNORE INTO history_boundaries VALUES(?,?)', bot, now());
     if (!updates.length) {
       // A quiet first poll also establishes a boundary for the next owner.
       // Never advance it on subsequent empty polls or overwrite a real offset.
@@ -275,6 +276,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
     const key = [bot, id];
     const saved = db.prepare('SELECT details FROM retries WHERE bot=? AND id=?').get(bot, id);
     return {
+      bot,
       retry: saved && JSON.parse(saved.details),
       reply: (payload, message, proof) =>
         transaction(() => {
@@ -440,7 +442,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
         const attempt = signal ? AbortSignal.any([signal, deadline]) : deadline;
         // eslint-disable-next-line no-await-in-loop -- serialize Telegram writes under the shared rate limit
         result = await boundedProbe('deliver notice', () => send(row.method, JSON.parse(row.payload), { signal: attempt }), attempt);
-        if (!matchesMessage(result, JSON.parse(row.payload), row.method === 'editMessageText') && !(row.method === 'editMessageText' && result === true)) throw new Error('Missing Telegram receipt');
+        if (!matchesMessage(result, JSON.parse(row.payload), row.method === 'editMessageText', row.method, bot)) throw new Error('Missing Telegram receipt');
       } catch (error) {
         const outcome = deliveryOutcome(error);
         if (outcome !== 'unchanged') {
@@ -481,7 +483,7 @@ async function sendWithReceipt(receipt, api, method, payload, args, durable = tr
   if (durable) receipt.sendLater(method, payload, null);
   try {
     const result = await api(method, payload, ...args);
-    if (!matchesMessage(result, payload, method === 'editMessageText') && !(method === 'editMessageText' && result === true)) throw new Error('Missing Telegram receipt');
+    if (!matchesMessage(result, payload, method === 'editMessageText', method, receipt.bot)) throw new Error('Missing Telegram receipt');
     receipt.reply(payload, method === 'sendMessage' && result?.message_id, { method, message: result?.message_id ?? payload.message_id });
     return result;
   } catch (error) {
@@ -652,6 +654,8 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
     ctx.telegram.callApi = async (method, payload, ...args) => {
       if (payload?.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data?.startsWith('hm:')) return store.events.send(botId, ctx.update.update_id, api, method, payload, ...args);
       if (!['sendMessage', 'editMessageText'].includes(method) || payload?.chat_id !== m.chat.id) return store.events.send(botId, ctx.update.update_id, api, method, payload, ...args);
+      const original = { kind: 'message', chat: m.chat.id, topic: m.message_thread_id ?? 0, msg: m.message_id, business: m.business_connection_id ?? null, notice: receipt.notice() };
+      if (!matchesEvent(original, method, payload)) return store.events.send(botId, ctx.update.update_id, api, method, payload, ...args);
       if (notice && method === 'sendMessage' && (payload.message_thread_id || 0) === (m.message_thread_id || 0)) {
         payload = { ...payload, message_id: notice };
         delete payload.message_thread_id;

@@ -58,7 +58,7 @@ export function registerSolveQueueCommand(bot, options) {
       data: { chatId: ctx.chat?.id, chatType: ctx.chat?.type, userId: ctx.from?.id, username: ctx.from?.username },
     });
     const locale = resolveLocale ? resolveLocale(ctx) : null;
-    const replyWithFallback = (text, replyOptions = {}) => (safeReply || defaultSafeReply)(ctx, text, replyOptions);
+    const replyWithFallback = (text, replyOptions = {}) => (safeReply || defaultSafeReply)(ctx, text, { ...(ctx.message?.message_thread_id && { message_thread_id: ctx.message.message_thread_id }), ...replyOptions });
 
     // Ignore messages sent before bot started
     if (isOldMessage(ctx)) {

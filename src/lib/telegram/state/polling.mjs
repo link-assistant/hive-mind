@@ -72,7 +72,6 @@ export function pollingState(db, now, transaction) {
       if (gap) {
         db.prepare('INSERT OR IGNORE INTO blind_intervals VALUES(?,?,?)').run(bot, previous.at, at);
         db.prepare('INSERT OR IGNORE INTO history_boundaries VALUES(?,?)').run(bot, previous.at);
-        db.prepare('INSERT OR IGNORE INTO history_pages SELECT bot,chat,topic,msg,0 FROM processed WHERE bot=?').run(bot);
         console.warn('[intake] Telegram retention exceeded. Earlier updates cannot be verified.');
       }
       capture(batch);

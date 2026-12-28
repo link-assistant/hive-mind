@@ -2,12 +2,26 @@
 // verified receipt can resolve an ambiguous send, never authorize a resend.
 import { createHash } from 'node:crypto';
 
-export function matchesMessage(message, payload, edit = false) {
+export function matchesMessage(message, payload, edit = false, method, bot) {
   if (!Number.isSafeInteger(message?.message_id) || message.message_id <= 0) return false;
-  if (edit && payload.message_id && message.message_id !== payload.message_id) return false;
-  if (message.chat && message.chat.id !== payload.chat_id) return false;
-  if (payload.message_thread_id && message.message_thread_id != null && message.message_thread_id !== payload.message_thread_id) return false;
-  return !payload.business_connection_id || message.business_connection_id == null || message.business_connection_id === payload.business_connection_id;
+  if (edit && message.message_id !== payload.message_id) return false;
+  const idOnly = method === 'copyMessage';
+  if ((!idOnly || message.chat) && (payload.chat_id == null || message.chat?.id !== payload.chat_id)) return false;
+  if (bot && message.from?.is_bot && message.from.id !== Number(bot)) return false;
+  // Edits address an immutable chat/message pair. Telegram does not take
+  // a thread parameter for an edit, but a supplied thread must still match.
+  if ((!edit || payload.message_thread_id != null) && (!idOnly || message.message_thread_id != null) && (message.message_thread_id ?? 0) !== (payload.message_thread_id ?? 0)) return false;
+  if ((!idOnly || message.business_connection_id != null) && (message.business_connection_id ?? null) !== (payload.business_connection_id ?? null)) return false;
+  const target = payload.reply_parameters?.message_id ?? payload.reply_to_message_id;
+  if (target != null && (!idOnly || message.reply_to_message) && message.reply_to_message?.message_id !== target) return false;
+  return !message.reply_to_message?.chat || message.reply_to_message.chat.id === (payload.reply_parameters?.chat_id ?? payload.chat_id);
+}
+
+export function matchesEvent(original, method, payload) {
+  if (original.kind === 'callback_query') return method === 'answerCallbackQuery' && Boolean(original.callback) && original.callback === payload.callback_query_id;
+  if (method === 'answerCallbackQuery' || original.chat == null || original.chat !== payload.chat_id || (payload.business_connection_id ?? null) !== original.business) return false;
+  if (method.startsWith('edit')) return original.notice != null && payload.message_id === original.notice;
+  return (payload.message_thread_id ?? 0) === original.topic && (payload.reply_parameters?.chat_id ?? original.chat) === original.chat && (payload.reply_parameters?.message_id ?? original.msg) === original.msg && (payload.reply_to_message_id ?? original.msg) === original.msg;
 }
 
 function request({ service, owner, operation, part, intent, checkpoint }) {

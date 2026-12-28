@@ -1,3 +1,4 @@
+import { matchesMessage } from './state/receipt-proof.mjs';
 import { networkFailure } from '../network/policy.mjs';
 import { t, resolveLocaleFromTelegramCtx } from '../i18n/i18n.mjs';
 import { deliveryContext, deliveryId, deliveryOutcome, recordDelivery } from './delivery.mjs';
@@ -5,7 +6,7 @@ import { safeReply, safeSendMessage, safeEditMessageText, isTelegramMessageNotMo
 
 function route(ctx) {
   const thread = ctx.message?.message_thread_id;
-  return { reply_to_message_id: ctx.message?.message_id, ...(thread != null && { message_thread_id: thread }) };
+  return { ...(ctx.message?.business_connection_id && { business_connection_id: ctx.message.business_connection_id }), reply_to_message_id: ctx.message?.message_id, ...(thread != null && { message_thread_id: thread }) };
 }
 
 // Never race the progress send against the result. The governor propagates
@@ -18,7 +19,7 @@ export async function beginProgress(ctx, text, options = {}, reply = safeReply, 
   const signal = parent ? AbortSignal.any([parent, deadline]) : deadline;
   try {
     const result = await deliveryContext.run({ stage: 'progress', id, signal }, () => reply(ctx, text, { ...route(ctx), ...options }));
-    if (result?.message_id) return { ...receipt, ...result };
+    if (matchesMessage(result, { chat_id: ctx.chat?.id, ...route(ctx) }, false, 'sendMessage', ctx.botInfo?.id)) return { ...receipt, ...result };
   } catch (error) {
     recordDelivery('progress', deliveryOutcome(error), { error, id, started });
   }
@@ -40,7 +41,8 @@ export async function updateProgress(ctx, receipt, text, options = {}, { edit = 
     try {
       if (receipt.message_id) {
         try {
-          await edit(ctx.telegram, receipt.chat.id, receipt.message_id, undefined, text, { ...options, ...(thread != null && { message_thread_id: thread }) });
+          const edited = await edit(ctx.telegram, receipt.chat.id, receipt.message_id, undefined, text, { ...options, ...(thread != null && { message_thread_id: thread }) });
+          if (!matchesMessage(edited, { chat_id: ctx.chat?.id, ...route(ctx), message_id: receipt.message_id }, true, 'editMessageText', ctx.botInfo?.id)) return false;
           return delivered();
         } catch (error) {
           if (isTelegramMessageNotModifiedError(error)) return delivered('unchanged');
@@ -49,7 +51,8 @@ export async function updateProgress(ctx, receipt, text, options = {}, { edit = 
       }
       const target = { ...route(ctx), ...options };
       const result = ctx.reply || reply !== safeReply ? await reply(ctx, text, target) : await safeSendMessage(ctx.telegram, receipt.chat.id, text, target);
-      if (result?.message_id) Object.assign(receipt, result);
+      if (!matchesMessage(result, { chat_id: ctx.chat?.id, ...route(ctx) }, false, 'sendMessage', ctx.botInfo?.id)) return false;
+      Object.assign(receipt, result);
       return delivered();
     } catch (error) {
       recordDelivery('result', deliveryOutcome(error), { error, id, started });

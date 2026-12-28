@@ -23,7 +23,7 @@ function fixture(failures, options = {}) {
       calls.push({ method, data, now });
       const error = failures.shift();
       if (error) throw error;
-      return { message_id: data.message_id || 17, chat };
+      return { message_id: data.message_id || 17, chat, message_thread_id: 8, reply_to_message: { message_id: 12 } };
     },
     sendMessage(id, text, extra) {
       return this.callApi('sendMessage', { chat_id: id, text, ...extra });

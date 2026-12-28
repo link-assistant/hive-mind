@@ -12,6 +12,7 @@ import { createOperations } from '../src/lib/network/operations.mjs';
 
 const interrupted = (code = 'ECONNRESET') => Object.assign(new Error('lost response'), { code });
 const message = { message_id: 12, from: { id: 4 }, chat: { id: 88, type: 'supergroup' }, message_thread_id: 39, date: 100, text: '/limits' };
+const route = { chat: message.chat, message_thread_id: 39, reply_to_message: { message_id: 12 } };
 const update = { message, update_id: 51 };
 function folder(t) {
   const dir = mkdtempSync(join(tmpdir(), 'delivery-'));
@@ -50,7 +51,7 @@ test('persist the computed result through a prolonged outage, restart and failed
     calls.push([method, payload]);
     if (calls.length <= 3) throw interrupted('EAI_AGAIN');
     remote.push(payload);
-    return { message_id: 71, chat: message.chat };
+    return { message_id: 71, ...route };
   };
   assert.equal(
     await lookup(store, api, () => {
@@ -103,7 +104,7 @@ test('an accepted edit converges on the same message after a lost receipt and ne
     }
     const messageId = 17 + remote.size;
     remote.set(messageId, payload.text);
-    return { message_id: messageId };
+    return { message_id: messageId, ...route };
   };
   const text = 'a'.repeat(4096) + 'b'.repeat(800);
   assert.equal(await lookup(store, send, () => text), false);
@@ -154,7 +155,7 @@ test('an unavailable read releases the handler and reuses its progress ID on rec
   const methods = [];
   const send = async (method, payload) => {
     methods.push(method);
-    return { message_id: payload.message_id || 72 };
+    return { message_id: payload.message_id || 72, ...route };
   };
   await lookup(store, send, () => {
     throw interrupted();
@@ -289,7 +290,7 @@ test('session completion keeps a frozen result through monitor restart, deletion
     calls.push([method, payload]);
     if (calls.length === 1) throw interrupted('EAI_AGAIN');
     if (method === 'editMessageText') throw Object.assign(new Error('message to edit not found'), { response: { error_code: 400 } });
-    return { message_id: 29 };
+    return { message_id: 29, chat: { id: 12 }, message_thread_id: 22, reply_to_message: { message_id: 18 } };
   };
   assert.deepEqual(await store.results.completion(9, send, 'task', info, 'original'), { pending: 'ready' });
   assert.equal(store.health().results[0].kind, 'completion');

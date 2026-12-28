@@ -263,7 +263,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     gemini_version=$(node -p 'require("/tmp/hive-mind-source/src/native-gemini/recipe/manifest.json").version') && \
     PATH="$PATH:${HIVE_MIND_IMAGE_NATIVE_BIN}" \
     BUN_INSTALL=/home/box/.hive-native bun install --backend=copyfile -g "@openai/codex@${codex_version}" "@google/gemini-cli@${gemini_version}"
-ARG START_COMMAND_VERSION=1.1.1
+ARG START_COMMAND_VERSION=1.1.2
 
 # Agent must search without executing binaries from its shared data directory.
 # Use the architecture-matched executable supplied by the native adapter input.
@@ -304,7 +304,7 @@ ENV DISABLE_AUTOUPDATER=1
 ARG HIVE_MIND_AGENTIC_CLI_REFRESH=local
 ARG CLAUDE_CODE_VERSION=2.1.358
 ARG CODEX_CLI_VERSION=0.180.0
-ARG QWEN_CODE_VERSION=0.32.0
+ARG QWEN_CODE_VERSION=0.33.1
 ARG GEMINI_CLI_VERSION=0.74.1
 ARG OPENCODE_VERSION=2.6.7
 ARG COPILOT_CLI_VERSION=1.0.129

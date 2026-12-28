@@ -1,0 +1,67 @@
+Before (871e33cc5, first seven regression cases)
+✖ cancels all active push runs immediately, keeping the last merge and unrelated runs untouched (1.923708ms)
+✖ a failed last merge restores only the previous success, waiting for cancellation to settle (0.5425ms)
+✖ keeps one final run per base and catches late indexing without repeating requests (0.206791ms)
+✖ a queued last merge cannot displace the last confirmed merge (0.144208ms)
+✔ dry runs, a single merge and unconfirmed merge SHAs cannot cancel anything (0.281709ms)
+✖ permission failures warn without blocking merges or restarting unrelated attempts (0.192667ms)
+✖ a later reconciliation supersedes the initial winner in actual merge order (0.36525ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 1
+ℹ fail 6
+ℹ cancelled 0
+After (632b7257a, including delayed recreation and partial recovery)
+✔ cancels all active push runs immediately, keeping the last merge and unrelated runs untouched (1.985208ms)
+✔ a failed last merge restores only the previous success, waiting for cancellation to settle (0.481917ms)
+✔ keeps one final run per base and catches late indexing without repeating requests (0.206042ms)
+✔ a queued last merge cannot displace the last confirmed merge (0.169583ms)
+✔ dry runs, a single merge and unconfirmed merge SHAs cannot cancel anything (0.204292ms)
+✔ permission failures warn without blocking merges or restarting unrelated attempts (0.231208ms)
+✔ a later reconciliation supersedes the initial winner in actual merge order (0.332875ms)
+✔ a delayed Dependabot recreation supersedes the earlier push when its checks pass (0.321875ms)
+✔ restores every cancelled run after a failed tail and reports a stuck cancellation (0.262959ms)
+ℹ tests 50
+ℹ suites 0
+ℹ pass 50
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1004.064167
+Broken Link Checker, run 52321409589 on 871e33cc5
+528 Check Links	UNKNOWN STEP	2026-12-28T15:03:43.6822467Z ##[error]Broken link detected: https://github.com/link-assistant/hive-mind/actions/runs/25109962685/job/73581228475
+842 Links Status	UNKNOWN STEP	2026-12-28T15:04:10.7151523Z ##[error]Pipeline failed. Failing jobs: link-checker
+Recovery race and ordering checks, including the previous regression suite
+✔ rechecks transient merge and rerun states before declaring failure (0.157916ms)
+✔ a late observation of an earlier external merge cannot cancel a newer push (0.151291ms)
+ℹ tests 52
+ℹ suites 0
+ℹ pass 52
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1330.428334
+Checks and release, run 52340771648 on 4ddf8e8e1
+4398 detect-changes	Verify dependency freshness	2026-12-28T16:50:42.7130864Z Dependency freshness: 261/281 declarations current, 23 lockfile entries behind their allowed range
+4444 detect-changes	Verify dependency freshness	2026-12-28T16:50:42.9660216Z Dependency freshness failed: 40 stale, 0 unresolved.
+5158 Pipeline Status	Fail the run when a required job was cancelled or failed	2026-12-28T16:52:02.1152715Z ##[error]Pipeline failed. Failing jobs: detect-changes
+Pinned image tools, runtime defaults and package-lock versions were updated together.
+The #2187 dependency assertions and all six #4430 launcher checks passed locally.
+Discovery boundary, before (22c9faf63) and after pagination
+✖ a full Dependabot listing includes older pages before choosing the last merge (2.217625ms)
+    [
+  -   'merge 1',
+  -   'cancel 1',
+      'merge 101'
+    ]
+✔ a full Dependabot listing includes older pages before choosing the last merge (0.621208ms)
+ℹ tests 53
+ℹ suites 0
+ℹ pass 53
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 982.602625

@@ -47,6 +47,7 @@
 
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { commandOutput, runCommand } from './github.mjs';
+import { describeMergeCi, withDependabotCi } from './dependabot-ci.mjs';
 import { checkSupersededByBase } from './dependabot-superseded.mjs';
 
 /** `gh pr list --author` value that matches pull requests opened by Dependabot. */
@@ -55,7 +56,7 @@ export const DEPENDABOT_AUTHOR = 'app/dependabot';
 /** Logins Dependabot appears under, depending on the API that reports it. */
 export const DEPENDABOT_LOGINS = Object.freeze(['app/dependabot', 'dependabot[bot]', 'dependabot']);
 
-/** Upper bound on the pull requests looked at in one run. */
+/** Size of the initial Dependabot search before checking for additional pages. */
 export const DEPENDABOT_PR_LIMIT = 100;
 
 /** How many times an `UNKNOWN` mergeability is re-read, and how long to wait between reads. */
@@ -233,6 +234,18 @@ async function getMergeSettings(repository, run, warn) {
 export async function listOpenDependabotPullRequests(repository, run = runCommand) {
   const output = await commandOutput(run, 'gh', ['pr', 'list', '--repo', repository.fullName, '--author', DEPENDABOT_AUTHOR, '--state', 'open', '--limit', String(DEPENDABOT_PR_LIMIT), '--json', DEPENDABOT_PR_FIELDS.join(',')]);
   const list = output ? JSON.parse(output) : [];
+  // A full search result can omit the oldest updates. Collect missing numbers
+  // before merging so closing PRs cannot move them between pages (#4457).
+  if (Array.isArray(list) && list.length === DEPENDABOT_PR_LIMIT) {
+    const known = new Set(list.map(pr => pr.number));
+    const numbers = await commandOutput(run, 'gh', ['api', `repos/${repository.fullName}/pulls?state=open&per_page=100`, '--paginate', '--jq', '.[] | select(.user.login == "dependabot[bot]") | .number']);
+    for (const number of new Set(numbers.split(/\s+/).filter(Boolean).map(Number))) {
+      if (known.has(number)) continue;
+      const state = await readPullRequestState(repository, number, run);
+      if (!state) throw new Error(`Could not read Dependabot #${number} from the extended listing`);
+      if (state.state === 'OPEN' && isDependabotAuthor(state.author)) list.push({ ...state, number });
+    }
+  }
   return (Array.isArray(list) ? list : [])
     .filter(pullRequest => !pullRequest.author || isDependabotAuthor(pullRequest.author))
     .map(pullRequest => ({
@@ -514,11 +527,12 @@ async function readPendingState(repository, entry, run, tracked) {
 export async function reconcileDependabot({ repository, result, run = runCommand, signal, log = () => {} }) {
   if (!result?.enabled || result.dryRun) return false;
   let changed = false;
-  for (const entry of outstandingDependabot(result)) {
+  for await (const entry of withDependabotCi(outstandingDependabot(result), { repository, run, result, say: log })) {
     signal?.throwIfAborted();
     const state = await readPendingState(repository, entry, run, result.pullRequests);
     if (!state) continue;
     if (state.state === 'MERGED' || state.state === 'CLOSED') {
+      if (state.state === 'MERGED' && state.headRefOid) entry.headRefOid = state.headRefOid;
       entry.outcome = state.state === 'MERGED' ? 'merged' : 'closed-by-dependabot';
       entry.error = null;
       changed = true;
@@ -568,7 +582,7 @@ function checkSignature(entry) {
  * head Dependabot has not replaced within `recreateTimeoutMs` of the request
  * moves to slower polling until the overall deadline.
  */
-async function awaitPendingPullRequests({ progress, signal, repository, entries, method, run, sleep, now, timeoutMs, recreateTimeoutMs, pollMs, checksPollMs, say, verbose, rulesFor }) {
+async function awaitPendingPullRequests({ result, warn, progress, signal, repository, entries, method, run, sleep, now, timeoutMs, recreateTimeoutMs, pollMs, checksPollMs, say, verbose, rulesFor }) {
   const waiting = new Set(entries);
   const deadline = Math.min(now(), ...entries.map(entry => entry.requestedAt ?? now())) + timeoutMs;
   const awaitingHead = entry => (entry.outcome === 'recreate-requested' || entry.outcome === 'rebase-requested') && entry.headRefOid === entry.requestedHead;
@@ -581,12 +595,13 @@ async function awaitPendingPullRequests({ progress, signal, repository, entries,
     signal?.throwIfAborted();
     await sleep(Math.max(0, nextCheck - now()));
     signal?.throwIfAborted();
-    for (const entry of [...waiting]) {
+    for await (const entry of withDependabotCi([...waiting], { repository, run, result, say, warn, verbose, sleep })) {
       const state = await readPendingState(repository, entry, run, entries);
       if (verbose) say(`   [VERBOSE] #${entry.number} while waiting (${entry.outcome}): ${state ? `${state.state}, ${state.mergeable}, ${state.mergeStateStatus || 'UNKNOWN'}, head ${String(state.headRefOid || '').slice(0, 7)}` : 'state unavailable'}`);
       if (!state) continue;
       signal?.throwIfAborted();
       if (state.state === 'MERGED' || state.state === 'CLOSED') {
+        if (state.state === 'MERGED' && state.headRefOid) entry.headRefOid = state.headRefOid;
         entry.outcome = state.state === 'MERGED' ? 'merged' : 'closed-by-dependabot';
         entry.error = null;
         waiting.delete(entry);
@@ -704,12 +719,12 @@ export async function mergeDependabotPullRequests({ onProgress, signal, reposito
     return rulesCache.get(key);
   };
 
-  for (const pullRequest of pullRequests) {
+  for await (const entry of withDependabotCi(pullRequests, { repository, run, result, say, warn, verbose, sleep })) {
     signal?.throwIfAborted();
     progress('dependabot-merge');
-    const entry = { ...pullRequest, outcome: 'planned', admin: false, error: null };
+    Object.assign(entry, { outcome: 'planned', admin: false, error: null });
     result.pullRequests.push(entry);
-    const ciNote = `${pullRequest.checks.failing.length} failing, ${pullRequest.checks.pending.length} pending of ${pullRequest.checks.total} check(s)`;
+    const ciNote = `${entry.checks.failing.length} failing, ${entry.checks.pending.length} pending of ${entry.checks.total} check(s)`;
 
     if (entry.isDraft) {
       entry.outcome = 'skipped';
@@ -748,7 +763,7 @@ export async function mergeDependabotPullRequests({ onProgress, signal, reposito
   // A zero `recreateTimeoutMs` means Dependabot is not waited for at all.
   const pending = result.pullRequests.filter(entry => WAITING_OUTCOMES.has(entry.outcome) && (entry.outcome === 'waiting-for-checks' || recreateTimeoutMs > 0));
   if (!dryRun && pending.length > 0 && waitTimeoutMs > 0) {
-    await awaitPendingPullRequests({ progress, signal, repository, entries: pending, method: result.method, run, sleep, now, timeoutMs: waitTimeoutMs, recreateTimeoutMs, pollMs: recreatePollMs, checksPollMs, say, verbose, rulesFor });
+    await awaitPendingPullRequests({ result, warn, progress, signal, repository, entries: pending, method: result.method, run, sleep, now, timeoutMs: waitTimeoutMs, recreateTimeoutMs, pollMs: recreatePollMs, checksPollMs, say, verbose, rulesFor });
   }
 
   progress('dependabot-merge');
@@ -792,7 +807,7 @@ export function buildDependabotPullRequestsSection(dependabot) {
   const superseded = pullRequests.filter(entry => entry.outcome === 'closed' || entry.outcome === 'closed-by-dependabot' || entry.outcome === 'planned-close');
   const leftOpen = pullRequests.filter(entry => ['failed', 'skipped', 'recreate-requested', 'rebase-requested', 'waiting-for-checks', 'planned-recreate'].includes(entry.outcome));
   const link = entry => `[#${entry.number}](${entry.url}) ${entry.title}${entry.baseRefName ? ` → \`${entry.baseRefName}\`` : ''}`;
-  const item = entry => `- ${link(entry)} — ${describeChecks(entry.checks)}${entry.recreated ? ' — recreated by Dependabot on top of the base branch first' : ''}${entry.rebased ? ' — rebased by Dependabot on top of the base branch first' : ''}${entry.admin ? ' — merged with `--admin`, bypassing branch rules' : ''}`;
+  const item = entry => `- ${link(entry)} — ${describeChecks(entry.checks)}${entry.recreated ? ' — recreated by Dependabot on top of the base branch first' : ''}${entry.rebased ? ' — rebased by Dependabot on top of the base branch first' : ''}${entry.admin ? ' — merged with `--admin`, bypassing branch rules' : ''}${describeMergeCi(entry)}`;
   const rules = entry => (entry.rules ? ` (${entry.rules})` : '');
   const leftOpenReason = entry => {
     if (entry.outcome === 'recreate-requested') return `conflicts with the base branch; Dependabot was asked to recreate it (\`${DEPENDABOT_RECREATE_COMMAND}\`) but had not finished when this issue was created`;

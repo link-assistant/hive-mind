@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.64.0
+
+### Minor Changes
+
+- 632b725: During `--update-all-dependencies`, cancel intermediate Dependabot merge workflows on GitHub Actions and keep CI/CD running on the last successful merge for each base branch. If the last merge fails, restart the previous merge's cancelled runs.
+
 ## 2.63.6
 
 ### Patch Changes

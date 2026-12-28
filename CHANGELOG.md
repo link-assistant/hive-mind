@@ -1,5 +1,11 @@
 # @link-assistant/hive-mind
 
+## 2.64.0
+
+### Minor Changes
+
+- 632b725: During `--update-all-dependencies`, cancel intermediate Dependabot merge workflows on GitHub Actions and keep CI/CD running on the last successful merge for each base branch. If the last merge fails, restart the previous merge's cancelled runs.
+
 ## 2.63.6
 
 ### Patch Changes
@@ -4737,7 +4743,7 @@ skipComments: false`. Now `npm run lint` catches the failure locally before
 - 1a92ca1: Fix flaky CI `test-suites` job caused by `use-m`'s no-retry global npm install
   — issue #1724.
 
-  CI run [25109962685](https://github.com/link-assistant/hive-mind/actions/runs/25109962685/job/73581228475)
+  CI run [25109962685](docs/case-studies/issue-1724/data/run-25109962685-failed.txt)
   on `main` failed in the `test-suites` job at the third test file
   (`tests/test-active-branch-runs-buffer-1722.mjs`) with:
 

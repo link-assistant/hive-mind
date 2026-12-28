@@ -27,7 +27,7 @@ const expected = {
   copilot: '1.0.129',
   eslint: '10.17.0',
   formalAi: '0.359.11',
-  jscpd: '5.4.4',
+  jscpd: '5.5.0',
   jscpdThreshold: 12,
   lintStaged: '17.7.1',
   node: '26.15.1',

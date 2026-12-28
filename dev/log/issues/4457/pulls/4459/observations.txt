@@ -1,0 +1,15 @@
+repository: link-foundation/links-notation
+GET pulls/{number}, selected fields
+{"base":"main","head":"51167c2544d65519d3739344288767cad85739b5","merge_commit_sha":"4f0c4bf957a27cdb2704c16e1d7beeccc50308dd","merged":true,"merged_at":"2026-12-26T17:14:28Z","number":486}
+{"base":"main","head":"510c9995dcd465cff9ce4348a82c1b462e9b76bc","merge_commit_sha":"6e8c6431a94357cf2c5b56683b818a81b236be21","merged":true,"merged_at":"2026-12-26T21:38:49Z","number":517}
+GET actions/runs, selected fields in order: id, name, head_branch, head_sha, event, created_at, conclusion
+51980960430	CI	main	4f0c4bf957a27cdb2704c16e1d7beeccc50308dd	push	2026-12-26T17:14:30Z	failure
+51980960172	bom-check	main	4f0c4bf957a27cdb2704c16e1d7beeccc50308dd	push	2026-12-26T17:14:30Z	success
+51980960197	dependency freshness	main	4f0c4bf957a27cdb2704c16e1d7beeccc50308dd	push	2026-12-26T17:14:30Z	success
+52015216207	auto-merge	main	6e8c6431a94357cf2c5b56683b818a81b236be21	schedule	2026-12-26T22:02:54Z	success
+52012469639	workflows	main	6e8c6431a94357cf2c5b56683b818a81b236be21	workflow_dispatch	2026-12-26T21:38:55Z	success
+52012467430	bom-check	main	6e8c6431a94357cf2c5b56683b818a81b236be21	workflow_dispatch	2026-12-26T21:38:54Z	success
+52012468394	Configured Graph Update: pip in /dev/log/issues/377/pulls/378/templates/cpp/scripts, /scripts/ci #1825896392	main	6e8c6431a94357cf2c5b56683b818a81b236be21	dynamic	2026-12-26T21:38:54Z	success
+52012465206	dependency freshness	main	6e8c6431a94357cf2c5b56683b818a81b236be21	workflow_dispatch	2026-12-26T21:38:52Z	success
+52012462948	CI	main	6e8c6431a94357cf2c5b56683b818a81b236be21	workflow_dispatch	2026-12-26T21:38:51Z	failure
+Omitted 80 workflow_run records on the second SHA.

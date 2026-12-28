@@ -569,7 +569,11 @@ See
 [Automatic Dependency Remediation](docs/DEPENDENCY-UPDATE-BEST-PRACTICES.md#automatic-dependency-remediation)
 for details. Before inspecting the repository it merges every open Dependabot
 pull request without waiting for CI/CD, and the issue asks the solver to fix
-every error those merges introduced. A pull request whose updates the default
+every error those merges introduced. For each base branch, it requests cancellation
+of intermediate GitHub Actions push runs and leaves CI/CD on the last successful
+merge. If the final merge fails, it restarts the runs it cancelled on the
+previous successful merge. This requires Actions write access.
+A pull request whose updates the default
 branch already has is closed as superseded, whether it conflicts or not
 ([issue #3863](https://github.com/link-assistant/hive-mind/issues/3863), [issue #4061](https://github.com/link-assistant/hive-mind/issues/4061)).
 A conflicting one is otherwise rebuilt with `@dependabot recreate`; one that a

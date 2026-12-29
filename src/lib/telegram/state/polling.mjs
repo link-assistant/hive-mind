@@ -112,7 +112,7 @@ export function pollingState(db, now, transaction) {
       return previous?.disconnected != null;
     });
     if (reconnected) console.info('[intake] Telegram polling recovered');
-    onPoll(reconnected);
+    await onPoll(reconnected);
     return batch;
   }
   return poll;

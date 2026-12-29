@@ -1,0 +1,134 @@
+/** @hive-mind-test-suite default,pr-essential */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openIntake } from '../src/lib/telegram/state/intake.mjs';
+const fixture = async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'intake-worker-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+};
+const updates = [957734556, 957734557].map(id => ({ update_id: id, message: { date: 100, message_id: id, chat: { id: 21, type: 'supergroup' }, from: { id: 14 }, text: '/limits' } }));
+test('distinct lookup requests deferred together survive restart without collapsing into one launch', async t => {
+  const dir = await fixture(t);
+  let store = await openIntake(dir, { now: () => 100000 });
+  store.capture(10, updates);
+  for (const u of updates) store.begin(10, u).defer(100);
+  store.close();
+  store = await openIntake(dir, { now: () => 110000 });
+  t.after(() => store.close());
+  const due = store.due(10);
+  assert.equal(due.length, 2);
+  for (const update of due) {
+    const receipt = store.begin(10, update);
+    assert.ok(receipt?.claim());
+    assert.ok(receipt.beginLookup());
+    assert.equal(store.begin(10, update), false);
+  }
+});
+
+import { DatabaseSync } from 'node:sqlite';
+import { openBackgroundIntake } from '../src/lib/telegram/state/intake-background.mjs';
+import { installIntake } from '../src/lib/telegram/state/intake-client.mjs';
+
+test('receipt worker keeps timers moving during a competing SQLite writer and delivers each result once', { timeout: 15000 }, async t => {
+  const dir = await fixture(t);
+  let store = await openBackgroundIntake(dir);
+  t.after(() => store.close());
+  const separate = new DatabaseSync(join(dir, 'telegram-intake.sqlite'));
+  separate.exec('BEGIN IMMEDIATE');
+  let ticks = 0;
+  const timer = setInterval(() => ticks++, 10);
+  const release = setTimeout(() => separate.exec('ROLLBACK'), 150);
+  try {
+    assert.deepEqual(
+      await store.capture(10, updates),
+      updates.map(u => u.update_id)
+    );
+    assert.ok(ticks >= 3);
+  } finally {
+    clearTimeout(release);
+    clearInterval(timer);
+    separate.close();
+  }
+  await store.close();
+  store = await openBackgroundIntake(dir);
+  const replies = [];
+  const call = async (method, payload, { signal }) => {
+    assert.equal(signal.aborted, false);
+    replies.push(payload.reply_to_message_id);
+    return { message_id: replies.length, chat: { id: 21 }, reply_to_message: { message_id: payload.reply_to_message_id } };
+  };
+  for (const update of await store.due(10)) {
+    const receipt = await store.begin(10, update);
+    assert.equal(await receipt.claim(), true);
+    assert.ok(await receipt.beginLookup());
+    assert.ok(await receipt.saveResult(null, 'CPU usage'));
+    await store.results.deliver(10, call, { id: update.update_id });
+  }
+  await store.close();
+  store = await openBackgroundIntake(dir);
+  await store.deliver(10, call);
+  assert.deepEqual(
+    replies,
+    updates.map(u => u.update_id)
+  );
+  assert.deepEqual(await store.due(10), []);
+});
+
+test('worker polling captures before advancing, rejects invalid updates and retains queue claims', { timeout: 15000 }, async t => {
+  const dir = await fixture(t);
+  let handle;
+  let batch = updates;
+  const bot = {
+    botInfo: { id: 10 },
+    telegram: { callApi: async () => batch },
+    use: middleware => {
+      handle = middleware;
+    },
+    handleUpdate() {},
+  };
+  await installIntake(bot, { dir, allowed: () => true });
+  t.after(() => bot.telegram.closeIntake());
+  const polled = await bot.telegram.callApi('getUpdates');
+  assert.equal(polled.length, 2);
+  const ctx = { botInfo: bot.botInfo, update: polled[0], telegram: { callApi: async () => {} } };
+  await handle(ctx, async () => {
+    assert.ok(await ctx.intake.claim());
+    ctx.intake.queue('q');
+    assert.ok(await ctx.intake.reserve('q'));
+    assert.equal(await ctx.intake.reserve('q'), false);
+    await ctx.intake.identify('session');
+    await ctx.intake.launch('session', 'execution');
+  });
+  batch = [{ update_id: null }];
+  await assert.rejects(bot.telegram.callApi('getUpdates'), /Invalid Telegram update ID/);
+});
+
+import TelegrafController from 'abort-controller';
+import { readIntakeHealth } from '../src/lib/telegram/state/intake-background.mjs';
+test('Telegraf cancellation reaches an in-flight request and releases its poll', { timeout: 10000 }, async t => {
+  const dir = await fixture(t);
+  const store = await openBackgroundIntake(dir);
+  t.after(() => store.close());
+  const parent = new TelegrafController();
+  let cancelled = false;
+  const call = (_method, _payload, { signal }) =>
+    new Promise((resolve, reject) => {
+      signal.addEventListener(
+        'abort',
+        () => {
+          cancelled = true;
+          reject(new Error('Cancelled'));
+        },
+        { once: true }
+      );
+      parent.abort();
+    });
+  await assert.rejects(store.poll(10, call, [{}, { signal: parent.signal }]));
+  assert.ok(cancelled);
+  await store.poll(10, async () => [], [{}]);
+  assert.equal((await readIntakeHealth(dir)).polls.length, 1);
+});

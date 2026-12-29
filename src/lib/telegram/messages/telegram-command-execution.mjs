@@ -124,7 +124,7 @@ export function buildExecuteAndUpdateMessage(deps) {
     const iso = await resolveIsolation(perCommandIsolation, ISOLATION_BACKEND, isolationRunner, VERBOSE);
     let result, sessionInfo;
     let session = iso ? iso.runner.generateSessionId() : null;
-    if (ctx.intake?.reserveDirect?.(session) === false) return;
+    if ((await ctx.intake?.reserveDirect?.(session)) === false) return;
     if (iso) {
       // Issue #1946: the isolation session UUID is generated locally, *before*
       // start-command launches the (potentially multi-GB, slow) container. Show
@@ -183,8 +183,8 @@ export function buildExecuteAndUpdateMessage(deps) {
       }
     }
     try {
-      if (result.success) ctx.intake?.launch?.(session, result.executionUuid);
-      else ctx.intake?.finish?.('failed', result);
+      if (result.success) await ctx.intake?.launch?.(session, result.executionUuid);
+      else await ctx.intake?.finish?.('failed', result);
     } catch (error) {
       // Keep the reservation for reconciliation even if the journal is full.
       console.error('[intake] Direct launch receipt could not be updated. Reconcile before retry.', error.code || error.name);

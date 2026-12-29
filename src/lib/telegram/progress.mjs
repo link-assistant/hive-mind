@@ -20,7 +20,7 @@ export async function beginProgress(ctx, text, options = {}, reply = safeReply, 
   try {
     const result = await deliveryContext.run({ stage: 'progress', id, signal }, () => reply(ctx, text, { ...route(ctx), ...options }));
     if (matchesMessage(result, { chat_id: ctx.chat?.id, ...route(ctx) }, false, 'sendMessage', ctx.botInfo?.id)) {
-      ctx.intake?.progressCard?.(result);
+      await ctx.intake?.progressCard?.(result);
       return { ...receipt, ...result };
     }
   } catch (error) {
@@ -67,10 +67,10 @@ export async function updateProgress(ctx, receipt, text, options = {}, { edit = 
 export async function runLookup(ctx, operation, lookup, { locale = resolveLocaleFromTelegramCtx(ctx), verbose = false, signal, reply, edit } = {}) {
   if (signal?.aborted) return false;
   const intake = ctx.intake;
-  if (intake?.beginLookup && !intake.beginLookup()) return false;
+  if (intake?.beginLookup && !(await intake.beginLookup())) return false;
   const progress = t(operation === 'limits' ? 'telegram.fetching_limits' : 'telegram.gathering_version', {}, { locale });
-  const receipt = intake?.resumeLookup ? { chat: ctx.chat, message_id: intake.notice() } : await beginProgress(ctx, progress, { fallbackLocale: locale }, reply, signal);
-  if (receipt.message_id) intake?.lookupProgress?.(receipt.message_id);
+  const receipt = intake?.resumeLookup ? { chat: ctx.chat, message_id: await intake.notice() } : await beginProgress(ctx, progress, { fallbackLocale: locale }, reply, signal);
+  if (receipt.message_id) await intake?.lookupProgress?.(receipt.message_id);
   if (signal?.aborted) return false;
   const started = Date.now();
   let result;
@@ -78,7 +78,7 @@ export async function runLookup(ctx, operation, lookup, { locale = resolveLocale
     result = await lookup();
   } catch (error) {
     if (intake?.waitLookup && (networkFailure(error).retry || signal?.aborted)) {
-      intake.waitLookup(1000 * (error?.response?.parameters?.retry_after || 0));
+      await intake.waitLookup(1000 * (error?.response?.parameters?.retry_after || 0));
       recordDelivery(operation, 'waiting', { error, started });
       return false;
     }

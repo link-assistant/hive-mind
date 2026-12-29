@@ -85,7 +85,7 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
       const sid = iso.runner.generateSessionId();
       const tool = item.tool || 'claude';
       item.sessionName = sid;
-      item.ctx?.intake?.identify?.(sid);
+      await item.ctx?.intake?.identify?.(sid);
       const info = {
         chatId: item.ctx?.chat?.id,
         ...(!item.messageInfo?.messageId && item.ctx?.message?.message_id && { replyToMessageId: item.ctx.message.message_id }),

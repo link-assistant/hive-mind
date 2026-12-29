@@ -98,8 +98,8 @@ export function registerSolveQueueCommand(bot, options) {
     // Shows per-queue breakdown with first 5 items per queue and human-readable times
     // Processing counts are actual running system processes (via pgrep)
     // See: https://github.com/link-assistant/hive-mind/issues/1267
-    const summary = options.controllerStats ? controllerStatus(solveQueue, options.controllerStats()) + '\n' : '';
-    const membership = ctx.intake?.membership?.();
+    const summary = options.controllerStats ? controllerStatus(solveQueue, await options.controllerStats()) + '\n' : '';
+    const membership = await ctx.intake?.membership?.();
     const waiting = membership?.pending ? 'Membership checks pending ' + membership.pending + ' · next check ' + new Date(membership.retry).toISOString() + '\n' : '';
     const message = summary + waiting + (await solveQueue.formatDetailedStatus({ locale }));
 

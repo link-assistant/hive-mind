@@ -2,7 +2,7 @@
 // Independent Bot API receiver. Never loads a solver or dispatches commands.
 import { Telegram } from 'telegraf';
 import { setTimeout as wait } from 'node:timers/promises';
-import { openIntake, intakeHealth } from '../lib/telegram/state/intake.mjs';
+import { openBackgroundIntake, readIntakeHealth } from '../lib/telegram/state/intake-background.mjs';
 import { TELEGRAM_ROUTING_UPDATES } from '../lib/telegram/messages/telegram-command-routing.mjs';
 import { protectTelegramClient } from '../lib/telegram/messages/telegram-context-safety.mjs';
 import { backoff, networkFailure } from '../lib/network/policy.mjs';
@@ -10,18 +10,18 @@ import { backoff, networkFailure } from '../lib/network/policy.mjs';
 const dir = process.env.HIVE_MIND_STATE_DIR;
 if (!dir) throw new Error('Set HIVE_MIND_STATE_DIR to the private intake volume');
 if (process.argv.includes('--receipts')) {
-  const report = intakeHealth(dir, { receipts: true });
+  const report = await readIntakeHealth(dir, { receipts: true });
   console.log(JSON.stringify(report));
   if (!report.unverified) process.exitCode = 1;
 } else if (process.argv.includes('--health')) {
-  const health = intakeHealth(dir);
+  const health = await readIntakeHealth(dir);
   console.log(JSON.stringify(health));
   if (!health.polls?.length || health.polls.some(row => row.at == null || row.ageMs > 120000 || row.disconnected != null) || health.gaps.length) process.exitCode = 1;
 } else {
   if (!process.env.TELEGRAM_BOT_TOKEN) throw new Error('A bot credential is required');
   const telegram = protectTelegramClient(new Telegram(process.env.TELEGRAM_BOT_TOKEN));
   const call = telegram.callApi.bind(telegram);
-  const store = await openIntake(dir, { startedAt: Math.floor(Date.now() / 1000), buffered: true });
+  const store = await openBackgroundIntake(dir, { startedAt: Math.floor(Date.now() / 1000), buffered: true });
   const controller = new AbortController();
   const { signal } = controller;
   for (const name of ['SIGINT', 'SIGTERM']) process.once(name, () => controller.abort());
@@ -32,8 +32,8 @@ if (process.argv.includes('--receipts')) {
     while (!signal.aborted) {
       try {
         bot ??= await call('getMe', {}, { signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) });
-        bound ??= store.transport(bot.id, { kind: 'telegraf', protocol: 'bot', bot: call });
-        await store.poll(bot.id, bound, [{ timeout: 50, allowed_updates: TELEGRAM_ROUTING_UPDATES }, { signal }], updates => store.capture(bot.id, updates, bot.username));
+        bound ??= await store.transport(bot.id, { kind: 'telegraf', protocol: 'bot', bot: call });
+        await store.poll(bot.id, bound, [{ timeout: 50, allowed_updates: TELEGRAM_ROUTING_UPDATES }, { signal }], undefined, undefined, bot.username);
         failures = 0;
       } catch (error) {
         if (signal.aborted) break;
@@ -49,7 +49,7 @@ if (process.argv.includes('--receipts')) {
       }
     }
   } finally {
-    if (bot) store.poll.release(bot.id);
-    store.close();
+    if (bot) await store.poll.release(bot.id);
+    await store.close();
   }
 }

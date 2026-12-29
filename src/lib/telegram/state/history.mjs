@@ -54,7 +54,8 @@ export function historyReader(db, now, capture, transaction) {
       // Rotate denied or unavailable scopes too. A few stale chats must
       // not starve later authorized pages.
       db.prepare('INSERT INTO archive_pages VALUES(?,?,?,?,?) ON CONFLICT(bot,chat,topic) DO UPDATE SET checked=excluded.checked').run(bot, chat, topic, high, now());
-      if (!allowed(scope)) continue;
+      // eslint-disable-next-line no-await-in-loop -- check authorization before fetching any messages
+      if (!(await allowed(scope))) continue;
       const unresolved = db
         .prepare("SELECT msg FROM receipts WHERE bot=? AND chat=? AND topic=? AND msg<=? AND state IN ('pending','routing','reading','claimed','launching','ambiguous') ORDER BY msg LIMIT 50")
         .all(bot, chat, topic, high)
@@ -71,7 +72,8 @@ export function historyReader(db, now, capture, transaction) {
       for (const entry of page) {
         const message = entry?.message;
         const id = message?.message_id;
-        if (!Number.isSafeInteger(id) || id <= 0 || message.chat?.id !== chat || (message.message_thread_id || 0) !== topic || !Number.isSafeInteger(message.date) || !allowed({ chat: message.chat, message })) throw new Error('History outside authorized scope');
+        // eslint-disable-next-line no-await-in-loop -- verify the scope of each message before persisting the page
+        if (!Number.isSafeInteger(id) || id <= 0 || message.chat?.id !== chat || (message.message_thread_id || 0) !== topic || !Number.isSafeInteger(message.date) || !(await allowed({ chat: message.chat, message }))) throw new Error('History outside authorized scope');
         if (message.edit_date || message.date < Math.floor(first / 1000) || message.date > Math.floor(now() / 1000) || !Number.isSafeInteger(entry.update_id)) throw new Error('Unverified message revision or age');
         if (ids.has(entry.update_id)) throw new Error('History identity changed');
         ids.add(entry.update_id);

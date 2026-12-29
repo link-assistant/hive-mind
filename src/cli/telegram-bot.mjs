@@ -262,7 +262,7 @@ let lastPoll = null;
 const startIntake = config.dryRun
   ? null
   : await (
-      await import('../lib/telegram/state/intake.mjs')
+      await import('../lib/telegram/state/intake-client.mjs')
     ).installIntake(bot, {
       onPoll: (at = Date.now()) => {
         lastPoll = at;
@@ -464,7 +464,7 @@ registerAcceptInvitesCommand(bot, { ...sharedCommandOpts, detachHandler: handler
 const { registerMergeCommand } = await import('../lib/telegram/merge/command.mjs');
 const { handleMergeCommand } = registerMergeCommand(bot, { ...sharedCommandOpts, delegation, detachHandler: handler => detach(handler, { lane: mergeLane }) });
 const { registerSolveQueueCommand } = await import('../lib/telegram/solve/queue-command.mjs');
-const { handleSolveQueueCommand } = registerSolveQueueCommand(bot, { ...sharedCommandOpts, controllerStats: () => ({ deliveries: bot.telegram.deliverySummary?.(), sessions: getActiveSessionCount(), handlers: handlerWatchdog.getStats().running, background: getBackgroundTaskStats().running }), getSolveQueue, delegation, safeReply, resolveLocale: resolveLocaleFromTelegramCtx });
+const { handleSolveQueueCommand } = registerSolveQueueCommand(bot, { ...sharedCommandOpts, controllerStats: async () => ({ deliveries: await bot.telegram.deliverySummary?.(), sessions: getActiveSessionCount(), handlers: handlerWatchdog.getStats().running, background: getBackgroundTaskStats().running }), getSolveQueue, delegation, safeReply, resolveLocale: resolveLocaleFromTelegramCtx });
 // Issue #2202 (R5): /models lists the merged model catalogue per tool.
 const { registerModelsCommand } = await import('../lib/telegram/commands/telegram-models-command.mjs');
 const { handleModelsCommand } = registerModelsCommand(bot, { ...sharedCommandOpts, safeReply, detachHandler: handler => detach(handler, { lane: modelsLane }) });
@@ -1090,7 +1090,7 @@ bot.on('message', async (ctx, next) => {
   }
   const handler = fallbackHandlers[extracted.command];
   if (!handler) {
-    ctx.noReply?.();
+    await ctx.noReply?.();
     return next();
   }
   // Log that fallback was triggered - this indicates bot.command() entity matching failed
@@ -1199,7 +1199,7 @@ async function onBotLaunched() {
   const subscribersLib = await import('../lib/telegram/subscribers.mjs');
   if (isShuttingDown) return;
   const queue = getSolveQueue({ verbose: VERBOSE });
-  await queue.hydrateRecentFailures({ isQueued: id => Boolean(bot.telegram.restoreReceipt?.(id)) }).catch(error => console.warn('[solve_queue] Failed history unavailable', error.code || error.name));
+  await queue.hydrateRecentFailures({ isQueued: async id => Boolean(await bot.telegram.restoreReceipt?.(id)) }).catch(error => console.warn('[solve_queue] Failed history unavailable', error.code || error.name));
   const restore = tasks => stateLib.restoreQueuedTasks({ strict: supervised, tasks, queue: ensureQueueExecuteCallback(queue), telegram: bot.telegram, isUrlActive: (url, operation) => hasActiveSessionForUrlAsync(url, VERBOSE, { operation }), log: message => console.log(`[bot-state] ${message}`) });
   await instanceState?.start({ queue: delegation.remoteOnly ? null : queue, getActiveSessions, getSubscribers: subscribersLib.getSubscribers, restoreSubscribers: subscribersLib.restoreSubscribers, onSubscribersChanged: subscribersLib.onSubscribersChanged, getStoppedChats: chatStopModule.getStoppedChats, restoreStoppedChats: chatStopModule.restoreStoppedChats, onStoppedChatsChanged: chatStopModule.onStoppedChatsChanged, getLaunchingCount: () => launchingUrls.size + otherDirectLaunches, restore: delegation.remoteOnly ? null : restore });
   if (isShuttingDown) return;

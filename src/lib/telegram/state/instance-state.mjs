@@ -208,7 +208,7 @@ export async function restoreQueuedTasks({ tasks = {}, queue, telegram, strict =
       if (!RESTORABLE_TASK_STATUSES.includes(task.status) || !task.url || !Array.isArray(task.args)) throw new Error('Cannot restore queued task from incompatible state');
     }
   }
-  telegram?.reconcileReceipts?.(tasks);
+  await telegram?.reconcileReceipts?.(tasks);
   const restored = [];
   const skipped = [];
   const byId = new Map();
@@ -241,7 +241,7 @@ export async function restoreQueuedTasks({ tasks = {}, queue, telegram, strict =
       skipped.push({ id, reason: 'already queued or running' });
       continue;
     }
-    const receipt = telegram?.restoreReceipt?.(id, task);
+    const receipt = await telegram?.restoreReceipt?.(id, task);
     if (receipt === false) {
       skipped.push({ id, reason: 'receipt already resolved' });
       continue;

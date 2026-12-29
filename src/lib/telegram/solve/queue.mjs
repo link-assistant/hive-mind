@@ -946,7 +946,9 @@ export class SolveQueue {
   }
   async hydrateRecentFailures({ isQueued, ...options } = {}) {
     const events = await readLaunchFailedEvents({ ...options, finalAttemptsOnly: true });
-    return hydrateFailedQueueItems({ queue: this, events, isQueued, SolveQueueItemClass: SolveQueueItem });
+    const queued = new Set();
+    for (const { queueItemId: id } of events) if (id && (await isQueued?.(id))) queued.add(id);
+    return hydrateFailedQueueItems({ queue: this, events, isQueued: id => queued.has(id), SolveQueueItemClass: SolveQueueItem });
   }
   /**
    * Execute a queue item
@@ -957,7 +959,7 @@ export class SolveQueue {
     item.launchInFlight = true;
     try {
       if (this.executeCallback) {
-        if (item.ctx?.intake?.reserve?.(item.id) === false) {
+        if ((await item.ctx?.intake?.reserve?.(item.id)) === false) {
           this.log('Another consumer owns the launch for ' + item.id);
           return;
         }
@@ -989,7 +991,7 @@ export class SolveQueue {
               item.sessionName = null;
               item.nextAttemptAt = Date.now() + 15000 * 2 ** (history.length - 1);
               item.setWaiting(escapeMarkdown(launchRetryReason(item)));
-              if (item.ctx?.intake?.backoff?.(item, result) === false) return;
+              if ((await item.ctx?.intake?.backoff?.(item, result)) === false) return;
               this.processing.delete(item.id);
               this.getToolQueue(item.tool).unshift(item);
               try {
@@ -1015,7 +1017,7 @@ export class SolveQueue {
           item.setStarted(sessionName);
           this.audit?.('queue_started', item, result?.executionUuid);
           try {
-            item.ctx?.intake?.launch(sessionName, result?.executionUuid);
+            await item.ctx?.intake?.launch(sessionName, result?.executionUuid);
           } catch (error) {
             // The launch claim remains reserved. Never classify a running worker as failed.
             console.error('[intake] Launch receipt could not be updated. Reconcile before retry.', error.code || error.name);

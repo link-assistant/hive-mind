@@ -13,7 +13,7 @@ test('one actionable resume block uses the actual target, working directory and 
     const log = async line => lines.push(line);
     for (let i = 0; i < 3; i++) await showResumeCommand('sid', '/tmp/with space', undefined, 'model', log, argv);
     assert.equal(lines.filter(line => line.includes('To continue')).length, 1);
-    assert.ok(lines.some(line => line.includes(target) && line.includes('"/tmp/with space"') && line.includes('--auto-merge')));
+    assert.ok(lines.some(line => line.split(' ').includes(JSON.stringify(target)) && line.includes('"/tmp/with space"') && line.includes('--auto-merge')));
     assert.equal(resumeForTool({}, 'sid', '/tmp/test', tool), null);
     assert.match(resumeForTool({ ...argv, _solveTarget: 'https://gitlab.com/o/r/-/issues/8' }, 'sid', '/tmp/test', tool), /gitlab/);
   }

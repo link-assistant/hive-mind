@@ -22,7 +22,7 @@ const daemon = process.argv.includes('--daemon');
 const image = process.env.HIVE_HANDOVER_IMAGE;
 const parent = daemon ? process.env.HIVE_HANDOVER_PARENT : tmpdir();
 if (daemon) assert.ok(image && parent);
-const run = ['run', '--pull=never', '--network', 'none', '--cap-drop', 'ALL', '--ulimit', 'data=536870912:536870912', '--ulimit', 'stack=8388608:8388608', '--pids-limit', '64'];
+const run = ['run', '--pull=never', '--network', 'none', '--cap-drop', 'ALL', '--ulimit', 'data=1073741824:1073741824', '--ulimit', 'stack=8388608:8388608', '--pids-limit', '64'];
 if (daemon) {
   const { peerMemoryArgs } = await import('/lib/mounted-native-runtime.mjs');
   run.push(...(await peerMemoryArgs({ docker: args => execute('docker', args), image, bytes: 128 * 1024 ** 2 })));
@@ -104,7 +104,7 @@ test('an exclusive SQLite lock prevents launch until a single worker can commit 
 // the kernel's own bound before touching one 48 MiB block. No host paths,
 // swap allowance, background allocator or repeat loop.
 const block = 'dd if=/dev/zero of=/dev/null bs=48M count=1';
-const verify = 'cd /sys/fs/cgroup && [ "$(cat memory.max)" = 33554432 ] && [ "$(cat memory.swap.max)" = 0 ] && [ "$(cat memory.oom.group)" = 0 ] || exit 125';
+const verify = 'ulimit -d 65536 && cd /sys/fs/cgroup && [ "$(cat memory.max)" = 33554432 ] && [ "$(cat memory.swap.max)" = 0 ] && [ "$(cat memory.oom.group)" = 0 ] || exit 125';
 const childKill = block + '; [ "$?" = 137 ] || exit 1; cat memory.max memory.current memory.peak memory.events';
 
 function checkSurvivor(log) {
@@ -134,7 +134,7 @@ if (daemon && run.includes('--memory'))
   for (const main of [false, true]) {
     test('one bounded Docker cgroup kill of the ' + (main ? 'main process' : 'child with a surviving parent'), async t => {
       const task = main ? 'exec ' + block : childKill;
-      const { stdout } = await execute('docker', ['run', '--pull=never', '--detach', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--cgroupns', 'private', '--memory', '32m', '--memory-swap', '32m', '--pids-limit', '12', '--ulimit', 'data=67108864:67108864', '--ulimit', 'stack=4194304:4194304', '--entrypoint', 'sh', image, '-c', verify + '; ' + task]);
+      const { stdout } = await execute('docker', ['run', '--pull=never', '--detach', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--cgroupns', 'private', '--memory', '32m', '--memory-swap', '32m', '--pids-limit', '12', '--ulimit', 'stack=4194304:4194304', '--entrypoint', 'sh', image, '-c', verify + '; ' + task]);
       const id = stdout.trim();
       assert.match(id, /^[0-9a-f]{64}$/);
       t.after(() => execute('docker', ['rm', '-f', id]));

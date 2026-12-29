@@ -109,6 +109,7 @@ test('snapshot and recovery admission measure the daemon without relying on star
 
 test('a nested daemon refusing cgroup domain controllers can still bound the read-only df probe', async () => {
   const commands = [];
+  const scripts = [];
   const getDollar =
     async () =>
     () =>
@@ -117,15 +118,31 @@ test('a nested daemon refusing cgroup domain controllers can still bound the rea
       if (command.startsWith('docker info')) return { code: 0, stdout: '/var/lib/docker' };
       commands.push(command);
       if (command.includes('--memory')) return { code: 125, stderr: 'docker: Error response from daemon: unable to apply cgroup configuration: cannot enter cgroupv2 "/sys/fs/cgroup/docker" with domain controllers -- it is in an invalid state' };
+      if (command.includes('--ulimit data=33554432:')) return { code: 125, stderr: 'unable to init seccomp: error adding seccomp filter rule for syscall fstatfs64: cannot allocate memory' };
+      scripts.push(values.slice(2));
       return { code: 0, stdout: 'fs\nroot 1 2 1048576 0% /disk' };
     };
   const disk = await checkDockerDiskSpace(false, { containerized: true, storageDriver: 'overlay2', image: 'local', requireRoot: true, getDollar });
   assert.equal(disk?.availableGiB, 1);
   assert.equal(commands.length, 3);
   for (const command of commands.slice(1)) {
-    assert.match(command, /--ulimit data=33554432:33554432/);
+    assert.match(command, /--entrypoint sh/);
+    assert.match(command, /--security-opt no-new-privileges/);
     assert.match(command, /--pids-limit 16/);
     assert.match(command, /--network none --read-only --cap-drop ALL/);
     assert.doesNotMatch(command, /--cgroup-parent|--privileged/);
+  }
+  assert.deepEqual(
+    scripts.map(([, flag]) => flag),
+    ['-Pk', '-Pi']
+  );
+  for (const [script, flag] of scripts) {
+    assert.match(script, /^ulimit -d 32768 && exec df /);
+    if (process.platform === 'linux') {
+      const { execFile } = await import('node:child_process');
+      const { promisify } = await import('node:util');
+      const { stdout } = await promisify(execFile)('sh', ['-c', script, 'df', flag, '/']);
+      assert.ok(parseDfAvailableKb(stdout) > 0);
+    }
   }
 });

@@ -47,7 +47,10 @@ async function daemonDisk($, root, image, storageDriver, logger, requireRoot) {
         if (result.code !== 125 || !/cannot enter cgroupv2 "[^"]*" with domain controllers -- it is in (?:threaded|domain threaded|an invalid state)/u.test(String(result.stderr ?? ''))) return result;
         useDataLimit = true;
       }
-      return run`docker run --rm --pull=never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --pids-limit 16 --ulimit data=33554432:33554432 --mount ${mount} --entrypoint df ${image} ${flags} /disk`;
+      // Docker applies --ulimit before runc installs seccomp. Set this
+      // smaller limit after container setup and fail closed if sh refuses.
+      const boundedDf = 'ulimit -d 32768 && exec df "$@"';
+      return run`docker run --rm --pull=never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --pids-limit 16 --mount ${mount} --entrypoint sh ${image} -c ${boundedDf} df ${flags} /disk`;
     };
     const response = await df('-Pk');
     const kb = parseDfAvailableKb(response.stdout);

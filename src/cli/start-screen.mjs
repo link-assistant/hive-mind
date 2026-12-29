@@ -252,7 +252,7 @@ async function createOrEnterScreen(sessionName, command, args, autoTerminate = f
 
     // Issue #3215: record the exit status so the session monitor can report it.
     const markerPath = getScreenExitMarkerPath(sessionName);
-    prepareScreenExitMarker(markerPath);
+    await prepareScreenExitMarker(markerPath);
     const fullCommand = `${command} ${quotedArgs}${buildScreenExitMarkerSuffix(markerPath)}`;
 
     // Escape the command for screen's stuff command
@@ -301,7 +301,7 @@ async function createOrEnterScreen(sessionName, command, args, autoTerminate = f
     // Issue #3215: the idle shell hides the end of the command from `screen -ls`,
     // so record its exit status in a marker file the session monitor reads.
     markerPath = getScreenExitMarkerPath(sessionName);
-    prepareScreenExitMarker(markerPath);
+    await prepareScreenExitMarker(markerPath);
     const fullCommand = `${command} ${quotedArgs}`;
     const escapedCommand = fullCommand.replace(/'/g, "'\\''");
     screenCommand = `screen -dmS ${sessionName} bash -c '${escapedCommand}${buildScreenExitMarkerSuffix(markerPath)}; exec bash'`;

@@ -28,7 +28,7 @@ test('marker paths keep only shell-safe characters and the suffix records $?', a
   try {
     const markerPath = getScreenExitMarkerPath("solve-owner-re'po;rm -rf-1", { tmpDir });
     assert.equal(path.basename(markerPath), 'solve-owner-re_po_rm_-rf-1.exit');
-    prepareScreenExitMarker(markerPath);
+    await prepareScreenExitMarker(markerPath);
     const run = spawnSync('bash', ['-c', `(exit 7)${buildScreenExitMarkerSuffix(markerPath)}; exit 0`]);
     assert.equal(run.status, 0);
     assert.equal(await readScreenExitMarker(markerPath), 7);

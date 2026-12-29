@@ -48,18 +48,10 @@ export const resolveStateLockMode = (mode, env = process.env) => {
   return value;
 };
 
-const readPidNamespace = () => {
-  try {
-    return fs.readlinkSync('/proc/self/ns/pid'); // hive-sync-ok: one-time read of a procfs link
-  } catch {
-    return null;
-  }
-};
-let pidNamespace;
+const pidNamespace = await fs.promises.readlink('/proc/self/ns/pid').catch(() => '');
 
 /** Identity written into a lock: same host and PID namespace means the PID can be probed. */
 export const currentLockOwner = (now = () => Date.now()) => {
-  pidNamespace ??= readPidNamespace() ?? '';
   return { pid: process.pid, hostname: os.hostname(), pidNamespace, acquiredAt: new Date(now()).toISOString() };
 };
 

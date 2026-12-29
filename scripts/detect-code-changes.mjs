@@ -59,7 +59,7 @@ import { previousHeadWasTested, lastGreenPushAncestor } from '../src/lib/github/
 
 import { execFileSync, execSync } from 'child_process';
 import { appendFileSync } from 'fs';
-import { execSyncWithRetry } from '../src/lib/github/operation-retry.mjs'; // Issue #3552: fetches retry transient faults
+import { execSyncWithRetry } from '../src/lib/github/operation-retry-sync.mjs'; // Issue #3552: fetches retry transient faults
 
 /**
  * Execute a shell command and return trimmed output

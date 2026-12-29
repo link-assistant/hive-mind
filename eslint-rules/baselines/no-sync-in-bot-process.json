@@ -3,10 +3,6 @@
     "count": 15,
     "reason": "Filesystem sweeps of the hive-cleanup CLI command; the bot only uses the async getActiveTasks/listSessionTasks helpers of this module."
   },
-  "src/lib/docker/container-resource-limits.mjs": {
-    "count": 1,
-    "reason": "A single statfs syscall on the host disk, answered from kernel memory without blocking I/O."
-  },
   "src/lib/cli/fix/report-dependencies.mjs": {
     "count": 1,
     "reason": "yargs parseSync parses an argv array in memory and does no I/O."

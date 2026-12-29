@@ -10,7 +10,7 @@
  */
 
 import { execSync } from 'child_process';
-import { execSyncWithRetry } from '../src/lib/github/operation-retry.mjs'; // Issue #3552: fetches retry transient faults
+import { execSyncWithRetry } from '../src/lib/github/operation-retry-sync.mjs'; // Issue #3552: fetches retry transient faults
 import { readFileSync, readdirSync, existsSync } from 'fs';
 import { join } from 'path';
 

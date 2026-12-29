@@ -82,9 +82,9 @@ export function selectContainerResourceLimitsForBackend(backend, limits) {
 }
 
 /** Host capacity used to resolve percentage limits at task launch time. */
-export function getContainerResourceCapacity({ osImpl = os, fsImpl = fs, diskPath = '/' } = {}) {
+export async function getContainerResourceCapacity({ osImpl = os, fsImpl = fs, diskPath = '/' } = {}) {
   const cpuCores = typeof osImpl.availableParallelism === 'function' ? osImpl.availableParallelism() : osImpl.cpus().length;
-  const stat = fsImpl.statfsSync(diskPath);
+  const stat = await fsImpl.promises.statfs(diskPath);
   return {
     cpuCores,
     memoryBytes: osImpl.totalmem(),
@@ -133,7 +133,7 @@ export async function runDockerResourceCommand(args, { spawnImpl = spawn } = {})
 export async function applyDockerContainerResourceLimits(containerName, input = {}, options = {}) {
   try {
     const requested = normalizeContainerResourceLimits(input);
-    const capacity = options.capacity || getContainerResourceCapacity(options);
+    const capacity = options.capacity || (await getContainerResourceCapacity(options));
     let memoryParents;
     if (requested.memory?.endsWith('%') && !options.capacity) {
       capacity.memoryBytes = await runtimeMemory(containerName, capacity.memoryBytes, options.readDocker, {

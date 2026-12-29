@@ -36,9 +36,9 @@ export function buildScreenExitMarkerSuffix(markerPath) {
 }
 
 /** Remove a leftover marker and make sure its directory exists. */
-export function prepareScreenExitMarker(markerPath, { fsImpl = fs } = {}) {
-  fsImpl.mkdirSync(path.dirname(markerPath), { recursive: true }); // hive-sync-ok: start-screen CLI, before the screen starts
-  fsImpl.rmSync(markerPath, { force: true }); // hive-sync-ok: start-screen CLI, before the screen starts
+export async function prepareScreenExitMarker(markerPath, { fsImpl = fs } = {}) {
+  await fsImpl.promises.mkdir(path.dirname(markerPath), { recursive: true });
+  await fsImpl.promises.rm(markerPath, { force: true });
 }
 
 /** The marker path start-screen printed, or null for an older start-screen. */

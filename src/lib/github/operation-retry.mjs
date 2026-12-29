@@ -32,7 +32,6 @@ import { routeRunner } from '../git-hosting/routing.mjs';
 import { networkFailure } from '../network/policy.mjs';
 import { createNetworkRetryWindow } from '../network/retry-window.mjs';
 import { setTimeout as sleepUntil } from 'node:timers/promises';
-import { execSync } from 'node:child_process';
 
 import { describeTransientError, hasNetworkEof, formatTransientDiagnostics } from '../runtime/errors/transient-errors.mjs';
 
@@ -207,7 +206,7 @@ export const isFailedCommandResult = value => Boolean(value) && typeof value ===
 
 const defaultSleep = interruptibleDelay;
 
-const defaultLog = (message, { level } = {}) => {
+export const defaultLog = (message, { level } = {}) => {
   if (level === 'verbose') return;
   console.warn(message);
 };
@@ -278,80 +277,13 @@ export const retryGitHubOperation = async (fn, options = {}) => {
   }
 };
 
-const sleepSync = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-
-/**
- * Synchronous twin of {@link retryGitHubOperation} for `execSync` callers
- * (release scripts that run before anything async is available). Same policy
- * and log lines; no rate-limit wait or async hooks.
- *
- * @template T
- * @param {() => T} fn - may throw or return a failed command result.
- * @param {object} [options] - `label`, `noun`, `maxAttempts`, `delayMs`, `backoff`, `log`, `sleep` (sync).
- * @returns {T}
- */
-export const retryGitHubOperationSync = (fn, options = {}) => {
-  const policy = createRetryPolicy(options);
-  const { sleep = sleepSync, log = defaultLog } = options;
-  for (;;) {
-    policy.startAttempt();
-    let outcome;
-    let error;
-    let threw = false;
-    try {
-      outcome = fn();
-    } catch (caught) {
-      threw = true;
-      error = caught;
-    }
-    const step = policy.decide({ outcome, error, threw, rateLimit: null });
-    if (step.message) log(step.message, step.meta);
-    if (step.action === 'return') return outcome;
-    if (step.action === 'settle') {
-      if (threw) throw error;
-      return outcome;
-    }
-    log(step.retryMessage, step.retryMeta);
-    sleep(step.waitMs);
-    if (step.transport && policy.expired()) {
-      if (threw) throw error;
-      return outcome;
-    }
-  }
-};
-
-/**
- * `execSync(command)` for a shell command line, retried when it is a GitHub
- * operation. stderr is piped (and echoed) rather than inherited, because the
- * classifier can only recognise a transient fault it can read.
- *
- * @param {string} command
- * @param {import('node:child_process').ExecSyncOptions} [execOptions]
- * @param {object} [retryOptions] - forwarded to {@link retryGitHubOperationSync}.
- */
-export const execSyncWithRetry = (command, execOptions = {}, retryOptions = {}) => {
-  const run = () => {
-    const stdio = execOptions.stdio === 'inherit' ? ['inherit', 'inherit', 'pipe'] : execOptions.stdio;
-    try {
-      return execSync(command, { ...execOptions, stdio }); // hive-sync-ok: execSyncWithRetry is for release scripts, never the bot
-    } catch (error) {
-      if (execOptions.stdio === 'inherit' && error?.stderr?.length) process.stderr.write(error.stderr);
-      throw error;
-    }
-  };
-  const operation = classifyGitHubCommand(command);
-  if (!operation) return run();
-  // hive-sync-ok: execSyncWithRetry is for release scripts, never the bot
-  return retryGitHubOperationSync(run, { label: operation.label, noun: operation.tool === 'git' ? 'git' : 'network', retryTruncatedReply: operation.readOnly, ...retryOptions });
-};
-
 /**
  * The retry policy both drivers share: counts attempts and decides, after
  * each one, whether to return, hand the failure back, wait out a rate limit,
  * or back off and retry. Kept free of I/O so the async and sync loops above
  * cannot drift apart.
  */
-const createRetryPolicy = options => {
+export const createRetryPolicy = options => {
   const { label = 'GitHub operation', noun = 'network', maxAttempts = DEFAULT_GITHUB_RETRY.maxAttempts, delayMs = DEFAULT_GITHUB_RETRY.delayMs, backoff = DEFAULT_GITHUB_RETRY.backoff, isFailedResult = isFailedCommandResult, sharedBudget = false, retryTruncatedReply = false } = options;
   const window = createNetworkRetryWindow(options);
   const networkLimit = options.networkMaxAttempts ?? options.maxAttempts ?? Infinity;
@@ -448,4 +380,4 @@ export const wrapRunnerWithTransientRetry = (run, options = {}) => {
   return wrapped;
 };
 
-export default { DEFAULT_GITHUB_RETRY, GITHUB_RETRY_WRAPPED, classifyGitHubCommand, ghApiMethod, isGitHubRetryWrapped, isFailedCommandResult, execSyncWithRetry, retryGitHubOperation, retryGitHubOperationSync, wrapRunnerWithTransientRetry };
+export default { DEFAULT_GITHUB_RETRY, GITHUB_RETRY_WRAPPED, classifyGitHubCommand, ghApiMethod, isGitHubRetryWrapped, isFailedCommandResult, retryGitHubOperation, wrapRunnerWithTransientRetry };

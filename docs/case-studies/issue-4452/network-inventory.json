@@ -438,7 +438,7 @@
   "src/lib/docker/container-resource-monitor.mjs": "3f5f292cecaaf3d8 identity=4 image=5",
   "src/lib/docker/cpu-penalty.mjs": "8e4bab64bce97804 agent=1 dependency=2 identity=6 image=38 process=3",
   "src/lib/docker/daemon-preflight.mjs": "acb8cb89e878bd45 dependency=2 http=3 image=10 process=2",
-  "src/lib/docker/disk-space.mjs": "b988649d479a67d4 image=19 manager=6",
+  "src/lib/docker/disk-space.mjs": "7ce0d53e313af1d6 image=20 manager=6",
   "src/lib/docker/formal-ai-draft-image.mjs": "3f51ff59706ff906 attachment=1 image=2",
   "src/lib/docker/image-reclaim.mjs": "5d426893412eac58 dependency=2 image=45 process=11",
   "src/lib/docker/isolation/docker-cp.mjs": "2c745628d01b47d2 image=4",

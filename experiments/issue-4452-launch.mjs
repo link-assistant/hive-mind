@@ -19,7 +19,11 @@ const daemon = process.argv.includes('--daemon');
 const image = process.env.HIVE_HANDOVER_IMAGE;
 const parent = daemon ? process.env.HIVE_HANDOVER_PARENT : tmpdir();
 if (daemon) assert.ok(image && parent);
-const run = ['run', '--pull=never', '--network', 'none', '--cap-drop', 'ALL', '--memory', '128m', '--pids-limit', '64'];
+const run = ['run', '--pull=never', '--network', 'none', '--cap-drop', 'ALL', '--ulimit', 'data=536870912:536870912', '--ulimit', 'stack=8388608:8388608', '--pids-limit', '64'];
+if (daemon) {
+  const { peerMemoryArgs } = await import('/lib/mounted-native-runtime.mjs');
+  run.push(...(await peerMemoryArgs({ docker: args => execute('docker', args), image, bytes: 128 * 1024 ** 2 })));
+}
 
 test('unreleased gate exits 124 before the Git copy and never runs the task', async t => {
   const name = 'unreleased-' + randomUUID();
@@ -68,7 +72,7 @@ test('an exclusive SQLite lock prevents launch until a single worker can commit 
   await assert.rejects(prepareTaskDatabases(task), { code: 'EEXIST' });
   const child = `const db = new (require('node:sqlite').DatabaseSync)('thread_history_1.sqlite'); db.exec("INSERT INTO history VALUES ('worker')"); db.close();`;
   if (daemon) {
-    await execute('docker', [...run, '--rm', '--user', process.getuid() + ':' + process.getgid(), '--mount', 'type=bind,src=' + work + ',dst=/work', '--workdir', '/work', '--entrypoint', 'node', image, '-e', child]);
+    await execute('docker', [...run, '--rm', '--user', process.getuid() + ':' + process.getgid(), '--mount', 'type=bind,src=' + work + ',dst=/work', '--workdir', '/work', '--entrypoint', 'node', image, '--max-old-space-size=64', '-e', child]);
   } else await execute(process.execPath, ['-e', child], { cwd: work });
   const other = new DatabaseSync(file);
   try {

@@ -25,7 +25,9 @@ import { createStopWatch } from '../src/lib/sessions/monitor/stop-watch.mjs';
 import { requestLaunchStop, pendingLaunchStop } from '../src/lib/sessions/stop-request.mjs';
 import { createSessionStore } from '../src/lib/sessions/store.mjs';
 import { getActiveSessions, monitorSessions, resumeTrackedSessions, setSessionStore } from '../src/lib/sessions/monitor/index.mjs';
-import { checkDockerDiskSpace, executeWithIsolation, querySessionStatus } from '../src/lib/docker/isolation/index.mjs';
+import { buildDockerStartGatedCommand } from '../src/lib/docker/isolation/start-gate.mjs';
+import { shellQuote } from '../src/lib/runtime/shell-command.mjs';
+import { checkDockerDiskSpace, executeWithIsolation, querySessionStatus, findStartCommandBinary, finalizeDockerContainerStartGate } from '../src/lib/docker/isolation/index.mjs';
 
 const session = process.connected ? process.argv[5] : 'handover-' + globalThis.crypto.randomUUID();
 const docker = async (...args) => (await promisify(execFile)('docker', args)).stdout.trim();
@@ -35,6 +37,22 @@ function dockerOptions(homeDir, sessionId) {
   const env = { PATH: process.env.PATH, HOME: homeDir, DOCKER_HOST: 'unix:///var/run/docker.sock', HIVE_MIND_DOCKER_ISOLATION_IMAGE: process.env.HIVE_HANDOVER_IMAGE, HIVE_MIND_DOCKER_ISOLATION_PULL: 'never' };
   return { backend: 'docker', sessionId, tool: 'agent', homeDir, env, containerResourceLimits: { memory: '128m' } };
 }
+async function launchPeer(home, id, command, hold = false) {
+  const image = process.env.HIVE_HANDOVER_IMAGE;
+  const { peerMemoryArgs } = await import('/lib/mounted-native-runtime.mjs');
+  const limits = await peerMemoryArgs({ docker: args => docker(...args), image, bytes: 128 * 1024 ** 2 });
+  if (limits.length) return executeWithIsolation('sh', ['-c', command], { ...dockerOptions(home, id), ...(hold && { stopPending: () => true }) });
+
+  // The stock nested daemon can lack a delegated memory controller. Use
+  // only a bounded synthetic shell peer there. Never relax solver policy.
+  const task = 'sh -c ' + shellQuote('ulimit -d 131072 && ulimit -s 4096 || exit 125; ' + command);
+  const gate = buildDockerStartGatedCommand(task, id, { failClosed: true });
+  const binary = await findStartCommandBinary();
+  await promisify(execFile)(binary, ['--isolated', 'docker', '--image', image, '--keep-container', '--shell', 'sh', '--detached', '--session', id, '--', gate]);
+  if (!hold) assert.equal((await finalizeDockerContainerStartGate(id, { requireRelease: true })).released, true);
+  return { success: true };
+}
+
 async function launchDocker(homeDir) {
   const image = process.env.HIVE_HANDOVER_IMAGE;
   assert.ok(image);
@@ -54,13 +72,13 @@ async function launchDocker(homeDir) {
     console.log('Verified Docker daemon space and inodes', disk.samples);
   }
   const command = 'cd /tmp || exit 1; i=0; while [ "$i" -lt 600 ]; do echo "$$ $i" >>progress; if [ -f release ]; then exit 0; fi; i=$((i+1)); sleep 0.1; done; exit 2';
-  return executeWithIsolation('sh', ['-c', command], dockerOptions(homeDir, session));
+  return launchPeer(homeDir, session, command);
 }
 // Keep the held launch separate from the live monitor so it cannot be
 // counted as a running solver. Persist the manager request before apply.
 const stopStore = dir => createSessionStore({ dir: join(dir, 'held') });
 async function holdLaunch(dir, home) {
-  const launch = await executeWithIsolation('sh', ['-c', 'echo unexpected-launch'], { ...dockerOptions(home, held), stopPending: () => true });
+  const launch = await launchPeer(home, held, 'echo unexpected-launch', true);
   assert.ok(launch.success, launch.error);
   const row = await querySessionStatus(held);
   assert.ok(row.uuid && row.status === 'executing');

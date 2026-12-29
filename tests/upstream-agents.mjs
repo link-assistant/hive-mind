@@ -17,3 +17,9 @@ test('all executable sources are subject to the same distribution policy', () =>
   assert.equal(prohibited('scripts/install.sh', 'npm install @openai/codex@0.180.0'), false);
   assert.equal(prohibited('Dockerfile', 'RUN cargo build --manifest-path clients/Cargo.toml'), false);
 });
+
+test('an absence check in the commander tests does not exempt other lines', () => {
+  const check = "  assert.strictEqual(packageJson.dependencies?.['patch-package'], undefined);";
+  assert.equal(prohibited('test.mjs', check), false);
+  assert.equal(prohibited('test.mjs', check + '\nexec("patch-package")'), true);
+});

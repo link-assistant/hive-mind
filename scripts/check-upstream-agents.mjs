@@ -9,6 +9,8 @@ import path from 'node:path';
 const paths = /(?:^|\/)(?:(?:assemble|install|publish|build|apply|verify)[-_](?:custom|native)[-_](?:codex|gemini|qwen)(?![-_]command)|custom-codex-build|update-native-digests|installed-admission-replay|fake-registry-variant-install)|^src\/native-(?:codex|gemini)\//iu;
 const operations = [/\b(?:HIVE_MIND_BUILD_CUSTOM_CODEX|build_custom_codex|installNative(?:Gemini|Codex)|patch-package|patchedDependencies)\b/iu, /(?:git\s+clone|curl|wget)[^\n]*github\.com\/(?:openai\/codex|google-gemini\/gemini-cli|qwenlm\/qwen-code)(?:\.git|\/archive|\s|$)/imu, /(?:cargo (?:build|install)|npm run build|go build|git apply|patch -p|sed -i|writeFile(?:Sync)?\(|write_text\(|write_bytes\()[^\n]{0,240}(?:codex-rs|node_modules\/(?:@openai\/codex|@google\/gemini-cli|@qwen-code\/qwen-code|@anthropic-ai\/claude-code)|\/bundle\/gemini\.js|\/bin\/agy\b)/iu, /(?:codex-rs|@google\/gemini-cli|@qwen-code\/qwen-code)[^\n]{0,180}(?:cargo build|git apply|apply_(?:reads|coordination)|make .*patch)/iu, /^(?:diff --git|\+\+\+ |--- ).*(?:codex-rs\/|bundle\/gemini\.js|chunks\/chunk-.*\.js)/imu];
 export function prohibited(file, source) {
+  // A test asserting the patch installer is absent cannot install it.
+  source = source.replace(/^[ \t]*assert\.strictEqual\(packageJson\.dependencies\?\.\[['"]patch-package['"]\],\s*undefined\);[ \t]*$/gmu, '');
   return paths.test(file) || operations.some(pattern => pattern.test(source));
 }
 export async function inspect(root) {

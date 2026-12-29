@@ -40,6 +40,7 @@ function formatThrottledLabel(lastRateLimit, options) {
 
 function formatUsageLine(display, options) {
   const requests = lt('telegram_requests', { used: display.used, limit: display.limit }, options);
+  if (options.compact) return requests;
   // Say so when the number came from Telegram refusing or accepting a call,
   // rather than from the documentation, since the two disagree in practice.
   const source = display.limitSource === 'observed' ? ` (${lt('telegram_observed_limit', {}, options)})` : '';
@@ -85,6 +86,12 @@ export function formatTelegramLimitsSection(telegramRateLimit, options = {}) {
   const suffix = usedPercentage >= FULL_PERCENTAGE ? ' ⚠️' : ` ${lt('used', {}, { locale })}`;
 
   let section = `${lt('telegram_api', {}, { locale })}\n`;
+  if (options.compact) {
+    section += `${getProgressBar(usedPercentage)} ${usedPercentage}%${suffix}\n${formatUsageLine(display, options)}\n`;
+    if (throttled) section += '⚠️ ' + label + '\n';
+    else if (display.id === 'group') section += lt('busiest', {}, { locale }) + '\n';
+    return section;
+  }
   section += `${getProgressBar(usedPercentage)} ${usedPercentage}%${suffix} (${label})\n`;
   section += `${formatUsageLine(display, { locale })}\n`;
   section += `${lt('telegram_rate_limit_responses', { count: telegramRateLimit.rateLimitResponses }, { locale })}\n`;

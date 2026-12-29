@@ -385,6 +385,12 @@ zh
         chat "每个聊天的消息，1 分钟"
         group "每个群组的消息，1 分钟"
         other "其他 API 请求，1 秒"
+    stale "过期估计值"
+    unknown "未知"
+    signedout "未登录"
+    authenticated "已登录"
+    busiest "最繁忙群组的本地估计值"
+    unmeasured "无法读取数据。请检查指标来源。"
     temporarily
       unavailable "{{provider}} 限额暂时不可用（{{reason}}）。下次调用 /limits 时将重试。"
     trial

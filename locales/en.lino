@@ -385,6 +385,12 @@ en
         chat "messages per chat, 1m"
         group "messages per group, 1m"
         other "other API requests, 1s"
+    stale "Stale estimate"
+    unknown "Unknown"
+    signedout "Signed out"
+    authenticated "Signed in"
+    busiest "Local estimate for the busiest group"
+    unmeasured "Reading unavailable. Check the metrics source."
     temporarily
       unavailable "{{provider}} limits are temporarily unavailable ({{reason}}). They will be retried on the next /limits call."
     trial

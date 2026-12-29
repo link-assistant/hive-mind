@@ -264,9 +264,12 @@ test('a remote dependency releases on foreground completion, including a no-chan
 test('a secondary bot reads rendered limits from its API and does not expose raw provider fields', async t => {
   const { client, address } = await fixture(t, { readLimits: async () => ({ privateMarker: 'do-not-export' }) });
   await client.enqueue('solve', { issueUrl: issue(12), tool: 'codex' });
-  const message = await telegramRouting({ useOrchestrator: address }).limits('en');
+  const message = await telegramRouting({ useOrchestrator: address }).limits('en', { tool: 'codex', detailed: true });
   assert.match(message, /codex .*pending: 1/);
-  assert.doesNotMatch(message, /do-not-export/);
+  assert.doesNotMatch(message, /do-not-export|claude|antigravity|Disk space/i);
+  assert.doesNotMatch(await client.limits('en'), /codex/i);
+  assert.match(await client.limits('en', { detailed: true }), /antigravity/i);
+  await assert.rejects(client.limits('en', { tool: 'invalid' }), { status: 400 });
 });
 
 test('loopback rejects browser submissions and malformed payloads', async t => {

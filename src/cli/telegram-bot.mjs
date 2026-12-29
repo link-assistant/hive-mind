@@ -185,7 +185,7 @@ const { getCommandTool, injectLanguageIfMissing, validateRuntimeModelInArgs } = 
 const { resolveIsolation, createIsolationAwareQueueCallback } = await import('../lib/telegram/isolation.mjs');
 const limitsLib = await import('../lib/limits/index.mjs');
 const { getAllCachedLimits } = limitsLib;
-const { formatTelegramLimitsMessage } = await import('../lib/telegram/commands/telegram-limits-command.mjs');
+const { formatTelegramLimitsMessage, parseLimitsOptions } = await import('../lib/telegram/commands/telegram-limits-command.mjs');
 const { handleShowLimitsFlag, captureStartSnapshotAndAppend } = await import('../lib/telegram/show-limits.mjs'); // #594
 const { getVersionInfo, formatVersionMessage } = await import('../lib/version/info.mjs');
 const { getVersion } = await import('../lib/version/index.mjs');
@@ -420,8 +420,10 @@ bot.command(
       ctx,
       'limits',
       async () => {
-        if (delegation.remoteOnly) return delegation.limits(userLocale);
-        return formatTelegramLimitsMessage(await getAllCachedLimits(VERBOSE), await delegation.view(getSolveQueue({ verbose: VERBOSE })), { locale: userLocale });
+        const filters = parseLimitsOptions(ctx.message.text);
+        if (!filters) return '/limits [tool] [--detailed]';
+        if (delegation.remoteOnly) return delegation.limits(userLocale, filters);
+        return formatTelegramLimitsMessage(await getAllCachedLimits(VERBOSE, filters), await delegation.view(getSolveQueue({ verbose: VERBOSE })), { locale: userLocale, ...filters });
       },
       { locale: userLocale, verbose: VERBOSE, signal: launchAbortController.signal }
     );

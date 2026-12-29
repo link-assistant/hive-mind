@@ -1147,13 +1147,14 @@ export class SolveQueue {
   async formatStatus(options = {}) {
     const locale = getLocale(options);
     const accessibleTools = options?.accessibleTools;
-    const externalProcessing = await this.getExternalProcessingSnapshot(Object.keys(this.queues));
-    const tools = new Set(Object.keys(this.queues));
+    const tools = new Set(options.strictTools ? accessibleTools : Object.keys(this.queues));
+    if (!tools.size && options.strictTools) return '';
+    const externalProcessing = await this.getExternalProcessingSnapshot([...tools]);
     const runningByTool = new Map();
     const pausedByTool = new Map();
     for (const { tool } of externalProcessing.items ?? []) runningByTool.set(tool, (runningByTool.get(tool) ?? 0) + 1);
     for (const { tool } of externalProcessing.paused ?? []) pausedByTool.set(tool, (pausedByTool.get(tool) ?? 0) + 1);
-    if (accessibleTools) {
+    if (accessibleTools && !options.strictTools) {
       for (const tool of [...accessibleTools, ...Object.keys(externalProcessing.byTool), ...runningByTool.keys(), ...pausedByTool.keys()]) tools.add(tool);
     }
     const rows = [];

@@ -10,7 +10,7 @@ import { SolveQueue } from '../../lib/telegram/solve/queue.mjs';
 import { parseUrl as parseGitHubUrl } from '../../lib/git-hosting/urls.mjs';
 
 import { getAllCachedLimits } from '../../lib/limits/index.mjs';
-import { formatTelegramLimitsMessage } from '../../lib/telegram/commands/telegram-limits-command.mjs';
+import { formatTelegramLimitsMessage, parseLimitsOptions } from '../../lib/telegram/commands/telegram-limits-command.mjs';
 import { lookupPullRequestIssue } from '../../lib/github/issues/pull-request-issue-url.mjs';
 import { queueView } from './telegram.mjs';
 import { getLinoYargsFactory } from '../../lib/cli/arguments.mjs';
@@ -138,9 +138,11 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
     };
     app.get(`${prefix}/solve/queue`, readQueue);
     app.get(`${prefix}/solve/limits`, async req => {
-      // Only export the same formatted information available to the chat.
+      const { tool, detailed } = req.query;
+      const filters = parseLimitsOptions(['/limits', ...(tool === undefined ? [] : [tool]), ...(detailed === 'true' ? ['--detailed'] : [])].join(' '));
+      if (!filters || (tool !== undefined && (!filters.tool || /\s/.test(tool))) || (detailed !== undefined && !['true', 'false'].includes(detailed))) throw new LinoHttpError(400, 'Invalid limits selection');
       const view = queueView(queue, await readQueue(req), true);
-      return { message: await formatTelegramLimitsMessage(await readLimits(verbose), view, { locale: req.query.locale }) };
+      return { message: await formatTelegramLimitsMessage(await readLimits(verbose, filters), view, { locale: req.query.locale, ...filters }) };
     });
     app.get(`${prefix}/solve/task/:id`, async req => {
       const { id } = req.params;

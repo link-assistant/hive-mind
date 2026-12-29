@@ -8,6 +8,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
 const TOOLS = ['claude', 'codex', 'agent', 'qwen', 'gemini', 'opencode', 'antigravity'];
+export { TOOLS as QUEUE_TOOLS };
 // Use actual subcommands per tool: e.g. `claude status` and `gemini login`
 // are prompts, whereas `claude auth` and `codex login` are administration.
 const SERVICES = {

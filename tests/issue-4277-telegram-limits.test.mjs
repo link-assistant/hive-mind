@@ -10,7 +10,7 @@ import { describeAuthenticatedLimitsFailure } from '../src/lib/limits/unavailabl
 import { formatTelegramLimitsMessage } from '../src/lib/telegram/commands/telegram-limits-command.mjs';
 import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
 
-const render = (limits, queue = makeQueue()) => formatTelegramLimitsMessage(limits, queue, { locale: 'en' });
+const render = (limits, queue = makeQueue()) => formatTelegramLimitsMessage(limits, queue, { locale: 'en', detailed: true });
 const unavailable = { success: false, failureKind: 'auth', error: 'Please re-authenticate.' };
 const storedCodexPlan = { success: true, subscription: { source: 'stored-token', planType: 'prolite', endsAt: '2026-08-12T09:34:00Z' } };
 

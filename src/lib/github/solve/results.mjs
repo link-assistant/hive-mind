@@ -1246,6 +1246,10 @@ export const maybeAttachWorkingSessionSummary = async ({ argv, resultSummary, wo
   } else if (autoAttachFlag) {
     await log('🔍 Checking if AI created any comments during session (--auto-attach-solution-summary)...');
     const aiCreatedComments = await checkForAiCreatedComments(workStartTime, owner, repo, prNumber, issueNumber);
+    if (aiCreatedComments == null) {
+      await log('⚠️ Comment history incomplete, skipping automatic summary attachment', { level: 'warning' });
+      return { attached: false, reason: 'comment_history_unavailable' };
+    }
     if (aiCreatedComments) {
       await log('ℹ️  AI created comments during session, skipping working session summary attachment');
       return { attached: false, reason: 'ai_comments_present' };

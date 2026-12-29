@@ -156,6 +156,7 @@ export const watchForFeedback = async params => {
   let budgetExhaustion = null;
   // Issue #2247 (H3): set when the loop stopped because two sessions were identical.
   let noProgressStop = null;
+  const seenFeedback = new Set();
 
   while (true) {
     // Issue #4048: stand down while the interrupt handler commits and uploads the log.
@@ -304,6 +305,7 @@ export const watchForFeedback = async params => {
         newPrReviewComments = 0,
         newIssueComments = 0,
       } = await detectAndCountFeedback({
+        seenFeedback,
         prNumber,
         branchName: prBranch || branchName,
         owner,

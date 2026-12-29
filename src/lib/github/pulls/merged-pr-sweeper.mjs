@@ -110,6 +110,7 @@ export async function sweepMergedPullRequests({ scopes, state, since = null, now
   const mode = autoCloseLinkedIssues ? 'close' : 'report';
   state.reported ||= {};
   state.attempts ||= {};
+  state.deleted ||= {};
   const results = [];
   const errors = [];
   const seen = new Set();
@@ -137,8 +138,8 @@ export async function sweepMergedPullRequests({ scopes, state, since = null, now
       if (seen.has(key) || state.checked[key] || (mode === 'report' && state.reported[key]) || !(mergedAt >= floor) || mergedAt > now - graceMs) continue;
       seen.add(key);
       try {
-        const snapshot = await fetchMergedPullRequestSnapshot({ owner: pr.owner, repo: pr.repo, prNumber: pr.number, run, allowCrossRepositoryClosing });
-        const result = await closeIntendedIssuesAfterMerge(snapshot, { mode, run, logger, wait: false, closeParents: closeCompletedParents });
+        const snapshot = await fetchMergedPullRequestSnapshot({ owner: pr.owner, repo: pr.repo, prNumber: pr.number, deleted: (state.deleted[prefix] ??= {}), mergedAt: pr.mergedAt, run, allowCrossRepositoryClosing });
+        const result = await closeIntendedIssuesAfterMerge(snapshot, { deleted: (state.deleted[prefix] ??= {}), mode, run, logger, wait: false, closeParents: closeCompletedParents });
         results.push({ key, result });
         for (const line of formatIssueClosingReport(result)) if (result.closed.length || result.failed.length || result.stillOpen.length || result.parents?.closed?.length) await logger(`Merged-PR sweeper, ${key}: ${line}`);
         if (result.failed.length || result.parents?.failed?.length) await failedAttempt(key, pr.mergedAt);
@@ -156,7 +157,7 @@ export async function sweepMergedPullRequests({ scopes, state, since = null, now
     }
   }
   // Forget what left the window, so the state file stays small.
-  for (const entries of [state.checked, state.reported]) for (const [key, mergedAt] of Object.entries(entries)) if (Date.parse(mergedAt) < now - windowMs - 60 * 60_000) delete entries[key];
+  for (const entries of [state.checked, state.reported, ...Object.values(state.deleted)]) for (const [key, mergedAt] of Object.entries(entries)) if (Date.parse(mergedAt) < now - windowMs - 60 * 60_000) delete entries[key];
   for (const key of Object.keys(state.attempts)) if (!seen.has(key)) delete state.attempts[key];
   return Object.assign(state, { results, errors });
 }

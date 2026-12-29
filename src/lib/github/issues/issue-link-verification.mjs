@@ -1,3 +1,4 @@
+import { responseEvidence } from '../../network/policy.mjs';
 import { getProvider } from '../../git-hosting/index.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
@@ -20,7 +21,7 @@ export const issueKey = issue => `${issue?.owner}/${issue?.repo}#${issue?.number
 
 export async function ghJson(run, args) {
   const result = await run(args);
-  if ((result.code ?? 0) !== 0) throw new Error(result.stderr?.toString().trim() || `gh ${args[0]} exited with code ${result.code}`);
+  if ((result.code ?? 0) !== 0) throw new Error(result.stderr?.toString().trim() || `gh ${args[0]} exited with code ${result.code}`, { cause: result });
   const value = JSON.parse(result.stdout.toString());
   if (value?.errors) throw new Error(JSON.stringify(value.errors));
   return value;
@@ -199,14 +200,27 @@ export function describeDeferrals({ deferred, reasons, claims = new Map() }) {
  * collected in `foreign` and never required: merging #3225 closed eleven
  * formal-ai issues that nothing had fixed (issue #3276).
  */
-export async function fetchRequiredIssueScope({ owner, repo, issueNumber, run = runLinkGh, foreign = [] }) {
+export async function fetchRequiredIssueScope({ owner, repo, issueNumber, run = runLinkGh, foreign = [], tombstones }) {
   const required = [{ owner, repo, number: Number(issueNumber) }];
   // Walk the complete hierarchy iteratively, deduplicating cycles and shared
   // references. Body-only issues retain their scope even if attachment failed.
   for (let index = 0; index < required.length; index++) {
     const parent = required[index];
     const endpoint = `repos/${parent.owner}/${parent.repo}/issues/${parent.number}`;
-    const issue = await ghJson(run, ['api', endpoint]);
+    const key = issueKey(parent);
+    let issue;
+    if (!tombstones?.known[key]) {
+      try {
+        issue = await ghJson(run, ['api', endpoint]);
+      } catch (error) {
+        if (!tombstones || responseEvidence(error).status !== 410) throw error;
+        tombstones.record(key);
+      }
+    }
+    if (tombstones?.known[key]) {
+      required.splice(index--, 1);
+      continue;
+    }
     if (issue?.pull_request && index === 0) throw Object.assign(new Error(`${issueKey(parent)} is a pull request`), { code: 'PULL_REQUEST' });
     if (!issue || issue.pull_request || issue.number !== parent.number || (typeof issue.body !== 'string' && issue.body !== null)) throw new Error('Invalid source issue response');
     parent.issue = issue;
@@ -279,10 +293,10 @@ export async function isIssueTarget({ owner, repo, number }, run) {
   return true;
 }
 
-export async function primaryScope({ owner, repo, issueNumber, prNumber, run, foreign }) {
+export async function primaryScope({ owner, repo, issueNumber, prNumber, run, foreign, tombstones }) {
   if (!issueNumber || isPullRequestSelf({ owner, repo, number: issueNumber }, { owner, repo, prNumber })) return [];
   try {
-    return await fetchRequiredIssueScope({ owner, repo, issueNumber, run, foreign });
+    return await fetchRequiredIssueScope({ owner, repo, issueNumber, run, foreign, tombstones });
   } catch (error) {
     if (error.code !== 'PULL_REQUEST' && !/HTTP 404/.test(error.message)) throw error;
     if (await isIssueTarget({ owner, repo, number: issueNumber }, run)) throw error;
@@ -295,7 +309,7 @@ export async function primaryScope({ owner, repo, issueNumber, prNumber, run, fo
  * positive references (marked `reference`). `subIssues` holds the scope's
  * sub-issues in other repositories, which are never required (#3276).
  */
-export async function fetchPullRequestIssueScope({ owner, repo, prNumber, issueNumber = null, run = runLinkGh }) {
+export async function fetchPullRequestIssueScope({ owner, repo, prNumber, issueNumber = null, run = runLinkGh, tombstones }) {
   const pr = await ghJson(run, ['api', `repos/${owner}/${repo}/pulls/${prNumber}`]);
   if (!/^[a-f0-9]{40}$/i.test(pr?.head?.sha || '') || (typeof pr.body !== 'string' && pr.body !== null)) throw new Error('Invalid pull request response');
   // Recover an issue whose body reference was deleted, without confusing the PR
@@ -303,12 +317,27 @@ export async function fetchPullRequestIssueScope({ owner, repo, prNumber, issueN
   const references = extractClosingIssueReferences(pr.body).map(ref => ({ owner: ref.owner || owner, repo: ref.repo || repo, number: Number(ref.number), reference: true }));
   issueNumber ||= await resolvePullRequestPrimaryIssue({ owner, repo, body: pr.body, branch: pr.head.ref, run });
   const subIssues = [];
-  const issues = await primaryScope({ owner, repo, issueNumber, prNumber, run, foreign: subIssues });
+  const issues = await primaryScope({ owner, repo, issueNumber, prNumber, run, foreign: subIssues, tombstones });
   const seen = new Set(issues.map(issueKey));
   for (const entry of references) {
-    if (seen.has(issueKey(entry)) || isPullRequestSelf(entry, { owner, repo, prNumber })) continue;
+    if (tombstones?.known[issueKey(entry)] || seen.has(issueKey(entry)) || isPullRequestSelf(entry, { owner, repo, prNumber })) continue;
     seen.add(issueKey(entry));
-    if (await isIssueTarget(entry, run)) issues.push(entry);
+    try {
+      if (await isIssueTarget(entry, run)) issues.push(entry);
+    } catch (error) {
+      if (!tombstones) throw error;
+      // GraphQL deliberately hides inaccessible targets. Only a direct
+      // REST read of this exact issue may establish deletion.
+      try {
+        await ghJson(run, ['api', `repos/${entry.owner}/${entry.repo}/issues/${entry.number}`]);
+      } catch (readError) {
+        if (responseEvidence(readError).status === 410) {
+          tombstones.record(issueKey(entry));
+          continue;
+        }
+      }
+      throw error;
+    }
   }
   return { pr, prNumber: Number(prNumber), headSha: pr.head.sha, primaryIssue: issues[0]?.issue, issues, repository: { owner, repo }, subIssues };
 }

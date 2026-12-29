@@ -158,6 +158,8 @@ export const LOG_UPLOAD_FAILED_MARKER = 'Log Upload Failed';
  * the constant and appending it here.
  */
 export const TOOL_GENERATED_COMMENT_MARKERS = [
+  '<!-- hive-mind:session-kill-notice -->',
+  '<!-- hive-mind:solution-draft-log -->',
   'Auto Resume (verified access)',
   'Auto Restart (verified access)',
   RECOVERY_LIFECYCLE_MARKER,
@@ -411,12 +413,12 @@ const findPostedComment = async ({ $, apiPath, body, since }) => {
   // One minute of slack for clock skew between this host and GitHub.
   const sinceIso = new Date(since - 60_000).toISOString();
   try {
-    const listed = await $({ mirror: false, signal: AbortSignal.timeout(GH_COMMENT_TIMEOUT_MS) })`gh api ${`${apiPath}?since=${sinceIso}&per_page=100`}`;
+    const listed = await $({ mirror: false, signal: AbortSignal.timeout(GH_COMMENT_TIMEOUT_MS) })`gh api ${`${apiPath}?since=${sinceIso}&per_page=100`} --paginate`;
     if (listed.code !== 0) return undefined;
     const comments = JSON.parse(listed.stdout?.toString() || '');
     if (!Array.isArray(comments)) return undefined;
     const match = comments.find(comment => String(comment?.body ?? '').trim() === body.trim());
-    return match ? String(match.id) : null;
+    return match ? (/^\d+$/.test(String(match.id)) ? String(match.id) : undefined) : null;
   } catch {
     return undefined;
   }
@@ -478,11 +480,30 @@ const sendTrackedComment = async ({ $, owner, repo, targetNumber, targetType = '
   // replied with HTTP 400 "Whoa there!" *before* the API layer ran. See
   // issue #1631.
   const startedAt = Date.now();
+  const summary = !updating && sanitizedBody.includes(WORKING_SESSION_SUMMARY_AUTOMATION_MARKER);
   let result;
   try {
     result = await $({ stdin: payload, mirror: false, signal: AbortSignal.timeout(GH_COMMENT_TIMEOUT_MS) })`gh api ${apiPath} -X ${method} --input -`;
   } catch (err) {
-    return { ok: false, commentId: null, stderr: err && err.message ? err.message : String(err) };
+    if (!summary) return { ok: false, commentId: null, stderr: err && err.message ? err.message : String(err) };
+    result = { code: 1 };
+  }
+
+  // A lost acknowledgement is not authorization for a second POST.
+  if (summary) {
+    let id;
+    if (result.code === 0) {
+      try {
+        id = JSON.parse(result.stdout.toString()).id;
+      } catch {
+        /* verify below */
+      }
+    }
+    if (!/^\d+$/.test(String(id))) {
+      id = await findPostedComment({ $, apiPath, body: sanitizedBody, since: startedAt });
+      if (!id) return { ok: false, commentId: null, stderr: 'Summary receipt could not be verified' };
+      result = { code: 0, stdout: JSON.stringify({ id }) };
+    }
   }
 
   if (result.code !== 0) {

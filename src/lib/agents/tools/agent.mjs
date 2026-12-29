@@ -47,7 +47,7 @@ import { describeAgentToolError, detectAgentErrorsInOutput, detectFatalAgentLogR
 import { classifyRetryableError, createTransientRetryBudget, prepareRetryAfterError, retryTransientFailure, waitWithCountdown } from './runtime/retry.mjs';
 import { createRetryProgressObserver } from './runtime/retry-progress.mjs';
 import { attachStreamingInput, finalizeBidirectionalHandler, setupBidirectionalHandler } from '../../github/comments/bidirectional-interactive.mjs';
-import { ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from '../ai-tool-scratch.mjs';
+import { stageAgentChanges, ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from '../ai-tool-scratch.mjs';
 import { buildAgentArgs, detectFormalAiAgentRoutingMismatch, formatAgentArgsForDisplay, isAgentIdleEvent, isAgentStrongCompletionEvent, resolveStreamingErrorRecovery } from '../command.mjs';
 import { isAuxiliaryModelCallsDisabled } from '../auxiliary-model-calls-policy.mjs'; // Issue #2236 / #2247 (H5)
 import { assertSharedToolData } from './runtime/data-mounts.mjs';
@@ -1234,7 +1234,7 @@ export const checkForUncommittedChanges = async (tempDir, owner, repo, branchNam
         if (autoCommit) {
           await log('💾 Auto-committing changes (--auto-commit-uncommitted-changes is enabled)...');
 
-          const addResult = await $({ cwd: tempDir })`git add -A`;
+          const addResult = await stageAgentChanges({ $, tempDir, log });
           if (addResult.code === 0) {
             const commitMessage = 'Auto-commit: Changes made by Agent during problem-solving session';
             const commitResult = await $({ cwd: tempDir })`git commit -m ${commitMessage}`;

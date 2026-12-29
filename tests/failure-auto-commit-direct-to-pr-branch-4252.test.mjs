@@ -20,7 +20,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, truncate, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,7 +28,8 @@ import { after, test } from 'node:test';
 
 import { $ } from 'command-stream';
 
-import { commitUncommittedChangesOnCriticalError, describePreservedWork, preservationNote, RECOVERY_BRANCH_ENV, recoveryBranchRequested } from '../src/lib/git/critical-error-commit.mjs';
+import { stageAgentChanges, ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from '../src/lib/agents/ai-tool-scratch.mjs';
+import { classifyUntrackedFiles, commitUncommittedChangesOnCriticalError, describePreservedWork, preservationNote, RECOVERY_BRANCH_ENV, recoveryBranchRequested } from '../src/lib/git/critical-error-commit.mjs';
 import { buildResumeCommand, planKilledSessionResume, resumablePullRequestUrl } from '../src/lib/sessions/resume.mjs';
 import { formatSubscriptionErrorReport } from '../src/lib/limits/subscription-error.mjs';
 
@@ -87,13 +88,13 @@ test('by default the work is committed and pushed to the PR branch, filtered, wi
     assert.equal(preserved.pushed, true);
     assert.equal(preserved.target, 'pull-request-branch');
     assert.equal(preserved.branch, BRANCH);
-    assert.deepEqual(preserved.preserved.sort(), ['README.md', 'src/feature.ts']);
-    assert.deepEqual(preserved.skipped.sort(), ['app.bin', 'dist/feature.js']);
+    assert.deepEqual(preserved.preserved.sort(), ['README.md', 'app.bin', 'src/feature.ts']);
+    assert.deepEqual(preserved.skipped.sort(), ['dist/feature.js']);
     assert.deepEqual(remoteBranches(remote), [BRANCH], 'no recovery/<branch> is created');
     assert.equal(git(remote, 'rev-parse', BRANCH), preserved.commit);
     assert.equal(git(remote, 'rev-parse', `${BRANCH}^`), head, 'a fast-forward on top of the PR head');
     assert.equal(git(work, 'rev-parse', 'HEAD'), preserved.commit, 'the local branch follows, so later pushes stay fast-forwards');
-    assert.equal(git(work, 'status', '--porcelain', '--untracked-files=all'), '?? app.bin\n?? dist/feature.js', 'only the skipped files remain uncommitted');
+    assert.equal(git(work, 'status', '--porcelain', '--untracked-files=all'), '?? dist/feature.js', 'only the skipped files remain uncommitted');
     assert.match(git(work, 'log', '-1', '--format=%B'), /Reason: claude exited with code 137 \(SIGKILL\)/);
     assert.match(describePreservedWork(preserved), /committed and pushed to this pull request's branch/);
   } finally {
@@ -265,7 +266,8 @@ test('clean working tree with five unpushed commits publishes the exact HEAD and
 test('retry a transient TLS push failure even with only filtered files left', async () => {
   const { remote, work } = await prBranch();
   const [head] = commitWork(work);
-  await writeFile(join(work, 'output.bin'), Buffer.from([0]));
+  await mkdir(join(work, 'dist'));
+  await writeFile(join(work, 'dist/output.bin'), Buffer.from([0]));
   let pushes = 0;
   const flaky = options => {
     const run = quiet$(options);
@@ -277,7 +279,7 @@ test('retry a transient TLS push failure even with only filtered files left', as
   const result = await preserve(work, { $: flaky });
   assert.equal(pushes, 2);
   assert.equal(git(remote, 'rev-parse', BRANCH), head);
-  assert.deepEqual(result.skipped, ['output.bin']);
+  assert.deepEqual(result.skipped, ['dist/output.bin']);
   assert.match(describePreservedWork(result), /output.bin/);
 });
 
@@ -384,4 +386,41 @@ test('a stale tracking ref cannot recreate a deleted PR branch or replace an ear
   assert.deepEqual(remoteBranches(remote), [result.recoveryBranch]);
   assert.equal(git(remote, 'rev-parse', result.recoveryBranch), local);
   assert.ok(preservationNote(result).includes(local));
+});
+
+test('preserves binary evidence while explaining GitHub oversize exclusions', async () => {
+  const { work, remote } = await prBranch();
+  await mkdir(join(work, 'docs'));
+  const image = Buffer.from([137, 80, 78, 71, 0, 10]);
+  await writeFile(join(work, 'docs', 'after screen.png'), image);
+  const result = await preserve(work);
+  assert.equal(result.pushed, true);
+  assert.deepEqual(execFileSync('git', ['show', BRANCH + ':docs/after screen.png'], { cwd: remote }), image);
+  const file = join(work, 'large.pdf');
+  await writeFile(file, '');
+  await truncate(file, 100 * 1024 ** 2 + 1);
+  const classified = await classifyUntrackedFiles(work, ['large.pdf', '.claude/worktrees/agent-x/scratch', 'dist/app.bin']);
+  assert.deepEqual(
+    classified.exclusions.map(item => item.reason),
+    ['over GitHub’s 100 MB file limit (104857601 bytes)', 'AI tool state', 'in build output dir dist/']
+  );
+  assert.deepEqual((await classifyUntrackedFiles(work, ['large.pdf'], { github: false })).keep, ['large.pdf']);
+});
+
+test('auto-commit removes new undeclared gitlinks and scratch worktrees only', async () => {
+  const { work } = await prBranch();
+  await ensureAiToolScratchIgnored(work, silentLog);
+  for (const name of ['other repo', 'declared', '.claude/worktrees/agent-x']) {
+    const path = join(work, name);
+    await mkdir(path, { recursive: true });
+    git(path, 'init', '-q');
+    git(path, '-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', 'commit', '--allow-empty', '-m', 'test');
+  }
+  await writeFile(join(work, '.gitmodules'), '[submodule "valid"]\n path = declared\n url = ../declared\n');
+  const lines = [];
+  const result = await stageAgentChanges({ $: quiet$, tempDir: work, log: async line => lines.push(line) });
+  assert.equal(result.code, 0);
+  assert.match(lines.join(' '), /undeclared gitlink other repo/);
+  assert.equal(git(work, 'diff', '--cached', '--name-only'), '.gitmodules\ndeclared');
+  assert.equal(filterAiToolScratchFromStatus(' M .claude/worktrees/agent-x\n?? .claude/worktrees/agent-y\n M real'), ' M real');
 });

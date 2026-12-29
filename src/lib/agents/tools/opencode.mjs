@@ -43,7 +43,7 @@ import { createToolCallLoopGuard, resolveRepeatedToolCallLimit } from './runtime
 import { calculateAgentPricing } from './agent.mjs';
 import { classifyRetryableError, createTransientRetryBudget, prepareRetryAfterError, retryTransientFailure, waitWithCountdown } from './runtime/retry.mjs';
 import { createRetryProgressObserver } from './runtime/retry-progress.mjs';
-import { ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from '../ai-tool-scratch.mjs';
+import { stageAgentChanges, ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from '../ai-tool-scratch.mjs';
 import { buildOpencodeAuxiliaryAgentConfig, isAuxiliaryModelCallsDisabled } from '../auxiliary-model-calls-policy.mjs'; // Issue #2236
 import { assertSharedToolData } from './runtime/data-mounts.mjs';
 import { logFinalPrompts } from '../../logging/prompt-log.mjs';
@@ -727,7 +727,7 @@ export const checkForUncommittedChanges = async (tempDir, owner, repo, branchNam
         if (autoCommit) {
           await log('💾 Auto-committing changes (--auto-commit-uncommitted-changes is enabled)...');
 
-          const addResult = await $({ cwd: tempDir })`git add -A`;
+          const addResult = await stageAgentChanges({ $, tempDir, log });
           if (addResult.code === 0) {
             const commitMessage = 'Auto-commit: Changes made by OpenCode during problem-solving session';
             const commitResult = await $({ cwd: tempDir })`git commit -m ${commitMessage}`;

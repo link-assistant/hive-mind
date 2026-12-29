@@ -37,7 +37,7 @@ import { checkPlaywrightMcpPackageAvailability } from '../../playwright/mcp.mjs'
 import { classifyRetryableError, createTransientRetryBudget, prepareRetryAfterError, retryTransientFailure, waitWithCountdown } from './runtime/retry.mjs';
 import { createRetryProgressObserver } from './runtime/retry-progress.mjs';
 import { getCumulativeContextInputTokens, toTokenCount } from '../../prompts/context-fill.mjs';
-import { ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from '../ai-tool-scratch.mjs';
+import { stageAgentChanges, ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from '../ai-tool-scratch.mjs';
 import { getTerminalEventCompletionHealth } from './runtime/run-health.mjs'; // Issue #1990
 import { takeJsonRecords } from '../../runtime/json-stream.mjs'; // Issue #2119
 import { createToolCallLoopGuard, resolveRepeatedToolCallLimit } from './runtime/call-loop-guard.mjs'; // Issue #2316, #2395
@@ -795,7 +795,7 @@ export const checkForUncommittedChanges = async (tempDir, owner, repo, branchNam
         if (autoCommit) {
           await log('💾 Auto-committing changes (--auto-commit-uncommitted-changes is enabled)...');
 
-          const addResult = await $({ cwd: tempDir })`git add -A`;
+          const addResult = await stageAgentChanges({ $, tempDir, log });
           if (addResult.code === 0) {
             const commitMessage = 'Auto-commit: Changes made by Gemini during problem-solving session';
             const commitResult = await $({ cwd: tempDir })`git commit -m ${commitMessage}`;

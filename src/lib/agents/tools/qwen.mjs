@@ -38,7 +38,7 @@ import { classifyRetryableError, createTransientRetryBudget, prepareRetryAfterEr
 import { isEdgeBlockedResponse } from '../../limits/subscription-error.mjs'; // Issue #4053
 import { createRetryProgressObserver } from './runtime/retry-progress.mjs';
 import { getCumulativeContextInputTokens, getRestoredContextInputTokens, toTokenCount } from '../../prompts/context-fill.mjs';
-import { ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from '../ai-tool-scratch.mjs';
+import { stageAgentChanges, ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from '../ai-tool-scratch.mjs';
 import { getTerminalEventCompletionHealth } from './runtime/run-health.mjs'; // Issue #1990
 import { takeJsonRecords } from '../../runtime/json-stream.mjs'; // Issue #2119
 import { createToolCallLoopGuard, resolveRepeatedToolCallLimit } from './runtime/call-loop-guard.mjs'; // Issue #2316, #2395
@@ -868,7 +868,7 @@ export const checkForUncommittedChanges = async (tempDir, owner, repo, branchNam
         if (autoCommit) {
           await log('💾 Auto-committing changes (--auto-commit-uncommitted-changes is enabled)...');
 
-          const addResult = await $({ cwd: tempDir })`git add -A`;
+          const addResult = await stageAgentChanges({ $, tempDir, log });
           if (addResult.code === 0) {
             const commitMessage = 'Auto-commit: Changes made by Qwen Code during problem-solving session';
             const commitResult = await $({ cwd: tempDir })`git commit -m ${commitMessage}`;

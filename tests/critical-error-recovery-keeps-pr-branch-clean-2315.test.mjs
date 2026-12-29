@@ -71,7 +71,8 @@ const createKotlinBranch = async () => {
 
 /** A kotlinc jar and a Maven/sbt target/ directory, both untracked and not ignored. */
 const writeBuildOutput = async work => {
-  await writeFile(join(work, 'Main.jar'), Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x08, 0x00, 0x08, 0x00]));
+  await mkdir(join(work, 'dist'));
+  await writeFile(join(work, 'dist/Main.jar'), Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x08, 0x00, 0x08, 0x00]));
   await mkdir(join(work, 'target', 'classes'), { recursive: true });
   await writeFile(join(work, 'target', 'classes', 'MainKt.class'), Buffer.from([0xca, 0xfe, 0xba, 0xbe, 0x00, 0x00, 0x00, 0x41]));
   await writeFile(join(work, 'target', 'build.log'), 'compiled 1 file\n');
@@ -79,17 +80,17 @@ const writeBuildOutput = async work => {
 
 console.log('Issue #2315 / #4252: failure auto-commits never contain build output\n');
 
-await test('untracked Main.jar and target/ are never committed; the PR branch is unchanged', async () => {
+await test('untracked dist/Main.jar and target/ are never committed; the PR branch is unchanged', async () => {
   const { root, remote, work, head } = await createKotlinBranch();
   try {
     await writeBuildOutput(work);
     const preserved = await commitUncommittedChangesOnCriticalError({ tempDir: work, branchName: 'issue-1-604f2202fd18', $: quiet$, log: silentLog, reason: 'stopped after two identical AI sessions' });
     assert.equal(preserved.committed, false, 'only build output was uncommitted: nothing to preserve');
-    assert.deepEqual(preserved.skipped.sort(), ['Main.jar', 'target/build.log', 'target/classes/MainKt.class']);
+    assert.deepEqual(preserved.skipped.sort(), ['dist/Main.jar', 'target/build.log', 'target/classes/MainKt.class']);
     assert.equal(git(work, 'rev-parse HEAD'), head);
     assert.equal(git(remote, 'rev-parse issue-1-604f2202fd18'), head);
     assert.equal(git(remote, 'branch --list "recovery/*"'), '', 'no recovery branch for build output');
-    assert.match(describePreservedWork(preserved), /build output \(Main\.jar/);
+    assert.match(describePreservedWork(preserved), /build output \(dist\/Main\.jar/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -120,13 +121,13 @@ await test('a modified tracked file is committed to the PR branch (#4252), witho
     assert.match(git(work, 'log -1 --format=%s'), /Auto-commit uncommitted work on failure \(auto-restart limit 5\/5 reached\)/);
 
     // Only the skipped build output is left uncommitted; the working tree is unchanged.
-    assert.equal(git(work, 'status --porcelain --untracked-files=all'), '?? Main.jar\n?? target/build.log\n?? target/classes/MainKt.class');
+    assert.equal(git(work, 'status --porcelain --untracked-files=all'), '?? dist/Main.jar\n?? target/build.log\n?? target/classes/MainKt.class');
     assert.match(await readFile(join(work, 'Main.kt'), 'utf8'), /Hello, Kotlin!/);
 
     const comment = describePreservedWork(preserved);
     assert.match(comment, /committed and pushed to this pull request's branch `issue-1-604f2202fd18`/);
     assert.match(comment, new RegExp(`git revert ${preserved.commit.slice(0, 8)}`), 'one-line instruction to undo it');
-    assert.match(comment, /build output \(Main\.jar/);
+    assert.match(comment, /build output \(dist\/Main\.jar/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

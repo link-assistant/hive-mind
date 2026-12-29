@@ -19,7 +19,7 @@
 // It is intentionally dependency-light (receives `$` and `log`) and NEVER throws: a failure to
 // preserve must not mask the original critical error or break the recovery flow.
 
-import { open, rm, stat } from 'node:fs/promises';
+import { lstat, rm, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 
 import { networkFailure } from '../network/policy.mjs';
@@ -34,20 +34,20 @@ export const BUILD_OUTPUT_DIR_PATTERN = /(^|\/)(target|build|out|bin|obj|dist|no
 /** The branch that receives the preserved work of `branchName`. */
 export const recoveryBranchFor = branchName => `recovery/${branchName || 'detached-head'}`;
 
-/** git's own heuristic: a NUL byte in the first 8000 bytes means binary. */
-const isBinaryFile = async path => {
-  let handle;
+async function skippedReason(tempDir, path, github) {
+  if (isAiToolScratchFile(path)) return 'AI tool state';
+  const build = BUILD_OUTPUT_DIR_PATTERN.exec(path);
+  if (build) return 'in build output dir ' + build[2] + '/';
   try {
-    handle = await open(path, 'r');
-    const buffer = Buffer.alloc(8000);
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    return buffer.subarray(0, bytesRead).includes(0);
+    const file = await lstat(join(tempDir, path));
+    if (file.isDirectory()) return 'nested repository';
+    if (!file.isFile() && !file.isSymbolicLink()) return 'special file';
+    if (github && file.size > 100 * 1024 ** 2) return 'over GitHub’s 100 MB file limit (' + file.size + ' bytes)';
   } catch {
-    return true;
-  } finally {
-    await handle?.close();
+    return 'file unavailable';
   }
-};
+  return null;
+}
 
 /**
  * Split untracked paths into those worth preserving and build output or AI
@@ -56,26 +56,31 @@ const isBinaryFile = async path => {
  * on every failed Formal AI draft.
  *
  * @param {string} tempDir
- * @param {string[]} paths - `git ls-files --others --exclude-standard` output
+ * @param {string[]} paths - `git ls-files --others --exclude-standard -z` output
  * @returns {Promise<{keep: string[], skipped: string[]}>}
  */
-export const classifyUntrackedFiles = async (tempDir, paths) => {
+export const classifyUntrackedFiles = async (tempDir, paths, { github = true } = {}) => {
   const keep = [];
   const skipped = [];
+  const exclusions = [];
   for (const path of paths) {
-    if (BUILD_OUTPUT_DIR_PATTERN.test(path) || isAiToolScratchFile(path) || (await isBinaryFile(join(tempDir, path)))) skipped.push(path);
-    else keep.push(path);
+    const reason = await skippedReason(tempDir, path, github);
+    if (reason) {
+      skipped.push(path);
+      exclusions.push({ path, reason });
+    } else keep.push(path);
   }
-  return { keep, skipped };
+  return { keep, skipped, exclusions };
 };
 
-const describeSkipped = paths => {
+const describeSkipped = ({ skipped: paths, exclusions }) => {
+  if (exclusions?.some(item => item.reason !== 'AI tool state' && !item.reason.startsWith('in build output'))) return exclusions.map(item => item.path + ' — ' + item.reason).join(', ');
   const toolState = paths.filter(isAiToolScratchFile).length;
   if (toolState === paths.length) return 'AI tool state';
   return toolState ? 'build output and AI tool state' : 'build output';
 };
 
-const skippedNote = preserved => (preserved?.skipped?.length ? ` The remaining uncommitted files were ${describeSkipped(preserved.skipped)} (${preserved.skipped.join(', ')}) and were not committed.` : '');
+const skippedNote = preserved => (preserved?.skipped?.length ? ` The remaining uncommitted files were ${describeSkipped(preserved)} (${preserved.skipped.join(', ')}) and were not committed.` : '');
 
 const countFiles = files => (files?.length ? ` (${files.length} file${files.length === 1 ? '' : 's'}: ${files.slice(0, 10).join(', ')}${files.length > 10 ? ', …' : ''})` : '');
 
@@ -109,7 +114,7 @@ export const describePreservedWork = preserved => {
     return `${warning}${evidence} — ${where}.${snapshot}${skippedNote(preserved)}`;
   }
   if (!preserved?.committed) {
-    return preserved?.skipped?.length ? `The uncommitted files were ${describeSkipped(preserved.skipped)} (${preserved.skipped.join(', ')}) and were not preserved.` : 'There were no uncommitted changes left to preserve.';
+    return preserved?.skipped?.length ? `The uncommitted files were ${describeSkipped(preserved)} (${preserved.skipped.join(', ')}) and were not preserved.` : 'There were no uncommitted changes left to preserve.';
   }
   const short = preserved.commit.slice(0, 8);
   if (preserved.target === 'pull-request-branch') {
@@ -163,27 +168,29 @@ const snapshotChanges = async ({ git, tempDir, branchName, head, log, reason, us
 
     // Untracked files plus files only added to the real index: neither is in
     // HEAD, so `git add -u` on the private index would not see them.
-    const untrackedResult = await git`git ls-files --others --exclude-standard`;
-    const stagedNewResult = await git`git diff --cached --name-only --diff-filter=A`;
-    const candidates = [...new Set([...(untrackedResult.stdout?.toString() || '').split('\n'), ...(stagedNewResult.stdout?.toString() || '').split('\n')].filter(Boolean))];
-    const { keep, skipped } = await classifyUntrackedFiles(tempDir, candidates);
-    if (skipped.length) await log(`   ⏭️ Not committed (build output, AI tool state or binary): ${skipped.join(', ')}`);
+    const untrackedResult = await git`git ls-files --others --exclude-standard -z`;
+    const stagedNewResult = await git`git diff --cached --name-only --diff-filter=A -z`;
+    const candidates = [...new Set([untrackedResult, stagedNewResult].flatMap(result => result.stdout?.toString().split('\0') || []).filter(Boolean))];
+    const origin = await git`git remote get-url --push origin`;
+    const github = /(?:^|[/@])github\.com[:/]/i.test(origin.stdout?.toString() || '');
+    const { keep, skipped, exclusions } = await classifyUntrackedFiles(tempDir, candidates, { github });
+    for (const item of exclusions) await log('   ⏭️ Not committed ' + item.path + ' — ' + item.reason);
 
     const indexPath = (await git`git rev-parse --git-path hive-mind-recovery.index`).stdout?.toString().trim();
     indexFile = isAbsolute(indexPath) ? indexPath : join(tempDir, indexPath);
-    const steps = [() => git`GIT_INDEX_FILE=${indexFile} git read-tree HEAD`, () => git`GIT_INDEX_FILE=${indexFile} git add -u`, ...keep.map(path => () => git`GIT_INDEX_FILE=${indexFile} git add -- ${path}`)];
+    const steps = [() => git`GIT_INDEX_FILE=${indexFile} git read-tree HEAD`, () => git`GIT_INDEX_FILE=${indexFile} git add -u`, ...keep.map(path => () => git`GIT_INDEX_FILE=${indexFile} git --literal-pathspecs add -- ${path}`)];
     for (const step of steps) {
       const result = await step();
       if (result.code !== 0) {
         await log(`⚠️ Could not stage uncommitted changes: ${output(result)}`, { level: 'warning' });
-        return { skipped };
+        return { skipped, exclusions };
       }
     }
     const tree = (await git`GIT_INDEX_FILE=${indexFile} git write-tree`).stdout?.toString().trim();
     const headTree = (await git`git rev-parse HEAD^{tree}`).stdout?.toString().trim();
     if (!tree || tree === headTree) {
-      await log('   ℹ️ Nothing but build output or AI tool state was uncommitted.');
-      return { skipped };
+      await log('   ℹ️ No eligible changes to commit.');
+      return { skipped, exclusions };
     }
     const subject = `🛟 Auto-commit uncommitted work on failure (${reason})`.replace(/\s+/g, ' ');
     const commitSubject = subject.length > 120 ? `${subject.slice(0, 117)}...` : subject;
@@ -192,11 +199,11 @@ const snapshotChanges = async ({ git, tempDir, branchName, head, log, reason, us
     const commit = commitResult.stdout?.toString().trim();
     if (commitResult.code !== 0 || !commit) {
       await log(`⚠️ Could not commit uncommitted changes: ${output(commitResult)}`, { level: 'warning' });
-      return { skipped };
+      return { skipped, exclusions };
     }
     const preserved = ((await git`git diff-tree -r --name-only ${head} ${tree}`).stdout?.toString() || '').split('\n').filter(Boolean);
 
-    return { commit, preserved, skipped };
+    return { commit, preserved, skipped, exclusions };
   } finally {
     if (indexFile) await rm(indexFile, { force: true }).catch(() => {});
   }
@@ -231,7 +238,7 @@ const inspectHistory = async ({ git, remoteGit, network, branchName, head, push,
  * does it fall back to the #2315 `recovery/<branch>` branch.
  *
  * Either way the commit is built in a private index from tracked changes and
- * untracked files that are not build output, AI tool state or binaries
+ * untracked files outside build output and AI tool state
  * (#2315, #3248); the working tree is never modified.
  *
  * @param {object} params

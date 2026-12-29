@@ -39,6 +39,7 @@ import path from 'path';
  * legitimately want committed must not be here.
  */
 export const AI_TOOL_SCRATCH_PATHS = [
+  { path: '.claude/worktrees/', tool: 'claude' },
   { path: '.formal-ai/', tool: 'formal-ai' },
   // Formal AI writes `answer_*.lino` derivations under the directory its server
   // runs in, whatever FORMAL_AI_CACHE_DIR says (link-assistant/formal-ai#1208).
@@ -190,3 +191,37 @@ export default {
   isAiToolScratchFile,
   isAiToolScratchPath,
 };
+
+// Read the staged metadata, including a newly added .gitmodules. A nested
+// checkout without a declaration cannot be cloned from the parent commit.
+export async function stageAgentChanges({ $, tempDir, log }) {
+  const git = $({ cwd: tempDir, signal: AbortSignal.timeout(60000) });
+  const added = await git`git add -A`;
+  if (added.code !== 0) return added;
+  const diff = await git`git diff --cached --raw --no-renames -z`;
+  if (diff.code !== 0) return diff;
+  const fields = diff.stdout.toString().split('\0');
+  let modules;
+  for (let i = 0; i < fields.length - 1; i += 2) {
+    const path = fields[i + 1];
+    const link = /^:\d+ 160000 /.test(fields[i]);
+    const scratch = isAiToolScratchFile(path, { tracked: true });
+    if (!link && !scratch) continue;
+    if (link && !scratch) {
+      if (!modules) {
+        const config = await git`git config --blob :.gitmodules -z --get-regexp ${'^submodule[.].*[.]path$'}`;
+        modules = new Set(
+          (config.stdout?.toString() || '')
+            .split('\0')
+            .filter(Boolean)
+            .map(entry => entry.slice(entry.indexOf('\n') + 1))
+        );
+      }
+      if (modules.has(path)) continue;
+    }
+    const result = await git`git --literal-pathspecs reset -q HEAD -- ${path}`;
+    if (result.code !== 0) return result;
+    await log('Unstaged ' + (scratch ? 'AI tool state' : 'undeclared gitlink') + ' ' + path);
+  }
+  return added;
+}

@@ -31,7 +31,7 @@ import { detectUsageLimit } from '../../limits/usage-limit.mjs';
 import { isRecoverableAgentToolError } from '../error-events.mjs';
 import { applyServedModelPricing } from '../../formal-ai/pricing.mjs'; // Issue #2119, #3279
 import { getCacheReadTokenCount, getCumulativeContextInputTokens, getOutputTokenCount } from '../../prompts/context-fill.mjs';
-import { ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from '../ai-tool-scratch.mjs';
+import { stageAgentChanges, ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from '../ai-tool-scratch.mjs';
 import { CLAUDE_MEMORY_DISABLE_ENV, buildCodexMemoryDisableConfigArgs, isAgentMemoryDisabled } from '../memory-policy.mjs'; // Issue #2178
 import { buildCodexAuxiliaryDisableConfigArgs, buildCodexEssentialFeatureConfigArgs, isAuxiliaryModelCallsDisabled } from '../auxiliary-model-calls-policy.mjs'; // Issue #2236, #2406
 import { logFinalPrompts } from '../../logging/prompt-log.mjs';
@@ -534,7 +534,7 @@ export const checkForUncommittedChanges = async (tempDir, owner, repo, branchNam
 
   if (autoCommit) {
     await log('💾 Auto-committing changes (--auto-commit-uncommitted-changes is enabled)...');
-    const addResult = await $({ cwd: tempDir })`git add -A`;
+    const addResult = await stageAgentChanges({ $, tempDir, log });
     if (addResult.code === 0) {
       const commitResult = await $({ cwd: tempDir })`git commit -m ${'Auto-commit: Changes made through agent-commander during problem-solving session'}`;
       if (commitResult.code === 0) {

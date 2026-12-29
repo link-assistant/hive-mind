@@ -31,6 +31,12 @@ else
   echo 'OpenSSH pipe rehearsal needs an unprivileged runner with sshd installed.'
 fi
 HIVE_HANDOVER_CONTAINER="$container" node --test experiments/issue-4452-container.mjs
+if [[ ${1:-} == --daemon ]]; then
+  docker exec -i "$container" sh -ec '
+    cat >/tmp/replay/experiments/launch.mjs
+    node /tmp/replay/experiments/launch.mjs --daemon
+  ' <experiments/issue-4452-launch.mjs
+fi
 after=$(root_identity)
 test "$before" = "$after"
 printf 'Unchanged root after rollback %s\n' "$after"

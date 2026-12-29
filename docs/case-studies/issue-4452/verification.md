@@ -168,3 +168,7 @@ On 8f77794c4 a delayed TDLib absence check caused a third transport call after a
 On d7b738634 the shutdown poll went straight through after a 180-second Telegram throttle or HTTP 503 with Retry-After. Both intake-integrity tests failed on that request. A per-bot deadline now gates the lease transaction, including shutdown and takeover. With a simulated clock the standby remains idle at 179999 ms and commits the next batch at 180000 ms. Another bot can poll throughout.
 
 On 41f9e3210 a receipt naming another sending bot confirmed a business send while valid independent evidence with the account as visible author failed. The two intake-integrity cases now check the business bot, contradictory sender and nested reply fields, acceptance of the valid proof, and verification without resend after restart.
+
+### Launcher and cancellation in the packaged images
+
+For #4432, #4437 / #4438 and #4433 / #4436 the [handover checks](updates.md) include a contended execution store, an unreleased Docker command and a manager stop across activation. The previous fixture had no competing writer or gated stop. The separate launch replay tests a late Git configuration copy after exit 124 and a locked SQLite history fork, including a second claimant and simultaneous parent data. The local shell and database controls passed. All six local Screen and tmux transport runs observed a contended launcher retry, continued worker progress and one terminal edit. The Docker runs require the checks-only image job. They use disposable data and an accelerated countdown.

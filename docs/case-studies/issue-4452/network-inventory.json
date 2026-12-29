@@ -123,7 +123,7 @@
   "scripts/validate-changeset.mjs": "b0e2a25e29ba9364 dependency=3 git=4 http=7 manager=1 package=1 process=6",
   "scripts/verify-capability-lifecycle.mjs": "1a5d5f414a16b9f3 agent=6 attachment=1 checks=1 dependency=9 hosting=14 http=6 identity=31 manager=6 package=4 process=10",
   "scripts/verify-chart-yaml.sh": "2f03523f8b6f7238 image=4",
-  "scripts/verify-controller-handover.sh": "06962d06fbdd8131 image=5 process=1",
+  "scripts/verify-controller-handover.sh": "00f1c12c197bedc3 image=6 process=2",
   "scripts/verify-dind-exec-defaults.sh": "24f9cca023194fca identity=1 image=31 process=18",
   "scripts/verify-docker-image.sh": "5f62b5c3d711ca47 agent=18 attachment=8 checks=3 hosting=1 identity=2 image=3 manager=6 package=6 process=5",
   "scripts/verify-mounted-claude-auth.mjs": "51b1efe43c36a362 dependency=7 identity=21 image=14 process=10 telemetry=1",

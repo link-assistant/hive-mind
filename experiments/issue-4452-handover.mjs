@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { execFile, fork } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile, appendFile, unlink, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { watch, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -19,6 +20,9 @@ import { createBotStateStore } from '../src/lib/telegram/state/state-store.mjs';
 import { openIntake } from '../src/lib/telegram/state/intake.mjs';
 import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
 import { observeMemory, reconcileToolMemory } from '../src/lib/sessions/memory-report.mjs';
+import { createSessionPauseControls } from '../src/lib/sessions/pause.mjs';
+import { createStopWatch } from '../src/lib/sessions/monitor/stop-watch.mjs';
+import { requestLaunchStop, pendingLaunchStop } from '../src/lib/sessions/stop-request.mjs';
 import { createSessionStore } from '../src/lib/sessions/store.mjs';
 import { getActiveSessions, monitorSessions, resumeTrackedSessions, setSessionStore } from '../src/lib/sessions/monitor/index.mjs';
 import { checkDockerDiskSpace, executeWithIsolation, querySessionStatus } from '../src/lib/docker/isolation/index.mjs';
@@ -26,10 +30,14 @@ import { checkDockerDiskSpace, executeWithIsolation, querySessionStatus } from '
 const session = process.connected ? process.argv[5] : 'handover-' + globalThis.crypto.randomUUID();
 const docker = async (...args) => (await promisify(execFile)('docker', args)).stdout.trim();
 const identity = () => docker('inspect', '--format', '{{.Id}} {{.State.Pid}} {{.State.StartedAt}} {{.RestartCount}}', session);
+const held = session + '-held';
+function dockerOptions(homeDir, sessionId) {
+  const env = { PATH: process.env.PATH, HOME: homeDir, DOCKER_HOST: 'unix:///var/run/docker.sock', HIVE_MIND_DOCKER_ISOLATION_IMAGE: process.env.HIVE_HANDOVER_IMAGE, HIVE_MIND_DOCKER_ISOLATION_PULL: 'never' };
+  return { backend: 'docker', sessionId, tool: 'agent', homeDir, env, containerResourceLimits: { memory: '128m' } };
+}
 async function launchDocker(homeDir) {
   const image = process.env.HIVE_HANDOVER_IMAGE;
   assert.ok(image);
-  const env = { PATH: process.env.PATH, HOME: homeDir, DOCKER_HOST: 'unix:///var/run/docker.sock', HIVE_MIND_DOCKER_ISOLATION_IMAGE: image, HIVE_MIND_DOCKER_ISOLATION_PULL: 'never' };
   const [root, driver] = (await docker('info', '--format', '{{.DockerRootDir}} {{.Driver}}')).split(' ');
   const disk = await checkDockerDiskSpace(false, { image, requireRoot: true });
   const expected = new Set(driver === 'overlayfs' ? [root, '/var/lib/containerd'] : [root]);
@@ -46,8 +54,59 @@ async function launchDocker(homeDir) {
     console.log('Verified Docker daemon space and inodes', disk.samples);
   }
   const command = 'cd /tmp || exit 1; i=0; while [ "$i" -lt 600 ]; do echo "$$ $i" >>progress; if [ -f release ]; then exit 0; fi; i=$((i+1)); sleep 0.1; done; exit 2';
-  return executeWithIsolation('sh', ['-c', command], { backend: 'docker', sessionId: session, tool: 'agent', homeDir, env, containerResourceLimits: { memory: '128m' } });
+  return executeWithIsolation('sh', ['-c', command], dockerOptions(homeDir, session));
 }
+// Keep the held launch separate from the live monitor so it cannot be
+// counted as a running solver. Persist the manager request before apply.
+const stopStore = dir => createSessionStore({ dir: join(dir, 'held') });
+async function holdLaunch(dir, home) {
+  const launch = await executeWithIsolation('sh', ['-c', 'echo unexpected-launch'], { ...dockerOptions(home, held), stopPending: () => true });
+  assert.ok(launch.success, launch.error);
+  const row = await querySessionStatus(held);
+  assert.ok(row.uuid && row.status === 'executing');
+  const store = stopStore(dir);
+  store.persist(held, { sessionId: held, executionUuid: row.uuid, launchPending: true, isolationBackend: 'docker' });
+  await store.flush();
+  await requestLaunchStop(held, true, 0);
+}
+
+async function checkStop(dir, rollback) {
+  const store = stopStore(dir);
+  const [entry] = await store.load({ strict: true });
+  assert.equal(entry.sessionName, held);
+  const sessions = new Map([[held, entry.sessionInfo]]);
+  const getRunner = () => import('../src/lib/docker/isolation/index.mjs');
+  const delivered = [];
+  const controls = createSessionPauseControls({
+    activeSessions: sessions,
+    sessionsInFlight: new Set(),
+    findSession: id => id === held && entry,
+    getRunner,
+    persist: (name, info) => store.persist(name, info),
+    logEvent: (type, data) => {
+      if (type === 'session_stop_delivered') delivered.push(data.executionUuid);
+    },
+  });
+  const scan = createStopWatch({
+    sessions,
+    getRunner,
+    stop: controls.stopTrackedDockerSession,
+    busy: new Set(),
+    check: () => assert.fail('unexpected regular monitor'),
+    onError: error => {
+      throw error;
+    },
+  });
+  await scan();
+  await store.flush();
+  assert.deepEqual(delivered, rollback ? [] : [entry.sessionInfo.executionUuid]);
+  assert.ok(entry.sessionInfo.stopRequestedByUser && entry.sessionInfo.stopDeliveredAt);
+  assert.equal(await pendingLaunchStop(held), null);
+  assert.equal(await docker('inspect', '--format', '{{.State.Running}}', held), 'false');
+  assert.doesNotMatch(await docker('logs', held), /unexpected-launch/);
+  console.log('Held Docker launch', entry.sessionInfo.executionUuid, rollback ? 'remained stopped after rollback' : 'stopped once before gate release');
+}
+
 const waitFor = async state => {
   for (let i = 0; i < 50; i++) {
     const row = await querySessionStatus(session);
@@ -132,6 +191,7 @@ async function owner(dir, version) {
   };
   const info = getActiveSessions()[0].sessionInfo;
   const initial = !info.memoryReports;
+  if (!initial && info.isolationBackend === 'docker') await checkStop(dir, version === '1.0.0');
   const { instanceState, close, dispatch } = await restoreQueue(dir, telegram, initial);
   // Replay an interrupted tool and its confirmation on opposite sides of the switch.
   const target = 'https://github.com/example/repo/pull/3';
@@ -168,6 +228,31 @@ async function owner(dir, version) {
   superviseController({ version, sessionStore, getActiveSessions, stopBot, shuttingDown: () => stopping, busy: () => false, getHealth: () => ({ lastPoll: Date.now(), monitoring: true, dispatch: true, active: getActiveSessions().length }), instanceState });
 }
 
+// Hold only the disposable launcher's lock. Release it after a competing
+// writer retries with a new candidate file, independent of machine speed.
+async function contendedLaunch(dir, start) {
+  const folder = join(dir, '.start-command');
+  await mkdir(folder, { mode: 0o700 });
+  const lock = join(folder, 'executions.lock');
+  await writeFile(lock, JSON.stringify({ pid: process.pid, timestamp: Date.now() }), { flag: 'wx' });
+  const attempts = new Set();
+  const watcher = watch(folder, (event, file) => {
+    if (attempts.size < 2 && file?.startsWith('executions.lock.')) {
+      attempts.add(file);
+      if (attempts.size === 2) unlinkSync(lock);
+    }
+  });
+  try {
+    const result = await start();
+    assert.ok(result.success, result.error);
+    assert.equal(attempts.size, 2, 'Expected a competing execution store writer to retry');
+    console.log('Execution store contention cleared before worker handover');
+    return true;
+  } finally {
+    watcher.close();
+  }
+}
+
 async function run(backend) {
   assert.ok(['screen', 'tmux', 'docker'].includes(backend));
   const containerized = backend === 'docker';
@@ -196,11 +281,14 @@ async function run(backend) {
     if (containerized) {
       assert.ok(external && process.env.HIVE_HANDOVER_PARENT);
       workerHome = await mkdtemp(join(process.env.HIVE_HANDOVER_PARENT, 'hive-worker-'));
-      launched = (await launchDocker(workerHome)).success;
+      launched = await contendedLaunch(dir, () => launchDocker(workerHome));
+      const heldHome = join(workerHome, 'held');
+      await mkdir(heldHome, { mode: 0o700 });
+      await holdLaunch(dir, heldHome);
     } else {
       const worker = join(dir, 'worker.sh');
       await writeFile(worker, 'cd "$(dirname "$0")" || exit 1\nfor ((i=0;i<300;i++)); do echo "$$ $i" >>progress; if [[ -f release ]]; then exit 0; fi; sleep 0.1; done; exit 2\n');
-      launched = (await executeWithIsolation('bash', [worker], { backend, sessionId: session })).success;
+      launched = await contendedLaunch(dir, () => executeWithIsolation('bash', [worker], { backend, sessionId: session }));
     }
     assert.ok(launched);
     const row = await waitFor('executing');
@@ -257,9 +345,11 @@ async function run(backend) {
     await input?.return();
     if (!containerized) await writeFile(join(dir, 'release'), '');
     await controller.shutdown();
-    if (containerized && launched) {
-      const remaining = await docker('ps', '-aq', '--no-trunc', '--filter', 'name=^/' + session + '$');
-      if (remaining) await docker('rm', '-f', remaining);
+    if (containerized) {
+      for (const name of [session, held]) {
+        const remaining = await docker('ps', '-aq', '--no-trunc', '--filter', 'name=^/' + name + '$');
+        if (remaining) await docker('rm', '-f', remaining);
+      }
     } else if (launched) await waitFor('executed');
     if (workerHome) await rm(workerHome, { recursive: true, force: true });
     await rm(dir, { recursive: true, force: true });

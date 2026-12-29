@@ -346,16 +346,16 @@ export function createSessionStore(options = {}) {
     }
     let sessions = {};
     try {
-      sessions = parseSnapshot(fsImpl.readFileSync(snapshotPath, 'utf8')); // hive-sync-ok: exit handler, the event loop is gone
+      sessions = parseSnapshot(fsImpl.readFileSync(snapshotPath, 'utf8'));
     } catch {
       /* missing or corrupt: start from empty, as the asynchronous path does */
     }
     let written = true;
     try {
       if (applyUpdates(sessions, batch)) {
-        fsImpl.mkdirSync(dir, { recursive: true }); // hive-sync-ok: exit handler, the event loop is gone
-        fsImpl.writeFileSync(tmpPath, snapshotPayload(sessions)); // hive-sync-ok: exit handler, the event loop is gone
-        fsImpl.renameSync(tmpPath, snapshotPath); // hive-sync-ok: exit handler, the event loop is gone
+        fsImpl.mkdirSync(dir, { recursive: true });
+        fsImpl.writeFileSync(tmpPath, snapshotPayload(sessions));
+        fsImpl.renameSync(tmpPath, snapshotPath);
       }
     } catch (error) {
       written = false;
@@ -373,7 +373,7 @@ export function createSessionStore(options = {}) {
       : undefined;
     pendingUpdates.push({ update, resolve });
     if (exiting) {
-      flushSnapshotSync(); // hive-sync-ok: only after the exit handler ran
+      flushSnapshotSync();
       return written;
     }
     if (!updating) updating = writeSnapshots();
@@ -401,7 +401,7 @@ export function createSessionStore(options = {}) {
     exiting = true;
     if (pendingEvents.length === 0) return;
     try {
-      fsImpl.appendFileSync(eventsPath, pendingEvents.splice(0, pendingEvents.length).join('')); // hive-sync-ok: exit handler, the event loop is gone
+      fsImpl.appendFileSync(eventsPath, pendingEvents.splice(0, pendingEvents.length).join(''));
     } catch {
       /* the process is exiting; nothing else can be done */
     }
@@ -412,8 +412,8 @@ export function createSessionStore(options = {}) {
     const entry = { ts: toIso(now()), type, sessionName, ...data };
     pendingEvents.push(JSON.stringify(entry) + '\n');
     if (exiting) {
-      deliveryStore?.flushSync(); // hive-sync-ok: exit handler
-      flushEventsSync(); // hive-sync-ok: only after the exit handler ran
+      deliveryStore?.flushSync();
+      flushEventsSync();
       return;
     }
     if (!writing) {
@@ -487,9 +487,9 @@ export function createSessionStore(options = {}) {
      * writers can no longer run.
      */
     flushSync() {
-      flushSnapshotSync(); // hive-sync-ok: exit handler, the event loop is gone
-      deliveryStore?.flushSync(); // hive-sync-ok: exit handler
-      flushEventsSync(); // hive-sync-ok: exit handler, the event loop is gone
+      flushSnapshotSync();
+      deliveryStore?.flushSync();
+      flushEventsSync();
     },
 
     /**

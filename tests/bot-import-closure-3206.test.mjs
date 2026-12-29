@@ -57,3 +57,14 @@ test('the real bot entry pulls in the modules it loads', () => {
   }
   assert.ok(!closure.some(file => file.startsWith('tests/')), 'tests are not loaded by the bot');
 });
+
+test('dynamic imports, CommonJS aliases and re-exported helpers enter the closure', () => {
+  const files = {
+    'src/bot.mjs': "const name='helper';await import(`./${name}.mjs`);",
+    'src/helper.mjs': "export {x as other} from './barrel.mjs';",
+    'src/barrel.mjs': "const req=require; req('./io.cjs');",
+    'src/io.cjs': "module.exports=()=>require('fs').readFileSync('x')",
+  };
+  assert.deepEqual(closureOf(files), ['src/barrel.mjs', 'src/bot.mjs', 'src/helper.mjs', 'src/io.cjs']);
+  assert.throws(() => findRelativeSpecifiers('import(path)', { strict: true }), /Unresolved/);
+});

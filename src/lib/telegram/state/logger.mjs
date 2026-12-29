@@ -240,7 +240,7 @@ export function createBotLogger(options = {}) {
     if (fileDisabled) return;
     pending.push(`${line}\n`);
     if (exiting) {
-      flushSync(); // hive-sync-ok: only after the exit handler ran
+      flushSync();
       return;
     }
     if (!draining) {
@@ -266,7 +266,7 @@ export function createBotLogger(options = {}) {
     exiting = true;
     if (fileDisabled || pending.length === 0) return;
     try {
-      fsImpl.appendFileSync(activePath, pending.splice(0, pending.length).join('')); // hive-sync-ok: exit handler, the event loop is gone
+      fsImpl.appendFileSync(activePath, pending.splice(0, pending.length).join(''));
     } catch {
       /* the process is exiting; nothing else can be done */
     }

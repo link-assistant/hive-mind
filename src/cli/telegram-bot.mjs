@@ -1311,7 +1311,7 @@ process.once('SIGTERM', () => {
 // Log and session-event writes are asynchronous; whatever is still queued when
 // the process exits (shutdown event, a crash report) is written synchronously.
 process.once('exit', () => {
-  sessionStore.flushSync(); // hive-sync-ok: exit handler, the event loop is gone
-  rootLogger?.flushSync(); // hive-sync-ok: exit handler
-  botLogger.flushSync(); // hive-sync-ok: exit handler, the event loop is gone
+  sessionStore.flushSync();
+  rootLogger?.flushSync();
+  botLogger.flushSync();
 });

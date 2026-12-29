@@ -1,0 +1,22 @@
+# The release workflow deliberately excludes fixture branches. Keep the bot
+# guard on those PRs without recursively starting the host integration suite.
+name: Bot lint for fixture PRs
+on:
+  pull_request:
+    branches: ['e2e/**']
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  bot-lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+      - run: node scripts/npm-install-with-retry.mjs ci --ignore-scripts
+      - run: node scripts/check-bot-blocking.mjs

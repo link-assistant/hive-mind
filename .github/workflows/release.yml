@@ -160,7 +160,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: [detect-changes]
-    if: needs.detect-changes.outputs.mjs-changed == 'true' || needs.detect-changes.outputs.docs-changed == 'true' || needs.detect-changes.outputs.package-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true'
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -184,6 +183,8 @@ jobs:
         run: node scripts/check-package-manager.mjs
       - name: Install dependencies
         run: node scripts/npm-install-with-retry.mjs ci
+      - name: Check all reachable bot modules without inline overrides
+        run: node scripts/check-bot-blocking.mjs
       - name: Run Prettier format check
         run: |
           echo "Running Prettier format check..."
@@ -243,7 +244,7 @@ jobs:
       !contains(needs.*.result, 'failure') &&
       (github.event_name == 'push' || needs.changeset-check.result == 'success' || needs.changeset-check.result == 'skipped') &&
       needs.test-compilation.result == 'success' &&
-      (needs.lint.result == 'success' || needs.lint.result == 'skipped') &&
+      needs.lint.result == 'success' &&
       (needs.check-file-line-limits.result == 'success' || needs.check-file-line-limits.result == 'skipped') &&
       (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true')
     steps:
@@ -295,7 +296,7 @@ jobs:
       !contains(needs.*.result, 'failure') &&
       (github.event_name == 'push' || needs.changeset-check.result == 'success' || needs.changeset-check.result == 'skipped') &&
       needs.test-compilation.result == 'success' &&
-      (needs.lint.result == 'success' || needs.lint.result == 'skipped') &&
+      needs.lint.result == 'success' &&
       (needs.check-file-line-limits.result == 'success' || needs.check-file-line-limits.result == 'skipped') &&
       (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true')
     steps:
@@ -345,7 +346,7 @@ jobs:
       !contains(needs.*.result, 'failure') &&
       (github.event_name == 'push' || needs.changeset-check.result == 'success' || needs.changeset-check.result == 'skipped') &&
       needs.test-compilation.result == 'success' &&
-      (needs.lint.result == 'success' || needs.lint.result == 'skipped') &&
+      needs.lint.result == 'success' &&
       (needs.check-file-line-limits.result == 'success' || needs.check-file-line-limits.result == 'skipped') &&
       (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true')
     steps:
@@ -395,7 +396,7 @@ jobs:
       !contains(needs.*.result, 'failure') &&
       (needs.changeset-check.result == 'success' || needs.changeset-check.result == 'skipped') &&
       (needs.test-compilation.result == 'success' || needs.test-compilation.result == 'skipped') &&
-      (needs.lint.result == 'success' || needs.lint.result == 'skipped') &&
+      needs.lint.result == 'success' &&
       (needs.check-file-line-limits.result == 'success' || needs.check-file-line-limits.result == 'skipped') &&
       ((vars.ENABLE_DOCKER_PR_BUILDS == 'true' &&
         github.event_name == 'pull_request' &&
@@ -458,7 +459,7 @@ jobs:
   release:
     name: Release
     needs: [detect-changes, version-check, changeset-check, test-compilation, lint, check-file-line-limits, test-suites, test-execution, memory-check-linux, validate-docs, docker-pr-check, helm-pr-check, release-preflight]
-    if: ${{ !cancelled() && needs.docker-pr-check.result == 'success' && github.ref == 'refs/heads/main' && github.event_name == 'push' && !contains(needs.*.result, 'failure') && needs.release-preflight.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && (needs.test-suites.result == 'success' || needs.test-suites.result == 'skipped') && (needs.test-execution.result == 'success' || needs.test-execution.result == 'skipped') && (needs.memory-check-linux.result == 'success' || needs.memory-check-linux.result == 'skipped') && (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true') }}
+    if: ${{ !cancelled() && needs.docker-pr-check.result == 'success' && github.ref == 'refs/heads/main' && github.event_name == 'push' && !contains(needs.*.result, 'failure') && needs.release-preflight.result == 'success' && needs.lint.result == 'success' && (needs.test-suites.result == 'success' || needs.test-suites.result == 'skipped') && (needs.test-execution.result == 'success' || needs.test-execution.result == 'skipped') && (needs.memory-check-linux.result == 'success' || needs.memory-check-linux.result == 'skipped') && (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true') }}
     runs-on: ubuntu-24.04
     # Post-publish verification takes up to 25 minutes (#2923: 2.35.1 took 874s).
     timeout-minutes: 75
@@ -847,7 +848,7 @@ jobs:
     name: Instant Release
     needs: [detect-changes, version-check, changeset-check, test-compilation, lint, check-file-line-limits, test-suites, test-execution, memory-check-linux, validate-docs, docker-pr-check, helm-pr-check, release-preflight]
     # Issue #2221: a manual release publishes too, so it waits on the same proof.
-    if: ${{ !cancelled() && needs.docker-pr-check.result == 'success' && !contains(needs.*.result, 'failure') && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'release' && github.event.inputs.release_mode == 'instant' && needs.release-preflight.result == 'success' }}
+    if: ${{ !cancelled() && needs.docker-pr-check.result == 'success' && !contains(needs.*.result, 'failure') && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'release' && github.event.inputs.release_mode == 'instant' && needs.lint.result == 'success' && needs.release-preflight.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     outputs:
@@ -1306,6 +1307,7 @@ jobs:
         env: # The script uses the runner's Node; see its header for the policy (#4025).
           REQUIRED_SUCCESS_JOBS: >-
             ${{ needs.detect-changes.outputs.run-checks == 'false' && 'detect-changes' || 'detect-changes release-preflight' }}
+            lint
             ${{ (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true') && 'test-compilation test-suites test-execution memory-check-linux' || '' }}
             ${{ github.event_name == 'pull_request' && vars.ENABLE_DOCKER_PR_BUILDS == 'true' && (needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true') && 'docker-pr-check' || '' }}
             ${{ inputs.build_docker && 'docker-pr-check docker-coolify-check' || '' }}

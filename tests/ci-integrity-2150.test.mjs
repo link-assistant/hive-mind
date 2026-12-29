@@ -51,6 +51,15 @@ assert.match(gate, /inputs.build_docker && 'docker-pr-check docker-coolify-check
 assert.doesNotMatch(gate, /custom-codex-build/);
 assert.deepEqual(listNeededJobs(gate).sort(), jobs.filter(job => job !== 'pipeline-status').sort(), 'terminal gate observes every other release job');
 
+assert.match(gate, /REQUIRED_SUCCESS_JOBS: >-[\s\S]*?\n +lint\n/);
+const lint = getJobBlock(workflow, 'lint');
+assert.doesNotMatch(lint, /^ {4}if:/m);
+assert.match(lint, /run: node scripts\/check-bot-blocking\.mjs/);
+for (const job of ['release', 'instant-release']) assert.match(getJobBlock(workflow, job), /needs\.lint\.result == 'success'/);
+const fixtureGuard = readFileSync('.github/workflows/bot-lint-fixtures.yml', 'utf8');
+assert.match(fixtureGuard, /branches: \['e2e\/\*\*'\]/);
+assert.match(fixtureGuard, /run: node scripts\/check-bot-blocking\.mjs/);
+
 // Issue #4025: Links, Security and Workflows had no status gate, so a job
 // killed by timeout-minutes left the run grey. Only a synchronize run can
 // be superseded, even when a newer commit arrives during a ready check.

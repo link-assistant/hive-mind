@@ -30,7 +30,7 @@
 # Latest Box releases: https://github.com/link-foundation/box/releases
 
 ARG FORMAL_AI_VERSION=0.359.11
-ARG HIVE_MIND_RUST_BUILDER_IMAGE=rust:1.100-slim-bookworm
+ARG HIVE_MIND_RUST_BUILDER_IMAGE=rust:1.101-slim-bookworm
 ARG HIVE_MIND_BOX_IMAGE=ghcr.io/link-foundation/box-dind:2.10.7
 # Bookworm's glibc 2.36 remains compatible with the Ubuntu 24.04 Box runtime.
 FROM ${HIVE_MIND_RUST_BUILDER_IMAGE} AS formal-ai-builder

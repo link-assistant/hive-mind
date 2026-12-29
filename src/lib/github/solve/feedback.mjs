@@ -195,7 +195,7 @@ export const detectAndCountFeedback = async params => {
         const issueCommentsResult = issueNumber ? await quietProbe($)`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate` : { code: 0, stdout: '[]' };
         if (issueCommentsResult.code === 0) {
           const issueComments = JSON.parse(issueCommentsResult.stdout.toString());
-          const filteredIssueComments = issueComments.filter(fresh('conversation'));
+          const filteredIssueComments = issueComments.filter(fresh('issue'));
           newIssueComments = filteredIssueComments.length;
         }
 

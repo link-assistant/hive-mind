@@ -180,6 +180,7 @@ export const TOOL_GENERATED_COMMENT_MARKERS = [
   AUTO_MERGE_BLOCKED_MARKER,
   MAINTAINER_ACCESS_REQUEST_MARKER,
   LIVE_PROGRESS_SECTION_START_MARKER,
+  LIVE_PROGRESS_SECTION_END_MARKER,
   SESSION_FORCE_KILLED_MARKER,
   REPOSITORY_INITIALIZATION_REQUIRED_MARKER,
   INTERACTIVE_SESSION_STARTED_MARKER,
@@ -247,7 +248,7 @@ export const isAutomatedWorkingSessionSummaryComment = body => {
 
 export const isToolGeneratedComment = body => {
   if (!body || typeof body !== 'string') return false;
-  return isAutomatedWorkingSessionSummaryComment(body) || TOOL_GENERATED_COMMENT_MARKERS.some(marker => body.includes(marker));
+  return body.trimStart().startsWith('<!-- hive-mind:') || isAutomatedWorkingSessionSummaryComment(body) || TOOL_GENERATED_COMMENT_MARKERS.some(marker => body.includes(marker));
 };
 
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

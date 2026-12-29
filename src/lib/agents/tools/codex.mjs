@@ -58,7 +58,7 @@ import { parseSubSessionSize } from '../../cli/tasks/sub-session-size.mjs'; // I
 import { buildCodexPricingTierConfigArgs, describePricingTier, resolvePricingTier } from '../../models/pricing-tier.mjs'; // Issue #2771
 import { buildCodexMemoryDisableConfigArgs, isAgentMemoryDisabled } from '../memory-policy.mjs'; // Issue #2178
 import { buildCodexAuxiliaryDisableConfigArgs, buildCodexEssentialFeatureConfigArgs, isAuxiliaryModelCallsDisabled } from '../auxiliary-model-calls-policy.mjs'; // Issue #2236, #2406
-import { CODEX_HOSTED_APPS_DISABLE_ARGS, CODEX_PLUGIN_SYNC_DISABLE_ARGS, CODEX_REMOTE_PLUGIN_DISABLE_ARGS } from '../config/audit.mjs'; // Issue #2190
+import { CODEX_HOSTED_APPS_DISABLE_ARGS, CODEX_PLUGIN_SYNC_DISABLE_ARGS, CODEX_REMOTE_PLUGIN_DISABLE_ARGS } from '../config/codex-flags.mjs'; // Issue #2190
 import { getCumulativeContextInputTokens } from '../../prompts/context-fill.mjs';
 import { deployHandoffSkill } from '../../prompts/handoff-skill.mjs'; // Issue #1877
 import { deployPlaywrightSkill } from '../../playwright/skill.mjs'; // Issue #2190

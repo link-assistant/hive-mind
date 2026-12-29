@@ -2,7 +2,7 @@
 // staging or cutover must never abandon the controller halfway through.
 import { runningTools, releaseInventory } from './controller-inventory.mjs';
 import { fork, execFile } from 'node:child_process';
-import { mkdtemp, readFile, rename, writeFile } from 'node:fs/promises';
+import { access, constants, mkdtemp, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import semver from 'semver';
@@ -35,9 +35,11 @@ export async function checkRelease(root, version, args, helpers = {}) {
   if (meta.name !== pkg || (version && meta.version !== version) || !semver.satisfies(process.version, meta.engines.node) || contract.protocol !== 1 || contract.state !== 1) throw new Error('Incompatible release or state schema');
   const env = envFor(root, helpers);
   await verifyHelpers(root, helpers, env);
-  const result = await exec(process.execPath, [script(root), '--version'], { ...probe, env });
+  await access(script(root), constants.X_OK);
+  const result = await exec(script(root), ['--version'], { ...probe, env });
   if (!matchesVersion(result.stdout.trim(), meta.version)) throw new Error('Bot version mismatch');
   await exec(process.execPath, [script(root), ...args, '--dry-run'], { ...probe, env });
+  await exec(process.execPath, [join(import.meta.dirname, '../../lib/agents/config/startup.mjs'), '--preflight', join(root, 'src/lib/agents/config/audit.mjs')], { ...probe, env });
   const report = await readiness(env);
   if (report.failures.length) throw new Error('Controller readiness failed for ' + report.failures.join(', '));
   return meta.version;

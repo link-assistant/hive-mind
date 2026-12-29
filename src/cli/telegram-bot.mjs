@@ -77,8 +77,11 @@ if (!BOT_TOKEN) {
 // Root configuration must pass the same audited-surface policy as its workers.
 // Parser-only dry runs do not inspect or mutate operator state.
 if (!config.dryRun) {
-  const { isAgentConfigAutoRepairEnabled, runAgentConfigAudit } = await import('../lib/agents/config/audit.mjs');
-  await runAgentConfigAudit({ env: process.env, autoRepair: isAgentConfigAutoRepairEnabled(), requireClean: true, log: async message => console.log(message), verbose: VERBOSE });
+  const { execFile: auditProcess } = await import('node:child_process');
+  const { promisify: asyncAudit } = await import('node:util');
+  const { fileURLToPath: auditPath } = await import('node:url');
+  const audit = await asyncAudit(auditProcess)(process.execPath, [auditPath(new URL('../lib/agents/config/startup.mjs', import.meta.url)), ...(VERBOSE ? ['--verbose'] : [])], { timeout: 60000, maxBuffer: 1024 * 1024 });
+  if (audit.stdout) console.log(audit.stdout.trimEnd());
   const { rememberInstalledCodexStock } = await import('../lib/agents/cli/agentic-cli-updater.mjs');
   await rememberInstalledCodexStock();
 }

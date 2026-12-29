@@ -206,7 +206,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   // string may contain Telegram syntax or shell substitutions (#2630).
   let replacement = plan?.command;
   const preserve = Boolean(sessionInfo.retainedHead || sessionInfo.worker?.ahead > 0);
-  if (preserve && !requireRetained && (!replacement || !sessionInfo.logPath || (replacement?.binary || sessionInfo.command || 'solve') !== 'solve')) return miss('workspace-unverified');
+  if (preserve && !replacement?.retainedFix && !requireRetained && (!replacement || !sessionInfo.logPath || (replacement?.binary || sessionInfo.command || 'solve') !== 'solve')) return miss('workspace-unverified');
   if (replacement && sessionInfo?.logPath && (replacement?.binary || sessionInfo.command || 'solve') === 'solve' && !requireRetained) {
     const { extractPauseWorkingDirectory, buildPausedTaskCommand } = await import('../pause.mjs');
     const { readLogMarkerLines } = await import('../../logging/bounded-read.mjs');
@@ -237,7 +237,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
     // A stop may arrive while waiting for the snapshot guard. An explicit
     // operator resume intentionally re-enters a stopped retained container.
     if (!requireRetained && sessionInfo?.stopRequestedByUser) return { success: false };
-    return runner.resumeIsolatedSession(decision.identifier, { command, verbose, ...(requireRetained || preserve ? { requireRetained: true } : {}) });
+    return runner.resumeIsolatedSession(decision.identifier, { command, verbose, ...(requireRetained || preserve || replacement?.retainedFix ? { requireRetained: true } : {}) });
   };
   // Issue #2889: a replacement command makes `$ --resume` commit the whole
   // writable layer. Several commits after one host-wide kill filled the disk,

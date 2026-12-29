@@ -3,7 +3,9 @@ import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitizat
 import { stat } from 'node:fs/promises';
 import { stripVTControlCharacters } from 'node:util';
 import { fixSolveHandoff, readLastSessionIdFromLog, stripResumeFlag } from './resume.mjs';
-import { readLogMarkerLines } from '../logging/bounded-read.mjs';
+import { selectLastSessionId } from './resume.mjs';
+import { partitionFixArgs } from '../cli/fix/args.mjs';
+import { readLogMarkerLines, scanLogChunks } from '../logging/bounded-read.mjs';
 import { getCarriedContainerDiskUsage, IN_PLACE_SKIP_REASONS, resumeKilledSessionInPlace } from './kill/resume.in-place.mjs';
 import { isFormalAiTask } from '../formal-ai/sidecar.mjs';
 import { hasUseRouterFlag } from '../router/isolation.mjs';
@@ -18,6 +20,39 @@ export function extractPauseWorkingDirectory(text) {
   const clean = stripVTControlCharacters(String(text || ''));
   const markers = [...clean.matchAll(/^(?:\d{4}-\d\d-\d\dT[\d:.]+Z )?(?:\[\d{4}-\d\d-\d\dT[\d:.]+Z\]\s*\[INFO\]\s*)?(?:Creating temporary directory(?: for resumed session)?:|📂\s+Working directory:|[ \t]*Repository dir:)\s*(\/[^\r\n]+)$/gm)];
   return markers.at(-1)?.[1]?.trim() || null;
+}
+
+// A tool id from a previous --all pass can point to another checkout.
+// Reset all child evidence at each handoff, even if delivery was delayed.
+export async function retainedFixCommand(info, path, { automatic = false } = {}) {
+  if (info.command !== 'fix' || !path || !Array.isArray(info.args)) return null;
+  const parsed = partitionFixArgs(info.args);
+  if (!parsed.repository || !parsed.mode || parsed.errors.length || parsed.dryRun || !parsed.runSolve || parsed.help || parsed.version) return null;
+  let restore = null;
+  let carry = '';
+  await scanLogChunks(
+    path,
+    (chunk, { isLast }) => {
+      const lines = (carry + chunk).split('\n');
+      if (!isLast) carry = lines.pop().slice(-8192);
+      for (const line of lines) {
+        const marker = /^(?:\[[^\]]*\] )*\s*\[HIVE-MIND FIX CHECKPOINT\] ([a-f0-9-]{36}) ([a-f0-9-]{36}|-) (\S+)\s*$/.exec(line);
+        if (marker) {
+          const [, id, handoff, issue] = marker;
+          restore = { id, handoff };
+          if (issue !== '-' && info.resolvedIssueUrl === issue) restore.pull = info.resolvedPullRequestUrl || info.livePullRequest?.shownUrl;
+        } else if (restore && restore.handoff !== '-') {
+          restore.workspace = extractPauseWorkingDirectory(line) || restore.workspace;
+          restore.session = selectLastSessionId(line) || restore.session;
+        }
+      }
+    },
+    { overlapBytes: 0 }
+  );
+  if (!restore) return null;
+  const script = '[ -z "$1" ] || rm -f -- "$1" || exit 126; [ -n "$1" ] || export HIVE_MIND_KILL_RECOVERY=1; export HIVE_MIND_FIX_RESTORE="$2"; shift 2; exec fix "$@"';
+  const launch = { binary: 'sh', args: ['-c', script, 'resume-fix', automatic ? '' : TASK_PAUSE_MARKER, JSON.stringify(restore), ...info.args], retainedFix: true, display: 'Resume retained /fix --' + parsed.mode };
+  return { args: [...info.args], launch, lastSessionId: restore.session || null };
 }
 
 export function buildPausedTaskCommand(info, lastSessionId, { automatic = false } = {}) {
@@ -287,7 +322,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
       info.pauseWorkingDirectory ||= extractPauseWorkingDirectory(markers);
       const lastSessionId = await readLastSessionIdFromLog(info.logPath, { verbose: options.verbose });
       if (info.command === 'solve' && (lastSessionId || info.args?.includes('--auto-cleanup')) && !info.pauseWorkingDirectory) return fail('The original working directory could not be found. The container is retained.');
-      const command = buildPausedTaskCommand(info, lastSessionId);
+      const command = (await retainedFixCommand(info, info.logPath)) ?? buildPausedTaskCommand(info, lastSessionId);
       if (!command) return fail('Cannot verify the solve handoff, tool session and original working directory. The container is retained.');
       const size = await runner.getDockerContainerWritableLayerSize?.(current.container, options.verbose);
       if (Number.isFinite(size)) info.containerFilesystemLastBytes = size;

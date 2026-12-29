@@ -68,14 +68,12 @@ function defaultSleep(ms) {
  *
  * `onProgress` is called after every poll that still has pending runs.
  */
-export async function waitForDefaultBranchCi({ repository, branch, run = runCommand, warn = message => console.warn(message), timeoutMs, intervalMs = FIX_CI_WAIT_POLL_INTERVAL_MS, maxFailedPolls = FIX_CI_WAIT_MAX_FAILED_POLLS, sleep = defaultSleep, now = Date.now, onProgress = null, verbose = false, log = message => console.log(message), probeActions = null }) {
-  const startedAt = now();
+export async function waitForDefaultBranchCi({ repository, branch, run = runCommand, warn = message => console.warn(message), timeoutMs, intervalMs = FIX_CI_WAIT_POLL_INTERVAL_MS, maxFailedPolls = FIX_CI_WAIT_MAX_FAILED_POLLS, sleep = defaultSleep, now = Date.now, onProgress = null, verbose = false, log = message => console.log(message), probeActions = null, startedAt = now(), sawPending = false }) {
   if (!branch) return { outcome: 'unknown', pending: [], runs: [], polls: 0, waitedMs: 0 };
   const activeWorkflows = await getActiveWorkflows(repository, run, warn);
   const activeWorkflowIds = Array.isArray(activeWorkflows) ? new Set(activeWorkflows.map(workflow => workflow.id)) : null;
   let polls = 0;
   let failedPolls = 0;
-  let sawPending = false;
   let lastRuns = [];
   let lastPending = [];
   let actionsProbed = false;

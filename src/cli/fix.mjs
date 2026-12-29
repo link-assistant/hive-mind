@@ -19,6 +19,9 @@ import { selectCliTarget } from '../lib/git-hosting/context.mjs';
  */
 
 import path from 'path';
+import { randomUUID } from 'node:crypto';
+import { access } from 'node:fs/promises';
+import { openFixCheckpoint, resumeFixArgs, solveReceipt } from '../lib/cli/fix/checkpoint.mjs';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import { getSolveNoChangesExitCode } from '../lib/cli/solve/exit-codes.mjs';
@@ -169,11 +172,15 @@ async function main() {
   selectCliTarget(repository.url);
   console.log(`🔧 /fix ${label} for ${repository.fullName}`);
 
-  if (parsed.mode === FIX_MODE_ALL) return runFixAll(parsed, (mode, prepared) => runMode({ ...parsed, mode }, prepared, true));
-  return runMode(parsed);
+  const checkpoint = parsed.runSolve && !parsed.dryRun ? await openFixCheckpoint(rawArgs) : null;
+  if (parsed.mode === FIX_MODE_ALL) await runFixAll(parsed, (mode, prepared) => runMode({ ...parsed, mode }, prepared, true, checkpoint), { checkpoint });
+  else await runMode(parsed, null, false, checkpoint);
+  await checkpoint?.clear();
 }
 
-async function runMode(parsed, draft, maintenance = false) {
+async function runMode(parsed, draft, maintenance = false, checkpoint) {
+  const pass = checkpoint ? (checkpoint.state.pass ??= {}) : {};
+  const save = () => checkpoint?.save();
   const { repository } = parsed;
   const handler = MODE_HANDLERS[parsed.mode];
   const verbose = parsed.passthrough.includes('--verbose');
@@ -181,7 +188,29 @@ async function runMode(parsed, draft, maintenance = false) {
   // before the issue is prepared, without waiting for their CI/CD.
   const modeOptions = parsed.mode === FIX_MODE_UPDATE_ALL_DEPENDENCIES ? { reportDependenciesIssues: resolveFixDependencyReporting(parsed.passthrough), mergeDependabotPrs: parsed.mergeDependabotPrs, dependabotWaitTimeoutMs: Math.round(parsed.dependabotWaitTimeoutMinutes * 60 * 1000), dryRun: parsed.dryRun, verbose } : {};
   const log = message => console.log(message);
-  let prepared = draft ?? (await handler.prepare({ repository, ...modeOptions, log }));
+  if (modeOptions.mergeDependabotPrs && checkpoint) {
+    pass.dependabotDeadline ??= Date.now() + modeOptions.dependabotWaitTimeoutMs;
+    modeOptions.dependabotWaitTimeoutMs = Math.max(0, pass.dependabotDeadline - Date.now());
+    modeOptions.dependabot = pass.dependabot;
+    modeOptions.onDependabot = async result => {
+      pass.dependabot = result;
+      await save();
+    };
+    await save();
+  }
+  let prepared = pass.prepared ?? draft ?? (await handler.prepare({ repository, ...modeOptions, log }));
+  const remember = async () => {
+    if (!checkpoint) return;
+    // The manifest inventory is not used after the body has been built.
+    pass.prepared = { body: prepared.body, title: prepared.title, dependabot: prepared.dependabot, defaultBranch: prepared.defaultBranch };
+    delete pass.dependabot;
+    delete pass.draft;
+    await save();
+  };
+  if (!pass.prepared) {
+    for (const line of handler.summarize(prepared)) console.log('   ' + line);
+    await remember();
+  }
   const pendingPulls = () => outstandingDependabot(prepared.dependabot).map(pr => pr.number);
   const reconcile = async issue => {
     if (!pendingPulls().length) return;
@@ -189,8 +218,8 @@ async function runMode(parsed, draft, maintenance = false) {
     const previousBody = prepared.body;
     prepared = await handler.prepare({ repository, ...modeOptions, dependabot: prepared.dependabot, log: issue ? null : log });
     if (issue) await refreshTaskIssue({ repository, existing: issue, body: prepared.body, previousBody, log });
+    await remember();
   };
-  for (const line of handler.summarize(prepared)) console.log(`   ${line}`);
 
   if (parsed.dryRun) {
     console.log('\n--- DRY RUN: issue that would be created ---\n');
@@ -200,19 +229,23 @@ async function runMode(parsed, draft, maintenance = false) {
   }
 
   console.log('\n📝 Creating issue (or reusing the open one of an earlier run)...');
-  await reconcile();
-  const issue = await handler.create({
-    repository,
-    prepared,
-    log: message => console.log(message),
-    verbose,
-  });
+  if (!pass.issue) await reconcile();
+  const issue =
+    pass.issue ??
+    (await handler.create({
+      repository,
+      prepared,
+      log: message => console.log(message),
+      verbose,
+    }));
+  pass.issue = { url: issue.url, number: issue.number, reused: true };
+  await save();
   console.log(issue.reused ? `♻️  Reusing the open issue of an earlier run${issue.refreshed ? ' (body refreshed)' : ''}: ${issue.url}` : `✅ Created issue: ${issue.url}`);
   const branch = prepared.defaultBranch || null;
   // Issue #3326: `[HIVE-MIND FIX]` lines let the Telegram bot show each phase.
   console.log(fixProgressLogLine({ phase: 'issue-created', issueUrl: issue.url, branch }));
 
-  const solveArgs = buildSolveArgs({ issueUrl: issue.url, passthrough: parsed.passthrough, mode: parsed.mode });
+  let solveArgs = buildSolveArgs({ issueUrl: issue.url, passthrough: parsed.passthrough, mode: parsed.mode });
 
   if (!parsed.runSolve) {
     console.log('ℹ️  --no-solve set; skipping /solve. Run it manually with:');
@@ -222,20 +255,34 @@ async function runMode(parsed, draft, maintenance = false) {
 
   // Issue #3326: the issue is created right away, but /solve starts only once
   // the default branch CI/CD has finished.
-  let ciOutcome = 'skipped';
-  let ciWaitedMs = 0;
-  if (parsed.waitForCi) {
+  let ciOutcome = pass.ci?.outcome ?? 'skipped';
+  let ciWaitedMs = pass.ci?.waitedMs ?? 0;
+  if (parsed.waitForCi && !pass.ci) {
+    pass.startedAt ??= Date.now();
+    await save();
     const timeoutMs = Math.round(parsed.ciWaitTimeoutMinutes * 60 * 1000);
     console.log(`\n⏳ Waiting for CI/CD on ${branch || 'the default branch'} to finish before starting /solve (timeout: ${formatDurationShort(timeoutMs)}; pass --no-wait-for-ci to skip)...`);
+    const report = createCiProgressReporter({ issueUrl: issue.url, branch, timeoutMs, outstanding: pendingPulls(), log });
     const result = await waitForDefaultBranchCi({
       repository,
       branch,
+      startedAt: pass.startedAt,
       timeoutMs,
       verbose,
-      onProgress: createCiProgressReporter({ issueUrl: issue.url, branch, timeoutMs, outstanding: pendingPulls(), log }),
+      sawPending: pass.pending,
+      onProgress: async event => {
+        if (!pass.pending) {
+          pass.pending = true;
+          await save();
+        }
+        report(event);
+      },
     });
     ciOutcome = result.outcome;
     ciWaitedMs = result.waitedMs;
+    // The comment is informational. Never repeat a POST whose reply was lost.
+    pass.ci = { outcome: ciOutcome, waitedMs: ciWaitedMs };
+    await save();
     const summary = { idle: 'no CI/CD running', finished: `CI/CD finished after ${formatDurationShort(result.waitedMs)}`, timeout: `CI/CD still running after ${formatDurationShort(result.waitedMs)}; starting anyway`, unknown: 'could not check CI/CD; starting anyway', actions_disabled: `${result.message} The queued runs will never start; starting anyway` }[result.outcome];
     console.log(`${result.outcome === 'idle' || result.outcome === 'finished' ? '✅' : '⚠️ '} ${summary}`);
     console.log(fixProgressLogLine({ phase: 'ci-finished', issueUrl: issue.url, branch, outcome: result.outcome, waitedMs: result.waitedMs, timeoutMs }));
@@ -244,10 +291,30 @@ async function runMode(parsed, draft, maintenance = false) {
     }
   }
   await reconcile(issue);
-  console.log(fixProgressLogLine({ outstanding: pendingPulls(), phase: 'solving', issueUrl: issue.url, branch, ciOutcome, waitedMs: ciWaitedMs }));
-
-  // A completed no-op still needs fresh CI and Dependabot checks in --all.
   const solveFinished = code => code === 0 || (maintenance && code === getSolveNoChangesExitCode());
+  if (checkpoint) {
+    const code = pass.exitCode ?? (await solveReceipt(checkpoint.dir, pass.handoff));
+    if (solveFinished(code)) return;
+    if (code === getSolveNoChangesExitCode()) throw new Error(describeChildExit({ command: 'solve', code }));
+    try {
+      solveArgs = resumeFixArgs(solveArgs, pass, checkpoint.restore, repository);
+      if (pass.handoff) await access(path.join(checkpoint.restore.workspace, '.git'));
+    } catch (error) {
+      error.fixCheckpointBlocked = true;
+      throw error;
+    }
+    if (!pass.handoff) {
+      pass.handoff = randomUUID();
+      await save();
+      checkpoint.mark();
+    }
+  }
+  console.log(fixProgressLogLine({ outstanding: pendingPulls(), phase: 'solving', issueUrl: issue.url, branch, ciOutcome, waitedMs: ciWaitedMs }));
+  const completed = async () => {
+    pass.exitCode = 0;
+    await save();
+    await reconcile(issue);
+  };
   const { routing } = await import('../orchestrator/lib/options.mjs');
   const { endpoint, args } = routing(solveArgs);
   if (endpoint) {
@@ -256,8 +323,7 @@ async function runMode(parsed, draft, maintenance = false) {
     // The next gate needs the result of this solve, not just a queue receipt.
     const code = await hiveDispatcher(endpoint, false)(args);
     if (!solveFinished(code)) throw new Error(describeChildExit({ command: 'Orchestrated solve', code }));
-    await reconcile(issue);
-    return;
+    return completed();
   }
   const solveCommand = resolveSolveCommand();
   console.log(`\n🚀 Starting /solve: solve ${solveArgs.join(' ')}`);
@@ -265,7 +331,7 @@ async function runMode(parsed, draft, maintenance = false) {
   await new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [solveCommand, ...solveArgs], {
       stdio: 'inherit',
-      env: process.env,
+      env: checkpoint ? { ...process.env, HIVE_MIND_FIX_RESTORE: '', HIVE_MIND_FIX_RECEIPT: checkpoint.id + '/' + pass.handoff } : process.env,
     });
     child.on('error', reject);
     // Issue #2135: `signal` used to be dropped here, so a solve child that
@@ -275,7 +341,7 @@ async function runMode(parsed, draft, maintenance = false) {
       else reject(new Error(describeChildExit({ command: 'solve', code, signal })));
     });
   });
-  await reconcile(issue);
+  await completed();
 }
 
 main().catch(async error => {

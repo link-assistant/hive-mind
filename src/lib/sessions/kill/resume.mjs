@@ -67,6 +67,14 @@ export async function planKillRecovery({ sessionInfo = {}, logPath = null, kille
     return { ...base, reason: 'stopped-by-user' };
   }
 
+  if (sessionInfo.command === 'fix') {
+    const { retainedFixCommand } = await import('../pause.mjs');
+    const retained = await retainedFixCommand(sessionInfo, logPath || sessionInfo.logPath, { automatic: true });
+    if (retained) {
+      if (attempts >= maxAttempts) return { ...base, reason: 'max-attempts-reached' };
+      return { ...base, reason: 'ready', shouldResume: true, command: retained.launch, lastSessionId: retained.lastSessionId, attempt: attempts + 1 };
+    }
+  }
   const lastSessionId = await readLastSessionId(logPath, { verbose });
   const plan = planKilledSessionResume({ sessionInfo, lastSessionId, attempts, maxAttempts });
   return { ...base, shouldResume: plan.resumable, reason: plan.reason, command: plan.command, attempt: plan.attempt, lastSessionId: lastSessionId || null };
@@ -196,6 +204,10 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
 
     if (!inPlace.resumed) {
       if (sessionInfo.stopRequestedByUser) return stopped();
+      if (plan.command.retainedFix) {
+        await notify({ phase: 'failed', attempt: plan.attempt, reason: 'The /fix checkpoint requires the original container. ' + (inPlace.error || inPlace.reason) });
+        return fail('fix-container-required');
+      }
       if (sessionInfo.retainedHead || sessionInfo.worker?.ahead > 0) {
         await notify({ phase: 'failed', attempt: plan.attempt, reason: 'Unpushed commits require the original workspace. A fresh clone cannot restore them.' });
         return fail('unpushed-workspace-required');

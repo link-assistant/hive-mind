@@ -157,14 +157,15 @@ export async function reportFixProgress({ bot, sessionName, sessionInfo, statusR
     if (!sessionInfo || sessionInfo.command !== 'fix') return null;
     const state = sessionInfo.fixProgress || {};
     const now = Date.now();
-    if (state.done) return null;
+    const maintenance = sessionInfo.args?.includes('--all');
+    if (state.done && !maintenance) return null;
     const logPath = statusResult?.logPath || sessionInfo.logPath || null;
     if (!logPath) return null;
     if (sessionInfo.completionStatus) return null;
     const tail = parseFixProgressEvent(await readTail(logPath, { maxBytes: FIX_PROGRESS_TAIL_BYTES }));
     const event = state.pending && (!tail || Date.parse(tail.at) <= Date.parse(state.pending.at)) ? state.pending : tail;
     if (!event) {
-      if (state.phase === 'solving') {
+      if (state.phase === 'solving' && !maintenance) {
         state.done = true;
         persist();
       }
@@ -178,6 +179,21 @@ export async function reportFixProgress({ bot, sessionName, sessionInfo, statusR
         persist();
       }
       return null;
+    }
+    if (maintenance && event.issueUrl && event.issueUrl !== sessionInfo.resolvedIssueUrl) {
+      const old = [sessionInfo.resolvedIssueUrl, sessionInfo.resolvedPullRequestUrl, sessionInfo.livePullRequest?.shownUrl].filter(Boolean);
+      if (old.length) {
+        sessionInfo.infoBlock = String(sessionInfo.infoBlock || '')
+          .split('\n')
+          .filter(line => !old.some(url => line.endsWith(url) || line.endsWith(escapeMarkdown(url))))
+          .join('\n');
+        delete sessionInfo.resolvedPullRequestUrl;
+        const { offset, inode } = sessionInfo.livePullRequest || {};
+        sessionInfo.livePullRequest = { offset, inode };
+      }
+      sessionInfo.resolvedIssueUrl = event.issueUrl;
+      if (sessionInfo.urlContext) sessionInfo.urlContext.resolvedIssueUrl = event.issueUrl;
+      persist();
     }
     const locale = sessionInfo.locale || null;
     // Issue #3505: the issue link goes into the info block with the first
@@ -196,7 +212,7 @@ export async function reportFixProgress({ bot, sessionName, sessionInfo, statusR
       sessionInfo.infoBlock = infoBlock;
       // Issue #3469: the issue URL and last event let the monitor resolve the
       // session's PR and redraw this status when the PR link is added.
-      sessionInfo.fixProgress = { phase: event.phase, header: formatFixProgressStatus(event, { locale }), deliveredAt: new Date().toISOString(), key, issueUrl: event.issueUrl || null, event, done: event.phase === 'solving' };
+      sessionInfo.fixProgress = { phase: event.phase, header: formatFixProgressStatus(event, { locale }), deliveredAt: new Date().toISOString(), key, issueUrl: event.issueUrl || null, event, done: event.phase === 'solving' && !maintenance };
       if (verbose) console.log(`[VERBOSE] [fix-progress] ${sessionName}: ${event.phase}${event.issueUrl ? ` ${event.issueUrl}` : ''}`);
       persist();
     }

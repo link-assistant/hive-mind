@@ -188,7 +188,7 @@ export async function readLogTextBounded(logPath, { fsImpl = fsPromises, readFil
 export async function scanLogChunks(logPath, onChunk, { fsImpl = fsPromises, chunkBytes = DEFAULT_LOG_CHUNK_BYTES, overlapBytes = LOG_CHUNK_OVERLAP_BYTES, verbose = false } = {}) {
   if (!logPath || typeof onChunk !== 'function') return null;
   const step = toPositiveInt(chunkBytes, DEFAULT_LOG_CHUNK_BYTES);
-  const overlap = Math.min(toPositiveInt(overlapBytes, LOG_CHUNK_OVERLAP_BYTES), step - 1);
+  const overlap = overlapBytes === 0 ? 0 : Math.min(toPositiveInt(overlapBytes, LOG_CHUNK_OVERLAP_BYTES), step - 1);
   let handle = null;
   try {
     const { size } = await fsImpl.stat(logPath);

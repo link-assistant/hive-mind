@@ -575,8 +575,7 @@ try {
     beginWorkingSession(); // Issue #1823: defer a shutdown interrupt until the AI tool finishes its turn.
     (await import('../lib/cli/solve/progress.mjs')).emitSolveProgress({ phase: 'executing', since: new Date().toISOString() }); // Issue #4091
   }
-  if (argv.useAgentCommander && argv.tool === 'antigravity') await log('[agent-commander] Antigravity uses the native adapter because start-agent does not support agy.');
-  if (argv.useAgentCommander && argv.tool !== 'antigravity') {
+  if (argv.useAgentCommander) {
     // Ensure agent-commander is available
     if (!agentCommanderLib) {
       agentCommanderLib = await import('../lib/agents/tools/agent-commander.mjs');

@@ -267,7 +267,7 @@ const executeToolIterationNow = async params => {
   await changes.beginRestartChanges();
   let toolResult = null;
   try {
-    if (argv.useAgentCommander && argv.tool !== 'antigravity') {
+    if (argv.useAgentCommander) {
       const agentCommanderLib = await import('../../agents/tools/agent-commander.mjs');
       await agentCommanderLib.resolvePlaywrightMcpForAgentCommander({ argv, log, tool: argv.tool || 'claude' });
 

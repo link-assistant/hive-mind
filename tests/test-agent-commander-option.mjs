@@ -19,7 +19,7 @@ const log = async message => {
   logs.push(String(message));
 };
 
-assert.deepEqual([...AGENT_COMMANDER_TOOLS].sort(), ['agent', 'claude', 'codex', 'gemini', 'opencode', 'qwen']);
+assert.deepEqual([...AGENT_COMMANDER_TOOLS].sort(), ['agent', 'antigravity', 'claude', 'codex', 'gemini', 'opencode', 'qwen']);
 
 const actualAgentCommanderModule = await import('agent-commander');
 for (const toolName of AGENT_COMMANDER_TOOLS) {
@@ -251,7 +251,7 @@ assert.equal(executionCapture.options.model, 'gpt-5.5');
 assert.equal(executionCapture.options.resume, 'codex-session-1');
 assert.equal(executionCapture.options.json, true);
 assert.equal(executionCapture.start.dryRun, false);
-assert.equal(executionCapture.start.attached, true);
+assert.equal(executionCapture.start.attached, false);
 assert.equal(typeof executionCapture.start.onOutput, 'function');
 assert.equal(result.success, true);
 assert.equal(result.sessionId, 'codex-session-from-metadata');

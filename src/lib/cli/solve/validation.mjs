@@ -332,7 +332,7 @@ export const performSystemChecks = async (minDiskSpace = 10240, skipToolConnecti
       const { validateFormalAiDispatch } = await import('../../agents/tools/runtime/connection-validation.mjs');
       isToolConnected = await validateFormalAiDispatch({ tool: argv.tool || 'claude', log });
       if (!isToolConnected) return false;
-    } else if (argv.tool === 'antigravity') {
+    } else if (argv.tool === 'antigravity' && !argv.useAgentCommander) {
       const { validateAntigravityConnection } = await import('../../agents/tools/antigravity.mjs');
       if (!(await validateAntigravityConnection(model, { log }))) return false;
     } else if (argv.useAgentCommander) {

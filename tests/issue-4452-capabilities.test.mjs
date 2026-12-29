@@ -94,7 +94,7 @@ test('every registered host, solve tool, adapter and backend returns a complete 
   assert.deepEqual(providers.sort(), ['bitbucket', 'github', 'gitlab']);
   assert.deepEqual(
     tools.filter(tool => !AGENT_COMMANDER_TOOLS.has(tool)),
-    ['antigravity']
+    []
   );
   assert.deepEqual(modes.sort(), ['direct', 'docker', 'screen', 'tmux']);
   const completed = new Set();
@@ -176,3 +176,40 @@ for (const [tool, events] of Object.entries(pairs))
     await executeWithAgentCommander({ agentCommanderModule, argv, log, promptModule });
     check();
   });
+
+test('agy alias uses installed commander, sends effort and resume and accounts for tool events', { timeout: 15000 }, async () => {
+  const { fileURLToPath } = await import('node:url');
+  const argv = { tool: 'agy', antigravityPath: fileURLToPath(new URL('../experiments/issue-4461/stream-fixture.mjs', import.meta.url)), model: 'gemini-3.1-pro', think: 'high', resume: 'resuming' };
+  const promptModule = { buildSystemPrompt: () => 'system', buildUserPrompt: () => 'test' };
+  const result = await executeWithAgentCommander({ argv, log: async () => {}, tempDir: process.cwd(), promptModule });
+  assert.equal(result.success, true);
+  assert.equal(result.sessionId, 'resuming');
+  assert.equal(result.toolUseCount, 1);
+  assert.equal(result.resultSummary, 'finished');
+  assert.equal(result.streamTokenUsage.inputTokens, 8);
+  assert.equal(result.publicPricingEstimate, null);
+});
+
+test('commander requires a terminal Antigravity result and cancels an interrupted launch once', async () => {
+  let cancelled = 0;
+  const params = { argv: { tool: 'antigravity', model: 'auto' }, log: async () => {}, promptModule: { buildSystemPrompt: () => '', buildUserPrompt: () => 'example' }, agentCommanderModule: { isToolSupported, agent: () => ({ start: async () => {}, cancel: async () => cancelled++, stop: async () => ({ exitCode: 0, metadata: { success: true } }) }) } };
+  assert.equal((await executeWithAgentCommander(params)).success, false);
+  await assert.rejects(
+    executeWithAgentCommander({
+      ...params,
+      signal: new AbortController().signal,
+      agentCommanderModule: {
+        isToolSupported,
+        agent: () => ({
+          start: async () => {
+            throw Error('start failed');
+          },
+        }),
+      },
+    }),
+    /start failed/
+  );
+  const controller = new AbortController();
+  await assert.rejects(executeWithAgentCommander({ ...params, signal: controller.signal, agentCommanderModule: { isToolSupported, agent: () => ({ start: async () => controller.abort(), cancel: async () => cancelled++ }) } }), { name: 'AbortError' });
+  assert.equal(cancelled, 1);
+});

@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { antigravityModelId, buildAntigravityModelArgs, isAntigravityTool, resolveAntigravityEffort } from '../antigravity/runtime.mjs';
+import { applyAntigravityPricing, createAntigravityUsageTracker } from '../antigravity/pricing.mjs';
+import { createCredentialStreamSanitizer, sanitizeTerminalText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 import { observeWorker, withWorkerCheckpoint } from '../../cli/tasks/worker-checkpoint.mjs';
 import { isRetryProgressEvent } from './runtime/retry-progress.mjs';
 import { nativeCodexFlags, reasoningFlags, tierFlags } from '../codex/cli-flags.mjs';
@@ -34,9 +37,10 @@ import { buildCodexAuxiliaryDisableConfigArgs, buildCodexEssentialFeatureConfigA
 import { logFinalPrompts } from '../../logging/prompt-log.mjs';
 import { createPreparedToolResult, isPrepareOnly } from '../../formal-ai/index.mjs';
 
-export const AGENT_COMMANDER_TOOLS = new Set(['claude', 'codex', 'opencode', 'agent', 'qwen', 'gemini']);
+export const AGENT_COMMANDER_TOOLS = new Set(['claude', 'codex', 'opencode', 'agent', 'qwen', 'gemini', 'antigravity']);
 
 const TOOL_EXECUTABLE_CONFIG = {
+  antigravity: { argvKey: 'antigravityPath', envKey: 'ANTIGRAVITY_PATH' },
   claude: { argvKey: 'claudePath', envKey: 'CLAUDE_PATH' },
   codex: { argvKey: 'codexPath', envKey: 'CODEX_PATH' },
   opencode: { argvKey: 'opencodePath', envKey: 'OPENCODE_PATH' },
@@ -161,10 +165,11 @@ export const isAgentCommanderAvailable = async () => {
   }
 };
 
-export const getAgentCommanderToolName = (argv = {}) => argv.tool || 'claude';
+export const getAgentCommanderToolName = (argv = {}) => (isAntigravityTool(argv.tool) ? 'antigravity' : argv.tool || 'claude');
 
 const resolveAgentCommanderModel = (tool, model, argv = { model }) => {
   if (!model) return model;
+  if (isAntigravityTool(tool)) return antigravityModelId(model);
   if (tool === 'claude') {
     // Issue #2771: plain model names by default; `[1m]` only for long-context runs.
     const { longContext } = resolveAgentCommanderPricingTier('claude', { ...argv, model });
@@ -178,6 +183,11 @@ export const buildAgentCommanderToolOptions = (argv = {}, tool = getAgentCommand
   if (argv.think === 'auto' && !['claude', 'codex'].includes(tool)) throw new Error(`--think auto is not supported by ${tool}`);
   const options = tool === 'claude' ? buildClaudeToolOptions(argv) : tool === 'codex' ? buildCodexToolOptions(argv) : {};
 
+  if (isAntigravityTool(tool)) {
+    const { level } = buildAntigravityModelArgs(argv.model, resolveAntigravityEffort(argv));
+    if (level) options.reasoningEffort = level;
+    recordThinking(argv, level ?? null);
+  }
   appendExtraEnv(options, buildGeolocationEnv(argv));
   const executable = getConfiguredExecutable(argv, tool);
   if (executable) {
@@ -204,7 +214,7 @@ export const validateAgentCommanderConnection = async ({ tool, model, log = defa
   try {
     const module = agentCommanderModule || (await getAgentCommander());
     const { agent, isToolSupported } = module;
-    const toolName = tool || 'claude';
+    const toolName = getAgentCommanderToolName({ tool });
 
     if (!AGENT_COMMANDER_TOOLS.has(toolName) || !isToolSupported({ toolName })) {
       await log(`[agent-commander] Tool '${toolName}' is not supported`, { level: 'error' });
@@ -230,7 +240,7 @@ export const validateAgentCommanderConnection = async ({ tool, model, log = defa
 
 const getPromptModule = async tool => {
   if (tool === 'claude') return await import('../../prompts/claude.mjs');
-  if (tool === 'codex') return await import('../../prompts/codex.mjs');
+  if (tool === 'codex' || isAntigravityTool(tool)) return await import('../../prompts/codex.mjs');
   if (tool === 'opencode') return await import('../../prompts/opencode.mjs');
   if (tool === 'agent') return await import('../../prompts/agent.mjs');
   if (tool === 'qwen') return await import('../../prompts/qwen.mjs');
@@ -400,7 +410,7 @@ export const executeWithAgentCommander = async params => {
   }
 
   const prompts = promptModule || (await getPromptModule(tool));
-  const promptBuilderParams = { ...promptParams, tempDir, workspaceTmpDir, argv };
+  const promptBuilderParams = { ...promptParams, tempDir, workspaceTmpDir, argv, ...(isAntigravityTool(tool) && { promptTool: tool }) };
   const prompt = prompts.buildUserPrompt(promptBuilderParams);
   const systemPrompt = prompts.buildSystemPrompt(promptBuilderParams);
   const resolvedArgv = tool === 'codex' ? { ...argv, nativeFlags: await nativeCodexFlags(argv.codexPath), codexReasoningSettings: await resolveRuntimeCodexReasoningEffort(argv, { log }) } : argv;
@@ -427,24 +437,77 @@ export const executeWithAgentCommander = async params => {
   const dryRun = isPrepareOnly(argv);
   await log(`\n[agent-commander] Starting ${tool} execution${dryRun ? ' (dry-run)' : ''}...`);
   const run = async () => {
-    await controller.start({
-      dryRun,
-      onMessage: data => observeWorker(data, isRetryProgressEvent(tool, data)),
-      attached: true,
-      onOutput: chunk => {
-        if (chunk.type === 'stderr') process.stderr.write(chunk.data);
-        else process.stdout.write(chunk.data);
-      },
-    });
-
-    if (dryRun) {
-      await log('🧪 Command prepared; AI execution skipped.');
-      return createPreparedToolResult();
+    const { signal } = params;
+    signal?.throwIfAborted();
+    const output = { stdout: createCredentialStreamSanitizer({ terminal: true }), stderr: createCredentialStreamSanitizer({ terminal: true }) };
+    let result;
+    try {
+      await controller.start({
+        dryRun,
+        onMessage: data => observeWorker(data, isRetryProgressEvent(tool, data)),
+        attached: false,
+        onOutput: chunk => {
+          const key = chunk.type === 'stderr' ? 'stderr' : 'stdout';
+          const safe = output[key].write(chunk.data);
+          if (safe) process[key].write(safe);
+        },
+      });
+      if (dryRun) {
+        await log('🧪 Command prepared; AI execution skipped.');
+        return createPreparedToolResult();
+      }
+      let cancellation;
+      const cancel = () => {
+        cancellation = Promise.resolve()
+          .then(() => controller.cancel())
+          .catch(() => null);
+      };
+      signal?.addEventListener('abort', cancel, { once: true });
+      try {
+        if (signal?.aborted) cancel();
+        else result = await controller.stop();
+      } finally {
+        signal?.removeEventListener('abort', cancel);
+        await cancellation;
+      }
+      signal?.throwIfAborted();
+    } finally {
+      for (const [key, stream] of Object.entries(output)) {
+        const tail = stream.flush();
+        if (tail) process[key].write(tail);
+      }
     }
-
-    const result = await controller.stop();
     await log(`[agent-commander] ${tool} exited with code ${result.exitCode}`);
     const summary = summarizeAgentCommanderResult({ result, tool, model: argv.model });
+    if (isAntigravityTool(tool)) {
+      const usage = createAntigravityUsageTracker();
+      let last;
+      let tools = 0;
+      for (const event of getParsedMessages(result)) {
+        if (event?.step_update) {
+          usage.step(event.step_update);
+          if (event.step_update.step_type === 'tool' && ['DONE', 'ERROR'].includes(event.step_update.state)) tools++;
+        }
+        const turn = event?.event === 'result' ? event.result : event?.status ? event : null;
+        if (turn) {
+          last = turn;
+          usage.result(turn);
+        }
+      }
+      summary.success = last?.status === 'SUCCESS' && result.exitCode === 0 && !summary.limitReached && !summary.errorDuringExecution;
+      summary.errorDuringExecution = !summary.success;
+      summary.sessionId = last?.conversation_id ?? summary.sessionId;
+      summary.resultSummary = typeof last?.response === 'string' ? sanitizeTerminalText(last.response) : null;
+      summary.result = sanitizeTerminalText(summary.result);
+      summary.toolUseCount = tools;
+      const model = last?.model || controllerOptions.model || 'auto';
+      const totals = usage.totals();
+      if (totals) {
+        summary.streamTokenUsage = totals;
+        summary.resultModelUsage = { [model]: totals };
+        await applyAntigravityPricing(summary, { model, log });
+      }
+    }
     const cost = formatCost(summary.publicPricingEstimate, summary.anthropicTotalCostUSD, summary.pricingInfo);
     if (cost) await log(cost);
     return summary;

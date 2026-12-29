@@ -16,16 +16,21 @@ export function createRouterConnectionRunner({ $, tool, useRouter = false, log, 
     const nativeEnv = { ...(env ? env() : process.env), ...(useRouter ? { HIVE_MIND_USE_ROUTER: '1' } : {}) };
     assertRouterTaskAuthentication({ tool, env: nativeEnv });
     const selected = isRouterAuthGuardRequired(nativeEnv);
-    const launch = selected || env ? $({ env: nativeEnv }) : $;
+    const launch = $({ env: nativeEnv, captureLimit: 1024 * 1024 });
     const command = launch(strings, ...values);
-    if (!selected) return await command;
+    const completed = async () => {
+      const reply = await command;
+      if (['stdout', 'stderr'].some(key => ['truncated', 'incomplete', 'failed'].includes(reply?.captureStatus?.[key]))) throw Object.assign(new Error('Connection probe output incomplete'), { code: 'PROBE_CAPTURE_INCOMPLETE' });
+      return reply;
+    };
+    if (!selected) return await completed();
     const monitored = streamWithRouterAuthenticationGuard({ command, tool, env: nativeEnv, log });
     if (await monitored.first) throw await monitored.close({ cancel: true });
     let result;
     let error;
     let failed = false;
     try {
-      result = await command;
+      result = await completed();
     } catch (caught) {
       failed = true;
       error = caught;

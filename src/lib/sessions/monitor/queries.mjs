@@ -1,3 +1,4 @@
+import { pendingCompletion } from './launch-state.mjs';
 import { taskKey, taskOperation } from '../task-operation.mjs';
 import { currentProgress } from '../current-progress.mjs';
 /**
@@ -56,7 +57,7 @@ export function createSessionRegistryQueries({ activeSessions, normalizeSessionU
     // Normalize the URL for comparison (remove trailing slashes, fragments, etc.)
     const normalizedUrl = normalizeSessionUrl(url);
     for (const [sessionName, sessionInfo] of activeSessions.entries()) {
-      if (sessionInfo.retainedForResume && !sessionInfo.explicitResumePending) continue;
+      if (pendingCompletion(sessionInfo) || (sessionInfo.retainedForResume && !sessionInfo.explicitResumePending)) continue;
       // Issue #1586: Auto-expire non-isolation sessions after timeout
       if (!sessionInfo.isolationBackend && !isNonIsolationSessionActive(sessionName, sessionInfo, verbose)) {
         continue;
@@ -104,7 +105,7 @@ export function createSessionRegistryQueries({ activeSessions, normalizeSessionU
     const normalizedUrl = normalizeSessionUrl(url);
     let retained = null;
     for (const [sessionName, sessionInfo] of activeSessions.entries()) {
-      if ((sessionInfo.retainedForResume && !includeRetained) || ((!sessionInfo.url || normalizeSessionUrl(sessionInfo.url) !== normalizedUrl) && taskKey(url) !== taskKey(sessionInfo.url) && !matchesTaskLink(url, sessionInfo, { includeChildren: false }))) {
+      if (((sessionInfo.retainedForResume || pendingCompletion(sessionInfo)) && !includeRetained) || ((!sessionInfo.url || normalizeSessionUrl(sessionInfo.url) !== normalizedUrl) && taskKey(url) !== taskKey(sessionInfo.url) && !matchesTaskLink(url, sessionInfo, { includeChildren: false }))) {
         continue;
       }
       // Issue #1586: skip expired non-isolation sessions — they are no longer running.
@@ -159,7 +160,7 @@ export function createSessionRegistryQueries({ activeSessions, normalizeSessionU
         continue;
       }
       if (sessionInfo.explicitResumePending) return { isActive: true, sessionName, status: 'resuming' };
-      if (sessionInfo.retainedForResume) continue;
+      if (pendingCompletion(sessionInfo) || sessionInfo.retainedForResume) continue;
       if (!sessionInfo.isolationBackend) {
         if (isNonIsolationSessionActive(sessionName, sessionInfo, verbose)) {
           return { isActive: true, sessionName, status: null };
@@ -201,7 +202,7 @@ export function createSessionRegistryQueries({ activeSessions, normalizeSessionU
     for (const [sessionName, sessionInfo] of activeSessions.entries()) {
       if (!sessionInfo.isolationBackend) continue;
       if (!sessionInfo.explicitResumePending) {
-        if (sessionInfo.retainedForResume) continue;
+        if (pendingCompletion(sessionInfo) || sessionInfo.retainedForResume) continue;
         const state = await getIsolationSessionState(sessionName, sessionInfo, { verbose, statusProvider: options.statusProvider });
         if (!state.running) {
           sessionInfo.lastKnownStatus = state.status || null;
@@ -240,7 +241,7 @@ export function createSessionRegistryQueries({ activeSessions, normalizeSessionU
     const items = [];
     const screenChecker = options.screenChecker || checkScreenSessionExists;
     for (const [sessionName, sessionInfo] of activeSessions.entries()) {
-      if (sessionInfo.retainedForResume && !sessionInfo.explicitResumePending) continue;
+      if (pendingCompletion(sessionInfo) || (sessionInfo.retainedForResume && !sessionInfo.explicitResumePending)) continue;
       let running;
       let status = null;
       let pausedAt = null;
@@ -324,7 +325,7 @@ export function createSessionRegistryQueries({ activeSessions, normalizeSessionU
     }
     return {
       total: activeSessions.size,
-      executing: sessions.filter(session => session.explicitResumePending || (!session.paused && !session.retainedForResume)).length,
+      executing: sessions.filter(session => session.explicitResumePending || (!session.paused && !session.retainedForResume && !pendingCompletion(session))).length,
       paused: sessions.filter(session => session.paused).length,
       executed: 0,
       successful: 0,

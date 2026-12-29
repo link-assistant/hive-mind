@@ -193,3 +193,9 @@ export function releaseCompletionLatch(sessionName, sessionInfo, { verbose = fal
   console.log(`Session ${sessionName} was reported as ended at ${notifiedAt} with an unknown exit code, but it is running; its real end will be reported`);
   if (verbose) console.log(`[VERBOSE] Session ${sessionName}: completion latch cleared`);
 }
+
+// Persist terminal rows until delivery and storage cleanup finish. A legacy
+// latch without an exit may still describe a live task and must be probed.
+export function pendingCompletion(info) {
+  return !info.explicitResumePending && Boolean(info.completionDelivery || (info.completionNotifiedAt && !hasUnknownExitLatch(info)));
+}

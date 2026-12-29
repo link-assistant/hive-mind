@@ -65,7 +65,7 @@ import { createSessionPauseControls, isSessionPaused } from '../pause.mjs';
 import { reportDockerPause } from '../../telegram/task-pause-display.mjs';
 import { createSessionRegistryQueries } from './queries.mjs';
 // Issue #3209: a session is not finished before its execution was observed once.
-import { hasUnknownExitLatch, reconcileLaunchObservation, releaseCompletionLatch } from './launch-state.mjs';
+import { pendingCompletion, hasUnknownExitLatch, reconcileLaunchObservation, releaseCompletionLatch } from './launch-state.mjs';
 import { getNonIsolationSessionProgress, readScreenExitMarker, removeScreenExitMarker, NON_ISOLATION_SESSION_TIMEOUT_MS, NON_ISOLATION_MARKED_SESSION_TIMEOUT_MS } from '../../cli/start-screen-exit-marker.mjs';
 import { enforceContainerDiskLimitForSession as enforceContainerDiskLimit, formatContainerResourceLimitExceededSection } from '../../docker/container-resource-monitor.mjs';
 import { runDockerCpuPenaltyPass, formatDockerCpuPenaltySection } from '../../docker/cpu-penalty.mjs';
@@ -321,7 +321,7 @@ export function untrackSession(sessionName, verbose = false, details = {}) {
  * @returns {number} Number of active sessions
  */
 export function getActiveSessionCount(verbose = false) {
-  const count = [...activeSessions.values()].filter(info => info.explicitResumePending || (!isSessionPaused(info) && !info.retainedForResume && !info.completionDelivery)).length;
+  const count = [...activeSessions.values()].filter(info => info.explicitResumePending || (!isSessionPaused(info) && !info.retainedForResume && !pendingCompletion(info))).length;
   if (verbose) console.log(`[VERBOSE] Active sessions: ${count}`);
   return count;
 }

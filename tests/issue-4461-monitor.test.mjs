@@ -57,3 +57,25 @@ test('completion survives snapshot restore and a changed delivery time, but perm
   await monitor({});
   assert.deepEqual(deliveries, ['b', 'b']);
 });
+
+import { getSessionStats, getRunningSessionItems, getRunningTrackedIsolationSessions, getActiveSessionCount, hasActiveSessionForUrl, hasActiveSessionForUrlAsync } from '../src/lib/sessions/monitor/index.mjs';
+import { snapshotTasks } from '../src/lib/telegram/state/instance-state.mjs';
+test('reported gate timeouts remain available for cleanup but hold no running slots', async t => {
+  listen(t);
+  const url = 'https://github.com/example/repo/issues/1';
+  for (let i = 0; i < 5; i++) trackSession('work-' + i, { isolationBackend: 'docker', sessionId: 'work-' + i, tool: 'codex' });
+  const finished = { ...done(), url, completionExitCode: 124, completionStatus: null };
+  trackSession('timeout', finished);
+  trackSession('delivery', { ...finished, sessionId: 'c', completionNotifiedAt: null, completionDelivery: 'ready' });
+  assert.equal(getActiveSessionCount(), 5);
+  assert.equal(getSessionStats().executing, 5);
+  assert.equal(getSessionStats().total, 7);
+  assert.equal(hasActiveSessionForUrl(url).isActive, false);
+  assert.equal((await hasActiveSessionForUrlAsync(url)).isActive, false);
+  const options = { statusProvider: async () => ({ exists: true, status: 'executing', exitCode: null }), backendAlive: async () => true };
+  assert.equal((await getRunningSessionItems(false, options)).length, 5);
+  assert.equal((await getRunningTrackedIsolationSessions(false, options)).count, 5);
+  assert.equal(snapshotTasks({ sessions: [{ sessionName: 'timeout', sessionInfo: finished }] }).timeout.status, 'cleanup');
+  trackSession('timeout', { ...finished, explicitResumePending: { resumeCount: 1 } });
+  assert.equal(getActiveSessionCount(), 6);
+});

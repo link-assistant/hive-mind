@@ -1,3 +1,4 @@
+import { pendingCompletion } from '../../sessions/monitor/launch-state.mjs';
 /* eslint-disable no-await-in-loop -- restored tasks are enqueued in their original order */
 /**
  * Publish what a running hive-telegram-bot instance is doing into the durable
@@ -89,7 +90,7 @@ export function sessionToTask(sessionName, info = {}) {
   const progress = currentProgress(info);
   return {
     source: 'session',
-    status: info.explicitResumePending ? 'resuming' : info.completionStatus || (info.pausedAt || info.paused ? 'paused' : 'running'),
+    status: info.explicitResumePending ? 'resuming' : info.completionStatus || (pendingCompletion(info) ? 'cleanup' : info.pausedAt || info.paused ? 'paused' : 'running'),
     url: info.url || undefined,
     resolvedIssueUrl: info.resolvedIssueUrl || undefined,
     tool: info.tool || undefined,

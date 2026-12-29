@@ -51,17 +51,17 @@ const target = { owner: 'konard', repo: 'p-vs-np', issueNumber: 567, prNumber: 6
  * A fake `gh` behind `$`: serves the issue scope and the PR body, records
  * `gh pr edit` bodies, and returns the saved body when it is read again.
  */
-const fakeGh = ({ body, viewCode = 0, editCode = 0 }) => {
+const fakeGh = ({ body, viewCode = 0, editCode = 0, target: scope = target }) => {
   const calls = [];
   let currentBody = body;
-  const issue = { number: target.issueNumber, body: 'Prove P vs NP.' };
+  const issue = { number: scope.issueNumber, body: 'Prove P vs NP.' };
   const command = async (strings, ...values) => {
     const text = strings.reduce((acc, part, i) => acc + part + (i < values.length ? values[i] : ''), '');
     calls.push(text);
     const ok = value => ({ code: 0, stdout: JSON.stringify(value), stderr: '' });
-    if (text === `gh api repos/${target.owner}/${target.repo}/issues/${target.issueNumber}`) return ok(issue);
-    if (text === `gh api repos/${target.owner}/${target.repo}/issues/${target.issueNumber}/sub_issues --paginate --slurp`) return ok([[]]);
-    if (text === `gh api repos/${target.owner}/${target.repo}/pulls/${target.prNumber}`) return viewCode === 0 ? ok({ number: target.prNumber, body: currentBody }) : { code: viewCode, stdout: '', stderr: 'HTTP 502: Bad Gateway' };
+    if (text === `gh api repos/${scope.owner}/${scope.repo}/issues/${scope.issueNumber}`) return ok(issue);
+    if (text === `gh api repos/${scope.owner}/${scope.repo}/issues/${scope.issueNumber}/sub_issues --paginate --slurp`) return ok([[]]);
+    if (text === `gh api repos/${scope.owner}/${scope.repo}/pulls/${scope.prNumber}`) return viewCode === 0 ? ok({ number: scope.prNumber, body: currentBody }) : { code: viewCode, stdout: '', stderr: 'HTTP 502: Bad Gateway' };
     if (text.startsWith('gh pr edit')) {
       const bodyFile = text.split('--body-file ')[1].trim();
       const editedBody = await readFile(bodyFile, 'utf8').catch(() => '');
@@ -90,6 +90,18 @@ await test('the merge gate restores "Fixes #567" before merging and does not blo
   assert.ok(edit, 'gh pr edit was called');
   assert.match(edit.editedBody, /Fixes #567/);
   assert.match(edit.editedBody, /Refs #567 and #568\./, 'the rest of the description is kept');
+});
+
+await test('a full body rewrite leaving only an Issue bullet regains its closing reference before merge', async () => {
+  const scope = { owner: 'example', repo: 'project', issueNumber: 696, prNumber: 710, argv: {} };
+  const body = '## Summary\n\nFeature added.\n\n- Issue: #696';
+  const gh = fakeGh({ body, target: scope });
+  assert.equal(await ensureIssueLinkBeforeMerge({ ...scope, ensureLink: gh.ensureLink }), null);
+  const edited = gh.calls.find(call => call.editedBody)?.editedBody;
+  assert.ok(edited?.includes(body));
+  assert.match(edited, /^Fixes #696$/m);
+  assert.equal(await ensureIssueLinkBeforeMerge({ ...scope, ensureLink: gh.ensureLink }), null);
+  assert.equal(gh.calls.filter(call => call.editedBody).length, 1);
 });
 
 await test('an already linked pull request is left alone', async () => {

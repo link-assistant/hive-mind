@@ -243,6 +243,7 @@ export class TelegramRateLimitTracker {
   constructor({ now = Date.now } = {}) {
     this.now = now;
     this.events = [];
+    this.waitingReplies = new Map();
     this.totalApiRequests = 0;
     this.messageRequests = 0;
     this.rateLimitResponses = 0;
@@ -618,29 +619,52 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
     throwIfAborted(signal);
   }
   async function admit(method, payload, priority, budget, signal) {
-    for (;;) {
-      const plan = tracker.planRequest(method, payload, { priority });
-      if (plan.action === 'send') return tracker.recordRequest(method, payload);
-
-      if (plan.action === 'hold' || plan.waitMs > budget.remainingMs) {
-        tracker.recordHeld(method, payload, plan, priority);
-        if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} held locally: priority=${priority} reason=${plan.reason} wait=${Math.ceil(plan.waitMs)}ms budget=${Math.max(0, Math.round(budget.remainingMs))}ms`);
-        throw createTelegramLocalThrottleError({ method, chatId: payload?.chat_id ?? null, retryAfterMs: plan.waitMs, reason: plan.reason });
+    const event = classifyTelegramRequest(method, payload);
+    const context = deliveryContext.getStore();
+    const direct = context?.stage === 'response' && method === 'sendMessage';
+    // A progress edit and a direct reply often wake at the same millisecond.
+    // Give replies the next paced slot, in update order across all clients of this bot.
+    const key = event.chatId;
+    const queue = tracker.waitingReplies?.get(key) ?? [];
+    const ticket = { order: context?.updateId ?? Infinity };
+    if (direct && key != null && tracker.waitingReplies) {
+      const position = queue.findIndex(other => other.order > ticket.order);
+      queue.splice(position < 0 ? queue.length : position, 0, ticket);
+      tracker.waitingReplies.set(key, queue);
+    }
+    try {
+      for (;;) {
+        const plan = tracker.planRequest(method, payload, { priority });
+        if (plan.action === 'send') {
+          const first = event.kind === 'message' && tracker.waitingReplies?.get(key)?.[0];
+          if (!first || first === ticket) return tracker.recordRequest(method, payload);
+          // Re-check after the head waiter has a chance to claim the slot.
+          Object.assign(plan, { action: priority === TELEGRAM_PRIORITY_LOW ? 'hold' : 'wait', waitMs: 20, reason: 'chat_pacing' });
+        }
+        const allowance = plan.reason === 'chat_pacing' ? budget.remainingMs : Math.min(budget.remainingMs, budget.networkMs);
+        if (plan.action === 'hold' || plan.waitMs > allowance) {
+          tracker.recordHeld(method, payload, plan, priority);
+          if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} held locally: priority=${priority} reason=${plan.reason} wait=${Math.ceil(plan.waitMs)}ms budget=${Math.max(0, Math.round(allowance))}ms`);
+          throw createTelegramLocalThrottleError({ method, chatId: payload?.chat_id ?? null, retryAfterMs: plan.waitMs, reason: plan.reason });
+        }
+        tracker.recordDelay(plan.waitMs);
+        if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} delayed ${Math.ceil(plan.waitMs)}ms: reason=${plan.reason}`);
+        budget.remainingMs -= plan.waitMs;
+        await wait(plan.waitMs, signal);
       }
-      tracker.recordDelay(plan.waitMs);
-      if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} delayed ${Math.ceil(plan.waitMs)}ms: reason=${plan.reason}`);
-      budget.remainingMs -= plan.waitMs;
-      await wait(plan.waitMs, signal);
+    } finally {
+      const at = queue.indexOf(ticket);
+      if (at >= 0) queue.splice(at, 1);
+      if (!queue.length && tracker.waitingReplies?.get(key) === queue) tracker.waitingReplies.delete(key);
     }
   }
-
   telegram.callApi = async function governedCallApi(method, payload = {}, ...rest) {
     const priority = getTelegramRequestPriority();
     const readOnly = method.startsWith('get');
     const context = deliveryContext.getStore();
     // The durable queue owns retries. A long wait becomes a saved 429
     // deadline instead of an ambiguous timeout during pacing.
-    const budget = { remainingMs: context?.durable ? Math.min(1250, maxWaitMs) : maxWaitMs };
+    const budget = { remainingMs: context?.durable ? Math.min(5000, maxWaitMs) : maxWaitMs, networkMs: context?.durable ? 1250 : maxWaitMs };
     const parent = rest[0]?.signal;
     const started = Date.now();
     const id = context?.id || deliveryId();

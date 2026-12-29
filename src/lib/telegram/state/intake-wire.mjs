@@ -30,8 +30,8 @@ export function post(port, packet, callbacks) {
     if (Array.isArray(value)) return value.map(encode);
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, encode(item)]));
   };
-  const { stage, durable, id, signal } = deliveryContext.getStore() || {};
-  port.postMessage({ packet: encode(packet), functions, context: encode({ stage, durable, id, signal }) }, [...transfers]);
+  const { stage, durable, id, updateId, signal } = deliveryContext.getStore() || {};
+  port.postMessage({ packet: encode(packet), functions, context: encode({ stage, durable, id, updateId, signal }) }, [...transfers]);
 }
 export function decode({ packet, functions }, invoke) {
   function visit(value) {

@@ -209,3 +209,39 @@ test('default heartbeat collects current process and disk figures asynchronously
   assert.ok(event.resources.disk.totalBytes > 0);
   assert.equal(event.eventLoopDelay, undefined);
 });
+
+test('when several clients wake together a direct reply keeps the next slot in update order', { timeout: 5000 }, async () => {
+  const { deliveryContext } = await import('../src/lib/telegram/delivery.mjs');
+  let time = 10000;
+  const tracker = new TelegramRateLimitTracker({ now: () => time });
+  const pending = [];
+  const sent = [];
+  const client = () =>
+    installTelegramRateLimitTracker(
+      {
+        callApi: async (method, payload) => {
+          sent.push([method, payload.text, time]);
+          return true;
+        },
+      },
+      { tracker, sleep: ms => new Promise(resolve => pending.push({ at: time + ms, resolve })) }
+    );
+  const chat = { chat_id: -5 };
+  tracker.recordRequest('sendMessage', chat);
+  const deliver = (updateId, method) => deliveryContext.run({ durable: true, stage: 'response', updateId }, () => client().callApi(method, { ...chat, text: String(updateId) }));
+  const done = Promise.all([deliver(1, 'editMessageText'), deliver(3, 'sendMessage'), deliver(2, 'sendMessage')]);
+  for (let round = 0; round < 10 && pending.length; round++) {
+    time = Math.min(...pending.map(w => w.at));
+    for (const w of pending.splice(0))
+      if (w.at <= time) w.resolve();
+      else pending.push(w);
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  await done;
+  assert.deepEqual(sent, [
+    ['sendMessage', '2', 11000],
+    ['sendMessage', '3', 12000],
+    ['editMessageText', '1', 13000],
+  ]);
+  assert.equal(tracker.waitingReplies.size, 0);
+});

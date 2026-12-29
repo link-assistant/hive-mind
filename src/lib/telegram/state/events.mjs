@@ -150,7 +150,7 @@ export function createEvents(db, transaction, now, retentionDays, readReceipt) {
           payload[field] = stripTelegramMarkdown(payload[field]);
         }
         try {
-          const result = await deliveryContext.run({ durable: true, stage: 'response', signal }, () => send(intent.method, uploads.restore(payload, intent.tokens), { signal }));
+          const result = await deliveryContext.run({ durable: true, stage: 'response', updateId: intent.id, signal }, () => send(intent.method, uploads.restore(payload, intent.tokens), { signal }));
           if (immediate) immediate.result = result;
           return result;
         } catch (error) {

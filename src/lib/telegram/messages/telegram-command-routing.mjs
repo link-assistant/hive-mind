@@ -4,6 +4,8 @@
  * but the Bot API has no complete roster of ordinary group members.
  * @see https://github.com/link-assistant/hive-mind/issues/4101
  */
+import { boundedProbe } from '../../runtime/probe-deadline.mjs';
+import { performance } from 'node:perf_hooks';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createLinksStore } from '../state/state-links.mjs';
@@ -125,7 +127,7 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
     const signal = AbortSignal.timeout(MEMBERSHIP_TIMEOUT_MS);
     // Low priority keeps the rate governor from waiting/retrying on the polling
     // path. Telegraf accepts the abort signal via callApi's third argument.
-    const lookup = async (method, payload) => withTelegramRequestPriority(TELEGRAM_PRIORITY_LOW, () => ctx.telegram.callApi(method, { chat_id: chatId, ...payload }, { signal }));
+    const lookup = async (method, payload) => boundedProbe(method, () => withTelegramRequestPriority(TELEGRAM_PRIORITY_LOW, () => ctx.telegram.callApi(method, { chat_id: chatId, ...payload }, { signal })), signal);
     const result = Promise.allSettled([lookup('getChatAdministrators', { return_bots: true }), discovery && !ids.length ? lookup('getChatMemberCount') : null, ...ids.map(id => lookup('getChatMember', { user_id: id }))])
       .then(async ([admins, memberCount, ...members]) => {
         if (checks.get(chatId)?.result !== result || known !== knownPeers.get(chatId)) return 'unknown'; // Membership changed while the lookup was in flight.
@@ -139,18 +141,22 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
           const member = members[index].status === 'fulfilled' ? members[index].value : null;
           if (member?.user?.id !== id) uncertain = true;
           else if (member.status === 'left' || member.status === 'kicked' || (member.status === 'restricted' && !member.is_member)) next.delete(id);
-          else if (member.user.is_bot && isMember(member)) peerPresent = true;
+          else if (member.user.is_bot && isMember(member)) {
+            peerPresent = true;
+            next.add(id);
+          } else uncertain = true;
         }
         for (const user of peerAdmins) next.add(user.id);
         if (!samePeers(known, next)) {
           await setKnownPeers(chatId, next);
-          if (knownPeers.get(chatId) !== (next.size ? next : undefined)) return 'addressed';
+          if (knownPeers.get(chatId) !== (discovery || next.size ? next : undefined)) return 'unknown';
         }
         discovery?.observeCandidates(ctx, otherAdmins, id => isKnown(chatId, id));
-        if (peerPresent) return 'addressed';
+
         // A failed read is not evidence that this bot is alone.
         if (uncertain) log('Could not verify membership. Deferring command.');
         if (uncertain || memberCount.status === 'rejected') return { unknown: true, after: 1000 * Math.max(...[admins, memberCount, ...members].map(item => Number(item.reason?.response?.parameters?.retry_after) || 0)) };
+        if (peerPresent) return 'addressed';
         const accountedFor = new Set([selfId, ...adminList.map(({ user }) => user?.id)].filter(Number.isSafeInteger)).size;
         return memberCount.value === accountedFor ? 'solo' : 'discover';
       })
@@ -232,24 +238,46 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
     if (command && message.from?.is_bot) return discovery.reply(ctx);
     if (!bareCommand) return dispatch();
     async function routeBare() {
+      const began = performance.now();
       const membership = await requiresAddress(ctx, chatId, selfId);
-      if (membership === 'unknown' || membership?.unknown) return ctx.intake?.defer(membership.after);
-      if (membership === 'addressed') return ctx.intake?.reject('peer present');
+      log('update=' + ctx.update.update_id + ' membership=' + (membership?.unknown ? 'unknown' : membership) + ' elapsedMs=' + Math.round(performance.now() - began));
+      const route = async (decision, after) => {
+        const known = knownPeers.get(chatId);
+        const intake = ctx.intake;
+        if (intake?.elect && !message.from?.is_bot) {
+          if (intake.eligible?.() === false) return decision === 'dispatch' ? dispatch() : intake.reject('policy');
+          const outcome = await intake.elect([...(known ?? [])]);
+          log('update=' + ctx.update.update_id + ' ownership=' + outcome);
+          if (outcome === 'stale') return;
+          if (outcome === 'wait') return intake.defer(after, true);
+          if (outcome === 'other') return intake.reject('peer owns command');
+          if (outcome === 'external') return intake.reject('external peer');
+          if (intake.eligible?.() === false) return intake.reject('policy');
+          if (known !== knownPeers.get(chatId)) return intake.defer(after);
+          if (outcome === 'uncoordinated') return intake.retried ? intake.reject('peer present') : intake.defer(after, true);
+          if (decision === 'peer' && known?.size) return dispatch();
+        }
+        if (decision === 'peer') return intake?.reject('peer present');
+        if (decision === 'unknown') return intake?.defer(after);
+        return dispatch();
+      };
+      if (membership === 'unknown' || membership?.unknown) return route('unknown', membership.after);
+      if (membership === 'addressed') return route('peer');
       const pending = discovery?.waitForDiscovery(ctx, knowsPeer, membership === 'discover');
-      if (!pending) return dispatch();
+      if (!pending) return route('dispatch');
       // A later Telegram polling batch can contain the identity reply. Holding
       // this update open would prevent Telegraf from reading that batch.
       void runInBackground(
         async () => {
           const verified = await pending;
-          if (knownPeers.get(chatId)?.size) return ctx.intake?.reject('peer present');
-          if (!verified) return ctx.intake?.defer();
+          if (knownPeers.get(chatId)?.size) return route('peer');
+          if (!verified) return route('unknown');
           // A reply or a new peer's probe can expose another candidate during
           // the first round. Give the live probes one bounded round to finish.
           const followUp = discovery.waitForDiscovery(ctx, knowsPeer, false);
-          if (followUp && !(await followUp)) return ctx.intake?.defer();
-          if (knownPeers.get(chatId)?.size) return ctx.intake?.reject('peer present');
-          await dispatch();
+          if (followUp && !(await followUp)) return route('unknown');
+          if (knownPeers.get(chatId)?.size) return route('peer');
+          await route('dispatch');
         },
         { label: 'Telegram command discovery', onError: onError && (error => onError(error, ctx)) }
       );

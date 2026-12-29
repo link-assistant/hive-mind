@@ -4,7 +4,7 @@ import { deliveryContext } from '../delivery.mjs';
 import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
 import { answer, decode, post, settle } from './intake-wire.mjs';
 
-const receiptMethods = ['notice', 'defer', 'membership', 'reserveDirect', 'reserve', 'identify', 'retryReply', 'reply', 'expectedCard', 'failedReply', 'sendLater', 'launch', 'progressCard', 'beginLookup', 'lookupProgress', 'waitLookup', 'saveResult', 'noReply', 'createIssue', 'reject'];
+const receiptMethods = ['elect', 'notice', 'defer', 'membership', 'reserveDirect', 'reserve', 'identify', 'retryReply', 'reply', 'expectedCard', 'failedReply', 'sendLater', 'launch', 'progressCard', 'beginLookup', 'lookupProgress', 'waitLookup', 'saveResult', 'noReply', 'createIssue', 'reject'];
 const attempt = result => result && { sessionId: result.sessionId, executionUuid: result.executionUuid, preparation: result.preparation };
 export async function openBackgroundIntake(dir, { startedAt, retentionDays, buffered = false } = {}) {
   const worker = new Worker(new URL('./intake-worker.mjs', import.meta.url), { workerData: { dir, options: { startedAt, retentionDays, buffered } }, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: 96 } });

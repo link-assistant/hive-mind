@@ -194,8 +194,10 @@ export async function installIntakeWithStore(bot, { dir, startedAt, allowed, log
           console.warn('[intake] Duplicate notice unavailable', error.response?.error_code || 'network');
         }
       },
-      defer: async after => {
+      eligible: () => allowed(ctx),
+      defer: async (after, silent = false) => {
         if (!allowed(ctx)) return receipt.reject('policy');
+        if (silent) return receipt.defer(after);
         if (parseTelegramCommandPrefix(m.text)?.command === 'auth') {
           // This command may contain credentials. Its body is never journaled.
           if (!(await receipt.reject('authentication input withheld')).changes) return;
@@ -207,7 +209,10 @@ export async function installIntakeWithStore(bot, { dir, startedAt, allowed, log
         return changed;
       },
       reject: async reason => {
-        if (!(await receipt.reject(reason)).changes || !notice || !allowed(ctx)) return;
+        if (!(await receipt.reject(reason)).changes || !allowed(ctx) || reason !== 'peer present') return;
+        if (!notice) {
+          return sendWithReceipt(receipt, api, 'sendMessage', { ...route, message_thread_id: m.message_thread_id, reply_to_message_id: m.message_id, text: 'Command not dispatched. Multiple bots are present and ownership could not be verified.' }, []).catch(error => console.warn('[intake] Routing notice unavailable', error.response?.error_code || 'network'));
+        }
         const payload = { ...route, message_id: notice, text: 'Command not dispatched. Multiple bots are present.' };
         try {
           await sendWithReceipt(receipt, api, 'editMessageText', payload, []);

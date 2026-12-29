@@ -133,6 +133,7 @@ test('Dec 29 — stalled merge, detached launcher and membership leave polling, 
     wait.resolve();
     const observer = new DatabaseSync(join(dir, 'telegram-intake.sqlite'), { readOnly: true });
     try {
+      observer.exec('PRAGMA busy_timeout=200');
       const notices = observer.prepare('SELECT count(*) AS n FROM notices WHERE bot=10');
       await until(() => notices.get().n === 2);
     } finally {

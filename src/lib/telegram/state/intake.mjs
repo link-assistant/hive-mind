@@ -16,6 +16,7 @@ import { deliveryOutcome } from '../delivery.mjs';
 import { installIntakeWithStore } from './intake-client.mjs';
 import { startupEvidence, taskUuidPattern } from '../../cli/tasks/launch-failure.mjs';
 import { scanIntakeLog } from './intake-log.mjs';
+import { peerOwnership } from './peer-ownership.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { constants, mkdir, open } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -172,6 +173,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
       throw error;
     }
   }
+  const peers = peerOwnership(db, transaction);
   const events = createEvents(db, transaction, now, retentionDays, readReceipt);
   const poll = pollingState(db, now, transaction);
   const results = createResultQueue({ db, transaction, now, readReceipt });
@@ -242,8 +244,10 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
           rejected ? 'rejected' : 'pending',
           ignored ? 'edited, forwarded or old' : refuseAuth ? 'authentication target or origin' : null
         );
-        if (inserted.changes) accepted.push(update.update_id);
-        else {
+        if (inserted.changes) {
+          accepted.push(update.update_id);
+          if (!rejected && !mention && ['group', 'supergroup'].includes(m.chat.type)) peers.capture(bot, update.update_id, m);
+        } else {
           const original = db.prepare('SELECT sender,intent,body FROM receipts WHERE bot=? AND id=?').get(bot, update.update_id);
           if (original && (original.sender !== m.from.id || original.intent !== intent || (original.body && !sameUpdate(original.body, sensitive ? authEnvelope(update, prefix.botMention) : update)))) throw new Error('Telegram command identity changed');
         }
@@ -360,7 +364,10 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
     if (!row) return null;
     if (row.body && !sameUpdate(row.body, update)) throw new Error('Telegram command identity changed');
     if (!run("UPDATE receipts SET state='routing',attempts=attempts+1,next=? WHERE bot=? AND id=? AND attempts=? AND state IN ('pending','routing') AND next<=?", now() + 60000, ...key, row.attempts, now()).changes) return false;
-    return bindReceipt(bot, row, messageOf(update));
+    const message = messageOf(update);
+    // Receipts pending during an upgrade predate the peer journal.
+    if (!parseTelegramCommandPrefix(message.text)?.botMention && ['group', 'supergroup'].includes(message.chat.type)) peers.capture(bot, row.id, message);
+    return bindReceipt(bot, row, message);
   }
   function bindReceipt(bot, row, message) {
     const key = [bot, row.id];
@@ -398,6 +405,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
       noReply: () => run("UPDATE receipts SET state='handled',reason='handler declined reply',body=NULL WHERE bot=? AND id=? AND state='claimed' AND attempts=?", ...key, row.attempts + 1),
       queueId: row.queue,
       attempt: row.attempts,
+      elect: known => peers.elect(bot, row, message.business_connection_id, known),
       membership: () => db.prepare("SELECT count(*) pending,min(next) retry FROM receipts WHERE bot=? AND chat=? AND topic=? AND state IN ('pending','routing') AND reason='membership unknown'").get(bot, row.chat, row.topic),
       resumeLookup: row.reason === 'waiting for connectivity' || row.reason === 'resume lookup',
       createIssue: (input, create) => issues.submit(bot, row.id, row.attempts + 1, input, create),

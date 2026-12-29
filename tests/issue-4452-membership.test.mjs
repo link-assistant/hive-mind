@@ -30,16 +30,18 @@ async function fixture(t) {
     if (method.startsWith('getChat')) {
       state.reads.push(method);
       if (state.delay) await state.delay;
+      if (method === 'getChatAdministrators' && state.throttle) throw Object.assign(new Error('slow down'), { response: { error_code: 429, parameters: { retry_after: 90 } } });
       if (state.offline) throw Object.assign(new Error('membership deadline'), { name: 'AbortError' });
+      if (method === 'getChatAdministrators' && state.admins) return state.admins;
       if (method === 'getChatAdministrators') return state.peer ? [{ user: { id: 45, is_bot: true, username: 'hive_mind_bot' } }] : [];
       return state.peer ? 2 : 1;
     }
     state.writes.push([method, payload]);
     return { message_id: payload.message_id || 600 + state.writes.length, chat: { id: payload.chat_id }, message_thread_id: payload.message_thread_id, reply_to_message: { message_id: payload.reply_to_message_id } };
   });
-  state.boot = async () => {
+  state.boot = async (id = 10) => {
     const bot = new Telegraf('fixture');
-    bot.botInfo = { id: 10, username: 'test_bot', is_bot: true };
+    bot.botInfo = { id, username: 'test_bot', is_bot: true };
     state.start = await installIntake(bot, options);
     installTelegramCommandRouting(bot, { identity: { startedAt: 90, getVersion: () => '1.0.0' } });
     registerSolveQueueCommand(bot, { isOldMessage: () => false, isForwardedOrReply: () => false, isGroupChat: () => true, isTopicAuthorized: options.allowed, addBreadcrumb: async () => {}, getSolveQueue: () => ({ formatDetailedStatus: async () => 'Test queue' }) });
@@ -234,4 +236,53 @@ test('the prefix gate protects every tool alias, bare fallback and sensitive inp
   await state.poll(update(500, '/auth private-input'));
   assert.match(state.writes.at(-1)[1].text, /input was not saved/);
   assert.doesNotMatch(JSON.stringify(intakeHealth(state.dir)), /private-input/);
+});
+
+for (const offline of [true, false])
+  test('two authorized peers with different update IDs elect one durable owner, offline=' + offline, async t => {
+    const state = await fixture(t);
+    state.admins = [10, 45].map(id => ({ user: { id, is_bot: true, username: 'hive_mind_' + id } }));
+    state.offline = offline;
+    const first = state.bot;
+    await state.boot(45);
+    const second = state.bot;
+    const input = update(90);
+    const copy = { ...input, update_id: 9000 };
+    const store = await openIntake(state.dir, { now: () => state.time });
+    try {
+      store.capture(10, [input]);
+      store.capture(45, [copy]);
+      await Promise.all([first.handleUpdate(input), second.handleUpdate(copy)]);
+      for (const id of [10, 45]) await store.deliver(id, first.telegram.callApi.bind(first.telegram));
+      assert.equal(state.writes.length, 1);
+      assert.equal(state.launches.length, offline ? 0 : 1);
+      state.offline = false;
+      state.time += 30000;
+      for (const id of [45, 10]) {
+        await state.boot(id);
+        await state.bot.handleUpdate(id === 45 ? copy : input);
+      }
+      assert.equal(state.launches.length, 1);
+      assert.equal(state.writes.filter(([method]) => method === 'sendMessage').length, 1);
+      assert.equal(state.writes.at(-1)[1].text, 'Running');
+    } finally {
+      store.close();
+    }
+  });
+test('a successful count cannot override an administrator 429 or shorten its deadline on restart', async t => {
+  const state = await fixture(t);
+  state.offline = false;
+  state.throttle = true;
+  await state.poll(update(99));
+  state.time += 89000;
+  state.throttle = false;
+  await state.boot();
+  await state.drain();
+  assert.equal(state.reads.length, 2);
+  assert.equal(state.launches.length, 0);
+  state.time += 1100;
+  await state.drain();
+  assert.equal(state.launches.length, 1);
+  assert.equal(state.writes.length, 1);
+  assert.equal(state.writes[0][1].text, 'Running');
 });

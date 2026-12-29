@@ -23,7 +23,7 @@ test('malformed global JSON stops repair without exposing input or changing othe
   const skill = path.join(home, '.claude', 'skills', 'unapproved', 'SKILL.md');
   await mkdir(path.dirname(skill), { recursive: true });
   await writeFile(skill, 'keep until safe repair');
-  await assert.rejects(runAgentConfigAudit({ homeDir: home }), error => /unsafe|invalid|unparseable/i.test(error.message) && !error.message.includes('sentinel'));
+  await assert.rejects(runAgentConfigAudit({ homeDir: home }), error => /claude JSON INVALID_FORMAT/.test(error.message) && !error.message.includes('sentinel'));
   assert.equal(await readFile(settings, 'utf8'), input);
   assert.equal(await readFile(skill, 'utf8'), 'keep until safe repair');
 });
@@ -42,7 +42,7 @@ for (const kind of ['symlink', 'hardlink']) {
     );
     assert.ok((await readFile(auth, 'utf8')) === input, 'protected credential bytes must remain unchanged');
     assert.ok((await stat(auth)).ino === identity.ino, 'protected credential inode must remain unchanged');
-    assert.match(error?.message || '', /unsafe|link/i);
+    assert.match(error?.message || '', /UNSAFE_LINK/);
   });
 }
 
@@ -196,7 +196,7 @@ test('malformed TOML stops repair without exposing configuration or changing oth
   await mkdir(path.dirname(skill), { recursive: true });
   await writeFile(skill, 'preserve until configuration can be parsed');
   await writeFile(config, input);
-  await assert.rejects(runAgentConfigAudit({ homeDir: home }), error => /unsafe|invalid|unparseable/i.test(error.message) && !error.message.includes('sentinel'));
+  await assert.rejects(runAgentConfigAudit({ homeDir: home }), error => /codex TOML INVALID_FORMAT/.test(error.message) && !error.message.includes('sentinel'));
   assert.equal(await readFile(config, 'utf8'), input);
   assert.equal(await readFile(skill, 'utf8'), 'preserve until configuration can be parsed');
 });

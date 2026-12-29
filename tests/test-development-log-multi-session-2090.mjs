@@ -126,7 +126,7 @@ try {
     async (strings, ...values) => {
       const command = strings.reduce((text, part, index) => `${text}${part}${values[index] ?? ''}`, '');
       if (command.startsWith('git commit')) commits.push({ cwd, command });
-      return { code: command.startsWith('git diff') ? 1 : 0, stdout: '', stderr: '' };
+      return { code: command.startsWith('git diff --cached --quiet') || command.startsWith('git check-ignore') ? 1 : 0, stdout: '', stderr: '' };
     };
 
   let sessionId = null;

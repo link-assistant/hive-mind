@@ -57,3 +57,92 @@ test('a readable df still reports the free space', async () => {
   assert.deepEqual(result, { availableGiB: 2, dataRoot: '/var/lib/docker' });
   assert.deepEqual(lines, ["[VERBOSE] isolation-runner: Docker data root '/var/lib/docker' has 2.0 GiB free"]);
 });
+
+test('socket client measures both daemon stores, never its own mount or a host state snapshot', async () => {
+  const commands = [];
+  const warnings = [];
+  let fail = false;
+  const getDollar =
+    async () =>
+    () =>
+    async (strings, ...values) => {
+      const command = strings.join(' ') + values.join(' ');
+      commands.push(command);
+      if (command.startsWith('docker info')) return { code: 0, stdout: '/var/lib/docker' };
+      if (fail) return { code: 125, stdout: 'fs\nroot 1 2 100 0% /', stderr: 'mount denied' };
+      return { code: 0, stdout: 'fs\nroot 1 2 ' + (command.includes('/var/lib/containerd') ? '1048576' : '2097152') + ' 0% /disk' };
+    };
+  const opts = { getDollar, socketMounted: true, containerized: true, storageDriver: 'overlayfs', image: 'task:local', logger: { warn: m => warnings.push(m) }, snapshot: () => ({ availableBytes: 999 }) };
+  assert.equal((await checkDockerDiskSpace(false, opts)).availableGiB, 1);
+  assert.equal(commands.length, 3);
+  for (const command of commands.slice(1)) assert.match(command, /^docker run --rm --pull=never --network none .*readonly/);
+  const ordinarySocket = await checkDockerDiskSpace(false, { ...opts, socketMounted: false });
+  assert.equal(ordinarySocket.source, 'docker-daemon');
+  assert.equal(ordinarySocket.availableGiB, 1);
+  fail = true;
+  assert.equal(await checkDockerDiskSpace(false, opts), null);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(await checkDockerDiskSpace(false, opts), null);
+  assert.equal(commands.length, 10, 'An unrelated Docker error must not be retried');
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /unknown.*mount denied/);
+});
+
+test('snapshot and recovery admission measure the daemon without relying on startup options', async () => {
+  let free = 12;
+  const getDollar =
+    async () =>
+    () =>
+    async (strings, ...args) => {
+      if (strings[0].startsWith('docker info')) return { code: 0, stdout: args[0].includes('Driver') ? 'overlayfs' : '/custom/docker' };
+      assert.match(strings[0], /^docker run --rm --pull=never/);
+      const space = args.includes('-Pi') ? free : args[0].includes('/var/lib/containerd') ? 1048576 : 2097152;
+      return { code: 0, stdout: 'fs\nroot 1 2 ' + space + ' 0% /disk' };
+    };
+  const opts = { containerized: true, requireRoot: true, getDollar };
+  const measured = await checkDockerDiskSpace(false, opts);
+  assert.equal(measured.availableGiB, 1);
+  assert.equal(measured.samples.length, 2);
+  free = 0;
+  assert.equal((await checkDockerDiskSpace(false, opts)).reason, 'inodes');
+});
+
+test('a nested daemon refusing cgroup domain controllers can still bound the read-only df probe', async () => {
+  const commands = [];
+  const scripts = [];
+  const getDollar =
+    async () =>
+    () =>
+    async (strings, ...values) => {
+      const command = strings.join(' ') + values.join(' ');
+      if (command.startsWith('docker info')) return { code: 0, stdout: '/var/lib/docker' };
+      commands.push(command);
+      if (command.includes('--memory')) return { code: 125, stderr: 'docker: Error response from daemon: unable to apply cgroup configuration: cannot enter cgroupv2 "/sys/fs/cgroup/docker" with domain controllers -- it is in an invalid state' };
+      if (command.includes('--ulimit data=33554432:')) return { code: 125, stderr: 'unable to init seccomp: error adding seccomp filter rule for syscall fstatfs64: cannot allocate memory' };
+      scripts.push(values.slice(2));
+      return { code: 0, stdout: 'fs\nroot 1 2 1048576 0% /disk' };
+    };
+  const disk = await checkDockerDiskSpace(false, { containerized: true, storageDriver: 'overlay2', image: 'local', requireRoot: true, getDollar });
+  assert.equal(disk?.availableGiB, 1);
+  assert.equal(commands.length, 3);
+  for (const command of commands.slice(1)) {
+    assert.match(command, /--entrypoint sh/);
+    assert.match(command, /--security-opt no-new-privileges/);
+    assert.match(command, /--pids-limit 16/);
+    assert.match(command, /--network none --read-only --cap-drop ALL/);
+    assert.doesNotMatch(command, /--cgroup-parent|--privileged/);
+  }
+  assert.deepEqual(
+    scripts.map(([, flag]) => flag),
+    ['-Pk', '-Pi']
+  );
+  for (const [script, flag] of scripts) {
+    assert.match(script, /^ulimit -d 32768 && exec df /);
+    if (process.platform === 'linux') {
+      const { execFile } = await import('node:child_process');
+      const { promisify } = await import('node:util');
+      const { stdout } = await promisify(execFile)('sh', ['-c', script, 'df', flag, '/']);
+      assert.ok(parseDfAvailableKb(stdout) > 0);
+    }
+  }
+});

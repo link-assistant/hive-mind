@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { interruptibleDelay } from '../../../runtime/interruptible-sleep.mjs';
+import { networkFailure } from '../../../network/policy.mjs';
 import { networkRetryBudgetMs, networkMaxDelayMs } from '../../../network/retry-window.mjs';
 import { hasNetworkEof, isTlsInterruption } from '../../../runtime/errors/transient-errors.mjs';
 import { retryLimits } from '../../../config/config.mjs';
@@ -47,6 +48,8 @@ export const matchesHttpStatus = (lowerText, codePattern, phrases = []) => {
 export const classifyRetryableError = value => {
   const message = normalizeMessage(value);
   const lower = message.toLowerCase();
+  const fault = networkFailure(value);
+  if (['certificate', 'cancelled', 'proxy-authentication'].includes(fault.code)) return { message, isRetryable: false, isCapacity: false, label: fault.code };
 
   // Issue #2161: account/subscription-level blocks ("Your organization has
   // disabled Claude subscription access for Claude Code", "You do not have
@@ -243,6 +246,7 @@ export const classifyRetryableError = value => {
     return { message, isRetryable: true, isCapacity: false, label: 'Internal server error (500)' };
   }
 
+  if (fault.retry && !['service', 'throttled'].includes(fault.code)) return { message, isRetryable: true, isCapacity: false, network: true, label: 'Interrupted provider transport' };
   return { message, isRetryable: false, isCapacity: false, label: null };
 };
 

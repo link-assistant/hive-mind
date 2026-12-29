@@ -118,6 +118,14 @@ test('case A before: the old call disagrees forever although GitHub says CLEAN',
   assert.match(consensus.reasons[0], /CheckRuns: failure — evals \(manual\) \(failure\)/);
 });
 
+test('CLEAN does not waive a third-party quality gate on the current head', async () => {
+  const check = { name: 'Codacy', provider: 'codacy-production', status: 'completed', conclusion: 'action_required' };
+  const consensus = await checkCIConsensus({ ...caseADeps, getDetailedCIStatus: async () => ({ status: 'failure', checks: [check], failedChecks: [check], sha: caseADeps.sha }), mergeStatus: CLEAN });
+  assert.equal(consensus.mechanisms.checkRunsAPI.complete, false);
+  assert.equal(consensus.mechanisms.checkRunsAPI.status, 'failure');
+  assert.equal(consensus.allAgree, false);
+});
+
 test('case A after: a failed workflow_dispatch run on HEAD does not hold the merge', async () => {
   const consensus = await checkCIConsensus(caseADeps);
   assert.equal(consensus.allAgree, true);
@@ -125,12 +133,11 @@ test('case A after: a failed workflow_dispatch run on HEAD does not hold the mer
   assert.match(consensus.mechanisms.checkRunsAPI.note, /out-of-band workflow runs \(workflow_dispatch\)/);
 });
 
-test('case A after: CLEAN/MERGEABLE overrides a stale failure exactly like getMergeBlockers (#2031)', async () => {
+test('case A after: CLEAN/MERGEABLE alone cannot establish supersession (#2031)', async () => {
   const unknownSuite = { ...caseA.ciStatus, checks: caseA.ciStatus.checks.map(check => ({ ...check, checkSuiteId: check.checkSuiteId === 202 ? 999 : check.checkSuiteId })) };
   assert.equal((await checkCIConsensus({ ...caseADeps, getDetailedCIStatus: async () => unknownSuite })).allAgree, false, 'no CLEAN state → still blocked');
   const consensus = await checkCIConsensus({ ...caseADeps, getDetailedCIStatus: async () => unknownSuite, mergeStatus: CLEAN });
-  assert.equal(consensus.allAgree, true);
-  assert.match(consensus.mechanisms.checkRunsAPI.note, /CLEAN\/MERGEABLE/);
+  assert.equal(consensus.allAgree, false);
   for (const mergeStatus of [
     { ...CLEAN, mergeStateStatus: 'UNSTABLE' },
     { ...CLEAN, mergeStateStatus: 'BLOCKED' },
@@ -182,7 +189,7 @@ test('case A, /merge queue: checkPRCIStatus drops out-of-band checks before deci
   assert.equal((await dropOutOfBandChecks(pullRequestFailure, loadRuns)).checks, pullRequestFailure);
   const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'lib/github/merge/merge.mjs'), 'utf8');
   const body = source.slice(source.indexOf('export async function checkPRCIStatus'), source.indexOf('export async function checkPRCIStatus') + 6000);
-  assert.match(body, /checkSuiteId: check\.check_suite\?\.id/);
+  assert.match(source, /checkSuiteId: check\.check_suite\?\.id/);
   assert.match(body, /dropOutOfBandChecks\(allChecks/);
   // Issue #4258: the decision comes from the shared CI-state summary of the filtered checks.
   assert.match(body, /summarizeCheckStates\(prChecks\)/);

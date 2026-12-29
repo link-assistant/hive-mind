@@ -159,6 +159,7 @@ test('no bot command blocks the event loop on a slow dependency', async () => {
       replies.some(event => /SwarmMindBot Help/.test(event.payload?.text || '')),
       `/help must be answered while the other commands wait on slow dependencies\n${context}`
     );
+    assert.ok(!output.includes('safeReply ✗ uncertain'), 'The fake Bot API must acknowledge routed replies');
     // Only stalls that end after the bot fetched the commands are theirs; module loading at startup is not.
     // Time the main thread waited for a CPU on a loaded host is not the bot's either.
     const stalls = events.slice(fetched).filter(event => event.type === 'stall');

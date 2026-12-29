@@ -1,0 +1,171 @@
+/** @hive-mind-test-suite default */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { join } from 'node:path';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { controllerStatus } from '../src/lib/telegram/solve/queue-command.mjs';
+import { correlatedEvents, eventLines } from '../src/hive-manager/task/lib/correlated-events.mjs';
+import { summarizeTaskEvidence } from '../src/hive-manager/task/lib/evidence.mjs';
+import { formatLogLine } from '../src/lib/telegram/state/logger.mjs';
+
+test('controller excerpts use inclusive UTC bounds, distinguish mentions and withhold private payloads', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'controller-'));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  const task = { uuid: 'worker-1', sessionName: 'session-1' };
+  const attempt = { number: 1, startedAt: '2026-12-26T00:05:00Z', finishedAt: '2026-12-26T00:06:00Z' };
+  await writeFile(join(dir, 'telegram-bot-20261226.log'), ['2026-12-25T23:59:59Z INFO worker-1 SECRET', '2026-12-26T00:00:00Z INFO EVENT session_tracked {"sessionName":"session-1","token":"SECRET"}', 'bad-time INFO SECRET', '2026-12-26T00:11:00Z WARN another session mentioned worker-1 SECRET', '2026-12-26T00:11:00.001Z INFO worker-1 SECRET', '2026-12-26T00:04:00Z INFO EVENT session_completed {"sessionName":"session-10"}'].join('\n'));
+  await writeFile(join(dir, 'orchestrator.log'), '2026-12-26T00:06:00Z unrelated');
+  const result = await correlatedEvents(task, attempt, { dir });
+  assert.deepEqual(
+    result.sources[0].events.map(e => e.scope),
+    ['owned', 'mention']
+  );
+  assert.equal(result.sources[0].malformed, 1);
+  assert.equal(result.sources[1].state, 'no related entries');
+  assert.equal(result.sources[2].state, 'missing');
+  assert.doesNotMatch(JSON.stringify(result) + eventLines(result).join('\n'), /SECRET|session-1|worker-1/);
+  await writeFile(join(dir, 'root.log'), Array.from({ length: 40 }, (_, i) => '2026-12-26T00:06:' + String(i).padStart(2, '0') + 'Z heartbeat').join('\n'));
+  assert.equal((await correlatedEvents(task, attempt, { dir })).sources[2].truncated, true);
+  assert.match(formatLogLine('info', 'hello\nworld'), /\n\d{4}-.*Z INFO/);
+  assert.match(controllerStatus({ orchestratorStatus: 'online' }, { sessions: 0, handlers: 1, background: 2 }), /sessions 0 .*background jobs 2\nOrchestrator online/);
+});
+
+test('one turn is not delivery evidence and provider retries are distinct from failed tool calls', () => {
+  const text = ['{"type":"turn.started"}', '{"type":"error","message":"Reconnecting... 1/5"}', '{"type":"item.completed","item":{"type":"command_execution","exit_code":1,"command":"gh pr diff exhausted"}}', 'gh pr diff exhausted after 3 attempts'].join('\n');
+  const summary = summarizeTaskEvidence({ available: true, text }, { exitCode: 0 });
+  assert.equal(summary.possibleFalseSuccess, false);
+  assert.equal(summary.confirmedSuccess, undefined);
+  assert.equal(summary.failedCommands, 1);
+  assert.equal(summary.reconnects, 1);
+  assert.equal(summary.githubRetryExhaustions, 1);
+});
+
+test('bounded repair of a split completion does not consume another event or count a quoted result', () => {
+  const text = ['{"type":"item.completed","item":{"type":"mcp_tool_call","server":"playwright","tool":"navigate",', '2026-12-26T00:05:00Z [STDOUT] "status":"failed"}}', '{"type":"item.completed","item":', '{"type":"item.completed","item":{"type":"mcp_tool_call","server":"playwright","tool":"navigate","status":"completed"}}', '{"type":"item.completed","item":{"type":"command_execution","command":"probe","exit_code":1}}', 'echo {"type":"item.completed","item":{"type":"command_execution","command":"probe","exit_code":1}}'].join('\n');
+  const result = summarizeTaskEvidence({ available: true, text }, { exitCode: 0 });
+  assert.equal(result.failedCommands, 1);
+  assert.deepEqual(result.toolEvidence, { failedTools: 1, splitEvents: 1, incompleteEvents: 1, recoveredActions: 1, unconfirmedActions: 1 });
+  assert.equal(result.possibleFalseSuccess, false);
+});
+
+test('provider diagnostics preserve resume correlation without exporting turn identifiers or nested payloads', () => {
+  const prefix = '[STDERR] 2026-12-26T15:23:57.000Z WARN codex_app_server_protocol::protocol::thread_history: ';
+  const drop = prefix + 'dropping turn-scoped item for unknown turn id turn_id=private-turn item_id=private-';
+  const text = ['{"type":"thread.started","resumed":true}', drop + '1', drop + '2', drop + '1', prefix + 'analytics queue full', prefix + 'statsig flush failed', prefix + 'refresh models timed out', prefix + 'model cache TTL invalid', prefix + 'required MCP startup failed', prefix + 'WebSocket failed', prefix + 'responses_retry: retrying response stream', JSON.stringify({ type: 'item.completed', item: { type: 'command_execution', aggregated_output: drop + '3' } })].join('\n');
+  const result = summarizeTaskEvidence({ available: true, text }, { exitCode: 0 });
+  assert.deepEqual(result.providerEvidence, { unknownTurnDrops: 3, dropsDuringResume: 3, distinctDroppedTurns: 1, distinctDroppedPairs: 2, analyticsWarnings: 1, statsigWarnings: 1, modelRefreshTimeouts: 1, invalidCacheTtl: 1, requiredMcpWarnings: 1, webSocketWarnings: 1 });
+  assert.equal(result.providerRetries, 1);
+  assert.doesNotMatch(JSON.stringify(result), /private-/);
+  assert.equal(result.possibleFalseSuccess, false);
+});
+
+test('paired quota records and a replay are distinct from fallback, turn recovery and terminal success', () => {
+  const pair = ['{"type":"turn.started","turn_id":"private-turn"}', '{"type":"error","message":"Usage limit reached"}', '{"type":"turn.failed","error":{"message":"failed"}}'];
+  const text = [...pair, ...pair, '{"type":"error","message":"falling back to HTTP"}', '{"type":"turn.completed"}'].join('\n');
+  const result = summarizeTaskEvidence({ available: true, text }, { exitCode: 1 });
+  assert.deepEqual(result.providerEvidence, { quotaFailureRecords: 2, distinctQuotaFailures: 1, httpFallbackEvents: 1, laterTurnCompleted: true });
+  assert.equal(result.confirmedSuccess, undefined);
+});
+
+import { createBotLogger } from '../src/lib/telegram/state/logger.mjs';
+import { observeRootOutput } from '../src/lib/telegram/state/root-events.mjs';
+import { observeMemory } from '../src/lib/sessions/memory-report.mjs';
+
+test('retain live OOM evidence and recovery phases without treating quoted errors as events', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'memory-'));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  const bot = createBotLogger({ dir, mirrorConsole: false, now: () => new Date('2026-12-26T00:05:15Z') });
+  const session = { executionUuid: 'worker-1' };
+  const output = [];
+  const logEvent = (type, data) => {
+    output.push(type);
+    bot.event(type, data);
+  };
+  for (const oomKills of [1, 1, 2]) observeMemory(session, { cgroupMemory: { oomKills } }, { running: true, logEvent });
+  bot.event('session_recovery_lifecycle', { executionUuid: 'worker-1', kind: 'container', attempt: 1, phase: 'running', reason: 'ECONNRESET PRIVATE' });
+  bot.event('unknown_event', { executionUuid: 'worker-1', reason: 'session_completed PRIVATE' });
+  await bot.flush();
+  const window = await correlatedEvents({ uuid: 'worker-1' }, { number: 2, startedAt: '2026-12-26T00:05:00Z', finishedAt: '2026-12-26T00:06:00Z' }, { dir });
+  const text = eventLines(window).join('\n');
+  assert.match(text, /owned session_recovery_lifecycle .*phase=running .*recovery=1/);
+  assert.deepEqual(output, ['session_oom_observed', 'session_oom_observed']);
+  assert.match(text, /owned session_oom_observed .*oomKills=2/);
+  assert.doesNotMatch(text, /session_completed|ECONNRESET|PRIVATE|worker-1/);
+});
+
+test('real controller writers correlate a queue launch and transport error across a boot', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'boot-'));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  const options = { dir, mirrorConsole: false, bootId: 'a012abcd-1234', now: () => new Date('2026-12-26T00:05:15Z') };
+  const bot = createBotLogger(options);
+  const root = createBotLogger({ ...options, baseName: 'root' });
+  bot.event('queue_started', { executionUuid: 'worker-1', queueId: 'private-item' });
+  bot.heartbeat({ handlers: { running: 1, background: { running: 2 } } });
+  observeRootOutput(root, 'editMessageText failed PRIVATE ECONNRESET\nSECRET');
+  await bot.flush();
+  await root.flush();
+  const window = await correlatedEvents({ uuid: 'worker-1' }, { number: 1, startedAt: '2026-12-26T00:05:00Z', finishedAt: '2026-12-26T00:06:00Z' }, { dir });
+  const text = eventLines(window).join('\n');
+  assert.match(text, /telegram owned queue_started boot=a012abcd/);
+  assert.match(text, /root context transport_warning boot=a012abcd operation=editMessageText reason=ECONNRESET/);
+  assert.match(text, /handlers=1 background=2/);
+  assert.doesNotMatch(text, /SECRET|PRIVATE|private-item|worker-1/);
+});
+
+test('successful Pay3flow recovery separates a launcher heap hint from the actual exit', async () => {
+  const { reportRecoveryLifecycle } = await import('../src/lib/sessions/recovery-lifecycle.mjs');
+  const { normalizeLauncherEvidence } = await import('../src/lib/runtime/child-exit.mjs');
+  const { linkedTaskList } = await import('../src/hive-manager/task/lib/session-evidence.mjs');
+  const exitReason = 'memory-exhaustion (v8-heap-limit)';
+  const statusResult = { exitCode: 0, exitReason, memoryExhausted: true, oomKilled: false, cgroupMemory: { oomKills: 0 } };
+  let event;
+  await reportRecoveryLifecycle({
+    sessionInfo: { killRecoveryResumed: true },
+    sessionName: 'test',
+    statusResult,
+    running: false,
+    exitCode: 0,
+    phase: 'completed',
+    attempt: 2,
+    logEvent: (_, details) => {
+      event = details;
+    },
+  });
+  assert.equal(event.phase, 'completed');
+  assert.equal(event.reason, null);
+  assert.equal(event.launcherMemoryHint, 'successful-exit');
+  assert.equal(normalizeLauncherEvidence({ ...statusResult, exitCode: 134 }).exitReason, exitReason);
+  assert.equal(normalizeLauncherEvidence({ ...statusResult, exitCode: 1, memoryExhaustedReason: '[STDOUT] {"command":"V8"}' }).launcherMemoryHint, 'quoted-output');
+  const text = linkedTaskList('Executions\nExecution Status\nExit Code: 0\nExit Reason: ' + exitReason + '\nExecution Status\nExit Code: 134\nExit Reason: ' + exitReason, new Map());
+  assert.equal(text.match(/Exit Reason/g).length, 1);
+  assert.match(text, /launcherMemoryHint/);
+});
+
+test('request previews, quoted errors and optional MCP failures retain their meaning', () => {
+  const alerts = [];
+  observeRootOutput({ event: (_, data) => alerts.push(data) }, ['[telegram-send] sendMessage → chat=1 message=429 chars=55 text="ok"', 'editMessageText text="failed ECONNRESET"', 'getUpdates HTTP 429 Too Many Requests', 'sendMessage failed ECONNRESET'].join('\n'));
+  assert.deepEqual(alerts, [
+    { operation: 'getUpdates', reason: '429' },
+    { operation: 'sendMessage', reason: 'ECONNRESET' },
+  ]);
+  const summary = summarizeTaskEvidence({ available: true, text: 'WARN codex_core::mcp: optional mcp startup failed, not required' }, { exitCode: 0 });
+  assert.equal(summary.providerEvidence.mcpWarnings, 1);
+  assert.equal(summary.providerEvidence.requiredMcpWarnings, undefined);
+});
+
+test('short topic IDs and container labels correlate without overriding conflicting execution IDs', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'labels-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const task = { uuid: 'execution-a', chatId: -12345, threadId: 1 };
+  const startedAt = '2026-12-26T00:05:00Z';
+  const labels = { 'start-command.uuid': task.uuid };
+  const rows = [{ chatId: -12345, messageThreadId: 1 }, { chatId: -12345, messageThreadId: 2 }, { containerLabels: labels }, { executionUuid: 'execution-b', labels }];
+  await writeFile(join(dir, 'root.log'), rows.map((row, i) => new Date(Date.parse(startedAt) + i).toISOString() + ' INFO EVENT session_tracked ' + JSON.stringify(row)).join('\n'));
+  const report = await correlatedEvents(task, { number: 1, startedAt, finishedAt: startedAt }, { dir });
+  assert.deepEqual(
+    report.sources[2].events.map(event => event.scope),
+    ['mention', 'owned', 'mention']
+  );
+  assert.doesNotMatch(JSON.stringify(report), /execution-a|-12345/);
+});

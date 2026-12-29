@@ -375,7 +375,7 @@ export const ghWithRateLimitRetry = async (fn, options = {}) => {
   // shouldn't burn the transient-error retries, and vice versa.
   return retryGitHubOperation(fn, {
     label,
-    retryTruncatedReply: options.retryTruncatedReply === true,
+    retryTruncatedReply: options.retryTruncatedReply,
     maxAttempts: transientMaxAttempts,
     networkMaxAttempts: options.transientMaxAttempts ?? networkAttemptLimit('maxGitHubTransientRetries'),
     networkRetryBudgetMs: options.networkRetryBudgetMs,
@@ -497,7 +497,7 @@ export const wrapDollarWithGhRetry = (dollar, options = {}) => {
     if (operation.tool === 'git') {
       return (async () => {
         const { gitCmdRetry } = await import('../../lib.mjs');
-        return gitCmdRetry(() => dollar(strings, ...values), { label: `$git (${operation.subcommand})`, ...options });
+        return gitCmdRetry(() => dollar(strings, ...values), { label: `$git (${operation.subcommand})`, write: operation.subcommand === 'push', ...options });
       })();
     }
     const run = () => runTemplate(dollar, strings, ...values);

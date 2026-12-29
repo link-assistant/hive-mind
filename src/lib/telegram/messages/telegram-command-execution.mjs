@@ -5,7 +5,7 @@ import { describeChildExit } from '../../runtime/child-exit.mjs';
 import { promisify } from 'util';
 import { exec as execCallback } from 'child_process';
 import { formatFailedLaunchMessage as defaultFormatFailedLaunchMessage } from '../../logging/work-session-formatting.mjs';
-import { safeEditMessageText } from './telegram-safe-reply.mjs';
+import { updateProgress } from '../progress.mjs';
 import { selectContainerResourceLimitsForBackend } from '../../docker/container-resource-limits.mjs';
 import { markLaunchCompleted, markLaunchPending } from '../../sessions/monitor/launch-state.mjs';
 import { parseScreenExitMarkerPath } from '../../cli/start-screen-exit-marker.mjs';
@@ -112,20 +112,15 @@ function executeWithCommand(startScreenCmd, command, args, verbose = false) {
 export function buildExecuteAndUpdateMessage(deps) {
   const { resolveIsolation, ISOLATION_BACKEND, isolationRunner, CONTAINER_RESOURCE_LIMITS = null, VERBOSE, executeStartScreen, trackSession, untrackSession, recordLaunchFailure, AUTO_WATCH_MESSAGE, startAutoTerminalWatchForSession, bot, formatExecutingWorkSessionMessage, formatStartingWorkSessionMessage, formatFailedLaunchMessage = defaultFormatFailedLaunchMessage } = deps;
   return async function executeAndUpdateMessage(ctx, startingMessage, commandName, args, infoBlock, perCommandIsolation = null, tool = DEFAULT_TOOL, urlContext = null, { showLimits = false, limitsAtStart = null, locale = null, commandAlias = null } = {}) {
-    const { chat, message_id: msgId } = startingMessage;
     const messageThreadId = startingMessage.message_thread_id ?? ctx.message?.message_thread_id ?? null;
-    const telegramOptions = messageThreadId === null ? { verbose: VERBOSE } : { verbose: VERBOSE, message_thread_id: messageThreadId };
     const safeEdit = async text => {
-      try {
-        await safeEditMessageText(ctx.telegram, chat.id, msgId, undefined, text, telegramOptions);
-      } catch (e) {
-        console.error(`[telegram-bot] Failed to update message for ${commandName}: ${e.message}`);
-      }
+      await updateProgress(ctx, startingMessage, text, { verbose: VERBOSE, ...(messageThreadId != null && { message_thread_id: messageThreadId }) });
+      if (sessionInfo && startingMessage.message_id) sessionInfo.messageId = startingMessage.message_id;
     };
     const requesterUserId = ctx.from?.id ?? null; // Issue #1688: suppress duplicate /subscribe DM
     // #1927 review follow-up: persist the full args so a killed /solve can be
     //   resumed with its exact original invocation + `--resume <lastSessionId>`.
-    const baseSessionInfo = { chatId: ctx.chat.id, messageId: msgId, messageThreadId, startTime: new Date(), url: args[0], command: commandName, commandAlias, tool, infoBlock, urlContext, requesterUserId, showLimits, limitsAtStart, locale, args: Array.isArray(args) ? [...args] : undefined }; // #594: showLimits/limitsAtStart
+    const baseSessionInfo = { chatId: ctx.chat.id, messageId: startingMessage.message_id, ...(!startingMessage.message_id && ctx.message?.message_id && { replyToMessageId: ctx.message.message_id }), messageThreadId, startTime: new Date(), url: args[0], command: commandName, commandAlias, tool, infoBlock, urlContext, requesterUserId, showLimits, limitsAtStart, locale, args: Array.isArray(args) ? [...args] : undefined }; // #594: showLimits/limitsAtStart
     const iso = await resolveIsolation(perCommandIsolation, ISOLATION_BACKEND, isolationRunner, VERBOSE);
     let result, sessionInfo;
     let session = iso ? iso.runner.generateSessionId() : null;

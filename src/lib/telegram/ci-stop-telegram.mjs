@@ -7,6 +7,7 @@
 // replayed into the Telegram completion message, next to the pull request
 // comment that reportAutomationStop posts.
 
+import { stopCode, describeStopOutcome, mergeEvidence } from '../sessions/stop-outcome.mjs';
 import { CLOSED_ISSUE_HOLD_STATUS } from '../github/solve/closed-issue.mjs';
 import { parseSolveProgressEvent } from '../cli/solve/progress.mjs';
 import { readLogTextBounded } from '../logging/bounded-read.mjs';
@@ -81,12 +82,19 @@ export const buildCiStopSectionFromLog = logText => formatCiStopSection(parseCiS
  * @param {{readFile?: Function, verbose?: boolean}} [options]
  * @returns {Promise<string>}
  */
-export async function buildCiStopExtraSection(logPath, { readFile = null, verbose = false } = {}) {
+export async function buildCiStopExtraSection(logPath, { readFile = null, verbose = false, onStop, pullRequestState } = {}) {
   if (!logPath) return '';
   try {
     const logText = await readLogTextBounded(logPath, { readFile, verbose });
     const sections = [buildCiStopSectionFromLog(logText)];
     const event = parseSolveProgressEvent(logText);
+    const reason = stopCode(logText) || (event?.phase === 'finished' && event.decision === 'incomplete' && /^[a-z0-9_]{1,80}$/.test(event.mergeStop || '') ? event.mergeStop : null);
+    if (reason) {
+      const outcome = { reason, ...mergeEvidence(pullRequestState) };
+      onStop?.(outcome);
+      if (outcome.mergedAt) return describeStopOutcome(outcome);
+      if (!sections[0] && !event?.mergeStop) sections.push(describeStopOutcome(outcome));
+    }
     if (event?.phase === 'finished' && event.decision === 'held' && event.reason === 'issue_closed') sections.push(`ℹ️ ${CLOSED_ISSUE_HOLD_STATUS}`);
     if (event?.phase === 'finished' && event.decision === 'incomplete') {
       // Only replay machine reason codes. Raw GitHub stderr stays in the solve log.

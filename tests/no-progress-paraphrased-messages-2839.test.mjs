@@ -82,16 +82,16 @@ const checkRunPages = runs => [{ total_count: runs.length, check_runs: runs }];
 const stylistResponses = {
   'pulls/4 --jq .base.ref': 'main\n',
   'git/ref/heads/main': `${MAIN_HEAD}\n`,
-  [`commits/${MAIN_HEAD}/check-runs`]: checkRunPages([{ name: 'pipeline-check', status: 'completed', conclusion: 'failure' }]),
-  [`commits/${MAIN_HEAD}/status`]: [],
+  [`commits/${MAIN_HEAD}/check-runs`]: checkRunPages([{ id: 1, app: { slug: 'github-actions' }, head_sha: MAIN_HEAD, name: 'pipeline-check', status: 'completed', conclusion: 'failure' }]),
+  [`commits/${MAIN_HEAD}/status`]: [{ sha: MAIN_HEAD, total_count: 0, statuses: [] }],
   'pulls/4/commits': [
     [
       { sha: PLACEHOLDER, commit: { message: 'Initial commit with task details\n\nAdding .gitkeep for PR creation.' } },
       { sha: HEAD, commit: { message: 'Implement the requested component' } },
     ],
   ],
-  [`commits/${PLACEHOLDER}/check-runs`]: checkRunPages([{ name: 'pipeline-check', status: 'completed', conclusion: 'failure' }]),
-  [`commits/${PLACEHOLDER}/status`]: [],
+  [`commits/${PLACEHOLDER}/check-runs`]: checkRunPages([{ id: 1, app: { slug: 'github-actions' }, head_sha: PLACEHOLDER, name: 'pipeline-check', status: 'completed', conclusion: 'failure' }]),
+  [`commits/${PLACEHOLDER}/status`]: [{ sha: PLACEHOLDER, total_count: 0, statuses: [] }],
 };
 
 console.log('Issue #2839: paraphrased final messages are the same session outcome\n');

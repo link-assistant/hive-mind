@@ -96,6 +96,7 @@ test('atomic claims and rate-limited outgoing delivery remain independent', asyn
   let calls = 0;
   const send = async () => {
     calls++;
+    return { message_id: 12 };
   };
   await store.deliver(10, send);
   assert.equal(calls, 0);
@@ -358,10 +359,12 @@ test('an addressed resend resolves the bare pending card in the same topic after
   const store = await openIntake(dir, { now: () => time });
   const peer = update(31, '/fix@PeerBot —update-all-dependencies test/repo —auto-merge');
   const different = update(32, '/fix —update-all-dependencies test/repo');
-  store.capture(10, [original, peer, different], botInfo.username);
+  const solve = update(34, '/codex test/repo —auto-merge');
+  const ci = update(35, '/fix —ci-cd test/repo —auto-merge');
+  store.capture(10, [original, peer, different, solve, ci], botInfo.username);
   const first = store.begin(10, original);
   first.defer(0, { chat_id: 1, message_thread_id: 33, text: 'Pending' });
-  await store.deliver(10, async () => ({ message_id: 400 }));
+  await store.deliver(10, async () => ({ chat: { id: 1 }, message_thread_id: 33, message_id: 400 }));
   assert.equal(first.notice(), 400);
   store.close();
 
@@ -378,7 +381,16 @@ test('an addressed resend resolves the bare pending card in the same topic after
   await installIntake(bot, { dir, startedAt: original.message.date, allowed: () => true });
   const resend = update(33, '/fix@OWNbot https://github.com/test/repo --update-all-dependencies --auto-merge');
   resend.message.date = Math.floor(Date.now() / 1000);
-  const ctx = { botInfo, update: resend, telegram: { callApi: async (method, payload) => sent.push({ method, payload }) } };
+  const ctx = {
+    botInfo,
+    update: resend,
+    telegram: {
+      callApi: async (method, payload) => {
+        sent.push({ method, payload });
+        return { chat: { id: 1 }, message_thread_id: 33, message_id: payload.message_id };
+      },
+    },
+  };
   await middleware(ctx, async () => {
     assert.ok(ctx.intake.claim());
     ctx.intake.queue('one');
@@ -392,7 +404,7 @@ test('an addressed resend resolves the bare pending card in the same topic after
       .due(10)
       .map(u => u.update_id)
       .sort(),
-    [31, 32]
+    [31, 32, 34, 35]
   );
 });
 
@@ -555,10 +567,10 @@ test('only committed, distinct receipt IDs are logged for polling and webhooks',
   const ignored = update(90);
   ignored.message.from.is_bot = true;
   const bot = { botInfo: { id: 10 }, use() {}, handleUpdate() {}, telegram: { callApi: async () => [ignored, update(91)] } };
-  await installIntake(bot, { dir, startedAt: 90, allowed: () => true, logReceipt: (bot, id) => seen.push([bot, id]) });
+  await installIntake(bot, { dir, startedAt: 90, allowed: () => true, webhookSecret: 'fixture', logReceipt: (bot, id) => seen.push([bot, id]) });
   await bot.telegram.callApi('getUpdates');
   await bot.telegram.callApi('getUpdates');
-  await bot.handleUpdate(update(92), {});
+  await bot.handleUpdate(update(92), { req: { headers: { 'x-telegram-bot-api-secret-token': 'fixture' } } });
   assert.deepEqual(seen, [
     [10, 91],
     [10, 92],
@@ -606,3 +618,80 @@ for (const success of [true, false])
     assert.equal(receipt.launches.length, 1);
     if (!success) assert.equal(receipt.launches[0].code, 'ETIMEDOUT');
   });
+
+test('a failed placeholder and a lost result response cannot be replayed by the outbox after restart', async t => {
+  const { runLookup } = await import('../src/lib/telegram/progress.mjs');
+  const dir = directory(t);
+  let middleware;
+  const botInfo = { id: 10 };
+  await installIntake(
+    {
+      botInfo,
+      use(fn) {
+        middleware = fn;
+      },
+      handleUpdate() {},
+      telegram: { callApi: async () => [] },
+    },
+    { dir, startedAt: 90, allowed: () => true }
+  );
+  const u = update(78, '/limits');
+  const calls = [];
+  const telegram = {
+    async callApi(method, payload) {
+      calls.push([method, payload]);
+      throw Object.assign(new Error('lost response'), { code: 'ECONNRESET' });
+    },
+  };
+  const ctx = { botInfo, update: u, message: u.message, chat: u.message.chat, telegram, reply: (text, extra) => telegram.callApi('sendMessage', { chat_id: 1, text, ...extra }) };
+  let lookups = 0;
+  const handle = () =>
+    middleware(ctx, async () => {
+      assert.ok(ctx.intake.claim());
+      await runLookup(ctx, 'limits', async () => {
+        assert.equal(intakeHealth(dir).outgoing, 0);
+        lookups++;
+        return 'Result';
+      });
+    });
+  await handle();
+  await handle();
+  assert.equal(calls.length, 2);
+  assert.equal(lookups, 1);
+  assert.equal(calls[1][1].reply_to_message_id, 78);
+  const restarted = await openIntake(dir, { now: () => Date.now() + 120000 });
+  t.after(() => restarted.close());
+  await restarted.deliver(10, () => calls.push('unexpected'));
+  assert.equal(calls.length, 2);
+  assert.equal(restarted.health().recent[0].delivery, 'uncertain');
+});
+
+test('an outbox send cannot race a second worker or replay a lost acknowledgement', async t => {
+  const dir = directory(t);
+  let now = 100000;
+  const store = await openIntake(dir, { now: () => now });
+  t.after(() => store.close());
+  const u = update(79);
+  store.capture(10, [u]);
+  const receipt = store.begin(10, u);
+  assert.ok(receipt.claim());
+  receipt.sendLater('sendMessage', { text: 'Result' }, 0);
+  const other = await openIntake(dir, { now: () => now });
+  t.after(() => other.close());
+  let calls = 0;
+  const send = async () => {
+    calls++;
+    return { message_id: 12 };
+  };
+  await store.deliver(10, async () => {
+    calls++;
+    now += 120000;
+    await other.deliver(10, send);
+    throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+  });
+  now += 120000;
+  await other.deliver(10, send);
+  assert.equal(calls, 1);
+  assert.equal(other.health().outgoing, 0);
+  assert.equal(other.health().recent[0].delivery, 'uncertain');
+});

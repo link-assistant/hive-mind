@@ -2,6 +2,7 @@
  * @hive-mind-test-suite default
  */
 
+import { containerEvidencePending, evidencePending } from '../src/lib/github/logs/retention.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
@@ -48,7 +49,7 @@ test('publication only commits its own session files and preserves evidence afte
   git('add', '--', stagedFile);
   const beforeStatus = git('status', '--porcelain', '--untracked-files=all');
   const beforeIndex = git('diff', '--cached');
-  const publish = (sessionId = 'test-session') =>
+  const publish = (sessionId = 'test-session', branchName, failReset = false) =>
     collectAndCommitDevelopmentLogArtifacts({
       enabled: true,
       repositoryPath,
@@ -57,10 +58,14 @@ test('publication only commits its own session files and preserves evidence afte
       prNumber: 4239,
       tool: 'test',
       sessionId,
+      branchName,
       $:
         ({ cwd }) =>
         async (strings, ...values) => {
           const [, ...args] = strings.flatMap((part, index) => [...part.trim().split(/\s+/).filter(Boolean), ...[values[index]].flat().filter(value => value !== undefined)]);
+          if (strings[0] === 'pre-commit --version') return { code: 127, stderr: 'pre-commit missing' };
+          if (strings[1] === ' --version' && values[0] === 'npm') return { code: 0, stdout: '11.21.3' };
+          if (failReset && args[0] === 'reset') return { code: 128, stderr: 'Unable to update index' };
           const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
           return { code: result.status, stdout: result.stdout, stderr: result.stderr };
         },
@@ -73,6 +78,49 @@ test('publication only commits its own session files and preserves evidence afte
   const metadataPath = join(sessionDirectory, 'metadata.json');
   const metadata = await readFile(metadataPath);
 
+  await writeFile(logFile, 'process output \n\n');
+  const compressedResult = await publish('whitespace');
+  assert.equal(compressedResult.committed, true);
+  assert.equal(gunzipSync(await readFile(join(repositoryPath, compressedResult.copiedLogRelativePath))).toString(), 'process output \n\n');
+  git('diff', '--check', 'HEAD^', 'HEAD');
+  await writeFile(logFile, 'a'.repeat(501 * 1024) + '\n');
+  const large = await publish('large');
+  assert.equal(large.committed, true);
+  assert.equal(large.copiedLogRelativePath, null);
+  assert.equal(large.omitted[0].reason, 'size-limit');
+  assert.equal(large.omitted[0].sha256.length, 64);
+  assert.ok(await evidencePending(repositoryPath));
+  git('gc', '--prune=now');
+  assert.equal(git('rev-parse', large.omitted[0].artifact.ref).trim(), large.omitted[0].artifact.oid);
+  assert.equal(git('cat-file', 'blob', large.omitted[0].artifact.oid), await readFile(logFile, 'utf8'));
+  await writeFile(join(repositoryPath, '.gitignore'), 'ignored.txt\n**/sessions/ignored/\n');
+  assert.equal((await publish('ignored')).skipped, 'ignored');
+  await writeFile(join(repositoryPath, '.gitignore'), 'ignored.txt\n**/sessions/test-session/\n');
+  assert.equal((await publish()).skipped, 'ignored');
+  assert.deepEqual(await readFile(metadataPath), metadata);
+  await writeFile(join(repositoryPath, 'package.json'), JSON.stringify({ devEngines: { packageManager: { name: 'npm', version: '>=12.2.3' } } }));
+  const mismatch = await publish('bad-manager');
+  assert.equal(mismatch.skipped, 'error');
+  assert.match(mismatch.diagnosis.message, /npm >=12.2.3 unavailable/);
+  await rm(join(repositoryPath, 'package.json'));
+  await writeFile(join(repositoryPath, '.gitignore'), 'ignored.txt\n');
+  await writeFile(join(repositoryPath, '.pre-commit-config.yaml'), 'repos: [{repo: local, hooks: [{id: check-added-large-files, args: [--maxkb=2]}]}]\n');
+  await writeFile(logFile, 'z'.repeat(2100));
+  const smaller = await publish('smaller');
+  assert.equal(smaller.omitted[0].bytes, 2100);
+  assert.match(smaller.hookWarnings[0].message, /pre-commit missing/);
+  await rm(join(repositoryPath, '.pre-commit-config.yaml'));
+  const remote = join(root, 'remote.git');
+  git('init', '--bare', '-q', remote);
+  git('remote', 'add', 'origin', remote);
+  const current = git('branch', '--show-current').trim();
+  const pushed = await publish('verified', current);
+  assert.equal(pushed.pushed, true);
+  assert.equal(git('--git-dir=' + remote, 'rev-parse', 'refs/heads/' + current).trim(), pushed.commitSha);
+  const other = await publish('unexpected', 'wrong-branch');
+  assert.equal(other.committed, true);
+  assert.equal(other.pushed, false);
+  assert.equal(git('ls-remote', 'origin', 'refs/heads/wrong-branch'), '');
   const hooks = join(root, 'hooks');
   await mkdir(hooks);
   await writeFile(join(hooks, 'pre-commit'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
@@ -98,4 +146,22 @@ test('publication only commits its own session files and preserves evidence afte
   assert.equal(redirected.skipped, 'error');
   assert.match(redirected.error.message, /Expected a regular directory/);
   assert.deepEqual(await readdir(outsideDirectory), []);
+  await writeFile(join(hooks, 'pre-commit'), '#!/bin/sh\necho "Hook error API_TOKEN=SYNTHETIC_SECRET_123456789" >&2\nexit 1\n');
+  const failed = await publish('unstage', undefined, true);
+  assert.equal(failed.discarded, false);
+  assert.match(failed.diagnosis.message, /Hook error/);
+  assert.doesNotMatch(failed.diagnosis.message, /SYNTHETIC_SECRET/);
+  assert.match(failed.diagnosis.secondary[0].message, /Unable to update index/);
+  assert.match(git('diff', '--cached', '--name-only'), /unstage/);
+});
+
+test('automatic container deletion is blocked for retained evidence and incomplete inventories', async () => {
+  assert.equal(await containerEvidencePending('task', async () => ({ stdout: 'A /tmp/repo/.git/hive-mind-pending-evidence\n' })), true);
+  assert.equal(
+    await containerEvidencePending('task', async () => {
+      throw new Error('closed');
+    }),
+    true
+  );
+  assert.equal(await containerEvidencePending('task', async () => ({ stdout: 'C /tmp/repo/.git/config\n' })), false);
 });

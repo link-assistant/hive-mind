@@ -95,7 +95,7 @@ test('comments, issue edits and CI failures are collected together, capped for t
 
 test('wiring: the blocker keeps run URLs and the auto-restart loop logs and posts the evidence', () => {
   const helpers = readFileSync(new URL('../src/lib/github/merge/auto-merge-helpers.mjs', import.meta.url), 'utf8');
-  assert.match(helpers, /checks: actionableFailedChecks\.map\(c => \(\{ name: c\.name, conclusion: c\.conclusion \|\| null, html_url: c\.html_url \|\| null, description: c\.description \|\| null \}\)\)/);
+  assert.match(helpers, /checks: actionableFailedChecks\.map\(c => \(\{ provider: c\.provider, sha: c\.sha, title: c\.title, detailsUrl: c\.detailsUrl, name: c\.name, conclusion: c\.conclusion \|\| null, html_url: c\.html_url \|\| null, description: c\.description \|\| null \}\)\)/);
   // `details` stays the plain check names: detectPreExistingCiFailures matches on them.
   assert.match(helpers, /details: actionableFailedChecks\.map\(c => c\.name\),/);
   const loop = readFileSync(new URL('../src/lib/github/merge/auto-merge.mjs', import.meta.url), 'utf8');

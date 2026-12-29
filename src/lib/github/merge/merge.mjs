@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
+import { checkIdentity, checksForHead, statusesForHead } from '../../../ci-state/lib/provider.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 /**
@@ -32,6 +34,7 @@ import { summarizeCheckStates } from '../../../ci-state/lib/states.mjs';
 // Issue #2182: draft detection and merge-failure classification live in one
 // pure module shared by every merge call site.
 import { classifyMergeError, evaluatePullRequestMergeability } from './merge-error-classification.mjs';
+import { ghPaginated, runLinkGh } from '../issues/issue-link-verification.mjs';
 import { checkIssueCompletionBeforeMerge } from '../issues/completion.mjs';
 import { isRequirementsReportEnabled } from '../../prompts/issue-completion.mjs';
 // Issues #3354/#3357: the one post-merge closing implementation for every merge path.
@@ -337,6 +340,40 @@ export async function getAllReadyPRs(owner, repo, verbose = false) {
   return result;
 }
 
+export async function readPullRequestChecks(owner, repo, prNumber, read = exec) {
+  const head = async () => JSON.parse((await read(`gh pr view ${prNumber} --repo ${owner}/${repo} --json headRefOid`)).stdout).headRefOid;
+  let sha = await head();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!/^[a-f0-9]{7,64}$/i.test(sha)) throw new Error('Missing or invalid PR head');
+    const pages = async endpoint => JSON.parse((await read(`gh api repos/${owner}/${repo}/commits/${sha}/${endpoint} --paginate --slurp`)).stdout);
+    const checkRuns = checksForHead(await pages('check-runs'), sha);
+    // Native adapters expose their commit statuses as checks already.
+    const statuses = currentHost().name === 'github' ? statusesForHead(await pages('status'), sha) : [];
+    const current = await head();
+    if (current === sha)
+      return {
+        sha,
+        allChecks: [
+          ...checkRuns.map(check => ({
+            ...checkIdentity(check, sha),
+            name: check.name,
+            status: check.status,
+            conclusion: check.conclusion,
+            type: 'check_run',
+            id: check.id,
+            description: check.output?.title || check.output?.summary || null,
+            html_url: check.html_url || check.details_url || null,
+            checkSuiteId: check.check_suite?.id ?? null,
+            startedAt: check.started_at,
+          })),
+          ...statuses,
+        ],
+      };
+    sha = current;
+  }
+  throw new Error('PR head changed repeatedly during CI inspection');
+}
+
 /**
  * Check CI/CD status for a PR
  * @param {string} owner - Repository owner
@@ -347,37 +384,7 @@ export async function getAllReadyPRs(owner, repo, verbose = false) {
  */
 export async function checkPRCIStatus(owner, repo, prNumber, verbose = false) {
   try {
-    // Get the PR's head SHA
-    const { stdout: prJson } = await exec(`gh pr view ${prNumber} --repo ${owner}/${repo} --json headRefOid`);
-    const prData = JSON.parse(prJson.trim());
-    const sha = prData.headRefOid;
-
-    const { stdout: checksJson } = await exec(`gh api repos/${owner}/${repo}/commits/${sha}/check-runs --paginate --slurp`);
-    const checkRuns = JSON.parse(checksJson.trim() || '[]').flatMap(page => page.check_runs || []);
-
-    // Get commit statuses (some CI systems use status API instead of checks API)
-    const { stdout: statusJson } = await exec(`gh api repos/${owner}/${repo}/commits/${sha}/status --jq '.statuses'`);
-    const statuses = JSON.parse(statusJson.trim() || '[]');
-
-    // Combine both check runs and statuses
-    const allChecks = [
-      ...checkRuns.map(check => ({
-        name: check.name,
-        status: check.status,
-        conclusion: check.conclusion,
-        type: 'check_run',
-        description: check.output?.title || check.output?.summary || null,
-        html_url: check.html_url || check.details_url || null,
-        checkSuiteId: check.check_suite?.id ?? null,
-      })),
-      ...statuses.map(status => ({
-        name: status.context,
-        status: status.state === 'pending' ? 'in_progress' : 'completed',
-        conclusion: status.state === 'pending' ? null : status.state === 'success' ? 'success' : status.state === 'failure' ? 'failure' : status.state,
-        type: 'status',
-        description: status.description || null,
-      })),
-    ];
+    const { sha, allChecks } = await readPullRequestChecks(owner, repo, prNumber);
 
     // Issue #1304: If no checks exist yet, treat as pending
     // This handles the race condition where CI hasn't started yet after a commit is pushed.
@@ -419,7 +426,7 @@ export async function checkPRCIStatus(owner, repo, prNumber, verbose = false) {
       }
     }
 
-    return { status, checks: prChecks, allPassed: allPassed || prChecks.length === 0, hasPending, approvalChecks: summary.approvalChecks, outOfBandChecks: outOfBand };
+    return { status, sha, checks: prChecks, allPassed: allPassed || prChecks.length === 0, hasPending, approvalChecks: summary.approvalChecks, outOfBandChecks: outOfBand };
   } catch (error) {
     if (isTerminalGitHubEntityError(error)) {
       const terminalError = getTerminalGitHubEntityErrorMessage(error);
@@ -436,6 +443,7 @@ export async function checkPRCIStatus(owner, repo, prNumber, verbose = false) {
       console.log(`[VERBOSE] /merge: Error checking CI status: ${error.message}`);
     }
     return {
+      diagnosis: diagnoseFailure('Pull request CI inventory', error),
       status: 'unknown',
       checks: [],
       allPassed: false,
@@ -750,17 +758,16 @@ export async function getDefaultBranch(owner, repo, verbose = false) {
  * @param {boolean} verbose - Whether to log verbose output
  * @returns {Promise<Array<Object>>} Array of annotation objects
  */
-export async function getCheckRunAnnotations(owner, repo, checkRunId, verbose = false) {
+export async function getCheckRunAnnotations(owner, repo, checkRunId, verbose = false, { strict = false } = {}) {
   try {
-    const { stdout } = await exec(`gh api repos/${owner}/${repo}/check-runs/${checkRunId}/annotations --paginate 2>/dev/null || echo "[]"`);
-    const annotations = JSON.parse(stdout.trim() || '[]');
-
+    const annotations = await ghPaginated(runLinkGh, `repos/${owner}/${repo}/check-runs/${checkRunId}/annotations`);
     if (verbose) {
       console.log(`[VERBOSE] /merge: Check run ${checkRunId} has ${annotations.length} annotations`);
     }
 
     return annotations;
   } catch (error) {
+    if (strict) throw error;
     if (verbose) {
       console.log(`[VERBOSE] /merge: Error fetching annotations for check run ${checkRunId}: ${error.message}`);
     }
@@ -821,8 +828,8 @@ export async function checkForBillingLimitError(owner, repo, prNumber, verbose =
     const sha = prData.headRefOid;
 
     const { stdout: runsJson } = await exec(`gh api "repos/${owner}/${repo}/actions/runs?head_sha=${sha}&per_page=100" --paginate --slurp`);
-    const runIds = JSON.parse(runsJson.trim() || '[]')
-      .flatMap(page => page.workflow_runs || [])
+    const runIds = JSON.parse(runsJson.trim())
+      .flatMap(page => page.workflow_runs)
       .map(run => run.id);
 
     if (verbose) {
@@ -830,12 +837,13 @@ export async function checkForBillingLimitError(owner, repo, prNumber, verbose =
     }
 
     const affectedJobs = [];
+    let unavailable;
     let totalJobs = 0;
 
     for (const runId of runIds) {
       try {
         const { stdout: jobsJson } = await exec(`gh api repos/${owner}/${repo}/actions/runs/${runId}/jobs --paginate --slurp`);
-        const jobs = JSON.parse(jobsJson.trim() || '[]').flatMap(page => page.jobs || []);
+        const jobs = JSON.parse(jobsJson.trim()).flatMap(page => page.jobs);
 
         for (const job of jobs) {
           totalJobs++;
@@ -849,7 +857,7 @@ export async function checkForBillingLimitError(owner, repo, prNumber, verbose =
 
           if (job.conclusion === 'failure' && hasNoSteps && hasNoRunner) {
             // Fetch annotations to confirm billing limit error
-            const annotations = await getCheckRunAnnotations(owner, repo, job.id, verbose);
+            const annotations = await getCheckRunAnnotations(owner, repo, job.id, verbose, { strict: true });
 
             const billingAnnotation = annotations.find(a => a.message?.includes(BILLING_LIMIT_ERROR_PATTERN));
 
@@ -863,6 +871,7 @@ export async function checkForBillingLimitError(owner, repo, prNumber, verbose =
           }
         }
       } catch (error) {
+        unavailable ??= diagnoseFailure('Billing evidence', error);
         if (verbose) {
           console.log(`[VERBOSE] /merge: Error checking jobs for run ${runId}: ${error.message}`);
         }
@@ -870,7 +879,7 @@ export async function checkForBillingLimitError(owner, repo, prNumber, verbose =
     }
 
     const isBillingLimitError = affectedJobs.length > 0;
-    const allJobsAffected = totalJobs > 0 && affectedJobs.length === totalJobs;
+    const allJobsAffected = !unavailable && totalJobs > 0 && affectedJobs.length === totalJobs;
 
     if (verbose && isBillingLimitError) {
       console.log(`[VERBOSE] /merge: Billing limit detected - ${affectedJobs.length}/${totalJobs} jobs affected`);
@@ -881,6 +890,7 @@ export async function checkForBillingLimitError(owner, repo, prNumber, verbose =
       message: isBillingLimitError ? BILLING_LIMIT_ERROR_PATTERN : null,
       affectedJobs,
       allJobsAffected,
+      ...(unavailable && { coverage: 'unavailable', diagnosis: unavailable }),
     };
   } catch (error) {
     if (verbose) {
@@ -888,6 +898,8 @@ export async function checkForBillingLimitError(owner, repo, prNumber, verbose =
     }
     return {
       isBillingLimitError: false,
+      coverage: 'unavailable',
+      diagnosis: diagnoseFailure('Billing evidence', error),
       message: null,
       affectedJobs: [],
       allJobsAffected: false,
@@ -991,43 +1003,7 @@ export async function rerunFailedJobs(owner, repo, runId, verbose = false) {
  */
 export async function getDetailedCIStatus(owner, repo, prNumber, verbose = false) {
   try {
-    // Get the PR's head SHA
-    const { stdout: prJson } = await exec(`gh pr view ${prNumber} --repo ${owner}/${repo} --json headRefOid`);
-    const prData = JSON.parse(prJson.trim());
-    const sha = prData.headRefOid;
-
-    const { stdout: checksJson } = await exec(`gh api repos/${owner}/${repo}/commits/${sha}/check-runs --paginate --slurp`);
-    const checkRuns = JSON.parse(checksJson.trim() || '[]').flatMap(page => page.check_runs || []);
-
-    // Get commit statuses
-    const { stdout: statusJson } = await exec(`gh api repos/${owner}/${repo}/commits/${sha}/status --jq '.statuses'`);
-    const statuses = JSON.parse(statusJson.trim() || '[]');
-
-    // Build detailed checks list
-    // Issue #1712: Include html_url so the user-facing waiting message can include
-    // a clickable link for each pending/failing check.
-    const allChecks = [
-      ...checkRuns.map(check => ({
-        name: check.name,
-        status: check.status, // queued, in_progress, completed
-        conclusion: check.conclusion, // success, failure, cancelled, timed_out, skipped, neutral, action_required, stale, null
-        type: 'check_run',
-        id: check.id,
-        description: check.output?.title || check.output?.summary || null,
-        html_url: check.html_url || check.details_url || null,
-        // Issue #4048: joins the check to its workflow run (and that run's `event`).
-        checkSuiteId: check.check_suite?.id ?? null,
-      })),
-      ...statuses.map(status => ({
-        name: status.context,
-        status: status.state === 'pending' ? 'in_progress' : 'completed',
-        conclusion: status.state === 'pending' ? null : status.state === 'success' ? 'success' : status.state === 'failure' ? 'failure' : status.state,
-        type: 'status',
-        id: null,
-        description: status.description || null,
-        html_url: status.target_url || null,
-      })),
-    ];
+    const { sha, allChecks } = await readPullRequestChecks(owner, repo, prNumber);
 
     // No checks yet
     if (allChecks.length === 0) {
@@ -1119,6 +1095,7 @@ export async function getDetailedCIStatus(owner, repo, prNumber, verbose = false
       console.log(`[VERBOSE] /merge: Error getting detailed CI status: ${error.message}`);
     }
     return {
+      diagnosis: diagnoseFailure('Pull request CI inventory', error),
       status: 'unknown',
       checks: [],
       sha: null,
@@ -1156,7 +1133,8 @@ export async function getWorkflowRunsForSha(owner, repo, sha, verbose = false, {
       .flatMap(page => page.workflow_runs || [])
       // Issue #4048: event/checkSuiteId tell out-of-band (workflow_dispatch, schedule) runs apart;
       // createdAt/runStartedAt let callers detect runs that have been queued for hours.
-      .map(run => ({ id: run.id, status: run.status, conclusion: run.conclusion, name: run.name, html_url: run.html_url, path: run.path, event: run.event || null, checkSuiteId: run.check_suite_id ?? null, createdAt: run.created_at || null, runStartedAt: run.run_started_at || null, updatedAt: run.updated_at || null }));
+      .filter(run => run.head_sha === sha)
+      .map(run => ({ sha: run.head_sha, provider: 'github-actions', id: run.id, status: run.status, conclusion: run.conclusion, name: run.name, html_url: run.html_url, path: run.path, event: run.event || null, checkSuiteId: run.check_suite_id ?? null, createdAt: run.created_at || null, runStartedAt: run.run_started_at || null, updatedAt: run.updated_at || null }));
 
     if (verbose) {
       // Issue #1712: Include the commit URL (not just SHA) and the workflow run html_url

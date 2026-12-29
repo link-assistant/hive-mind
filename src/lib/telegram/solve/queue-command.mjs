@@ -39,6 +39,12 @@ function commandText(key, params = {}, locale = null, fallback = key) {
  * @param {Function} options.getSolveQueue - Function to get the solve queue instance
  * @returns {{ handleSolveQueueCommand: Function }} The command handler for use in text fallback
  */
+export function controllerStatus(view, stats, at = new Date()) {
+  const pending = stats.deliveries;
+  const summary = pending ? ['Telegram results pending ' + pending.pending + ' · verifying ' + pending.verifying + ' · blocked ' + pending.blocked + (pending.next ? ' · next check ' + new Date(pending.next).toISOString() : '')] : [];
+  return ['Root bot responding at ' + at.toISOString(), 'Tracked sessions ' + stats.sessions + ' · active handlers ' + stats.handlers + ' · background jobs ' + stats.background, 'Orchestrator ' + (view.orchestratorStatus || 'no active connection'), ...summary, 'Solve queue'].join('\n');
+}
+
 export function registerSolveQueueCommand(bot, options) {
   const { VERBOSE = false, isOldMessage, isForwardedOrReply, isGroupChat, isChatAuthorized, isTopicAuthorized, buildAuthErrorMessage, addBreadcrumb, getSolveQueue, safeReply, resolveLocale } = options;
 
@@ -52,7 +58,7 @@ export function registerSolveQueueCommand(bot, options) {
       data: { chatId: ctx.chat?.id, chatType: ctx.chat?.type, userId: ctx.from?.id, username: ctx.from?.username },
     });
     const locale = resolveLocale ? resolveLocale(ctx) : null;
-    const replyWithFallback = (text, replyOptions = {}) => (safeReply || defaultSafeReply)(ctx, text, replyOptions);
+    const replyWithFallback = (text, replyOptions = {}) => (safeReply || defaultSafeReply)(ctx, text, { ...(ctx.message?.message_thread_id && { message_thread_id: ctx.message.message_thread_id }), ...replyOptions });
 
     // Ignore messages sent before bot started
     if (isOldMessage(ctx)) {
@@ -92,7 +98,10 @@ export function registerSolveQueueCommand(bot, options) {
     // Shows per-queue breakdown with first 5 items per queue and human-readable times
     // Processing counts are actual running system processes (via pgrep)
     // See: https://github.com/link-assistant/hive-mind/issues/1267
-    const message = await solveQueue.formatDetailedStatus({ locale });
+    const summary = options.controllerStats ? controllerStatus(solveQueue, options.controllerStats()) + '\n' : '';
+    const membership = ctx.intake?.membership?.();
+    const waiting = membership?.pending ? 'Membership checks pending ' + membership.pending + ' · next check ' + new Date(membership.retry).toISOString() + '\n' : '';
+    const message = summary + waiting + (await solveQueue.formatDetailedStatus({ locale }));
 
     // Issue #2823: a long status is split here, where its structure is known,
     // so every continuation message repeats its tool and list headers instead

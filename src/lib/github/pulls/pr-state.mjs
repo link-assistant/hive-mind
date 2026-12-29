@@ -31,7 +31,7 @@ export async function resolvePullRequestState(pullRequestUrl, { lookupPullReques
   const [, owner, repo, number] = match;
   try {
     const { stdout } = await withTarget(pullRequestUrl, () =>
-      execGhWithRetry(`gh api repos/${owner}/${repo}/pulls/${number} --jq '{merged: .merged, mergedAt: .merged_at, state: .state}'`, {
+      execGhWithRetry(`gh api repos/${owner}/${repo}/pulls/${number} --jq '{merged: .merged, mergedAt: .merged_at, headSha: .head.sha, state: .state}'`, {
         execOptions: {
           encoding: 'utf8',
           maxBuffer: 1024 * 1024,
@@ -41,6 +41,7 @@ export async function resolvePullRequestState(pullRequestUrl, { lookupPullReques
     );
     const state = JSON.parse(stdout);
     return {
+      ...(state?.headSha && { headSha: state.headSha }),
       merged: state?.merged === true,
       mergedAt: state?.mergedAt || null,
       state: state?.state || null,

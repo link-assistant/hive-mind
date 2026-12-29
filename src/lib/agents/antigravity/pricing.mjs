@@ -11,8 +11,8 @@ const readAntigravityUsage = usage => {
     thinkingTokens: usage?.thinking_tokens ?? usage?.reasoning_tokens,
     cacheReadTokens: usage?.cache_read_tokens,
   };
-  if (!Object.values(counts).some(Number.isFinite)) return null;
-  return Object.fromEntries(Object.entries(counts).map(([field, count]) => [field, Number.isFinite(count) && count >= 0 ? count : 0]));
+  const valid = Object.entries(counts).filter(([, value]) => Number.isSafeInteger(value) && value >= 0);
+  return valid.length ? Object.fromEntries(valid) : null;
 };
 
 const sumAntigravityUsage = (first, second) => {
@@ -28,19 +28,36 @@ const sumAntigravityUsage = (first, second) => {
 // agy result totals cover the entire conversation, including resumed turns.
 // Only completed steps after the most recent snapshot can add to those totals.
 export const createAntigravityUsageTracker = () => {
-  let snapshot = null;
-  let pending = null;
+  const totals = {};
+  const steps = new Map();
+  // A snapshot supersedes only the counters it actually supplies. Remember
+  // which step fields it covers, even if that step reported them late.
+  const covered = {};
+  let sequence = 0;
   return {
     step(step) {
-      if (step?.state === 'DONE' || step?.state === 'ERROR') pending = sumAntigravityUsage(pending, readAntigravityUsage(step.usage));
+      if (step?.state !== 'DONE' && step?.state !== 'ERROR') return;
+      const usage = readAntigravityUsage(step.usage);
+      if (!usage) return;
+      const id = step.step_id ?? step.id;
+      const record = steps.get(id) ?? { sequence: ++sequence, usage: {} };
+      if (id != null) steps.set(id, record);
+      for (const [key, value] of Object.entries(usage)) {
+        if (record.sequence <= covered[key]) continue;
+        const prior = record.usage[key] ?? 0;
+        if (value < prior) continue;
+        totals[key] = (totals[key] ?? 0) + value - prior;
+        record.usage[key] = value;
+      }
     },
     result(result) {
-      const usage = readAntigravityUsage(result.usage);
-      if (!usage) return;
-      snapshot = usage;
-      pending = null;
+      for (const [key, value] of Object.entries(readAntigravityUsage(result.usage) ?? {})) {
+        if (value < totals[key]) continue;
+        totals[key] = value;
+        covered[key] = sequence;
+      }
     },
-    totals: () => sumAntigravityUsage(snapshot, pending),
+    totals: () => (Object.keys(totals).length ? { thinkingTokens: 0, cacheReadTokens: 0, ...totals } : null),
   };
 };
 
@@ -51,6 +68,7 @@ export const calculateAntigravityPricing = async (selector, usage) => {
   if (!usage) return null;
 
   const modelId = antigravityModelId(selector);
+  if (usage.inputTokens == null || usage.outputTokens == null) return { modelId, tokenUsage: usage, totalCostUSD: null, error: 'Incomplete token usage' };
   const modelInfo = modelId === 'auto' ? null : await fetchModelInfo(modelId, { preferredProviderIds: ['google'] });
   const base = {
     modelId: modelInfo?.canonical_model_id || modelInfo?.id || modelId,
@@ -95,6 +113,11 @@ export const applyAntigravityPricing = async (result, { model, planningResult, p
   const usageComplete = (result.resultModelUsage || isFormalAiModel(model)) && (!planningResult || planningResult.resultModelUsage || isFormalAiModel(planModel));
   const modelIds = new Set([...Object.keys(workerUsage), ...Object.keys(planUsage)]);
   const modelUsage = Object.fromEntries([...modelIds].map(id => [id, { ...sumAntigravityUsage(workerUsage[id], planUsage[id]), cacheCreationTokens: 0 }]));
+  for (const [id, combined] of Object.entries(modelUsage)) {
+    for (const field of ['inputTokens', 'outputTokens']) {
+      if ([workerUsage[id], planUsage[id]].some(usage => usage && usage[field] == null)) delete combined[field];
+    }
+  }
   const prices = [];
   let tokenUsage = null;
   for (const [id, usage] of Object.entries(modelUsage)) {

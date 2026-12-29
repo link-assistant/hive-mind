@@ -166,7 +166,7 @@ const makeDollar = responses => {
   return tag;
 };
 
-await test('a transient git push failure is retried until it succeeds', async () => {
+await test('a git push with a lost response requires ref reconciliation before retry', async () => {
   const dollar = makeDollar([
     { code: 128, stdout: '', stderr: 'fatal: unable to access https://github.com/owner/repo/: Recv failure: Connection reset by peer' },
     { code: 128, stdout: '', stderr: 'error: RPC failed; curl 56 Recv failure' },
@@ -174,8 +174,19 @@ await test('a transient git push failure is retried until it succeeds', async ()
   ]);
   const $ = wrapDollarWithGitRetry(dollar, { delay: 1, log: noop });
   const result = await $({ cwd: '/tmp' })`git push origin feature 2>&1`;
+  assert.equal(result.code, 128);
+  assert.equal(dollar.attemptCount(), 1);
+});
+
+await test('retry a git push after a proven DNS failure', async () => {
+  const dollar = makeDollar([
+    { code: 128, stdout: '', stderr: 'fatal: Could not resolve host: github.com' },
+    { code: 0, stdout: 'ok', stderr: '' },
+  ]);
+  const $ = wrapDollarWithGitRetry(dollar, { delay: 1, log: noop });
+  const result = await $`git push origin feature`;
   assert.equal(result.code, 0);
-  assert.equal(dollar.attemptCount(), 3);
+  assert.equal(dollar.attemptCount(), 2);
 });
 
 await test('a non-fast-forward rejection is NOT retried', async () => {

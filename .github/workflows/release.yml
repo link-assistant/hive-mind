@@ -258,6 +258,7 @@ jobs:
         run: node scripts/preinstall-use-m-packages.mjs
       - name: Check bot state with the Docker image's Link CLI version
         run: bash scripts/check-bot-state-with-link-cli.sh
+      - { name: 'Require network fault and recovery cases', run: bash scripts/check-network-recovery.sh }
       - name: Run selected source test suite
         id: test-profile
         run: node scripts/source-test-profile.mjs
@@ -274,6 +275,8 @@ jobs:
         if: steps.test-profile.outputs.suite == 'default' && vars.ENABLE_REAL_GITHUB_E2E == 'true'
         env:
           GH_TOKEN: ${{ steps.gh.outputs.token }}
+          ENABLE_REAL_GITHUB_E2E: 'true'
+          HIVE_MIND_FIXTURE_REPOSITORY: ${{ vars.HIVE_MIND_FIXTURE_REPOSITORY }}
           AUTOMATION_CAN_CREATE_REPOSITORIES: ${{ steps.gh.outputs.can-create-repositories }}
           AUTOMATION_CAN_DELETE_REPOSITORIES: ${{ steps.gh.outputs.can-delete-repositories }}
         run: node scripts/run-tests.mjs --suite github-integration

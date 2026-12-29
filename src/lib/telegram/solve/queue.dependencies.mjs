@@ -8,7 +8,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/4069
  */
 
-import { canonicalizeGitHubUrl as canonicalizeQueueUrl } from '../../github/urls/url-parser.mjs';
+import { taskOperation, taskKey } from '../../sessions/task-operation.mjs';
 import { t } from '../../i18n/i18n.mjs';
 import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
 import { QUEUE_CONFIG } from '../../queue/config.mjs';
@@ -58,9 +58,10 @@ export const solveQueueDependencyMethods = {
     return null;
   },
   /** The most recent finished (started, failed or cancelled) item for a URL. */
-  findRecentByUrl(url) {
-    const key = canonicalizeQueueUrl(url);
-    const items = [...this.completed, ...this.failed, ...(this.cancelled || [])].filter(item => canonicalizeQueueUrl(item.url) === key);
+  findRecentByUrl(url, operation) {
+    // A URL-only /after reference can name any operation, just like findByUrl.
+    const key = taskKey(url);
+    const items = [...this.completed, ...this.failed, ...(this.cancelled || [])].filter(item => taskKey(item.url) === key && (!operation || taskOperation(item) === operation));
     const at = item => new Date(item.sessionOutcome?.finishedAt || item.startedAt || item.createdAt).getTime() || 0;
     return items.sort((a, b) => at(b) - at(a))[0] || null;
   },
@@ -91,11 +92,11 @@ export const solveQueueDependencyMethods = {
    * @param {object[]} [targets] - What the new task waits for
    * @returns {object|null}
    */
-  findLaunchConflict(url, targets = []) {
+  findLaunchConflict(url, targets = [], operation = 'solve') {
     const awaited = new Set(targets.map(target => target.item).filter(Boolean));
-    const key = canonicalizeQueueUrl(url);
+    const key = taskKey(url, operation);
     const candidates = [...Object.values(this.queues).flat(), ...this.processing.values(), ...this.dependencies.list()];
-    return candidates.find(item => !awaited.has(item) && canonicalizeQueueUrl(item.url) === key) || null;
+    return candidates.find(item => !awaited.has(item) && taskKey(item.url, taskOperation(item)) === key) || null;
   },
 };
 

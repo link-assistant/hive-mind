@@ -8,15 +8,16 @@ import vm from 'node:vm';
 import process from 'node:process';
 import console from 'node:console';
 import { URL } from 'node:url';
-import { cleanupBranchFixture } from '../../src/lib/github/automation/fixtures/task-fixture.mjs';
+import { disposableTarget, cleanupBranchFixture } from '../../src/lib/github/automation/fixtures/task-fixture.mjs';
 
 const operations = [];
 const identity = {};
 const scenario = process.argv[2];
 const warnings = [];
 let cleanupReport;
-const context = vm.createContext({ process: { env: {}, execPath: process.execPath }, console: { log() {}, error() {} }, URL });
+const context = vm.createContext({ AbortController: globalThis.AbortController, process: { on() {}, off() {}, env: { ENABLE_REAL_GITHUB_E2E: 'true', HIVE_MIND_FIXTURE_REPOSITORY: 'o/hive-mind-e2e' }, execPath: process.execPath }, console: { log() {}, error() {} }, URL });
 const exportsFor = {
+  'node:fs': { writeFileSync() {} },
   'node:assert/strict': {
     default: {
       match: assert.match,
@@ -50,6 +51,7 @@ const exportsFor = {
     ghApi: async endpoint => (endpoint.endsWith('/pulls') ? { number: 2, html_url: 'https://github.com/fixture/task/pull/2' } : { sha: 'fixture', object: { sha: 'fixture' } }),
   },
   '../src/lib/github/automation/fixtures/task-fixture.mjs': {
+    disposableTarget,
     fixtureBranch: () => 'e2e/integration/fixture',
     createBranchFixture: async ({ repository, baseBranch }) => ({ repository, baseBranch, issueNumber: 1, branches: [baseBranch] }),
     cleanupBranchFixture: resource =>
@@ -66,6 +68,7 @@ const exportsFor = {
 const script = new vm.SourceTextModule(readFileSync(new URL('../../tests/test-feedback-lines-integration.mjs', import.meta.url), 'utf8'), {
   context,
   initializeImportMeta: meta => {
+    meta.main = true;
     meta.url = new URL('../../tests/test-feedback-lines-integration.mjs', import.meta.url).href;
   },
 });

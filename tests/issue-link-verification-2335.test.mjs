@@ -25,7 +25,7 @@ const repository = { owner: 'link-assistant', repo: 'agent' };
 const context = { ...repository, issueNumber: 322, prNumber: 326 };
 const source = (number, body = '## Done when\n- All peers work.') => ({ number, title: `Issue ${number}`, body });
 const json = value => ({ code: 0, stdout: JSON.stringify(value), stderr: '' });
-const linkPage = (...keys) => ({ data: { repository: { pullRequest: { closingIssuesReferences: { nodes: keys.map(key => ({ number: Number(key.split('#')[1]), repository: { nameWithOwner: key.split('#')[0] } })) } } } } });
+const linkPage = (...keys) => ({ data: { repository: { pullRequest: { closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: keys.map(key => ({ number: Number(key.split('#')[1]), repository: { nameWithOwner: key.split('#')[0] } })) } } } } });
 
 /** Finite, fully paginated GitHub fixture. Unknown requests fail the test. */
 function fixture() {
@@ -49,6 +49,7 @@ function fixture() {
     }
     assert.equal(args[0], 'api');
     assert.ok(responses.has(args[1]), `unexpected endpoint ${args[1]}`);
+    if (args.some(arg => arg.includes('issueOrPullRequest'))) return json({ data: { repository: { issueOrPullRequest: { __typename: 'Issue' } } } });
     if (args[1] === 'graphql' || args[1].endsWith('/sub_issues')) {
       assert.ok(args.includes('--paginate'));
       assert.ok(args.includes('--slurp'));
@@ -167,6 +168,7 @@ test('native links must match the exact repositories and all pages', async () =>
   f.add('link-assistant', 'agent', 7);
   f.pr.body += '\nFixes #7';
   assert.equal((await f.check()).blocker.reason, 'unverified_issue_links');
+  f.responses.get('graphql')[0].data.repository.pullRequest.closingIssuesReferences.pageInfo = { hasNextPage: true, endCursor: 'next' };
   f.responses.get('graphql').push(linkPage('link-assistant/agent#7'));
   assert.equal((await f.check()).blocker, null);
   f.responses.set('graphql', [linkPage('link-assistant/agent#322', 'link-assistant/other#7')]);

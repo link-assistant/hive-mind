@@ -4,9 +4,9 @@ import { selectCliTarget } from '../lib/git-hosting/context.mjs';
 /**
  * `/fix` command (issues #1733 and #2184).
  *
- * Two modes, each of which automatically generates an issue for a target
- * repository and (optionally) hands it off to `/solve`:
+ * Generate maintenance issues and optionally hand them off to `/solve`.
  *
+ *   --all                       Bounded CI/CD and dependency maintenance (#4458)
  *   --ci-cd                     CI/CD remediation (issue #1733)
  *   --update-all-dependencies   Update every dependency in every language
  *                               (issue #2184)
@@ -21,7 +21,9 @@ import { selectCliTarget } from '../lib/git-hosting/context.mjs';
 import path from 'path';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
-import { FIX_MODE_CI_CD, FIX_MODE_UPDATE_ALL_DEPENDENCIES, FIX_MODES, buildSolveArgs, partitionFixArgs } from '../lib/cli/fix/args.mjs';
+import { getSolveNoChangesExitCode } from '../lib/cli/solve/exit-codes.mjs';
+import { runFixAll } from '../lib/cli/fix/all.mjs';
+import { FIX_MODE_ALL, FIX_MODE_CI_CD, FIX_MODE_UPDATE_ALL_DEPENDENCIES, FIX_MODES, buildSolveArgs, partitionFixArgs } from '../lib/cli/fix/args.mjs';
 import { summarizeRunFailures } from '../lib/cli/fix/ci-cd.mjs';
 import { describeChildExit } from '../lib/runtime/child-exit.mjs';
 import { createCiCdIssue, prepareCiCdIssue } from '../lib/cli/fix/ci-cd-issue.mjs';
@@ -43,25 +45,30 @@ function printHelp() {
 Automatically generate an issue for a repository and hand it off to /solve.
 
 Modes (exactly one is required):
-  --ci-cd                     Generate a CI/CD remediation issue
+  --all                       Repair CI/CD, update dependencies, then repair
+                              any CI/CD regressions (up to 3 passes per phase)
+  --ci-cd                     Generate a CI/CD remediation issue (alias --cd-cd)
   --update-all-dependencies   Generate an issue to update every dependency in
                               every language used by the repository
 
 Options:
   --dry-run          Print the issue that would be created without creating it
   --no-solve         Create the issue but do not start /solve on it
-  --no-wait-for-ci   Start /solve right away instead of first waiting for the
-                     default branch CI/CD to finish
+  --no-wait-for-ci   Skip waiting before /solve. Pending CI/CD still blocks
+                     --all from proceeding to dependency updates.
   --ci-wait-timeout <minutes>
                      Longest wait for the default branch CI/CD (default: 60)
+  --repeat-on-major-minor
+                     --all only: repeat updates after detected major or minor
+                     dependency upgrades land (off by default)
   --no-merge-dependabot-prs
-                     --update-all-dependencies only: do not merge the open
+                     Skip merging and repeating for open
                      Dependabot pull requests before creating the issue (by
                      default they are merged without waiting for CI/CD;
                      conflicting ones are closed when superseded by the
                      default branch, otherwise recreated by Dependabot)
   --dependabot-wait-timeout <minutes>
-                     --update-all-dependencies only: longest wait for
+                     Longest wait for
                      Dependabot to rebase or recreate its pull requests and
                      for the checks a branch rule requires before merging
                      (default: 30; 0 does not wait)
@@ -73,6 +80,7 @@ Options:
 All other options (e.g. --tool, --model, --think) are forwarded to /solve.
 
 Examples:
+  fix.mjs owner/repo --all --repeat-on-major-minor
   fix.mjs https://github.com/owner/repo --ci-cd
   fix.mjs https://gitlab.com/group/project --ci-cd --tool codex --model gpt-5.5
   fix.mjs https://bitbucket.org/workspace/project --update-all-dependencies
@@ -95,7 +103,6 @@ function resolveSolveCommand() {
  */
 const MODE_HANDLERS = {
   [FIX_MODE_CI_CD]: {
-    label: '--ci-cd',
     prepare: prepareCiCdIssue,
     create: createCiCdIssue,
     summarize: prepared => {
@@ -104,7 +111,6 @@ const MODE_HANDLERS = {
     },
   },
   [FIX_MODE_UPDATE_ALL_DEPENDENCIES]: {
-    label: '--update-all-dependencies',
     prepare: prepareUpdateDependenciesIssue,
     create: createUpdateDependenciesIssue,
     summarize: prepared => {
@@ -152,23 +158,30 @@ async function main() {
     process.exit(1);
   }
 
-  const handler = MODE_HANDLERS[parsed.mode];
+  const label = `--${parsed.mode}`;
 
   if (!parsed.repository) {
-    console.error(`❌ Missing or invalid GitHub, GitLab or Bitbucket repository URL. Provide it as the first argument, e.g. fix.mjs https://github.com/owner/repo ${handler.label}`);
+    console.error(`❌ Missing or invalid GitHub, GitLab or Bitbucket repository URL. Provide it as the first argument, e.g. fix.mjs https://github.com/owner/repo ${label}`);
     process.exit(1);
   }
 
   const repository = parsed.repository;
   selectCliTarget(repository.url);
-  console.log(`🔧 /fix ${handler.label} for ${repository.fullName}`);
+  console.log(`🔧 /fix ${label} for ${repository.fullName}`);
 
+  if (parsed.mode === FIX_MODE_ALL) return runFixAll(parsed, (mode, prepared) => runMode({ ...parsed, mode }, prepared, true));
+  return runMode(parsed);
+}
+
+async function runMode(parsed, draft, maintenance = false) {
+  const { repository } = parsed;
+  const handler = MODE_HANDLERS[parsed.mode];
   const verbose = parsed.passthrough.includes('--verbose');
   // Issue #3413: open Dependabot pull requests are merged (listed on --dry-run)
   // before the issue is prepared, without waiting for their CI/CD.
   const modeOptions = parsed.mode === FIX_MODE_UPDATE_ALL_DEPENDENCIES ? { reportDependenciesIssues: resolveFixDependencyReporting(parsed.passthrough), mergeDependabotPrs: parsed.mergeDependabotPrs, dependabotWaitTimeoutMs: Math.round(parsed.dependabotWaitTimeoutMinutes * 60 * 1000), dryRun: parsed.dryRun, verbose } : {};
   const log = message => console.log(message);
-  let prepared = await handler.prepare({ repository, ...modeOptions, log });
+  let prepared = draft ?? (await handler.prepare({ repository, ...modeOptions, log }));
   const pendingPulls = () => outstandingDependabot(prepared.dependabot).map(pr => pr.number);
   const reconcile = async issue => {
     if (!pendingPulls().length) return;
@@ -233,10 +246,17 @@ async function main() {
   await reconcile(issue);
   console.log(fixProgressLogLine({ outstanding: pendingPulls(), phase: 'solving', issueUrl: issue.url, branch, ciOutcome, waitedMs: ciWaitedMs }));
 
+  // A completed no-op still needs fresh CI and Dependabot checks in --all.
+  const solveFinished = code => code === 0 || (maintenance && code === getSolveNoChangesExitCode());
   const { routing } = await import('../orchestrator/lib/options.mjs');
   const { endpoint, args } = routing(solveArgs);
   if (endpoint) {
-    await (await import('../orchestrator/lib/client.mjs')).submit(endpoint, 'solve', args);
+    const { submit, hiveDispatcher } = await import('../orchestrator/lib/client.mjs');
+    if (!maintenance) return submit(endpoint, 'solve', args);
+    // The next gate needs the result of this solve, not just a queue receipt.
+    const code = await hiveDispatcher(endpoint, false)(args);
+    if (!solveFinished(code)) throw new Error(describeChildExit({ command: 'Orchestrated solve', code }));
+    await reconcile(issue);
     return;
   }
   const solveCommand = resolveSolveCommand();
@@ -251,7 +271,7 @@ async function main() {
     // Issue #2135: `signal` used to be dropped here, so a solve child that
     // aborted on a V8 heap limit was reported as "solve exited with code null".
     child.on('close', (code, signal) => {
-      if (code === 0) resolve();
+      if (solveFinished(code)) resolve();
       else reject(new Error(describeChildExit({ command: 'solve', code, signal })));
     });
   });

@@ -1,3 +1,4 @@
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { hostingEnvironment, hostingEnvNames } from '../../git-hosting/hosts.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 import { credentials, missingFeature } from '../../git-hosting/transport.mjs';
@@ -83,12 +84,10 @@ export const assertGhAuthenticatedInToolEnv = async ({ toolEnv, tool = 'the AI t
     }
     // Only presence is reported: values read from the environment stay out of
     // error messages, which callers print as-is.
-    const detail = String(commandOutput(error) || error?.message || error)
-      .trim()
-      .split('\n')
-      .slice(0, 5)
-      .join(' | ');
-    throw new Error(`gh is not authenticated in the environment ${tool} will run with (GH_CONFIG_DIR ${toolEnv?.GH_CONFIG_DIR ? 'set' : 'unset'}, GH_TOKEN ${toolEnv?.GH_TOKEN ? 'set' : 'unset'}): ${detail}`, { cause: error });
+    const denied = /not logged (?:in|into)|gh auth login|token.*invalid|bad credentials|HTTP 401/i.test(commandOutput(error) || '');
+    const summary = denied ? 'gh is not authenticated' : 'gh authentication could not be verified';
+    const detail = diagnoseFailure('GitHub authentication probe', error).message;
+    throw Object.assign(new Error(`${summary} in the environment ${tool} will run with (GH_CONFIG_DIR ${toolEnv?.GH_CONFIG_DIR ? 'set' : 'unset'}, GH_TOKEN ${toolEnv?.GH_TOKEN ? 'set' : 'unset'}): ${detail}`, { cause: error }), { code: denied ? 'GH_AUTH_REQUIRED' : 'GH_AUTH_UNVERIFIED' });
   }
 };
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { supersededFailures } from '../../../ci-state/lib/provider.mjs';
 import { pullUrlFor as hostingPullUrl } from '../../git-hosting/context.mjs';
 import { currentHost, conversationPath } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
@@ -74,7 +75,7 @@ const CONCLUSION_HINTS = {
   timed_out: 'timed out',
   skipped: 'skipped (e.g. paths-ignore matched)',
   neutral: 'neutral / informational',
-  action_required: 'manual approval required',
+  action_required: 'provider action required',
   stale: 'stale — superseded by a newer run',
   startup_failure: 'workflow failed to start (likely invalid YAML)',
 };
@@ -565,7 +566,7 @@ import { isAuthoritativeCleanMergeState } from '../ci/ci-stuck-runs.mjs';
 export { isAuthoritativeCleanMergeState };
 
 export const reconcileStaleCIBlockers = (blockers, ciStatus, mergeStatus) => {
-  if (ciStatus?.status !== 'failure' || !isAuthoritativeCleanMergeState(mergeStatus)) {
+  if (ciStatus?.status !== 'failure' || !supersededFailures(ciStatus, mergeStatus) || !isAuthoritativeCleanMergeState(mergeStatus)) {
     return blockers;
   }
   return blockers.filter(blocker => blocker.type !== 'ci_failure' && blocker.type !== 'ci_cancelled');
@@ -1078,7 +1079,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
           message: 'CI/CD checks are failing',
           details: actionableFailedChecks.map(c => c.name),
           // Issue #2293: run URLs, so a restart comment can link the failing job, and the output, so a repeat of the very same failure is recognised
-          checks: actionableFailedChecks.map(c => ({ name: c.name, conclusion: c.conclusion || null, html_url: c.html_url || null, description: c.description || null })),
+          checks: actionableFailedChecks.map(c => ({ provider: c.provider, sha: c.sha, title: c.title, detailsUrl: c.detailsUrl, name: c.name, conclusion: c.conclusion || null, html_url: c.html_url || null, description: c.description || null })),
         });
       }
     }
@@ -1110,7 +1111,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
     return { blockers, ciStatus, noCiConfigured: false, noCiTriggered: false, noWorkflowRunsForCommit };
   }
 
-  if (ciStatus.status === 'failure' && isAuthoritativeCleanMergeState(mergeStatus)) {
+  if (ciStatus.status === 'failure' && supersededFailures(ciStatus, mergeStatus) && isAuthoritativeCleanMergeState(mergeStatus)) {
     const staleFailureBlockers = blockers.filter(blocker => blocker.type === 'ci_failure' || blocker.type === 'ci_cancelled');
     if (staleFailureBlockers.length > 0) {
       if (verbose) {

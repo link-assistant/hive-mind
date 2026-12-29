@@ -441,3 +441,33 @@ test('storage validation diagnoses unsafe authentication, unsupported selectors 
   await check({}, 'sqlite-fork', 'SQLITE_ORPHANED_SIDECAR');
   assert.equal(await fs.readFile(orphan, 'utf8'), 'private-content');
 });
+
+test('Pay3flow #39 attributes the late Git copy only when the exit precedes it', async () => {
+  const { startupEvidence, gateDiagnosis } = await import('../src/lib/cli/tasks/launch-failure.mjs');
+  const copyAfterExitMs = Date.parse('2026-12-27T18:02:38.063Z') - Date.parse('2026-12-27T18:01:33.822Z');
+  const failure = gatedFailure({ stage: 'git-config', error: { code: 'DOCKER_EXIT_1' } }, 124, true);
+  const startup = startupEvidence({ ...failure, wrapperExit: 124, copyAfterExitMs });
+  const expected = 'The solver never started. The container exited 124 while waiting for startup release. The launcher attempted to copy Git configuration about 64 seconds after the container exited. The reason for the launch delay is unknown.';
+  assert.equal(gateDiagnosis(startup), expected);
+  assert.doesNotMatch(gateDiagnosis({ ...startup, copyAfterExitMs: -1 }), /Git/);
+  assert.equal(gateDiagnosis(startup, 137), undefined);
+  assert.equal(gateDiagnosis({ stage: 'git-config' }, 124), undefined);
+});
+
+test('a malformed Git source cannot clobber the disposable copy or imply a credential failure', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'git-config-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const source = path.join(dir, 'source');
+  const target = path.join(dir, 'target');
+  const env = { ...process.env, PATH: dir + ':' + process.env.PATH };
+  await fs.writeFile(path.join(dir, 'docker'), '#!/bin/sh\nshift 3\nexec "$@"\n', { mode: 0o700 });
+  await fs.writeFile(target, 'preserved');
+  await assert.rejects(copyDockerGitConfig('task', { source, target }, env), { code: 'ENOENT' });
+  await fs.writeFile(source, '[broken\nsecret-sentinel');
+  await assert.rejects(copyDockerGitConfig('task', { source, target }, env), e => e.code === 'INVALID_GIT_CONFIG' && !e.message.includes('sentinel'));
+  assert.equal(await fs.readFile(target, 'utf8'), 'preserved');
+  const valid = '[user]\n name = fixture\n';
+  await fs.writeFile(source, valid, { mode: 0o400 });
+  await copyDockerGitConfig('task', { source, target }, env);
+  assert.equal(await fs.readFile(target, 'utf8'), valid);
+});

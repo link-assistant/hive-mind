@@ -25,7 +25,7 @@ function recordingTelegram({ refuseAfter = Infinity } = {}) {
     editMessageText: async (chatId, messageId, _inline, text) => {
       if (edits.length >= refuseAfter) throw createTelegramLocalThrottleError({ method: 'editMessageText', chatId, retryAfterMs: 30_000, reason: 'group_window' });
       edits.push({ chatId, messageId, text, priority: getTelegramRequestPriority() });
-      return true;
+      return { chat: { id: chatId }, message_id: messageId };
     },
   };
 }
@@ -137,4 +137,20 @@ test('after a rate-limit refusal the rest of that chat waits for the next cycle,
   } finally {
     queue.stop();
   }
+});
+
+test('an edit acknowledged in another topic cannot suppress the next queue refresh', async t => {
+  const telegram = recordingTelegram();
+  const {
+    queue,
+    items: [item],
+  } = queueWithCards(1, telegram, () => 'waiting');
+  t.after(() => queue.stop());
+  item.messageInfo.messageThreadId = 4;
+  telegram.editMessageText = async () => ({ chat: { id: GROUP }, message_id: 100, message_thread_id: 9 });
+  assert.equal(await queue.updateItemMessage(item, 'waiting'), 'failed');
+  assert.equal(item.lastRenderedText, null);
+  telegram.editMessageText = async () => ({ chat: { id: GROUP }, message_id: 100, message_thread_id: 4 });
+  assert.equal(await queue.updateItemMessage(item, 'waiting'), 'updated');
+  assert.equal(item.lastRenderedText, 'waiting');
 });

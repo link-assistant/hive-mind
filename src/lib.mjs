@@ -340,7 +340,14 @@ const installBrokenPipeGuard = (stream, streamName) => {
   });
 };
 
-export const setupStdioLogInterceptor = () => {
+export const setupStdioLogInterceptor = ({ observe } = {}) => {
+  const record = chunk => {
+    try {
+      observe?.(chunk);
+    } catch {
+      /* Diagnostics must never break a terminal write. */
+    }
+  };
   if (stdioInterceptorInstalled) return;
   stdioInterceptorInstalled = true;
 
@@ -387,6 +394,7 @@ export const setupStdioLogInterceptor = () => {
       return true;
     }
 
+    record(sanitizedChunk);
     // Write only the completed, sanitized record to the terminal.
     const result = safeTerminalWrite({
       originalWrite: originalStdoutWrite,
@@ -421,6 +429,7 @@ export const setupStdioLogInterceptor = () => {
       return true;
     }
 
+    record(sanitizedChunk);
     // Write only the completed, sanitized record to the terminal.
     const result = safeTerminalWrite({
       originalWrite: originalStderrWrite,

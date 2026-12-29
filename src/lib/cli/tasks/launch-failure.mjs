@@ -35,7 +35,7 @@ export function launchSignature(attempt) {
 // into manager output. Never copy a path, Docker stderr or provider response.
 const stages = new Set('projection native-auth tool-data history codex-state operator-auth rollout-aliases sqlite-fork storage solve-lock provider-projection mounts detached-return readiness git-config provider-config disk-baseline limits formal-network router-network networks gate release cleanup'.split(' '));
 const operations = new Set('open read write close fsync stat lstat fstat mkdir copyfile realpath readlink rename unlink symlink access chmod chown readdir rmdir link'.split(' '));
-export const startupCode = code => (typeof code === 'string' && /^(?:E(?:AGAIN|BUSY|IO|STALE|TIMEDOUT|ACCES|PERM|NOENT|NOSPC|DQUOT|INVAL|LOOP|NOTDIR|ROFS|EXIST|MFILE|NFILE|NOMEM|ISDIR|XDEV|NOTSUP|PIPE)|UNSAFE_STORAGE|SQLITE_(?:BUSY|LOCKED|READONLY|IOERR|CORRUPT|FULL|CANTOPEN|NOTADB|ORPHANED_SIDECAR)|MOUNT_BACKING|PROVIDER_CONFIG|DOCKER_EXIT_\d{1,3})$/.test(code) ? code : 'UNKNOWN');
+export const startupCode = code => (typeof code === 'string' && /^(?:E(?:AGAIN|BUSY|IO|STALE|TIMEDOUT|ACCES|PERM|NOENT|NOSPC|DQUOT|INVAL|LOOP|NOTDIR|ROFS|EXIST|MFILE|NFILE|NOMEM|ISDIR|XDEV|NOTSUP|PIPE)|INVALID_GIT_CONFIG|UNSAFE_STORAGE|SQLITE_(?:BUSY|LOCKED|READONLY|IOERR|CORRUPT|FULL|CANTOPEN|NOTADB|ORPHANED_SIDECAR)|MOUNT_BACKING|PROVIDER_CONFIG|DOCKER_EXIT_\d{1,3})$/.test(code) ? code : 'UNKNOWN');
 
 export const startupSyscall = value => (operations.has(value) ? value : undefined);
 
@@ -52,7 +52,9 @@ export function startupEvidence(value) {
     if (stages.has(sample?.stage) && Number.isSafeInteger(sample.elapsedMs) && Number.isSafeInteger(sample.durationMs) && sample.durationMs >= 0 && sample.durationMs <= sample.elapsedMs) timings.push({ stage: sample.stage, elapsedMs: sample.elapsedMs, durationMs: sample.durationMs });
   }
   if (!failure && !timings.length) return;
-  return { ...failure, ...(failure && { cleanup: value.cleanup === 'verified' ? 'verified' : 'unconfirmed', retryable: value.retryable === true }), ...(prior && { prior }), ...(timings.length && { timings }) };
+  const gate = failure?.stage === 'gate' && value.wrapperExit === 124 ? { wrapperExit: 124 } : {};
+  if (gate.wrapperExit && prior?.stage === 'git-config' && Number.isSafeInteger(value.copyAfterExitMs) && value.copyAfterExitMs >= 0) gate.copyAfterExitMs = value.copyAfterExitMs;
+  return { ...failure, ...gate, ...(failure && { cleanup: value.cleanup === 'verified' ? 'verified' : 'unconfirmed', retryable: value.retryable === true }), ...(prior && { prior }), ...(timings.length && { timings }) };
 }
 
 export function failedLaunchDetails(result, reason) {
@@ -69,3 +71,11 @@ export function startupFromJournal(event) {
 }
 
 export const gatedStartup = startup => ['readiness', 'git-config', 'provider-config', 'disk-baseline', 'limits', 'formal-network', 'router-network', 'gate', 'release'].includes(startup?.stage);
+
+export function gateDiagnosis(startup, exitCode) {
+  const gate = startupEvidence(startup);
+  if (gate?.stage !== 'gate' || (exitCode ?? gate.wrapperExit) !== 124) return;
+  const delay = gate.copyAfterExitMs;
+  const copy = delay >= 1000 ? ' The launcher attempted to copy Git configuration about ' + Math.round(delay / 1000) + ' seconds after the container exited.' : '';
+  return 'The solver never started. The container exited 124 while waiting for startup release.' + copy + ' The reason for the launch delay is unknown.';
+}

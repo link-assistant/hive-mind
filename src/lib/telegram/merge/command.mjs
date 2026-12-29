@@ -1,3 +1,4 @@
+import { beginProgress, updateProgress } from '../progress.mjs';
 import { withTarget } from '../../git-hosting/context.mjs';
 import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
 /**
@@ -326,7 +327,7 @@ export function registerMergeCommand(bot, options) {
     }
 
     // Send initial status message (reply to the /merge command)
-    const statusMessage = await safeReply(ctx, `Initializing merge queue for ${escapeMarkdownV2(owner)}/${escapeMarkdownV2(repo)}\\.\\.\\.\n\nThis may take a moment\\.`, {
+    const statusMessage = await beginProgress(ctx, `Initializing merge queue for ${escapeMarkdownV2(owner)}/${escapeMarkdownV2(repo)}\\.\\.\\.\n\nThis may take a moment\\.`, {
       parse_mode: 'MarkdownV2',
       reply_to_message_id: ctx.message.message_id,
     });
@@ -335,14 +336,14 @@ export function registerMergeCommand(bot, options) {
       // Check permissions
       const permCheck = await withTarget(target.url, () => checkLabelPermissions(owner, repo, VERBOSE));
       if (!permCheck.canManageLabels) {
-        await safeEditMessageText(ctx.telegram, statusMessage.chat.id, statusMessage.message_id, undefined, `No permission to manage repository ${escapeMarkdownV2(owner)}/${escapeMarkdownV2(repo)}\\.\n\nPlease ensure you have write access to this repository\\.`, { parse_mode: 'MarkdownV2' });
+        await updateProgress(ctx, statusMessage, `No permission to manage repository ${escapeMarkdownV2(owner)}/${escapeMarkdownV2(repo)}\\.\n\nPlease ensure you have write access to this repository\\.`, { parse_mode: 'MarkdownV2' });
         return;
       }
 
       // Ensure ready label exists
       const labelResult = await withTarget(target.url, () => ensureReadyLabel(owner, repo, VERBOSE));
       if (!labelResult.success) {
-        await safeEditMessageText(ctx.telegram, statusMessage.chat.id, statusMessage.message_id, undefined, `Failed to setup 'ready' label: ${escapeMarkdownV2(labelResult.error)}`, {
+        await updateProgress(ctx, statusMessage, `Failed to setup 'ready' label: ${escapeMarkdownV2(labelResult.error)}`, {
           parse_mode: 'MarkdownV2',
         });
         return;
@@ -373,7 +374,7 @@ export function registerMergeCommand(bot, options) {
             if (rendered === lastProgressRendered) return;
             // A missed progress refresh is harmless; replies keep their reserve.
             await withTelegramRequestPriority(TELEGRAM_PRIORITY_LOW, () =>
-              safeEditMessageText(ctx.telegram, statusMessage.chat.id, statusMessage.message_id, undefined, message, {
+              updateProgress(ctx, statusMessage, message, {
                 parse_mode: 'MarkdownV2',
                 ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
               })
@@ -390,7 +391,7 @@ export function registerMergeCommand(bot, options) {
           try {
             const message = processor.formatFinalMessage();
             // Remove cancel button on completion
-            await safeEditMessageText(ctx.telegram, statusMessage.chat.id, statusMessage.message_id, undefined, message, {
+            await updateProgress(ctx, statusMessage, message, {
               parse_mode: 'MarkdownV2',
             });
             VERBOSE && console.log(`[VERBOSE] /merge: Merge queue completed successfully for ${repoKey}`);
@@ -409,7 +410,7 @@ export function registerMergeCommand(bot, options) {
             const finalReport = processor.formatFinalMessage();
             // Issue #1269: Show error in the reply message with immediate feedback
             // Keep a button so users know the error was displayed and can dismiss
-            await safeEditMessageText(ctx.telegram, statusMessage.chat.id, statusMessage.message_id, undefined, `❌ *Merge queue failed*\n\n⚠️ *Error:* ${escapeMarkdownV2(userMessage)}\n\n${finalReport}`, {
+            await updateProgress(ctx, statusMessage, `❌ *Merge queue failed*\n\n⚠️ *Error:* ${escapeMarkdownV2(userMessage)}\n\n${finalReport}`, {
               parse_mode: 'MarkdownV2',
               reply_markup: {
                 inline_keyboard: [[{ text: '❌ Failed - Click to dismiss', callback_data: `merge_dismiss_${repoKey}` }]],
@@ -428,7 +429,7 @@ export function registerMergeCommand(bot, options) {
 
       if (!initResult.success) {
         const userMessage = formatUserError(new Error(initResult.error), VERBOSE);
-        await safeEditMessageText(ctx.telegram, statusMessage.chat.id, statusMessage.message_id, undefined, `Failed to initialize merge queue: ${escapeMarkdownV2(userMessage)}`, {
+        await updateProgress(ctx, statusMessage, `Failed to initialize merge queue: ${escapeMarkdownV2(userMessage)}`, {
           parse_mode: 'MarkdownV2',
         });
         return;
@@ -436,14 +437,14 @@ export function registerMergeCommand(bot, options) {
 
       if (initResult.message) {
         // No PRs to merge
-        await safeEditMessageText(ctx.telegram, statusMessage.chat.id, statusMessage.message_id, undefined, `*Merge Queue \\- ${escapeMarkdownV2(owner)}/${escapeMarkdownV2(repo)}*${labelMsg}\n\n${escapeMarkdownV2(initResult.message)}\n\nTo use the merge queue:\n1\\. Add the \`ready\` label to repository PRs, or ensure the issue has a linked open PR\n2\\. Run \`/merge ${escapeMarkdownV2(targetUrl)}\` again`, { parse_mode: 'MarkdownV2' });
+        await updateProgress(ctx, statusMessage, `*Merge Queue \\- ${escapeMarkdownV2(owner)}/${escapeMarkdownV2(repo)}*${labelMsg}\n\n${escapeMarkdownV2(initResult.message)}\n\nTo use the merge queue:\n1\\. Add the \`ready\` label to repository PRs, or ensure the issue has a linked open PR\n2\\. Run \`/merge ${escapeMarkdownV2(targetUrl)}\` again`, { parse_mode: 'MarkdownV2' });
         return;
       }
 
       // Update message with PR list and cancel button, start processing
       const truncatedMsg = initResult.truncated ? `\n\n_Note: Only processing first ${MERGE_QUEUE_CONFIG.MAX_PRS_PER_SESSION} PRs_` : '';
 
-      await safeEditMessageText(ctx.telegram, statusMessage.chat.id, statusMessage.message_id, undefined, `*Merge Queue \\- ${escapeMarkdownV2(owner)}/${escapeMarkdownV2(repo)}*${labelMsg}\n\n${getTargetFoundText(target, initResult.count)}${escapeMarkdownV2(truncatedMsg)}\n\nStarting merge process\\.\\.\\.`, {
+      await updateProgress(ctx, statusMessage, `*Merge Queue \\- ${escapeMarkdownV2(owner)}/${escapeMarkdownV2(repo)}*${labelMsg}\n\n${getTargetFoundText(target, initResult.count)}${escapeMarkdownV2(truncatedMsg)}\n\nStarting merge process\\.\\.\\.`, {
         parse_mode: 'MarkdownV2',
         reply_markup: {
           inline_keyboard: [[{ text: '🛑 Cancel', callback_data: `merge_cancel_${repoKey}` }]],
@@ -475,7 +476,7 @@ export function registerMergeCommand(bot, options) {
           // Show error in the reply message with immediate feedback
           try {
             const userMessage = formatUserError(error, VERBOSE);
-            await safeEditMessageText(ctx.telegram, statusMessage.chat.id, statusMessage.message_id, undefined, `❌ *Merge queue failed unexpectedly*\n\n⚠️ *Error:* ${escapeMarkdownV2(userMessage)}\n\n_The queue processing has stopped\\. Please try again or check server logs\\._`, {
+            await updateProgress(ctx, statusMessage, `❌ *Merge queue failed unexpectedly*\n\n⚠️ *Error:* ${escapeMarkdownV2(userMessage)}\n\n_The queue processing has stopped\\. Please try again or check server logs\\._`, {
               parse_mode: 'MarkdownV2',
               reply_markup: {
                 inline_keyboard: [[{ text: '❌ Failed - Click to dismiss', callback_data: `merge_dismiss_${repoKey}` }]],
@@ -493,7 +494,7 @@ export function registerMergeCommand(bot, options) {
 
       try {
         const userMessage = formatUserError(error, VERBOSE);
-        await safeEditMessageText(ctx.telegram, statusMessage.chat.id, statusMessage.message_id, undefined, `Error processing merge queue: ${escapeMarkdownV2(userMessage)}\n\nPlease check the repository URL and try again\\.`, { parse_mode: 'MarkdownV2' });
+        await updateProgress(ctx, statusMessage, `Error processing merge queue: ${escapeMarkdownV2(userMessage)}\n\nPlease check the repository URL and try again\\.`, { parse_mode: 'MarkdownV2' });
       } catch (editError) {
         VERBOSE && console.error('[VERBOSE] /merge: Failed to edit error message:', editError);
       }

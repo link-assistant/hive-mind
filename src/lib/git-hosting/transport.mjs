@@ -1,4 +1,4 @@
-import { fetchWithRetry } from '../network/retry.mjs';
+import { fetchWithRetry, retryNetwork } from '../network/retry.mjs';
 import { execFile } from 'node:child_process';
 import { hosts, hostingEnvironment } from './hosts.mjs';
 
@@ -39,16 +39,18 @@ export async function taskCredentials(provider, env, run = execute) {
 export const missingFeature = error => error.code === 'ENOENT' || /^\s*(?:error:\s*)?(?:unknown (?:command|flag|shorthand flag)|unrecognized option|unsupported (?:command|flag)|unknown JSON field)\b/i.test(error.stderr || '');
 
 export class Transport {
-  constructor(name, { run = execute, fetch = globalThis.fetch, env = process.env, trace, apiOnly = false } = {}) {
+  constructor(name, { run = execute, fetch = globalThis.fetch, env = process.env, trace, signal, maxAttempts = 3, apiOnly = false } = {}) {
     this.host = hosts[name];
     this.run = run;
     this.fetch = fetch;
     this.env = env;
+    this.signal = signal;
+    this.maxAttempts = maxAttempts;
     this.trace = trace;
     this.apiOnly = apiOnly;
   }
 
-  async request(endpoint, { method = 'GET', body, raw = false, headersOnly = false, form, signal, redirects = 0 } = {}) {
+  async request(endpoint, { method = 'GET', body, raw = false, headersOnly = false, form, signal = this.signal, redirects = 0 } = {}) {
     const { name, api, cliTool, hostname } = this.host;
     const graphql = name === 'gitlab' && endpoint === 'graphql';
     const url = new URL(endpoint, api);
@@ -64,7 +66,18 @@ export class Transport {
       this.trace?.(`${diagnostic} via ${cliTool}`);
       try {
         const env = name === 'gitlab' && token ? { ...this.env, GITLAB_TOKEN: token } : this.env;
-        const text = await this.run(cliTool, args, input, { env, signal });
+        const invoke = remaining => this.run(cliTool, args, input, { env, signal, timeout: remaining });
+        const text = await retryNetwork(invoke, {
+          signal,
+          service: hostname,
+          timeoutMs: 60000,
+          maxAttempts: this.maxAttempts,
+          readOnly: method === 'GET' || method === 'HEAD',
+          read: value => {
+            if (!headersOnly && !raw) return value.trim() ? JSON.parse(value) : null;
+            return value;
+          },
+        });
         if (headersOnly) {
           const headers = new globalThis.Headers();
           for (const line of text.split(/\r?\n/)) {
@@ -74,7 +87,7 @@ export class Transport {
           }
           return { headers };
         }
-        return raw ? text : text.trim() ? JSON.parse(text) : null;
+        return text;
       } catch (error) {
         // A timeout, malformed reply, or remote rejection can follow a
         // successful mutation. Only retry failures known to precede a request.
@@ -88,14 +101,21 @@ export class Transport {
     if (input !== undefined) headers['Content-Type'] = 'application/json';
     this.trace?.(`${diagnostic} via REST`);
     const jobLog = name === 'github' && raw && /^repos\/[^/]+\/[^/]+\/actions\/jobs\/\d+\/logs$/.test(path);
-    let response = await fetchWithRetry(graphql ? 'https://gitlab.com/api/graphql' : url.href, { method, headers, body: form ?? input, redirect: (name === 'bitbucket' || jobLog) && method === 'GET' ? 'manual' : 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000) }, { fetchImpl: this.fetch });
+    // Complete parsing inside the read attempt. A successful status alone
+    // cannot certify a complete body, and a partial mutation is never replayed.
+    const read = async response => {
+      if (!response.ok) return { response };
+      const text = await response.text();
+      return { response, value: raw ? text : headersOnly ? response : text ? JSON.parse(text) : null };
+    };
+    let { response, value } = await fetchWithRetry(graphql ? 'https://gitlab.com/api/graphql' : url.href, { method, headers, body: form ?? input, redirect: (name === 'bitbucket' || jobLog) && method === 'GET' ? 'manual' : 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000) }, { fetchImpl: this.fetch, read, timeoutMs: 60000, maxAttempts: this.maxAttempts });
     if (jobLog && response.status === 302) {
       // GitHub issues a temporary signed URL. Do not send the API credential
       // to the log storage host or follow any further redirects.
       const storage = new URL(response.headers.get('location'));
       await response.body?.cancel();
       if (storage.protocol !== 'https:' || storage.username || storage.password) throw new Error('Invalid job log redirect');
-      response = await fetchWithRetry(storage.href, { method: 'GET', redirect: 'error', signal: signal ?? AbortSignal.timeout(60000) }, { fetchImpl: this.fetch });
+      ({ response, value } = await fetchWithRetry(storage.href, { method: 'GET', redirect: 'error', signal: signal ?? AbortSignal.timeout(60000) }, { fetchImpl: this.fetch, read, timeoutMs: 60000, maxAttempts: this.maxAttempts }));
     }
     // Bitbucket's diff and diffstat endpoints redirect to a revision pair.
     // Re-enter through the origin check before sending any credentials.
@@ -113,15 +133,15 @@ export class Transport {
         if (/(?:pull|merge) request already exists/i.test(detail)) throw Object.assign(new Error(`${diagnostic} HTTP ${response.status} (a pull request already exists)`), { status: response.status });
       }
       const tracker = name === 'bitbucket' && path.includes('/issues') && [404, 410].includes(response.status);
-      throw Object.assign(new Error(`${diagnostic} HTTP ${response.status} ${response.statusText || ''}${tracker ? ' (check Bitbucket issue tracker availability and permissions)' : ''}`), { status: response.status });
+      const retryAfter = response.headers?.get?.('retry-after');
+      throw Object.assign(new Error(`${diagnostic} HTTP ${response.status} ${response.statusText || ''}${tracker ? ' (check Bitbucket issue tracker availability and permissions)' : ''}`), { status: response.status, ...(retryAfter && { response: { status: response.status, headers: { 'retry-after': retryAfter } } }) });
     }
-    const text = await response.text();
-    if (headersOnly) return response;
-    return raw ? text : text ? JSON.parse(text) : null;
+    return value;
   }
 
-  async list(endpoint, { limit = Infinity, key } = {}) {
+  async list(endpoint, { limit = Infinity, key, verifyTotal = false, sha } = {}) {
     const items = [];
+    let total;
     const bitbucket = this.host.name === 'bitbucket';
     const url = new URL(endpoint, this.host.api);
     const size = Math.min(100, limit);
@@ -135,13 +155,19 @@ export class Transport {
       const data = await this.request(next);
       const values = key ? data[key] : bitbucket ? data.values : data;
       if (!Array.isArray(values)) throw new Error(`Invalid ${this.host.displayName} collection`);
+      if (verifyTotal) {
+        total ??= data.total_count;
+        if (!Number.isSafeInteger(total) || total !== data.total_count || (sha && data.sha !== sha) || items.length + values.length > total) throw new Error('Invalid paginated ' + key + ' inventory');
+      }
       items.push(...values);
+      if (verifyTotal && items.length === total) break;
       if (bitbucket) next = data.next;
       else {
         url.searchParams.set('page', String(page + 1));
         next = values.length >= size ? url.href : null;
       }
     }
+    if (verifyTotal && items.length !== total) throw new Error('Incomplete paginated ' + key + ' inventory');
     return items.slice(0, limit);
   }
 }

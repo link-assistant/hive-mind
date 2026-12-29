@@ -1,3 +1,4 @@
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { currentHost, withTarget } from '../../git-hosting/context.mjs';
 import os from 'os';
 import path from 'path';
@@ -283,16 +284,20 @@ function normalizeIssueText(value) {
  * created issues, ignoring pull requests and anything created before
  * `createdAfter` minus a small clock-skew allowance.
  */
-export async function findRecentlyCreatedIssue({ repository, title, body = null, createdAfter, run = runCommand, clockSkewMs = 2 * 60 * 1000, perPage = 30 }) {
+export async function findRecentlyCreatedIssue({ repository, title, body = null, createdAfter, run = runCommand, clockSkewMs = 2 * 60 * 1000, perPage = 30, strict = false }) {
+  const unavailable = () => {
+    if (strict) throw new Error('Duplicate lookup unavailable or incomplete. Check recently created issues before retrying.');
+    return null;
+  };
   const result = await run('gh', ['api', `repos/${repository.fullName}/issues?state=all&sort=created&direction=desc&per_page=${perPage}`]);
-  if (result?.code !== 0) return null;
+  if (result?.code !== 0) return unavailable();
   let issues;
   try {
     issues = JSON.parse(result.stdout?.toString() || '');
   } catch {
-    return null;
+    return unavailable();
   }
-  if (!Array.isArray(issues)) return null;
+  if (!Array.isArray(issues)) return unavailable();
   const threshold = createdAfter ? new Date(createdAfter).getTime() - clockSkewMs : null;
   const expectedTitle = normalizeIssueText(title);
   const expectedBody = body === null || body === undefined ? null : normalizeIssueText(body);
@@ -311,6 +316,7 @@ export async function findRecentlyCreatedIssue({ repository, title, body = null,
       continue;
     }
   }
+  if (issues.length >= perPage || issues.some(issue => !issue || (!issue.pull_request && (typeof issue.title !== 'string' || !issue.html_url || !Number.isFinite(Date.parse(issue.created_at)))))) return unavailable();
   return null;
 }
 
@@ -326,7 +332,7 @@ async function createIssueWithRetry({ repository, title, body, createdAfter, run
   return ghWithRateLimitRetry(
     async () => {
       if (attempt++ > 0) {
-        const existing = await findRecentlyCreatedIssue({ repository, title, body, createdAfter, run });
+        const existing = await findRecentlyCreatedIssue({ repository, title, body, createdAfter, run, strict: true });
         if (existing) return { code: 0, stdout: existing.url, stderr: '', existing };
       }
       return create('gh', createArgs);
@@ -367,7 +373,7 @@ async function createTaskIssueForTarget({ repository, title, body, issueType = n
   try {
     await writeSanitizedPublicationFile(bodyFile, body);
     const sanitizedTitle = await sanitizeForPublication(title);
-    const sanitizedBody = await fs.readFile(bodyFile, 'utf8').catch(() => null);
+    const sanitizedBody = await fs.readFile(bodyFile, 'utf8');
 
     const typeDecision = await resolveSupportedIssueType({ repository, issueType, run });
     if (issueType && !typeDecision.issueType) {
@@ -384,25 +390,32 @@ async function createTaskIssueForTarget({ repository, title, body, issueType = n
     if (result.code === 0) return parseCreatedTaskIssueOutput(result.stdout);
 
     const output = commandOutputText(result);
-    const existing = await findRecentlyCreatedIssue({ repository, title: sanitizedTitle, body: sanitizedBody, createdAfter, run });
+    const primary = diagnoseFailure('GitHub issue creation', { ...result, stderr: output }).message;
+    // gh resolves a missing label before issuing the mutation. A type
+    // failure, in contrast, can occur after GitHub has created the issue.
+    const missingLabel = /^could not add label: [^\n]+ not found$/i.test(output);
+    const rejectedMetadata = missingLabel || /\b(?:issue )?type\b[^\n]{0,150}\b(?:not found|unsupported|not available)\b/i.test(output);
+    const existing = await findRecentlyCreatedIssue({ ...createOptions, strict: !missingLabel }).catch(cause => {
+      throw new Error(primary + ' ' + diagnoseFailure('Issue reconciliation', cause).message, { cause });
+    });
     if (existing) {
-      await log?.(`⚠️  gh issue create reported an error (${output || `exit code ${result.code}`}), but the issue was created: ${existing.url}; not retrying to avoid a duplicate`);
+      await log?.(`⚠️  gh issue create reported an error (${primary}), but the issue was created: ${existing.url}; not retrying to avoid a duplicate`);
       return existing;
     }
 
     const usedOptionalMetadata = Boolean(effectiveIssueType) || labels.length > 0;
-    if (!usedOptionalMetadata) {
-      throw new Error(output || `gh issue create exited with code ${result.code}`);
+    if (!usedOptionalMetadata || !rejectedMetadata) {
+      throw new Error(primary);
     }
 
-    await log?.(`⚠️  Could not create issue with type/labels (${output || `exit code ${result.code}`}); retrying without them`);
+    await log?.(`⚠️  Could not create issue with type/labels (${primary}); retrying without them`);
     const retry = await createIssueWithRetry({ ...createOptions, createArgs: buildCreateIssueArgs({ repository, title: sanitizedTitle, bodyFile }) });
     await debug(`retry gh issue create exited with code ${retry.code}; output: ${commandOutputText(retry) || '(empty)'}`);
-    if (retry.existing) return retry.existing;
+
     if (retry.code !== 0) {
-      throw new Error(commandOutputText(retry) || `gh issue create exited with code ${retry.code}`);
+      throw new Error(primary + ' ' + diagnoseFailure('Issue creation without metadata', { ...retry, stderr: commandOutputText(retry) }).message);
     }
-    return parseCreatedTaskIssueOutput(retry.stdout);
+    return { ...(retry.existing || parseCreatedTaskIssueOutput(retry.stdout)), omittedMetadata: [issueType && 'type', labels.length && 'labels'].filter(Boolean) };
   } finally {
     await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
   }

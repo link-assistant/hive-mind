@@ -19,7 +19,7 @@ const repository = { owner: 'link-assistant', repo: 'agent' };
 const context = { ...repository, issueNumber: 322, prNumber: 326 };
 const source = (number, body = '## Done when\n- All peers work.') => ({ number, title: `Issue ${number}`, body, state: 'open', created_at: '2020-01-01T00:00:00Z' });
 const json = value => ({ code: 0, stdout: JSON.stringify(value), stderr: '' });
-const linkPage = (...keys) => ({ data: { repository: { pullRequest: { closingIssuesReferences: { nodes: keys.map(key => ({ number: Number(key.split('#')[1]), repository: { nameWithOwner: key.split('#')[0] } })) } } } } });
+const linkPage = (...keys) => ({ data: { repository: { pullRequest: { closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: keys.map(key => ({ number: Number(key.split('#')[1]), repository: { nameWithOwner: key.split('#')[0] } })) } } } } });
 
 /** Finite, fully paginated GitHub fixture. Unknown requests fail the test. */
 function fixture() {

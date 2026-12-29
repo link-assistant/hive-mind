@@ -30,7 +30,7 @@ const parseKey = key => {
 };
 const nodeKey = node => `${node.repository.nameWithOwner}#${node.number}`.toLowerCase();
 
-const PARENT_QUERY = 'query($owner:String!,$repo:String!,$number:Int!) { repository(owner:$owner,name:$repo) { issue(number:$number) { number state body repository { nameWithOwner } parent { number repository { nameWithOwner } } subIssues(first:100) { totalCount nodes { number state stateReason closedAt repository { nameWithOwner } } } blockedBy(first:50) { totalCount nodes { number state repository { nameWithOwner } } } timelineItems(last:100, itemTypes:[REOPENED_EVENT]) { nodes { ... on ReopenedEvent { createdAt actor { __typename login } } } } comments(last:100) { nodes { databaseId body } } } } }';
+const PARENT_QUERY = 'query($owner:String!,$repo:String!,$number:Int!) { repository(owner:$owner,name:$repo) { issue: issueOrPullRequest(number:$number) { __typename ... on Issue { number state body repository { nameWithOwner } parent { number repository { nameWithOwner } } subIssues(first:100) { totalCount nodes { number state stateReason closedAt repository { nameWithOwner } } } blockedBy(first:50) { totalCount nodes { number state repository { nameWithOwner } } } timelineItems(last:100, itemTypes:[REOPENED_EVENT]) { nodes { ... on ReopenedEvent { createdAt actor { __typename login } } } } comments(last:100) { nodes { databaseId body } } } } } }';
 
 /** One issue with what {@link evaluateParentCompletion} needs. Throws on read failures and truncated lists. */
 export async function fetchParentIssue(issue, run = runLinkGh) {
@@ -46,6 +46,7 @@ export async function fetchParentIssue(issue, run = runLinkGh) {
   }
   const response = await ghJson(run, ['api', 'graphql', '-f', `query=${PARENT_QUERY}`, '-f', `owner=${issue.owner}`, '-f', `repo=${issue.repo}`, '-F', `number=${issue.number}`]);
   const node = response?.data?.repository?.issue;
+  if (node?.__typename === 'PullRequest') return { parent: null };
   if (!node || !Array.isArray(node.subIssues?.nodes) || !Array.isArray(node.blockedBy?.nodes) || !Array.isArray(node.timelineItems?.nodes)) throw new Error(`Cannot read ${issue.owner}/${issue.repo}#${issue.number}`);
   if (node.subIssues.totalCount > node.subIssues.nodes.length || node.blockedBy.totalCount > node.blockedBy.nodes.length) throw new Error(`Too many sub-issues or dependencies to verify ${issue.owner}/${issue.repo}#${issue.number}`);
   return node;

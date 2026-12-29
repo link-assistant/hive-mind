@@ -28,11 +28,12 @@ async function main() {
     return process.stdout.write(stdout);
   }
   const selected = matches.filter(task => action === 'status' || ['executing', 'running', 'paused', 'launching', 'starting'].includes(task.status));
+  if (action === 'stop' && url && new Set(selected.map(task => task.operation || 'unknown')).size > 1) throw new Error('Multiple operations match. Specify a session or execution UUID.');
   if (!selected.length) throw new Error('No matching ' + (action === 'stop' ? 'live ' : '') + 'tasks.');
   const records = await Promise.all(
     selected.map(async task => {
       const { uuid, sessionId, sessionName, status, launchPending = Boolean(task.options?.launchPending), stopPending = false } = task;
-      const result = { uuid, sessionId, sessionName, status, launchPending, stopPending: stopPending || Boolean(task.options?.stopRequestedAt && status === 'executing') };
+      const result = { uuid, operation: task.operation, sessionId, sessionName, status, launchPending, stopPending: stopPending || Boolean(task.options?.stopRequestedAt && status === 'executing') };
       try {
         if (action === 'status') {
           if (status === 'launching') return result;

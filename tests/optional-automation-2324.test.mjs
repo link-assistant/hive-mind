@@ -153,7 +153,7 @@ test('an orphan fixture contains only the README and persists partial resources'
     calls.push({ endpoint, ...options });
     return endpoint.endsWith('/issues') ? { number: 7, html_url: 'https://github.com/o/r/issues/7' } : { sha: 'fixture' };
   };
-  const fixture = await createBranchFixture({ repository: 'o/r', baseBranch: 'e2e/hello-world/1/agent-formal-ai', readme: 'task', title: 'Hello', body: 'body', api, runGh: async () => {}, onResource: resource => resources.push(globalThis.structuredClone(resource)) });
+  const fixture = await createBranchFixture({ repository: 'o/hive-mind-e2e', env: { ENABLE_REAL_GITHUB_E2E: 'true', HIVE_MIND_FIXTURE_REPOSITORY: 'o/hive-mind-e2e' }, baseBranch: 'e2e/hello-world/1/agent-formal-ai', readme: 'task', title: 'Hello', body: 'body', api, runGh: async args => assert.ok(!args.includes('--force')), onResource: resource => resources.push(globalThis.structuredClone(resource)) });
   assert.deepEqual(calls.find(call => call.endpoint.endsWith('/git/trees')).body, { tree: [{ path: 'README.md', mode: '100644', type: 'blob', sha: 'fixture' }] });
   assert.deepEqual(calls.find(call => call.endpoint.endsWith('/git/commits')).body.parents, []);
   assert.ok(resources[0].branches.includes(fixture.baseBranch));

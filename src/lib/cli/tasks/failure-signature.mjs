@@ -15,7 +15,7 @@ export function stoppedAttempt(attempt) {
 export function memoryFailure(attempt) {
   if (stoppedAttempt(attempt)) return false;
   if (attempt?.oomKilled === true || attempt?.exitEvidence?.mainOom === true || attempt?.options?.exitEvidence?.mainOom === true || attempt?.cgroupMemory?.oomKills > 0) return true;
-  return !isQuotedMemoryReason(attempt?.memoryExhaustedReason) && (attempt?.memoryExhausted === true || /^memory-exhaustion\b/.test(attempt?.exitReason || ''));
+  return attempt?.exitCode !== 0 && !isQuotedMemoryReason(attempt?.memoryExhaustedReason) && (attempt?.memoryExhausted === true || /^memory-exhaustion\b/.test(attempt?.exitReason || ''));
 }
 
 const solverLogPrefix = /^\[\d{4}-\d{2}-\d{2}T[\d:.]+Z\] \[(?:INFO|ERROR|WARNING|WARN)\] /;

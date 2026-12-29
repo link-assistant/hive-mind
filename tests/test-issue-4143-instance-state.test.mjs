@@ -21,7 +21,13 @@ process.env.HIVE_MIND_CLINK = 'off'; // .lino only; link-cli is covered by the s
 const newStore = () => createBotStateStore({ dir: fs.mkdtempSync(path.join(os.tmpdir(), 'hm-4143-i-')), log: () => {} });
 const quiet = () => {};
 const newQueue = () => new SolveQueue({ autoStart: false, isSessionActive: () => false });
-const fakeTelegram = { edits: [], editMessageText: async (...args) => fakeTelegram.edits.push(args) };
+const fakeTelegram = {
+  edits: [],
+  editMessageText: async (...args) => {
+    fakeTelegram.edits.push(args);
+    return { chat: { id: args[0] }, message_id: args[1], message_thread_id: 3 };
+  },
+};
 const ctxFor = (chatId, userId) => ({ telegram: fakeTelegram, chat: { id: chatId }, from: { id: userId }, message: { message_id: 7, message_thread_id: 3 } });
 
 console.log('🧪 Issue #4143: instance state, status and drain\n');
@@ -38,6 +44,7 @@ await asyncTest('snapshot lists queued, waiting and running tasks with isolation
   const tasks = snapshotTasks({ queue, sessions });
   queue.stop();
   assert(Object.keys(tasks).length === 3, 'two queue items and one live session (finished session skipped)');
+  assert(tasks[first.id].replyToMessageId === 7, 'original reply target survives beside status card 70');
   assert(tasks[first.id].status === 'queued' && tasks[first.id].isolation === 'docker' && tasks[first.id].messageId === 70, 'queued item keeps isolation and its Telegram message');
   const waiting = Object.values(tasks).find(task => task.status === 'waiting');
   assert(waiting.waitsFor[0].itemId === first.id && waiting.dependencyMode === 'success', 'waiting item records what it waits for');
@@ -192,7 +199,7 @@ await asyncTest('restart: subscribers and queued tasks come back, starting ones 
   assert(restoredA.messageInfo.messageId === 70 && restoredA.ctx.telegram === fakeTelegram && restoredA.requesterUserId === 5, 'Telegram message can still be edited');
   const restoredB = queue.findByUrl('https://github.com/o/r/issues/2');
   assert(restoredB.status === 'waiting' && queue.dependencies.entries[0].targets[0].item === restoredA, 'waiting task waits for the restored item again');
-  await queue.updateItemMessage(restoredA, 'restored status');
+  assert((await queue.updateItemMessage(restoredA, 'restored status')) === 'updated', 'Telegram confirmed the restored card in the right topic');
   assert(fakeTelegram.edits.at(-1)?.slice(0, 2).join() === '-100,70', 'the restored queue actually edits the original Telegram message');
   queue.stop();
 });

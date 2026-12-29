@@ -7,6 +7,10 @@ import { formatGroupedLimitWindows } from '../../limits/window-format.mjs';
 
 const login = { claude: 'claude auth login', codex: 'codex login', antigravity: 'agy login --no-browser' };
 function unavailable(tool, result, locale) {
+  if (result?.storage || result?.failureKind === 'storage') {
+    const state = ['transient', 'missing', 'incomplete', 'unsafe'].includes(result.cause) ? result.cause : 'unavailable';
+    return 'Authentication storage ' + state + '. Quota unknown. Check the configured source and retry.';
+  }
   if (result && !limitsAuthenticationExpired(result) && ['temporary', 'rate_limited'].includes(result.failureKind)) return describeLimitsFailure(result, { locale });
   if (result?.failureKind === 'auth' || result?.httpStatus === 401 || (result && limitsAuthenticationExpired(result))) return login[tool] ? `Sign-in required. Run ${login[tool]}.` : 'Sign-in required. Reconnect this provider.';
   return 'Subscription or quota unavailable.';

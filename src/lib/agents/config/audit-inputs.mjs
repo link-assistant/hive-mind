@@ -98,15 +98,22 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
   for (const [target, value] of (await auditManagedAgentConfig({ tool, systemRoots, fsImpl })).snapshot) snapshot.set(`managed:${target}`, value);
   let entries = 0;
   let diagnostic = '';
+  let category = 'home',
+    reason = 'UNSAFE_TYPE';
   const inspect = async (target, kind) => {
+    reason = 'UNSAFE_TYPE';
     let info;
     try {
       info = await io.lstat(target, { bigint: true });
     } catch (error) {
-      if (error.code !== 'ENOENT') throw unsafe();
+      if (error.code !== 'ENOENT') {
+        reason = 'UNREADABLE';
+        throw unsafe();
+      }
       snapshot.set(target, 'missing');
       return null;
     }
+    if (info.isSymbolicLink() || (info.isFile() && info.nlink !== 1n)) reason = 'UNSAFE_LINK';
     if (info.isSymbolicLink() || (!info.isDirectory() && (!info.isFile() || info.nlink !== 1n))) throw unsafe();
     if ((kind === 'dir' && !info.isDirectory()) || (kind === 'file' && !info.isFile())) throw unsafe();
     snapshot.set(target, identity(info));
@@ -118,7 +125,10 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
     let ancestor = path.dirname(target);
     while (true) {
       const info = await io.lstat(ancestor, { bigint: true }).catch(error => {
-        if (error.code !== 'ENOENT') throw unsafe();
+        if (error.code !== 'ENOENT') {
+          reason = 'UNREADABLE';
+          throw unsafe();
+        }
         return null;
       });
       if (info && !info.isDirectory()) throw unsafe();
@@ -131,6 +141,7 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
     // A linked tool root or ancestor must never redirect recursive cleanup.
     await inspect(homeDir, 'dir');
     for (const { tool: name, configDir, additional } of scopes) {
+      category = name + ' directory';
       const inputs = TOOL_INPUTS[name];
       if (!inputs) continue;
       const rootPrefix = `${inputs.rootRelative}/`;
@@ -163,13 +174,17 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
       for (const target of configTargets) {
         const relative = inputs.json.find(input => targetPath(input) === target);
         diagnostic = relative ? ' Tool ' + name + ', ~/' + relative + ' (invalid, unsafe or unreadable)' : '';
+        category = name + (jsonTargets.has(target) ? ' JSON' : ' TOML');
         const info = await inspect(target, 'file');
         if (!info) continue;
+        reason = 'TOO_LARGE';
         if (info.size > BigInt(CONFIG_MAX_BYTES)) throw unsafe();
+        reason = 'UNREADABLE';
         const handle = await io.open(target, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
         try {
           if (identity(await handle.stat({ bigint: true })) !== identity(info)) throw unsafe();
           const content = await readBoundedConfig(handle);
+          reason = 'INVALID_FORMAT';
           if (jsonTargets.has(target)) {
             if (relative && !content.trim()) diagnostic = ' Tool ' + name + ', ~/' + relative + ' (empty JSON)';
             validateJsonConfig(content, target === selected.file || target.endsWith('.jsonc'));
@@ -177,6 +192,7 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
             // Validate the full document before building a repair plan.
             parseAgentConfigToml(content);
           }
+          reason = 'CHANGED';
           if (identity(await handle.stat({ bigint: true })) !== identity(info)) throw unsafe();
         } finally {
           await handle.close();
@@ -184,6 +200,8 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
       }
       diagnostic = '';
       if (name === 'codex') {
+        category = 'codex stock skills';
+        reason = 'UNVERIFIED_STOCK';
         const directory = path.join(configDir, 'skills', '.system');
         const stock = await validateCodexStockSkills({ directory, fsImpl, allowPrevious: true }).catch(async error => {
           if (!(error instanceof CodexStockBaselineError)) throw error;
@@ -205,12 +223,15 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
         for (const [target, version] of stock) snapshot.set(target, version);
       }
     }
+    reason = 'CHANGED';
+    category = 'audit snapshot';
     if (previous && (snapshot.size !== previous.size || [...snapshot].some(([target, value]) => previous.get(target) !== value))) throw unsafe();
     return snapshot;
   } catch (error) {
     if (error instanceof CodexStockBaselineError) throw error;
     const failure = unsafe();
-    failure.message += diagnostic;
+    failure.code = reason;
+    failure.message += diagnostic + ' [' + category + ' ' + reason + ']';
     throw failure;
   }
 }

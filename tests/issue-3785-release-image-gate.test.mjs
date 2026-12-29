@@ -134,6 +134,7 @@ done
     Dockerfile: baseImage,
     'Dockerfile.dind': baseImage,
     'src/native-codex/recipe.json': JSON.stringify({ version }),
+    'scripts/verify-controller-handover.sh': 'echo "HANDOVER $1"\n',
     'scripts/verify-dind-exec-defaults.sh': 'echo "DINd $1"\n',
     'scripts/docker-pr-verify-mount-backing.mjs': 'console.log(`MOUNT ${process.argv[2]}`);\n',
   };
@@ -157,6 +158,10 @@ done
     assert.deepEqual(
       lines.filter(line => line.startsWith('CODEX_PROBE_VERSION=')),
       images.map(() => `CODEX_PROBE_VERSION=${version}`)
+    );
+    assert.deepEqual(
+      lines.filter(line => line.startsWith('HANDOVER ')),
+      images.map(tag => 'HANDOVER ' + tag)
     );
     assert.equal(lines.includes(`DINd ${dind}`), images.includes(dind));
     assert.ok(lines.includes(`MOUNT ${variant ?? 'all'}`));

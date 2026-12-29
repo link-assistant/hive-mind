@@ -46,7 +46,7 @@ async function credentialsVersion(path) {
 // still be completing after stop(). Keep coalescing within its cache instance.
 const usageLimitsInFlightByCache = new WeakMap();
 
-export const changedLimitsAuthentication = () => ({ success: false, failureKind: 'auth', error: 'Authentication changed while reading limits. Please retry.' });
+export const changedLimitsAuthentication = () => ({ success: false, failureKind: 'auth', storage: true, cause: 'transient', error: 'Authentication changed while reading limits. Please retry.' });
 
 async function authenticationMatches(credentialsPath, version, validateCredentials) {
   if (validateCredentials && !(await validateCredentials())) return false;

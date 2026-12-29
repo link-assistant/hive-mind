@@ -228,7 +228,7 @@ test("Telegraf's handler timeout is logged, not reported or answered", () => {
   handleUpdateError(timeout, { update: { update_id: 3 }, reply: async () => {} });
   assert.deepEqual(reported, []);
   assert.deepEqual(replies, []);
-  assert.match(logger.lines.warn[0], /Update 3 is still being handled/);
+  assert.match(logger.lines.warn[0], /Update is still being handled/);
 });
 
 test('other errors keep the existing report and reply, with secrets redacted', async () => {

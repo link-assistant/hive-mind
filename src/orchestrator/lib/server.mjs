@@ -1,3 +1,5 @@
+import { taskOperation, taskKey } from '../../lib/sessions/task-operation.mjs';
+import { createBotLogger } from '../../lib/telegram/state/logger.mjs';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createLinoApp, accepted, LinoHttpError } from 'lino-rest-api';
@@ -6,7 +8,7 @@ import { applyCodexDeploymentDefault } from '../../lib/models/args.mjs';
 import { getCommandTool } from '../../lib/telegram/messages/telegram-command-args.mjs';
 import { SolveQueue } from '../../lib/telegram/solve/queue.mjs';
 import { parseUrl as parseGitHubUrl } from '../../lib/git-hosting/urls.mjs';
-import { canonicalizeGitHubUrl } from '../../lib/github/urls/url-parser.mjs';
+
 import { getAllCachedLimits } from '../../lib/limits/index.mjs';
 import { formatTelegramLimitsMessage } from '../../lib/telegram/commands/telegram-limits-command.mjs';
 import { lookupPullRequestIssue } from '../../lib/github/issues/pull-request-issue-url.mjs';
@@ -56,7 +58,7 @@ function parseJob(command, body) {
 
 function describe(item) {
   const status = { starting: 'running', started: 'completed' }[item.status] || item.status;
-  return { id: item.id, url: item.url, ...(item.urlContext?.resolvedIssueUrl && { resolvedIssueUrl: item.urlContext.resolvedIssueUrl }), tool: item.tool, createdAt: item.createdAt.toISOString(), startedAt: item.startedAt?.toISOString() ?? null, status, waitingReason: item.waitingReason, exitCode: item.exitCode ?? null };
+  return { id: item.id, operation: taskOperation(item), url: item.url, ...(item.urlContext?.resolvedIssueUrl && { resolvedIssueUrl: item.urlContext.resolvedIssueUrl }), tool: item.tool, createdAt: item.createdAt.toISOString(), startedAt: item.startedAt?.toISOString() ?? null, status, waitingReason: item.waitingReason, exitCode: item.exitCode ?? null };
 }
 
 function snapshot(queue, operations) {
@@ -123,6 +125,7 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
       entry.exitCode = code;
       history.set(id, entry);
       if (history.size > 100) history.delete(history.keys().next().value);
+      audit.event(entry.status === 'failed' ? 'orchestrator_failed' : 'orchestrator_completed', { id, url: job.url });
       console.log(`[orchestrator] ${command} ${id} ${entry.status}`);
     });
     return entry;
@@ -179,9 +182,10 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
               targets.push(createItemTarget(target));
             }
           }
-          const local = queue.findLaunchConflict(job.url, targets);
-          const duplicate = online.some(({ state }) => [...state.pending, ...state.processing].some(item => canonicalizeGitHubUrl(item.url) === canonicalizeGitHubUrl(job.url)));
-          if (local || duplicate) throw new LinoHttpError(409, 'Task already queued or running');
+          const operation = taskOperation({ command, args: job.args });
+          const local = queue.findLaunchConflict(job.url, targets, operation);
+          const duplicate = online.some(({ state }) => [...state.pending, ...state.processing].some(item => taskKey(item.url, taskOperation(item)) === taskKey(job.url, operation)));
+          if (local || duplicate) throw new LinoHttpError(409, `Task already queued or running (${operation})`);
           if (online.length) {
             const load = ({ state }) => state.queued + state.processingCount;
             const selected = online.sort((a, b) => load(a) - load(b))[0];
@@ -191,6 +195,7 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
           const options = { ...job, command, id: randomUUID(), infoBlock: job.url };
           const item = dependency ? queue.enqueueAfter(options, { targets, mode: dependency.mode }) : queue.enqueue(options);
           if (dependency) await queue.reconcileDependencies();
+          audit.event('orchestrator_queued', { id: item.id, url: item.url });
           console.log(`[orchestrator] Queued ${item.id} (${item.tool})`);
           return describe(item);
         });
@@ -204,7 +209,10 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
   await once(server, 'listening');
   const host = hostname === '0.0.0.0' ? '127.0.0.1' : hostname === '::' ? '::1' : hostname;
   address = `${host.includes(':') ? `[${host}]` : host}:${server.address().port}`;
+  const audit = createBotLogger({ baseName: 'orchestrator', mirrorConsole: false });
+  audit.event('orchestrator_started', { pid: process.pid });
   function close() {
+    audit.event('orchestrator_stopped', { pid: process.pid });
     if (shutdown.signal.aborted) return;
     clearInterval(timer);
     queue.stop();

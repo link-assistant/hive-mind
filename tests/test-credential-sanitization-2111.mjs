@@ -48,7 +48,7 @@ for (const executablePath of Object.values(packageManifest.bin)) {
     const preload = await readFile(new URL('../src/hive-manager/lib/terminal.mjs', import.meta.url), 'utf8');
     assert.match(preload, /setupStdioLogInterceptor\(\)/);
   } else {
-    assert.match(executableSource, /setupStdioLogInterceptor\(\)/, `${executablePath} must install the shared stdio sanitizer`);
+    assert.match(executableSource, /setupStdioLogInterceptor\((?:\{\s*observe:|\))/, `${executablePath} must install the shared stdio sanitizer`);
   }
 }
 
@@ -323,7 +323,7 @@ try {
 
   // Inspect the real Git index at the staging boundary. Only sanitized copies
   // may enter the index; the raw audit source remains outside the repository.
-  assert.equal((await runProcess('git', ['init'], { cwd: repositoryPath })).code, 0);
+  assert.equal((await runProcess('git', ['init', '-b', 'issue-2111-test'], { cwd: repositoryPath })).code, 0);
   assert.equal((await runProcess('git', ['config', 'user.name', 'Credential Sanitization Test'], { cwd: repositoryPath })).code, 0);
   assert.equal((await runProcess('git', ['config', 'user.email', 'sanitization@example.test'], { cwd: repositoryPath })).code, 0);
   let stagedBytes = '';
@@ -331,14 +331,11 @@ try {
     ({ cwd }) =>
     async (strings, ...values) => {
       const command = strings.reduce((text, part, index) => `${text}${part}${values[index] ?? ''}`, '');
-      if (command.startsWith('git push ')) return { code: 0, stdout: '', stderr: '' };
+      if (command.startsWith('git push ') || command.startsWith('git ls-remote ')) return { code: 1, stdout: '', stderr: 'offline' };
 
-      let args;
-      if (command.startsWith('git add ')) args = ['add', '-f', '--', ...values[0]];
-      else if (command.startsWith('git diff ')) args = ['diff', '--cached', '--quiet', '--', ...values[0]];
-      else if (command.startsWith('git commit ')) args = ['commit', '-m', String(values[0]), '--', ...values[1]];
-      else throw new Error(`Unexpected git command in regression: ${command}`);
-
+      // Keep each path and the commit message as one argument, including spaces.
+      const [bin, ...args] = strings.flatMap((literal, index) => [...literal.trim().split(/\s+/).filter(Boolean), ...[values[index]].flat().filter(value => value !== undefined)]);
+      assert.equal(bin, 'git');
       const result = await runProcess('git', args, { cwd });
       if (command.startsWith('git add ') && result.code === 0) {
         stagedBytes = (await runProcess('git', ['diff', '--cached'], { cwd })).stdout;

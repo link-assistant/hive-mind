@@ -10,7 +10,7 @@ export function workflowRun(data) {
   const id = data.id ?? data.uuid ?? data.build_number;
   const url = web(data);
   const name = data.name || data.target?.selector?.pattern || 'Pipeline';
-  return { id, databaseId: id, name, workflowName: name, workflow_id: 'pipelines', html_url: url, url, head_sha: sha, headSha: sha, head_branch: branch, headBranch: branch, status: conclusion ? 'completed' : status === 'running' || status === 'in_progress' || status === 'inprogress' ? 'in_progress' : 'queued', conclusion, created_at: data.created_at || data.created_on, createdAt: data.created_at || data.created_on, updated_at: data.updated_at || data.completed_on };
+  return { id, databaseId: id, name, workflowName: name, workflow_id: 'pipelines', html_url: url, url, head_sha: sha, headSha: sha, head_branch: branch, headBranch: branch, status: conclusion ? 'completed' : status === 'running' || status === 'in_progress' || status === 'inprogress' ? 'in_progress' : ['created', 'queued', 'pending', 'preparing', 'waiting_for_resource', 'scheduled', 'manual', 'paused'].includes(status) ? 'queued' : 'unknown', conclusion, created_at: data.created_at || data.created_on, createdAt: data.created_at || data.created_on, updated_at: data.updated_at || data.completed_on };
 }
 export async function runs(provider, target, { sha, branch, limit } = {}) {
   const base = provider.path(target);
@@ -22,7 +22,9 @@ export async function runs(provider, target, { sha, branch, limit } = {}) {
     return items.map(row => ({ ...row, databaseId: row.id, workflowName: row.name, headSha: row.head_sha, headBranch: row.head_branch, url: row.html_url, createdAt: row.created_at, updatedAt: row.updated_at }));
   }
   const data = await provider.client.list(`${base}/pipelines?${params}`, { limit });
-  return data.map(workflowRun).filter(run => (!sha || run.head_sha === sha) && (!branch || run.head_branch === branch));
+  const result = data.map(workflowRun);
+  if (result.some(run => (sha && run.head_sha !== sha) || (branch && run.head_branch !== branch))) throw new Error('Unexpected pipeline identity');
+  return result;
 }
 export async function mergeability(provider, target) {
   const values = await provider.client.list(provider.route(target) + '/mergeability/checks');
@@ -40,7 +42,10 @@ export async function statuses(provider, target, sha) {
   return data.map(entry => {
     const name = entry.name || entry.key;
     const run = workflowRun({ ...entry, status: entry.status || entry.state });
-    return { ...run, name, context: name, target_url: entry.target_url || entry.url, state: run.conclusion === 'success' ? 'success' : run.conclusion ? 'failure' : 'pending' };
+    const id = run.id ?? entry.key;
+    const actual = run.head_sha ?? entry.commit?.hash;
+    if (!name?.trim() || !id || (actual != null && actual !== sha) || (provider.gl && !/^[1-9]\d*$/.test(id))) throw new Error('Invalid commit status identity');
+    return { ...run, id, app: { slug: provider.name }, head_sha: run.head_sha || entry.commit?.hash || sha, name, context: name, target_url: entry.target_url || entry.url, state: run.conclusion ?? (run.status === 'unknown' ? 'unknown' : 'pending') };
   });
 }
 

@@ -39,6 +39,7 @@ if [[ "$image_variant" == all || "$image_variant" == standard ]]; then
     -v "$(pwd)/scripts/verify-docker-image.sh:/verify-docker-image.sh:ro" \
     "${IMAGE_NAME}:test" \
     bash /verify-docker-image.sh
+  bash scripts/verify-controller-handover.sh "${IMAGE_NAME}:test"
   verified_images+=("${IMAGE_NAME}:test")
 fi
 
@@ -48,6 +49,7 @@ if [[ "$image_variant" == all || "$image_variant" == dind ]]; then
     -v "$(pwd)/scripts/verify-docker-image.sh:/verify-docker-image.sh:ro" \
     "${DIND_IMAGE_NAME}:test" \
     bash /verify-docker-image.sh
+  bash scripts/verify-controller-handover.sh "${DIND_IMAGE_NAME}:test"
   verified_images+=("${DIND_IMAGE_NAME}:test")
 fi
 

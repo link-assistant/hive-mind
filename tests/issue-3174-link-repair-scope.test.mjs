@@ -17,7 +17,7 @@ import { extractOpenIssueMentions, extractPartialIssueMentions } from '../src/li
 import { REPOSITORY_MODE_MARKER, REQUIRED_CLOSING_REFERENCES_HEADING } from '../src/lib/github/repositories/repository-mode.mjs';
 
 const json = value => ({ code: 0, stdout: JSON.stringify(value), stderr: '' });
-const linkPage = keys => ({ data: { repository: { pullRequest: { closingIssuesReferences: { nodes: keys.map(key => ({ number: Number(key.split('#')[1]), repository: { nameWithOwner: key.split('#')[0] } })) } } } } });
+const linkPage = keys => ({ data: { repository: { pullRequest: { closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: keys.map(key => ({ number: Number(key.split('#')[1]), repository: { nameWithOwner: key.split('#')[0] } })) } } } } });
 
 /**
  * A finite GitHub fixture: `tree` maps "owner/repo#N" to its sub-issue keys,
@@ -37,6 +37,7 @@ function fixture({ owner, repo, prNumber, tree, body, linked = [], issues = {}, 
     }
     const endpoint = args[1];
     const query = args.find(arg => arg.startsWith('query=')) || '';
+    if (args.some(arg => arg.includes('issueOrPullRequest'))) return json({ data: { repository: { issueOrPullRequest: { __typename: 'Issue' } } } });
     if (endpoint === 'graphql' && query.includes('closedByPullRequestsReferences')) {
       state.claimQueries++;
       const nodes = {};

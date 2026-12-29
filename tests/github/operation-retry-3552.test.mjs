@@ -117,10 +117,12 @@ test('wrapRunnerWithTransientRetry retries GitHub operations and passes local co
   const calls = [];
   const run = async (command, args) => (calls.push(`${command} ${args.join(' ')}`), failed(BAD_GATEWAY));
   const wrapped = wrapRunnerWithTransientRetry(run, { maxAttempts: 3, sleep: noSleep, log: quiet });
+  // A gateway can lose the receipt after the push. Reads remain safe.
   await wrapped('git', ['push', 'origin', 'main']);
+  await wrapped('git', ['fetch', 'origin', 'main']);
   await wrapped('git', ['status']);
   await wrapped('npm', ['view', 'x']);
-  assert.deepEqual(calls, ['git push origin main', 'git push origin main', 'git push origin main', 'git status', 'npm view x']);
+  assert.deepEqual(calls, ['git push origin main', 'git fetch origin main', 'git fetch origin main', 'git fetch origin main', 'git status', 'npm view x']);
   assert.equal(wrapped.raw, run);
 });
 
@@ -159,7 +161,7 @@ test('the real command-stream $ wrapped by wrapDollarWithGhRetry retries a faili
 
 test('wrapping an already wrapped executor returns it unchanged (no nested, multiplied retries)', async () => {
   let calls = 0;
-  const run = async () => (calls++, failed(BAD_GATEWAY));
+  const run = async () => (calls++, failed('fatal: Could not resolve host: github.com'));
   const once = wrapRunnerWithTransientRetry(run, { maxAttempts: 3, sleep: noSleep, log: quiet });
   assert.equal(wrapRunnerWithTransientRetry(once), once);
   assert.equal(wrapRunnerWithGitHubRetry(once), once);

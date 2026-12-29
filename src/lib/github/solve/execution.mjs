@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { evidencePending, retentionWarning } from '../logs/retention.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { forkDestination, forkRepositoryName } from '../repositories/repository-names.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
@@ -247,6 +248,10 @@ export const handleExecutionError = async (error, shouldAttachLogs, owner, repo,
 
 // Cleanup temporary directory
 export const cleanupTempDirectory = async (tempDir, argv, limitReached) => {
+  if (await evidencePending(tempDir)) {
+    await log(retentionWarning, { level: 'warning' });
+    return;
+  }
   // Clean up temporary directory (but not when resuming, when limit reached, or when auto-continue is active)
   if (!argv.resume && !limitReached && !(argv.autoContinueLimit && global.limitResetTime)) {
     try {

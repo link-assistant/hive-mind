@@ -1,4 +1,6 @@
 /** Commands accept the same task identifiers and replies as /stop. */
+import { matchesTaskLink } from '../../sessions/task-target.mjs';
+import { taskOperation, taskKey } from '../../sessions/task-operation.mjs';
 import { extractStopTarget, isStopTargetRequester } from './telegram-start-stop-command.mjs';
 import { safeReply as defaultSafeReply } from '../messages/telegram-safe-reply.mjs';
 import { resolveLocaleFromTelegramCtx, t } from '../../i18n/i18n.mjs';
@@ -54,6 +56,13 @@ export function registerPauseResumeCommands(bot, options = {}) {
     const target = extractStopTarget(nameOrUrl ? `/${command} ${nameOrUrl}` : '', replyTarget);
     if ((!nameOrUrl && !target.value) || command === 'list') return list(ctx, command, reply, tr);
     const name = /^[a-z\d][a-z\d_.-]*$/i.test(nameOrUrl) ? nameOrUrl : null;
+    if (target.kind === 'url' && monitor.getActiveSessions) {
+      const candidates = monitor.getActiveSessions().filter(({ sessionInfo: info }) => taskKey(info.url) === taskKey(target.value) || matchesTaskLink(target.value, info, { includeChildren: false }));
+      if (new Set(candidates.map(({ sessionInfo }) => taskOperation(sessionInfo))).size > 1) {
+        const choices = candidates.filter(({ sessionInfo }) => visible(ctx, sessionInfo) && requester(ctx, sessionInfo)).map(({ sessionName, sessionInfo }) => escapeMarkdown(taskOperation(sessionInfo) + ' /' + command + ' ' + sessionName));
+        return reply([tr('telegram.task_control_usage', { command }), ...choices].join('\n'));
+      }
+    }
     const entry = name ? monitor.findTrackedSessionByIdentifier(name) : target.kind === 'uuid' ? monitor.findTrackedSessionByIdentifier(target.value) : monitor.findStoppableSessionByUrl(target.value, VERBOSE) || monitor.findStoppableSessionByUrl(target.value, VERBOSE, { includeRetained: true });
     if (!entry) return reply(tr('telegram.task_control_missing'));
     const { sessionName, sessionInfo: info } = entry;
@@ -73,10 +82,11 @@ export function registerPauseResumeCommands(bot, options = {}) {
     let release;
     try {
       if (command === 'resume' && info.url) {
-        release = claimUrl?.(info.url);
+        const operation = taskOperation(info);
+        release = claimUrl?.(info.url, operation);
         if (claimUrl && !release) return await reply(tr('telegram.task_control_conflict'));
-        const active = await monitor.hasActiveSessionForUrlAsync?.(info.url, VERBOSE, { exceptSessionName: sessionName });
-        const queued = getSolveQueue?.()?.findLaunchConflict(info.url, []);
+        const active = await monitor.hasActiveSessionForUrlAsync?.(info.url, VERBOSE, { exceptSessionName: sessionName, operation });
+        const queued = getSolveQueue?.()?.findLaunchConflict(info.url, [], operation);
         if (active?.isActive || (queued && ![sessionName, info.sessionId, info.rootSessionName].includes(queued.sessionName))) return await reply(tr('telegram.task_control_conflict'));
       }
       if (command === 'resume' && isIntakePaused?.()) return await reply(getStoppedChatRejectMessage(ctx.chat.id, '/resume'));

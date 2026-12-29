@@ -1,3 +1,4 @@
+import { createInterface } from 'node:readline';
 import { startupEvidence } from '../cli/tasks/launch-failure.mjs';
 /**
  * Durable persistence for tracked Telegram work sessions.
@@ -60,10 +61,13 @@ import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitizat
 const PERSISTABLE_FIELDS = [
   'chatId',
   'messageId',
+  'replyToMessageId',
+  'businessConnectionId',
   'messageThreadId',
   'startTime',
   'url',
   'command',
+  'operation',
   'commandAlias',
   'isolationBackend',
   'sessionId',
@@ -87,10 +91,15 @@ const PERSISTABLE_FIELDS = [
   'logPath',
   'args',
   'completionNotifiedAt',
+  'completionDelivery',
+  'completionRecordedFor',
   'completionExitCode',
   'completionStatus',
   'lastToolSessionId',
   'oomEventObservedAt',
+  'memoryReports',
+  'memoryToolAttempts',
+  'memoryKillBaseline',
   'killRecoveryAttempts',
   'killRecoverySessionId',
   'killRecoveryOfSession',
@@ -102,6 +111,9 @@ const PERSISTABLE_FIELDS = [
   'killRecoveryResumeMode',
   'killRecoveryStartedAt',
   'killRecoveryLogStartBytes',
+  'worker',
+  'evidencePending',
+  'retainedHead',
   'recoveryLifecycle',
   'stopPending',
   'stopDeliveredAt',
@@ -115,6 +127,7 @@ const PERSISTABLE_FIELDS = [
   'pauseCount',
   'pauseAlertedAt',
   'pauseCardState',
+  'stopOutcome',
   'retainedForResume',
   'dockerContainerName',
   'containerName',
@@ -228,6 +241,7 @@ export function deserializeSessionInfo(record = {}) {
 export function createSessionStore(options = {}) {
   const { dir = resolveBotStateDir(), fsImpl = fs, now = () => new Date(), verbose = false, logger = null } = options;
 
+  let deliveryStore;
   const snapshotPath = path.join(dir, 'sessions.json');
   const eventsPath = path.join(dir, 'sessions-events.jsonl');
   let disabled = false;
@@ -398,6 +412,7 @@ export function createSessionStore(options = {}) {
     const entry = { ts: toIso(now()), type, sessionName, ...data };
     pendingEvents.push(JSON.stringify(entry) + '\n');
     if (exiting) {
+      deliveryStore?.flushSync(); // hive-sync-ok: exit handler
       flushEventsSync(); // hive-sync-ok: only after the exit handler ran
       return;
     }
@@ -411,9 +426,13 @@ export function createSessionStore(options = {}) {
   /** Resolves once every snapshot update and audit event recorded so far is on disk. */
   async function flush() {
     while (writing || updating) await Promise.all([writing, updating]);
+    if (deliveryStore) await deliveryStore.flush();
   }
 
   return {
+    get deliveries() {
+      return (deliveryStore ??= createSessionStore({ ...options, dir: path.join(dir, 'deliveries') }));
+    },
     get snapshotPath() {
       return snapshotPath;
     },
@@ -469,6 +488,7 @@ export function createSessionStore(options = {}) {
      */
     flushSync() {
       flushSnapshotSync(); // hive-sync-ok: exit handler, the event loop is gone
+      deliveryStore?.flushSync(); // hive-sync-ok: exit handler
       flushEventsSync(); // hive-sync-ok: exit handler, the event loop is gone
     },
 
@@ -496,6 +516,21 @@ export async function getProtectedTaskContainerNames(store = createSessionStore(
   return new Set(sessions.filter(({ sessionInfo }) => sessionInfo.isolationBackend === 'docker' && (sessionInfo.paused || sessionInfo.pauseState || sessionInfo.stopRequestedByUser || sessionInfo.retainedForResume || sessionInfo.explicitResumePending)).map(({ sessionName, sessionInfo }) => sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName));
 }
 
+// History is append-only. Do not allocate the whole journal and a second
+// array of its lines on every manager list or queue restore.
+async function* journalLines(fsImpl, file) {
+  if (typeof fsImpl.createReadStream !== 'function') {
+    yield* (await (fsImpl.promises || fs.promises).readFile(file, 'utf8')).split(/\r?\n/u);
+    return;
+  }
+  const stream = fsImpl.createReadStream(file);
+  try {
+    yield* createInterface({ input: stream, crlfDelay: Infinity });
+  } finally {
+    stream.destroy();
+  }
+}
+
 /**
  * Read durable `launch-failed` completion records from `sessions-events.jsonl`,
  * joined with their preceding `track` metadata (url, tool, isolationBackend).
@@ -505,63 +540,65 @@ export async function getProtectedTaskContainerNames(store = createSessionStore(
  * @param {{ dir?: string, fsImpl?: typeof fs, limit?: number, coverage?: object }} [options]
  * @returns {Promise<Array<{ sessionName: string, ts: string|null, status: string, exitCode: number|null, reason: string|null, tool: string|null, url: string|null, isolationBackend: string|null, startTime: string|null }>>}
  */
-export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImpl = fs, limit = 100, coverage = {}, includeCompleted = false, finalAttemptsOnly = false } = {}) {
+export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImpl = fs, limit = 100, coverage = {}, includeCompleted = false, finalAttemptsOnly = false, onTracked } = {}) {
   const eventsPath = path.join(dir, 'sessions-events.jsonl');
-  const fsp = fsImpl.promises || fs.promises;
-  let raw;
+  const trackedBySession = new Map();
+  const lastAttempt = new Map();
+  const launchFailed = [];
+  let malformed = 0;
   try {
-    raw = await fsp.readFile(eventsPath, 'utf8');
+    for await (const line of journalLines(fsImpl, eventsPath)) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      let entry;
+      try {
+        entry = JSON.parse(trimmed);
+      } catch {
+        malformed++;
+        continue;
+      }
+      const eventType = typeof entry?.type === 'string' ? entry.type : typeof entry?.event === 'string' ? entry.event : null;
+      const sessionName = typeof entry?.sessionName === 'string' ? entry.sessionName : typeof entry?.session === 'string' ? entry.session : null;
+      if (!sessionName || !eventType) continue;
+      if (eventType === 'track' && entry.sessionInfo && typeof entry.sessionInfo === 'object') {
+        onTracked?.(entry.sessionInfo, sessionName);
+        trackedBySession.set(sessionName, entry.sessionInfo);
+        const { queueItemId, launchAttempt } = entry.sessionInfo;
+        if (finalAttemptsOnly && queueItemId && Number.isSafeInteger(launchAttempt)) lastAttempt.set(queueItemId, Math.max(lastAttempt.get(queueItemId) || 0, launchAttempt));
+      } else if (eventType === 'complete' && (includeCompleted || entry.status === 'launch-failed' || Number(entry.exitCode) > 0)) {
+        const info = trackedBySession.get(sessionName);
+        const rawReason = typeof entry.reason === 'string' && entry.reason.trim() ? entry.reason.trim() : null;
+        const removed = rawReason === 'retained-container-removed';
+        const postLaunch = removed && Number.isInteger(info?.completionExitCode);
+        const exitCode = postLaunch ? info.completionExitCode : entry.exitCode;
+        if (!includeCompleted && removed && exitCode === 0) continue;
+        launchFailed.push({
+          sessionName,
+          ts: removed ? (info?.completionNotifiedAt ?? null) : (entry.ts ?? null),
+          status: removed ? (info?.completionStatus ?? 'unknown') : entry.status,
+          exitCode: exitCode ?? null,
+          ...((entry.executionUuid || info?.executionUuid) && { executionUuid: entry.executionUuid || info.executionUuid }),
+          ...((entry.startup || info?.startup) && { startup: startupEvidence(entry.startup ?? info?.startup) }),
+          ...(info?.stopOutcome && { stopOutcome: info.stopOutcome }),
+          ...(info?.resolvedIssueUrl && { resolvedIssueUrl: info.resolvedIssueUrl }),
+          ...(info?.resolvedPullRequestUrl && { resolvedPullRequestUrl: info.resolvedPullRequestUrl }),
+          ...(info?.queueItemId && { queueItemId: info.queueItemId, launchAttempt: info.launchAttempt }),
+          ...(removed && { cleanupAt: entry.ts, cleanup: rawReason }),
+          reason: removed ? 'Attempt evidence unavailable' : rawReason ? sanitizeCredentialText(rawReason) : null,
+          tool: typeof info?.tool === 'string' ? info.tool : null,
+          url: typeof info?.url === 'string' ? info.url : null,
+          isolationBackend: typeof info?.isolationBackend === 'string' ? info.isolationBackend : null,
+          startTime: typeof info?.startTime === 'string' ? info.startTime : null,
+        });
+      }
+    }
   } catch (error) {
     coverage.state = error?.code === 'ENOENT' ? 'missing' : 'unreadable';
     if (error?.code === 'ENOENT') return [];
     console.warn('[sessions] History unavailable', error.code || 'read failed');
     return [];
   }
-  const trackedBySession = new Map();
-  const lastAttempt = new Map();
-  const launchFailed = [];
-  let malformed = 0;
-  for (const line of raw.split(/\r?\n/u)) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    let entry;
-    try {
-      entry = JSON.parse(trimmed);
-    } catch {
-      malformed++;
-      continue;
-    }
-    const eventType = typeof entry?.type === 'string' ? entry.type : typeof entry?.event === 'string' ? entry.event : null;
-    const sessionName = typeof entry?.sessionName === 'string' ? entry.sessionName : typeof entry?.session === 'string' ? entry.session : null;
-    if (!sessionName || !eventType) continue;
-    if (eventType === 'track' && entry.sessionInfo && typeof entry.sessionInfo === 'object') {
-      trackedBySession.set(sessionName, entry.sessionInfo);
-      const { queueItemId, launchAttempt } = entry.sessionInfo;
-      if (finalAttemptsOnly && queueItemId && Number.isSafeInteger(launchAttempt)) lastAttempt.set(queueItemId, Math.max(lastAttempt.get(queueItemId) || 0, launchAttempt));
-    } else if (eventType === 'complete' && (includeCompleted || entry.status === 'launch-failed' || Number(entry.exitCode) > 0)) {
-      const info = trackedBySession.get(sessionName);
-      const rawReason = typeof entry.reason === 'string' && entry.reason.trim() ? entry.reason.trim() : null;
-      const removed = rawReason === 'retained-container-removed';
-      const postLaunch = removed && Number.isInteger(info?.completionExitCode);
-      const exitCode = postLaunch ? info.completionExitCode : entry.exitCode;
-      if (!includeCompleted && removed && exitCode === 0) continue;
-      launchFailed.push({
-        sessionName,
-        ts: removed ? (info?.completionNotifiedAt ?? null) : (entry.ts ?? null),
-        status: removed ? (info?.completionStatus ?? 'unknown') : entry.status,
-        exitCode: exitCode ?? null,
-        ...((entry.executionUuid || info?.executionUuid) && { executionUuid: entry.executionUuid || info.executionUuid }),
-        ...((entry.startup || info?.startup) && { startup: startupEvidence(entry.startup ?? info?.startup) }),
-        ...(info?.queueItemId && { queueItemId: info.queueItemId, launchAttempt: info.launchAttempt }),
-        ...(removed && { cleanupAt: entry.ts, cleanup: rawReason }),
-        reason: removed ? 'Attempt evidence unavailable' : rawReason ? sanitizeCredentialText(rawReason) : null,
-        tool: typeof info?.tool === 'string' ? info.tool : null,
-        url: typeof info?.url === 'string' ? info.url : null,
-        isolationBackend: typeof info?.isolationBackend === 'string' ? info.isolationBackend : null,
-        startTime: typeof info?.startTime === 'string' ? info.startTime : null,
-      });
-    }
-  }
+
   if (malformed) console.warn('[sessions] Incomplete history, malformed records:', malformed);
   // Queue history counts requests. The manager retains every individual attempt.
   const events = finalAttemptsOnly ? launchFailed.filter(event => !(lastAttempt.get(event.queueItemId) > event.launchAttempt)) : launchFailed;

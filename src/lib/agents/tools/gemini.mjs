@@ -418,12 +418,16 @@ export const executeGemini = async params => {
   });
 };
 
-export const executeGeminiCommand = async params => runAutonomousTask('gemini', params, runTask);
+export const executeGeminiCommand = async params => {
+  // Worker observation starts immediately, so admit direct invocations before it can probe or log.
+  const storage = await admitNativeGeminiStorage({ command: params.geminiPath, useRouter: params.argv?.useRouter, expected: params[nativeStorageAdmission] });
+  return runAutonomousTask('gemini', { ...params, [nativeStorageAdmission]: storage }, runTask);
+};
 
 const runTask = async (params, taskEnv) => {
   const { tempDir, workspaceTmpDir, branchName, prompt, systemPrompt: originalSystemPrompt, argv, log, formatAligned, getResourceSnapshot, forkedRepo, feedbackLines, geminiPath, $, waitForRetryDelay = waitWithCountdown } = params;
   const systemPrompt = withTaskMemory(withGeolocationPolicy(originalSystemPrompt, argv));
-  const initialStorage = await admitNativeGeminiStorage({ command: geminiPath, useRouter: argv?.useRouter, expected: params[nativeStorageAdmission] });
+  const initialStorage = params[nativeStorageAdmission];
   const recheckStorage = () => admitNativeGeminiStorage({ command: geminiPath, useRouter: argv?.useRouter, expected: initialStorage });
 
   let retryCount = 0;

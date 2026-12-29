@@ -9,7 +9,7 @@ import { moveArgumentToFront, parseCommandArgs } from '../solve/command.mjs';
  * `--ci-cd` on top would make the CLI reject the request as two modes at once.
  */
 export function applyFixCommandDefaults(args) {
-  const hasMode = FIX_MODES.some(mode => args.includes(mode.flag));
+  const hasMode = args.includes('--cd-cd') || FIX_MODES.some(mode => args.includes(mode.flag));
   return hasMode ? args : [...args, '--ci-cd'];
 }
 

@@ -23,6 +23,7 @@ usage() {
 Usage: hive-manager [--host HOST] [SSH options] COMMAND [ARGS]
 
   deploy                Configure, deploy and maintain a Hive Mind instance
+  in-place              Control the supervised bot inside this instance
   auth                  Sign in to Claude, Codex or GitHub without opening the agent UI
   cleanup               Reclaim stale task state, processes and Docker resources
   configure-claude      Apply or verify Hive Mind Claude settings
@@ -74,6 +75,7 @@ Usage: hive-manager deploy [OPTIONS] ACTION [ARGS]
   exec [--] COMMAND     Run a command as box in the instance
   auth PROVIDER [login|status]
                         Sign in or check login in the instance
+  in-place              Supervised bot status, plan VERSION, apply VERSION, verify or rollback
   update-dependencies   Preview or apply Bun global dependency updates as box
   global-tools          Audit or quarantine shared Claude and Codex extensions
   tool-services         Check or stop idle vendor helper processes
@@ -182,6 +184,7 @@ maintenance_spec() {
     proxy-pcap) bin=hive-manager; module=hive-manager/proxy/pcap.mjs ;;
     proxy-legacy) bin=hive-manager; module=hive-manager/proxy/legacy.mjs ;;
     audit-config) bin=hive-manager; module=hive-manager/audit-config.mjs ;;
+    in-place) bin=hive-manager; module=hive-manager/maintenance/in-place.mjs ;;
     update-dependencies) bin=hive-manager; module=hive-manager/maintenance/update-dependencies.mjs ;;
     task-control) bin=hive-manager; module=hive-manager/task/control.mjs ;;
     task-list) bin=hive-manager; module=hive-manager/task/list.mjs ;;
@@ -431,10 +434,20 @@ task_backup_identity() {
 # Only run Git against the exported task in an isolated disposable container.
 # Never start the failed task or load its Git configuration into the manager.
 task_checkpoint() {
-  local image root count=0
+  local image root count=0 nested
   image=$(docker inspect --format '{{.Image}}' -- "$1") || return
   [[ $image =~ ^sha256:[a-f0-9]{64}$ ]] || fail "Task image unavailable"
   tar -tzf "$2/filesystem.tar.gz" | awk -F/ '$1=="tmp" && $2~/^(gh-issue-solver-|gh-pr-reviewer-|hive-mind-repository-mode-)/ && $2~/^[a-zA-Z0-9_.-]+$/ {print $1"/"$2}' | sort -u >"$2/workspaces" || return
+  nested='
+    for entry do
+      repo=${entry%/.git}
+      test ! -L "$entry" || exit 1
+      head=$(git -C "$repo" rev-parse --verify HEAD)
+      git -C "$repo" status --porcelain --untracked-files=all >"$HOME/nested"
+      printf "Nested HEAD %s staging and worktree entries %s\n" "$head" "$(wc -l <"$HOME/nested")" >&2
+      cat "$HOME/nested" >&2
+    done
+  '
   while read -r root; do
     count=$(( count + 1 ))
     docker run --rm -i --network none --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --pids-limit 64 --memory 512m --entrypoint sh "$image" -ec '
@@ -444,6 +457,7 @@ task_checkpoint() {
       cd "$1"
       test -d .git && test ! -L .git || exit 1
       export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null
+      find . -mindepth 2 -name .git -prune -exec sh -ec "$3" sh {} +
       head=$(git rev-parse --verify HEAD)
       git status --porcelain --untracked-files=all >"$HOME/status"
       staged=$(git diff --cached --name-only | wc -l)
@@ -467,11 +481,12 @@ task_checkpoint() {
       git cat-file -e "$head^{commit}"
       git fsck --connectivity-only >/dev/null
       cat ../task.bundle
-    ' sh "$root" "$1" <"$2/filesystem.tar.gz" >"$2/$count.bundle" || fail "Could not preserve the Git workspace. Keep the failed task."
+    ' sh "$root" "$1" "$nested" <"$2/filesystem.tar.gz" >"$2/$count.bundle" 2>>"$2/inventory" || fail "Could not preserve the Git workspace. Keep the failed task."
     [[ -s $2/$count.bundle ]] || fail "Empty task checkpoint"
   done <"$2/workspaces"
   (( count > 0 )) || fail "No supported task checkout found. Keep the container and verify mounted or missing workspaces."
-  (cd "$2" && sha256sum -- *.bundle workspaces >checkpoints)
+  grep -E "^HEAD [a-f0-9]{40,64} staged=[0-9]+ unstaged=[0-9]+ untracked=[0-9]+$" "$2/inventory" >&2 || true
+  (cd "$2" && sha256sum -- *.bundle workspaces inventory container.log >checkpoints)
 }
 
 
@@ -535,6 +550,7 @@ task_container_backup() (
   docker container export -- "${identity%%|*}" | gzip -n >"$stage/filesystem.tar.gz" || fail "Could not export the stopped task filesystem"
   tar -tzf "$stage/filesystem.tar.gz" >/dev/null || fail "The exported filesystem archive could not be read"
   [[ $(task_backup_identity "${identity%%|*}" "$execution") == "$identity" ]] || fail "The task container changed during backup"
+  docker logs --timestamps "${identity%%|*}" >"$stage/container.log" 2>&1 || fail "Could not preserve the task log. Keep the failed task."
   if ! (task_checkpoint "${identity%%|*}" "$stage"); then
     mv -nT -- "$stage" "$output" || return
     fail "Incomplete preservation. Inspect the private export at $output. Cleanup is blocked."
@@ -581,6 +597,13 @@ task_cleanup_backed_up() {
   output=$(sha256sum <"$receipt") || return
   [[ ${output%% *} == "$sum" ]] || fail "The task backup receipt changed during verification"
   if [[ $approval ]]; then
+    [[ -f $directory/container.log && -f $directory/inventory ]] || fail "Repeat backup to preserve task logs and Git inventory"
+    require '$'
+    require jq
+    '$' --status "$execution" --output-format json | jq -e --arg uuid "$execution" '
+      .uuid == $uuid and (.status=="executed" or .status=="failed") and (.paused != true)
+    ' >/dev/null || fail "Execution active or unknown. Keep the stopped container."
+    [[ $(task_backup_identity "$id" "$execution") == "$identity" ]] || fail "Container changed before removal"
     docker container rm -- "$id"
   else
     printf 'Stopped task container eligible for cleanup: %s (%s)\nExecution: %s\nApproval SHA-256: %s\n' "${name#/}" "$id" "$execution" "$sum"

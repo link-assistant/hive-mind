@@ -1,0 +1,85 @@
+{
+  "source": "https://github.com/link-foundation/package-registry-manager/pull/162",
+  "files": [
+    {
+      "role": "transcript",
+      "gitBlob": "b69e27b26b32fc3819dca765cdd0b1e20c6c28b4",
+      "lines": 350
+    },
+    {
+      "role": "metadata",
+      "gitBlob": "10633bebdb3abc470599719db734678fa93fe6c5",
+      "lines": 22
+    },
+    {
+      "role": "solver",
+      "gitBlob": "6b823291723556f334706532cded628b241a29f1",
+      "lines": 1236
+    }
+  ],
+  "transcriptRange": [
+    "2026-12-22T04:15:06.465Z",
+    "2026-12-22T04:21:33.735Z"
+  ],
+  "samples": [
+    {
+      "line": 17,
+      "at": "2026-12-22T04:14:15.445Z",
+      "phase": "solve_start",
+      "MemLimitBytes": 2079809536,
+      "MemPeakBytes": 213102592,
+      "OomEvents": 0,
+      "OomKills": 0
+    },
+    {
+      "line": 300,
+      "at": "2026-12-22T04:14:31.592Z",
+      "phase": "after_clone",
+      "MemLimitBytes": 2079809536,
+      "MemPeakBytes": 576811008,
+      "OomEvents": 0,
+      "OomKills": 0
+    },
+    {
+      "line": 1071,
+      "at": "2026-12-22T04:21:34.837Z",
+      "phase": "after_agent",
+      "MemLimitBytes": 2079809536,
+      "MemPeakBytes": 2079821824,
+      "OomEvents": 4,
+      "OomKills": 2
+    },
+    {
+      "line": 1202,
+      "at": "2026-12-22T04:21:38.802Z",
+      "phase": "log_upload_start",
+      "MemLimitBytes": 2079809536,
+      "MemPeakBytes": 2079821824,
+      "OomEvents": 4,
+      "OomKills": 2
+    },
+    {
+      "line": 1223,
+      "at": "2026-12-22T04:21:47.971Z",
+      "phase": "log_upload_end",
+      "MemLimitBytes": 2079809536,
+      "MemPeakBytes": 2079821824,
+      "OomEvents": 4,
+      "OomKills": 2
+    },
+    {
+      "line": 1232,
+      "at": "2026-12-22T04:21:47.977Z",
+      "phase": "solve_exit",
+      "MemLimitBytes": 2079809536,
+      "MemPeakBytes": 2079821824,
+      "OomEvents": 4,
+      "OomKills": 2
+    }
+  ],
+  "toolExit": {
+    "line": 1051,
+    "at": "2026-12-22T04:21:34.425Z",
+    "code": 137
+  }
+}

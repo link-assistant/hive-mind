@@ -38,7 +38,8 @@
 
 import { isSolverBookkeepingFile } from '../../agents/ai-tool-scratch.mjs';
 import { ghWithRateLimitRetry } from '../rate-limit.mjs';
-import { quietProbe } from '../../runtime/quiet-probe.mjs';
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
+import { quietProbe, QUIET_PROBE } from '../../runtime/quiet-probe.mjs';
 
 /**
  * Size at which a pull-request diff is worth complaining about (issue #2135).
@@ -223,9 +224,18 @@ const measureDiff = diff => {
   let bookkeepingSections = 0;
   let section = null;
   const files = [];
+  let before = 0,
+    after = 0,
+    partial = false;
+  const checkHunk = () => {
+    partial ||= before > 0 || after > 0;
+    before = after = 0;
+  };
 
   const closeSection = () => {
+    checkHunk();
     if (!section) return;
+    if (!section.content) partial = true;
     if (isPlaceholderSection(section.path, section.body)) placeholderSections += 1;
     else if (isSolverBookkeepingFile(section.path)) bookkeepingSections += 1;
     else {
@@ -250,7 +260,25 @@ const measureDiff = diff => {
       section = { path, candidate: PLACEHOLDER_GENERATED_LINES.has(path), body: '', additions: 0, deletions: 0 };
       continue;
     }
-    if (!section) continue;
+    if (!section) {
+      partial ||= Boolean(line.trim());
+      continue;
+    }
+    if (line.startsWith('@@')) {
+      section.content = true;
+      checkHunk();
+      const hunk = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line);
+      if (!hunk) partial = true;
+      else {
+        before = Number(hunk[1] ?? 1);
+        after = Number(hunk[2] ?? 1);
+      }
+    } else {
+      // A rename, a binary patch or a mode change may have no hunks.
+      if (!section.content && /^(?:new (?:file )?mode |deleted file mode |rename to |copy to |Binary files |GIT binary patch|[+-][^+-])/.test(line)) section.content = true;
+      if (line[0] === ' ' || line[0] === '-') before--;
+      if (line[0] === ' ' || line[0] === '+') after--;
+    }
     // Only a placeholder candidate needs its text kept; every other file is
     // reduced to two counters as it streams past.
     if (section.candidate) section.body += `${line}\n`;
@@ -261,7 +289,7 @@ const measureDiff = diff => {
   }
   closeSection();
 
-  return { filesChanged, additions, deletions, placeholderSections, bookkeepingSections, files };
+  return { filesChanged, additions, deletions, placeholderSections, bookkeepingSections, files, partial };
 };
 
 /**
@@ -285,26 +313,45 @@ const measureDiff = diff => {
  *   was measured, so a caller can see a runaway pull request growing.
  */
 export const getPullRequestChangeStats = async ({ owner, repo, prNumber, $, log = null }) => {
-  let diffOutput = '';
-  let measured = false;
-  try {
-    // Issue #2135: `mirror: false`. This diff is read to answer one yes/no
-    // question, and every caller reports the answer in words - but it was being
-    // echoed into the log that the solver then attaches to the pull request and
-    // (with --development-log) commits into the branch, which put the previous
-    // copy of the diff inside the next one. Seven such copies grew one session
-    // log to 286 MB and ended it with a V8 out-of-memory abort.
-    const result = await ghWithRateLimitRetry(() => quietProbe($)`gh pr diff ${prNumber} --repo ${owner}/${repo}`, { label: `pr diff ${owner}/${repo}#${prNumber}`, retryTruncatedReply: true });
-    if (result.code === 0) {
-      diffOutput = result.stdout.toString();
-      measured = true;
+  // Keep raw diffs out of command logging (#2135). A zero exit can still
+  // leave the last hunk short. Check its declared line counts during the same
+  // bounded-memory pass and use one independent read on truncated responses.
+  let stats,
+    diffBytes = 0,
+    attempts = 0;
+  const read = async (label, run) => {
+    try {
+      const result = await run();
+      if (result.code !== 0) return diagnoseFailure(label, result, { attempt: attempts });
+      if (result.stdout == null) return diagnoseFailure(label, 'Missing diff output');
+      const output = result.stdout.toString();
+      diffBytes = Buffer.byteLength(output);
+      stats = measureDiff(output);
+      if (stats.partial || result.truncated) return diagnoseFailure(label, 'Incomplete unified diff', { attempt: attempts });
+    } catch (error) {
+      return diagnoseFailure(label, error, { attempt: attempts });
     }
-  } catch {
-    // Leave measured false: an unreachable API must not read as "no changes".
+  };
+  const diagnosis = await read('GitHub pull request diff', () =>
+    ghWithRateLimitRetry(
+      () => {
+        attempts++;
+        return quietProbe($)`gh pr diff ${prNumber} --repo ${owner}/${repo}`;
+      },
+      { label: `pr diff ${owner}/${repo}#${prNumber}`, retryTruncatedReply: true, networkRetryBudgetMs: 90000 }
+    )
+  );
+  let diffState = diagnosis ? 'unavailable' : 'measured';
+  if (diagnosis && stats) {
+    diffState = 'partial';
+    attempts++;
+    const fallback = await read('GitHub REST diff', () => $({ ...QUIET_PROBE, signal: AbortSignal.timeout(30000) })`gh api -H 'Accept: application/vnd.github.diff' repos/${owner}/${repo}/pulls/${prNumber}`);
+    if (fallback) diagnosis.secondary.push(fallback);
+    else diffState = 'recovered';
   }
-
-  const { filesChanged, additions, deletions, placeholderSections, bookkeepingSections, files } = measureDiff(diffOutput);
-  const diffBytes = diffOutput.length;
+  const measured = diffState === 'measured' || diffState === 'recovered';
+  if (diagnosis && typeof log === 'function') await log([diagnosis.message, ...diagnosis.secondary.map(d => d.message), measured ? 'Recovered via REST.' : 'Change summary unavailable.'].join(' '), { level: 'warning' });
+  const { filesChanged, additions, deletions, placeholderSections, bookkeepingSections, files } = measured ? stats : measureDiff('');
 
   if (measured && diffBytes >= LARGE_DIFF_WARNING_BYTES && typeof log === 'function') {
     // Always megabytes: the threshold itself is 8 MB, so no unit choice is needed.
@@ -325,6 +372,7 @@ export const getPullRequestChangeStats = async ({ owner, repo, prNumber, $, log 
     // Issue #3330: development log / AI tool scratch files, not counted above.
     bookkeepingSections,
     measured,
+    ...(diagnosis && { diffState, diagnosis, attempts }),
     diffBytes,
     // Issue #2318: the changed paths, for the placeholder description's "Changes" section.
     files,

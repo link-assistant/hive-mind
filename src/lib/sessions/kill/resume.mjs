@@ -173,7 +173,6 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
     }
     await notify({ phase: 'launching', attempt: plan.attempt });
     // Preferred path: re-enter the container the work already happened in.
-    const recoveryStartedAt = new Date().toISOString();
     const previousLogBytes = sessionInfo?.logPath
       ? await fs
           .stat(sessionInfo.logPath)
@@ -197,6 +196,10 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
 
     if (!inPlace.resumed) {
       if (sessionInfo.stopRequestedByUser) return stopped();
+      if (sessionInfo.retainedHead || sessionInfo.worker?.ahead > 0) {
+        await notify({ phase: 'failed', attempt: plan.attempt, reason: 'Unpushed commits require the original workspace. A fresh clone cannot restore them.' });
+        return fail('unpushed-workspace-required');
+      }
       if (inPlace.unverifiedDisk || inPlace.reason === 'container-unverified') {
         await notify({ phase: 'failed', attempt: plan.attempt, reason: inPlace.error });
         return fail(inPlace.unverifiedDisk ? 'disk-unverified' : inPlace.reason);
@@ -222,6 +225,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
       containerResourceLimits = result.containerResourceLimits || null;
     }
 
+    const recoveryStartedAt = new Date().toISOString();
     const containerName = backend === 'docker' ? inPlace.containerName || newSessionId : undefined;
     const recoveryNote = inPlace.resumed ? `Resume accepted (${inPlace.mode || 'mode unknown'}) in ${containerName}.` : backend === 'docker' ? `In-place resume unavailable (${inPlace.reason}). Fresh container ${containerName} uses published work. Unpushed edits and caches may remain only in ${sessionInfo.dockerContainerName || sessionName}.` : null;
     sessionInfo.recoveryContext = { ...sessionInfo.recoveryContext, note: recoveryNote, restart: `⚠️ Working session restarted automatically (recovery ${plan.attempt}/${plan.maxAttempts}).` };
@@ -229,6 +233,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
       newSessionId,
       {
         ...sessionInfo,
+        worker: undefined,
         containerName,
         dockerContainerName: containerName,
         sessionNameHistory: [...new Set([...(sessionInfo.sessionNameHistory || []), sessionInfo.dockerContainerName || sessionName])],
@@ -241,6 +246,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
         logPath,
         // Completion and tool-id caches describe the previous attempt.
         completionNotifiedAt: undefined,
+        completionDelivery: undefined,
         completionExitCode: undefined,
         completionStatus: undefined,
         lastToolSessionId: undefined,
@@ -269,6 +275,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
         // the task's last container is removed.
         killRecoverySnapshotImages: inPlace.resumed && inPlace.snapshotImage ? [...(sessionInfo?.killRecoverySnapshotImages || []), inPlace.snapshotImage] : sessionInfo?.killRecoverySnapshotImages,
         oomEventObservedAt: undefined,
+        memoryKillBaseline: inPlace.resumed ? sessionInfo.memoryReports?.at(-1)?.kills : 0,
         dockerBackendGoneFirstSeenAt: undefined,
         // The recovery session has not been recovered itself (yet) (#2408).
         killRecoverySessionId: undefined,

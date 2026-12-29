@@ -50,7 +50,7 @@ export function createTelegramPeerDiscovery(telegram, { getVersion, log, started
     try {
       return await withTelegramRequestPriority(TELEGRAM_PRIORITY_LOW, () => telegram.callApi('sendMessage', { chat_id: ctx.chat.id, text, message_thread_id: threadId, ...extra }, { signal: AbortSignal.timeout(1_500) }));
     } catch (error) {
-      log(`Could not send peer discovery message in chat ${ctx.chat.id} (${error.code || error.name})`);
+      log(`Could not send peer discovery message (${error.code || error.name})`);
     }
   }
 
@@ -94,10 +94,10 @@ export function createTelegramPeerDiscovery(telegram, { getVersion, log, started
   }
 
   function observeCandidates(ctx, users, isKnown) {
-    if (!users.length || !fresh(ctx.message ?? ctx.update.chat_member ?? ctx.update.my_chat_member)) return;
+    if (!users.length || (!ctx.intake?.replay && !fresh(ctx.message ?? ctx.update.chat_member ?? ctx.update.my_chat_member))) return;
     const { probes } = chatState(ctx.chat.id);
     const now = Date.now();
-    for (const [id, probe] of probes) if (!probe.pending && now - probe.at >= PROBE_RETRY_MS) probes.delete(id);
+    for (const [id, probe] of probes) if (!probe.pending && !probe.sent.size && now - probe.at >= PROBE_RETRY_MS) probes.delete(id);
     let pendingCount = [...probes.values()].filter(probe => probe.pending).length;
     for (const user of users) {
       if (pendingCount >= MAX_PROBES_PER_CHAT || probes.size >= MAX_RECENT_CANDIDATES) break;
@@ -109,17 +109,20 @@ export function createTelegramPeerDiscovery(telegram, { getVersion, log, started
   }
 
   function waitForDiscovery(ctx, isKnown, broadcast) {
-    if (!fresh(ctx.message ?? ctx.update.my_chat_member)) return;
+    if (!ctx.intake?.replay && !fresh(ctx.message ?? ctx.update.my_chat_member)) return;
     const chatId = ctx.chat.id;
     const state = chatState(chatId);
-    const stillInChat = () => chats.get(chatId) === state;
-    const pending = [...state.probes.values()].map(probe => probe.pending).filter(Boolean);
-    if (state.broadcast?.pending) pending.push(state.broadcast.pending);
-    if (pending.length) return Promise.all(pending).then(stillInChat);
+    // A directed probe may be sufficient without a broadcast. If the
+    // transport failed, silence does not establish that this bot is alone.
+    const verified = probe => chats.get(chatId) === state && !probe.cancelled && probe.sent.size > 0;
+    const pending = [...state.probes.values(), state.broadcast].filter(probe => probe?.pending);
+    if (pending.length) return Promise.all(pending.map(probe => probe.pending)).then(() => pending.every(verified));
     if (!broadcast) return;
-    if (state.broadcast && Date.now() - state.broadcast.at < PROBE_RETRY_MS) return;
+    if (state.broadcast?.sent.size) return;
+    if (state.broadcast && Date.now() - state.broadcast.at < PROBE_RETRY_MS) return Promise.resolve(false);
     state.broadcast = startProbe(ctx, null, isKnown);
-    return state.broadcast.pending.then(stillInChat);
+    const active = state.broadcast;
+    return active.pending.then(() => verified(active));
   }
 
   function identifyReply(ctx) {

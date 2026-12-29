@@ -171,10 +171,10 @@ await test('monitorSessions: a finished /fix session names its pull request (scr
       return null;
     },
   });
-  assert.equal(lookups.length, 1, 'the PR is looked up for the issue /fix created');
-  assert.equal(lookups[0].number, 3);
+  assert.equal(lookups.length, 0, 'the final scan already identified the PR');
   const completion = bot.edits.find(edit => /Work session finished successfully/.test(edit.text));
   assert.ok(completion, `completion message sent: ${JSON.stringify(bot.edits.map(edit => edit.text.slice(0, 40)))}`);
+  assert.ok(completion.text.includes(issueUrl));
   assert.match(completion.text, /Pull request: https:\/\/github\.com\/konard\/konard\.github\.io\/pull\/4/);
   resetSessionMonitorForTests();
 });

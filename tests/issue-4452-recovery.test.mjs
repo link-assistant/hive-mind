@@ -1,0 +1,394 @@
+// @hive-mind-test-suite default,pr-essential
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { controllerStatus } from '../src/lib/telegram/solve/queue-command.mjs';
+import { openIntake } from '../src/lib/telegram/state/intake.mjs';
+import { runLookup } from '../src/lib/telegram/progress.mjs';
+import { createOperations } from '../src/lib/network/operations.mjs';
+
+const interrupted = (code = 'ECONNRESET') => Object.assign(new Error('lost response'), { code });
+const message = { message_id: 12, from: { id: 4 }, chat: { id: 88, type: 'supergroup' }, message_thread_id: 39, date: 100, text: '/limits' };
+const route = { chat: message.chat, message_thread_id: 39, reply_to_message: { message_id: 12 } };
+const update = { message, update_id: 51 };
+function folder(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'delivery-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+async function lookup(store, send, work) {
+  const receipt = store.begin(9, update);
+  assert.ok(receipt.claim());
+  const ctx = {
+    message,
+    chat: message.chat,
+    reply: (text, extra) => send('sendMessage', { text, ...extra }),
+    intake: {
+      ...receipt,
+      deliverResult: async (id, text) => {
+        assert.ok(await receipt.saveResult(id, text));
+        return store.results.deliver(9, send, { id: update.update_id });
+      },
+    },
+  };
+  return runLookup(ctx, 'limits', work);
+}
+
+test('persist the computed result through a prolonged outage, restart and failed recovery, with one lookup', async t => {
+  const dir = folder(t);
+  let now = 100000;
+  const open = () => openIntake(dir, { now: () => now });
+  let store = await open();
+  store.capture(9, [update]);
+  const calls = [];
+  const remote = [];
+  let lookups = 0;
+  const api = async (method, payload) => {
+    calls.push([method, payload]);
+    if (calls.length <= 3) throw interrupted('EAI_AGAIN');
+    remote.push(payload);
+    return { message_id: 71, ...route };
+  };
+  assert.equal(
+    await lookup(store, api, () => {
+      lookups++;
+      return 'Saved usage';
+    }),
+    false
+  );
+  assert.equal(calls.length, 2);
+  assert.equal(store.health().recent[0].state, 'handled');
+  assert.equal(store.health().results.length, 1);
+  assert.doesNotMatch(JSON.stringify(store.health()), /Saved usage|chat_id/);
+  store.close();
+  now += 10 * 86400000;
+  store = await open();
+  assert.deepEqual(store.due(9), []);
+  await store.deliver(9, api);
+  assert.equal(calls.length, 3);
+  store.close();
+  const first = await open();
+  const second = await open();
+  t.after(() => {
+    first.close();
+    second.close();
+  });
+  assert.equal(first.results.wake(9), 1);
+  await Promise.all([first.deliver(9, api), second.deliver(9, api)]);
+  assert.deepEqual(first.health().results, []);
+  assert.equal(first.health().recent[0].delivery, 'delivered');
+  assert.equal(first.begin(9, update), false);
+  assert.equal(lookups, 1);
+  assert.deepEqual(remote, [{ chat_id: 88, reply_to_message_id: 12, message_thread_id: 39, text: 'Saved usage', parse_mode: 'Markdown' }]);
+  assert.equal(calls.length, 4);
+});
+
+test('an accepted edit converges on the same message after a lost receipt and never resends a completed part', async t => {
+  const dir = folder(t);
+  let now = 100000;
+  let store = await openIntake(dir, { now: () => now });
+  store.capture(9, [update]);
+  const calls = [];
+  const remote = new Map();
+  const send = async (method, payload) => {
+    calls.push(method);
+    if (method === 'editMessageText') {
+      assert.equal(payload.message_id, 17);
+      if (remote.get(17) === payload.text) throw Object.assign(new Error('message is not modified'), { response: { error_code: 400, description: 'message is not modified' } });
+      remote.set(17, payload.text);
+      throw interrupted();
+    }
+    const messageId = 17 + remote.size;
+    remote.set(messageId, payload.text);
+    return { message_id: messageId, ...route };
+  };
+  const text = 'a'.repeat(4096) + 'b'.repeat(800);
+  assert.equal(await lookup(store, send, () => text), false);
+  assert.equal(store.health().recent[0].delivery, 'uncertain');
+  store.close();
+  now += 120000;
+  store = await openIntake(dir, { now: () => now });
+  t.after(() => store.close());
+  await store.deliver(9, send);
+  await store.deliver(9, send);
+  assert.equal(store.health().recent[0].delivery, 'delivered');
+  assert.equal([...remote.values()].join(''), text);
+  assert.deepEqual(calls, ['sendMessage', 'editMessageText', 'editMessageText', 'sendMessage']);
+});
+
+test('retry_after survives healthy polls, lost direct acknowledgement remains unresolved and cannot duplicate', async t => {
+  let now = 100000;
+  const store = await openIntake(folder(t), { now: () => now });
+  t.after(() => store.close());
+  store.capture(9, [update]);
+  let calls = 0;
+  const remote = [];
+  const send = async (method, payload) => {
+    if (++calls === 1) throw interrupted('ENOTFOUND');
+    if (calls === 2) throw Object.assign(new Error('slow down'), { response: { error_code: 429, parameters: { retry_after: 120 } } });
+    remote.push(payload);
+    throw interrupted();
+  };
+  await lookup(store, send, () => 'Usage');
+  now += 100000;
+  store.results.wake(9);
+  await store.deliver(9, send);
+  assert.equal(calls, 2);
+  now += 20000;
+  await store.deliver(9, send);
+  now += 86400000;
+  await store.deliver(9, send);
+  assert.equal(remote.length, 1);
+  assert.equal(store.health().results[0].reason, 'reconcile');
+  assert.equal(store.health().recent[0].delivery, 'uncertain');
+});
+
+test('an unavailable read releases the handler and reuses its progress ID on recovery', async t => {
+  let now = 100000;
+  const store = await openIntake(folder(t), { now: () => now });
+  t.after(() => store.close());
+  store.capture(9, [update]);
+  const methods = [];
+  const send = async (method, payload) => {
+    methods.push(method);
+    return { message_id: payload.message_id || 72, ...route };
+  };
+  await lookup(store, send, () => {
+    throw interrupted();
+  });
+  assert.equal(store.health().preview[0].reason, 'waiting for connectivity');
+  now += 120000;
+  assert.deepEqual(store.due(9), [update]);
+  assert.ok(await lookup(store, send, () => 'Available'));
+  assert.deepEqual(methods, ['sendMessage', 'editMessageText']);
+});
+
+test('verify after a crash between acceptance and local commit, resume only absent work and honor cancellation', async t => {
+  const file = join(folder(t), 'queue');
+  let now = 0;
+  let crash = true;
+  let db;
+  const open = () => {
+    db = new DatabaseSync(file);
+    const transaction = fn => {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const result = fn();
+        db.exec('COMMIT');
+        return result;
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    };
+    return createOperations({
+      db,
+      now: () => now,
+      transaction,
+      onChange() {
+        if (crash) throw new Error('crash before receipt commit');
+      },
+    });
+  };
+  let queue = open();
+  const row = { owner: 'worker', service: 'fixture', operation: 'ordered', part: 0, intent: { expected: 'record' } };
+  const remote = new Set();
+  let attempts = 0;
+  let failProbe = false;
+  const adapter = {
+    async apply({ part }) {
+      attempts++;
+      remote.add(part);
+      return part;
+    },
+    async verify({ part }) {
+      if (failProbe) throw interrupted();
+      return remote.has(part) ? { status: 'confirmed', receipt: { part } } : { status: 'absent' };
+    },
+  };
+  for (let part = 0; part < 4; part++) queue.enqueue({ ...row, part });
+  await assert.rejects(queue.run(row, adapter), /crash/);
+  db.close();
+  crash = false;
+  now += 90000;
+  queue = open();
+  t.after(() => db.close());
+  failProbe = true;
+  await queue.run(row, adapter);
+  assert.equal(queue.get(row).status, 'verify');
+  assert.equal(attempts, 1);
+  failProbe = false;
+  now += 90000;
+  await queue.run(row, adapter);
+  assert.equal(queue.get(row).status, 'confirmed');
+  assert.equal(attempts, 1);
+  const next = { ...row, part: 1 };
+  await queue.run(next, {
+    ...adapter,
+    apply: async () => {
+      throw interrupted();
+    },
+  });
+  now += 90000;
+  await queue.run(next, adapter);
+  assert.equal(queue.get(next).status, 'confirmed');
+  assert.deepEqual([...remote], [0, 1]);
+  assert.equal(attempts, 2);
+  assert.ok(queue.cancel({ ...row, part: 2 }));
+  await queue.run({ ...row, part: 2 }, adapter);
+  assert.equal(attempts, 2);
+});
+
+test('retain membership, edit and ambiguous send evidence beyond a day and twenty disconnects', async t => {
+  const dir = folder(t);
+  let now = 100000;
+  const open = () => openIntake(dir, { now: () => now });
+  let store = await open();
+  const pending = { update_id: 52, message: { ...message, message_id: 13, text: '/queue' } };
+  const unknown = { update_id: 53, message: { ...message, message_id: 14, text: '/version' } };
+  store.capture(9, [update, pending, unknown]);
+  store.begin(9, pending).defer();
+  const edit = store.begin(9, update);
+  const send = store.begin(9, unknown);
+  assert.ok(edit.claim() && send.claim());
+  edit.sendLater('editMessageText', { message_id: 91, text: 'edit' }, 0);
+  send.sendLater('sendMessage', { text: 'unknown' }, null);
+  for (let i = 0; i < 22; i++) {
+    now += 86400000;
+    await store.deliver(9, async () => {
+      throw interrupted();
+    });
+    assert.equal(store.health().outgoing, 1);
+  }
+  store.close();
+  now += 86400000;
+  store = await open();
+  t.after(() => store.close());
+  assert.deepEqual(store.due(9), [pending]);
+  const effects = [];
+  await store.deliver(9, async (method, payload) => {
+    effects.push([method, payload.message_id]);
+    throw Object.assign(new Error('message is not modified'), { response: { error_code: 400 } });
+  });
+  assert.deepEqual(effects, [['editMessageText', 91]]);
+  assert.equal(store.health().uncertain, 1);
+  assert.equal(store.health().outgoing, 0);
+});
+
+test('session completion keeps a frozen result through monitor restart, deletion and reply fallback', async t => {
+  const dir = folder(t);
+  let now = 5000;
+  const open = () => openIntake(dir, { now: () => now });
+  const info = { chatId: 12, messageId: 19, messageThreadId: 22, replyToMessageId: 18, executionUuid: 'worker-one', startTime: 100 };
+  let store = await open();
+  const calls = [];
+  const send = async (method, payload) => {
+    calls.push([method, payload]);
+    if (calls.length === 1) throw interrupted('EAI_AGAIN');
+    if (method === 'editMessageText') throw Object.assign(new Error('message to edit not found'), { response: { error_code: 400 } });
+    return { message_id: 29, chat: { id: 12 }, message_thread_id: 22, reply_to_message: { message_id: 18 } };
+  };
+  assert.deepEqual(await store.results.completion(9, send, 'task', info, 'original'), { pending: 'ready' });
+  assert.equal(store.health().results[0].kind, 'completion');
+  assert.match(controllerStatus({}, { deliveries: store.results.summary(9) }), /results pending 1 .*verifying 0 .*blocked 0 .*next check/);
+  assert.equal(store.results.summary(10), null);
+  assert.deepEqual(await store.results.completion(9, send, 'task', info), { pending: 'ready' });
+  store.close();
+  now += 100000;
+  store = await open();
+  t.after(() => store.close());
+  await store.deliver(9, send);
+  assert.deepEqual(await store.results.completion(9, send, 'task', info, 'later'), { message_id: 29 });
+  assert.equal(store.health().results.length, 0);
+  assert.deepEqual(
+    calls.map(([method]) => method),
+    ['editMessageText', 'editMessageText', 'sendMessage']
+  );
+  assert.equal(calls[0][1].message_thread_id, undefined);
+  assert.deepEqual(calls[2][1], { chat_id: 12, reply_to_message_id: 18, message_thread_id: 22, text: 'original', parse_mode: 'Markdown' });
+});
+
+test('a restart preserves the original write fault, the verification fault and the HTTP retry floor', async t => {
+  const path = join(folder(t), 'operations.sqlite');
+  let now = 100000;
+  const open = () => {
+    const db = new DatabaseSync(path);
+    return { db, queue: createOperations({ db, transaction: work => work(), now: () => now }) };
+  };
+  const key = { service: 'bot-api', owner: 9, operation: 'result-51', part: 0 };
+  const first = open();
+  first.queue.enqueue({ ...key, intent: { text: 'do not copy into diagnostics' } });
+  const adapter = {
+    apply: () => {
+      throw Object.assign(new Error('write interrupted chat_id=34567', { cause: interrupted() }), { code: 'ECONNRESET' });
+    },
+    verify: () => {
+      throw Object.assign(new Error('history offline'), { response: { status: 429, headers: new globalThis.Headers({ 'Retry-After': '60' }) } });
+    },
+  };
+  assert.equal(await first.queue.run(key, adapter), 'verify');
+  first.db.close();
+  const { db, queue } = open();
+  t.after(() => db.close());
+  now += 10000;
+  assert.equal(await queue.run(key, adapter), 'verify');
+  queue.wake('bot-api', 9);
+  assert.deepEqual(queue.due('bot-api', 9), []);
+  assert.equal(queue.get(key).ready, now + 60000);
+  const { original, latest } = queue.failures(key);
+  assert.equal(original.stage, 'apply');
+  assert.equal(original.attempt, 1);
+  assert.match(original.message, /write interrupted.*ECONNRESET.*lost response/);
+  assert.equal(latest.stage, 'verify');
+  assert.match(latest.message, /history offline/);
+  assert.doesNotMatch(JSON.stringify(queue.failures(key)), /34567|do not copy/);
+  now += 60000;
+  assert.equal(await queue.run(key, { verify: () => ({ status: 'confirmed', receipt: 41 }) }), 'confirmed');
+  assert.equal(queue.failures(key).original.message, original.message);
+  db.exec('DELETE FROM network_operations');
+  assert.equal(queue.failures(key), undefined);
+});
+
+test('business route survives queue and session persistence and cannot complete through another connection', async t => {
+  const { queueItemToTask, restoreQueuedTasks } = await import('../src/lib/telegram/state/instance-state.mjs');
+  const { serializeSessionInfo } = await import('../src/lib/sessions/store.mjs');
+  const { createQueueExecuteCallback } = await import('../src/lib/telegram/solve/queue.mjs');
+  const store = await openIntake(folder(t), { startedAt: 90 });
+  t.after(() => store.close());
+  const incoming = { ...update, message: { ...message, business_connection_id: 'branch' } };
+  store.capture(9, [incoming]);
+  const receipt = store.begin(9, incoming);
+  assert.ok(receipt.claim());
+  receipt.queue('job');
+  const task = queueItemToTask({ status: 'queued', args: ['example'], url: 'example', ctx: { chat: message.chat, message: incoming.message } });
+  assert.equal(task.businessConnectionId, 'branch');
+  assert.throws(() => store.restore(9, 'job', { ...task, businessConnectionId: 'another' }), /route/);
+  const queue = { enqueue: item => item };
+  const telegram = { restoreReceipt: (id, item) => store.restore(9, id, item) };
+  const { restored } = await restoreQueuedTasks({ tasks: { job: task }, queue, telegram });
+  assert.equal(restored[0].ctx.message.business_connection_id, 'branch');
+  let info;
+  const invoke = createQueueExecuteCallback(
+    async () => ({ success: true, output: 'session: task' }),
+    (name, tracked) => {
+      info = serializeSessionInfo(tracked);
+    }
+  );
+  await invoke(restored[0]);
+  assert.equal(info.businessConnectionId, 'branch');
+  const calls = [];
+  const send = async (method, payload) => {
+    calls.push(payload);
+    return { ...route, message_id: 13, business_connection_id: 'another' };
+  };
+  const output = [];
+  t.mock.method(console, 'log', line => output.push(line));
+  assert.deepEqual(await store.results.completion(9, send, 'task', info, 'done'), { pending: 'verify' });
+  assert.equal(calls[0].business_connection_id, 'branch');
+  assert.match(output.join(' '), /"outcome":"uncertain"/);
+  assert.doesNotMatch(output.join(' '), /acknowledged/);
+});

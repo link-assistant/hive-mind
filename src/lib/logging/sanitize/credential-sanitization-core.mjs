@@ -66,7 +66,8 @@ const MAX_SANITIZATION_PASSES = 3;
 export const sanitizeCredentialText = (input, options = {}) => {
   const knownSecrets = collectKnownTokenValues(options);
   const policyOptions = { knownSecrets, knownOnly: options.knownOnly === true, onFindings: options.onFindings };
-  let previous = String(input ?? '');
+  // Telegraf's token mask retains the numeric bot ID and the entire URL.
+  let previous = stripTelegramEndpoint(input);
   let output = sanitizeWithPolicy(previous, policyOptions);
   for (let pass = 1; pass < MAX_SANITIZATION_PASSES && output !== previous; pass++) {
     previous = output;
@@ -178,3 +179,7 @@ export const createCredentialStreamSanitizer = options => {
     },
   };
 };
+
+export function stripTelegramEndpoint(input) {
+  return String(input ?? '').replace(/(?:https?:\/\/)?api\.telegram\.org\/[^\s"'<>]+/gi, '[Telegram API]');
+}

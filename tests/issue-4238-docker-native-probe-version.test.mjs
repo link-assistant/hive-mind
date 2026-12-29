@@ -17,7 +17,7 @@ test('each selected Docker image receives the release recipe version and its run
   await fs.mkdir(path.join(root, 'src/native-codex'), { recursive: true });
   const version = '0.999.0';
   const dockerLog = path.join(root, 'docker.jsonl');
-  await Promise.all([fs.writeFile(path.join(root, 'Dockerfile'), 'ARG HIVE_MIND_BOX_IMAGE=base\n'), fs.writeFile(path.join(root, 'Dockerfile.dind'), 'ARG HIVE_MIND_BOX_IMAGE=base-dind\n'), fs.writeFile(path.join(root, 'src/native-codex/recipe.json'), JSON.stringify({ version })), fs.writeFile(path.join(root, 'scripts/verify-dind-exec-defaults.sh'), 'docker verify-dind-defaults "$1"\n'), fs.writeFile(path.join(root, 'scripts/docker-pr-verify-mount-backing.mjs'), 'import { appendFileSync } from "node:fs";\nappendFileSync(process.env.DOCKER_LOG, JSON.stringify(["verify-mount-backing", process.argv[2]])+"\\n");\n'), fs.writeFile(path.join(root, 'docker'), '#!/usr/bin/env node\nrequire("node:fs").appendFileSync(process.env.DOCKER_LOG, JSON.stringify(process.argv.slice(2)) + "\\n");\n', { mode: 0o700 })]);
+  await Promise.all([fs.writeFile(path.join(root, 'Dockerfile'), 'ARG HIVE_MIND_BOX_IMAGE=base\n'), fs.writeFile(path.join(root, 'Dockerfile.dind'), 'ARG HIVE_MIND_BOX_IMAGE=base-dind\n'), fs.writeFile(path.join(root, 'src/native-codex/recipe.json'), JSON.stringify({ version })), fs.writeFile(path.join(root, 'scripts/verify-controller-handover.sh'), 'docker verify-controller "$1"\n'), fs.writeFile(path.join(root, 'scripts/verify-dind-exec-defaults.sh'), 'docker verify-dind-defaults "$1"\n'), fs.writeFile(path.join(root, 'scripts/docker-pr-verify-mount-backing.mjs'), 'import { appendFileSync } from "node:fs";\nappendFileSync(process.env.DOCKER_LOG, JSON.stringify(["verify-mount-backing", process.argv[2]])+"\\n");\n'), fs.writeFile(path.join(root, 'docker'), '#!/usr/bin/env node\nrequire("node:fs").appendFileSync(process.env.DOCKER_LOG, JSON.stringify(process.argv.slice(2)) + "\\n");\n', { mode: 0o700 })]);
 
   for (const [selection, expectedTags] of [
     [[], ['candidate:test', 'candidate-dind:test']],
@@ -33,6 +33,10 @@ test('each selected Docker image receives the release recipe version and its run
     const versionChecks = calls.filter(args => args.includes('bash') && args.includes('/verify-docker-image.sh'));
     assert.deepEqual(
       versionChecks.map(args => args.at(-3)),
+      expectedTags
+    );
+    assert.deepEqual(
+      calls.filter(args => args[0] === 'verify-controller').map(args => args[1]),
       expectedTags
     );
     const expectedDind = expectedTags.filter(tag => tag === 'candidate-dind:test');

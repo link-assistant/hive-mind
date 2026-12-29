@@ -35,6 +35,13 @@ if [ "$1" = api ]; then
     exit 0
   fi
   # GraphQL reads use POST transport. Only a query operation belongs here.
+  if [ "$1 $2 $3 $4" = "graphql --paginate --slurp -f" ]; then
+    case "$5" in
+      query=query\(*closingIssuesReferences*)
+        printf '%s\n' '[{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{"nodes":[{"number":16,"repository":{"nameWithOwner":"fixture/repo"}}],"pageInfo":{"hasNextPage":false}}}}}}]'
+        exit 0 ;;
+    esac
+  fi
   if [ "$1" = graphql ] && [ "$2" = -f ]; then
     case "$3" in
       query=query\(*) printf '%s\n' '{"data":{"repository":{}}}'; exit 0 ;;
@@ -60,7 +67,9 @@ if [ "$1" = api ]; then
     *' --jq .default_branch'*) printf '%s\n' 'main' ;;
     *' --jq .updated_at'*) printf '%s\n' '2026-01-02T12:00:00Z' ;;
     *' --jq .login'*) printf '%s\n' 'fixture-reader' ;;
-    *' --jq .head.sha'*) printf '%s\n' '123abc' ;;
+    *' --jq .head.sha'*) printf '%s\n' '123abcd' ;;
+    *'/commits/123abcd/check-runs --paginate --slurp') printf '%s\n' '[{"total_count":0,"check_runs":[]}]' ;;
+    *'/commits/123abcd/status --paginate --slurp') printf '%s\n' '[{"sha":"123abcd","total_count":0,"statuses":[]}]' ;;
     *'last.commit.author.date'*) printf '%s\n' '2026-01-02T12:00:00Z' ;;
     *'/contents/'*) exit 1 ;;
     *'/git/ref/heads/'*) printf '%s\n' '{"ref":"refs/heads/release"}' ;;

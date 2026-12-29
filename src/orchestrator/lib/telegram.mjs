@@ -13,18 +13,20 @@ function remoteItem(item) {
 // lookups. Never insert remote entries into the live consumer or state store.
 export function queueView(local, remote, remoteOnly = false) {
   const view = Object.create(local);
+  view.orchestratorStatus = 'online (' + remote.processing.length + ' processing, ' + remote.pending.length + ' queued)';
   view.queues = Object.fromEntries(Object.entries(local.queues).map(([tool, items]) => [tool, remoteOnly ? [] : [...items]]));
   view.processing = new Map(remoteOnly ? [] : local.processing);
   for (const item of remote.pending) (view.queues[item.tool] ??= []).push(remoteItem(item));
   for (const item of remote.processing) view.processing.set(item.id, remoteItem(item));
   view.findItemBySession = name => view.queue.find(item => item.id === name) || local.findItemBySession.call(view, name);
-  view.findLaunchConflict = (url, targets = []) => {
+  view.findLaunchConflict = (url, targets = [], operation) => {
     // Two snapshots of a remote item have the same ID but different identities.
     const active = [...view.queue, ...view.processing.values()];
     return local.findLaunchConflict.call(
       view,
       url,
-      targets.map(target => ({ item: active.find(item => item.id === target.item?.id) || target.item }))
+      targets.map(target => ({ item: active.find(item => item.id === target.item?.id) || target.item })),
+      operation
     );
   };
   for (const key of ['completed', 'failed']) view[key] = [...(remoteOnly ? [] : local[key]), ...remote[key].map(remoteItem)];
@@ -72,6 +74,7 @@ export function telegramRouting(config, send = submit, open = connect) {
         if (strict) throw error;
         console.error(`[orchestrator] Queue unavailable: ${error.message}`);
         const view = Object.create(local);
+        view.orchestratorStatus = 'unavailable';
         for (const method of ['formatStatus', 'formatDetailedStatus']) view[method] = async options => `${configured ? '' : await local[method](options)}\n⚠️ Orchestrator unavailable`;
         return view;
       }

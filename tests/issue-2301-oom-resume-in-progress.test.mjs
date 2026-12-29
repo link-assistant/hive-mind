@@ -79,10 +79,12 @@ test('the monitor keeps an OOM-recovered session in progress on its pull request
       monitorOptions(async () => ({ exists: true, status: 'executed', exitCode: 1, oomKilled: true, isolation: 'docker', logPath }))
     );
 
-    const killNotices = comments.filter(comment => comment.includes('<!-- hive-mind:recovery-lifecycle -->') && comment.includes(recoverySessionId));
-    assert.ok(killNotices.length > 0, 'the lifecycle identifies the new session');
-    assert.match(killNotices[0], /container OOM event/i);
-    assert.match(killNotices[0], new RegExp(recoverySessionId));
+    assert.match(comments[0], /⚠️ Solution Draft Log/);
+    const starts = comments.filter(comment => comment.includes('AI Work Session Started'));
+    assert.equal(starts.length, 1);
+    assert.ok(starts[0].includes(PR_URL + '#issuecomment-1'));
+    assert.match(starts[0], /Automatically resumed/);
+    assert.doesNotMatch(starts[0], new RegExp(recoverySessionId));
 
     assert.ok(
       edits.some(edit => /Recovery attempt launching.*outcome pending/i.test(edit.message)),

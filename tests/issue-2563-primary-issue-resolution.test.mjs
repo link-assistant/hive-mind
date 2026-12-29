@@ -32,7 +32,7 @@ function github() {
     ['repos/link-foundation/command-stream', { default_branch: 'main' }],
     ['repos/link-foundation/command-stream/issues/205', { number: 205, title: 'AbortSignal and kill leave descendant processes running on Windows', body: '' }],
     ['repos/link-foundation/command-stream/issues/205/sub_issues', [[]]],
-    ['graphql', [{ data: { repository: { pullRequest: { closingIssuesReferences: { nodes: [{ number: 205, repository: { nameWithOwner: 'link-foundation/command-stream' } }] } } } } }]],
+    ['graphql', [{ data: { repository: { pullRequest: { closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [{ number: 205, repository: { nameWithOwner: 'link-foundation/command-stream' } }] } } } } }]],
   ]);
   const run = async args => {
     calls.push(args[1]);

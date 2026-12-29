@@ -1,3 +1,4 @@
+import { taskOperation } from '../../sessions/task-operation.mjs';
 import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
 
 export const QueueItemStatus = {
@@ -15,6 +16,7 @@ export class SolveQueueItem {
   constructor(options) {
     this.id = options.id || options.ctx?.intake?.queueId || `solve-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`; // #4143: restored items keep their id
     this.url = options.url;
+    this.operation = taskOperation(options);
     this.args = options.args;
     this.ctx = options.ctx;
     this.requester = options.requester;

@@ -49,6 +49,7 @@ test('task config preserves header-looking string data and typed runtime setting
   const f = await fixture(t, content);
   const result = await f.run();
   const expected = parseConfig(content);
+  expected.agents = parseConfig('[agents]\nmax_concurrent_threads_per_session = 256\n').agents;
   expected.features.remote_plugin = false;
   // Issue #3785: a scope without selected plugins keeps the loader off.
   expected.features.plugins = false;

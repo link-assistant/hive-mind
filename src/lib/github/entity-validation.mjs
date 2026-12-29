@@ -186,7 +186,7 @@ export async function validateGitHubEntityExistence({ provider = currentHost().n
       if (type === 'pull' || type === 'issue') {
         level = type;
         const data = await service.getEntity({ owner, repo, type, number });
-        if (type === 'pull') return { valid: true, resolvedIssueUrl: await (await import('./issues/pull-request-issue-url.mjs')).pullRequestIssueUrl({ provider, owner, repo }, data) };
+        if (type === 'pull') return { valid: true, resolvedIssueUrl: await (await import('./issues/pull-request-issue-url.mjs')).lookupPullRequestIssue({ provider, owner, repo, number }, data) };
       }
       return { valid: true };
     } catch (error) {
@@ -256,8 +256,8 @@ export async function validateGitHubEntityExistence({ provider = currentHost().n
   if (number) {
     if (type === 'pull') {
       try {
-        const prResult = await ghPrView({ prNumber: number, owner, repo, jsonFields: 'number,state,body,closingIssuesReferences' });
-        if (prResult.code === 0 && prResult.data) return { valid: true, resolvedIssueUrl: await (await import('./issues/pull-request-issue-url.mjs')).pullRequestIssueUrl({ provider, owner, repo }, prResult.data) };
+        const prResult = await ghPrView({ prNumber: number, owner, repo, jsonFields: 'number,state,body' });
+        if (prResult.code === 0 && prResult.data) return { valid: true, resolvedIssueUrl: await (await import('./issues/pull-request-issue-url.mjs')).lookupPullRequestIssue({ provider, owner, repo, number }, prResult.data) };
         if (prResult.code !== 0 || !prResult.data) {
           const errorOutput = prResult.output || '';
           if (errorOutput.includes('Could not resolve') || errorOutput.includes('not found') || errorOutput.includes('404')) {

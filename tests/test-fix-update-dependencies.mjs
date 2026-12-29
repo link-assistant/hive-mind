@@ -343,10 +343,10 @@ await test('the prompt ends with the keep-working reinforcement /solve already u
 
 // --- /fix argument handling -------------------------------------------------
 
-await test('FIX_MODES lists both modes with their flags', () => {
+await test('FIX_MODES lists all modes with their flags', () => {
   assert.deepEqual(
     FIX_MODES.map(mode => mode.flag),
-    ['--ci-cd', '--update-all-dependencies']
+    ['--ci-cd', '--update-all-dependencies', '--all']
   );
 });
 

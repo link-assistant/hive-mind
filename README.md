@@ -532,11 +532,10 @@ before merging. Merge-conflict skips still work with `--auto-resolve`.
 #### `/fix` - Auto-Remediate CI/CD and Dependencies
 
 ```
-/fix <github-repository-url> --ci-cd [options]
-/fix <github-repository-url> --update-all-dependencies [options]
+/fix <repository-url> (--all | --ci-cd | --update-all-dependencies) [options]
 
 Examples:
-/fix https://github.com/owner/repo --ci-cd
+/fix owner/repo --all
 /fix owner/repo --ci-cd --tool codex --model gpt-5.5 --think max
 /fix owner/repo --ci-cd --dry-run
 /fix owner/repo --ci-cd --no-solve
@@ -546,11 +545,11 @@ Examples:
 /fix owner/repo --update-all-dependencies --dependabot-wait-timeout 60
 ```
 
+`/fix --all` repairs CI/CD until green, updates dependencies, then repairs any CI/CD regressions. Each phase gets up to three passes. The updater runs at least once and repeats for open Dependabot PRs unless you use `--no-merge-dependabot-prs`. Add `--repeat-on-major-minor` to repeat when the default branch gained a detectable major or minor dependency upgrade. Pending CI blocks updates. Use `--dry-run` to preview or `--no-solve` to create only the next issue.
+
 `/fix --ci-cd` detects the target repository's languages, inspects the latest
-default-branch commit and its CI/CD runs, and automatically creates a CI/CD
-remediation issue (using the standard prompt and the templates from
-[`docs/CI-CD-BEST-PRACTICES.md`](docs/CI-CD-BEST-PRACTICES.md), sorted by the
-detected languages). It then hands the issue off to
+default-branch commit and its CI/CD runs, and automatically creates a CI/CD remediation issue (using the standard prompt and the templates from
+[`docs/CI-CD-BEST-PRACTICES.md`](docs/CI-CD-BEST-PRACTICES.md), sorted by the detected languages). It then hands the issue off to
 `/solve --development-log --deep-analysis --auto-merge`. Every option `/fix`
 does not consume itself (e.g. `--tool`, `--model`, `--think`) is forwarded to
 `/solve`. Use `--dry-run` to preview the issue without creating it, or

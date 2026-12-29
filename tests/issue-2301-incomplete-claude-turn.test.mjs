@@ -178,9 +178,10 @@ test('the monitor resumes an exit-1 session after a child OOM event and reports 
     assert.ok(launches[0].args.includes(toolSessionId));
     assert.match(edits.at(-1) || '', new RegExp(recoverySessionId));
     const launchNotice = comments.at(-1);
-    assert.match(launchNotice || '', /Recovery launch accepted/i);
-    assert.match(launchNotice || '', new RegExp(recoverySessionId));
-    assert.match(launchNotice || '', /container OOM event/i);
+    assert.match(comments[0], /⚠️ Solution Draft Log/);
+    assert.match(launchNotice, /AI Work Session Started/);
+    assert.match(launchNotice, /Automatically resumed .*#issuecomment-1/);
+    assert.doesNotMatch(launchNotice, new RegExp(recoverySessionId));
   } finally {
     resetSessionMonitorForTests();
     await fs.rm(logPath, { force: true });

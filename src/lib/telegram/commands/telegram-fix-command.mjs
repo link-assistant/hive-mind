@@ -2,19 +2,19 @@
  * Telegram `/fix` command (issue #1733).
  *
  * Spawns the `fix` CLI in a work session, exactly like `/solve` and `/task` do
- * for their own CLIs. `fix` creates the issue for the requested mode (`--ci-cd`
- * or `--update-all-dependencies`, issue #2184) and then hands it off to
+ * for their own CLIs. `fix` creates the issue for each requested maintenance step and then hands it off to
  * `/solve --development-log --deep-analysis --auto-merge` itself, so this
  * handler only has to validate the request and start the session.
  */
 
+import { beginProgress } from '../progress.mjs';
 import { buildUserMention } from '../buildUserMention.mjs';
 import { calculateLevenshteinDistance } from '../../cli/option-suggestions.mjs';
 import { getLinoYargsFactory } from '../../cli/arguments.mjs';
 import { createYargsConfig as createSolveYargsConfig, detectMalformedFlags } from '../../cli/solve/config.mjs';
 import { normalizeRouting } from '../../../orchestrator/lib/options.mjs';
 import { parseArgsWithYargs } from '../solve/command.mjs';
-import { FIX_MODES } from '../../cli/fix/args.mjs';
+import { FIX_OWNED_BOOLEAN_FLAGS, FIX_OWNED_VALUE_FLAGS, partitionFixArgs } from '../../cli/fix/args.mjs';
 import { getCommandTool, validateRuntimeModelInArgs } from '../messages/telegram-command-args.mjs';
 import { escapeMarkdown, escapeMarkdownKeepingCodeSpans } from '../messages/telegram-markdown.mjs';
 import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
@@ -22,7 +22,6 @@ import { extractIsolationFromArgs, isValidPerCommandIsolation } from '../isolati
 import { mergeArgsWithOverrides } from '../../cli/args-overrides.mjs';
 import { buildFixCommandArgs } from './telegram-fix-args.mjs';
 import { safeReply as defaultSafeReply } from '../messages/telegram-safe-reply.mjs';
-import { partitionFixArgs } from '../../cli/fix/args.mjs';
 import { formatStartingWorkSessionMessage } from '../../logging/work-session-formatting.mjs';
 
 export const FIX_COMMAND_NAMES = Object.freeze(['fix']);
@@ -41,7 +40,7 @@ export { applyFixCommandDefaults, buildFixCommandArgs, findFixRepositoryArg } fr
  * Options `/fix` consumes itself; everything else is forwarded to `/solve` and
  * must therefore be a valid `solve` option.
  */
-export const FIX_OWN_OPTIONS = Object.freeze([...FIX_MODES.map(mode => mode.flag), '--isolation', '--dry-run', '--no-solve', '--no-auto-solve', '--solve', '--wait-for-ci', '--no-wait-for-ci', '--ci-wait-timeout', '--merge-dependabot-prs', '--no-merge-dependabot-prs', '--dependabot-wait-timeout', '--help', '-h', '--version']);
+export const FIX_OWN_OPTIONS = Object.freeze([...FIX_OWNED_BOOLEAN_FLAGS, ...FIX_OWNED_VALUE_FLAGS, '--isolation']);
 
 /**
  * Reject a `/fix` request that contains any option `fix` or `solve` cannot act on.
@@ -65,6 +64,7 @@ export async function validateFixCommandOptions(args) {
   // so check fix's own vocabulary first — otherwise the generic suggester points
   // at unrelated solve options.
   const partitioned = partitionFixArgs(list);
+  if (partitioned.modes.length > 1) return '/fix accepts one mode at a time';
   if (partitioned.errors.length > 0) return partitioned.errors.join('\n');
   for (const arg of partitioned.passthrough) {
     if (!arg.startsWith('-')) continue;
@@ -190,7 +190,7 @@ export function registerFixCommand(bot, options) {
     const fixLocale = resolveLocale ? resolveLocale(ctx) : null;
     const argsForExec = injectLanguageIfMissing(mergedArgs, fixLocale);
     if (await options.delegation?.delegate('fix', argsForExec, text => safeReply(ctx, text, { reply_to_message_id: ctx.message.message_id }))) return;
-    const startingMessage = await safeReply(ctx, formatStartingWorkSessionMessage({ infoBlock }), { reply_to_message_id: ctx.message.message_id });
+    const startingMessage = await beginProgress(ctx, formatStartingWorkSessionMessage({ infoBlock }), {}, safeReply);
     await submitWork(ctx, startingMessage, 'fix', argsForExec, infoBlock, effectiveIsolation || null, getFixToolFromArgs(argsForExec), fixUrlContext);
   }
 

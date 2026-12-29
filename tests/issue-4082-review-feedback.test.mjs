@@ -213,6 +213,9 @@ test('case 4: session-start feedback lists unresolved threads older than the las
     if (command.startsWith('gh api graphql')) return response({ data: { repository: { issueOrPullRequest: { __typename: 'PullRequest', createdAt: '2026-11-01T00:00:00Z', lastEditedAt: null, userContentEdits: { totalCount: 0, nodes: [] }, timelineItems: { nodes: [] } } } } });
     if (command === `gh api repos/${OWNER}/${REPO}`) return response({ default_branch: 'main' });
     if (command === `gh api repos/${OWNER}/${REPO}/pulls/${PR}` || command === `gh api repos/${OWNER}/${REPO}/issues/${ISSUE}`) return response({ updated_at: '2026-11-01T00:00:00Z' });
+    if (command.endsWith(" --jq '.head.sha'")) return response('abcdef0');
+    if (command.includes('/commits/abcdef0/check-runs')) return response([{ total_count: 0, check_runs: [] }]);
+    if (command.includes('/commits/abcdef0/status')) return response([{ sha: 'abcdef0', total_count: 1, statuses: [{ id: 1, context: 'external', state: 'error', updated_at: '2026-11-12T00:30:00Z' }] }]);
     return response('[]');
   };
   const logs = [];
@@ -233,6 +236,7 @@ test('case 4: session-start feedback lists unresolved threads older than the las
     $,
   });
   const text = result.feedbackLines.join('\n');
+  assert.match(text, /Failed pull request checks: 1/, text);
   assert.match(text, /Unresolved review threads on the pull request: 1/, text);
   assert.match(text, /thread id: PRRT_old/);
   assert.doesNotMatch(text, /PRRT_done/);

@@ -205,12 +205,14 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   // Match the launch path's exec form and quote each argv element. A display
   // string may contain Telegram syntax or shell substitutions (#2630).
   let replacement = plan?.command;
+  const preserve = Boolean(sessionInfo.retainedHead || sessionInfo.worker?.ahead > 0);
+  if (preserve && !requireRetained && (!replacement || !sessionInfo.logPath || (sessionInfo.command || 'solve') !== 'solve')) return miss('workspace-unverified');
   if (replacement && sessionInfo?.logPath && (sessionInfo.command || 'solve') === 'solve' && !requireRetained) {
     const { extractPauseWorkingDirectory, buildPausedTaskCommand } = await import('../pause.mjs');
     const { readLogMarkerLines } = await import('../../logging/bounded-read.mjs');
     const markers = await readLogMarkerLines(sessionInfo.logPath, /Creating temporary directory|Working directory:|Repository dir:/);
     const workspace = extractPauseWorkingDirectory(markers);
-    if (!workspace && plan.lastSessionId) return { ...miss('workspace-unverified'), error: 'Could not verify the retained workspace. Preserve the old container.' };
+    if (!workspace && (preserve || plan.lastSessionId)) return { ...miss('workspace-unverified'), error: 'Could not verify the retained workspace. Preserve the old container.' };
     if (workspace) {
       replacement = buildPausedTaskCommand({ command: 'solve', args: replacement.args, pauseWorkingDirectory: workspace }, plan.lastSessionId, { automatic: true }).launch;
       if (verbose) console.log(`[VERBOSE] Reusing retained workspace ${workspace}`);
@@ -235,7 +237,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
     // A stop may arrive while waiting for the snapshot guard. An explicit
     // operator resume intentionally re-enters a stopped retained container.
     if (!requireRetained && sessionInfo?.stopRequestedByUser) return { success: false };
-    return runner.resumeIsolatedSession(decision.identifier, { command, verbose, ...(requireRetained ? { requireRetained: true } : {}) });
+    return runner.resumeIsolatedSession(decision.identifier, { command, verbose, ...(requireRetained || preserve ? { requireRetained: true } : {}) });
   };
   // Issue #2889: a replacement command makes `$ --resume` commit the whole
   // writable layer. Several commits after one host-wide kill filled the disk,

@@ -20,6 +20,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/4143
  */
 
+import { taskOperation } from '../../sessions/task-operation.mjs';
 import { resourceHealth } from '../../resources/health.mjs';
 import { previousSamples, sampleHealth, sampleHistory } from '../../limits/sample-health.mjs';
 import { probeHealth } from '../../runtime/probe-deadline.mjs';
@@ -50,6 +51,7 @@ export function queueItemToTask(item, { dependency = null, tracker = null } = {}
     status: item.status,
     url: item.url,
     tool: item.tool,
+    operation: taskOperation(item),
     command: item.command || 'solve',
     commandAlias: item.commandAlias || undefined,
     isolation: item.perCommandIsolation || undefined,
@@ -58,7 +60,9 @@ export function queueItemToTask(item, { dependency = null, tracker = null } = {}
     requester: typeof item.requester === 'string' ? item.requester : undefined,
     requesterUserId: item.requesterUserId ?? undefined,
     chatId: item.messageInfo?.chatId ?? item.ctx?.chat?.id ?? undefined,
+    ...(item.ctx?.message?.message_id && { replyToMessageId: item.ctx.message.message_id }),
     messageId: item.messageInfo?.messageId ?? undefined,
+    ...(item.ctx?.message?.business_connection_id && { businessConnectionId: item.ctx.message.business_connection_id }),
     messageThreadId: item.messageInfo?.messageThreadId ?? item.ctx?.message?.message_thread_id ?? undefined,
     locale: item.locale || undefined,
     infoBlock: item.infoBlock || undefined,
@@ -89,6 +93,7 @@ export function sessionToTask(sessionName, info = {}) {
     url: info.url || undefined,
     resolvedIssueUrl: info.resolvedIssueUrl || undefined,
     tool: info.tool || undefined,
+    operation: taskOperation(info),
     command: info.command || undefined,
     commandAlias: info.commandAlias || undefined,
     isolation: info.isolationBackend || 'none',
@@ -98,6 +103,7 @@ export function sessionToTask(sessionName, info = {}) {
     launchAttempt: info.launchAttempt,
     startup: info.startup,
     stopPending: info.stopPending || info.stopRequestedByUser ? 'yes' : undefined,
+    completionDelivery: info.completionDelivery,
     phase: progress.phase,
     phaseAt: progress.at,
     phaseReason: progress.reason,
@@ -125,6 +131,7 @@ export function sessionToTask(sessionName, info = {}) {
     requesterUserId: info.requesterUserId ?? undefined,
     chatId: info.chatId ?? undefined,
     messageId: info.messageId ?? undefined,
+    ...(info.businessConnectionId && { businessConnectionId: info.businessConnectionId }),
     messageThreadId: info.messageThreadId ?? undefined,
     locale: info.locale || undefined,
     startedAt: toIso(info.launchedAt || info.startTime),
@@ -139,7 +146,10 @@ export function snapshotTasks({ queue = null, sessions = [] } = {}) {
     tasks[sessionName] = sessionToTask(sessionName, sessionInfo);
   }
   if (!queue) return tasks;
-  for (const items of Object.values(queue.queues || {})) for (const item of items) tasks[item.id] = queueItemToTask(item);
+  // A retry can move to the front even when it was created later.
+  for (const items of Object.values(queue.queues || {})) {
+    for (const [index, item] of items.entries()) tasks[item.id] = { ...queueItemToTask(item), position: index + 1 };
+  }
   for (const item of queue.processing?.values?.() || []) if (!item.sessionName || !tasks[item.sessionName]) tasks[item.id] = queueItemToTask(item);
   for (const entry of queue.dependencies?.entries || []) tasks[entry.item.id] = queueItemToTask(entry.item, { dependency: entry, tracker: queue.dependencies });
   return tasks;
@@ -162,7 +172,7 @@ const signatureOf = (tasks, subscribers, stoppedChats, launching) =>
 function orderRestoreEntries(tasks) {
   const entries = Object.entries(tasks)
     .filter(([, task]) => task?.source === 'queue')
-    .sort(([, a], [, b]) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+    .sort(([, a], [, b]) => (a.position ?? Infinity) - (b.position ?? Infinity) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
   const pending = new Map(entries);
   const ordered = [];
   for (const [id] of entries) {
@@ -189,12 +199,20 @@ function orderRestoreEntries(tasks) {
  * starting are not restored: their launch may have gone through.
  * @returns {Promise<{restored: object[], skipped: Array<{id: string, reason: string}>}>}
  */
-export async function restoreQueuedTasks({ tasks = {}, queue, telegram, isUrlActive = async () => false, log = () => {} }) {
+export async function restoreQueuedTasks({ tasks = {}, queue, telegram, strict = false, isUrlActive = async () => false, log = () => {} }) {
+  const entries = orderRestoreEntries(tasks);
+  if (strict) {
+    // Validate the complete pending queue before changing any intake receipts.
+    for (const [, task] of entries) {
+      if (['starting', 'started', 'failed', 'cancelled'].includes(task.status)) continue;
+      if (!RESTORABLE_TASK_STATUSES.includes(task.status) || !task.url || !Array.isArray(task.args)) throw new Error('Cannot restore queued task from incompatible state');
+    }
+  }
   telegram?.reconcileReceipts?.(tasks);
   const restored = [];
   const skipped = [];
   const byId = new Map();
-  for (const [id, task] of orderRestoreEntries(tasks)) {
+  for (const [id, task] of entries) {
     if (!RESTORABLE_TASK_STATUSES.includes(task.status)) {
       skipped.push({ id, reason: `status ${task.status}` });
       continue;
@@ -216,8 +234,9 @@ export async function restoreQueuedTasks({ tasks = {}, queue, telegram, isUrlAct
           return restoredTarget;
         })
       : [];
-    const conflict = queue.findLaunchConflict ? queue.findLaunchConflict(task.url, targets) : queue.findByUrl?.(task.url);
-    const active = conflict || (!isAwaitedTaskUrl(targets, task.url) && (await isUrlActive(task.url)));
+    const operation = taskOperation(task);
+    const conflict = queue.findLaunchConflict ? queue.findLaunchConflict(task.url, targets, operation) : queue.findByUrl?.(task.url, operation);
+    const active = conflict || (!isAwaitedTaskUrl(targets, task.url) && (await isUrlActive(task.url, operation)));
     if (active && (typeof active.isActive !== 'boolean' || active.isActive)) {
       skipped.push({ id, reason: 'already queued or running' });
       continue;
@@ -227,8 +246,9 @@ export async function restoreQueuedTasks({ tasks = {}, queue, telegram, isUrlAct
       skipped.push({ id, reason: 'receipt already resolved' });
       continue;
     }
-    const ctx = task.chatId === undefined ? null : { ...(receipt && { intake: receipt }), telegram: receipt?.telegram ?? telegram, chat: { id: task.chatId }, from: { id: task.requesterUserId ?? null }, message: { message_id: task.messageId ?? null, message_thread_id: task.messageThreadId ?? null } };
-    const options = { id, createdAt: task.createdAt, url: task.url, args: task.args, ctx, requester: task.requester, infoBlock: task.infoBlock, command: task.command, commandAlias: task.commandAlias, tool: task.tool, perCommandIsolation: task.isolation, urlContext: task.urlContext, showLimits: task.showLimits === true, limitsAtStart: task.limitsAtStart, locale: task.locale };
+    const business = receipt?.route?.business ?? task.businessConnectionId;
+    const ctx = task.chatId === undefined ? null : { ...(receipt && { intake: receipt }), telegram: receipt?.telegram ?? telegram, chat: { id: task.chatId }, from: { id: task.requesterUserId ?? null }, message: { ...(business && { business_connection_id: business }), message_id: task.replyToMessageId ?? null, message_thread_id: task.messageThreadId ?? null } };
+    const options = { id, operation, createdAt: task.createdAt, url: task.url, args: task.args, ctx, requester: task.requester, infoBlock: task.infoBlock, command: task.command, commandAlias: task.commandAlias, tool: task.tool, perCommandIsolation: task.isolation, urlContext: task.urlContext, showLimits: task.showLimits === true, limitsAtStart: task.limitsAtStart, locale: task.locale };
     let item;
     if (targets.length > 0) {
       item = queue.enqueueAfter({ ...options, waitingReason: task.waitingReason }, { targets, mode: task.dependencyMode || 'success' });
@@ -241,7 +261,7 @@ export async function restoreQueuedTasks({ tasks = {}, queue, telegram, isUrlAct
       item.setWaiting(task.waitingReason);
     }
     item.requesterUserId = task.requesterUserId ?? item.requesterUserId;
-    if (task.chatId !== undefined && task.messageId !== undefined) item.messageInfo = { chatId: task.chatId, messageId: task.messageId, messageThreadId: task.messageThreadId ?? null };
+    if (task.chatId !== undefined && (task.messageId !== undefined || task.replyToMessageId !== undefined)) item.messageInfo = { chatId: task.chatId, messageId: task.messageId, messageThreadId: task.messageThreadId ?? null };
     byId.set(id, item);
     restored.push(item);
     log(`♻️ Restored queued task ${id} (${task.url})`);
@@ -405,6 +425,7 @@ export function createBotInstanceState({ store, env = process.env, verbose = fal
       return previous;
     },
     tick,
+    checkpointCurrent: () => ready && !stopped && collect().signature === lastSignature,
     /** Final write with `stoppedAt`; queued tasks stay for the next instance. */
     async stop() {
       stopped = true;

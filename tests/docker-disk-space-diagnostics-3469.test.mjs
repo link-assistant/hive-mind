@@ -69,7 +69,7 @@ test('socket client measures both daemon stores, never its own mount or a host s
       const command = strings.join(' ') + values.join(' ');
       commands.push(command);
       if (command.startsWith('docker info')) return { code: 0, stdout: '/var/lib/docker' };
-      if (fail) return { code: 1, stdout: 'fs\nroot 1 2 100 0% /', stderr: 'mount denied' };
+      if (fail) return { code: 125, stdout: 'fs\nroot 1 2 100 0% /', stderr: 'mount denied' };
       return { code: 0, stdout: 'fs\nroot 1 2 ' + (command.includes('/var/lib/containerd') ? '1048576' : '2097152') + ' 0% /disk' };
     };
   const opts = { getDollar, socketMounted: true, containerized: true, storageDriver: 'overlayfs', image: 'task:local', logger: { warn: m => warnings.push(m) }, snapshot: () => ({ availableBytes: 999 }) };
@@ -83,6 +83,7 @@ test('socket client measures both daemon stores, never its own mount or a host s
   assert.equal(await checkDockerDiskSpace(false, opts), null);
   await new Promise(resolve => setTimeout(resolve, 5));
   assert.equal(await checkDockerDiskSpace(false, opts), null);
+  assert.equal(commands.length, 10, 'An unrelated Docker error must not be retried');
   assert.equal(warnings.length, 1);
   assert.match(warnings[0], /unknown.*mount denied/);
 });
@@ -104,4 +105,27 @@ test('snapshot and recovery admission measure the daemon without relying on star
   assert.equal(measured.samples.length, 2);
   free = 0;
   assert.equal((await checkDockerDiskSpace(false, opts)).reason, 'inodes');
+});
+
+test('a nested daemon refusing cgroup domain controllers can still bound the read-only df probe', async () => {
+  const commands = [];
+  const getDollar =
+    async () =>
+    () =>
+    async (strings, ...values) => {
+      const command = strings.join(' ') + values.join(' ');
+      if (command.startsWith('docker info')) return { code: 0, stdout: '/var/lib/docker' };
+      commands.push(command);
+      if (command.includes('--memory')) return { code: 125, stderr: 'docker: Error response from daemon: unable to apply cgroup configuration: cannot enter cgroupv2 "/sys/fs/cgroup/docker" with domain controllers -- it is in an invalid state' };
+      return { code: 0, stdout: 'fs\nroot 1 2 1048576 0% /disk' };
+    };
+  const disk = await checkDockerDiskSpace(false, { containerized: true, storageDriver: 'overlay2', image: 'local', requireRoot: true, getDollar });
+  assert.equal(disk?.availableGiB, 1);
+  assert.equal(commands.length, 3);
+  for (const command of commands.slice(1)) {
+    assert.match(command, /--ulimit data=33554432:33554432/);
+    assert.match(command, /--pids-limit 16/);
+    assert.match(command, /--network none --read-only --cap-drop ALL/);
+    assert.doesNotMatch(command, /--cgroup-parent|--privileged/);
+  }
 });

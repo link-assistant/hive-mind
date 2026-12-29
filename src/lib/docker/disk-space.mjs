@@ -34,10 +34,21 @@ async function daemonDisk($, root, image, storageDriver, logger, requireRoot) {
   }
   const roots = storageDriver === 'overlayfs' ? [root, '/var/lib/containerd'] : [root];
   const samples = [];
+  let useDataLimit = false;
   for (const path of new Set(roots)) {
     if (!/^\/[a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_.-]+)*$/.test(path) || path.split('/').some(segment => segment === '..' || segment === '.')) return unknown(logger, 'Unsupported Docker data root path.');
     const mount = 'type=bind,src=' + path + ',dst=/disk,readonly,bind-recursive=disabled';
-    const df = flags => probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker run --rm --pull=never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --pids-limit 16 --memory 32m --mount ${mount} --entrypoint df ${image} ${flags} /disk`;
+    const df = async flags => {
+      const run = probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) });
+      if (!useDataLimit) {
+        const result = await run`docker run --rm --pull=never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --pids-limit 16 --memory 32m --mount ${mount} --entrypoint df ${image} ${flags} /disk`;
+        // A threaded box-dind parent cannot delegate a memory domain. Only
+        // retry this read-only df, with a per-process data bound instead.
+        if (result.code !== 125 || !/cannot enter cgroupv2 "[^"]*" with domain controllers -- it is in (?:threaded|domain threaded|an invalid state)/u.test(String(result.stderr ?? ''))) return result;
+        useDataLimit = true;
+      }
+      return run`docker run --rm --pull=never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --pids-limit 16 --ulimit data=33554432:33554432 --mount ${mount} --entrypoint df ${image} ${flags} /disk`;
+    };
     const response = await df('-Pk');
     const kb = parseDfAvailableKb(response.stdout);
     if (response.code !== 0 || kb === null) return unknown(logger, diagnoseFailure('Daemon df for ' + path, response).message);

@@ -14,6 +14,9 @@ import { forkPaths, mergeTaskDatabases, prepareTaskDatabases } from '../src/code
 import { copyDockerGitConfig } from '../src/lib/docker/isolation/git-config.mjs';
 import { buildDockerStartGatedCommand, gatedFailure, preparationFailure } from '../src/lib/docker/isolation/start-gate.mjs';
 
+import { readCgroupMemory } from '../src/lib/cli/solve/resource-diagnostics.mjs';
+import { observeMemory, warningBody } from '../src/lib/sessions/memory-report.mjs';
+
 const execute = promisify(execFile);
 const daemon = process.argv.includes('--daemon');
 const image = process.env.HIVE_HANDOVER_IMAGE;
@@ -96,3 +99,53 @@ test('an exclusive SQLite lock prevents launch until a single worker can commit 
     check.close();
   }
 });
+
+// Only run this finite workload in a new, memory-limited cgroup. Require
+// the kernel's own bound before touching one 48 MiB block. No host paths,
+// swap allowance, background allocator or repeat loop.
+const block = 'dd if=/dev/zero of=/dev/null bs=48M count=1';
+const verify = 'cd /sys/fs/cgroup && [ "$(cat memory.max)" = 33554432 ] && [ "$(cat memory.swap.max)" = 0 ] && [ "$(cat memory.oom.group)" = 0 ] || exit 125';
+const childKill = block + '; [ "$?" = 137 ] || exit 1; cat memory.max memory.current memory.peak memory.events';
+
+function checkSurvivor(log) {
+  const [max, current, peak, ...events] = log.trim().split('\n');
+  const files = { 'memory.max': max, 'memory.current': current, 'memory.peak': peak, 'memory.events': events.join('\n') };
+  const cgroupMemory = readCgroupMemory(path => {
+    if (path === '/proc/self/cgroup') return '0::/';
+    return files[path.replace(/^\/sys\/fs\/cgroup\//, '')];
+  }, 'linux');
+  assert.equal(cgroupMemory.oomKills, 1);
+  assert.equal(cgroupMemory.limitBytes, 33554432);
+  assert.ok(cgroupMemory.peakBytes > 0);
+  const session = { memoryKillBaseline: 0 };
+  const observation = observeMemory(session, { cgroupMemory, exitCode: 0 }, { exitCode: 0 });
+  assert.equal(observation.delta, 1);
+  assert.equal(observation.main, false);
+  assert.match(warningBody(observation), /session finished successfully/);
+  assert.equal(observeMemory({ memoryKillBaseline: 1 }, { cgroupMemory }), null);
+}
+
+if (!daemon)
+  test('bounded kill fixture parses cgroup events and preserves a successful parent', async () => {
+    for (const task of [childKill, 'exec ' + block]) await execute('sh', ['-n', '-c', verify + '; ' + task]);
+    checkSurvivor('33554432\n983040\n33554432\noom 1\noom_kill 1\n');
+  });
+if (daemon && run.includes('--memory'))
+  for (const main of [false, true]) {
+    test('one bounded Docker cgroup kill of the ' + (main ? 'main process' : 'child with a surviving parent'), async t => {
+      const task = main ? 'exec ' + block : childKill;
+      const { stdout } = await execute('docker', ['run', '--pull=never', '--detach', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--cgroupns', 'private', '--memory', '32m', '--memory-swap', '32m', '--pids-limit', '12', '--ulimit', 'data=67108864:67108864', '--ulimit', 'stack=4194304:4194304', '--entrypoint', 'sh', image, '-c', verify + '; ' + task]);
+      const id = stdout.trim();
+      assert.match(id, /^[0-9a-f]{64}$/);
+      t.after(() => execute('docker', ['rm', '-f', id]));
+      const exitCode = Number((await execute('docker', ['wait', id])).stdout.trim());
+      const { stdout: log, stderr } = await execute('docker', ['logs', id]);
+      assert.equal(exitCode, main ? 137 : 0, stderr);
+      if (!main) return checkSurvivor(log);
+      const state = JSON.parse((await execute('docker', ['inspect', '--format', '{{json .State}}', id])).stdout);
+      assert.equal(state.OOMKilled, true);
+      // exec replaced PID 1. Docker's flag alone would not identify a victim.
+      const item = observeMemory({}, { exitCode, exitEvidence: { mainOom: state.OOMKilled } }, { exitCode });
+      assert.match(warningBody(item), /terminated the main process/);
+    });
+  }

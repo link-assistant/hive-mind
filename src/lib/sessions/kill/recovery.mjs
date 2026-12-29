@@ -239,10 +239,12 @@ export async function postKillRecoveryNotice({ pullRequestUrl, commentUrl = null
     const sanitizedBody = (await sanitizeForPublication(body)) + (receipt ? '\n\n<!-- hive-receipt ' + receipt + ' -->' : '');
     await writeFile(bodyFile, canEdit ? JSON.stringify({ body: sanitizedBody }) : sanitizedBody);
     // Issue #3552: retried on transient GitHub faults (idempotent if the caller already wrapped it).
+    const action = canEdit ? (reconcile ? 'reconcile-edit' : 'edit') : 'create';
+    if (verbose) console.log('[VERBOSE] Session outcome notice attempt ' + action);
     const result = await withTarget(pullRequestUrl, () => publishRecoveryNotice({ runCommand, canEdit, comment, target, pullRequestUrl, bodyFile, receipt }));
     if (result?.code === 0) {
       const url = String(result.stdout?.toString() || '').trim() || null;
-      if (verbose) console.log(`[VERBOSE] Posted session outcome notice to ${pullRequestUrl}${url ? ` (${url})` : ''}`);
+      if (verbose) console.log(`[VERBOSE] Confirmed session outcome notice ${action} on ${pullRequestUrl}${url ? ` (${url})` : ''}`);
       return { posted: true, url, error: null };
     }
     const error = String(commandOutput(result) || describeChildExit({ command: 'gh pr comment', code: result?.code, signal: result?.signal })).trim();

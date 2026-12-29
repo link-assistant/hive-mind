@@ -5,7 +5,8 @@ import { reconcileToolMemory, publishMemoryReports } from './memory-report.mjs';
 import { sessionLogStartBytes } from './recovery-footer.mjs';
 import fs from 'node:fs/promises';
 import { readLogTailText } from '../logging/bounded-read.mjs';
-import { postKillRecoveryNotice } from './kill/recovery.mjs';
+import { sendRecoveryNotice } from './recovery-notice.mjs';
+import { buildSessionNotificationOptions, deliverProgress } from './delivery.mjs';
 import { safeEditMessageText, safeSendMessage } from '../telegram/messages/telegram-safe-reply.mjs';
 import { escapeMarkdown } from '../telegram/messages/telegram-markdown.mjs';
 import { RECOVERY_LIFECYCLE_MARKER } from '../github/comments/tool-comments.mjs';
@@ -145,27 +146,21 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
     if (memory) githubDelivered = true;
     if (pr && !sessionInfo.memoryReports?.length) {
       if (state.commentUrl && !state.commentUrl.startsWith(pr + '#')) state.commentUrl = null;
-      const posted = await postKillRecoveryNotice({ pullRequestUrl: pr, commentUrl: state.commentUrl, body: `${RECOVERY_LIFECYCLE_MARKER}\n${text}`, fileSuffix: `lifecycle-${String(sessionName).replace(/[^A-Za-z0-9._-]/g, '-')}`, runCommand: options.runCommand, verbose });
-      githubDelivered = posted.posted;
-      if (posted.posted && posted.url) state.commentUrl = posted.url;
+      githubDelivered = await sendRecoveryNotice(sessionInfo, { state, target: pr, body: `${RECOVERY_LIFECYCLE_MARKER}\n${text}`, persist, runCommand: options.runCommand, verbose });
     }
     let telegramDelivered = !running || !bot?.telegram;
     // Terminal reports are appended to the normal completion message by the
     // caller. Active reports keep updating the original Telegram task reply.
     if (running && bot?.telegram) {
-      try {
+      telegramDelivered = await deliverProgress(sessionInfo, now, async () => {
         const message = `${text}\n\n${sessionInfo.infoBlock || ''}`;
-        const notificationOptions = { parse_mode: 'Markdown', locale: sessionInfo.locale, verbose };
+        const notificationOptions = { parse_mode: 'Markdown', locale: sessionInfo.locale, ...buildSessionNotificationOptions(sessionInfo, verbose) };
         if (sessionInfo.messageId) await safeEditMessageText(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, notificationOptions);
         else {
           const sent = await safeSendMessage(bot.telegram, sessionInfo.chatId, message, notificationOptions);
           if (sent?.message_id) sessionInfo.messageId = sent.message_id;
         }
-        telegramDelivered = true;
-      } catch (error) {
-        if (/message is not modified/i.test(error?.message || '')) telegramDelivered = true;
-        else console.warn(`[session-recovery] Telegram update failed for ${sessionName}: ${error?.message || error}`);
-      }
+      });
     }
     // A failed publication is retried next tick; a bot restart retains the
     // comment handle and throttle, so it does not create another heartbeat.

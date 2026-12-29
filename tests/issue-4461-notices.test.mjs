@@ -82,3 +82,59 @@ test('surviving process loss has one warning, delta per observation, and no laun
   assert.match(notices[2].body, /finished successfully/);
   assert.doesNotMatch(JSON.stringify(notices), /resumed|terminated the main/);
 });
+
+test('lost lifecycle create acknowledgement survives restart and only edits its own receipt in the original topic', async () => {
+  const { reportRecoveryLifecycle } = await import('../src/lib/sessions/recovery-lifecycle.mjs');
+  let info = { ...session(), url: target, urlContext: taskLink(target), startTime: new Date(), killRecoveryResumed: true, killRecoveryAttempts: 1, messageId: undefined };
+  let saved;
+  let creates = 0,
+    edits = 0;
+  const bot = {
+    telegram: {
+      sendMessage: async (chat, _, options) => {
+        assert.equal(chat, -42);
+        assert.equal(options.message_thread_id, 66);
+        return { message_id: 20 };
+      },
+      editMessageText: async () => {
+        throw Object.assign(new Error('message is not modified'), { response: { error_code: 400 } });
+      },
+    },
+  };
+  const options = {
+    runCommand: async (_, args) => {
+      if (args[0] === 'pr') {
+        creates++;
+        assert.ok(saved.recoveryNotices[0].submitted);
+        return { code: 1, stderr: 'connection reset' };
+      }
+      if (args[1] === 'user') return { code: 0, stdout: '42' };
+      if (args.includes('--paginate')) {
+        assert.ok(args.at(-1).includes(saved.recoveryNotices[0].receipt));
+        return { code: 0, stdout: '77' };
+      }
+      assert.equal(args[1], 'repos/owner/repo/issues/comments/77');
+      edits++;
+      return { code: 0, stdout: target + '#issuecomment-77' };
+    },
+  };
+  const report = () =>
+    reportRecoveryLifecycle({
+      bot,
+      sessionName: 'session',
+      sessionInfo: info,
+      persist: () => {
+        saved = globalThis.structuredClone(info);
+      },
+      options,
+    });
+  await report();
+  info = globalThis.structuredClone(saved);
+  await report();
+  await report();
+  assert.equal(info.messageId, 20);
+  assert.equal(creates, 1);
+  assert.equal(edits, 1);
+  assert.equal(info.recoveryLifecycle.commentUrl, target + '#issuecomment-77');
+  assert.deepEqual(info.recoveryNotices, []);
+});

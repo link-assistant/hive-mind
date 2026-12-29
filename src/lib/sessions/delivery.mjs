@@ -39,3 +39,12 @@ export async function deliverProgress(info, now, edit) {
     return false;
   }
 }
+
+/** Preserve a forum topic when completion text overflows into follow-up messages. */
+export function buildSessionNotificationOptions(sessionInfo, verbose = false) {
+  const options = { verbose };
+  if (sessionInfo?.businessConnectionId) options.business_connection_id = sessionInfo.businessConnectionId;
+  if (!sessionInfo?.messageId && sessionInfo?.replyToMessageId) options.reply_to_message_id = sessionInfo.replyToMessageId;
+  if (sessionInfo?.messageThreadId !== null && sessionInfo?.messageThreadId !== undefined) options.message_thread_id = sessionInfo.messageThreadId;
+  return options;
+}

@@ -248,11 +248,18 @@ test('failed publications retry next tick instead of silencing recovery status',
   const { reportRecoveryLifecycle } = await import('../src/lib/sessions/recovery-lifecycle.mjs');
   const h = harness(null);
   let calls = 0;
-  h.options.runCommand = async () => (++calls === 1 ? { code: 1, stderr: 'temporary API failure' } : { code: 0, stdout: `${pr}#issuecomment-123` });
+  const operations = [];
+  h.options.runCommand = async (_, args) => {
+    operations.push(args[1]);
+    if (args[1] === 'user') return { code: 0, stdout: '123' };
+    if (args.includes('--paginate')) return { code: 0, stdout: '' };
+    return ++calls === 1 ? { code: 1, stderr: 'temporary API failure' } : { code: 0, stdout: `${pr}#issuecomment-123` };
+  };
   await reportRecoveryLifecycle({ sessionName: 'replacement', sessionInfo: h.info, options: h.options });
   assert.equal(h.info.recoveryLifecycle.lastReportedMs, 0);
   await reportRecoveryLifecycle({ sessionName: 'replacement', sessionInfo: h.info, options: h.options });
   assert.equal(calls, 2);
+  assert.deepEqual(operations, ['comment', 'user', 'repos/link-assistant/hive-mind/issues/2499/comments', 'comment']);
   assert.ok(h.info.recoveryLifecycle.lastReportedMs > 0);
 });
 

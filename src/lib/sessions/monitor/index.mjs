@@ -1,3 +1,4 @@
+import { buildSessionNotificationOptions } from '../delivery.mjs';
 import { startMemoryTrace, finishMemoryTrace } from './memory-trace.mjs';
 import { remainingDelivery, reconcileDeliveries } from './delivery.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
@@ -449,14 +450,7 @@ export function extractPullRequestUrlFromText(text, { owner = null, repo = null,
   }
   return links.find(link => (!provider || link.provider === provider) && (!owner || link.owner.toLowerCase() === owner.toLowerCase()) && (!repo || link.repo.toLowerCase() === repo.toLowerCase()))?.canonical ?? null;
 }
-/** Preserve a forum topic when completion text overflows into follow-up messages. */
-export function buildSessionNotificationOptions(sessionInfo, verbose = false) {
-  const options = { verbose };
-  if (sessionInfo?.businessConnectionId) options.business_connection_id = sessionInfo.businessConnectionId;
-  if (!sessionInfo?.messageId && sessionInfo?.replyToMessageId) options.reply_to_message_id = sessionInfo.replyToMessageId;
-  if (sessionInfo?.messageThreadId !== null && sessionInfo?.messageThreadId !== undefined) options.message_thread_id = sessionInfo.messageThreadId;
-  return options;
-}
+export { buildSessionNotificationOptions };
 async function getDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose = false, sizeProvider = null } = {}) {
   if (sessionInfo?.isolationBackend !== 'docker') return null;
   const containerName = sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName;

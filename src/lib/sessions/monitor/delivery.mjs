@@ -1,3 +1,4 @@
+import { retryRecoveryNotices } from '../recovery-notice.mjs';
 import { publishMemoryReports } from '../memory-report.mjs';
 import { finishMemoryTrace } from './memory-trace.mjs';
 import { reconcileStop } from '../stop-outcome.mjs';
@@ -9,8 +10,8 @@ export function remainingDelivery(info) {
   if (!info || info.killRecoverySessionId) return;
   const memory = info.memoryReports?.some(item => item.pending || (!item.suppressed && (!item.warningUrl || (item.startedAt && !item.startUrl))));
   const merge = info.stopOutcome && !info.stopOutcome.delivered;
-  if (!memory && !merge) return;
-  const fields = ['command', 'messageThreadId', 'logPath', 'killRecoveryLogStartBytes', 'explicitResumeLogStartBytes', 'sessionId', 'executionUuid', 'rootSessionName', 'resolvedIssueUrl', 'resolvedPullRequestUrl', 'urlContext', 'url', 'tool', 'chatId', 'messageId', 'locale', 'completionExitCode'];
+  if (!memory && !merge && !info.recoveryNotices?.length) return;
+  const fields = ['recoveryNotices', 'businessConnectionId', 'command', 'messageThreadId', 'logPath', 'killRecoveryLogStartBytes', 'explicitResumeLogStartBytes', 'sessionId', 'executionUuid', 'rootSessionName', 'resolvedIssueUrl', 'resolvedPullRequestUrl', 'urlContext', 'url', 'tool', 'chatId', 'messageId', 'locale', 'completionExitCode'];
   const record = Object.fromEntries(fields.map(key => [key, info[key]]));
   if (info.livePullRequest?.shownUrl) record.livePullRequest = { shownUrl: info.livePullRequest.shownUrl };
   if (info.fixProgress?.issueUrl) record.fixProgress = { issueUrl: info.fixProgress.issueUrl };
@@ -28,6 +29,14 @@ export async function reconcileDeliveries(store, { resolveTarget, stopOptions, o
       if (active(sessionName)) continue;
       const persist = () => store.persist(sessionName, info, { confirm: true });
       try {
+        if (info.recoveryNotices?.length) {
+          await retryRecoveryNotices(info, { ...options, persist });
+          if (!remainingDelivery(info)) {
+            store.remove(sessionName);
+            continue;
+          }
+          if (!info.memoryReports && !info.stopOutcome) continue;
+        }
         const target = info.resolvedPullRequestUrl || (await resolveTarget(info));
         if (!target) continue;
         info.resolvedPullRequestUrl = target;

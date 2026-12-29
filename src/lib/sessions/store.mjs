@@ -115,6 +115,7 @@ const PERSISTABLE_FIELDS = [
   'evidencePending',
   'retainedHead',
   'recoveryLifecycle',
+  'recoveryNotices',
   'stopPending',
   'stopDeliveredAt',
   'pausedTaskExited',

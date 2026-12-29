@@ -192,7 +192,7 @@ export async function forEachLogBlock(sourcePath, onBlock, options = {}) {
  * @returns {Promise<{sourceSize: number, bytesRead: number, charsWritten: number, blocks: number, forcedReleases: number}>}
  */
 export async function sanitizeLogFileToFile(options = {}) {
-  const { sourcePath, destPath, chunkBytes = DEFAULT_SANITIZE_CHUNK_BYTES, maxHoldBytes = DEFAULT_MAX_HOLD_BYTES, startByte = 0, endByte = null, sanitize = sanitizeForPublication, transform = null, fsImpl = fsPromises, onProgress = null } = options;
+  const { sourcePath, destPath, chunkBytes = DEFAULT_SANITIZE_CHUNK_BYTES, maxHoldBytes = DEFAULT_MAX_HOLD_BYTES, startByte = 0, endByte = null, sanitize = options.codexTrace === true ? value => sanitizeForPublication(value, { codexTrace: true }) : sanitizeForPublication, transform = null, fsImpl = fsPromises, onProgress = null } = options;
   if (!sourcePath) throw new TypeError('sanitizeLogFileToFile requires a sourcePath');
   if (!destPath) throw new TypeError('sanitizeLogFileToFile requires a destPath');
 

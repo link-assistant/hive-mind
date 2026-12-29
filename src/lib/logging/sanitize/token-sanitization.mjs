@@ -579,7 +579,9 @@ export const sanitizeOutput = async (output, options = {}) => {
     // Issue #4079: Codex telemetry names the signed-in account
     // (`user.email=`, `user.account_id=`). Not a credential, so the engine
     // below keeps it; it is still nobody else's business.
-    sanitized = redactTelemetryIdentity(sanitized);
+    // A requested Codex failure attachment keeps the account fields for
+    // correlation. Credential detection and residual verification still apply.
+    if (options.codexTrace !== true) sanitized = redactTelemetryIdentity(sanitized);
 
     // Step 2: the engine (@link-foundation/sensitive-data-sanitizer with Hive
     // Mind's policy), always, before the optional scanner.
@@ -801,6 +803,7 @@ export const sanitizeForPublication = async (input, options = {}) => {
       options.scanner ||
       (async value => {
         const sanitized = await sanitizeOutput(value, {
+          codexTrace: options.codexTrace === true,
           warnOnMismatch: false,
           // Publication boundaries intentionally ignore all dangerous bypass
           // flags and user-content exclusions.

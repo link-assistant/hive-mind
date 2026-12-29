@@ -34,3 +34,31 @@ test('RSS collection ignores vanished processes and never reads command lines', 
   );
   assert.ok(seen.every(path => path.endsWith('/status')));
 });
+
+test('failed trace keeps every telemetry record and account field, masks credentials and links each uploaded part', async t => {
+  const { captureFailureTrace } = await import('../src/lib/agents/codex/failure-trace.mjs');
+  const fs = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const dir = await fs.mkdtemp(tmpdir() + '/codex-test-');
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const logs = [];
+  const credential = 'ghp_' + 'X1a2'.repeat(9);
+  const line = 'INFO codex_otel user.email="test@example.org" user.account_id="abcd" 🎯\n';
+  const raw = Buffer.from(line.repeat(140) + '\nDEBUG Resumed rollout\n' + credential);
+  let sanitized;
+  const upload = async ({ logFile, sanitize }) => {
+    const stats = await sanitize({ sourcePath: logFile, destPath: dir + '/masked', chunkBytes: 512, thresholdBytes: 1, workerHeapMb: 88 });
+    assert.equal(stats.worker, true);
+    sanitized = await fs.readFile(dir + '/masked', 'utf8');
+    return { success: true, parts: [{ url: 'https://example.org/1' }, { url: 'https://example.org/2' }] };
+  };
+  assert.equal(captureFailureTrace({ argv: {} }), null);
+  const trace = captureFailureTrace({ argv: { attachLogs: true }, log: line => logs.push(line), upload, root: dir });
+  for (let i = 0; i < raw.length; i += 501) await trace.write(raw.subarray(i, i + 501));
+  await trace.publish();
+  await trace.cleanup();
+  assert.deepEqual(await fs.readdir(dir), ['masked']);
+  assert.ok(sanitized?.startsWith(line.repeat(140) + '\nDEBUG Resumed rollout\n'));
+  assert.ok(!sanitized.includes(credential));
+  assert.match(logs.join('\n'), /1\/2.*example.org\/1\n.*2\/2.*example.org\/2/);
+});

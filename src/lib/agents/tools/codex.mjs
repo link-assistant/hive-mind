@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { captureFailureTrace } from '../codex/failure-trace.mjs';
 import { describeAgentLimit } from '../codex/agent-limit-log.mjs';
 import { supportsCodexFlags, nativeCodexFlags, reasoningFlags, tierFlags } from '../codex/cli-flags.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
@@ -614,6 +615,7 @@ const runTask = async (params, taskEnv) => {
     let routerStream;
     let codexTurnGuard;
     let stopSampling;
+    const trace = captureFailureTrace({ argv, log, owner, repo, prNumber, tempDir, $, upload: params.uploadTrace });
     const mappedModel = argv._codexProvider || argv.model === argv._configuredProviderModel ? argv.model : mapModelToId(argv.model);
     const codexEnv = applyCodexCapabilityEnv(capabilityPreflight?.codexBaseEnv || getCodexExecEnv(argv.verbose), {
       codexHome: capabilityPreflight?.codexHome,
@@ -907,6 +909,7 @@ const runTask = async (params, taskEnv) => {
           }
         }
         if (chunk.type === 'stderr') {
+          await trace?.write(chunk.data);
           const errorOutput = filterDiagnostic(codexStderrLines.write(chunk.data.toString()), 'stderr');
           if (argv.verbose) for (const line of codexStderrLog.write(errorOutput)) await log(line, { stream: 'stderr' });
           stderrError = findCodexStderrError(errorOutput, stderrError);
@@ -922,6 +925,7 @@ const runTask = async (params, taskEnv) => {
       codexTurnGuard.end();
       const cgroupAfter = getCgroupMemory();
       const lastSample = await stopSampling?.();
+      if (exitCode !== 0) await trace?.publish();
       await log(`📈 Codex cgroup memory after execution: ${JSON.stringify(cgroupAfter)}`, { verbose: true });
       // Release any line that was still being assembled when the stream ended.
       for (const [source, remaining] of [
@@ -1179,6 +1183,7 @@ const runTask = async (params, taskEnv) => {
       };
     } finally {
       await stopSampling?.();
+      await trace?.cleanup();
       await log(`🧹 Removing temporary Codex prompt file: ${promptFile}`, { verbose: true });
       await fs.rm(promptFile, { force: true }).catch(() => {});
       await log(`🧹 Removing temporary Codex last-message file: ${lastMessageFile}`, { verbose: true });

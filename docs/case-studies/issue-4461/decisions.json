@@ -104,9 +104,19 @@
     "test": "tests/test-issue-1834-thinking-block-recovery.mjs",
     "removeWhen": "Verify supported releases resume these transcripts directly."
   },
+  "src/lib/agents/codex/failure-trace.mjs": {
+    "digest": "c75516d5c5e74cbaa1970a89",
+    "reason": "Capture only when logs were requested, default missing visibility to private, withhold incomplete copies and report upload failures independently of the solver result.",
+    "test": "tests/issue-3723-codex-evidence.test.mjs"
+  },
   "src/lib/agents/codex/runtime/process-exit.mjs": {
     "digest": "ad4b0d4e2b92a871fdca5d60",
     "reason": "Treat SIGKILL with a fresh comparable cgroup delta as probable CLI OOM and preserve the unknown cause without it.",
+    "test": "tests/issue-3723-codex-evidence.test.mjs"
+  },
+  "src/lib/agents/tools/codex.mjs": {
+    "digest": "ad6ec7033d5fe8266da7dafb",
+    "reason": "Forward every stderr chunk, publish only nonzero exits and remove private trace files in finally. The CLI replay includes a clean exit.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
   },
   "src/lib/cli/solve/process-memory.mjs": {
@@ -134,6 +144,11 @@
     "reason": "The match is guidance for a fork of a fork.",
     "localPolicy": true,
     "test": "tests/git-hosting-forks.test.mjs"
+  },
+  "src/lib/logging/sanitize/token-sanitization.mjs": {
+    "digest": "1422ba9c3a8b04c1dda8a98c",
+    "reason": "Only a requested Codex trace preserves telemetry account fields. Existing credential masking and residual checks remain mandatory, ordinary logs still redact identifiers.",
+    "test": "tests/issue-3723-codex-evidence.test.mjs"
   },
   "src/lib/queue/work.mjs": {
     "digest": "37587c8569da79cfd91911d6",

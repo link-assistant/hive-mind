@@ -18,7 +18,7 @@ const clients = { host: [manager, ...deploy], inside: ['docker', 'exec', contain
 if (process.env.HIVE_MIND_TEST_SSHD) clients.ssh = [manager];
 
 for (const [route, client] of Object.entries(clients)) {
-  for (const backend of ['screen', 'tmux']) {
+  for (const backend of process.env.HIVE_HANDOVER_BACKEND === 'docker' ? ['docker'] : ['screen', 'tmux']) {
     test(route + ' activation and rollback with ' + backend, { timeout: 45000 }, async t => {
       const [command, ...args] = client;
       if (route === 'ssh') args.push(...(await sshClient(t, process.env)), '--host', 'test-host', ...deploy);

@@ -1,11 +1,12 @@
-// Local integration replay. Requires start-command and Screen (or tmux).
+// Local integration replay. Requires start-command and Screen, tmux or the Docker mount fixture.
 // Polling, memory events, external posts and package staging are simulated. The worker,
 // supervisor, session store, checkpoint, monitor and process changes are real.
 import process from 'node:process';
 import console from 'node:console';
 import { createInterface } from 'node:readline';
 import { serveController } from '../src/hive-manager/maintenance/controller-server.mjs';
-import { fork } from 'node:child_process';
+import { promisify } from 'node:util';
+import { execFile, fork } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile, appendFile, unlink, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -20,9 +21,33 @@ import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
 import { observeMemory, reconcileToolMemory } from '../src/lib/sessions/memory-report.mjs';
 import { createSessionStore } from '../src/lib/sessions/store.mjs';
 import { getActiveSessions, monitorSessions, resumeTrackedSessions, setSessionStore } from '../src/lib/sessions/monitor/index.mjs';
-import { executeWithIsolation, querySessionStatus } from '../src/lib/docker/isolation/index.mjs';
+import { checkDockerDiskSpace, executeWithIsolation, querySessionStatus } from '../src/lib/docker/isolation/index.mjs';
 
-const session = process.connected ? process.argv[5] : 'handover-' + process.pid;
+const session = process.connected ? process.argv[5] : 'handover-' + globalThis.crypto.randomUUID();
+const docker = async (...args) => (await promisify(execFile)('docker', args)).stdout.trim();
+const identity = () => docker('inspect', '--format', '{{.Id}} {{.State.Pid}} {{.State.StartedAt}} {{.RestartCount}}', session);
+async function launchDocker(homeDir) {
+  const image = process.env.HIVE_HANDOVER_IMAGE;
+  assert.ok(image);
+  const env = { PATH: process.env.PATH, HOME: homeDir, DOCKER_HOST: 'unix:///var/run/docker.sock', HIVE_MIND_DOCKER_ISOLATION_IMAGE: image, HIVE_MIND_DOCKER_ISOLATION_PULL: 'never' };
+  const [root, driver] = (await docker('info', '--format', '{{.DockerRootDir}} {{.Driver}}')).split(' ');
+  const disk = await checkDockerDiskSpace(false, { image, requireRoot: true });
+  const expected = new Set(driver === 'overlayfs' ? [root, '/var/lib/containerd'] : [root]);
+  if (disk === null && driver === 'overlayfs') {
+    // Some nested daemons run containerd under the data root. Missing
+    // external backing must be reported as unknown, never as free space.
+    await assert.rejects(docker('run', '--rm', '--pull=never', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--mount', 'type=bind,src=/var/lib/containerd,dst=/disk,readonly,bind-recursive=disabled', '--entrypoint', 'df', image, '-Pk', '/disk'), /bind source path does not exist.*\/var\/lib\/containerd/);
+    console.log('Docker daemon has no separate containerd path. Disk coverage unknown.');
+  } else {
+    assert.equal(disk?.source, 'docker-daemon');
+    assert.deepEqual(new Set(disk.samples.map(sample => sample.dataRoot)), expected);
+    assert.ok(disk.availableGiB > 0);
+    assert.equal(disk.availableGiB, Math.min(...disk.samples.map(sample => sample.availableGiB)));
+    console.log('Verified Docker daemon space and inodes', disk.samples);
+  }
+  const command = 'cd /tmp || exit 1; i=0; while [ "$i" -lt 600 ]; do echo "$$ $i" >>progress; if [ -f release ]; then exit 0; fi; i=$((i+1)); sleep 0.1; done; exit 2';
+  return executeWithIsolation('sh', ['-c', command], { backend: 'docker', sessionId: session, tool: 'agent', homeDir, env, containerResourceLimits: { memory: '128m' } });
+}
 const waitFor = async state => {
   for (let i = 0; i < 50; i++) {
     const row = await querySessionStatus(session);
@@ -132,7 +157,8 @@ async function owner(dir, version) {
     stopping = true;
     if (version === '2.0.0') {
       // Complete between monitor owners. The next one must discover the exit.
-      await writeFile(join(dir, 'release'), '');
+      if (info.isolationBackend === 'docker') await docker('exec', session, 'touch', '/tmp/release');
+      else await writeFile(join(dir, 'release'), '');
       assert.equal((await waitFor('executed')).exitCode, 0);
     }
     await close();
@@ -143,7 +169,8 @@ async function owner(dir, version) {
 }
 
 async function run(backend) {
-  assert.ok(['screen', 'tmux'].includes(backend));
+  assert.ok(['screen', 'tmux', 'docker'].includes(backend));
+  const containerized = backend === 'docker';
   const external = process.argv[3] === '--client';
   const dir = external ? process.env.HIVE_MIND_STATE_DIR : await mkdtemp(join(tmpdir(), 'hive-switch-'));
   if (external) {
@@ -154,7 +181,8 @@ async function run(backend) {
   await mkdir(join(dir, 'sock'), { mode: 0o700 });
   Object.assign(process.env, { HIVE_MIND_CLINK: 'off', HOME: dir, SCREENDIR: join(dir, 'sock'), TMUX_TMPDIR: dir, HIVE_MIND_STATE_DIR: dir });
   const controller = createController({ dir, base: dir, deadline: 15000, install: async (_, v) => v, check: async () => {}, launch: file => fork(import.meta.filename, ['owner', dir, file.startsWith(dir) ? '1.0.0' : file.split('/')[0], session], { execArgv: [] }) });
-  let server,
+  let workerHome,
+    server,
     input,
     launched = false;
   const operate = async (verb, version) => {
@@ -165,9 +193,15 @@ async function run(backend) {
   };
   try {
     await writeFile(join(dir, 'package.json'), '{"version":"1.0.0"}');
-    const worker = join(dir, 'worker.sh');
-    await writeFile(worker, 'cd "$(dirname "$0")" || exit 1\nfor ((i=0;i<300;i++)); do echo "$$ $i" >>progress; if [[ -f release ]]; then exit 0; fi; sleep 0.1; done; exit 2\n');
-    launched = (await executeWithIsolation('bash', [worker], { backend, sessionId: session })).success;
+    if (containerized) {
+      assert.ok(external && process.env.HIVE_HANDOVER_PARENT);
+      workerHome = await mkdtemp(join(process.env.HIVE_HANDOVER_PARENT, 'hive-worker-'));
+      launched = (await launchDocker(workerHome)).success;
+    } else {
+      const worker = join(dir, 'worker.sh');
+      await writeFile(worker, 'cd "$(dirname "$0")" || exit 1\nfor ((i=0;i<300;i++)); do echo "$$ $i" >>progress; if [[ -f release ]]; then exit 0; fi; sleep 0.1; done; exit 2\n');
+      launched = (await executeWithIsolation('bash', [worker], { backend, sessionId: session })).success;
+    }
     assert.ok(launched);
     const row = await waitFor('executing');
     assert.ok(row.uuid);
@@ -182,7 +216,8 @@ async function run(backend) {
     }
     const before = controller.status();
     assert.equal(before.running.active, 1);
-    const progress = async () => (await readFile(join(dir, 'progress'), 'utf8')).trim().split('\n').at(-1).split(' ').map(Number);
+    const workerIdentity = containerized && (await identity());
+    const progress = async () => (containerized ? await docker('exec', session, 'cat', '/tmp/progress') : await readFile(join(dir, 'progress'), 'utf8')).trim().split('\n').at(-1).split(' ').map(Number);
     const [pid, count] = await progress();
     const after = await operate('apply', '2.0.0');
     assert.equal(after.running.version, '2.0.0');
@@ -192,6 +227,10 @@ async function run(backend) {
     const [nextPid, next] = await progress();
     assert.equal(nextPid, pid);
     assert.ok(next > count);
+    if (containerized) {
+      assert.equal(await identity(), workerIdentity);
+      console.log('Unchanged Docker worker, PID, start and restarts', workerIdentity, 'progress', count, next);
+    }
     assert.equal((await waitFor('executing')).uuid, row.uuid);
     const restoredStatus = await operate('rollback');
     assert.equal(restoredStatus.running.version, '1.0.0');
@@ -216,9 +255,13 @@ async function run(backend) {
   } finally {
     server?.close();
     await input?.return();
-    await writeFile(join(dir, 'release'), '');
+    if (!containerized) await writeFile(join(dir, 'release'), '');
     await controller.shutdown();
-    if (launched) await waitFor('executed');
+    if (containerized && launched) {
+      const remaining = await docker('ps', '-aq', '--no-trunc', '--filter', 'name=^/' + session + '$');
+      if (remaining) await docker('rm', '-f', remaining);
+    } else if (launched) await waitFor('executed');
+    if (workerHome) await rm(workerHome, { recursive: true, force: true });
     await rm(dir, { recursive: true, force: true });
   }
 }

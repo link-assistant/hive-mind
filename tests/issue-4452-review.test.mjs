@@ -10,7 +10,7 @@ import { createWorkerCheckpoint } from '../src/lib/cli/tasks/worker-checkpoint.m
 import { formatWorker, workerEvidence } from '../src/lib/sessions/worker-progress.mjs';
 
 test('acceptance holds remain visible when CI passes, independent of links', () => {
-  for (const text of ['**Acceptance remains incomplete.** See #20', '**Goal status: blocked.**', 'Production acceptance and the universal network guarantee remain open.', 'Please leave this PR unmerged.']) {
+  for (const text of ['**Acceptance remains incomplete.** See #20', '**Goal status: blocked.**', 'Production acceptance and the universal network guarantee remain open.']) {
     const holds = findMergePrerequisiteDeclarations(text);
     assert.equal(holds.length, 1, text);
     assert.deepEqual(holds[0].references, []);
@@ -122,5 +122,16 @@ test('unreadable comments and a later page with an acceptance hold both prevent 
     const result = await checkMergePrerequisites({ owner: 'o', repo: 'r', prNumber: 1, commandRunner });
     assert.equal(result.ok, Boolean(pages));
     assert.equal(result.unresolved.length, 1);
+  }
+});
+
+test('free text merge instructions do not override the command or hide a prerequisite', () => {
+  for (const instruction of ['Do not merge', 'Do not merge this PR', 'Please leave this PR unmerged.', 'Keep this PR unmerged']) {
+    assert.deepEqual(findMergePrerequisiteDeclarations(instruction), []);
+    const declarations = findMergePrerequisiteDeclarations(instruction + '. Depends on #12', { owner: 'o', repo: 'r' });
+    assert.deepEqual(
+      declarations.map(item => item.references.map(ref => ref.number)),
+      [[12]]
+    );
   }
 });

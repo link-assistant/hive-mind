@@ -120,7 +120,7 @@ const matchDeclaration = line => {
       const match = line.match(pattern);
       if (!match) continue;
       // "This does not need to be merged first", "no dependencies": a negation before the phrase cancels it.
-      if (NEGATION_PATTERN.test(line.slice(0, match.index + match[0].length))) continue;
+      if (NEGATION_PATTERN.test(line.slice(0, match.index + match[0].length).replace(/\bdo not merge\b/gi, ''))) continue;
       return { index: match.index, linkRequired };
     }
   }
@@ -143,7 +143,7 @@ export const findMergePrerequisiteDeclarations = (text, { owner, repo, selfNumbe
   for (const line of proseLines(text)) {
     // Acceptance is independent of issue state and green automated checks.
     // Never resolve an explicit hold just because a nearby link has closed.
-    if (/\b(?:acceptance(?: criteria)?(?: and [^.!?\n]{1,100})? (?:is|remains?|are) (?:incomplete|open|pending|blocked|unverified)|goal status:\s*blocked|(?:keep|leave) (?:this |the )?(?:pr|pull request) unmerged|do not merge (?:this|yet))\b/i.test(line)) {
+    if (/\b(?:acceptance(?: criteria)?(?: and [^.!?\n]{1,100})? (?:is|remains?|are) (?:incomplete|open|pending|blocked|unverified)|goal status:\s*blocked)\b/i.test(line)) {
       declarations.push({ text: 'Acceptance remains open. Verify outstanding requirements before merging.', references: [] });
       continue;
     }

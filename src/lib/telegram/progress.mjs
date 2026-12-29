@@ -69,7 +69,10 @@ export async function runLookup(ctx, operation, lookup, { locale = resolveLocale
   const intake = ctx.intake;
   if (intake?.beginLookup && !(await intake.beginLookup())) return false;
   const progress = t(operation === 'limits' ? 'telegram.fetching_limits' : 'telegram.gathering_version', {}, { locale });
-  const receipt = intake?.resumeLookup ? { chat: ctx.chat, message_id: await intake.notice() } : await beginProgress(ctx, progress, { fallbackLocale: locale }, reply, signal);
+  // A confirmed membership notice already occupies this request's reply
+  // slot. An edit response need not repeat its original reply metadata.
+  const notice = await intake?.notice?.();
+  const receipt = notice || intake?.resumeLookup ? { chat: ctx.chat, message_id: notice } : await beginProgress(ctx, progress, { fallbackLocale: locale }, reply, signal);
   if (receipt.message_id) await intake?.lookupProgress?.(receipt.message_id);
   if (signal?.aborted) return false;
   const started = Date.now();

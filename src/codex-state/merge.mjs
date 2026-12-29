@@ -5,7 +5,7 @@ import { recordCheckpoint, recoverCheckpoint, recoverCreation } from './checkpoi
 import path from 'node:path';
 import { checkDatabase, inspectSet, openDatabase, sameSnapshot, snapshot } from './sqlite.mjs';
 
-import { checkSchemas, describeSchema, isIntegerColumn, match, qualified, quote, tables } from './schema.mjs';
+import { baselineAdditions, checkSchemas, describeSchema, isIntegerColumn, match, qualified, quote, tables } from './schema.mjs';
 import { mapLocalIds } from './local-ids.mjs';
 
 const tempRef = table => qualified('temp', table);
@@ -248,6 +248,23 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging, aft
       db.prepare('ATTACH DATABASE ? AS incoming').run(file);
       db.prepare('ATTACH DATABASE ? AS original').run(previous.length ? original : ':memory:');
 
+      if (previous.length) {
+        checkSchemas(db, name, false);
+        const additions = baselineAdditions(db);
+        if (additions.length) {
+          db.exec('DETACH DATABASE original');
+          const temporary = path.join(staging, name + '.base');
+          await snapshot(original, temporary);
+          db.prepare('ATTACH DATABASE ? AS original').run(temporary);
+          for (const change of additions) {
+            try {
+              db.exec('ALTER TABLE ' + qualified('original', change.table) + ' ADD COLUMN ' + change.name + ' ' + change.type);
+            } catch (error) {
+              throw new Error('Incompatible Codex schemas in ' + name + ' at table ' + change.table + ' column ' + change.name, { cause: error });
+            }
+          }
+        }
+      }
       db.prepare('ATTACH DATABASE ? AS identity').run(identities);
       // A cascade could erase unrelated host rows added after launch. Apply
       // explicit task deltas only, then validate the entire graph at commit.

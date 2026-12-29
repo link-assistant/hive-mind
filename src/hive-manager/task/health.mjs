@@ -1,3 +1,4 @@
+import { settlementHealth } from '../../codex-state/settlement.mjs';
 import { startupFromJournal, startupEvidence } from '../../lib/cli/tasks/launch-failure.mjs';
 import { readProbeHealth } from './lib/probe-health.mjs';
 import { launchRetryReason } from '../../lib/queue/launch-retry.mjs';
@@ -117,6 +118,7 @@ export async function taskHealth({ identifier, recheck, audit } = {}) {
     return { requested: await requestQuotaRecheck(recheck) };
   }
   const queued = rows.filter(row => row.preview);
+  const settlement = await settlementHealth();
   const volumes = await recoveryVolumes();
   const receipts = intakeHealth(resolveBotStateDir());
   const report = audit && (await auditAttempts(records, undefined, executionStore, history));
@@ -124,13 +126,14 @@ export async function taskHealth({ identifier, recheck, audit } = {}) {
     ...(audit && { audit: report }),
     journal,
     volumes,
+    settlement,
     receipts,
     source: snapshot.source,
     consistent: snapshot.consistent,
     coverageErrors: snapshot.errors.length,
     intake: intake.state,
     heartbeatAgeMs: age(instance.heartbeatAt),
-    degraded: !snapshot.consistent || report?.coverage.incomplete || ['missing', 'unreadable'].includes(journal.state) || Boolean(journal.malformed) || rows.some(row => row.stale) || probes?.resources?.some(r => r.code) || volumes.some(v => v.reason) || Boolean(receipts.accounts?.pending || receipts.accounts?.streams.some(row => row.fault || row.ageMs > 120000) || receipts.events?.acknowledgements.some(row => row.state === 'escalated') || receipts.events?.pending || receipts.events?.unconfirmed || receipts.events?.outbound.length || receipts.polls?.some(poll => poll.at == null || poll.disconnected != null || poll.ageMs > 120000) || receipts.results?.length || receipts.pending || receipts.gaps?.length || receipts.outgoing || receipts.uncertain || receipts.coverage) || stale || !probes || probes.degraded || !docker || !records,
+    degraded: settlement.degraded || !snapshot.consistent || report?.coverage.incomplete || ['missing', 'unreadable'].includes(journal.state) || Boolean(journal.malformed) || rows.some(row => row.stale) || probes?.resources?.some(r => r.code) || volumes.some(v => v.reason) || Boolean(receipts.accounts?.pending || receipts.accounts?.streams.some(row => row.fault || row.ageMs > 120000) || receipts.events?.acknowledgements.some(row => row.state === 'escalated') || receipts.events?.pending || receipts.events?.unconfirmed || receipts.events?.outbound.length || receipts.polls?.some(poll => poll.at == null || poll.disconnected != null || poll.ageMs > 120000) || receipts.results?.length || receipts.pending || receipts.gaps?.length || receipts.outgoing || receipts.uncertain || receipts.coverage) || stale || !probes || probes.degraded || !docker || !records,
     probes,
     quota,
     queued: queued.length,

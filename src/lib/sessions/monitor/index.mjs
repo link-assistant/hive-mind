@@ -574,7 +574,10 @@ async function deliverPending(bot, options, verbose) {
  * @param {boolean} verbose - Whether to log verbose output
  */
 export async function monitorSessions(bot, verbose = false, options = {}) {
-  if (!options.onlySession) await settleRemovedForks({ homeDir: options.homeDir, verbose, runnerProvider: () => options.isolationRunner || getIsolationRunner() });
+  if (!options.onlySession) {
+    const settlement = settleRemovedForks({ homeDir: options.homeDir, verbose, runnerProvider: () => options.isolationRunner || getIsolationRunner() });
+    if (!options.backgroundSettlement) await settlement;
+  }
   const sessions = getActiveSessions(verbose).filter(entry => !options.onlySession || entry.sessionName === options.onlySession);
   if (sessions.length === 0) {
     return deliverPending(bot, options, verbose);
@@ -1314,7 +1317,7 @@ export function startSessionMonitoring(bot, verbose = false, intervalMs = 30000,
   checkStoppedSession = name => monitorSessions(bot, verbose, { ...options, onlySession: name, cpuPenalty: null });
   const runMonitor = () => {
     runningTicks++;
-    monitorSessions(bot, verbose, options)
+    monitorSessions(bot, verbose, { ...options, backgroundSettlement: true })
       .finally(() => {
         runningTicks--;
       })

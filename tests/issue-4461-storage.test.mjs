@@ -168,3 +168,39 @@ test('new database publication recognizes the winning inode across a lost acknow
     ['newer']
   );
 });
+
+import { finishCodexTask } from '../src/codex-state/forks.mjs';
+import { codexStatePaths } from '../src/codex-state/shared.mjs';
+import { settlementHealth } from '../src/codex-state/settlement.mjs';
+import { settleRemovedForks } from '../src/lib/docker/isolation/failed-launch-cleanup.mjs';
+test('failed settlement is visible separately and retries only when due, compatible and without writers', { timeout: 15000 }, async t => {
+  const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'settlement-'));
+  t.after(() => fs.rm(homeDir, { recursive: true, force: true }));
+  const { sqlite } = codexStatePaths(homeDir);
+  const sessionId = 'stopped';
+  const name = 'future_1.sqlite';
+  await fs.mkdir(sqlite, { recursive: true });
+  const db = new DatabaseSync(path.join(sqlite, name));
+  t.after(() => db.close());
+  db.exec('CREATE TABLE entries(id TEXT PRIMARY KEY)');
+  const work = await prepareTaskDatabases({ sqlite, sessionId });
+  const task = new DatabaseSync(path.join(work, name));
+  task.exec("ALTER TABLE entries ADD COLUMN feature TEXT; INSERT INTO entries VALUES('task','new')");
+  task.close();
+  assert.equal(await finishCodexTask({ homeDir, sessionId }), false);
+  const { forks, backlog } = await settlementHealth(homeDir);
+  assert.equal(backlog, 1);
+  assert.equal(forks[0].cause, 'SCHEMA_MISMATCH');
+  assert.ok(forks[0].bytes > 0);
+  let active = ['stopped-resume-2'];
+  const retry = now => settleRemovedForks({ homeDir, now: () => now, runnerProvider: async () => ({ inspectDockerContainerState: async () => 'removed', listRunningDockerNames: async () => active }) });
+  await retry(forks[0].retryAt - 1);
+  assert.equal((await settlementHealth(homeDir)).forks[0].attempt, 1);
+  db.exec('ALTER TABLE entries ADD COLUMN feature TEXT');
+  await retry(forks[0].retryAt + 1);
+  assert.equal((await settlementHealth(homeDir)).backlog, 1);
+  active = [];
+  await retry(forks[0].retryAt + 1);
+  assert.deepEqual((await settlementHealth(homeDir)).forks, []);
+  assert.equal(db.prepare('SELECT feature FROM entries').get().feature, 'new');
+});

@@ -1,3 +1,4 @@
+import { settle } from './settlement.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -69,7 +70,11 @@ export async function finishCodexTask({ sessionId, homeDir = os.homedir(), retai
     // Snapshot resumes retain the original bind mount.
     let original = sessionId;
     for (;;) {
-      if (await mergeTaskDatabases({ sqlite, sessionId: original, retain, deferCleanup, verbose })) return true;
+      const { root } = forkPaths(sqlite, original);
+      const exists = await fs.lstat(root).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (exists && (await settle(root, sessionId, 'docker', () => mergeTaskDatabases({ sqlite, sessionId: original, retain, deferCleanup, verbose })))) return true;
       if (!/-resume-\d+$/u.test(original)) return false;
       original = original.replace(/-resume-\d+$/u, '');
     }

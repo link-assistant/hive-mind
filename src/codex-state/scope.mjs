@@ -1,7 +1,8 @@
+import { settle } from './settlement.mjs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { codexStatePaths } from './shared.mjs';
-import { prepareTaskDatabases, mergeTaskDatabases } from './forks.mjs';
+import { prepareTaskDatabases, mergeTaskDatabases, forkPaths } from './forks.mjs';
 
 // Docker tasks already see only their private work directory. Local/screen
 // invocations have no container monitor, so own the fork for the scope lifetime.
@@ -21,7 +22,7 @@ export function createCodexStorageScope(allocator, env) {
         if (pending) {
           const fork = pending;
           pending = null;
-          await mergeTaskDatabases(fork);
+          await settle(forkPaths(fork.sqlite, fork.sessionId).root, fork.sessionId, 'local', () => mergeTaskDatabases(fork));
         }
       } finally {
         await allocator.dispose(options);

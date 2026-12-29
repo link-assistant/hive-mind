@@ -1,0 +1,120 @@
+{
+  "version": "0.164.0",
+  "schema": {
+    "goals_1.sqlite": {
+      "migrations": "d0ce2f10cec015002d748f7f",
+      "objects": {
+        "table _sqlx_migrations": "e27b20a0d6d4c982d6f04130",
+        "table thread_goal_continuation_deferrals": "b64c88c3545efdc92210e10b",
+        "table thread_goals": "b7de7e6ff70bec1488708aef"
+      }
+    },
+    "logs_2.sqlite": {
+      "migrations": "cf530e45f453bd1af98cd978",
+      "objects": {
+        "index idx_logs_process_uuid_threadless_ts": "8dced68ac09644864f56ffbb",
+        "index idx_logs_thread_id": "58a3ba9c560c3a90bd4b4fec",
+        "index idx_logs_thread_id_ts": "439a02d1cc23f2b1a98a9e03",
+        "index idx_logs_ts": "58652287f816fd6555ffc347",
+        "table _sqlx_migrations": "e27b20a0d6d4c982d6f04130",
+        "table logs": "652c5519f522013c7c4b1f92"
+      }
+    },
+    "memories_1.sqlite": {
+      "migrations": "1eeec4142ecf861123cca277",
+      "objects": {
+        "index idx_jobs_kind_status_retry_lease": "84eccfb95966aa5d4f1d1f44",
+        "index idx_stage1_outputs_source_updated_at": "bad8cbb8b0746bda80de948c",
+        "table _sqlx_migrations": "e27b20a0d6d4c982d6f04130",
+        "table consolidation_progress": "26d65170eac2234c6d79cb7a",
+        "table jobs": "44b57472cf68011464bd5fb0",
+        "table stage1_outputs": "eee3cd0334fc7e13feedd53f"
+      }
+    },
+    "queue_1.sqlite": {
+      "migrations": "0f01059f451862f641570a8c",
+      "objects": {
+        "index queued_items_thread_order_idx": "77d5a9c0627a1c45e532432f",
+        "table _sqlx_migrations": "e27b20a0d6d4c982d6f04130",
+        "table queued_items": "7a76d80c7b6b55882745a163",
+        "table queued_thread_revisions": "4c773739efbb3751bc33c037",
+        "trigger queued_items_revision_after_delete": "52f0c74be59af7340f562c39",
+        "trigger queued_items_revision_after_insert": "caeacc7bf631e5c7716f938f",
+        "trigger queued_items_revision_after_update": "7b069539ca14c7ab6099ecef"
+      }
+    },
+    "state_5.sqlite": {
+      "migrations": "485b8dc913748537d5e9fa66",
+      "objects": {
+        "index idx_projects_position": "05d90e5ead5e25e8a083632f",
+        "index idx_thread_attachments_identity_thread": "554f9aec5fd5902270685166",
+        "index idx_thread_attachments_thread_created_id": "8fff952a04e56d804f420e22",
+        "index idx_thread_dynamic_tools_thread": "6d4892d3ae143ef385111683",
+        "index idx_thread_spawn_edges_parent_status": "1d19e08482d7290678961f34",
+        "index idx_threads_archive_created_at_ms": "8336bc1e64842f16b638fa2c",
+        "index idx_threads_archive_recency_at_ms": "4834fea70381084fdf18c55a",
+        "index idx_threads_archive_updated_at_ms": "ec37261e9d5eb42a696c38a3",
+        "index idx_threads_archived": "34ddcf1e82fe644a30838c83",
+        "index idx_threads_archived_cwd_created_at_ms": "4bc485fb2b53cf9379add7e9",
+        "index idx_threads_archived_cwd_recency_at_ms": "05025dbc2ca03c677a5eacaf",
+        "index idx_threads_archived_cwd_updated_at_ms": "fbc8a9a856d588f1a044dd41",
+        "index idx_threads_created_at": "9f6d0f3104b644bb1610060c",
+        "index idx_threads_created_at_ms": "8b1cfb223898ae2c6a2780a7",
+        "index idx_threads_pinned_recency_at_ms": "613cbde03364de3ddc2e6624",
+        "index idx_threads_project_id": "65df9c6efab22300d1ebf3b9",
+        "index idx_threads_project_recency": "54e650c5840a9cf5a4fddbda",
+        "index idx_threads_provider": "757e4d73730d8db894e38d72",
+        "index idx_threads_recency_at_ms": "174136f675b0038ca6eaef88",
+        "index idx_threads_section_position": "2668c510e66f640404773c9e",
+        "index idx_threads_section_recency_at_ms": "a5588aebecb2deb21da7d682",
+        "index idx_threads_source": "ddefe2a86fb71272d54492e6",
+        "index idx_threads_updated_at": "c36484ae0a20576451b0c0ea",
+        "index idx_threads_updated_at_ms": "18111530094bc68ac3929490",
+        "index idx_threads_visible_created_at_ms": "853b9ecff9f859b905f73dc3",
+        "index idx_threads_visible_recency_at_ms": "3ca01e3999c39dd9203edf5e",
+        "index idx_threads_visible_updated_at_ms": "78aee2a8a105d8c4542f39e6",
+        "table _sqlx_migrations": "e27b20a0d6d4c982d6f04130",
+        "table backfill_state": "728b0cb1f5e258fc3526c906",
+        "table external_agent_config_imports": "1e52c5d75234dfa5109038cf",
+        "table guardian_review_feedback": "62493709602d3b92cec0bdaa",
+        "table project_idempotency_keys": "3d95e29fd12ad9ba5c452ff2",
+        "table project_roots": "320122f2fcb51ca062ab8ad1",
+        "table projects": "ec47e540340068e70a918c8e",
+        "table remote_control_enrollments": "5a2cba01b84503aaefbfec1a",
+        "table rollout_migration_skipped_rollouts": "d7367a14ac234b5552a0077d",
+        "table rollout_migration_state": "f19f3ab932157dae79a668a2",
+        "table thread_attachments": "91c5175ecdadd61d9acef373",
+        "table thread_dynamic_tools": "390a1d32f7c2b72d26a4d833",
+        "table thread_read_receipts": "841d99ebdca81fbd5762f1a6",
+        "table thread_sections": "d984657d95168fdddd725640",
+        "table thread_spawn_edges": "a1702dafc2983a65b3b866db",
+        "table threads": "5e1171750e0dc7f8bbc70405",
+        "trigger threads_created_at_ms_after_insert": "1ea4d703f20c75c78a3d4bb2",
+        "trigger threads_created_at_ms_after_update": "3836e14aaaf40e0699705176",
+        "trigger threads_recency_at_after_insert": "7f8488f718c6acbfa146bee9",
+        "trigger threads_updated_at_ms_after_insert": "1c8c0b70617d43bcc832dc08",
+        "trigger threads_updated_at_ms_after_update": "d05471a2c4d175adb929701b"
+      }
+    },
+    "thread_history_1.sqlite": {
+      "migrations": "06eb881b3f39021a4ed3b7c9",
+      "objects": {
+        "index idx_thread_items_by_turn_page": "684d5d9bcfc893f208aa2c95",
+        "index idx_thread_items_by_turn_updated_page": "c5250c93dded3aee3d2db6a6",
+        "index idx_thread_items_page": "90ee9ec733a33c8e80bd54a5",
+        "index idx_thread_items_updated_page": "8969281e4ec2ef6a919ae650",
+        "index idx_thread_items_user_messages": "ddb90924f5ab573f493c6015",
+        "index idx_thread_realtime_items_boundary": "adb2904a0c21b47267c7cbae",
+        "index idx_thread_realtime_items_page": "91609efee2e2de235f86a344",
+        "index idx_thread_turns_end_page": "b0ae5e71329ee5f8cc75218a",
+        "index idx_thread_turns_page": "ed0ca80278d3059ab6c4dffe",
+        "table _sqlx_migrations": "e27b20a0d6d4c982d6f04130",
+        "table thread_history_projection_state": "7a5bcf00938cc10918909714",
+        "table thread_items": "8793443906c8915a99b3ed21",
+        "table thread_realtime_items": "a1d3937f98c180056ee70991",
+        "table thread_turns": "69aa7a09841cc965f03222b3",
+        "trigger thread_realtime_items_projection_cleanup": "f997f1a878f40fe4a9525747"
+      }
+    }
+  }
+}

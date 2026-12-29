@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
 import { once } from 'node:events';
 import path from 'node:path';
 import os from 'node:os';
@@ -19,8 +20,26 @@ const run = promisify(execFile);
 const [current, version, previous] = process.argv.slice(2);
 assert.ok(current && version);
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'stock-schema-'));
+// The native CLI initializes its projection stores in the background. An
+// instant synthetic response can let exec exit before migrations finish.
+// Hold only the first turn of each new or upgraded host, keeping the strict
+// post-exit inventory comparison as the compatibility verdict.
+function initialized(file) {
+  let db;
+  try {
+    db = new DatabaseSync(file, { readOnly: true });
+    return Boolean(db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name!='_sqlx_migrations' LIMIT 1").get());
+  } catch (error) {
+    // A still-absent or locked file is expected during the first turn.
+    if (![5, 6, 14].includes(error.errcode & 255)) throw error;
+    return false;
+  } finally {
+    db?.close();
+  }
+}
+let initializing;
 let calls = 0;
-const server = createServer((request, response) => {
+const server = createServer(async (request, response) => {
   request.resume();
   if (request.method !== 'POST' || request.url !== '/v1/responses' || calls >= 64) {
     response.writeHead(404);
@@ -28,6 +47,12 @@ const server = createServer((request, response) => {
     return;
   }
   calls++;
+  if (initializing) {
+    for (let attempt = 0; attempt < 40; attempt++) {
+      if (initializing.every(initialized)) break;
+      await delay(50);
+    }
+  }
   response.writeHead(200, { 'Content-Type': 'text/event-stream', Connection: 'close' });
   for (const [type, value] of [
     ['response.created', { response: { id: 'offline' + calls } }],
@@ -57,11 +82,12 @@ async function inspect(sqlite) {
   assert.ok(Object.keys(schema).length);
   return schema;
 }
-async function invoke(bin, profile, sqlite, id) {
+async function invoke(bin, profile, sqlite, id, stores) {
   const proxy = 'http://127.0.0.1:' + server.address().port;
   const env = { PATH: '/usr/bin:/bin', HOME: profile, CODEX_HOME: profile, CODEX_SQLITE_HOME: sqlite, HTTP_PROXY: proxy, HTTPS_PROXY: proxy, ALL_PROXY: proxy, NO_PROXY: '127.0.0.1', TOKIO_WORKER_THREADS: '2', GIT_CONFIG_NOSYSTEM: '1' };
   const before = calls;
-  const args = ['--data=268435456', '--stack=16777216', '--core=0', '--', bin, '--no-daemon', 'exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', ...(id ? ['resume', id] : []), 'synthetic prompt'];
+  const args = ['--data=536870912', '--stack=8388608', '--core=0', '--', bin, '--no-daemon', 'exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', ...(id ? ['resume', id] : []), 'synthetic prompt'];
+  initializing = stores?.map(file => path.join(sqlite, file));
   const proc = run('prlimit', args, { env, cwd: profile, maxBuffer: 512 * 1024 });
   proc.child.stdin.end();
   const result = await proc;
@@ -80,8 +106,7 @@ async function profileFor(name) {
   const dir = path.join(root, name);
   const sqlite = path.join(dir, 'databases');
   await fs.mkdir(sqlite, { recursive: true });
-  await fs.writeFile(path.join(dir, 'auth.json'), JSON.stringify({ OPENAI_API_KEY: 'fixture' }), { mode: 0o600 });
-  await fs.writeFile(path.join(dir, 'config.toml'), 'model = "gpt-5.4"\nopenai_base_url = "http://127.0.0.1:' + server.address().port + '/v1"\n[analytics]\nenabled = false\n[features]\nplugins = false\nremote_plugin = false\napps = false\nmemories = false\nexternal_agent_memory_import = false\n');
+  await fs.writeFile(path.join(dir, 'config.toml'), 'model = "gpt-5.4"\nmodel_provider = "offline"\n[model_providers.offline]\nname = "Offline"\nwire_api = "responses"\nrequires_openai_auth = false\nbase_url = "http://127.0.0.1:' + server.address().port + '/v1"\n[analytics]\nenabled = false\n[features]\nplugins = false\nremote_plugin = false\napps = false\nmemories = false\nexternal_agent_memory_import = false\n');
   return { dir, sqlite };
 }
 try {
@@ -91,7 +116,8 @@ try {
   const binaryVersion = await run(current, ['--version'], { cwd: root, env: { HOME: root, PATH: '/usr/bin:/bin' } });
   assert.equal(binaryVersion.stdout.trim(), 'codex-cli ' + version);
   const { dir, sqlite } = await profileFor('fresh');
-  const id = await invoke(current, dir, sqlite);
+  const stores = Object.keys(expected.schema);
+  const id = await invoke(current, dir, sqlite, undefined, stores);
   const schema = await inspect(sqlite);
   const info = { version, schema };
   if (process.env.SCHEMA_REPORT) await fs.writeFile(process.env.SCHEMA_REPORT, JSON.stringify(info, null, 2) + '\n');
@@ -105,12 +131,15 @@ try {
   assert.deepEqual(await inspect(sqlite), schema);
   if (previous) {
     const old = await profileFor('upgrade');
-    const legacy = await invoke(previous, old.dir, old.sqlite);
+    const supported = JSON.parse(await fs.readFile(new URL('./stock-cli/previous.json', import.meta.url)));
+    const previousVersion = await run(previous, ['--version'], { cwd: root, env: { HOME: root, PATH: '/usr/bin:/bin' } });
+    assert.equal(previousVersion.stdout.trim(), 'codex-cli ' + supported.version);
+    const legacy = await invoke(previous, old.dir, old.sqlite, undefined, Object.keys(supported.schema));
     const prior = await inspect(old.sqlite);
     const retained = { sqlite: old.sqlite, sessionId: 'legacy' };
     const fork = await prepareTaskDatabases(retained);
     await invoke(previous, old.dir, fork);
-    await invoke(current, old.dir, old.sqlite, legacy);
+    await invoke(current, old.dir, old.sqlite, legacy, stores);
     const upgraded = await inspect(old.sqlite);
     const changes = {};
     for (const file of new Set([...Object.keys(prior), ...Object.keys(schema)])) {
@@ -118,9 +147,10 @@ try {
       const after = schema[file]?.objects ?? {};
       changes[file] = { changed: [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(key => before[key] !== after[key]), migrationsChanged: prior[file]?.migrations !== schema[file]?.migrations };
     }
-    console.log('0.164.0 to ' + version, JSON.stringify(changes));
-    if (process.env.SCHEMA_REPORT) await fs.writeFile(process.env.SCHEMA_REPORT, JSON.stringify({ ...info, previous: '0.164.0', changes }, null, 2) + '\n');
-    for (const [file, objects] of Object.entries(schema)) assert.deepEqual(upgraded[file], objects);
+    console.log(supported.version + ' to ' + version, JSON.stringify(changes));
+    if (process.env.SCHEMA_REPORT) await fs.writeFile(process.env.SCHEMA_REPORT, JSON.stringify({ ...info, previous: supported.version, prior, changes }, null, 2) + '\n');
+    assert.deepEqual(prior, supported.schema);
+    assert.deepEqual(upgraded, schema);
     if (digest(prior) !== digest(schema)) {
       await assert.rejects(mergeTaskDatabases(retained), /incompatible Codex schemas|migration|schema mismatch/i);
       assert.deepEqual(await inspect(fork), prior);

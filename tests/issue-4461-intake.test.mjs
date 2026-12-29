@@ -245,3 +245,65 @@ test('when several clients wake together a direct reply keeps the next slot in u
   ]);
   assert.equal(tracker.waitingReplies.size, 0);
 });
+
+test('the original preflight can queue after a long provider reset without reviving a lost launch', async t => {
+  let now = 100000;
+  const store = await openIntake(await fixture(t), { now: () => now });
+  t.after(() => store.close());
+  const u = { update_id: 10, message: { ...updates[0].message, text: '/codex https://github.com/o/r/issues/1' } };
+  store.capture(10, [u]);
+  const receipt = store.begin(10, u);
+  assert.ok(receipt.claim());
+  now += 3600000;
+  assert.deepEqual(store.due(10), []);
+  receipt.queue('slow');
+  assert.ok(receipt.reserve('slow'));
+  receipt.identify('known');
+  store.reconcile(10, {});
+  receipt.queue('slow');
+  assert.equal(receipt.reserve('slow'), false);
+});
+
+test('two links on one Telegram update retain independent launch, retry and cancellation receipts across restart', async t => {
+  const dir = await fixture(t);
+  let store = await openBackgroundIntake(dir);
+  t.after(() => store.close());
+  const u = { update_id: 11, message: { ...updates[0].message, date: Math.floor(Date.now() / 1000), business_connection_id: 'business', message_thread_id: 7, text: '/codex https://github.com/o/r/issues/1 https://github.com/o/r/issues/2' } };
+  await store.capture(10, [u]);
+  const receipt = await store.begin(10, u);
+  assert.ok(await receipt.claim());
+  const forLink = n => receipt.batchTarget('https://github.com/o/r/issues/' + n);
+  const first = await forLink(1);
+  await first.queue('one');
+  const second = await forLink(2);
+  await second.queue('two');
+  assert.equal(await first.reserve('one'), true);
+  await first.identify('session');
+  await first.launch('session', 'execution');
+  await store.close();
+  store = await openBackgroundIntake(dir);
+  await store.reconcile(10, { two: { status: 'waiting' } });
+  assert.equal(await store.restore(10, 'one'), false);
+  const remaining = await store.restore(10, 'two', { chatId: 21, messageThreadId: 7, businessConnectionId: 'business' });
+  assert.ok(await remaining.reserve('two'));
+  assert.ok(await remaining.backoff({ launchHistory: [], waitingReason: 'retry', nextAttemptAt: 123 }, {}));
+  await remaining.finish('cancelled');
+  assert.equal(await remaining.reserve('two'), false);
+  assert.equal((await store.health()).pending, 0);
+});
+
+test('a previous intake lease cannot reserve the replacement queue ticket', async t => {
+  let now = 100000;
+  const store = await openIntake(await fixture(t), { now: () => now });
+  t.after(() => store.close());
+  const u = { update_id: 10, message: { ...updates[0].message, text: '/codex https://github.com/o/r/issues/1' } };
+  store.capture(10, [u]);
+  const prior = store.begin(10, u);
+  now += 61000;
+  const current = store.begin(10, u);
+  assert.ok(current.claim());
+  prior.queue('stale');
+  current.queue('current');
+  assert.equal(prior.reserve('current'), false);
+  assert.ok(current.reserve('current'));
+});

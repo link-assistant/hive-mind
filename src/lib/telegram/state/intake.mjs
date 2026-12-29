@@ -293,7 +293,11 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
     const card = db.prepare('SELECT chat,topic,msg,business FROM receipts JOIN progress_cards USING(bot,id) LEFT JOIN telegram_routes USING(bot,id) WHERE bot=? AND id=? AND message=?').get(bot, id, payload.message_id);
     return card ? { ...payload, chat_id: card.chat, message_thread_id: card.topic, business_connection_id: card.business, reply_to_message_id: card.msg } : payload;
   }
-  function outcome(bot, id) {
+  // A preflight may outlive the watchdog when a provider asks us to
+  // wait for a reset. Only the same handler lease may confirm that it
+  // reached admission. An uncertain launch must never become eligible.
+  const admission = "(state IN ('claimed','handled') OR (state='ambiguous' AND reason='verify handler outcome' AND session IS NULL AND attempts=?))";
+  function outcome(bot, id, lease = null) {
     const key = [bot, id];
     const saved = db.prepare('SELECT details FROM retries WHERE bot=? AND id=?').get(bot, id);
     return {
@@ -333,10 +337,10 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
           if (result) recordAttempt(bot, id, state, result);
           run("UPDATE receipts SET state=?,reason=NULL,body=NULL WHERE bot=? AND id=? AND state NOT IN ('launched','cancelled')", state, bot, id);
         }),
-      queue: queue => run("UPDATE receipts SET state='queued',reason=NULL,queue=? WHERE bot=? AND id=? AND state IN ('claimed','handled','queued')", queue, bot, id),
+      queue: queue => run(`UPDATE receipts SET state='queued',reason=NULL,queue=? WHERE bot=? AND id=? AND (queue IS NULL OR queue=?) AND (? IS NULL OR attempts=?) AND (${admission} OR state='queued')`, queue, bot, id, queue, lease, lease, lease),
       // /hive starts directly, after its initial card may have been delivered.
-      reserveDirect: session => Boolean(run("UPDATE receipts SET state='launching',reason='verifying launch',session=? WHERE bot=? AND id=? AND queue IS NULL AND state IN ('claimed','handled')", session, bot, id).changes),
-      reserve: queue => Boolean(run("UPDATE receipts SET state='launching',reason='verifying launch' WHERE bot=? AND id=? AND queue=? AND state='queued'", bot, id, queue).changes),
+      reserveDirect: session => Boolean(run(`UPDATE receipts SET state='launching',reason='verifying launch',session=? WHERE bot=? AND id=? AND queue IS NULL AND attempts=? AND ${admission}`, session, bot, id, lease, lease).changes),
+      reserve: queue => Boolean(run("UPDATE receipts SET state='launching',reason='verifying launch' WHERE bot=? AND id=? AND queue=? AND state='queued' AND (? IS NULL OR attempts=?)", bot, id, queue, lease, lease).changes),
       identify: session => run("UPDATE receipts SET session=? WHERE bot=? AND id=? AND state='launching'", session, bot, id),
       // Commit the budget before another consumer may reserve this receipt.
       // The instance snapshot can still show "starting" when the process exits.
@@ -350,6 +354,9 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
       launch: (session, executionUuid) => transaction(() => recordLaunch(bot, id, session, executionUuid)),
     };
   }
+  db.exec(`CREATE TRIGGER IF NOT EXISTS forget_batch_route AFTER DELETE ON receipts WHEN old.id LIKE 'batch:%' BEGIN
+    DELETE FROM telegram_routes WHERE bot=old.bot AND id=old.id;
+  END`);
   function restore(bot, queue, task) {
     const row = db.prepare('SELECT id,state,chat,topic,msg,business FROM receipts LEFT JOIN telegram_routes USING(bot,id) WHERE bot=? AND queue=?').get(bot, queue);
     if (!row) return null;
@@ -401,7 +408,29 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
         return true;
       });
     return {
-      ...outcome(...key),
+      ...outcome(...key, row.attempts + 1),
+      batchTarget: url =>
+        transaction(() => {
+          // One Telegram update can start multiple tasks. Use a non-numeric
+          // local key so it cannot collide with a Telegram update or revision.
+          // Children never carry a replayable copy of the entire batch.
+          const target = createHash('sha256').update(url).digest('hex');
+          const id = 'batch:' + row.id + ':' + target;
+          const lease = row.attempts + 1;
+          if (!run(`UPDATE receipts SET state='handled',reason='batch',body=NULL WHERE bot=? AND id=? AND queue IS NULL AND attempts=? AND ${admission}`, ...key, lease, lease).changes) throw new Error('Batch admission lease lost');
+          run(
+            `INSERT INTO receipts(bot,id,chat,topic,sender,msg,revision,received,intent,state,next)
+        SELECT bot,?,chat,topic,sender,msg,?,received,?,'claimed',? FROM receipts WHERE bot=? AND id=?`,
+            id,
+            id,
+            id,
+            now() + 120000,
+            ...key
+          );
+          run('INSERT INTO telegram_routes SELECT bot,?,NULL,business FROM telegram_routes WHERE bot=? AND id=?', id, ...key);
+          run('INSERT INTO progress_cards SELECT bot,?,message FROM progress_cards WHERE bot=? AND id=?', id, ...key);
+          return outcome(bot, id);
+        }),
       noReply: () => run("UPDATE receipts SET state='handled',reason='handler declined reply',body=NULL WHERE bot=? AND id=? AND state='claimed' AND attempts=?", ...key, row.attempts + 1),
       queueId: row.queue,
       attempt: row.attempts,
@@ -413,7 +442,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
       progressCard: card =>
         transaction(() => {
           if (!matchesMessage(card, { chat_id: row.chat, message_thread_id: row.topic, reply_to_message_id: row.msg, business_connection_id: message.business_connection_id }, false, 'sendMessage', bot)) return;
-          if (run("INSERT OR REPLACE INTO progress_cards SELECT bot,id,? FROM receipts WHERE bot=? AND id=? AND attempts=? AND state IN ('claimed','queued','reading')", card.message_id, ...key, row.attempts + 1).changes) run('INSERT OR REPLACE INTO notices VALUES(?,?,?)', ...key, card.message_id);
+          if (run("INSERT OR REPLACE INTO progress_cards SELECT bot,id,? FROM receipts WHERE bot=? AND id=? AND attempts=? AND (state IN ('claimed','queued','reading') OR (state='handled' AND reason='batch'))", card.message_id, ...key, row.attempts + 1).changes) run('INSERT OR REPLACE INTO notices VALUES(?,?,?)', ...key, card.message_id);
         }),
       lookupProgress: message => run("INSERT OR REPLACE INTO notices SELECT bot,id,? FROM receipts WHERE bot=? AND id=? AND attempts=? AND state='reading'", message, ...key, row.attempts + 1),
       waitLookup: (after = 0) => run("UPDATE receipts SET state='pending',reason='waiting for connectivity',next=? WHERE bot=? AND id=? AND attempts=? AND state='reading'", now() + Math.max(after, retryDelay(row.attempts)), ...key, row.attempts + 1).changes,

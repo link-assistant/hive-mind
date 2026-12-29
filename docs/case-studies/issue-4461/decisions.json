@@ -160,5 +160,10 @@
     "digest": "b541c047335aff0dfc8b3728",
     "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too.",
     "test": "tests/issue-2917-docker.test.mjs"
+  },
+  "src/lib/telegram/state/intake.mjs": {
+    "digest": "3f70697c5cfa89345ab2fa3b",
+    "reason": "Allow a delayed preflight to hand off only its own lease. Never replay an ambiguous launch. Bind each target to a unique local receipt so restoring or cancelling a sibling cannot replace its reservation.",
+    "test": "tests/issue-4461-intake.test.mjs"
   }
 }

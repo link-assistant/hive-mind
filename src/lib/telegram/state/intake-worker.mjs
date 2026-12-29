@@ -24,6 +24,7 @@ async function execute(operation, args) {
       const [identity, method, ...fields] = args;
       const receipt = store.resumeReceipt(identity);
       if (!Object.hasOwn(receipt, method) || typeof receipt[method] !== 'function') throw new Error('Unknown receipt operation');
+      if (method === 'batchTarget') return descriptor(receipt.batchTarget(...fields));
       if (method === 'claim') return { claimed: receipt.claim(), duplicate: receipt.duplicate() };
       return receipt[method](...fields);
     }

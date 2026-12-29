@@ -62,6 +62,7 @@ export async function openBackgroundIntake(dir, { startedAt, retentionDays, buff
     const identity = { bot, receiptId, attempt: lease, command: parseTelegramCommandPrefix(message?.text)?.command, business: message?.business_connection_id };
     const request = (method, ...args) => run('receipt', identity, method, ...args);
     for (const method of receiptMethods) receipt[method] = (...args) => request(method, ...args);
+    if (lease !== undefined) receipt.batchTarget = async url => proxy(await request('batchTarget', url));
     let duplicate;
     receipt.claim = async () => {
       const result = await request('claim');

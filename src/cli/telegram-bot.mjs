@@ -831,6 +831,10 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
     const queueMessage = waits ? buildSolveWaitingForTasksMessage({ locale: solveLocale, infoBlock, waitingText: waitPlan.waitingText }) : buildSolveQueuedMessage({ locale: solveLocale, tool: solveTool, position: toolQueuedCount + 1, infoBlock, reason: check.reason ? escapeMarkdown(check.reason) : '' }); // tool-specific position (#1551)
     const queuedMessage = await admission.queued(queueMessage);
     if (instanceState?.isIntakePaused()) return fail(getStoppedChatRejectMessage(ctx.chat.id, 'Solve'));
+    if (reject && ctx.intake?.batchTarget) {
+      const intake = await ctx.intake.batchTarget(normalizedUrl);
+      itemOptions.ctx = Object.assign(Object.create(ctx), { intake });
+    }
     const queueItem = waits ? solveQueue.enqueueAfter({ ...itemOptions, waitingReason: waitPlan.waitingText }, { targets: waitTargets, mode: waitPlan.mode }) : solveQueue.enqueue(itemOptions);
     queueItem.messageInfo = {
       chatId: queuedMessage.chat.id,

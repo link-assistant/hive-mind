@@ -109,6 +109,11 @@
     "reason": "A failed daemon query or a malformed ID cannot confirm an idle queue. Propagate failure to admission.",
     "test": "tests/issue-2917-docker.test.mjs"
   },
+  "src/lib/github/automation/fixtures/pages.mjs": {
+    "digest": "0bfcb2eb85d4248d46d7e1bd",
+    "reason": "Reduce each list page inside gh before buffering. Invalid pages, missing identifiers and incomplete ownership data must stop cleanup.",
+    "test": "tests/issue-4441-preview.test.mjs"
+  },
   "src/lib/github/repositories/repository.mjs": {
     "digest": "0ded9c12859b0870f9bdacf6",
     "reason": "The match is guidance for a fork of a fork.",

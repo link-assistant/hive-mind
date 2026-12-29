@@ -11,7 +11,8 @@
  * CLEANUP_REQUIRE_BRANCH_DELETION=true  fail if rulesets retain stale branches
  */
 import { appendFileSync } from 'node:fs';
-import { ghApi, ghList } from '../actions.mjs';
+import { ghApi } from '../actions.mjs';
+import { fixtureList } from '../fixtures/pages.mjs';
 import { cleanupStaleFixtures } from '../fixtures/cleanup-task-fixtures.mjs';
 const repository = process.env.GITHUB_REPOSITORY;
 if (!repository) throw new Error('GITHUB_REPOSITORY is required');
@@ -20,7 +21,7 @@ const budgetMinutes = Number(process.env.CLEANUP_TIME_BUDGET_MINUTES || 10);
 const { errors } = await cleanupStaleFixtures({
   repository,
   api: ghApi,
-  list: ghList,
+  list: fixtureList,
   graphql: (query, variables) => ghApi('graphql', { method: 'POST', body: { query, variables } }),
   dryRun: process.env.CLEANUP_DRY_RUN === 'true',
   requireBranchDeletion: process.env.CLEANUP_REQUIRE_BRANCH_DELETION === 'true',

@@ -1,3 +1,4 @@
+import { checkoutPhases } from '../../../lib/cli/solve/checkout-progress.mjs';
 import { latestWorker } from '../../../lib/sessions/worker-progress.mjs';
 import { readAgentLimit } from '../../../lib/agents/codex/agent-limit-log.mjs';
 import { sessionEvidence } from './session-evidence.mjs';
@@ -187,6 +188,10 @@ export function summarizeTaskEvidence({ available, bounded, text = '', initialLi
   }
   const noChanges = output.some(line => /^(?:\S+Z\s+)?\s*(?:💬 Posted:\s*)?No changes were produced\b/.test(line));
   const event = parseSolveProgressEvent(text);
+  if (checkoutPhases.includes(event?.phase)) {
+    launch.checkout = { phase: event.phase };
+    for (const key of ['attempt', 'percent', 'objects', 'total', 'cloneMs']) if (Number.isSafeInteger(event[key]) && event[key] >= 0) launch.checkout[key] = event[key];
+  }
   const reason = stopCode(text);
   if (attempt.stopOutcome || reason) launch.stopOutcome = attempt.stopOutcome || { reason };
 

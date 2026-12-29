@@ -1,3 +1,4 @@
+import { checkoutPhases } from './checkout-progress.mjs';
 export const SOLVE_PROGRESS_MARKER = '[HIVE-MIND SOLVE]';
 
 /**
@@ -7,7 +8,7 @@ export const SOLVE_PROGRESS_MARKER = '[HIVE-MIND SOLVE]';
  *  - `watch`: the AI finished; the pull request is monitored until mergeable;
  *  - `finished`: monitoring ended with a decision (`decision`, `reason`).
  */
-export const SOLVE_PROGRESS_PHASES = Object.freeze(['unknown', 'awaiting-log', 'waiting-limits', 'verifying', 'resuming', 'sleeping', 'executing', 'uploading-log', 'watch', 'finished']);
+export const SOLVE_PROGRESS_PHASES = Object.freeze([...checkoutPhases, 'unknown', 'awaiting-log', 'waiting-limits', 'verifying', 'resuming', 'sleeping', 'executing', 'uploading-log', 'watch', 'finished']);
 
 /** The latest valid `/solve` progress event in `logText`, or `null`. */
 export function parseSolveProgressEvent(logText) {

@@ -31,15 +31,21 @@ test('late network recovery works for clone, Git fetch and HTTP reads', async t 
   const dir = await workspace(t);
   const logs = [];
   let calls = 0;
+  const events = [];
   const clone = async () => {
+    assert.equal(events.at(-1).phase, 'cloning');
     assert.deepEqual(await readdir(dir), []);
     if (++calls < 5) return failed([eof, tls, index, 'fatal: fetch-pack: invalid index-pack output'][calls - 1]);
     await git(dir, 'init', '-q');
     await git(dir, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'test');
     return { code: 0 };
   };
-  await cloneRepository('a/b', dir, { verbose: true }, 'a', 'b', { clone, log: line => logs.push(line), sleep: quiet, exit: () => assert.fail('stopped early') });
+  await cloneRepository('a/b', dir, { verbose: true }, 'a', 'b', { clone, progress: event => events.push(event), log: line => logs.push(line), sleep: quiet, exit: () => assert.fail('stopped early') });
   assert.equal(calls, 5);
+  assert.deepEqual(
+    events.map(e => e.phase),
+    [...Array(4).fill(['cloning', 'clone-retry']).flat(), 'cloning', 'checkout']
+  );
   assert.match(logs.join('\n'), /budget/i);
   for (const stderr of [tls, eof, index, 'GnuTLS recv error (-110): The TLS connection was non-properly terminated.']) {
     assert.equal(classifyCloneError(stderr).type, 'NETWORK');

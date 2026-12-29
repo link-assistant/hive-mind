@@ -1,3 +1,4 @@
+import { checkoutStatus, checkoutPhases } from './checkout-progress.mjs';
 /**
  * `/solve` phase markers shared by `solve` and the Telegram session monitor
  * (issue #4091), modelled on the `/fix` markers (issue #3326).
@@ -25,6 +26,7 @@ import { safeEditMessageText } from '../../telegram/messages/telegram-safe-reply
 import { formatExecutingWorkSessionMessage } from '../../logging/work-session-formatting.mjs';
 import { t } from '../../i18n/i18n.mjs';
 
+const checkoutLabels = { cloning: '📥 Cloning repository', 'clone-retry': '⏳ Retrying clone', 'clone-failed': '❌ Clone failed', reusing: '📂 Reusing checkout', fetching: '📥 Fetching updates', checkout: '🔧 Preparing checkout', last_transfer: 'Since last transfer update', silent: 'No new progress reported', clone_time: 'Clone time' };
 function text(locale, key, fallback, params = {}) {
   if (locale) return t(key, params, { locale });
   return Object.entries(params).reduce((out, [name, value]) => out.split(`{{${name}}}`).join(String(value)), fallback);
@@ -72,6 +74,8 @@ export const resetSolveProgressForTests = () => {
 /** The single-line reply header for a `/solve` progress event. @telegram-markdown */
 export function formatSolveProgressStatus(event, { locale = null, now = Date.now() } = {}) {
   if (!event) return null;
+  const checkout = checkoutStatus(event, now, key => text(locale, 'telegram.solve_progress.' + key.replaceAll('-', '_'), checkoutLabels[key]));
+  if (checkout) return checkout;
   const params = {
     detail: [{ codex: 'Codex', claude: 'Claude', gemini: 'Gemini', opencode: 'OpenCode', agent: 'Agent', qwen: 'Qwen', antigravity: 'Antigravity' }[event.provider] || null, Number.isFinite(Date.parse(event.resetAt)) ? new Date(event.resetAt).toISOString() : null]
       .filter(Boolean)
@@ -100,7 +104,7 @@ export function formatSolveProgressMessage({ event, sessionName, sessionInfo = {
 }
 
 /** Identity of what the reply shows, without the ticking clocks; plus a refresh bucket. */
-const progressKey = (event, now) => JSON.stringify([event.phase, event.resetAt, event.reason, event.provider, event.since || null, event.phase === 'watch' ? Math.floor(now / SOLVE_PROGRESS_REFRESH_MS) : null]);
+const progressKey = (event, now) => JSON.stringify([event.phase, event.resetAt, event.reason, event.provider, event.since || null, event.attempt, event.step, event.percent, event.phase === 'cloning' ? Math.floor(now / 30000) : null, event.phase === 'watch' ? Math.floor(now / SOLVE_PROGRESS_REFRESH_MS) : null]);
 
 /**
  * Mirror the latest `/solve` progress marker into the Telegram reply.
@@ -129,6 +133,7 @@ export async function reportSolveProgress({ bot, sessionName, sessionInfo, statu
     const launch = new Date(sessionInfo.launchedAt || sessionInfo.startTime).getTime();
     const prior = state.pending || state.event;
     const awaiting = !text && now - launch < 90000;
+    if (!event && checkoutPhases.includes(prior?.phase)) event = prior;
     // Only enter this state during startup. A missing tail on an older
     // session can be part of terminal reconciliation (including a sticky
     // Docker OOM flag), where a new placeholder would be misleading.

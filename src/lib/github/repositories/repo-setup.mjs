@@ -1,3 +1,4 @@
+import { emitSolveProgress } from '../../cli/solve/progress.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 /**
  * Repository setup functionality for solve.mjs
@@ -29,6 +30,7 @@ export async function setupRepositoryAndClone({ argv, owner, repo, forkOwner, fo
   // Check for a usable checkout before recovery can touch the index.
   // Keep the lock check and local checkpoint ahead of any branch changes.
   if (!needsClone) {
+    emitSolveProgress({ phase: 'reusing', repository: owner + '/' + repo });
     const hasHead = await verifyExistingCheckout(tempDir, $);
     if (hasHead && !prepareOnly && (argv.resume || process.env.HIVE_MIND_KILL_RECOVERY)) await (await import('../../../recovery/workspace.mjs')).prepareRecoveryWorkspace(tempDir, log);
   }

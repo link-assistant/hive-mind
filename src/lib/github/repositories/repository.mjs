@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { checkoutProgress } from '../../cli/solve/checkout-progress.mjs';
+import { emitSolveProgress } from '../../cli/solve/progress.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { currentHost, repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
@@ -946,21 +948,38 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
   };
   // Only this loop may retry a broken transfer. A rate limit may also
   // interrupt a checkout, so its independent wait uses the same safeguard.
-  const clone = options.clone ?? wrapDollarWithGhRetry($.raw, { log, transientMaxAttempts: 1, beforeRateLimitRetry: preserve });
+  const progress = checkoutProgress({ repository: /^[\w.-]+(?:\/[\w.-]+)+$/u.test(repoToClone) ? repoToClone : owner + '/' + repo, emit: options.progress || emitSolveProgress });
+  const run = async (strings, ...values) => {
+    let tail = '';
+    const command = $.raw({ mirror: false, captureLimit: 1024 * 1024, ...(options.signal && { signal: options.signal }) })(strings, ...values);
+    const observe = chunk => {
+      tail = (tail + String(chunk)).slice(-8192);
+      progress.data(chunk);
+    };
+    command.on?.('stdout', observe);
+    command.on?.('stderr', observe);
+    const result = await command;
+    if (Object.values(result.captureStatus || {}).some(status => status !== 'complete')) return { ...result, stderr: String(result.stderr || '') + '\n' + tail };
+    return result;
+  };
+  const clone = options.clone ?? wrapDollarWithGhRetry(run, { log, transientMaxAttempts: 1, beforeRateLimitRetry: preserve });
   const window = createNetworkRetryWindow(options);
   const details = [];
-  await log(`\n${formatAligned('📥', 'Cloning repository:', repoToClone)}`);
+  await log(`\n${formatAligned('📥', 'Cloning repository:', sanitizeCredentialText(repoToClone))}`);
   for (let attempt = 1; ; attempt++) {
     await assertEmptyCloneTarget(tempDir);
     if (attempt > 1) await log(formatAligned('⏳', 'Clone attempt:', String(attempt)));
+    options.signal?.throwIfAborted();
+    progress.begin(attempt);
     let cloneResult;
     try {
       // network-retry-ok: cloneRepository validates and preserves partial work. github-retry-ok: cloneRepository owns retries.
-      cloneResult = await clone`gh repo clone ${repoToClone} ${tempDir} 2>&1`;
+      cloneResult = await clone`gh repo clone ${repoToClone} ${tempDir} -- --progress 2>&1`;
     } catch (error) {
       // Some runners reject instead of resolving a non-zero command result.
       const failure = describeTransientError(error, { truncatedReplyIsTransient: true });
       if (error?.name === 'AbortError') {
+        progress.failed('CANCELLED');
         await preserve();
         throw error;
       }
@@ -987,6 +1006,7 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
 
     // Verify clone was successful (exit code 0 AND a valid working tree exists)
     if (cloneResult.code === 0 && repoIsValid) {
+      progress.verified();
       await log(`${formatAligned('✅', 'Cloned to:', tempDir)}`);
       // Issue #2119: AI tools drop scratch state (`.formal-ai/`, `.playwright-mcp/`)
       // into the workspace. Exclude it here, once, so every later `git status` and
@@ -1028,9 +1048,16 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
         await ensureAuthenticatedGitTransport({ $, log, repair: true, reason: 'GitHub rejected the clone as unauthenticated' });
       }
       await log(formatAligned('⏳', 'Retrying:', `Waiting ${delay / 1000}s before attempt ${attempt + 1} (network budget ${Math.ceil(window.remaining() / 1000)}s remaining)`));
-      await sleep(delay);
+      progress.retry(errorClassification.type, delay);
+      try {
+        await sleep(delay, { signal: options.signal });
+      } catch (error) {
+        progress.failed('CANCELLED');
+        throw error;
+      }
       if (!network || !window.expired()) continue;
     }
+    progress.failed(errorClassification.type);
     // Non-retryable error or max retries reached - fail with detailed error
     await log('');
     await log(`${formatAligned('❌', 'CLONE FAILED', '')}`, { level: 'error' });
@@ -1223,7 +1250,9 @@ export const checkoutPrBranch = async (tempDir, branchName, prForkRemote, prFork
   // First fetch all branches from remote (if not already fetched from pr-fork)
   if (!prForkRemote) {
     await log(`${formatAligned('📥', 'Fetching branches:', 'From remote...')}`);
+    emitSolveProgress({ phase: 'fetching' });
     const fetchResult = await $({ cwd: tempDir })`git fetch origin`;
+    emitSolveProgress({ phase: 'checkout' });
     checkSetupFetch(fetchResult, 'origin');
 
     if (fetchResult.code !== 0) {

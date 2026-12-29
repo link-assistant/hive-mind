@@ -56,10 +56,13 @@ function incidentContext(task, attempt, evidence) {
   if (command && !evidence.launchFailure) lines.push('Command ' + command);
   const tool = evidence.child?.tool || task.options?.tool;
   if (/^(?:claude|codex|opencode|qwen code|gemini|agent)$/i.test(tool)) lines.push('Tool ' + tool);
+  if (evidence.checkout) lines.push('Repository phase ' + evidence.checkout.phase);
+  if (evidence.bounded) lines.push('Partial log. Event counts are lower bounds.');
   if (evidence.codexAgentLimit) lines.push(describeAgentLimit(evidence.codexAgentLimit));
   if (evidence.child) lines.push('AI tool exit code ' + evidence.child.code);
   if (!evidence.launchFailure && /^(?:memory-exhaustion(?: \((?:cgroup-oom-killer|v8-heap-limit|docker-oom-killed)\))?|out-of-memory|signal \(SIG(?:KILL|ABRT|TERM|INT)(?:; cause unknown)?\))$/.test(attempt.exitReason)) lines.push('exitReason ' + attempt.exitReason);
   for (const [name, fields, source] of [
+    ['Checkout', ['attempt', 'percent', 'objects', 'total', 'cloneMs'], evidence.checkout],
     ['cgroupMemory', ['limitBytes', 'peakBytes', 'oomEvents', 'oomKills'], attempt.cgroupMemory],
     ['exitEvidence', ['daemonRestart', 'mainOom'], attempt.exitEvidence],
     ['Evidence', ['turns', 'retries', 'reconnects', 'providerRetries', 'githubRetries', 'githubRetryExhaustions', 'httpFallbacks'], evidence],

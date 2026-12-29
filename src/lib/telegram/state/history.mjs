@@ -66,12 +66,15 @@ export function historyReader(db, now, capture, transaction) {
       // eslint-disable-next-line no-await-in-loop -- one bounded archive request at a time
       const page = await boundedProbe('Telegram authorized history', () => read({ bot, chat, topic, after: high, unresolved, limit: 100, signal: attempt }), attempt);
       if (!Array.isArray(page) || page.length > 100) throw new Error('Invalid history page');
+      const ids = new Set();
       let next = high;
       for (const entry of page) {
         const message = entry?.message;
         const id = message?.message_id;
         if (!Number.isSafeInteger(id) || id <= 0 || message.chat?.id !== chat || (message.message_thread_id || 0) !== topic || !Number.isSafeInteger(message.date) || !allowed({ chat: message.chat, message })) throw new Error('History outside authorized scope');
         if (message.edit_date || message.date < Math.floor(first / 1000) || message.date > Math.floor(now() / 1000) || !Number.isSafeInteger(entry.update_id)) throw new Error('Unverified message revision or age');
+        if (ids.has(entry.update_id)) throw new Error('History identity changed');
+        ids.add(entry.update_id);
         const prior = db.prepare('SELECT chat,topic,msg FROM telegram_events WHERE bot=? AND id=?').get(bot, entry.update_id);
         if (prior && (prior.chat !== chat || prior.topic !== topic || prior.msg !== id)) throw new Error('History identity changed');
         const seen = db.prepare("SELECT id FROM telegram_events WHERE bot=? AND chat=? AND topic=? AND msg=? AND kind='message'").get(bot, chat, topic, id);

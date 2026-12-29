@@ -5,7 +5,7 @@
 import { accountHealth } from './account-intake.mjs';
 import { boundedProbe } from '../../runtime/probe-deadline.mjs';
 import { acknowledgementStore } from './acknowledgements.mjs';
-import { createEvents, eventHealth } from './events.mjs';
+import { sameUpdate, createEvents, eventHealth } from './events.mjs';
 import { accountOutbox, botTransport } from './adapters.mjs';
 import { trustedArchive } from './archive.mjs';
 import { matchesEvent, matchesMessage, unverified, confirmedMessages, noticeEntry } from './receipt-proof.mjs';
@@ -244,6 +244,10 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
           ignored ? 'edited, forwarded or old' : refuseAuth ? 'authentication target or origin' : null
         );
         if (inserted.changes) accepted.push(update.update_id);
+        else {
+          const original = db.prepare('SELECT sender,intent,body FROM receipts WHERE bot=? AND id=?').get(bot, update.update_id);
+          if (original && (original.sender !== m.from.id || original.intent !== intent || (original.body && !sameUpdate(original.body, sensitive ? authEnvelope(update, prefix.botMention) : update)))) throw new Error('Telegram command identity changed');
+        }
       }
       if (!reviewed) run('INSERT INTO checkpoints VALUES(?,?,?) ON CONFLICT(bot) DO UPDATE SET high=max(high,excluded.high),at=excluded.at', bot, Math.max(...updates.map(u => u.update_id)), now());
     });
@@ -354,6 +358,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
     const get = () => db.prepare('SELECT * FROM receipts WHERE bot=? AND id=?').get(...key);
     const row = get();
     if (!row) return null;
+    if (row.body && !sameUpdate(row.body, update)) throw new Error('Telegram command identity changed');
     if (!run("UPDATE receipts SET state='routing',attempts=attempts+1,next=? WHERE bot=? AND id=? AND attempts=? AND state IN ('pending','routing') AND next<=?", now() + 60000, ...key, row.attempts, now()).changes) return false;
     const finish = (state, reason) => run("UPDATE receipts SET state=?,reason=?,body=NULL WHERE bot=? AND id=? AND state='routing' AND attempts=?", state, reason, ...key, row.attempts + 1);
     let duplicateReason;
@@ -361,8 +366,8 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
       transaction(() => {
         const lease = get();
         if (lease?.state !== 'routing' || lease.attempts !== row.attempts + 1) return false;
-        const scope = [bot, row.chat, row.topic, row.sender, row.intent, row.id, row.received, replayLifetime];
-        const matches = 'bot=? AND chat=? AND topic=? AND sender=? AND intent=? AND id<>? AND abs(received-?)<=?';
+        const scope = [bot, row.chat, row.topic, row.sender, row.intent, row.id, row.received, replayLifetime, messageOf(update).business_connection_id ?? null];
+        const matches = 'bot=? AND chat=? AND topic=? AND sender=? AND intent=? AND id<>? AND abs(received-?)<=? AND (SELECT business FROM telegram_routes tr WHERE tr.bot=receipts.bot AND tr.id=receipts.id) IS ?';
         const uncertain = db.prepare(`SELECT state FROM receipts WHERE ${matches} AND state IN ('claimed','reading','launching','ambiguous') LIMIT 1`).get(...scope);
         if (uncertain) {
           // The original receipt owns reconciliation. This refused resend
@@ -496,7 +501,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
       });
     }
   }
-  return { pendingReview: bot => unverified(db, bot, true), unverified: bot => unverified(db, bot), account: accountOutbox({ db, transaction, now, retentionDays }), transport: botTransport(db), lastPoll: bot => db.prepare('SELECT at FROM polls WHERE bot=?').get(bot)?.at, acknowledgements: acknowledgementStore(db, now, transaction), events, history: historyReader(db, now, capture, transaction), poll, results, capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
+  return { pendingReview: bot => unverified(db, bot, true), unverified: bot => unverified(db, bot), account: accountOutbox({ db, transaction, now, retentionDays }), transport: botTransport(db), lastPoll: bot => db.prepare('SELECT at FROM polls WHERE bot=? AND disconnected IS NULL').get(bot)?.at ?? null, acknowledgements: acknowledgementStore(db, now, transaction), events, history: historyReader(db, now, capture, transaction), poll, results, capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
 }
 
 async function sendWithReceipt(receipt, api, method, payload, args, durable = true) {
@@ -561,25 +566,30 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
   let nextScan = 0;
   bot.telegram.callApi = async (method, ...args) => {
     if (method !== 'getUpdates') return store.events.send(bot.botInfo?.id, null, call, method, ...args);
-    return store.poll(
-      bot.botInfo.id,
-      call,
-      args,
-      batch => {
-        try {
-          capture(batch);
-        } catch (error) {
-          console.error('[intake] Poll receipt persistence failed. Offset withheld.', sqliteCode(error) || error.code || error.name);
-          throw error;
+    return store
+      .poll(
+        bot.botInfo.id,
+        call,
+        args,
+        batch => {
+          try {
+            capture(batch);
+          } catch (error) {
+            console.error('[intake] Poll receipt persistence failed. Offset withheld.', sqliteCode(error) || error.code || error.name);
+            throw error;
+          }
+        },
+        reconnected => {
+          onPoll?.();
+          if (reconnected) nextScan = 0;
+          const woken = store.events.wake(bot.botInfo.id);
+          if (store.results.wake(bot.botInfo.id) || woken || reconnected) recover?.();
         }
-      },
-      reconnected => {
-        onPoll?.();
-        if (reconnected) nextScan = 0;
-        const woken = store.events.wake(bot.botInfo.id);
-        if (store.results.wake(bot.botInfo.id) || woken || reconnected) recover?.();
-      }
-    );
+      )
+      .catch(error => {
+        onPoll?.(null);
+        throw error;
+      });
   };
   // Telegraf ends the HTTP response even on middleware errors.
   const handle = bot.handleUpdate.bind(bot);
@@ -712,11 +722,13 @@ export async function installIntake(bot, { dir, startedAt, allowed, logReceipt, 
         bind(bot.botInfo.id);
         if (buffered) {
           const at = store.lastPoll(bot.botInfo.id);
-          if (at && at !== previousPoll) {
+          if (at !== previousPoll) {
             previousPoll = at;
             onPoll?.(at);
-            store.events.wake(bot.botInfo.id);
-            store.results.wake(bot.botInfo.id);
+            if (at != null) {
+              store.events.wake(bot.botInfo.id);
+              store.results.wake(bot.botInfo.id);
+            }
           }
         }
         for (const update of [...store.events.due(bot.botInfo.id), ...store.due(bot.botInfo.id)]) {

@@ -24,7 +24,7 @@ export function matchesEvent(original, method, payload) {
   return (payload.message_thread_id ?? 0) === original.topic && (payload.reply_parameters?.chat_id ?? original.chat) === original.chat && (payload.reply_parameters?.message_id ?? original.msg) === original.msg && (payload.reply_to_message_id ?? original.msg) === original.msg;
 }
 
-function request({ service, owner, operation, part, intent, checkpoint }) {
+export function receiptRequest({ service, owner, operation, part, intent, checkpoint }) {
   const method = intent.method ?? 'sendMessage';
   const payload = intent.payload ?? intent;
   const bot = Number(owner);
@@ -40,7 +40,7 @@ function request({ service, owner, operation, part, intent, checkpoint }) {
 
 export async function confirmedMessages(entry, read) {
   if (!read) return;
-  const query = request(entry);
+  const query = receiptRequest(entry);
   if (!query) return;
   const messages = await read({ ...query, signal: entry.signal });
   if (Array.isArray(messages) && messages.length === query.count && messages.length > 0 && new Set(messages).size === messages.length && messages.every(id => Number.isSafeInteger(id) && id > 0)) return messages;
@@ -54,7 +54,7 @@ export function noticeEntry(row) {
 export function unverified(db, bot, privateReview = false) {
   const rows = [];
   function add(entry) {
-    const probe = request(entry);
+    const probe = receiptRequest(entry);
     if (probe) rows.push(privateReview ? { ...probe, ...entry } : { key: probe.key, method: probe.method, part: entry.part, service: entry.service });
   }
   for (const row of db.prepare("SELECT service,owner,operation,part,intent,checkpoint FROM network_operations WHERE service IN ('telegram','bot-api') AND status='verify' AND (? IS NULL OR owner=?)").iterate(bot ?? null, String(bot))) add({ ...row, intent: JSON.parse(row.intent), checkpoint: JSON.parse(row.checkpoint) });

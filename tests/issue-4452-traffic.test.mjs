@@ -1,6 +1,7 @@
 // @hive-mind-test-suite default,pr-essential
 import { registerAuthCommand } from '../src/lib/telegram/commands/telegram-auth-command.mjs';
 import { createHmac, randomBytes } from 'node:crypto';
+import { receiptRequest } from '../src/lib/telegram/state/receipt-proof.mjs';
 import { trustedArchive } from '../src/lib/telegram/state/archive.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -725,7 +726,8 @@ test('private archive producer publishes only freshly reviewed scoped history an
   await assert.rejects(archive.publishHistory({ ...query, chat: 43 }, [message], review), /scope/);
   await archive.publishHistory(query, [message], review);
   assert.deepEqual(await archive(query), [message]);
-  const request = { ...scope, key: 'a'.repeat(64), method: 'sendMessage', count: 1 };
+  const entry = { service: 'telegram', owner: 10, operation: 7, part: 0, intent: { chat_id: 42, text: 'reply' } };
+  const request = { ...entry, ...receiptRequest(entry) };
   const proof = { key: request.key, unique: true, messages: [{ message_id: 29, chat: { id: 42 }, from: { id: 10, is_bot: true } }] };
   await assert.rejects(
     archive.publishReceipt(request, async () => ({ ...proof, unique: false })),

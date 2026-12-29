@@ -15,7 +15,7 @@ const read = async path => JSON.parse(await readFile(path, 'utf8'));
 const script = root => join(root, 'src/cli/telegram-bot.mjs');
 const envFor = (root, helpers = {}) => ({ ...process.env, PATH: [...(Object.keys(helpers).length ? [join(root, '.hive-helpers/bin')] : []), join(root, 'node_modules/.bin'), join(root, '../../.bin'), process.env.PATH].join(':') });
 const probe = { timeout: 30000, maxBuffer: 65536 };
-const healthy = child => child?.health && child.health.monitoring && child.health.dispatch && Date.now() - child.health.lastPoll < 90000 && Date.now() - child.updated < 15000;
+const healthy = child => child?.health && child.health.monitoring && child.health.dispatch && Number.isSafeInteger(child.health.lastPoll) && child.health.lastPoll <= Date.now() && Date.now() - child.health.lastPoll < 90000 && Date.now() - child.updated < 15000;
 
 export function matchesVersion(reported, expected) {
   return reported === expected || (typeof reported === 'string' && reported.startsWith(expected + '.') && /^[a-f0-9]{7,40}$/.test(reported.slice(expected.length + 1)));

@@ -3,6 +3,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { open, constants, lstat, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { matchesMessage, receiptRequest } from './receipt-proof.mjs';
 
 async function privateFile(path, limit) {
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -97,9 +98,12 @@ export function trustedArchive(env = process.env, now = Date.now) {
     const checked = now();
     let last = after;
     const records = [];
+    const ids = new Set();
     for (const update of JSON.parse(JSON.stringify(updates))) {
       const m = update.message;
       if (!Number.isSafeInteger(update.update_id) || Object.keys(update).length !== 2 || m?.chat?.id !== chat || (m.message_thread_id ?? 0) !== topic || m.edit_date || !Number.isSafeInteger(m.date) || m.date * 1000 > checked || !Number.isSafeInteger(m.message_id) || m.message_id <= last) throw new Error('Invalid archive scope or revision');
+      if (ids.has(update.update_id)) throw new Error('Archive identity changed');
+      ids.add(update.update_id);
       // eslint-disable-next-line no-await-in-loop -- bounded ordered reviews respect the archive request budget
       const { authorized, current, priorEffect } = await review({ bot, update: globalThis.structuredClone(update) });
       if (authorized !== true || current !== true || priorEffect !== 'absent') throw new Error('Archive replay unsafe');
@@ -113,10 +117,14 @@ export function trustedArchive(env = process.env, now = Date.now) {
     scopeOf({ bot, chat, topic });
     const checked = now();
     if (!/^[0-9a-f]{64}$/.test(key) || typeof method !== 'string' || !(method === 'sendMediaGroup' ? Number.isSafeInteger(count) && count >= 2 && count <= 10 : count === 1)) throw new Error('Invalid receipt request');
-    const proof = await verify(query);
+    const expected = query.intent && receiptRequest(query);
+    if (!expected || Object.entries(expected).some(([field, value]) => query[field] !== value)) throw new Error('Invalid receipt operation');
+    const payload = globalThis.structuredClone(query.intent.payload ?? query.intent);
+    const proof = await verify(globalThis.structuredClone(query));
     if (proof?.unique !== true || proof.key !== key || !Array.isArray(proof.messages) || proof.messages.length !== count) throw new Error('Unverified receipt');
     const messages = proof.messages.map(m => {
-      if (!Number.isSafeInteger(m?.message_id) || m.message_id <= 0 || m.from?.id !== bot || m.from?.is_bot !== true || m.chat?.id !== chat || (m.message_thread_id ?? 0) !== topic) throw new Error('Invalid receipt route');
+      // Independent evidence must include the full route even for copyMessage.
+      if (m?.from?.id !== bot || m.from.is_bot !== true || !matchesMessage(m, payload, false, 'sendMessage', bot)) throw new Error('Invalid receipt route');
       return m.message_id;
     });
     if (new Set(messages).size !== count) throw new Error('Duplicate receipt');

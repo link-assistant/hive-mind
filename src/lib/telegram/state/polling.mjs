@@ -20,7 +20,7 @@ export function pollingState(db, now, transaction) {
     // Update IDs can be reseeded after a long silence. Ask for everything
     // still retained instead of applying an obsolete upper bound.
     const last = db.prepare('SELECT at FROM checkpoints WHERE bot=?').get(bot);
-    return row && last && now() - last.at < retention && now() - row.at < retention ? row.offset : 0;
+    return row?.at != null && last && now() - last.at < retention && now() - row.at < retention ? row.offset : 0;
   }
   async function poll(bot, call, args, capture, onPoll = () => {}) {
     if (active.has(bot)) throw busy();
@@ -35,6 +35,17 @@ export function pollingState(db, now, transaction) {
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(65000)]);
     try {
       return await request(bot, call, args, capture, onPoll, claim.generation, signal);
+    } catch (error) {
+      // A received batch can still fail validation or persistence. Invalidate
+      // earlier health without advancing its cursor or touching a successor.
+      if (!parent?.aborted && error.code !== 'POLL_OWNER') {
+        try {
+          db.prepare('UPDATE polls SET disconnected=? WHERE bot=? AND disconnected IS NULL AND EXISTS(SELECT 1 FROM poll_leases WHERE bot=? AND owner=? AND generation=? AND until>?)').run(now(), bot, bot, owner, claim.generation, now());
+        } catch (secondary) {
+          console.warn('[intake] Could not invalidate polling health', secondary.code || secondary.name);
+        }
+      }
+      throw error;
     } finally {
       active.delete(bot);
       parent?.removeEventListener?.('abort', stop);
@@ -44,6 +55,9 @@ export function pollingState(db, now, transaction) {
   poll.release = release;
   async function request(bot, call, args, capture, onPoll, generation, signal) {
     const [options = {}, ...rest] = args;
+    const assertOwner = () => {
+      if (!db.prepare('SELECT 1 FROM poll_leases WHERE bot=? AND owner=? AND generation=? AND until>?').get(bot, owner, generation, now())) throw busy();
+    };
     const cursor = offset(bot);
     let batch;
     try {
@@ -53,25 +67,29 @@ export function pollingState(db, now, transaction) {
       if (rest[0]?.signal?.aborted) throw error;
       const fault = networkFailure(error, { received: error instanceof SyntaxError });
       const code = error.name === 'AbortError' ? 'unexpected abort' : fault.code;
+      transaction(() => {
+        assertOwner();
+        if (get(bot)?.disconnected == null) {
+          // A failed first request starts an outage, never a successful poll.
+          db.prepare('INSERT INTO polls VALUES(?,?,NULL,?,NULL) ON CONFLICT(bot) DO UPDATE SET disconnected=excluded.disconnected').run(bot, cursor, now());
+          console.warn('[intake] Telegram polling interrupted', code);
+        }
+      });
       if (!fault.retry && error.name !== 'AbortError') throw error;
-      const prior = get(bot);
-      if (!prior?.disconnected) {
-        db.prepare('INSERT INTO polls VALUES(?,?,?, ?,NULL) ON CONFLICT(bot) DO UPDATE SET disconnected=excluded.disconnected').run(bot, cursor, now(), now());
-        console.warn('[intake] Telegram polling interrupted', code);
-      }
       // Telegraf treats every AbortError as a deliberate stop. Its polling
       // loop already retries FetchError and the Bot API's own 429 and 5xx.
       if (error.response?.error_code) throw error;
       throw Object.assign(new Error('Telegram poll interrupted'), { name: 'FetchError', code });
     }
     const reconnected = transaction(() => {
-      if (!db.prepare('SELECT 1 FROM poll_leases WHERE bot=? AND owner=? AND generation=? AND until>?').get(bot, owner, generation, now())) throw busy();
+      assertOwner();
       const previous = get(bot);
       const at = now();
-      const gap = previous && at - previous.at >= retention;
+      const since = previous?.at ?? previous?.disconnected;
+      const gap = since != null && at - since >= retention;
       if (gap) {
-        db.prepare('INSERT OR IGNORE INTO blind_intervals VALUES(?,?,?)').run(bot, previous.at, at);
-        db.prepare('INSERT OR IGNORE INTO history_boundaries VALUES(?,?)').run(bot, previous.at);
+        db.prepare('INSERT OR IGNORE INTO blind_intervals VALUES(?,?,?)').run(bot, since, at);
+        db.prepare('INSERT OR IGNORE INTO history_boundaries VALUES(?,?)').run(bot, since);
         console.warn('[intake] Telegram retention exceeded. Earlier updates cannot be verified.');
       }
       capture(batch);
@@ -79,7 +97,7 @@ export function pollingState(db, now, transaction) {
       // dispatching it. Let the next owner see that update again.
       const next = options.limit === 1 || !batch.length ? cursor : Math.max(cursor, ...batch.map(update => update.update_id + 1));
       db.prepare('INSERT INTO polls VALUES(?,?,?,NULL,?) ON CONFLICT(bot) DO UPDATE SET offset=excluded.offset,at=excluded.at,disconnected=NULL,gap=coalesce(excluded.gap,gap)').run(bot, next, at, gap ? at : null);
-      return Boolean(previous?.disconnected);
+      return previous?.disconnected != null;
     });
     if (reconnected) console.info('[intake] Telegram polling recovered');
     onPoll(reconnected);
@@ -89,5 +107,5 @@ export function pollingState(db, now, transaction) {
 }
 export function pollingHealth(db, now) {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='polls'").get()) return [];
-  return db.prepare('SELECT offset,at,disconnected,gap,max(0,?-at) ageMs FROM polls').all(now);
+  return db.prepare('SELECT offset,at,disconnected,gap,max(0,?-coalesce(at,disconnected)) ageMs FROM polls').all(now);
 }

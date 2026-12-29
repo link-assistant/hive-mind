@@ -5,10 +5,13 @@ import { isTelegramTargetBadRequestError, stripTelegramMarkdown } from '../messa
 import { matchesEvent, matchesMessage, confirmedMessages } from './receipt-proof.mjs';
 import { bindAcknowledgement } from './acknowledgements.mjs';
 import { uploadStore } from './uploads.mjs';
+import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { deliveryContext } from '../delivery.mjs';
 import { createOperations } from '../../network/operations.mjs';
 
+// Compare the wire representations, independent of JSON property order.
+export const sameUpdate = (body, update) => isDeepStrictEqual(JSON.parse(body), JSON.parse(JSON.stringify(update)));
 const supported = new Set(['message', 'edited_message', 'my_chat_member', 'chat_member', 'callback_query']);
 const unchanged = Symbol('unchanged');
 const retryPlain = Symbol('retry without markup');
@@ -74,14 +77,24 @@ export function createEvents(db, transaction, now, retentionDays, readReceipt) {
     if (complete(bot, id)) db.prepare("UPDATE telegram_events SET state='complete',reason='Telegram accepted',body=NULL WHERE bot=? AND id=? AND state='missing' AND reason='required reply outstanding'").run(bot, id);
   }
   function capture(bot, update, command) {
-    const kind = Object.keys(update).find(key => key !== 'update_id') || 'unknown';
+    const kinds = Object.keys(update).filter(key => key !== 'update_id');
+    if (kinds.length > 1) throw new Error('Ambiguous Telegram update identity');
+    const kind = kinds[0] || 'unknown';
     const message = update.message || update.edited_message || update.callback_query?.message;
     const sensitive = parseTelegramCommandPrefix(message?.text)?.command === 'auth';
     const visible = supported.has(kind) && (!sensitive || command);
     const status = command ? 'command' : visible ? 'pending' : 'ignored';
     const reason = visible ? null : sensitive ? 'authentication input withheld' : 'unsupported update';
-    const inserted = db.prepare('INSERT OR IGNORE INTO telegram_events VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(bot, update.update_id, visible ? kind : 'other', message?.chat?.id ?? null, message?.message_thread_id || 0, message?.message_id ?? null, now(), status, reason, status === 'pending' ? JSON.stringify(update) : null, Number(command || kind === 'callback_query'));
-    if (inserted.changes) db.prepare('INSERT INTO telegram_routes VALUES(?,?,?,?)').run(bot, update.update_id, update.callback_query?.id ?? null, message?.business_connection_id ?? null);
+    const { update_id: id } = update;
+    const route = [visible ? kind : 'other', message?.chat?.id ?? null, message?.message_thread_id ?? 0, message?.message_id ?? null];
+    const callback = update.callback_query?.id ?? null;
+    const business = message?.business_connection_id ?? null;
+    const inserted = db.prepare('INSERT OR IGNORE INTO telegram_events VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(bot, id, ...route, now(), status, reason, status === 'pending' ? JSON.stringify(update) : null, Number(command || kind === 'callback_query'));
+    if (inserted.changes) db.prepare('INSERT INTO telegram_routes VALUES(?,?,?,?)').run(bot, id, callback, business);
+    else {
+      const prior = db.prepare('SELECT kind,chat,topic,msg,callback,business,body FROM telegram_events LEFT JOIN telegram_routes USING(bot,id) WHERE bot=? AND id=?').get(bot, id);
+      if (!isDeepStrictEqual([prior.kind, prior.chat, prior.topic, prior.msg, prior.callback, prior.business], [...route, callback, business]) || (prior.body && !sameUpdate(prior.body, update))) throw new Error('Telegram update identity changed');
+    }
   }
   function due(bot) {
     uploads.prune();

@@ -132,3 +132,38 @@ test('Telegraf cancellation reaches an in-flight request and releases its poll',
   await store.poll(10, async () => [], [{}]);
   assert.equal((await readIntakeHealth(dir)).polls.length, 1);
 });
+
+import { TelegramRateLimitTracker, installTelegramRateLimitTracker } from '../src/lib/telegram/rate-limit.mjs';
+test('album cost, per-chat pacing and restart-safe cooldowns stay scoped to the bot and chat', { timeout: 10000 }, async t => {
+  const dir = await fixture(t);
+  const now = Date.now();
+  const clock = () => now;
+  let store = await openBackgroundIntake(dir);
+  t.after(() => store.close());
+  const tracker = new TelegramRateLimitTracker({ now: clock });
+  await tracker.restoreCooldowns(store, 10);
+  const payload = { chat_id: -12, media: [{}, {}, {}] };
+  tracker.recordRequest('sendMediaGroup', payload);
+  const snapshot = tracker.getSnapshot(-13);
+  assert.equal(snapshot.currentChat.used, 0);
+  assert.equal(snapshot.rules.find(r => r.id === 'group').used, 3);
+  assert.equal(tracker.planRequest('sendMessage', payload).waitMs, 3000);
+  const refusal = { response: { error_code: 429, parameters: { retry_after: 8 } } };
+  const client = installTelegramRateLimitTracker(
+    {
+      callApi: async () => {
+        throw refusal;
+      },
+    },
+    { tracker, maxRetries: 0 }
+  );
+  await assert.rejects(client.callApi('sendMessage', { chat_id: -13 }), error => error === refusal);
+  await store.close();
+  store = await openBackgroundIntake(dir);
+  const fresh = new TelegramRateLimitTracker({ now: clock });
+  await fresh.restoreCooldowns(store, 10);
+  assert.equal(fresh.planRequest('editMessageText', { chat_id: -13 }).waitMs, 8000);
+  assert.equal(fresh.planRequest('sendMessage', { chat_id: -12 }).action, 'send');
+  assert.equal(fresh.planRequest('getUpdates').action, 'send');
+  assert.deepEqual(await store.cooldowns(11), []);
+});

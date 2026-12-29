@@ -1159,8 +1159,8 @@ export async function getCachedDiskInfo(verbose = false) {
   if (result.success) cache.set('disk', result, CACHE_TTL.SYSTEM);
   return result;
 }
-export async function getAllCachedLimits(verbose = false, { tool } = {}) {
-  const readers = { claude: getCachedClaudeLimits, codex: getCachedCodexLimits, antigravity: getCachedAntigravityLimits, github: getCachedGitHubLimits, memory: getCachedMemoryInfo, cpu: getCachedCpuInfo, disk: getCachedDiskInfo, claudeSubscription: getCachedClaudeSubscription, codexSubscription: getCachedCodexSubscription, telegram: getTelegramRateLimits };
+export async function getAllCachedLimits(verbose = false, { tool, chatId } = {}) {
+  const readers = { claude: getCachedClaudeLimits, codex: getCachedCodexLimits, antigravity: getCachedAntigravityLimits, github: getCachedGitHubLimits, memory: getCachedMemoryInfo, cpu: getCachedCpuInfo, disk: getCachedDiskInfo, claudeSubscription: getCachedClaudeSubscription, codexSubscription: getCachedCodexSubscription, telegram: debug => getTelegramRateLimits(debug, chatId) };
   const selected = Object.entries(readers).filter(([name]) => !tool || name === tool || name === tool + 'Subscription');
   return Object.fromEntries(await Promise.all(selected.map(async ([name, read]) => [name, await read(verbose)])));
 }

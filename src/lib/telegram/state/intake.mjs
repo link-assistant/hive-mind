@@ -519,7 +519,17 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
     if (!row) throw new Error('Receipt expired');
     return bindReceipt(bot, { ...row, attempts: attempt }, { text: command ? '/' + command : '', business_connection_id: business });
   }
-  return { resumeReceipt, pendingReview: bot => unverified(db, bot, true), unverified: bot => unverified(db, bot), account: accountOutbox({ db, transaction, now, retentionDays }), transport: botTransport(db), lastPoll: bot => db.prepare('SELECT at FROM polls WHERE bot=? AND disconnected IS NULL').get(bot)?.at ?? null, acknowledgements: acknowledgementStore(db, now, transaction), events, history: historyReader(db, now, capture, transaction), poll, results, capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
+  db.exec('CREATE TABLE IF NOT EXISTS telegram_cooldowns(bot INTEGER, scope TEXT, method TEXT, chatId TEXT, until INTEGER, PRIMARY KEY(bot,scope))');
+  function cooldowns(bot, block) {
+    run('DELETE FROM telegram_cooldowns WHERE bot=? AND until<=?', bot, now());
+    if (block) {
+      const scope = block.chatId == null ? 'method:' + block.method : 'chat:' + block.chatId;
+      run('INSERT INTO telegram_cooldowns VALUES(?,?,?,?,?) ON CONFLICT(bot,scope) DO UPDATE SET method=excluded.method,until=excluded.until WHERE excluded.until>telegram_cooldowns.until', bot, scope, block.method, block.chatId, block.until);
+      return;
+    }
+    return db.prepare('SELECT method,chatId,until FROM telegram_cooldowns WHERE bot=?').all(bot);
+  }
+  return { cooldowns, resumeReceipt, pendingReview: bot => unverified(db, bot, true), unverified: bot => unverified(db, bot), account: accountOutbox({ db, transaction, now, retentionDays }), transport: botTransport(db), lastPoll: bot => db.prepare('SELECT at FROM polls WHERE bot=? AND disconnected IS NULL').get(bot)?.at ?? null, acknowledgements: acknowledgementStore(db, now, transaction), events, history: historyReader(db, now, capture, transaction), poll, results, capture, begin, due, deliver, restore, reconcile, scan: (bot, dir) => scanIntakeLog(db, bot, dir), health: () => report(db, now()), close: () => db.close() };
 }
 
 // The direct API also supports injected clocks and adapters in standalone

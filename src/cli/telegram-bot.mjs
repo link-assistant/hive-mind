@@ -425,8 +425,16 @@ bot.command(
       async () => {
         const filters = parseLimitsOptions(ctx.message.text);
         if (!filters) return '/limits [tool] [--detailed]';
-        if (delegation.remoteOnly) return delegation.limits(userLocale, filters);
-        return formatTelegramLimitsMessage(await getAllCachedLimits(VERBOSE, filters), await delegation.view(getSolveQueue({ verbose: VERBOSE })), { locale: userLocale, ...filters });
+        if (delegation.remoteOnly) {
+          const message = await delegation.limits(userLocale, { ...filters, localTelegram: true });
+          if (filters.tool) return message;
+          // The remote worker neither polls this bot nor knows this chat.
+          const { getTelegramRateLimits } = await import('../lib/telegram/rate-limit.mjs');
+          const { formatTelegramLimitsSection } = await import('../lib/telegram/limits-section.mjs');
+          const section = formatTelegramLimitsSection(getTelegramRateLimits(false, ctx.chat.id).telegramRateLimit, { locale: userLocale, compact: !filters.detailed });
+          return section ? message + '\n\n' + section : message;
+        }
+        return formatTelegramLimitsMessage(await getAllCachedLimits(VERBOSE, { ...filters, chatId: ctx.chat.id }), await delegation.view(getSolveQueue({ verbose: VERBOSE })), { locale: userLocale, ...filters });
       },
       { locale: userLocale, verbose: VERBOSE, signal: launchAbortController.signal }
     );

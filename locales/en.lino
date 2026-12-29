@@ -389,6 +389,8 @@ en
     unknown "Unknown"
     signedout "Signed out"
     authenticated "Signed in"
+    telegram_current_chat "This chat · {{count}} messages in 1m"
+    telegram_retry_causes "Retries · transport {{transport}}, server {{server}}, throttle {{throttle}}"
     busiest "Local estimate for the busiest group"
     unmeasured "Reading unavailable. Check the metrics source."
     temporarily

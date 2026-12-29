@@ -1,3 +1,4 @@
+import { restoreTelegramCooldowns, installTelegramRateLimitTracker } from '../rate-limit.mjs';
 import { timingSafeEqual } from 'node:crypto';
 import { trustedArchive } from './archive.mjs';
 import { deliveryContext, deliveryOutcome } from '../delivery.mjs';
@@ -49,9 +50,17 @@ export async function installIntakeWithStore(bot, { dir, startedAt, allowed, log
   };
   bot.telegram.reconcileReceipts = tasks => store.reconcile(bot.botInfo.id, tasks);
   const local = bot.telegram.callApi.bind(bot.telegram);
-  const binding = adapter ?? { kind: 'telegraf', protocol: 'bot', bot: local };
+  const binding = adapter && openIntake === openBackgroundIntake ? { ...adapter, bot: installTelegramRateLimitTracker({ callApi: adapter.bot.bind(adapter) }, { maxRetries: 0 }).callApi } : (adapter ?? { kind: 'telegraf', protocol: 'bot', bot: local });
   let bound;
-  const bind = id => (bound ??= store.transport(id, binding));
+  const bind = id => {
+    if (openIntake !== openBackgroundIntake) return (bound ??= store.transport(id, binding));
+    return (bound ??= restoreTelegramCooldowns(store, id)
+      .then(() => store.transport(id, binding))
+      .catch(error => {
+        bound = undefined;
+        throw error;
+      }));
+  };
   if (bot.botInfo) await bind(bot.botInfo.id);
   else if (adapter) throw new Error('Initialize custom bot identity before installing intake');
   const call = async (method, ...args) => (bot.botInfo ? await bind(bot.botInfo.id) : local)(method, ...args);

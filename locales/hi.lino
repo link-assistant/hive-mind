@@ -389,6 +389,8 @@ hi
     unknown "अज्ञात"
     signedout "साइन आउट"
     authenticated "साइन इन"
+    telegram_current_chat "इस चैट में 1 मिनट में {{count}} संदेश"
+    telegram_retry_causes "दोबारा प्रयास · नेटवर्क {{transport}}, सर्वर {{server}}, दर सीमा {{throttle}}"
     busiest "सबसे व्यस्त समूह का स्थानीय अनुमान"
     unmeasured "जानकारी उपलब्ध नहीं है। मेट्रिक्स स्रोत जाँचें।"
     temporarily

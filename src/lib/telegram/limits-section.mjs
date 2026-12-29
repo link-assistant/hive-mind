@@ -95,6 +95,9 @@ export function formatTelegramLimitsSection(telegramRateLimit, options = {}) {
   section += `${getProgressBar(usedPercentage)} ${usedPercentage}%${suffix} (${label})\n`;
   section += `${formatUsageLine(display, { locale })}\n`;
   section += `${lt('telegram_rate_limit_responses', { count: telegramRateLimit.rateLimitResponses }, { locale })}\n`;
+  if (display.id === 'group') section += lt('busiest', {}, { locale }) + '\n';
+  if (telegramRateLimit.currentChat) section += lt('telegram_current_chat', { count: telegramRateLimit.currentChat.used }, { locale }) + '\n';
+  if (telegramRateLimit.retries) section += lt('telegram_retry_causes', telegramRateLimit.retries, { locale }) + '\n';
   if (lastRateLimit) section += `${formatLastRateLimitLine(lastRateLimit, { locale })}\n`;
   const restraint = formatRestraintLine(telegramRateLimit, { locale });
   if (restraint) section += `${restraint}\n`;

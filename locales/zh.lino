@@ -389,6 +389,8 @@ zh
     unknown "未知"
     signedout "未登录"
     authenticated "已登录"
+    telegram_current_chat "当前聊天 · 一分钟内 {{count}} 条消息"
+    telegram_retry_causes "重试 · 网络 {{transport}}，服务器 {{server}}，限流 {{throttle}}"
     busiest "最繁忙群组的本地估计值"
     unmeasured "无法读取数据。请检查指标来源。"
     temporarily

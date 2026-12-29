@@ -160,14 +160,16 @@ await test('production replay: 25 low-priority queue edits in one group never re
   }
   assert.equal(sim.refused, 0, 'The governor must keep the bot inside Telegram limits');
   assert.ok(maxInAnyMinute(sim.accepted, GROUP) <= 15, 'Low priority must leave a quarter of the group window free');
-  assert.equal(tracker.getSnapshot().heldRequests, 5 * 10, 'Edits beyond the low-priority share are held locally, not sent');
+  assert.equal(tracker.getSnapshot().heldRequests, 5 * 24, 'Only one edit in each simultaneous burst can be sent immediately');
 });
 
 await test('a reply to a person still fits after periodic edits used up their share', async () => {
   const { clock, sim, telegram } = governed();
   for (let card = 0; card < 25; card++) {
+    clock.now += 1000;
     await clock.run(withTelegramRequestPriority('low', () => telegram.callApi('editMessageText', { chat_id: GROUP, message_id: card })).catch(() => {}));
   }
+  clock.now += 1000;
   const startedAt = clock.now;
   await clock.run(telegram.callApi('sendMessage', { chat_id: GROUP, text: '✅ Queued' }));
   assert.equal(clock.now, startedAt, 'The reserve exists so a reply is not delayed');
@@ -182,8 +184,8 @@ await test('normal-priority requests are paced to the window instead of refused'
   assert.equal(sim.accepted.length, 25, 'Every normal-priority message is delivered');
   assert.ok(maxInAnyMinute(sim.accepted, GROUP) <= 20);
   assert.ok(clock.now - startedAt >= 60_000, 'The 21st message waits for the oldest one to leave the window');
-  // The first 20 left together, so a single wait frees the window for the other four.
-  assert.equal(tracker.getSnapshot().delayedRequests, 1);
+  for (const [i, call] of sim.accepted.entries()) if (i) assert.ok(call.at - sim.accepted[i - 1].at >= 1000);
+  assert.equal(tracker.getSnapshot().delayedRequests, 24);
 });
 
 await test('concurrent senders cannot both take the last slot', async () => {
@@ -208,7 +210,10 @@ await test('a 429 holds the chat for retry_after: low priority is dropped withou
   const { clock, tracker, sim, telegram } = governed({ sim: { groupLimit: 3, retryAfter: 40 } });
   // Telegram's real limit here is lower than documented, so the 4th call is refused.
   await quiet(async () => {
-    for (let i = 0; i < 4; i++) await clock.run(withTelegramRequestPriority('low', () => telegram.callApi('editMessageText', { chat_id: GROUP, message_id: i })).catch(error => error));
+    for (let i = 0; i < 4; i++) {
+      clock.now += 1000;
+      await clock.run(withTelegramRequestPriority('low', () => telegram.callApi('editMessageText', { chat_id: GROUP, message_id: i })).catch(error => error));
+    }
   });
   assert.equal(sim.refused, 1);
   const callsAfterRefusal = sim.calls.length;
@@ -228,7 +233,7 @@ await test('a 429 holds the chat for retry_after: low priority is dropped withou
 });
 
 await test('a 429 delays a normal-priority request until retry_after, then sends it once', async () => {
-  const { clock, tracker, sim, telegram } = governed({ sim: { groupLimit: 3 } });
+  const { clock, tracker, sim, telegram } = governed({ sim: { groupLimit: 3, retryAfter: 60 } });
   await quiet(async () => {
     for (let i = 0; i < 3; i++) await clock.run(telegram.callApi('sendMessage', { chat_id: GROUP, text: String(i) }));
     const refusedAt = clock.now;

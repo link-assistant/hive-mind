@@ -109,7 +109,7 @@ export async function openBackgroundIntake(dir, { startedAt, retentionDays, buff
   };
   poll.release = bot => run('release', bot);
   return {
-    ...methods('', ['capture', 'due', 'deliver', 'reconcile', 'lastPoll', 'health', 'scan']),
+    ...methods('', ['cooldowns', 'capture', 'due', 'deliver', 'reconcile', 'lastPoll', 'health', 'scan']),
     results: methods('results.', ['summary', 'completion', 'deliver', 'wake']),
     events: {
       ...methods('events.', ['send', 'due', 'recover', 'wake']),

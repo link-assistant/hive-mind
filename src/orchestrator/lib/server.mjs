@@ -142,7 +142,8 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
       const filters = parseLimitsOptions(['/limits', ...(tool === undefined ? [] : [tool]), ...(detailed === 'true' ? ['--detailed'] : [])].join(' '));
       if (!filters || (tool !== undefined && (!filters.tool || /\s/.test(tool))) || (detailed !== undefined && !['true', 'false'].includes(detailed))) throw new LinoHttpError(400, 'Invalid limits selection');
       const view = queueView(queue, await readQueue(req), true);
-      return { message: await formatTelegramLimitsMessage(await readLimits(verbose, filters), view, { locale: req.query.locale, ...filters }) };
+      const readings = await readLimits(verbose, filters);
+      return { message: await formatTelegramLimitsMessage(req.query.localTelegram === 'true' ? { ...readings, telegram: null } : readings, view, { locale: req.query.locale, ...filters }) };
     });
     app.get(`${prefix}/solve/task/:id`, async req => {
       const { id } = req.params;

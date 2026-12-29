@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Independent Bot API receiver. Never loads a solver or dispatches commands.
 import { Telegram } from 'telegraf';
+import { restoreTelegramCooldowns } from '../lib/telegram/rate-limit.mjs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { openBackgroundIntake, readIntakeHealth } from '../lib/telegram/state/intake-background.mjs';
 import { TELEGRAM_ROUTING_UPDATES } from '../lib/telegram/messages/telegram-command-routing.mjs';
@@ -32,6 +33,7 @@ if (process.argv.includes('--receipts')) {
     while (!signal.aborted) {
       try {
         bot ??= await call('getMe', {}, { signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) });
+        if (!bound) await restoreTelegramCooldowns(store, bot.id);
         bound ??= await store.transport(bot.id, { kind: 'telegraf', protocol: 'bot', bot: call });
         await store.poll(bot.id, bound, [{ timeout: 50, allowed_updates: TELEGRAM_ROUTING_UPDATES }, { signal }], undefined, undefined, bot.username);
         failures = 0;

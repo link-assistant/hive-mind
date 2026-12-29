@@ -389,6 +389,8 @@ ru
     unknown "Неизвестно"
     signedout "Вход не выполнен"
     authenticated "Вход выполнен"
+    telegram_current_chat "Этот чат · {{count}} сообщений за минуту"
+    telegram_retry_causes "Повторы · сеть {{transport}}, сервер {{server}}, лимиты {{throttle}}"
     busiest "Локальная оценка для самой активной группы"
     unmeasured "Нет данных. Проверьте источник метрик."
     temporarily

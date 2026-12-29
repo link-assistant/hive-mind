@@ -14,7 +14,7 @@ if [[ $version == 1.0.1 || $version == 1.0.2 ]]; then version=1.0.0; fi
 if [[ $version == 1.1.1 || $version == 1.1.2 ]]; then version=1.1.0; fi
 if [[ $version == 1.0.4 || $version == 1.1.0 ]]; then
   cp -- "$(dirname -- "${BASH_SOURCE[0]}")/lib/"{pending-launch,store-observations}.mjs "$directory/src/lib/"
-elif [[ $version != 0.48.0 && $version != 1.0.0 ]]; then
+elif [[ $version != 0.48.0 && $version != 1.0.0 && $version != 1.2.1 ]]; then
   printf 'No Hive Mind start-command patch for version %s.\n' "$version" >&2
   exit 0
 fi

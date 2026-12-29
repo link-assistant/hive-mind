@@ -188,6 +188,7 @@ try {
     `#!/bin/sh
 case "$*" in
   *--format*json*) echo '${id} /${session} ${stale.uuid} ${session} ${JSON.stringify(state)}' ;;
+  *json*) echo '${JSON.stringify([id, '/' + session, stale.uuid, session, state])}' ;;
   *State.Pid*) echo '/${session} ${id} 0 false 137 false ${started} ${finished} exited false' ;;
   *) exit 1 ;;
 esac
@@ -218,7 +219,13 @@ esac
   assert.equal(store.get(stale.uuid).options.launchPending, true, 'preserve an active reservation');
   stale.options.launchOwner.pid = 2147483647;
   store.save(stale);
-  await fs.writeFile(docker, `#!/bin/sh\necho '${id} /${session} another-execution ${session} ${JSON.stringify(state)}'\n`);
+  await fs.writeFile(
+    docker,
+    `#!/bin/sh\ncase "$*" in
+  *--format*json*) echo '${id} /${session} another-execution ${session} ${JSON.stringify(state)}' ;;
+  *json*) echo '${JSON.stringify([id, '/' + session, 'another-execution', session, state])}' ;;
+esac\n`
+  );
   query('--status', session);
   assert.equal(store.get(stale.uuid).options.launchPending, true, 'reject a reused container name');
   console.log('Status and list reconcile only abandoned, matching Docker launch reservations.');

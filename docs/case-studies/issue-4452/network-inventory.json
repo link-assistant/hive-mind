@@ -257,6 +257,7 @@
   "src/hive-manager/task/repair-records.mjs": "8cc6436df3671b2e dependency=2 identity=2 image=2 manager=3",
   "src/hive-manager/task/report-batch.mjs": "87a21674ed922f24 dependency=2 identity=2 manager=3",
   "src/hive-manager/task/report.mjs": "f05bf8712e2ddcef dependency=5 identity=3 image=1 manager=9",
+  "src/hive-manager/task/start-command-0.48.0-store.patch": "98139b0ac147b127 dependency=2 image=5 process=1",
   "src/hive-manager/task/start-command-0.48.0.patch": "4af5911906297cc3 image=2",
   "src/hive-manager/task/start-command-1.0.0.patch": "b8b86fa01f8e3816 dependency=1 image=2",
   "src/hive-manager/task/start-command-1.0.4-store.patch": "d3a527d30e761907 image=5",

@@ -12,9 +12,9 @@ version=$(node -p 'const p = require(process.argv[1]); if (p.name !== "start-com
 # These 1.0 releases need the same cleanup and exit-evidence backport.
 if [[ $version == 1.0.1 || $version == 1.0.2 ]]; then version=1.0.0; fi
 if [[ $version == 1.1.1 || $version == 1.1.2 ]]; then version=1.1.0; fi
-if [[ $version == 1.0.4 || $version == 1.1.0 ]]; then
+if [[ $version == 0.48.0 || $version == 1.0.0 || $version == 1.0.4 || $version == 1.1.0 ]]; then
   cp -- "$(dirname -- "${BASH_SOURCE[0]}")/lib/"{pending-launch,store-observations}.mjs "$directory/src/lib/"
-elif [[ $version != 0.48.0 && $version != 1.0.0 && $version != 1.2.1 ]]; then
+elif [[ $version != 1.2.1 ]]; then
   printf 'No Hive Mind start-command patch for version %s.\n' "$version" >&2
   exit 0
 fi
@@ -28,6 +28,10 @@ apply_once() {
   fi
 }
 apply_once "$patch"
-if [[ $version == 1.0.4 ]]; then
+if [[ $version == 0.48.0 ]]; then
   apply_once "${patch%.patch}-store.patch"
+elif [[ $version == 1.0.0 || $version == 1.0.4 ]]; then
+  # The ESM releases share the same pending reservation and observation paths.
+  if [[ $version == 1.0.0 ]]; then apply_once "${patch%/*}/start-command-1.0.4.patch"; fi
+  apply_once "${patch%/*}/start-command-1.0.4-store.patch"
 fi

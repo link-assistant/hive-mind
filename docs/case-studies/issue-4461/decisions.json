@@ -37,7 +37,15 @@
     "upstream": "https://github.com/link-foundation/start/issues/313",
     "affected": "0.48.0, 1.0.0–1.0.2, 1.0.4, 1.1.0–1.1.2, 1.2.1",
     "reason": "Only apply the listed backports on recognized launcher versions.",
-    "test": "experiments/issue-4271/start-command-list.mjs",
+    "test": "experiments/issue-4461/start-compat.sh",
+    "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
+  },
+  "src/hive-manager/task/start-command-0.48.0-store.patch": {
+    "digest": "2bfc62ec2abf89e7edd41fff",
+    "upstream": "https://github.com/link-foundation/start/issues/300",
+    "affected": "0.48.0 CommonJS",
+    "reason": "Separate observation persistence from launching to avoid starving writers.",
+    "test": "experiments/issue-4461/start-compat.sh",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
   },
   "src/hive-manager/task/start-command-0.48.0.patch": {
@@ -49,7 +57,7 @@
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
   },
   "src/hive-manager/task/start-command-1.0.0.patch": {
-    "digest": "9f0a41d37f60dfe7d91fcf56",
+    "digest": "d1e3c83e853cacc0f5bfb1d5",
     "upstream": "https://github.com/link-foundation/start/issues/300",
     "affected": "1.0.0–1.0.2",
     "reason": "Keep launch owners during stale cleanup and preserve terminal evidence.",
@@ -59,7 +67,7 @@
   "src/hive-manager/task/start-command-1.0.4-store.patch": {
     "digest": "05e41ec2b7adb68e16501b7a",
     "upstream": "https://github.com/link-foundation/start/issues/300",
-    "affected": "1.0.4",
+    "affected": "1.0.0–1.0.2, 1.0.4",
     "reason": "Separate observation persistence from launching to avoid starving writers.",
     "test": "experiments/issue-4271/start-command-list.mjs",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
@@ -67,7 +75,7 @@
   "src/hive-manager/task/start-command-1.0.4.patch": {
     "digest": "ce5ba15b9a181093a3a3eeb6",
     "upstream": "https://github.com/link-foundation/start/issues/307",
-    "affected": "1.0.4",
+    "affected": "1.0.0–1.0.2, 1.0.4",
     "reason": "Validate detached launch identity before accepting terminal evidence.",
     "test": "experiments/issue-4452-start.mjs",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."

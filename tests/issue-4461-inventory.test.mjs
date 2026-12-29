@@ -37,6 +37,7 @@ test('fingerprint transitive packages and require upstream ownership for backpor
   const lock = integrity => scan('package-lock.json', JSON.stringify({ packages: { 'node_modules/nested/node_modules/transitive': { version: '1', integrity, optional: true } } }));
   assert.notEqual(lock('one'), lock('two'));
   const file = 'scripts/install.sh';
+  for (const marker of ['patch' + '-package', 'patch_package']) assert.match(scan(file, marker), /workaround=1/);
   const actual = { [file]: scan(file, 'git apply legacy.patch') };
   const decision = { digest: actual[file].split(' ')[0], test: 'tests/probe.mjs', reason: 'Hold legacy packaging' };
   assert.match(check(actual, actual, { [file]: decision }, () => true)[0], /workaround/);

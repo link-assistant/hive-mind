@@ -12,7 +12,7 @@ const digest = value => createHash('sha256').update(JSON.stringify(value)).diges
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 8388608 });
 const read = file => readFileSync(file, 'utf8');
 const markers = {
-  workaround: /\b(?:workaround|backport|monkey.patch|hotfix|patch-package|git apply|patch -p)\b/i,
+  workaround: /\b(?:workaround|backport|monkey.patch|hotfix|patch[-_]package|git apply|patch -p)\b/i,
   contract: /\b(?:uses:|FROM |ARG \w+_VERSION|npm (?:ci|install|pack|publish)|bun install|useWithRetry\(|import\(|pip install|cargo install|apt-get install)/,
   signal: /\b(?:error|warn(?:ing)?|fail(?:ed|ure)?|denied|abort(?:ed)?|timeout|retry|unavailable|fallback|rollback|rejected|ENOENT|EACCES|ENOSPC)\b/i,
   shell: /\|\|\s*(?:true|:)|\b(?:except|raise|exit|trap|catch|finally|continue-on-error)\b|2>\s*\/dev\/null/,

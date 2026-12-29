@@ -22,8 +22,8 @@
     "removeWhen": "Verify the pinned base restarts a committed snapshot unaided and preserves live owners."
   },
   "scripts/failure-inventory.mjs": {
-    "digest": "e0e9b2f9b50b64d9582816c4",
-    "reason": "Detects undocumented backports without applying them.",
+    "digest": "f29a46dfb91bb2f4760c8ad9",
+    "reason": "The inventory recognizes patch tool names with hyphens or underscores and never applies a patch. Both spellings are tested with the independent distribution guard unchanged.",
     "localPolicy": true,
     "test": "tests/issue-4461-inventory.test.mjs"
   },

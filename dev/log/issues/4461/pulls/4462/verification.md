@@ -31,3 +31,17 @@ The local test environment has no Docker socket or live deployment records. CI s
 ### Launcher compatibility
 
 [Upstream report 313](https://github.com/link-foundation/start/issues/313) covers start-command 1.2.1 losing verified container start times. The previous 1.1.2 backport reads separate label fields. The new probe reads JSON and verifies ownership but discarded the timestamp during enrichment and again during persistence. The 1.2.1-only backport preserves it in both places. Remove when an unmodified release passes experiments/issue-4271/start-command-list.mjs including status, list, manager round trips and negative ownership controls.
+
+## Candidate checks
+
+|Revision|Reproduction and outcome|Evidence still needed|
+|---|---|---|
+|f7862deb1|Overlapping integer IDs forced repeated scans of the baseline. Indexed mapped lookups and the forked settlement process passed 34 focused storage cases.|Interrupted publication, retained copies and cross-version inventories|
+|1881b4dc1, 07d86fe83|Rejected capture, missing pages and uncertain writes are distinct from child or API success. Comment, sweeper and capture fixtures passed.|Production summary and terminal receipts|
+|745b4b462, 25347f1ca|Free-text merge holds, secondary throttling and DST transitions reproduced with synthetic checks.|Real resets and service outages|
+|9b4aed2bc, 89fc768ef, 55755ddec|Real commander with a synthetic Antigravity client. Removed agent distribution rewrites and exercised the upstream build guard.|Installed image and host byte verification|
+|99fca78ca, 99584d2df, bea231a61|Eight handoff cases failed before repair. Provider resume checks and the Docker setup exercise passed after repair.|Run both commands with real agents and restart the controller at each boundary|
+|7923d7bff, 3cd5e30c2, 21770b9af|50 checkout, 54 limits and 25 resource checks passed. Host bind and VM counters come from separate synthetic samples.|Provider progress and live macOS Docker Desktop measurements|
+|dac3dd359, 0575babaa|37 focused restart and resume checks passed. CodeQL run 52614427220 flagged a URL substring assertion at tests/issue-4461-resume.test.mjs line 16. The replacement asserts an exact argument and passed both resume tests.|Repeat security gate and verify runner capacity outcomes|
+|f6c48df24, e1604a48e|Binary assets outside build paths, oversized GitHub inputs, agent worktrees and nested repositories tested with local Git. Without child recovery the fixture had no recovery ref and a rejected leaf still published the parent. Both cases passed after the change. The shared ready check rejects a fork-only pointer.|Remote fork PR creation and actual container retention after failure|
+|1122afd7b|The audit repair for a disallowed Antigravity server can write the shared Gemini MCP file. It previously truncated the live file. The workspace Playwright writer uses a separate task path. An interrupted repair, changed inode or content, empty file and link now fail without replacing operator input. 64 audit and controller checks passed.|Historical writer attribution requires file events absent from the report. Real handover and operator notification remain unverified.|

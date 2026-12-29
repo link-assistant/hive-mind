@@ -84,3 +84,87 @@ test('a lost worker receipt or crash cannot authorize fork deletion', async t =>
     );
   }
 });
+
+import { mergeDatabase } from '../src/codex-state/merge.mjs';
+import { forkPaths } from '../src/codex-state/forks.mjs';
+
+test('recovery publishes a committed baseline before processing subsequent edits', { timeout: 15000 }, async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'checkpoint-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const sqlite = path.join(root, 'store');
+  const name = 'state_5.sqlite';
+  await fs.mkdir(sqlite);
+  const db = new DatabaseSync(path.join(sqlite, name));
+  t.after(() => db.close());
+  db.exec("PRAGMA journal_mode=WAL; CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT,value TEXT); INSERT INTO items VALUES(1,'first')");
+  const options = { sqlite, sessionId: 'stopped' };
+  const work = await prepareTaskDatabases(options);
+  const { baseline } = forkPaths(sqlite, options.sessionId);
+  const task = new DatabaseSync(path.join(work, name));
+  task.exec("UPDATE items SET value='task' WHERE id=1; INSERT INTO items VALUES(2,'second')");
+  task.close();
+  db.exec("INSERT INTO items VALUES(2,'different')");
+  const staging = await fs.mkdtemp(path.join(root, 'merge-'));
+  await assert.rejects(
+    mergeDatabase({
+      name,
+      sqlite,
+      work,
+      baseline,
+      staging,
+      afterCommit() {
+        throw new Error('lost receipt');
+      },
+    }),
+    /lost receipt/
+  );
+  await fs.rm(staging, { recursive: true });
+  db.exec("UPDATE items SET value='newer' WHERE id=1");
+  await mergeTaskDatabases(options);
+  assert.deepEqual(
+    db
+      .prepare('SELECT value FROM items ORDER BY id')
+      .all()
+      .map(row => row.value),
+    ['newer', 'different', 'second']
+  );
+});
+
+test('new database publication recognizes the winning inode across a lost acknowledgement', { timeout: 15000 }, async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'publication-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const sqlite = path.join(root, 'store');
+  const name = 'state_5.sqlite';
+  const options = { sqlite, sessionId: 'first' };
+  const work = await prepareTaskDatabases(options);
+  const { baseline } = forkPaths(sqlite, options.sessionId);
+  const db = new DatabaseSync(path.join(work, name));
+  db.exec("CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT,value TEXT); INSERT INTO items VALUES(1,'original')");
+  db.close();
+  const staging = await fs.mkdtemp(path.join(root, 'merge-'));
+  await assert.rejects(
+    mergeDatabase({
+      name,
+      sqlite,
+      work,
+      baseline,
+      staging,
+      afterCommit() {
+        throw new Error('interrupted');
+      },
+    }),
+    /interrupted/
+  );
+  const host = new DatabaseSync(path.join(sqlite, name));
+  t.after(() => host.close());
+  host.exec("UPDATE items SET value='newer'");
+  await mergeTaskDatabases(options);
+  assert.equal((await fs.stat(path.join(sqlite, name))).nlink, 1);
+  assert.deepEqual(
+    host
+      .prepare('SELECT value FROM items')
+      .all()
+      .map(row => row.value),
+    ['newer']
+  );
+});

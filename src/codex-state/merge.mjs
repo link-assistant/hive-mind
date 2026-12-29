@@ -1,6 +1,7 @@
 /** Three-way merge for stock Codex SQLite stores. Run in the maintenance worker,
  * after the container stops. Values (including blobs and i64s) stay in SQL. */
 import fs from 'node:fs/promises';
+import { recordCheckpoint, recoverCheckpoint, recoverCreation } from './checkpoint.mjs';
 import path from 'node:path';
 import { checkDatabase, inspectSet, openDatabase, sameSnapshot, snapshot } from './sqlite.mjs';
 
@@ -210,10 +211,13 @@ function applyChanges(db, name, hasBase) {
   for (const table of remaining) mergeTable(db, shapes[table]);
 }
 
-export async function mergeDatabase({ name, sqlite, work, baseline, staging }) {
+export async function mergeDatabase({ name, sqlite, work, baseline, staging, afterCommit }) {
   const target = path.join(sqlite, name);
   const file = path.join(staging, name);
   const original = path.join(baseline, name);
+  const identities = path.join(baseline, '.' + name + '.ids');
+  await recoverCreation(original, target);
+  await recoverCheckpoint(identities, original, target);
   const previous = await inspectSet(original);
   if (previous.length && previous[0].suffix !== '') throw new Error('Incomplete Codex SQLite baseline.');
   const current = await inspectSet(target);
@@ -231,18 +235,19 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging }) {
   if (!current.length) {
     // A first run (including recovery) has no schema to merge into. Publish
     // only a complete SQLite backup, without replacing a racing creator.
-    const publish = path.join(staging, 'publish');
-    await fs.copyFile(file, publish);
+    const publish = original + '.publish';
+    await fs.rename(file, original + '.first');
+    await fs.copyFile(original + '.first', publish, fs.constants.COPYFILE_EXCL);
     await fs.link(publish, target);
-    await fs.unlink(publish);
+    await afterCommit?.();
+    await recoverCreation(original, target);
   } else {
     if (current[0].suffix !== '') throw new Error('Refusing to overwrite orphaned SQLite sidecars.');
     const db = openDatabase(target, false);
     try {
       db.prepare('ATTACH DATABASE ? AS incoming').run(file);
       db.prepare('ATTACH DATABASE ? AS original').run(previous.length ? original : ':memory:');
-      const identities = path.join(baseline, '.' + name + '.ids');
-      await inspectSet(identities);
+
       db.prepare('ATTACH DATABASE ? AS identity').run(identities);
       // A cascade could erase unrelated host rows added after launch. Apply
       // explicit task deltas only, then validate the entire graph at commit.
@@ -251,6 +256,7 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging }) {
         applyChanges(db, name, previous.length > 0);
         if (db.prepare('PRAGMA main.foreign_key_check').get()) throw new Error('Codex SQLite merge would break a foreign key.');
         checkDatabase(db);
+        await recordCheckpoint(db, original, file);
         db.exec('COMMIT');
       } catch (error) {
         try {
@@ -264,7 +270,9 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging }) {
       db.close();
     }
   }
-  // An interrupted batch or resumed container replays only subsequent edits.
-  await fs.rename(file, original);
+  if (current.length) {
+    await afterCommit?.();
+    await recoverCheckpoint(identities, original, target);
+  }
   return true;
 }

@@ -149,6 +149,7 @@
   "src/cli/telegram-bot.mjs": "ba586f24b8ce7bb1 attachment=35 bot=138 checks=2 dependency=3 hosting=1 http=4 identity=65 image=10 manager=3 package=1 process=2 social=1 telemetry=1",
   "src/cli/telegram-intake.mjs": "05d0c82c2bb0d821 bot=7 dependency=2 http=1",
   "src/cli/x-bot.mjs": "25661aa6d8b4b68b bot=2 dependency=2 hosting=2 http=2 identity=4",
+  "src/codex-state/checkpoint.mjs": "c8b8f8add7321f86 agent=2 dependency=3 image=2 process=2",
   "src/codex-state/daemon.mjs": "c5e60e575e52ec1d agent=1 dependency=3 identity=14",
   "src/codex-state/forks.mjs": "8675bb7c5638bdc4 dependency=4 identity=1",
   "src/codex-state/limit-recovery.mjs": "d599d9e7b5ecd395 attachment=4 dependency=5 identity=25",

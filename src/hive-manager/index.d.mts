@@ -89,6 +89,7 @@ export interface TaskEvidence {
     solveDecision?: { prUrl: string; at: string; decision: 'success' | 'stopped'; reason: string; checkedHeadSha?: string; logCommentId?: string };
     retries?: number;
     reconnects?: number;
+    reconnectScan?: { from: number | null; to: number | null; complete: boolean; indexedThrough?: number; rotations?: number; beforeRotation?: number; unverifiedIndex?: number };
     repeatedCommands?: number[];
     repeatedToolCalls?: number[];
     repeatedMessages?: number[];

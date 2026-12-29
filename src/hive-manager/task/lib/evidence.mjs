@@ -1,3 +1,4 @@
+import { reconnectEvent, reconnectMessage } from '../../../recovery/event-index.mjs';
 import { checkoutPhases } from '../../../lib/cli/solve/checkout-progress.mjs';
 import { latestWorker } from '../../../lib/sessions/worker-progress.mjs';
 import { readAgentLimit } from '../../../lib/agents/codex/agent-limit-log.mjs';
@@ -36,7 +37,11 @@ export async function readAttemptEvidence(file, start, end, maxBytes = evidenceB
       const read = await handle.read(prefix, 0, prefix.length, start);
       for (const line of prefix.toString('utf8', 0, read.bytesRead).split('\n').slice(0, -1)) initialLimit = readAgentLimit(stripSessionLogPrefix(line)) ?? initialLimit;
     }
-    return { available: true, bounded: offset > start || (Number.isFinite(end) && end > info.size), text, ...(initialLimit && { initialLimit }) };
+    const short = Number.isFinite(end) && end > info.size;
+    const unterminated = buffer.at(-1) !== 10;
+    const from = offset === start ? offset : firstNewline < 0 ? stop : offset + buffer.indexOf(10) + 1;
+    const bounds = { from, to: stop, partial: offset > start || short || unterminated, short, unterminated, file: info.dev + '/' + info.ino };
+    return { available: true, bounded: offset > start || short, bounds, text, ...(initialLimit && { initialLimit }) };
   } catch {
     return { available: false };
   } finally {
@@ -107,7 +112,7 @@ function streamActivity(lines) {
     }
     provider.stream(event);
     if (!(typeof event.type === 'string' && event.type.startsWith('item.')) && /"(?:command|cmd)"\s*:/.test(message)) legacy.push(message);
-    if (event.type === 'error' && /^Reconnecting\.{3}\s+\d+\/\d+/.test(event.message)) reconnects++;
+    if (reconnectEvent(event)) reconnects++;
     if (event.type === 'item.completed' && ['command_execution', 'mcp_tool_call'].includes(event.item?.type)) {
       const item = event.item;
       const key = item.command ? JSON.stringify(item.command) : item.tool ? JSON.stringify([item.server, item.tool, item.arguments]) : null;
@@ -198,7 +203,7 @@ export function summarizeTaskEvidence({ available, bounded, text = '', initialLi
   const confirmed = attempt.exitCode === 0 && event?.phase === 'finished' && event.decision === 'success' && ['auto-merged', 'merged', 'mergeable'].includes(event.reason);
   const providerRetries = new Set(lines.filter(line => /^(?:\[STDERR\]\s*)?[^{}"\n]{0,300}responses_retry: retrying response stream/.test(line))).size;
   const retries = output.filter(line => /Retry \d+ in .{1,240}\((?:session preserved|resume requested)\b/.test(line)).length;
-  const reconnects = activity.reconnects + output.filter(line => line.includes('Reconnecting... waiting for network')).length;
+  const reconnects = activity.reconnects + output.filter(reconnectMessage).length;
   const { repeatedCommands, failedCommands } = activity;
   const counts = Object.fromEntries(Object.entries(activity.diagnostics).filter(([, n]) => n));
   if (Object.keys(counts).length) launch.toolEvidence = counts;

@@ -705,6 +705,10 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       sessionInfo.logPath = statusResult.logPath;
       persistSessionSnapshot(sessionName, sessionInfo);
     }
+    if (statusResult?.uuid && statusResult.logPath) {
+      const { indexSessionEvents } = await import('../../../recovery/event-index.mjs');
+      void indexSessionEvents(statusResult, { home: options.homeDir, verbose });
+    }
     // Issue #2154: the same status record carries start-command's *execution*
     // UUID — the only identifier `$ --list` prints. A session launched before
     // this fix (or by a start-command whose banner we could not parse) has

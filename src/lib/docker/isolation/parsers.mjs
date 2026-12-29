@@ -160,6 +160,7 @@ export function parseSessionStatusOutput(output) {
       ...(Array.isArray(history) ? { sessionNameHistory: history.filter(name => typeof name === 'string') } : {}),
       processIds,
       ...(Number.isSafeInteger(data?.attempt?.number) && data.attempt.number > 0 ? { attemptNumber: data.attempt.number } : {}),
+      ...(Number.isSafeInteger(data?.attempt?.logOffset) && data.attempt.logOffset >= 0 ? { attemptLogOffset: data.attempt.logOffset } : {}),
       ...(Number.isInteger(data?.options?.resumeCount) ? { resumeCount: data.options.resumeCount } : {}),
       ...(data?.dockerState ? { dockerState: data.dockerState } : {}),
       ...(typeof data?.paused === 'boolean' ? { paused: data.paused } : {}),

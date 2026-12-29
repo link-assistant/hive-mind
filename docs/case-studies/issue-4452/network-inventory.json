@@ -941,6 +941,7 @@
   "src/orchestrator/lib/workers.mjs": "709eb17920b6b885 dependency=3 process=3",
   "src/recovery/attach-log.mjs": "3833561fb07a47fc attachment=2 dependency=1",
   "src/recovery/attempt-log.mjs": "f4841576acf7a2ec agent=4 attachment=4 dependency=5 http=1 identity=1",
+  "src/recovery/event-index.mjs": "662a508b7db87811 dependency=6",
   "src/recovery/ownership.mjs": "f6d424ac5c42c028 dependency=6 http=1 image=2 process=2",
   "src/recovery/quarantine.py": "dad18c61b3179d4b dependency=3",
   "src/recovery/run-changes.mjs": "70b96a9ba81850d1 dependency=3",

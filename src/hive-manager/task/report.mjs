@@ -62,6 +62,7 @@ function incidentContext(task, attempt, evidence) {
   if (evidence.child) lines.push('AI tool exit code ' + evidence.child.code);
   if (!evidence.launchFailure && /^(?:memory-exhaustion(?: \((?:cgroup-oom-killer|v8-heap-limit|docker-oom-killed)\))?|out-of-memory|signal \(SIG(?:KILL|ABRT|TERM|INT)(?:; cause unknown)?\))$/.test(attempt.exitReason)) lines.push('exitReason ' + attempt.exitReason);
   for (const [name, fields, source] of [
+    ['Reconnect scan', ['from', 'to', 'indexedThrough', 'rotations', 'beforeRotation', 'complete'], evidence.reconnectScan],
     ['Checkout', ['attempt', 'percent', 'objects', 'total', 'cloneMs'], evidence.checkout],
     ['cgroupMemory', ['limitBytes', 'peakBytes', 'oomEvents', 'oomKills'], attempt.cgroupMemory],
     ['exitEvidence', ['daemonRestart', 'mainOom'], attempt.exitEvidence],

@@ -1,3 +1,4 @@
+import { reconnectCoverage } from '../../../recovery/event-index.mjs';
 import { readDecision } from '../../../recovery/terminal.mjs';
 import { correlatedEvents } from './correlated-events.mjs';
 import { discoverTaskLinks } from '../../../lib/sessions/task-links.mjs';
@@ -95,6 +96,7 @@ export async function attemptEvidence(task, attempts, attempt, maxBytes) {
   const links = context && excerpt.available ? discoverTaskLinks(excerpt.text, context) : {};
   const decision = await readDecision({ ...attempt, prUrl: attempt.prUrl || task.prUrl, issueUrl: attempt.issueUrl || task.issueUrl, url: attempt.url || task.url });
   const result = { ...summarizeTaskEvidence(excerpt, attempt), ...links };
+  Object.assign(result, await reconnectCoverage(task, attempt, excerpt, result.reconnects));
   if (decision) {
     result.solveDecision = decision;
     const linked = result.prUrl || attempt.prUrl || task.prUrl || (context?.type === 'pull' && task.url);

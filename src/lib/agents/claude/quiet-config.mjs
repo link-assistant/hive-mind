@@ -11,7 +11,7 @@ import { CLAUDE_AUTO_MODE_DISABLE_PERMISSIONS, CLAUDE_MEMORY_DISABLE_ENV, CLAUDE
 // governed by the same kind of policy module, for the same reason.
 import { CLAUDE_AUXILIARY_DISABLE_ENV } from '../auxiliary-model-calls-policy.mjs';
 import { CLAUDE_CLOUD_DISABLE_ENV, CLAUDE_CLOUD_DISABLE_SETTINGS } from './cloud-policy.mjs';
-import { agentConfigAuditScopes } from '../config/audit-paths.mjs';
+import { agentConfigAuditScopes } from '../config/audit-scopes.mjs';
 import { buildClaudePromptCacheEnv, CLAUDE_PROMPT_CACHE_DEFAULTS, isClaudePromptCacheTtl } from './prompt-cache.mjs';
 
 export const REQUIRED_CLAUDE_QUIET_ENV = Object.freeze({

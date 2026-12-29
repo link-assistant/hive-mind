@@ -3,7 +3,8 @@
 // Extracted from lib/agents/tools/claude.mjs to maintain file line limits
 
 import { formatCost } from '../../../github/cost-info.mjs';
-import { formatNumber, calculateSessionTokens } from '../../tools/claude.mjs';
+import { formatNumber } from './model-utils.mjs';
+import { calculateSessionTokens } from './session-tokens.mjs';
 import { reportError } from '../../../telemetry/sentry.mjs';
 import Decimal from 'decimal.js-light';
 import { getCacheReadTokenCount, getCacheWriteTokenCount, getCumulativeContextInputTokens, getDisplayContextInputTokens, getExplicitContextFillInputTokens, getInputTokenCount, getOutputTokenCount, getRestoredContextInputTokens } from '../../../prompts/context-fill.mjs';

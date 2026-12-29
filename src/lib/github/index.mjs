@@ -640,7 +640,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
     let modelUsageForComment = null;
     if (!isAntigravityTool(tool) && totalCostUSD === null && sessionId && tempDir && !errorMessage) {
       try {
-        const { calculateSessionTokens } = await import('../agents/tools/claude.mjs');
+        const { calculateSessionTokens } = await import('../agents/claude/runtime/session-tokens.mjs');
         const tokenUsage = await calculateSessionTokens(sessionId, tempDir, resultModelUsage);
         if (tokenUsage) {
           if (tokenUsage.totalCostUSD !== null && tokenUsage.totalCostUSD !== undefined) {

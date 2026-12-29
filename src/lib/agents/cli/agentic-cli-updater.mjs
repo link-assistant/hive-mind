@@ -338,7 +338,7 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
         return { status: 'throttled', updated: [], upToDate: [], failed: [] };
       }
 
-      const getActiveTasks = getActiveTasksImpl ?? (await import('../../cli/cleanup/os.mjs')).getActiveTasks;
+      const getActiveTasks = getActiveTasksImpl ?? (await import('../../cli/cleanup/active-tasks.mjs')).getActiveTasks;
       const activeTasks = (await getActiveTasks({ resolveBranches: false, excludeDocker: true })).filter(task => task.isolation !== 'docker');
       if (activeTasks.length > 0) {
         if (verbose && log) await log(`[VERBOSE] agentic-cli-updater: ${activeTasks.length} active task(s); deferring the CLI refresh`);

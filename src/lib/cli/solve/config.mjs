@@ -15,7 +15,7 @@ import { SHARE_GEOLOCATION_OPTION } from '../../prompts/geolocation-policy.mjs';
 import { detectMalformedFlags } from '../option-suggestions.mjs';
 import { defaultModels, buildModelOptionDescription, resolveDefaultFallbackModel } from '../../../models/index.mjs';
 import { validateBranchName } from '../../github/repositories/branch.mjs';
-import { getDefaultEscalationRange, isEscalateEnabled, resolveEscalationConfig, supportsModelEscalation } from '../../github/solve/escalate.mjs';
+import { getDefaultEscalationRange, isEscalateEnabled, resolveEscalationConfig, supportsModelEscalation } from '../../github/solve/escalation-plan.mjs';
 import { getLinoYargsFactory, hideBin, normalizeCliArgs, parseCliArgumentsWithLino } from '../arguments.mjs';
 import { normalizeThinkLevel, ADAPTIVE_THINK_LEVEL } from '../../agents/think-level.mjs';
 import { supportsAdaptiveThinking } from '../../config/config.mjs';
@@ -1224,7 +1224,7 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
   // --escalate / --escalate-from / --escalate-steps normalization (issue #1885)
   // The bare `--escalate` flag is a string-typed option, so yargs yields `true`
   // (or an empty string) for a value-less flag. Canonicalize that to the default
-  // range so downstream parsing in lib/github/solve/escalate.mjs sees a meaningful
+  // range so downstream parsing in lib/github/solve/escalation-plan.mjs sees a meaningful
   // value. We also validate the range/steps eagerly here so misuse fails fast at
   // config time rather than mid-solve.
   {
@@ -1281,7 +1281,7 @@ export const parseArguments = async (_yargs = getLinoYargsFactory(), hideBinFn =
   // Escalate mode (issue #1885): when enabled and the user did not explicitly
   // pin a model, the very first regular solve session should run on the cheapest
   // tier in the plan (the range's lower bound). The restart loop in
-  // lib/github/solve/escalate.mjs then escalates upward while unfinished work remains.
+  // lib/github/solve/escalation-plan.mjs then escalates upward while unfinished work remains.
   // An explicit --model always wins (the user pinned the worker model on
   // purpose), so only override the resolved default.
   if (isEscalateEnabled(argv) && !modelExplicitlyProvided && supportsModelEscalation(argv.tool)) {

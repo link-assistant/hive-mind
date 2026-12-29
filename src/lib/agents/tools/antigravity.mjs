@@ -37,7 +37,8 @@ const defaultCommand = () => process.env.ANTIGRAVITY_PATH || 'agy';
 const noop = async () => {};
 export { resolveAntigravityEffort } from '../antigravity/runtime.mjs';
 
-export const formatAntigravityFrame = content => JSON.stringify({ event: 'user', message: { content } }) + '\n';
+import { formatAntigravityFrame, buildAntigravityProviderSettings } from '../antigravity/runtime.mjs';
+export { formatAntigravityFrame, buildAntigravityProviderSettings };
 
 export const readAntigravityCapabilities = async (command = defaultCommand(), { run = execFileAsync } = {}) => {
   const { stdout, stderr } = await run(command, ['--help'], { timeout: 10_000, env: { ...process.env, ...ANTIGRAVITY_HEADLESS_ENV } });
@@ -89,14 +90,6 @@ export const buildAntigravityInvocation = ({ capability, argv, prompt, workspace
   args.push(`--print=${userPrompt}`);
   return { args, input: '', format, nativeGoal };
 };
-
-export function buildAntigravityProviderSettings({ model, env }) {
-  const formal = isFormalAiModel(model);
-  if (!formal && !env.GEMINI_API_KEY) return {};
-  const settings = { modelProvider: 'gemini' };
-  if (formal) settings.customModelsConfig = { customModels: { [FORMAL_AI_MODEL_ALIAS]: { modelName: FORMAL_AI_MODEL_ALIAS, toolFormatterType: 'TOOL_FORMATTER_TYPE_NONE' } } };
-  return settings;
-}
 
 const readAntigravityConfig = async file => {
   try {

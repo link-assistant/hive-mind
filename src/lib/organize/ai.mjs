@@ -13,8 +13,8 @@ import { resolveCodexReasoningEffort } from '../agents/codex/runtime/options.mjs
 import { resolveRuntimeCodexReasoningEffort } from '../agents/codex/runtime/reasoning.mjs';
 import { getClaudeEnv, getThinkingLevelToTokens } from '../config/config.mjs';
 import { logFinalPrompts } from '../logging/prompt-log.mjs';
-import { buildAntigravityPlanningInvocation } from '../agents/antigravity/planning.mjs';
-import { resolveAntigravityEffort } from '../agents/tools/antigravity.mjs';
+import { buildAntigravityPlanningInvocation } from '../agents/antigravity/runtime.mjs';
+import { resolveAntigravityEffort } from '../agents/antigravity/runtime.mjs';
 import { isFormalAiModel } from '../formal-ai/model.mjs';
 import { resolveFormalAiToolExecution } from '../formal-ai/index.mjs';
 import { buildGeolocationEnv, withGeolocationPolicy } from '../prompts/geolocation-policy.mjs';

@@ -67,3 +67,22 @@ export const validateAntigravityEffort = ({ model, mappedModel, effort, liveMode
   }
   return null;
 };
+
+export const formatAntigravityFrame = content => JSON.stringify({ event: 'user', message: { content } }) + '\n';
+export function buildAntigravityProviderSettings({ model, env }) {
+  const formal = isFormalAiModel(model);
+  if (!formal && !env.GEMINI_API_KEY) return {};
+  const settings = { modelProvider: 'gemini' };
+  if (formal) settings.customModelsConfig = { customModels: { [FORMAL_AI_MODEL_ALIAS]: { modelName: FORMAL_AI_MODEL_ALIAS, toolFormatterType: 'TOOL_FORMATTER_TYPE_NONE' } } };
+  return settings;
+}
+
+const planningDenyRules = ['command(*)', 'read_file(*)', 'write_file(*)', 'read_url(*)', 'execute_url(*)', 'mcp(*/*)', 'unsandboxed(*)'];
+
+export function buildAntigravityPlanningInvocation({ model, userPrompt, schema, env, effort }) {
+  const settings = { ...buildAntigravityProviderSettings({ model, env }), allowNonWorkspaceAccess: false, toolPermission: 'strict', permissions: { deny: planningDenyRules } };
+  const args = ['--disable-slash-commands', '--settings', JSON.stringify(settings), '--input-format', 'stream-json', '--output-format', 'stream-json'];
+  args.push(...buildAntigravityModelArgs(model, effort).args);
+  if (schema) args.push('--json-schema', JSON.stringify(schema));
+  return { command: env.ANTIGRAVITY_PATH || 'agy', args, input: formatAntigravityFrame(userPrompt), format: 'duplex', env: { ...env, ...ANTIGRAVITY_HEADLESS_ENV } };
+}

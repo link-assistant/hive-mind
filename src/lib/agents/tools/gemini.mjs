@@ -521,6 +521,7 @@ const runTask = async (params, taskEnv) => {
         cwd: tempDir,
         stdin: combinedPrompt,
         mirror: false,
+        capture: false,
         env: geminiEnv,
       })`${geminiCommand} ${geminiArgList}`;
       routerStream = streamWithRouterAuthenticationGuard({ command: execCommand, tool: 'gemini', env: geminiEnv, cwd: tempDir, log });

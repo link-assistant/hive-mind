@@ -661,6 +661,7 @@ const runTask = async (params, taskEnv) => {
           cwd: tempDir,
           stdin: 'pipe',
           mirror: false,
+          capture: false,
           env: agentEnv,
         });
         execCommand = commandRunner`${toolInvocation.command} ${agentArgs}`;
@@ -674,6 +675,7 @@ const runTask = async (params, taskEnv) => {
         const commandRunner = $({
           cwd: tempDir,
           mirror: false,
+          capture: false,
           env: agentEnv,
         });
         execCommand = commandRunner`cat ${promptFile} | ${toolInvocation.command} ${agentArgs}`;

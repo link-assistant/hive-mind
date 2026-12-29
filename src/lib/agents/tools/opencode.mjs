@@ -366,7 +366,7 @@ const runTask = async (params, taskEnv) => {
       // Pipe the prompt file to opencode via stdin
       await assertSharedToolData({ tool: 'opencode', env: opencodeEnv });
       assertRouterTaskAuthentication({ tool: 'opencode', cwd: tempDir, env: opencodeEnv });
-      const commandRunner = $({ cwd: tempDir, mirror: false, env: opencodeEnv });
+      const commandRunner = $({ cwd: tempDir, mirror: false, capture: false, env: opencodeEnv });
       execCommand = commandRunner`cat ${promptFile} | ${toolInvocation.command} ${opencodeArgs}`;
 
       routerStream = streamWithRouterAuthenticationGuard({ command: execCommand, tool: 'opencode', env: opencodeEnv, cwd: tempDir, log });

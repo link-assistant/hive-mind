@@ -75,6 +75,17 @@ export function resolveRouterAuthenticationError(error, options) {
 
 /** Arm before any post-command await; close also covers unconsumed output. */
 export function streamWithRouterAuthenticationGuard({ command, tool, env, cwd, log, cancelCommand = runner => runner.kill?.('SIGKILL') }) {
+  // command-stream can emit a synthetic exit before rejecting its own
+  // completion promise. Observe eagerly, including lazy stream startup.
+  let completion;
+  const observe = () => {
+    if (!completion && command.promise)
+      completion = command.promise.then(
+        () => null,
+        cause => ({ cause })
+      );
+  };
+  observe();
   let stopping = Promise.resolve();
   let stopRequested = false;
   let completed = false;
@@ -106,9 +117,17 @@ export function streamWithRouterAuthenticationGuard({ command, tool, env, cwd, l
       if (!guard.violation) {
         const output = command.stream();
         iterator = output[Symbol.asyncIterator]?.() ?? output[Symbol.iterator]();
+        let terminal;
         for (;;) {
-          const next = await iterator.next();
+          const pending = iterator.next();
+          observe();
+          const next = await pending;
+          observe();
           if (next.done) break;
+          if (next.value?.type === 'exit') {
+            terminal ??= next.value;
+            continue;
+          }
           if (next.value?.type === 'stdout' || next.value?.type === 'stderr') {
             const confirmation = confirmToolStart();
             if (confirmation) await confirmation;
@@ -116,6 +135,13 @@ export function streamWithRouterAuthenticationGuard({ command, tool, env, cwd, l
           yield next.value;
         }
         completed = true;
+        const failure = await completion;
+        if (failure) {
+          const childExit = await command.waitForExit?.();
+          const code = Number.isInteger(childExit?.code) ? childExit.code : 'unknown';
+          throw Object.assign(new Error(`Command stream failed (child exit ${code})`, failure), { code: 'COMMAND_STREAM_FAILED', childExit });
+        }
+        if (terminal) yield terminal;
       }
     } finally {
       // Cancel before returning the underlying iterator. command-stream can

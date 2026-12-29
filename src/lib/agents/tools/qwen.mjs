@@ -596,6 +596,7 @@ const runTask = async (params, taskEnv) => {
       const launch = dollar({
         cwd: tempDir,
         mirror: false,
+        capture: false,
         env: qwenEnv,
       });
       const execCommand = isRouterAuthGuardRequired(qwenEnv) ? launch`sh -c ${commandScript}` : launch`sh -lc ${commandScript}`;

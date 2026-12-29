@@ -47,3 +47,25 @@ test('aborting the Codex consumer stops the shell and descendants in separate pr
     []
   );
 });
+
+test('capture failure cannot masquerade as a child exit or escape as an unhandled rejection', async () => {
+  for (const tool of ['codex', 'gemini', 'agent', 'claude', 'qwen', 'opencode', 'agy']) {
+    const cause = Object.assign(new RangeError('injected'), { code: 'ERR_STRING_TOO_LONG' });
+    const command = {
+      async *stream() {
+        this.promise = Promise.reject(cause);
+        await delay(1);
+        yield { type: 'exit', code: 1 };
+      },
+      waitForExit: async () => ({ code: 0, signal: null }),
+    };
+    const events = [];
+    await assert.rejects(
+      async () => {
+        for await (const event of streamWithRouterAuthenticationGuard({ command, tool, env: {} })) events.push(event);
+      },
+      error => error.code === 'COMMAND_STREAM_FAILED' && error.cause === cause && error.childExit.code === 0
+    );
+    assert.deepEqual(events, []);
+  }
+});

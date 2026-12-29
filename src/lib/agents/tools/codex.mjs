@@ -789,6 +789,7 @@ const runTask = async (params, taskEnv) => {
       const launch = $({
         cwd: tempDir,
         mirror: false,
+        capture: false,
         env: codexEnv,
       });
       // A login profile must not replace the Router environment after admission.

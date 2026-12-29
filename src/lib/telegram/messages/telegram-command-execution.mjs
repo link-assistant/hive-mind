@@ -1,3 +1,4 @@
+import { gateRecorder } from '../isolation.mjs';
 import { failedLaunchDetails, startupEvidence } from '../../cli/tasks/launch-failure.mjs';
 import { DEFAULT_TOOL } from '../../agents/default-tool.mjs';
 import { spawn } from 'child_process';
@@ -140,11 +141,12 @@ export function buildExecuteAndUpdateMessage(deps) {
       trackSession(session, sessionInfo, VERBOSE);
       await safeEdit(formatStartingWorkSessionMessage({ sessionName: session, isolationBackend: iso.backend, infoBlock, locale }));
       try {
-        result = await iso.runner.executeWithIsolation(commandName, args, { backend: iso.backend, sessionId: session, tool, verbose: VERBOSE, signal: deps.signal, stopPending: () => Boolean(sessionInfo.stopPending || sessionInfo.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, CONTAINER_RESOURCE_LIMITS) });
+        result = await iso.runner.executeWithIsolation(commandName, args, { backend: iso.backend, sessionId: session, tool, verbose: VERBOSE, signal: deps.signal, recordGate: gateRecorder(deps.sessionStore, session, sessionInfo), stopPending: () => Boolean(sessionInfo.stopPending || sessionInfo.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, CONTAINER_RESOURCE_LIMITS) });
       } finally {
         delete sessionInfo.launchOwned;
       }
       if (result.success && sessionInfo) {
+        if (result.launchGate) sessionInfo.launchGate = result.launchGate;
         if (result.startupTimings) sessionInfo.startup = startupEvidence({ timings: result.startupTimings });
         markLaunchCompleted(sessionInfo);
         if (Number.isFinite(result.containerFilesystemStartBytes)) sessionInfo.containerFilesystemStartBytes = result.containerFilesystemStartBytes;

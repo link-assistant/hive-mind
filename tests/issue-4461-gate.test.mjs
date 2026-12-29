@@ -105,3 +105,77 @@ test('unknown post-release state cannot cause a second launch or removal', async
   assert.equal(await gate.release(options), null);
   assert.equal(releases, 1);
 });
+
+import { observeLaunchGate, reconcileLaunchGate } from '../src/lib/docker/isolation/gate-control.mjs';
+import { gateRecorder } from '../src/lib/telegram/isolation.mjs';
+import { serializeSessionInfo, deserializeSessionInfo } from '../src/lib/sessions/store.mjs';
+import { formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
+import { fileURLToPath } from 'node:url';
+
+test('a supervisor restart reconciles setup, release, timeout and actual entry by immutable identity', async t => {
+  const sessionId = randomUUID();
+  const path = buildDockerStartGatePath(sessionId) + '.' + token;
+  t.after(() => rm(path + '.exec', { force: true }));
+  const info = { launchPending: true, isolationBackend: 'docker', sessionId };
+  let saved;
+  const store = {
+    persist(name, value, opts) {
+      assert.equal(name, sessionId);
+      assert.ok(opts.confirm);
+      saved = serializeSessionInfo(value);
+      return true;
+    },
+  };
+  const write = gateRecorder(store, sessionId, info);
+  let owned = true;
+  let suffix;
+  const run = async ([action, target]) => {
+    if (action === 'inspect') return id + (owned ? ' running owned' : ' running');
+    assert.equal(action, 'cp');
+    if (target === id + ':' + path + suffix) return '';
+    return access(target.slice(id.length + 1));
+  };
+  const observe = (sid, gate) => observeLaunchGate(sid, gate, run);
+  assert.ok(await write({ phase: 'preparing', id, token }, [], null));
+  const abandoned = deserializeSessionInfo(saved);
+  suffix = '.expired';
+  await reconcileLaunchGate(abandoned, { observe });
+  assert.equal(abandoned.startup.wrapperExit, 124);
+  assert.match(formatSessionCompletionMessage({ sessionName: sessionId, sessionInfo: abandoned, exitCode: 124 }), /before the command started/);
+  const uuid = randomUUID();
+  await write({ phase: 'authorizing', id, token }, [], uuid);
+  const resumed = deserializeSessionInfo(saved);
+  assert.equal(resumed.executionUuid, uuid);
+  suffix = '.accepted';
+  owned = false;
+  assert.equal(await reconcileLaunchGate(resumed, { observe }), false);
+  assert.equal(resumed.launchPending, true);
+  owned = true;
+  assert.ok(await reconcileLaunchGate(resumed, { observe }));
+  assert.equal(resumed.launchGate.phase, 'accepted');
+  assert.ok(!resumed.launchedAt);
+  const cli = fileURLToPath(new URL('../src/cli/fix.mjs', import.meta.url));
+  await exec(process.execPath, ['--max-old-space-size=96', cli, '--help'], { env: { ...process.env, HIVE_SETUP_ID: token, HIVE_MIND_PARENT_SESSION_ID: sessionId } });
+  assert.ok(await reconcileLaunchGate(resumed, { observe }));
+  assert.ok(resumed.launchedAt);
+  assert.equal(resumed.launchGate.phase, 'executed');
+  assert.equal(await reconcileLaunchGate(resumed, { observe: assert.fail }), false);
+});
+
+test('the wrapper must still be live after the checkpoint and before each copy', async () => {
+  let live = true;
+  const gate = dockerLaunchGate({
+    sessionId: randomUUID(),
+    token,
+    run: async args => {
+      if (args[0] === 'inspect') return id + ' running owned';
+      assert.equal(args[1], id);
+      if (!live) throw new Error('container gone');
+    },
+  });
+  await gate.ready(options);
+  await gate.checkHeld();
+  await assert.rejects(gate.checkHeld({ stopPending: () => true }), { code: 'ECANCELED' });
+  live = false;
+  await assert.rejects(gate.checkHeld(), { code: 'EIO' });
+});

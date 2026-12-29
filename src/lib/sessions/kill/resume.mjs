@@ -258,6 +258,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
         logPath,
         // Completion and tool-id caches describe the previous attempt.
         completionNotifiedAt: undefined,
+        launchGate: undefined,
         completionDelivery: undefined,
         completionExitCode: undefined,
         completionStatus: undefined,

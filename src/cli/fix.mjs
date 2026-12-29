@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import '../lib/docker/isolation/task-exec.mjs';
 import { selectCliTarget } from '../lib/git-hosting/context.mjs';
 
 /**

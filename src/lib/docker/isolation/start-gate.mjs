@@ -16,7 +16,7 @@ export function buildDockerStartGatedCommand(taskCommand, sessionId, { failClose
   if (!gatePath) return launch;
   const handshake = token ? `gate="$gate".${shellQuote(token)}; (set -C; : > "$gate.ready") || exit 124; ` : '';
   const receipt = token ? 'mv "$gate" "$gate.accepted" || exit 124; ' : 'rm -f "$gate"; ';
-  const requireGate = failClosed ? '[ -e "$gate" ] || exit 124; ' : '';
+  const requireGate = failClosed ? (token ? '[ -e "$gate" ] || { : > "$gate.expired"; exit 124; }; ' : '[ -e "$gate" ] || exit 124; ') : '';
   return `gate=${shellQuote(gatePath)}; trap 'exit 143' TERM HUP; trap 'exit 130' INT; ${handshake}i=0; while [ ! -e "$gate" ] && [ "$i" -lt ${DOCKER_START_GATE_WAIT_TENTHS} ]; do i=$((i+1)); sleep 0.1; done; ${requireGate}${receipt}${launch}`;
 }
 

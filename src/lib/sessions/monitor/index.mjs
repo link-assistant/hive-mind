@@ -71,6 +71,7 @@ import { enforceContainerDiskLimitForSession as enforceContainerDiskLimit, forma
 import { runDockerCpuPenaltyPass, formatDockerCpuPenaltySection } from '../../docker/cpu-penalty.mjs';
 import { applyDockerTaskContainerCompletionAction, buildDockerTaskContainerCompletionAction, retainStoppedDockerTask } from './docker-completion.mjs';
 import { finishCodexTask } from '../../../codex-state/forks.mjs';
+import { reconcileLaunchGate } from '../../docker/isolation/gate-control.mjs';
 import { settleRemovedForks, writerMayBeAlive } from '../../docker/isolation/failed-launch-cleanup.mjs';
 import { prepareCodexForkCompletionCleanup } from './codex-sqlite-cleanup.mjs';
 export { applyDockerTaskContainerCompletionAction, buildDockerTaskContainerCompletionAction, DEFAULT_DOCKER_TASK_CONTAINER_KEEP_POLICY, DOCKER_TASK_CONTAINER_KEEP_POLICIES, resolveDockerTaskContainerKeepPolicy } from './docker-completion.mjs';
@@ -706,6 +707,11 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     // when the status record is unavailable. Terminal $ statuses are
     // authoritative so completed screen sessions do not stay blocked.
     const state = await getIsolationSessionState(sessionName, sessionInfo, probeOptions);
+    if (activeSessions.get(sessionName) !== sessionInfo || dockerControlsInFlight.has(sessionName)) return;
+    if (sessionInfo.launchGate && (await reconcileLaunchGate(sessionInfo, { observe: options.observeLaunchGate }))) {
+      logEvent('session_launch_observed', { sessionName, phase: sessionInfo.launchGate.phase, executionUuid: sessionInfo.executionUuid });
+      await persistSessionSnapshot(sessionName, sessionInfo);
+    }
     if (activeSessions.get(sessionName) !== sessionInfo || dockerControlsInFlight.has(sessionName)) return;
     stillRunning = state.running;
     launchUnobserved = state.launchUnobserved === true;

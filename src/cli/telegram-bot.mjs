@@ -344,7 +344,7 @@ async function validateGitHubUrl(args, options = {}) {
 
 const recordLaunchFailure = failure => getSolveQueue({ verbose: VERBOSE }).recordLaunchFailure(failure);
 const launchAbortController = new AbortController();
-const executeWorkSession = buildExecuteAndUpdateMessage({ signal: launchAbortController.signal, resolveIsolation, ISOLATION_BACKEND, isolationRunner, CONTAINER_RESOURCE_LIMITS, VERBOSE, executeStartScreen, trackSession, untrackSession, recordLaunchFailure, AUTO_WATCH_MESSAGE, startAutoTerminalWatchForSession, bot, formatExecutingWorkSessionMessage, formatStartingWorkSessionMessage });
+const executeWorkSession = buildExecuteAndUpdateMessage({ sessionStore, signal: launchAbortController.signal, resolveIsolation, ISOLATION_BACKEND, isolationRunner, CONTAINER_RESOURCE_LIMITS, VERBOSE, executeStartScreen, trackSession, untrackSession, recordLaunchFailure, AUTO_WATCH_MESSAGE, startAutoTerminalWatchForSession, bot, formatExecutingWorkSessionMessage, formatStartingWorkSessionMessage });
 let otherDirectLaunches = 0;
 async function executeAndUpdateMessage(ctx, startingMessage, command, ...args) {
   if (instanceState?.isIntakePaused()) {
@@ -501,6 +501,7 @@ function ensureQueueExecuteCallback(queue) {
   queue.publishRetry = () => instanceState?.tick({ force: true });
   queue.executeCallback = createIsolationAwareQueueCallback(ISOLATION_BACKEND, isolationRunner, _t, createQueueExecuteCallback(executeStartScreen, _t), VERBOSE, CONTAINER_RESOURCE_LIMITS, untrackSession, {
     signal: launchAbortController.signal,
+    sessionStore,
     onLaunching: (item, sessionName, info) => queue.updateItemMessage(item, formatStartingWorkSessionMessage({ sessionName, isolationBackend: info.isolationBackend, infoBlock: item.infoBlock, locale: item.locale })),
     onLaunched: async (item, sessionId, sessionInfo) => {
       if (AUTO_WATCH_MESSAGE && sessionInfo.command === 'solve' && item.ctx) {

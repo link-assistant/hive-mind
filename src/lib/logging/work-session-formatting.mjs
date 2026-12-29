@@ -259,6 +259,9 @@ export function formatSessionCompletionMessage({ sessionName, sessionInfo, statu
     const requestedBy = sessionInfo?.stopRequestedBy ? ` (${String(sessionInfo.stopRequestedBy).replace(/\*/g, '')})` : '';
     statusEmojiOverride = '🛑';
     statusText = text(messageLocale, 'telegram.work_session_stopped', `Work session stopped by user${requestedBy}${exitSuffix}`, { requestedBy, exitCode: finalExitCode ?? '', signal: signal?.signal ?? '', exitSuffix });
+  } else if (sessionInfo?.launchGate?.phase === 'expired') {
+    statusEmojiOverride = '⚠️';
+    statusText = text(messageLocale, 'telegram.work_session_setup_expired', 'Docker setup timed out before the command started (exit code 124).');
   } else if (finalExitCode === null && !killed && (sessionInfo?.killRecoveryResumed || sessionInfo?.recoveryLifecycle)) {
     statusEmojiOverride = '⚠️';
     statusText = 'Work session ended; final outcome could not be confirmed';

@@ -6,6 +6,7 @@ import { issueParts } from '../lib/git-hosting/urls.mjs';
 import { buildUrl } from '../lib/git-hosting/hosts.mjs';
 // Import Sentry instrumentation first (must be before other imports)
 import '../instrument.mjs';
+import '../lib/docker/isolation/task-exec.mjs';
 import { ensureUseM } from '../lib/runtime/modules/use-m-bootstrap.mjs';
 import { wrapDollarWithGhRetry, execGhWithRetry } from '../lib/github/rate-limit.mjs'; // rate-limit marker (#1726). execGhWithRetry adds transient-network retry (#1756).
 import { normalizeRouting } from '../orchestrator/lib/options.mjs';

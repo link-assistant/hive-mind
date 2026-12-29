@@ -78,7 +78,7 @@ export async function resolveIsolation(perCommandIsolation, botIsolationBackend,
  * Create a queue execute callback that supports per-command isolation.
  * Falls back to the provided fallback callback when no isolation is active.
  */
-export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolationRunner, trackSession, fallbackCallback, verbose, containerResourceLimits = null, untrackSession = null, { signal, onLaunching, onLaunched } = {}) {
+export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolationRunner, trackSession, fallbackCallback, verbose, containerResourceLimits = null, untrackSession = null, { signal, onLaunching, onLaunched, sessionStore } = {}) {
   return async item => {
     const iso = await resolveIsolation(item.perCommandIsolation, botIsolationBackend, botIsolationRunner, verbose);
     if (iso) {
@@ -117,7 +117,7 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
       let r;
       try {
         await onLaunching?.(item, sid, info);
-        r = await iso.runner.executeWithIsolation(item.command || 'solve', item.args, { backend: iso.backend, sessionId: sid, tool, verbose, signal, stopPending: () => Boolean(info.stopPending || info.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, containerResourceLimits) });
+        r = await iso.runner.executeWithIsolation(item.command || 'solve', item.args, { backend: iso.backend, sessionId: sid, tool, verbose, signal, recordGate: gateRecorder(sessionStore, sid, info), stopPending: () => Boolean(info.stopPending || info.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, containerResourceLimits) });
       } finally {
         delete info.launchOwned;
         if (!r?.success) untrackSession?.(sid, verbose, failedLaunchDetails(r, r?.error || 'Launch failed'));
@@ -125,6 +125,7 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
       if (r.success) {
         delete info.launchPending;
         info.launchedAt = new Date().toISOString();
+        if (r.launchGate) info.launchGate = r.launchGate;
         if (r.startupTimings) info.startup = startupEvidence({ timings: r.startupTimings });
         if (r.executionUuid) info.executionUuid = r.executionUuid;
         info.containerFilesystemStartBytes = Number.isFinite(r.containerFilesystemStartBytes) ? r.containerFilesystemStartBytes : null;
@@ -135,5 +136,15 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
       return { ...r, cancelled: Boolean(signal?.aborted || info.stopPending || info.stopDeliveredAt), sessionId: sid, isolationBackend: iso.backend, output: r.output || `session: ${sid}` };
     }
     return fallbackCallback(item);
+  };
+}
+
+export function gateRecorder(store, name, info) {
+  if (!store) return undefined;
+  return async (gate, timings, uuid) => {
+    info.launchGate = gate;
+    info.startup = startupEvidence({ timings });
+    if (uuid) info.executionUuid = uuid;
+    return store.persist(name, info, { confirm: true });
   };
 }

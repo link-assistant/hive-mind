@@ -45,6 +45,15 @@ export function dockerLaunchGate({ sessionId, token, run = docker, delay = sleep
     } while (now() < until);
     throw failure('Timed out verifying Docker readiness', 'ETIMEDOUT');
   }
+  async function checkHeld({ signal, stopPending } = {}) {
+    signal?.throwIfAborted();
+    if (stopPending?.()) throw failure('Task stopped during setup', 'ECANCELED');
+    // Use the ID learned from the nonce, never a name that can be reassigned.
+    if (!id) throw failure('Setup identity unavailable', 'ESTALE');
+    await run(['exec', id, 'test', '-f', path + '.ready']).catch(cause => {
+      throw Object.assign(failure('Cannot verify the setup wrapper before copy', 'EIO'), { cause });
+    });
+  }
   // Only the first link can authorize execution. Read receipt even if the
   // response was lost. Docker cp works after a short-lived command exits.
   async function release({ signal, stopPending, mark }) {
@@ -67,9 +76,47 @@ export function dockerLaunchGate({ sessionId, token, run = docker, delay = sleep
   }
   return {
     ready,
+    checkHeld,
     release,
     get id() {
       return id;
     },
   };
+}
+
+// Recovery is read-only. The nonce binds this attempt to the immutable
+// container even when a sibling has since acquired the old session name.
+export async function observeLaunchGate(sessionId, gate, run = docker) {
+  if (!/^[0-9a-f-]{36}$/.test(sessionId) || !/^[0-9a-f]{32}$/.test(gate?.token) || !/^[0-9a-f]{64}$/.test(gate?.id)) return 'unknown';
+  const { token, id } = gate;
+  const format = '{{.Id}} {{.State.Status}} {{range .Config.Env}}{{if eq . "HIVE_SETUP_ID=' + token + '"}}owned{{end}}{{end}}';
+  const state = await run(['inspect', '--type', 'container', '--format', format, id]).catch(() => null);
+  if (!state || !state.startsWith(id + ' ') || !state.endsWith(' owned')) return 'unknown';
+  const path = buildDockerStartGatePath(sessionId) + '.' + token;
+  const has = suffix =>
+    run(['cp', id + ':' + path + suffix, '-']).then(
+      () => true,
+      () => false
+    );
+  if (await has('.exec')) return 'executed';
+  if (await has('.accepted')) return 'accepted';
+  if (await has('.expired')) return 'expired';
+  return 'unknown';
+}
+
+export async function reconcileLaunchGate(info, { observe = observeLaunchGate, now = Date.now } = {}) {
+  const gate = info.launchGate;
+  if (!gate || info.launchOwned || !['preparing', 'authorizing', 'accepted'].includes(gate.phase)) return false;
+  const phase = await observe(info.sessionId, gate);
+  if (info.launchGate !== gate || phase === 'unknown' || phase === gate.phase) return false;
+  // An observed acceptance must never regress to a failed pre-launch.
+  if (gate.phase === 'accepted' && phase !== 'executed') return false;
+  if (phase === 'expired') {
+    info.startup = { ...info.startup, stage: 'gate', code: 'ETIMEDOUT', wrapperExit: 124, cleanup: 'unconfirmed', retryable: false };
+  } else if (phase !== 'executed' && phase !== 'accepted') return false;
+  gate.phase = phase;
+  gate.observedAt = new Date(now()).toISOString();
+  delete info.launchPending;
+  if (phase === 'executed') info.launchedAt ??= gate.observedAt;
+  return true;
 }

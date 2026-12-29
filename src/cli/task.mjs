@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import '../lib/docker/isolation/task-exec.mjs';
 import { issueUrlFor, selectCliTarget } from '../lib/git-hosting/context.mjs';
 import { SHARE_GEOLOCATION_OPTION } from '../lib/prompts/geolocation-policy.mjs';
 import { promptText } from '../lib/prompts/prompt-text.mjs';

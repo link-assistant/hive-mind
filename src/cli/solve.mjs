@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Import Sentry instrumentation first (must be before other imports)
 import '../instrument.mjs';
+import '../lib/docker/isolation/task-exec.mjs';
 import { commandOutput } from '../lib/runtime/errors/transient-errors.mjs';
 import { ensureUseM } from '../lib/runtime/modules/use-m-bootstrap.mjs';
 const earlyArgs = process.argv.slice(2);

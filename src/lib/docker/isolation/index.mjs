@@ -627,14 +627,21 @@ export async function executeWithIsolation(command, args, options = {}) {
   let formalAiAttachError = null;
   let routerAttachError = null;
   if (gate) {
+    const checkpoint = async phase => {
+      if (!options.recordGate) return;
+      const ok = await options.recordGate({ id: gate.id, token: setupToken, phase }, startupTimings, result?.success ? parseStartCommandExecutionUuid(result.output) : null);
+      if (!ok) throw Object.assign(new Error('Could not persist Docker setup identity'), { code: 'EIO' });
+    };
     const { copies } = dockerStart.gitConfig;
     const providerCopies = dockerStart.providerProjection?.copies || [];
     try {
       const id = await gate.ready({ launchResult: () => result, signal: options.signal, mark });
+      await checkpoint('preparing');
       if (mark(stage)) throw Object.assign(new Error('Startup deadline expired'), { code: 'ETIMEDOUT' });
       stage = 'git-config';
       try {
         for (const copy of copies) {
+          await gate.checkHeld(options);
           copyStarted = Date.now();
           await copyDockerGitConfig(id, copy, effectiveOptions.env);
         }
@@ -646,11 +653,14 @@ export async function executeWithIsolation(command, args, options = {}) {
       mark('git-config');
       if (!gitConfigError) {
         try {
-          for (const copy of providerCopies) await copyDockerProjectedFile(id, copy, effectiveOptions.env);
+          for (const copy of providerCopies) {
+            await gate.checkHeld(options);
+            await copyDockerProjectedFile(id, copy, effectiveOptions.env);
+          }
         } catch (error) {
           setupFailure = { stage: 'provider-config', error };
           if (verbose) console.log(`[VERBOSE] isolation-runner: Task provider config projection failed: ${error.code || error.name}`);
-          gitConfigError = 'Its provider config could not be copied. Verify that the host provider config is readable and the task home is writable.';
+          gitConfigError = diagnoseFailure('Task provider configuration copy', error).message;
         }
         mark('provider-config');
       }
@@ -702,6 +712,14 @@ export async function executeWithIsolation(command, args, options = {}) {
       if (!setupFailure && (!result.success || options.signal?.aborted)) {
         setupFailure = { stage: 'detached-return', error: { code: options.signal?.aborted ? 'ECANCELED' : 'EIO' } };
         gitConfigError = options.signal?.aborted ? 'Docker startup cancelled.' : 'Docker launcher failed before release.';
+      }
+      if (!setupFailure) {
+        try {
+          await checkpoint('authorizing');
+        } catch (error) {
+          setupFailure = { stage: 'gate', error };
+          gitConfigError = error.message;
+        }
       }
       if (!setupFailure && mark('gate')) {
         gitConfigError = 'The Docker startup deadline expired before release.';
@@ -783,6 +801,7 @@ export async function executeWithIsolation(command, args, options = {}) {
       success: true,
       sessionId,
       executionUuid,
+      ...(gate?.id && { launchGate: { id: gate.id, token: setupToken, phase: releasePending ? 'authorizing' : options.stopPending?.() ? 'preparing' : 'accepted' } }),
       ...(releasePending && { releasePending, warning: `Docker release is unconfirmed. Monitoring session ${sessionId}${executionUuid ? ' (execution ' + executionUuid + ')' : ''}. Check /status before retrying.` }),
       output: result.output,
       containerFilesystemStartBytes,

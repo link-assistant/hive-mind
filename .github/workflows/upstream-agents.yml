@@ -148,3 +148,14 @@ jobs:
           printf '%s  %s\n' 97cefaa4495e4b11315d4a2a74df0e85c80f3a852745ea9ab2625a4b673025f6 "$fixed/package/chunks/chunk-EQYRRLXR.js" | sha256sum --check
           QWEN_PROBE_MODULE="$fixed/package/chunks/chunk-EQYRRLXR.js" node --max-old-space-size=128 experiments/issue-3785/probe-qwen-lock-ownership.mjs --expect-upstream-fix > "$RUNNER_TEMP/qwen-ownership-upstream-fixed.log" 2>&1
           grep -F 'FIXED:' "$RUNNER_TEMP/qwen-ownership-upstream-fixed.log"
+  docker-setup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+      - run: docker pull node:24-bookworm
+      - run: node --test experiments/issue-4461/docker-gate.mjs

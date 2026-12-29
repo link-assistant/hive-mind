@@ -1,3 +1,4 @@
+import { dirname } from 'node:path';
 import { recordResource } from './health.mjs';
 import { readBoundedFile } from '../../hive-manager/lib/files.mjs';
 import { cpuProbe, cpuUsage, filesystem, hostDisk, inContainer, memoryProbe, probes, snapshotPath, storage } from './resource-probes.mjs';
@@ -75,30 +76,57 @@ export function dockerComponents(raw) {
   return parts;
 }
 
-export async function selectDisk(full, io, mode) {
-  if (mode !== 'isolated' && full) return { ...full, scope: 'host', mode: 'full' };
-  const warnings = [];
-  if (!full) warnings.push('Host disk unavailable');
-  let free = full;
-  let freeScope = 'host';
-  if (!free) {
+// A daemon path is not a path in a socket client. Only trust a bind on
+// this container. Do not inspect or log source paths or unrelated mounts.
+async function stateBind(io, directory, env) {
+  if ((env.DOCKER_HOST && !env.DOCKER_HOST.startsWith('unix:///')) || (env.DOCKER_CONTEXT && env.DOCKER_CONTEXT !== 'default')) return null;
+  const id = await io.read('/etc/hostname');
+  if (!/^[a-f0-9]{12,64}$/.test(id)) return null;
+  const format = '{{.Id}}{{range .Mounts}}{{println}}{{.Type}} {{.Destination}}{{end}}';
+  const [actual, ...mounts] = (await io.command('docker', 'inspect', '--type', 'container', '--format', format, id)).split('\n');
+  if (!/^[a-f0-9]{64}$/.test(actual) || !actual.startsWith(id)) return null;
+  if (!mounts.includes('bind ' + directory)) return null;
+  const mountInfo = await io.read('/proc/self/mountinfo');
+  const mounted = mountInfo.split('\n').some(line => line.split(' ')[4]?.replaceAll('\\040', ' ') === directory && !line.includes(' - overlay '));
+  if (!mounted) return null;
+  return filesystem(io, directory);
+}
+
+export async function selectDisk(full, io, mode, { container = inContainer, directory = dirname(snapshotPath), env = process.env } = {}) {
+  let hostStore = full;
+  let dockerStore = null;
+  if (container) {
+    // Measure the actual writable layer even when DockerRootDir is absent,
+    // remote, or the Desktop disk image has a smaller limit than its host.
+    dockerStore = await filesystem(io, '/').catch(() => null);
+    hostStore ??= await stateBind(io, directory, env).catch(() => null);
+  }
+  if (!container && mode === 'isolated' && (!env.DOCKER_HOST || env.DOCKER_HOST.startsWith('unix:///')) && (!env.DOCKER_CONTEXT || env.DOCKER_CONTEXT === 'default')) {
     try {
       const root = await io.command('docker', 'info', '--format', '{{.DockerRootDir}}');
-      if (!root.startsWith('/')) throw new Error('No Docker data root');
-      free = await filesystem(io, root);
-      freeScope = 'Docker data root';
+      if (root.startsWith('/')) dockerStore = await filesystem(io, root);
     } catch {
-      warnings.push('Docker data root unavailable');
+      /* A Desktop daemon can live outside the host namespace. */
     }
   }
-  try {
-    if (!free) throw new Error('Unknown available space');
-    const components = dockerComponents(await io.command('docker', 'system', 'df', '--format', '{{.Type}}|{{.Size}}'));
-    const used = Object.values(components).reduce((a, b) => a + b, 0);
-    return { ...storage(used + free.availableBytes, used, free.availableBytes), components, expiresAt: free.expiresAt, scope: 'docker', mode: 'isolated', freeScope, warning: warnings.join(', ') };
-  } catch {
-    return { scope: 'unavailable', warning: [...warnings, 'Isolated disk usage unavailable'].join(', '), availableBytes: free?.availableBytes, freeScope };
+  const stores = [];
+  if (hostStore) stores.push({ ...hostStore, scope: 'host', freeScope: full ? 'host' : 'host bind', mode: 'full' });
+  if (dockerStore) stores.push({ ...dockerStore, scope: 'docker', freeScope: container ? 'Docker writable layer' : 'Docker data root', mode: 'isolated' });
+  const primary = mode === 'isolated' ? stores.find(store => store.scope === 'docker') : stores[0];
+  if (!primary) return { scope: 'unavailable', warning: 'Disk reading unavailable. Check the host snapshot and Docker data mount.', stores };
+  const result = { ...primary, stores, expiresAt: full?.expiresAt };
+  if (!hostStore) result.warning = 'Host disk unavailable. Showing the Docker writable layer.';
+  if (container && !dockerStore) result.warning = 'Docker writable layer unavailable';
+  if (primary.scope === 'docker') {
+    // The daemon summary may refer to a different disk. It is diagnostic
+    // only and must never be added to available bytes to invent a capacity.
+    try {
+      result.components = dockerComponents(await io.command('docker', 'system', 'df', '--format', '{{.Type}}|{{.Size}}'));
+    } catch {
+      /* Filesystem counters are independent of daemon diagnostics. */
+    }
   }
+  return result;
 }
 
 export async function selectedDisk(verbose) {

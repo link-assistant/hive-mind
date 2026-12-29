@@ -25,6 +25,7 @@ Usage: hive-manager [--host HOST] [SSH options] COMMAND [ARGS]
   deploy                Configure, deploy and maintain a Hive Mind instance
   in-place              Control the supervised bot inside this instance
   auth                  Sign in to Claude, Codex or GitHub without opening the agent UI
+  host-metrics          Publish atomic host snapshots [FILE] [--once] [--verbose]
   cleanup               Reclaim stale task state, processes and Docker resources
   configure-claude      Apply or verify Hive Mind Claude settings
   audit-config          Check global agent settings and optionally repair them
@@ -167,6 +168,7 @@ over_ssh() {
 }
 maintenance_spec() {
   case "$1" in
+    host-metrics) bin=hive-manager; module=host-metrics.mjs ;;
     cleanup|hive-cleanup) bin=hive-cleanup; module=cleanup.mjs ;;
     deploy-storage) bin=hive-manager; module=hive-manager/storage/main.mjs ;;
     deploy-auto-fix) bin=hive-manager; module=hive-manager/auto-fix/main.mjs ;;

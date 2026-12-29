@@ -141,11 +141,12 @@ export async function checkSystemResources(queue, totalProcessing = 0, options =
   }
   // Check disk space (using cached value).
   const diskResult = await getCachedDiskInfo(queue.verbose);
-  const disk = diskResult.diskSpace;
+  const stores = diskResult.diskSpace?.stores || [diskResult.diskSpace];
+  const disk = stores.find(store => store?.availableBytes < systemLimits.minDiskSpaceMb * 2 ** 20) ?? stores.filter(Boolean).sort((a, b) => b.usedRatio - a.usedRatio)[0];
   if (disk?.availableBytes < systemLimits.minDiskSpaceMb * 2 ** 20) {
     queue.recordThrottle('disk_minimum');
     reasons.push(`Disk (${disk.freeScope || disk.scope}) · ${Math.floor(disk.availableBytes / 2 ** 20)} MiB available, minimum ${systemLimits.minDiskSpaceMb} MiB`);
-  } else if (diskResult.success) {
+  } else if (disk) {
     const usedRatio = disk.usedRatio;
     if (usedRatio >= QUEUE_CONFIG.thresholds.disk.value) {
       const reason = formatWaitingReason('disk', usedRatio * 100, QUEUE_CONFIG.thresholds.disk.value, { locale }) + (disk.scope ? ' (' + disk.scope + ')' : '');

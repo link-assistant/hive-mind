@@ -6,7 +6,7 @@
 import { getDockerIsolationImage } from '../cli/hive/mind-image.mjs';
 import { diagnoseFailure } from '../runtime/errors/diagnosis.mjs';
 import { probeCommand } from '../runtime/probe-deadline.mjs';
-import { readHostSnapshot } from '../resources/resource-scope.mjs';
+import { selectedDisk, readHostSnapshot } from '../resources/resource-scope.mjs';
 import { inContainer } from '../resources/resource-probes.mjs';
 import { getCommandStreamDollar } from '../cli/start-command-cli.mjs';
 
@@ -83,13 +83,18 @@ async function daemonDisk($, root, image, storageDriver, logger, requireRoot) {
  * @param {boolean} [verbose] - Enable verbose logging
  * @returns {Promise<{availableGiB: number, dataRoot: string}|null>}
  */
-export async function checkDockerDiskSpace(verbose = false, { requireRoot = false, image, socketMounted, containerized = inContainer, storageDriver, logger = console, getDollar = getCommandStreamDollar, snapshot = inContainer ? readHostSnapshot : null } = {}) {
+export async function checkDockerDiskSpace(verbose = false, { requireRoot = false, image, socketMounted, containerized = inContainer, storageDriver, logger = console, getDollar = getCommandStreamDollar, snapshot = inContainer ? readHostSnapshot : null, readStores = selectedDisk } = {}) {
   // Recovery and snapshot callers do not run startup preflight. Their local
   // mount namespace cannot prove the backing store, even if df succeeds.
   // socketMounted refers to the optional DinD passthrough socket. A regular
   // worker with only /var/run/docker.sock still needs the daemon-side probe.
   const remote = (containerized && (socketMounted || requireRoot || image !== undefined)) || /^(tcp|ssh|https?):/.test(process.env.DOCKER_HOST || '');
   if (remote && image === undefined && requireRoot) image = getDockerIsolationImage();
+  if (containerized && !remote) {
+    const disk = await readStores(verbose).catch(() => null);
+    const limiting = disk?.stores?.reduce((lowest, store) => (!lowest || store.availableBytes < lowest.availableBytes ? store : lowest), null);
+    return limiting ? { availableGiB: limiting.availableBytes / 2 ** 30, dataRoot: limiting.freeScope } : null;
+  }
   async function fallback() {
     if (requireRoot || !snapshot) return null;
     try {

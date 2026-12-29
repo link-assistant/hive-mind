@@ -73,14 +73,14 @@ export function macAvailable(raw) {
   return pages.reduce((a, b) => a + b, 0) * size;
 }
 
-export async function memoryProbe(io, docker = false) {
+export async function memoryProbe(io, docker = false, platform = process.platform) {
   let total = totalmem();
   let available = freemem();
   let source = 'host';
-  if (process.platform === 'darwin') {
+  if (platform === 'darwin') {
     total = Number(await io.command('sysctl', '-n', 'hw.memsize'));
     available = macAvailable(await io.command('vm_stat'));
-  } else if (process.platform === 'linux') {
+  } else if (platform === 'linux') {
     const raw = await io.read('/proc/meminfo');
     total = Number(raw.match(/^MemTotal:\s+(\d+)/m)?.[1]) * 1024;
     available = Number(raw.match(/^MemAvailable:\s+(\d+)/m)?.[1]) * 1024;

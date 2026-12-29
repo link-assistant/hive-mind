@@ -874,6 +874,11 @@ export function formatUsageMessage(usage, diskSpace = null, githubRateLimit = nu
       else if (QUEUE_CONFIG.thresholds.disk.strategy === 'dequeue-one-at-a-time') section += 'Disk pressure policy · one task at a time\n';
     }
     if (compact && diskSpace.availableBytes < systemLimits.minDiskSpaceMb * 2 ** 20) section += `⚠️ Disk below ${systemLimits.minDiskSpaceMb} MiB minimum, blocking all tasks\n`;
+    for (const store of diskSpace.stores || []) {
+      if (store.scope === diskSpace.scope) continue;
+      if (!compact) section += store.freeScope + ' · ' + formatBytes(store.availableBytes) + ' available\n';
+      if (store.availableBytes < systemLimits.minDiskSpaceMb * 2 ** 20) section += '⚠️ ' + store.freeScope + ' below ' + systemLimits.minDiskSpaceMb + ' MiB minimum, blocking all tasks\n';
+    }
     sections.push(section + warning(diskSpace));
   }
   if (githubRateLimit) {

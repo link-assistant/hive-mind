@@ -2,19 +2,28 @@
 // verified receipt can resolve an ambiguous send, never authorize a resend.
 import { createHash } from 'node:crypto';
 
-export function matchesMessage(message, payload, edit = false, method, bot) {
+export function matchesMessage(message, payload, edit = false, method, bot, { independent = false } = {}) {
   if (!Number.isSafeInteger(message?.message_id) || message.message_id <= 0) return false;
   if (edit && message.message_id !== payload.message_id) return false;
   const idOnly = method === 'copyMessage';
   if ((!idOnly || message.chat) && (payload.chat_id == null || message.chat?.id !== payload.chat_id)) return false;
-  if (bot && message.from?.is_bot && message.from.id !== Number(bot)) return false;
+  // A business account can be the visible author. Its sending bot is the
+  // identity to verify. Independent evidence must explicitly identify a bot.
+  const businessBot = message.sender_business_bot;
+  if (businessBot && !message.business_connection_id) return false;
+  const sender = businessBot ?? message.from;
+  if (bot && sender && (sender.id !== Number(bot) || sender.is_bot === false)) return false;
+  if ((independent || businessBot) && sender?.is_bot !== true) return false;
   // Edits address an immutable chat/message pair. Telegram does not take
   // a thread parameter for an edit, but a supplied thread must still match.
   if ((!edit || payload.message_thread_id != null) && (!idOnly || message.message_thread_id != null) && (message.message_thread_id ?? 0) !== (payload.message_thread_id ?? 0)) return false;
   if ((!idOnly || message.business_connection_id != null) && (message.business_connection_id ?? null) !== (payload.business_connection_id ?? null)) return false;
   const target = payload.reply_parameters?.message_id ?? payload.reply_to_message_id;
-  if (target != null && (!idOnly || message.reply_to_message) && message.reply_to_message?.message_id !== target) return false;
-  return !message.reply_to_message?.chat || message.reply_to_message.chat.id === (payload.reply_parameters?.chat_id ?? payload.chat_id);
+  const reply = message.reply_to_message;
+  if (target != null && (!idOnly || reply) && reply?.message_id !== target) return false;
+  if (reply?.chat && reply.chat.id !== (payload.reply_parameters?.chat_id ?? payload.chat_id)) return false;
+  if (reply?.message_thread_id != null && reply.message_thread_id !== (message.message_thread_id ?? payload.message_thread_id ?? 0)) return false;
+  return reply?.business_connection_id == null || reply.business_connection_id === payload.business_connection_id;
 }
 
 export function matchesEvent(original, method, payload) {

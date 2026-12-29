@@ -124,7 +124,7 @@ export function trustedArchive(env = process.env, now = Date.now) {
     if (proof?.unique !== true || proof.key !== key || !Array.isArray(proof.messages) || proof.messages.length !== count) throw new Error('Unverified receipt');
     const messages = proof.messages.map(m => {
       // Independent evidence must include the full route even for copyMessage.
-      if (m?.from?.id !== bot || m.from.is_bot !== true || !matchesMessage(m, payload, false, 'sendMessage', bot)) throw new Error('Invalid receipt route');
+      if (!matchesMessage(m, payload, false, 'sendMessage', bot, { independent: true })) throw new Error('Invalid receipt route');
       return m.message_id;
     });
     if (new Set(messages).size !== count) throw new Error('Duplicate receipt');

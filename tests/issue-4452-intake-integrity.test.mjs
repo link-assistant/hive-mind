@@ -112,7 +112,7 @@ test('a trusted writer checks the original operation, business connection and re
     /receipt/
   );
   assert.equal(request.intent.business_connection_id, 'business');
-  await archive.publishReceipt(request, async () => prove());
+  await archive.publishReceipt(request, async () => prove({ from: { id: 42, is_bot: false }, sender_business_bot: message.from }));
   const restarted = await state.open({ readReceipt: archive.receipt });
   state.time += 60000;
   await restarted.deliver(10, lost);
@@ -223,3 +223,26 @@ for (const [name, response] of [
     assert.equal(row.disconnected, null);
   });
 }
+
+test('explicit sender and nested reply contradictions remain unverified across restart', async t => {
+  const state = await fixture(t);
+  const payload = { chat_id: 42, message_thread_id: 12, business_connection_id: 'a', reply_parameters: { message_id: 1 } };
+  const owner = { id: 42, is_bot: false };
+  const bot = { id: 10, is_bot: true };
+  const reply = { message_id: 1, chat: { id: 42 }, message_thread_id: 12, business_connection_id: 'a' };
+  const result = { message_id: 5, chat: { id: 42 }, from: owner, sender_business_bot: bot, message_thread_id: 12, business_connection_id: 'a', reply_to_message: reply };
+  const changes = [{ sender_business_bot: { ...bot, id: 11 } }, { sender_business_bot: { ...bot, is_bot: false } }, { sender_business_bot: undefined, from: { ...bot, is_bot: false } }, { sender_business_bot: undefined, from: { id: 11 } }, { reply_to_message: { ...reply, message_thread_id: 99 } }, { reply_to_message: { ...reply, business_connection_id: 'b' } }];
+  for (const change of changes) {
+    await assert.rejects(
+      state.store.events.send(10, null, async () => ({ ...result, ...change }), 'sendMessage', payload),
+      /unresolved/
+    );
+  }
+  await state.store.events.send(10, null, async () => result, 'sendMessage', payload);
+  const restarted = await state.open();
+  state.time += 60000;
+  let sends = 0;
+  await restarted.events.recover(10, async () => sends++);
+  assert.equal(sends, 0);
+  assert.equal(restarted.unverified(10).length, changes.length);
+});

@@ -959,7 +959,7 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
     command.on?.('stdout', observe);
     command.on?.('stderr', observe);
     const result = await command;
-    if (Object.values(result.captureStatus || {}).some(status => status !== 'complete')) return { ...result, stderr: String(result.stderr || '') + '\n' + tail };
+    if (Object.values(result.captureStatus || {}).some(status => status !== 'complete')) return { ...result, stderr: (result.stderr?.toString() ?? '') + '\n' + tail };
     return result;
   };
   const clone = options.clone ?? wrapDollarWithGhRetry(run, { log, transientMaxAttempts: 1, beforeRateLimitRetry: preserve });

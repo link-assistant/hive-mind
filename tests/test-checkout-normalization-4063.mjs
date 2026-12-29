@@ -337,7 +337,7 @@ try {
     const dirtyLog = collectLog();
     let dirtyReport = null;
     assert.equal(await verifyDefaultBranchAndStatus({ tempDir: dirty.clone, log: dirtyLog.log, formatAligned, $, argv: {}, owner: 'o', repo: 'r', issueUrl: null, onCloneStatus: result => (dirtyReport = result) }), 'main');
-    assert.equal(dirtyReport.statusOutput, 'M pom.xml');
+    assert.equal(dirtyReport.statusOutput, ' M pom.xml');
     assert.ok(!dirtyLog.visible().some(line => line.includes('uncommitted')), 'the user is not distracted by default');
 
     const strict = await dirtyClone('java-verify-strict');

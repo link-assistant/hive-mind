@@ -348,7 +348,8 @@ test('a recovery whose terminal exit is unavailable is reported as unknown, neve
     assert.equal(removed[0].exitCode, null, 'durable history preserves an unknown outcome');
     trackSession('replacement', h.info);
     await monitorSessions(h.bot, false, h.options);
-    assert.equal(completed[1].exitCode, null, 'a restored completion latch preserves the unknown outcome');
+    assert.equal(completed.length, 1, 'restoring the completion latch must not emit another completion');
+    assert.equal(removed.at(-1).exitCode, null);
   } finally {
     resetSessionMonitorForTests();
   }

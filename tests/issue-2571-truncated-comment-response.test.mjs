@@ -42,7 +42,7 @@ test('a comment that was created despite the cut-off reply is not posted twice',
   ]);
   assert.deepEqual(await post($), { ok: true, commentId: '42' });
   assert.equal(calls.length, 2);
-  assert.match(calls[1].command, /^gh api repos\/o\/r\/issues\/7\/comments\?since=\S+&per_page=100$/);
+  assert.match(calls[1].command, /^gh api repos\/o\/r\/issues\/7\/comments\?since=\S+&per_page=100 --paginate$/);
 });
 
 test('a comment that was not created is posted again once', async () => {

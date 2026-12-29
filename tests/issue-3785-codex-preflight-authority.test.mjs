@@ -1,4 +1,5 @@
 // @hive-mind-test-suite default
+import { cleanup } from './fixtures/dispose-before-removal.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -8,7 +9,7 @@ import { runCodexCapabilityPreflight, verifyCodexCapabilityExecutionCatalog } fr
 
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'codex-preflight-authority-'));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  cleanup(t, () => fs.rm(root, { recursive: true, force: true }));
   const baseCodexHome = path.join(root, 'canonical');
   const projectDir = path.join(root, 'checkout');
   await fs.mkdir(baseCodexHome, { mode: 0o700 });
@@ -29,13 +30,13 @@ test('selected canonical authentication is never copied into fresh capability sc
   const f = await fixture(t);
   const before = await fs.stat(f.auth);
   const first = await runCodexCapabilityPreflight(f.options);
-  t.after(first.dispose);
+  cleanup(t, first.dispose);
   await assert.rejects(fs.lstat(path.join(first.codexHome, 'auth.json')), { code: 'ENOENT' });
   const replacement = `${f.auth}.new`;
   await fs.writeFile(replacement, '{"tokens":{"access_token":"synthetic-replacement"}}', { mode: 0o600 });
   await fs.rename(replacement, f.auth);
   const second = await runCodexCapabilityPreflight(f.options);
-  t.after(second.dispose);
+  cleanup(t, second.dispose);
   assert.notEqual(first.codexHome, second.codexHome);
   await assert.rejects(fs.lstat(path.join(second.codexHome, 'auth.json')), { code: 'ENOENT' });
   assert.notEqual((await fs.stat(f.auth)).ino, before.ino);
@@ -74,7 +75,7 @@ test('the final catalog probe refuses a replaced admitted directory before execu
   const info = await fs.stat(f.options.env.CODEX_AUTH_HOME, { bigint: true });
   f.options.env.HIVE_MIND_CODEX_AUTH_IDENTITY = `${info.dev}:${info.ino}`;
   const capabilityPreflight = await runCodexCapabilityPreflight(f.options);
-  t.after(capabilityPreflight.dispose);
+  cleanup(t, capabilityPreflight.dispose);
   assert.ok(f.calls.every(call => call.env.HIVE_MIND_CODEX_AUTH_IDENTITY === f.options.env.HIVE_MIND_CODEX_AUTH_IDENTITY));
   await fs.rename(f.options.env.CODEX_AUTH_HOME, `${f.options.env.CODEX_AUTH_HOME}-retired`);
   await fs.mkdir(f.options.env.CODEX_AUTH_HOME, { mode: 0o700 });
@@ -87,7 +88,7 @@ test('the final catalog probe refuses a replaced admitted directory before execu
 test('the final catalog probe rejects an injected private credential authority', { timeout: 10000 }, async t => {
   const f = await fixture(t);
   const capabilityPreflight = await runCodexCapabilityPreflight(f.options);
-  t.after(capabilityPreflight.dispose);
+  cleanup(t, capabilityPreflight.dispose);
   await fs.writeFile(path.join(capabilityPreflight.codexHome, 'auth.json'), '{"synthetic":"injected"}', { mode: 0o600 });
   const count = f.calls.length;
   await assert.rejects(verifyCodexCapabilityExecutionCatalog({ ...f.options, capabilityPreflight }), /Canonical Codex authentication storage/u);

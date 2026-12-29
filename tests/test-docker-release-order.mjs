@@ -32,9 +32,12 @@ for (const file of dockerfiles) {
   assert.doesNotMatch(content, /npm install -g[^\n]*--force\b/, `${file} should keep npm install protections enabled`);
 
   const runInstructions = content.split(/^RUN /m).slice(1);
-  const nativeInstall = runInstructions.find(run => run.includes('BUN_INSTALL=/home/box/.hive-native bun install')) ?? '';
-  assert.ok(nativeInstall.includes('PATH="$PATH:${HIVE_MIND_IMAGE_NATIVE_BIN}"'), `${file} should add the native bin directory to the Bun install command's PATH`);
-  assert.doesNotMatch(content, /^ENV PATH[^\n]*HIVE_MIND_IMAGE_NATIVE_BIN/mu, `${file} should keep the native bin directory out of the stock runtime PATH`);
+  assert.ok(
+    runInstructions.some(run => run.includes('bun install --backend=copyfile -g "@openai/codex@${CODEX_CLI_VERSION}"')),
+    `${file} should install the upstream CLI`
+  );
+  assert.match(content, /^ENV HIVE_MIND_IMAGE_NATIVE_BIN=\/home\/box\/\.bun\/bin$/mu);
+  assert.match(content, /^ENV PATH=".*\/home\/box\/\.local\/bin:.*\/home\/box\/\.bun\/bin:/mu, 'the wrapper must precede the upstream install');
   // Issue #4357: the image and generated task defaults must use the same installed browser.
   const imageOptions = playwrightMcpOptions(true);
   assert.deepEqual(imageOptions.slice(-2), ['--executable-path', IMAGE_CHROMIUM]);

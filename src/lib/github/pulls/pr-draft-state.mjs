@@ -48,6 +48,8 @@
 import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry } from '../rate-limit.mjs';
 import { quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 
+import { hasPRTitlePlaceholder, hasPRBodyPlaceholder } from './placeholder.mjs';
+import { filterAiToolScratchFromStatus } from '../../agents/ai-tool-scratch.mjs';
 const noopLog = async () => {};
 
 /**
@@ -87,9 +89,9 @@ const initialDraftStates = new Map();
 const draftKey = (owner, repo, prNumber) => `${owner}/${repo}#${prNumber}`;
 
 /** Remember the first observed draft state of a pull request; later reads never overwrite it. */
-const rememberInitialDraftState = ({ owner, repo, prNumber, isDraft }) => {
+const rememberInitialDraftState = ({ owner, repo, prNumber, isDraft, headRefOid }) => {
   const key = draftKey(owner, repo, prNumber);
-  if (!initialDraftStates.has(key)) initialDraftStates.set(key, { isDraft: isDraft === true, createdByThisRun: false });
+  if (!initialDraftStates.has(key)) initialDraftStates.set(key, { isDraft: isDraft === true, createdByThisRun: false, ...(isDraft === false && /^[a-f0-9]{40}$/.test(headRefOid) && { readyHead: headRefOid }) });
 };
 
 /**
@@ -216,7 +218,10 @@ export const restoreDeliberateDraftsAtRunEnd = async ({ $, log = noopLog, format
       results.push({ owner, repo, prNumber, ok: true, changed: false, skipped: true, reason: 'human_draft' });
       continue;
     }
-    if (entry.kind === 'failure' || (entry.kind === 'no_changes' && initialDraftStates.get(draftKey(owner, repo, prNumber))?.createdByThisRun)) {
+    const initial = getInitialDraftState(entry);
+    const restoreHead = entry.kind === 'failure' ? initial?.readyHead : undefined;
+    if ((entry.kind === 'failure' && !restoreHead) || (entry.kind === 'no_changes' && initial?.createdByThisRun)) {
+      await log(`  ℹ️  PR #${prNumber} stays a draft: ${entry.reason || entry.kind}`);
       results.push({ owner, repo, prNumber, ok: true, changed: false, skipped: true, reason: entry.kind });
       continue;
     }
@@ -232,9 +237,10 @@ export const restoreDeliberateDraftsAtRunEnd = async ({ $, log = noopLog, format
       results.push({ owner, repo, prNumber, ok: true, changed: false, skipped: true, reason: 'session_effect_unverified' });
       continue;
     }
-    await log(`🩹 PR #${prNumber} was left in draft by a working session (${entry.reason || entry.kind}); restoring its pre-run state at ${reason}`);
-    const result = await ensurePullRequestIsReady({ owner, repo, prNumber, $, log, formatAligned, reason, reportError, force: true });
-    if (result?.ok) clearPullRequestLeftInDraft({ owner, repo, prNumber });
+    await log(`🩹 PR #${prNumber} was left in draft by a working session (${entry.reason || entry.kind}); checking its pre-run state at ${reason}`);
+    const result = await ensurePullRequestIsReady({ owner, repo, prNumber, $, log, formatAligned, reason, reportError, force: true, restoreHead });
+    if (result.skipped && result.reason !== 'already_in_target_state') await log(`  ℹ️  PR #${prNumber} stays a draft: ${result.reason}`);
+    if (result?.ok && (!result.skipped || result.reason === 'already_in_target_state')) clearPullRequestLeftInDraft({ owner, repo, prNumber });
     results.push({ owner, repo, prNumber, ...result });
   }
   return results;
@@ -253,7 +259,7 @@ export const restoreDeliberateDraftsAtRunEnd = async ({ $, log = noopLog, format
  */
 export const getPullRequestDraftState = async ({ owner, repo, prNumber, $, log = noopLog }) => {
   try {
-    const result = await quietProbe($)`gh pr view ${prNumber} --repo ${owner}/${repo} --json isDraft,state`;
+    const result = await quietProbe($)`gh pr view ${prNumber} --repo ${owner}/${repo} --json isDraft,state,headRefOid,title,body`;
     if (result.code !== 0) {
       const stderr = result.stderr?.toString() ? result.stderr.toString().trim() : '';
       return { ok: false, isDraft: null, state: null, merged: false, error: stderr || `gh exited with code ${result.code}` };
@@ -264,14 +270,14 @@ export const getPullRequestDraftState = async ({ owner, repo, prNumber, $, log =
     try {
       parsed = JSON.parse(raw);
     } catch {
-      return { ok: false, isDraft: null, state: null, merged: false, error: `Could not parse gh output: ${raw.slice(0, 200)}` };
+      return { ok: false, isDraft: null, state: null, merged: false, error: 'Could not parse gh output' };
     }
 
     const state = typeof parsed.state === 'string' ? parsed.state.toUpperCase() : null;
-    rememberInitialDraftState({ owner, repo, prNumber, isDraft: parsed.isDraft });
+    rememberInitialDraftState({ owner, repo, prNumber, isDraft: parsed.isDraft, headRefOid: parsed.headRefOid });
     await log(`   🔍 PR #${prNumber} draft state: isDraft=${parsed.isDraft}, state=${state}`, { verbose: true });
 
-    return { ok: true, isDraft: parsed.isDraft === true, state, merged: state === 'MERGED', error: null };
+    return { ok: true, isDraft: parsed.isDraft === true, state, merged: state === 'MERGED', error: null, head: parsed.headRefOid, metadataAvailable: typeof parsed.title === 'string' && Boolean(parsed.title.trim()) && typeof parsed.body === 'string', placeholder: Boolean(hasPRTitlePlaceholder(parsed.title?.trimStart?.()) || hasPRBodyPlaceholder(typeof parsed.body === 'string' ? parsed.body : '')) };
   } catch (error) {
     return { ok: false, isDraft: null, state: null, merged: false, error: error.message };
   }
@@ -284,7 +290,7 @@ export const getPullRequestDraftState = async ({ owner, repo, prNumber, $, log =
  * @param {'draft'|'ready'} options.target - Desired state
  * @returns {Promise<{ok: boolean, changed: boolean, skipped: boolean, reason: (string|null), error: (string|null)}>}
  */
-const setPullRequestDraftState = async ({ target, owner, repo, prNumber, $, log = noopLog, formatAligned = null, indent = 2, reason = null, reportError = null }) => {
+const setPullRequestDraftState = async ({ target, restoreHead, owner, repo, prNumber, $, log = noopLog, formatAligned = null, indent = 2, reason = null, reportError = null }) => {
   const wantDraft = target === 'draft';
   const label = wantDraft ? 'draft mode' : 'ready for review';
   const write = async (icon, key, value) => {
@@ -311,6 +317,13 @@ const setPullRequestDraftState = async ({ target, owner, repo, prNumber, $, log 
       return { ok: true, changed: false, skipped: true, reason: `pr_${status.state.toLowerCase()}`, error: null };
     }
 
+    // Only restore a previously ready revision. A recovery push, unknown
+    // head or unfinished description invalidates the pre-run observation.
+    if (!wantDraft && status.isDraft && status.placeholder) {
+      await log(`  ℹ️  PR #${prNumber} stays a draft: unfinished title or description`);
+      return { ok: true, changed: false, skipped: true, reason: 'placeholder_pr' };
+    }
+    if (!wantDraft && restoreHead && (status.head !== restoreHead || !status.metadataAvailable || status.state !== 'OPEN')) return { ok: false, changed: false, skipped: true, reason: 'revision_unverified' };
     if (status.isDraft === wantDraft) {
       // Issue #2182: even when the PR already is a draft, this session now owns the
       // obligation to convert it back, so it must be tracked like any other draft.
@@ -411,7 +424,7 @@ export const ensurePullRequestIsReady = async ({ requireChanges = false, changeS
   if (!force) {
     const deliberate = getPullRequestLeftInDraft({ owner, repo, prNumber });
     if (deliberate) {
-      await log(`  ℹ️  PR #${prNumber} stays a draft: ${deliberate.reason || 'this session produced no changes'}`);
+      await log(`  ℹ️  PR #${prNumber} kept as draft until run end: ${deliberate.reason || 'this session produced no changes'}`);
       return { ok: true, changed: false, skipped: true, reason: 'left_in_draft_on_purpose', error: null, changeStats: deliberate.changeStats };
     }
   }
@@ -425,6 +438,31 @@ export const ensurePullRequestIsReady = async ({ requireChanges = false, changeS
       markPullRequestLeftInDraft({ owner, repo, prNumber, reason, kind: 'failure' });
       await log(reason, { level: 'warning' });
       return { ok: false, changed: false, skipped: true, reason: 'submodule_unverified', error: reason };
+    }
+  }
+  if (tempDir || options.restoreHead) {
+    const { getLastSessionProgress, hasNoProgressFailure } = await import('../../sessions/progress.mjs');
+    let blocker;
+    const { hasAutoRestartLimitFailure } = await import('../../automation/auto-restart-exhaustion.mjs');
+    if (hasAutoRestartLimitFailure()) blocker = 'auto_restart_limit_reached';
+    else if (getLastSessionProgress()?.repeated || hasNoProgressFailure()) blocker = 'repeated_session';
+    else if (!tempDir) blocker = 'workspace_unverified';
+    else
+      try {
+        const git = $({ cwd: tempDir, mirror: false, signal: AbortSignal.timeout(30000) });
+        const status = await git`git status --porcelain --untracked-files=all --no-renames`;
+        if (status.code !== 0) blocker = 'workspace_unverified';
+        else if (filterAiToolScratchFromStatus(status.stdout.toString())) blocker = 'workspace_dirty';
+        else if (options.restoreHead) {
+          const local = await git`git rev-parse HEAD`;
+          if (local.code !== 0 || local.stdout.toString().trim() !== options.restoreHead) blocker = 'unpublished_work';
+        }
+      } catch {
+        blocker = 'workspace_unverified';
+      }
+    if (blocker) {
+      await log(`  ℹ️  PR #${prNumber} stays a draft: ${blocker}`);
+      return { ok: false, changed: false, skipped: true, reason: blocker };
     }
   }
   if (requireChanges) {

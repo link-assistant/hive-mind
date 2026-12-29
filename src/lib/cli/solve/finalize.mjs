@@ -15,7 +15,7 @@ import { CLOSED_ISSUE_HOLD_STATUS, isClosedIssueHold } from '../../github/solve/
 import { emitSolveProgress } from './progress.mjs';
 import { getSolveNoChangesExitCode } from './exit-codes.mjs';
 
-export async function finalizeSolveProcess({ tempDir, argv, autoMergeResult, verificationError, limitReached, path, getLogFile, log, closeSentry, logActiveHandles, cleanupTempDirectory, safeExit, formalAiIdleDuties = null }) {
+export async function finalizeSolveProcess({ tempDir, argv, autoMergeResult, verificationError, limitReached, path, getLogFile, log, closeSentry, logActiveHandles, cleanupTempDirectory, safeExit, formalAiIdleDuties = null, restoreDrafts = null }) {
   const runFinalizationStep = async (label, step) => {
     try {
       await step();
@@ -34,6 +34,9 @@ export async function finalizeSolveProcess({ tempDir, argv, autoMergeResult, ver
   await runFinalizationStep('session change check', async () => {
     withoutChanges = await reevaluateRunWithoutChanges({ log });
   });
+  // The final draft check needs the real checkout. The exit hook still
+  // covers early exits and cannot approve an unverified deleted workspace.
+  if (restoreDrafts) await runFinalizationStep('draft check', restoreDrafts);
   if (tempDir) await runFinalizationStep('temporary directory cleanup', () => cleanupTempDirectory(tempDir, argv, limitReached));
   // Issue #3282: offload a Formal AI image unused past its window without waiting for the bot.
   await runFinalizationStep('Formal AI idle cleanup', async () => {

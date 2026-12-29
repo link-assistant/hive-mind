@@ -1325,5 +1325,5 @@ try {
     $,
   });
 } finally {
-  await finalizeSolveProcess({ tempDir: cleanupContext.tempDir, argv, autoMergeResult, verificationError, limitReached, path, getLogFile, log, closeSentry, logActiveHandles, cleanupTempDirectory, safeExit });
+  await finalizeSolveProcess({ restoreDrafts: prepareOnly ? null : async () => (await import('../lib/github/pulls/pr-draft-state.mjs')).restoreDeliberateDraftsAtRunEnd({ $, log, formatAligned, reportError }), tempDir: cleanupContext.tempDir, argv, autoMergeResult, verificationError, limitReached, path, getLogFile, log, closeSentry, logActiveHandles, cleanupTempDirectory, safeExit });
 }

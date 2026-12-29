@@ -639,7 +639,7 @@
   "src/lib/github/pulls/merged-pr-sweeper.mjs": "dbae6c502b8233f2 checks=1 dependency=3 hosting=2 http=2 identity=6",
   "src/lib/github/pulls/open-for-issue.mjs": "51a638db84588e47 hosting=1",
   "src/lib/github/pulls/pr-base-guard.mjs": "2e490829d2838c06 hosting=10 http=10 process=2",
-  "src/lib/github/pulls/pr-draft-state.mjs": "786f869fa96c5fa7 agent=1 hosting=5 http=7 process=1",
+  "src/lib/github/pulls/pr-draft-state.mjs": "dff7f19caeb53f24 agent=1 hosting=5 http=7 process=1",
   "src/lib/github/pulls/pr-idempotency.mjs": "0a9361e72215c9e7 hosting=2 http=1",
   "src/lib/github/pulls/pr-image-link-repair.mjs": "1e8ce95309643428 hosting=7 http=4 identity=11",
   "src/lib/github/pulls/pr-issue-link-merge-gate.mjs": "bc69c493857ff5ce http=3",

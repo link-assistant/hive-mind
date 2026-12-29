@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { fillQuotaReset } from './antigravity-quota.mjs';
 import { antigravityModelId, buildAntigravityModelArgs, isAntigravityTool, resolveAntigravityEffort } from '../antigravity/runtime.mjs';
 import { applyAntigravityPricing, createAntigravityUsageTracker } from '../antigravity/pricing.mjs';
 import { createCredentialStreamSanitizer, sanitizeTerminalText } from '../../logging/sanitize/credential-sanitization-core.mjs';
@@ -494,6 +495,13 @@ export const executeWithAgentCommander = async params => {
           usage.result(turn);
         }
       }
+      const failure = last?.status === 'ERROR' && typeof last.error === 'string' ? sanitizeTerminalText(last.error) : null;
+      if (failure) {
+        summary.errorInfo = { message: failure, exitCode: result.exitCode };
+        const quota = detectUsageLimit(failure);
+        if (quota.isUsageLimit) Object.assign(summary, { limitReached: true, limitResetTime: quota.resetTime, limitTimezone: quota.timezone });
+      }
+      await fillQuotaReset(summary, process.env, argv, getConfiguredExecutable(argv, tool) || process.env.ANTIGRAVITY_PATH || 'agy');
       summary.success = last?.status === 'SUCCESS' && result.exitCode === 0 && !summary.limitReached && !summary.errorDuringExecution;
       summary.errorDuringExecution = !summary.success;
       summary.sessionId = last?.conversation_id ?? summary.sessionId;

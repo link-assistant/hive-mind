@@ -1,3 +1,4 @@
+import { fillQuotaReset } from './antigravity-quota.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { playwrightMcpOptions } from '../../playwright/mcp-options.mjs';
 import { recordThinking } from '../effective-thinking.mjs';
@@ -451,17 +452,6 @@ const runTask = async (params, taskEnv) => {
       const formalAi = isFormalAiModel(model) && !argv.useRouter ? await resolveFormalAiToolExecution({ tool, model, toolPath: antigravityPath, workdir: tempDir, log, verbose: argv.verbose, prepareOnly: isPrepareOnly(argv) }) : null;
       return { ...process.env, ...formalAi?.env, ...buildGeolocationEnv(argv), ...taskEnv, ...(argv.useRouter ? { HIVE_MIND_USE_ROUTER: '1' } : {}) };
     };
-    const fillQuotaReset = async (result, env) => {
-      if (!result.limitReached || result.limitResetTime) return;
-      const { getCachedAntigravityLimits } = await import('../../limits/index.mjs');
-      const { usage } = await getCachedAntigravityLimits(argv.verbose, { env: { ...env, ANTIGRAVITY_PATH: antigravityPath } });
-      result.limitResetTime =
-        [usage?.currentSession, usage?.allModels]
-          .filter(window => window?.percentage === 100 && window.resetsAt)
-          .map(window => window.resetsAt)
-          .sort()
-          .at(-1) ?? null;
-    };
     let planningResult;
     if (argv.planModel && !argv.resume) {
       const model = argv.planModel;
@@ -478,7 +468,7 @@ const runTask = async (params, taskEnv) => {
       if (!isPrepareOnly(argv)) {
         planningResult = await runAntigravityPhase({ command: antigravityPath, invocation, cwd: tempDir, env, argv: { ...argv, model }, log });
         if (!planningResult.success) {
-          await fillQuotaReset(planningResult, env);
+          await fillQuotaReset(planningResult, env, argv, antigravityPath);
           const error = planningResult.errorInfo?.message || 'The planning phase returned no result';
           await log(`❌ Antigravity planning failed: ${error}`, { level: 'error' });
           await applyAntigravityPricing(planningResult, { model, log });
@@ -579,7 +569,7 @@ const runTask = async (params, taskEnv) => {
         retryCount++;
         continue;
       }
-      await fillQuotaReset(result, env);
+      await fillQuotaReset(result, env, argv, antigravityPath);
       await log(`❌ ${toolLabel}: ${error}`, { level: 'error' });
       if (/authentication required|not (?:logged|signed) in/i.test(error)) await log('   Run agy interactively to sign in or configure a Gemini API key.', { level: 'error' });
       return result;

@@ -14,6 +14,7 @@ function retryFloor(error, now) {
 }
 
 const encode = value => JSON.stringify(value ?? null);
+const lostLease = Symbol('lost lease');
 const terminal = new Set(['confirmed', 'cancelled', 'blocked']);
 
 export function createOperations({ db, transaction, now = Date.now, random = Math.random, onChange = () => {}, attemptMs = 30000 }) {
@@ -84,6 +85,11 @@ export function createOperations({ db, transaction, now = Date.now, random = Mat
         // A failed probe or an indeterminate read can never authorize a write.
         if (!['absent', 'replayable'].includes(prior?.status)) return prior;
         signal.throwIfAborted();
+        // A slot or an absence check can outlive this owner. Fence the
+        // actual write, including replay after another replica took over.
+        const at = now();
+        const renewed = db.prepare('UPDATE network_operations SET lease=? WHERE ' + where + " AND generation=? AND lease>? AND status='verify'").run(at + attemptMs + 5000, ...key(row), claim.generation, at);
+        if (!renewed.changes) return lostLease;
         verifying = false;
         dispatched = true;
         const reply = await boundedProbe('apply effect', () => adapter.apply(entry), signal);
@@ -98,6 +104,7 @@ export function createOperations({ db, transaction, now = Date.now, random = Mat
       else if (fault.code === 'certificate') verdict = { status: 'blocked', code: 'certificate' };
       else verdict = { status: !verifying && (!dispatched || fault.retry) ? 'absent' : 'unknown', offline: true, retryAfter };
     }
+    if (verdict === lostLease) return;
     const state = transaction(() => {
       const current = get(row);
       if (!current || current.generation !== claim.generation) return;

@@ -8,7 +8,7 @@ import { backoff, networkFailure } from '../../network/policy.mjs';
 import { boundedProbe } from '../../runtime/probe-deadline.mjs';
 
 const dispositions = new Set(['filtered', 'unsupported', 'unauthorized', 'cancelled', 'no-reply']);
-const digest = data => createHash('sha256').update(JSON.stringify(data)).digest('hex');
+export const accountFingerprint = data => createHash('sha256').update(JSON.stringify(data)).digest('hex');
 const lost = () => new Error('Another owner controls account intake');
 
 export function accountIntake({ db, transaction, now, retentionDays, account, service, enqueue, recover, client, invoke }) {
@@ -38,8 +38,8 @@ export function accountIntake({ db, transaction, now, retentionDays, account, se
   });
   function capture(event) {
     if (typeof event?.id !== 'string' || !event.id || !Number.isSafeInteger(event.chat) || !Number.isSafeInteger(event.topic ?? 0) || (event.message != null && !Number.isSafeInteger(event.message)) || event.body == null) throw new Error('Invalid account event');
-    const operation = digest([account, event.id]);
-    const fingerprint = digest(event);
+    const operation = accountFingerprint([account, event.id]);
+    const fingerprint = accountFingerprint(event);
     const added = db.prepare("INSERT OR IGNORE INTO account_events(operation,account,chat,topic,msg,received,fingerprint,state) VALUES(?,?,?,?,?,?,?,'pending')").run(operation, account, event.chat, event.topic ?? 0, event.message ?? null, now(), fingerprint);
     if (added.changes) handlers.enqueue({ service: inbound, owner: account, operation, part: 0, intent: event });
     else if (db.prepare('SELECT fingerprint FROM account_events WHERE operation=?').get(operation).fingerprint !== fingerprint) throw new Error('Conflicting account event identity');
@@ -112,7 +112,7 @@ export function accountIntake({ db, transaction, now, retentionDays, account, se
   }
   function supplyReply(id, parts) {
     return transaction(() => {
-      const operation = digest([account, id]);
+      const operation = accountFingerprint([account, id]);
       if (!db.prepare("UPDATE account_events SET state='replies',parts=? WHERE operation=? AND state='missing'").run(parts.length, operation).changes) return false;
       enqueue(operation, parts);
       return true;

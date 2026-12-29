@@ -1,4 +1,4 @@
-import { accountIntake, differenceReader } from './account-intake.mjs';
+import { accountFingerprint, accountIntake, differenceReader } from './account-intake.mjs';
 // Accept initialized Anygram adapters. Never discover accounts, open another
 // session or fall back to a different transport when verification fails.
 import { randomBytes } from 'node:crypto';
@@ -38,12 +38,13 @@ export function botTransport(db) {
 // Account adapters are intentionally separate from Bot API updates. They
 // have a different identity, cursor and schema. No inferred read receipts.
 export function accountOutbox({ db, transaction, now, retentionDays }) {
+  const retired = (row, params) => JSON.stringify({ fingerprint: accountFingerprint([row.service, String(row.owner), row.operation, row.part, params]) });
   const operations = createOperations({
     db,
     transaction,
     now,
     onChange: row => {
-      if (row.status === 'confirmed') db.prepare("UPDATE network_operations SET intent='null' WHERE service=? AND owner=? AND operation=? AND part=?").run(row.service, row.owner, row.operation, row.part);
+      if (row.status === 'confirmed') db.prepare('UPDATE network_operations SET intent=? WHERE service=? AND owner=? AND operation=? AND part=?').run(retired(row, JSON.parse(row.intent).params), row.service, row.owner, row.operation, row.part);
     },
   });
   return (account, adapter, readBack) => {
@@ -86,7 +87,12 @@ export function accountOutbox({ db, transaction, now, retentionDays }) {
         for (const [part, params] of parts.entries()) {
           const row = key(operation, part);
           const prior = operations.get(row);
-          if (prior?.status === 'confirmed') continue;
+          if (prior?.status === 'confirmed') {
+            // An older row with no fingerprint cannot prove a new request
+            // matches. Never reuse its receipt or replay a confirmed send.
+            if (prior.intent !== retired(row, params)) throw new Error('Account delivery identity conflict');
+            continue;
+          }
           if (td ? !params.chat_id || !params.input_message_content : !params.peer || !params.message) throw new Error('Invalid account message');
           const randomId = prior ? JSON.parse(prior.intent).randomId : randomBytes(8).readBigInt64BE().toString();
           operations.enqueue({ ...row, intent: { params, randomId } });

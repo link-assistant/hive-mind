@@ -413,3 +413,52 @@ for (const [provider, repository, path] of [
     assert.ok(replies[0].includes(url));
   });
 }
+
+for (const resolution of ['takeover', 'cancel', 'expiry']) {
+  test('a stale absent result cannot dispatch a TDLib write after ' + resolution, { timeout: 5000 }, async t => {
+    const { store, options, clock } = await fixture(t);
+    const effects = [];
+    const { adapter, parts } = accountFixture('tdl', effects);
+    const reading = Promise.withResolvers();
+    const delayed = Promise.withResolvers();
+    const first = store.account(10, adapter, async () => {
+      reading.resolve();
+      return delayed.promise;
+    });
+    first.enqueue('lease', [parts[0]]);
+    await first.recover();
+    assert.equal(first.status('lease').status, 'verify');
+    clock.time += 60000;
+    const stale = first.recover();
+    await reading.promise;
+    clock.time += 60000;
+    const other = await openIntake(options.dir, options);
+    t.after(() => other.close());
+    const successor = other.account(10, adapter, async () => ({ status: 'absent' }));
+    if (resolution === 'takeover') await successor.recover();
+    if (resolution === 'cancel') assert.ok(successor.cancel('lease'));
+    delayed.resolve({ status: 'absent' });
+    await stale;
+    assert.equal(effects.length, resolution === 'takeover' ? 2 : 1);
+    if (resolution === 'expiry') await successor.recover();
+    assert.equal(successor.status('lease').status, resolution === 'cancel' ? 'cancelled' : 'confirmed');
+    assert.equal(effects.length, resolution === 'cancel' ? 1 : 2);
+  });
+}
+test('a confirmed operation cannot silently acknowledge a different account message after restart', async t => {
+  const { store, options } = await fixture(t);
+  const effects = [];
+  const { adapter, parts } = accountFixture('tdl', effects);
+  const first = store.account(10, adapter);
+  first.enqueue('sent', [parts[0]]);
+  await first.recover();
+  const reopened = await openIntake(options.dir, { ...options, now: () => 200000 });
+  t.after(() => reopened.close());
+  const resumed = reopened.account(10, adapter, async () => ({ status: 'confirmed', messageId: 10 }));
+  await resumed.recover();
+  assert.equal(resumed.status('sent').status, 'confirmed');
+  resumed.enqueue('sent', [parts[0]]);
+  assert.throws(() => resumed.enqueue('sent', [parts[1]]), /identity conflict/);
+  assert.throws(() => resumed.enqueue('sent', [{ ...parts[0], chat_id: 9 }]), /identity conflict/);
+  assert.equal(effects.length, 1);
+});

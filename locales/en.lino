@@ -312,6 +312,8 @@ en
       exit
         code "exit code {{code}}"
       pending "pending"
+      untracked "untracked"
+      inventory "Cannot verify Docker tasks. Check daemon access."
       processing "processing"
       paused "paused"
       processes "{{count}} processes"

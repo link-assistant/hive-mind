@@ -69,6 +69,8 @@ const ENGLISH_LIMITS = {
   queue_no_changes: 'finished without changes',
   queue_pending: 'pending',
   queue_processing: 'processing',
+  queue_inventory: 'Cannot verify Docker tasks. Check daemon access.',
+  queue_untracked: 'untracked',
   queue_processes: '{{count}} active tasks',
   queue_status_cancelled: 'cancelled',
   queue_status_failed: 'failed',

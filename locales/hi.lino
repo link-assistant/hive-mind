@@ -312,6 +312,8 @@ hi
       exit
         code "निकास कोड {{code}}"
       pending "प्रतीक्षारत"
+      untracked "ट्रैक नहीं किए गए"
+      inventory "Docker कार्यों को सत्यापित नहीं कर सके। डेमन की पहुँच जाँचें।"
       processing "चल रहा"
       paused "रुका हुआ"
       processes "{{count}} प्रक्रियाएँ"

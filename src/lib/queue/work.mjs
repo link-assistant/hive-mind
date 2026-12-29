@@ -193,7 +193,7 @@ export function mergeToolWork({ jobs = [], sessionItems = [], processingItems = 
   for (const session of sessionItems) {
     const tool = session.tool || 'claude';
     // The registry query has already reconciled status against backend liveness.
-    if (!items.some(item => item.tool === tool && sameExecution(item, session))) items.push({ ...session, tool, source: 'tracked session' });
+    if (!items.some(item => item.tool === tool && sameExecution(item, session))) items.push({ ...session, tool, source: session.source || 'tracked session' });
   }
   for (const item of processingItems) {
     const tool = item.tool || 'claude';
@@ -212,21 +212,26 @@ export function mergeToolWork({ jobs = [], sessionItems = [], processingItems = 
 
 /** Shared by compact/detailed display and admission. Supports legacy injected counters. */
 export async function getQueueWorkSnapshot(queue, tools) {
-  const sessionItems = await queue.getRunningSessionItemsFn(queue.verbose);
+  const docker = await queue.dockerInventory?.();
+  const sessionItems = [...(docker?.items || []), ...(await queue.getRunningSessionItemsFn(queue.verbose))];
+
   tools = [...new Set([...tools, ...sessionItems.map(item => item.tool || 'claude')])];
   const jobs = [];
   const processByTool = {};
   const unidentifiedByTool = {};
-  const processSnapshot = queue.getToolProcessSnapshotFn ? await queue.getToolProcessSnapshotFn(queue.verbose) : null;
+  const processSnapshot = !docker && queue.getToolProcessSnapshotFn ? await queue.getToolProcessSnapshotFn(queue.verbose) : null;
   for (const tool of tools) {
-    const result = processSnapshot ? processesForTool(processSnapshot, tool) : await queue.getRunningProcessesFn(tool, queue.verbose);
+    const result = docker ? { count: 0, jobs: [] } : processSnapshot ? processesForTool(processSnapshot, tool) : await queue.getRunningProcessesFn(tool, queue.verbose);
     processByTool[tool] = result?.count || 0;
     // Older injected counters have no PID identities; retain their lower bound.
     jobs.push(...(result?.jobs || []));
     unidentifiedByTool[tool] = result?.jobs ? 0 : result?.count || 0;
   }
   const isolatedByTool = {};
+  const seen = [];
   for (const session of sessionItems) {
+    if (seen.some(item => sameExecution(item, session))) continue;
+    seen.push(session);
     if (session.isolationBackend && session.status !== 'paused') isolatedByTool[session.tool || 'claude'] = (isolatedByTool[session.tool || 'claude'] || 0) + 1;
   }
   // These maps bridge dispatch only. Long-running work lives in the registry or process snapshot.
@@ -268,5 +273,5 @@ export async function getQueueWorkSnapshot(queue, tools) {
     startTicks: item.startTicks ?? null,
   }));
   if (queue.verbose) queue.log(`Work counts: ${JSON.stringify({ byTool: merged.byTool, processByTool, isolatedByTool, total, diagnostics })}`);
-  return { ...merged, diagnostics, total, sessionItems, processByTool, isolatedByTool, processTotal: Object.values(processByTool).reduce((sum, count) => sum + count, 0), isolatedTotal: Object.values(isolatedByTool).reduce((sum, count) => sum + count, 0) };
+  return { ...merged, ...(docker?.incomplete ? { dockerIncomplete: true } : {}), diagnostics, total, sessionItems, processByTool, isolatedByTool, processTotal: Object.values(processByTool).reduce((sum, count) => sum + count, 0), isolatedTotal: Object.values(isolatedByTool).reduce((sum, count) => sum + count, 0) };
 }

@@ -56,3 +56,22 @@ export async function getDockerContainerWritableLayerSize(containerName, verbose
     return null;
   }
 }
+
+// Ask only for attribution fields. Environment, command lines and other labels
+// can contain private data. JSON escapes delimiters in arbitrary label values.
+export async function listDockerWork() {
+  const $ = await getCommandStreamDollar();
+  const fields = ['.ID', '.Names', '.State', '(.Label "start-command.root-session")', '(.Label "start-command.uuid")', '(.Label "hive-mind.tool")'];
+  const format = '[' + fields.map(field => '{{json ' + field + '}}').join(',') + ']';
+  const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker ps --no-trunc --format ${format}`;
+  if (result.code !== 0) throw new Error('Docker task inventory unavailable');
+  return result.stdout
+    .toString()
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map(line => {
+      const [id, name, state, root, uuid, tool] = JSON.parse(line);
+      if (!/^[a-f0-9]{64}$/.test(id) || !name || !state) throw new Error('Incomplete Docker task inventory');
+      return { id, name, state, root, uuid, tool };
+    });
+}

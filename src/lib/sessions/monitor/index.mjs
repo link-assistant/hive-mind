@@ -1,3 +1,7 @@
+import { createDockerInventory } from './docker-work.mjs';
+export function monitorDockerWork(runner, verbose) {
+  return createDockerInventory({ runner, activeSessions, trackSession, eventsPath: sessionStore?.eventsPath, verbose });
+}
 import { buildSessionNotificationOptions } from '../delivery.mjs';
 import { startMemoryTrace, finishMemoryTrace } from './memory-trace.mjs';
 import { remainingDelivery, reconcileDeliveries } from './delivery.mjs';
@@ -552,6 +556,7 @@ async function deliverPending(bot, options, verbose) {
  */
 export async function monitorSessions(bot, verbose = false, options = {}) {
   if (!options.onlySession) {
+    await options.dockerInventory?.();
     const settlement = settleRemovedForks({ homeDir: options.homeDir, verbose, runnerProvider: () => options.isolationRunner || getIsolationRunner() });
     if (!options.backgroundSettlement) await settlement;
   }

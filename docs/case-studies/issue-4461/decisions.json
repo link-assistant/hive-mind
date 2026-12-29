@@ -27,10 +27,15 @@
     "localPolicy": true,
     "test": "tests/issue-4461-inventory.test.mjs"
   },
+  "src/cli/telegram-bot.mjs": {
+    "digest": "30aecf95b951d7ccb3800a21",
+    "reason": "Enable one shared inventory only with a live Docker runner. Preserve direct accounting for other backends.",
+    "test": "tests/issue-2917-docker.test.mjs"
+  },
   "src/hive-manager/task/apply-start-command-fixes.sh": {
     "digest": "36eb94220b673e5cf1c3bdf4",
     "upstream": "https://github.com/link-foundation/start/issues/313",
-    "affected": "0.48.0, 1.0.0\u20131.0.2, 1.0.4, 1.1.0\u20131.1.2, 1.2.1",
+    "affected": "0.48.0, 1.0.0–1.0.2, 1.0.4, 1.1.0–1.1.2, 1.2.1",
     "reason": "Only apply the listed backports on recognized launcher versions.",
     "test": "experiments/issue-4271/start-command-list.mjs",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
@@ -46,7 +51,7 @@
   "src/hive-manager/task/start-command-1.0.0.patch": {
     "digest": "9f0a41d37f60dfe7d91fcf56",
     "upstream": "https://github.com/link-foundation/start/issues/300",
-    "affected": "1.0.0\u20131.0.2",
+    "affected": "1.0.0–1.0.2",
     "reason": "Keep launch owners during stale cleanup and preserve terminal evidence.",
     "test": "experiments/issue-4289/start-command-terminal-evidence.mjs",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
@@ -70,7 +75,7 @@
   "src/hive-manager/task/start-command-1.1.0.patch": {
     "digest": "e5976b2cfc6a08b563385cca",
     "upstream": "https://github.com/link-foundation/start/issues/307",
-    "affected": "1.1.0\u20131.1.2",
+    "affected": "1.1.0–1.1.2",
     "reason": "Prevent same-name attribution while reconciling pending reservations.",
     "test": "experiments/issue-4452-start.mjs",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
@@ -91,16 +96,46 @@
     "test": "tests/test-issue-1834-thinking-block-recovery.mjs",
     "removeWhen": "Verify supported releases resume these transcripts directly."
   },
+  "src/lib/docker/isolation/inventory.mjs": {
+    "digest": "66b56befee06ce826d6d5838",
+    "reason": "A failed daemon query or a malformed ID cannot confirm an idle queue. Propagate failure to admission.",
+    "test": "tests/issue-2917-docker.test.mjs"
+  },
   "src/lib/github/repositories/repository.mjs": {
     "digest": "0ded9c12859b0870f9bdacf6",
     "reason": "The match is guidance for a fork of a fork.",
     "localPolicy": true,
     "test": "tests/git-hosting-forks.test.mjs"
   },
+  "src/lib/queue/work.mjs": {
+    "digest": "37587c8569da79cfd91911d6",
+    "reason": "Do not infer container PIDs from the bot namespace. Include detached work once, even while it is being reattached.",
+    "test": "tests/issue-2917-docker.test.mjs"
+  },
   "src/lib/recovery/recovery-branch-restore.mjs": {
     "digest": "c57826c1536df85fa09d83af",
     "reason": "Apply saved user changes to a clean checkout after a reverse check.",
     "localPolicy": true,
     "test": "tests/recovery-branch-restore-4079.test.mjs"
+  },
+  "src/lib/sessions/monitor/docker-work.mjs": {
+    "digest": "8462aae218d559497a11738e",
+    "reason": "Count untrusted orphans without using any label for a Telegram route. Ambiguous inventory prevents admission.",
+    "test": "tests/issue-2917-docker.test.mjs"
+  },
+  "src/lib/sessions/monitor/isolation-state.mjs": {
+    "digest": "5258c2144ec2820ae28c3f5b",
+    "reason": "Recheck the observed immutable ID before accepting a prior attempt footer. Defer unknown exits during adoption.",
+    "test": "tests/issue-2917-docker.test.mjs"
+  },
+  "src/lib/sessions/store.mjs": {
+    "digest": "60e1c17d262557b410872c6d",
+    "reason": "An absent event journal provides no route. Propagate other read errors to inventory.",
+    "test": "tests/issue-2917-docker.test.mjs"
+  },
+  "src/lib/telegram/solve/queue.mjs": {
+    "digest": "b541c047335aff0dfc8b3728",
+    "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too.",
+    "test": "tests/issue-2917-docker.test.mjs"
   }
 }

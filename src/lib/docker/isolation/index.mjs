@@ -2,7 +2,7 @@ import { containerEvidencePending, retentionWarning } from '../../github/logs/re
 import { gateDiagnosis } from '../../cli/tasks/launch-failure.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { listRunningDockerNames, checkDockerContainerRunning, getDockerContainerWritableLayerSize } from './inventory.mjs';
-export { listRunningDockerNames, checkDockerContainerRunning, checkDockerContainerExists, parseDockerContainerWritableLayerSizeOutput, getDockerContainerWritableLayerSize } from './inventory.mjs';
+export { listDockerWork, listRunningDockerNames, checkDockerContainerRunning, checkDockerContainerExists, parseDockerContainerWritableLayerSizeOutput, getDockerContainerWritableLayerSize } from './inventory.mjs';
 // Launch isolated workers through start-command and track each by its session UUID.
 import { probeCommand } from '../../runtime/probe-deadline.mjs';
 import crypto from 'crypto';
@@ -43,7 +43,8 @@ import { findStartCommandBinary, getCommandStreamDollar } from '../../cli/start-
 export { findStartCommandBinary };
 // Issue #2408: version gate for resume behaviour that changed in start 0.35.0,
 // and the `docker update` limits helper a snapshot resume re-asserts.
-export { getStartCommandVersion } from '../../cli/start-command-cli.mjs';
+export { getStartCommandVersion };
+import { getStartCommandVersion } from '../../cli/start-command-cli.mjs';
 export { applyDockerContainerResourceLimits };
 import { inspectDockerContainerState, killDockerContainer } from '../container-control.mjs';
 export { killDockerContainer };
@@ -202,6 +203,7 @@ export async function prepareDockerIsolationStart(command, args, options) {
   // Force the inner shell so start-command does not probe the image to detect one (see DOCKER_ISOLATION_SHELL).
   startArgs.push('--shell', DOCKER_ISOLATION_SHELL);
   // The image already sets HOME=/home/box and WORKDIR /home/box; pass HOME explicitly anyway so the credential mounts under /home/box resolve even if a future image forgets to. start-command has no --workdir flag, so the working directory comes from the image's WORKDIR.
+  if (options.supportsLabels) startArgs.push('--label', 'hive-mind.tool=' + normalizeTool(tool));
   if (options.containerResourceLimits?.memory?.endsWith('%')) startArgs.push('-e', 'HIVE_TASK_PERCENT=' + parseFloat(options.containerResourceLimits.memory));
   if (options.containerResourceLimits?.memoryPolicy) startArgs.push('-e', 'CARGO_BUILD_JOBS=1', '-e', 'CMAKE_BUILD_PARALLEL_LEVEL=1');
   startArgs.push('-e', `HOME=${DOCKER_CONTAINER_HOME}`, '-e', `HIVE_MIND_PARENT_SESSION_ID=${sessionId || ''}`, '-e', `HIVE_MIND_IMAGE_VARIANT=${resolveImageVariant(image, env)}`);
@@ -576,7 +578,7 @@ export async function executeWithIsolation(command, args, options = {}) {
   };
   try {
     if (backend === 'docker') {
-      dockerStart = await prepareDockerIsolationStart(command, args, { ...effectiveOptions, sessionId, setupToken, routerGrant, useRouter: Boolean(router), routerToken: router?.token ?? null, imageProvenance, resolveMountSources: resolveDockerIsolationMountSources });
+      dockerStart = await prepareDockerIsolationStart(command, args, { ...effectiveOptions, supportsLabels: /^(?:[1-9]\d*\.|0\.(?:3[7-9]|[4-9]\d|\d{3,})\.)/.test(await getStartCommandVersion({ verbose })), sessionId, setupToken, routerGrant, useRouter: Boolean(router), routerToken: router?.token ?? null, imageProvenance, resolveMountSources: resolveDockerIsolationMountSources });
       startCommandArgs = dockerStart.startArgs;
     } else {
       startCommandArgs = await buildStartCommandArgs(command, args, { ...effectiveOptions, sessionId });
@@ -1042,7 +1044,7 @@ export async function removeDockerContainer(containerName, verbose = false, { fo
 }
 // Inspect before removing the wrapper. Running containers also have an
 // ExitCode field, which is not terminal evidence.
-async function readGatedExit(name) {
+export async function readGatedExit(name) {
   try {
     const $ = await getCommandStreamDollar();
     const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(2000) })`docker inspect --format ${'{{.State.Status}} {{.State.ExitCode}} {{.State.FinishedAt}}'} ${name}`;

@@ -130,6 +130,8 @@ const PERSISTABLE_FIELDS = [
   'pauseCardState',
   'stopOutcome',
   'retainedForResume',
+  'adoptedDocker',
+  'observedContainerId',
   'dockerContainerName',
   'containerName',
   'sessionNameHistory',
@@ -608,4 +610,21 @@ export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImp
   const omitted = Number.isInteger(limit) && limit >= 0 ? Math.max(0, events.length - limit) : 0;
   Object.assign(coverage, { state: malformed || omitted ? 'partial' : 'available', malformed, omitted });
   return omitted ? events.slice(omitted) : events;
+}
+
+// Stream the audit journal only when a live task is missing from sessions.json.
+// Keep memory proportional to the missing IDs, never the number of events.
+export async function readTaskReceipts(eventsPath, wanted) {
+  const receipts = new Map();
+  try {
+    for await (const line of journalLines(fs, eventsPath)) {
+      if (!line.trim()) continue;
+      const row = JSON.parse(line);
+      const root = String(row.sessionName || '').replace(/(?:-resume-\d+)+$/, '');
+      if (row.type === 'track' && wanted.has(root) && row.sessionInfo) receipts.set(root, deserializeSessionInfo(row.sessionInfo));
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  return receipts;
 }

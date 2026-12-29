@@ -220,7 +220,7 @@ const { installTelegramContextSafety } = await import('../lib/telegram/messages/
 const { installTelegramCommandRouting, TELEGRAM_ROUTING_UPDATES } = await import('../lib/telegram/messages/telegram-command-routing.mjs');
 const { registerTerminalWatchCommand, startAutoTerminalWatchForSession } = await import('../lib/telegram/commands/telegram-terminal-watch-command.mjs');
 const { launchBotWithRetry, logPollingStartupDiagnostics } = await import('../lib/telegram/bot-launcher.mjs');
-const { monitoringBusy, addSessionCompletionListener, trackSession, untrackSession, startSessionMonitoring, hasActiveSessionForUrlAsync, findStoppableSessionByUrl, findTrackedSessionByIdentifier, stopTrackedDockerSession, setSessionStore, setSessionLogger, resumeTrackedSessions, getActiveSessionCount, getActiveSessions } = await import('../lib/sessions/monitor/index.mjs');
+const { monitorDockerWork, monitoringBusy, addSessionCompletionListener, trackSession, untrackSession, startSessionMonitoring, hasActiveSessionForUrlAsync, findStoppableSessionByUrl, findTrackedSessionByIdentifier, stopTrackedDockerSession, setSessionStore, setSessionLogger, resumeTrackedSessions, getActiveSessionCount, getActiveSessions } = await import('../lib/sessions/monitor/index.mjs');
 const { createBotLogger } = await import('../lib/telegram/state/logger.mjs');
 const { createSessionStore, resolveBotStateDir } = await import('../lib/sessions/store.mjs');
 const { createHeartbeat, resumeSessionsOnLaunch, createShutdownHandler } = await import('../lib/telegram/state/lifecycle.mjs');
@@ -1146,13 +1146,15 @@ let launchAnnouncementShown = false;
 // Issue #2823: a launched /solve task is not a completed one. Tell the queue
 // how each tracked session ended so /queue lists it as Completed or Failed.
 const sessionCompletionQueue = getSolveQueue({ verbose: VERBOSE });
+const dockerInventory = ISOLATION_BACKEND === 'docker' && isolationRunner ? monitorDockerWork(isolationRunner, VERBOSE) : null;
+sessionCompletionQueue.dockerInventory = dockerInventory;
 addSessionCompletionListener(event => sessionCompletionQueue.recordSessionCompletion(event));
 function startSessionMonitoringOnce() {
   if (sessionMonitoringTimer) return;
   // Issue #2134: the monitor needs the isolation runner to start a recovery
   // working session when `--on-session-kill=resume` is in effect.
   // Issue #2801: it also applies and lifts the Docker task CPU penalty.
-  sessionMonitoringTimer = startSessionMonitoring(bot, VERBOSE, 30000, { signal: launchAbortController.signal, isolationRunner, cpuPenalty: CONTAINER_CPU_PENALTY });
+  sessionMonitoringTimer = startSessionMonitoring(bot, VERBOSE, 30000, { signal: launchAbortController.signal, dockerInventory, isolationRunner, cpuPenalty: CONTAINER_CPU_PENALTY });
 }
 // Issue #2146 (PR #2147 review): stop the Formal AI sidecar once no Formal AI
 // task holds a lease, then — while the host is idle — update its image (with a

@@ -388,6 +388,7 @@ export function parseSessionListOutput(output) {
         isolation: isolationCandidate ? isolationCandidate.toLowerCase() : null,
         workingDirectory: data.workingDirectory || null,
         sessionName: data.sessionName || data.options?.sessionName || null,
+        ...(Array.isArray(data.options?.sessionNameHistory) ? { sessionNameHistory: data.options.sessionNameHistory.filter(name => typeof name === 'string') } : {}),
         ...(data.dockerState ? { dockerState: data.dockerState } : {}),
         ...(typeof data.paused === 'boolean' ? { paused: data.paused } : {}),
         ...(data.pausedAt ? { pausedAt: data.pausedAt } : {}),

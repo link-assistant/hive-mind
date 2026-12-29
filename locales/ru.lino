@@ -312,6 +312,8 @@ ru
       exit
         code "код выхода {{code}}"
       pending "ожидает"
+      untracked "без отслеживания"
+      inventory "Не удалось проверить задачи Docker. Проверьте доступ к демону."
       processing "выполняется"
       paused "приостановлено"
       processes "процессов: {{count}}"

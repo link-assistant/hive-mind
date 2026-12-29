@@ -77,6 +77,7 @@ function buildQueueItemTelegramOptions(item, verbose) {
  */
 export class SolveQueue {
   constructor(options = {}) {
+    this.dockerInventory = options.dockerInventory;
     this.probeTimeoutMs = options.probeTimeoutMs ?? 30000;
     this.verbose = options.verbose || false;
     this.executeCallback = options.executeCallback || null;
@@ -364,7 +365,7 @@ export class SolveQueue {
       const item = toolQueue[0];
       if (!item) continue;
       // Determine startability and capture the blocking reason(s) for diagnostics. For tool-specific one-at-a-time, only count that tool's processing items.
-      const toolProcessingCount = this.getProcessingCountByTool(tool);
+      const toolProcessingCount = check.toolProcessingCount ?? this.getProcessingCountByTool(tool);
       let startable = false;
       const blockReasons = Array.isArray(check.reasons) ? [...check.reasons] : [];
       if (check.canStart) {
@@ -529,6 +530,7 @@ export class SolveQueue {
     // One deduplicated work snapshot drives all admission checks and display.
     const externalProcessing = await this.getExternalProcessingSnapshot([...Object.keys(this.queues), tool]);
     signal.throwIfAborted();
+    if (externalProcessing.dockerIncomplete) reasons.push(lt('queue_inventory', {}, { locale }));
     const claudeProcessCount = externalProcessing.byTool.claude || 0;
     const codexProcessCount = externalProcessing.byTool.codex || 0;
     const agentProcessCount = externalProcessing.byTool.agent || 0;
@@ -628,6 +630,7 @@ export class SolveQueue {
       reason: reasons.length > 0 ? reasons.join('\n') : undefined,
       reasons,
       oneAtATime,
+      toolProcessingCount,
       claudeProcesses: claudeProcessCount,
       codexProcesses: codexProcessCount,
       agentProcesses: agentProcessCount,
@@ -1165,26 +1168,16 @@ export class SolveQueue {
       const processing = externalProcessing.byTool[tool] ?? runningByTool.get(tool) ?? 0;
       const paused = pausedByTool.get(tool) ?? 0;
       if (accessibleTools && !accessibleTools.has(tool) && !pending && !processing && !paused) continue;
+      const docker = externalProcessing.items?.filter(item => item.tool === tool && item.source === 'docker') || [];
+      const untracked = docker.filter(item => item.untracked).length;
+      const source = docker.length ? ', Docker: ' + docker.length + (untracked ? ', ' + lt('queue_untracked', {}, { locale }) + ': ' + untracked : '') : '';
       const pausedLabel = paused ? `, ⏸ ${lt('queue_paused', {}, { locale })}: ${paused}` : '';
       options?.onVisibleTool?.(tool);
-      rows.push(`${tool} (${lt('queue_pending', {}, { locale })}: ${pending}, ${lt('queue_processing', {}, { locale })}: ${processing}${pausedLabel})\n`);
+      rows.push(`${tool} (${lt('queue_pending', {}, { locale })}: ${pending}, ${lt('queue_processing', {}, { locale })}: ${processing}${source}${pausedLabel})\n`);
     }
+    if (externalProcessing.dockerIncomplete) rows.push(lt('queue_inventory', {}, { locale }) + '\n');
     return rows.length ? `${lt('queues', {}, { locale })}\n${rows.join('')}` : '';
   }
-  /**
-   * Format detailed queue status for Telegram message.
-   *
-   * Each tool queue renders as a set of *separate, individually-labeled lists* —
-   * Processing, Pending, Completed, Failed — instead of one merged bullet list
-   * (issue #1891). Empty lists (and fully-empty tool queues) are skipped, items
-   * render as compact `• link (emoji dur)` rows, and the shared waiting reason
-   * is shown once per tool.
-   *
-   * @returns {Promise<string>}
-   * @see https://github.com/link-assistant/hive-mind/issues/1267
-   * @see https://github.com/link-assistant/hive-mind/issues/1837
-   * @see https://github.com/link-assistant/hive-mind/issues/1891
-   */
   async formatDetailedStatus(options = {}) {
     const locale = getLocale(options);
     // Currently-executing detached sessions (with issue/PR URLs). These are the
@@ -1207,6 +1200,7 @@ export class SolveQueue {
     const failedByTool = groupQueueItemsByTool(this.failed);
     let message = `📋 *${lt('solve_queue_status', {}, { locale })}*\n\n`;
     const max = QUEUE_CONFIG.MAX_DISPLAY_ITEMS_PER_QUEUE;
+    if (work.dockerIncomplete) message += lt('queue_inventory', {}, { locale }) + '\n';
     const totals = { pending: 0, processing: 0, completed: 0, failed: 0 };
     // Every tool with *any* activity (queued, processing, or in history) so
     // per-tool history shows even after a tool's live queue has drained.

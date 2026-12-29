@@ -245,6 +245,8 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
       newSessionId,
       {
         ...sessionInfo,
+        observedContainerId: undefined,
+        adoptedDocker: undefined,
         worker: undefined,
         containerName,
         dockerContainerName: containerName,

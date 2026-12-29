@@ -2,7 +2,7 @@
 import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitization-core.mjs';
 import { stat } from 'node:fs/promises';
 import { stripVTControlCharacters } from 'node:util';
-import { readLastSessionIdFromLog, stripResumeFlag } from './resume.mjs';
+import { fixSolveHandoff, readLastSessionIdFromLog, stripResumeFlag } from './resume.mjs';
 import { readLogMarkerLines } from '../logging/bounded-read.mjs';
 import { getCarriedContainerDiskUsage, IN_PLACE_SKIP_REASONS, resumeKilledSessionInPlace } from './kill/resume.in-place.mjs';
 import { isFormalAiTask } from '../formal-ai/sidecar.mjs';
@@ -22,6 +22,11 @@ export function extractPauseWorkingDirectory(text) {
 
 export function buildPausedTaskCommand(info, lastSessionId, { automatic = false } = {}) {
   const command = info.command || 'solve';
+  if (command === 'fix') {
+    const solve = fixSolveHandoff(info);
+    if (!solve || !lastSessionId || !info.pauseWorkingDirectory) return null;
+    return { ...buildPausedTaskCommand(solve, lastSessionId, { automatic }), args: [...info.args] };
+  }
   let args = Array.isArray(info.args) ? [...info.args] : [info.url].filter(Boolean);
   if (command === 'solve') {
     args = stripResumeFlag(args);
@@ -283,6 +288,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
       const lastSessionId = await readLastSessionIdFromLog(info.logPath, { verbose: options.verbose });
       if (info.command === 'solve' && (lastSessionId || info.args?.includes('--auto-cleanup')) && !info.pauseWorkingDirectory) return fail('The original working directory could not be found. The container is retained.');
       const command = buildPausedTaskCommand(info, lastSessionId);
+      if (!command) return fail('Cannot verify the solve handoff, tool session and original working directory. The container is retained.');
       const size = await runner.getDockerContainerWritableLayerSize?.(current.container, options.verbose);
       if (Number.isFinite(size)) info.containerFilesystemLastBytes = size;
       const previousArgs = info.args;

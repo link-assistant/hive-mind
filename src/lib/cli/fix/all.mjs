@@ -97,7 +97,12 @@ export async function runFixAll(parsed, execute, { inspect = inspectCi, list = l
     updateError = error;
     log(`/fix --all: ${error.message}. Checking CI/CD after partial updates.`);
   }
-  await repair('Final');
+  try {
+    await repair('Final');
+  } catch (error) {
+    if (updateError) throw new AggregateError([updateError, error], `Dependency update failed: ${updateError.message}. Final repair failed: ${error.message}`, { cause: error });
+    throw error;
+  }
   if (updateError) throw updateError;
   log('/fix --all: maintenance finished with green CI/CD.');
 }

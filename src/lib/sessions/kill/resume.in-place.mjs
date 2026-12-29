@@ -206,8 +206,8 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   // string may contain Telegram syntax or shell substitutions (#2630).
   let replacement = plan?.command;
   const preserve = Boolean(sessionInfo.retainedHead || sessionInfo.worker?.ahead > 0);
-  if (preserve && !requireRetained && (!replacement || !sessionInfo.logPath || (sessionInfo.command || 'solve') !== 'solve')) return miss('workspace-unverified');
-  if (replacement && sessionInfo?.logPath && (sessionInfo.command || 'solve') === 'solve' && !requireRetained) {
+  if (preserve && !requireRetained && (!replacement || !sessionInfo.logPath || (replacement?.binary || sessionInfo.command || 'solve') !== 'solve')) return miss('workspace-unverified');
+  if (replacement && sessionInfo?.logPath && (replacement?.binary || sessionInfo.command || 'solve') === 'solve' && !requireRetained) {
     const { extractPauseWorkingDirectory, buildPausedTaskCommand } = await import('../pause.mjs');
     const { readLogMarkerLines } = await import('../../logging/bounded-read.mjs');
     const markers = await readLogMarkerLines(sessionInfo.logPath, /Creating temporary directory|Working directory:|Repository dir:/);

@@ -178,7 +178,7 @@ export async function cleanupPreparedDockerHostPaths(created = [], fsImpl = fs) 
  *
  * @returns {Promise<{ created: string[], missingAuth: string[] }>}
  */
-export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir = os.homedir(), env = process.env, fsImpl = fs, useRouter = false, sessionId, onStage } = {}) {
+export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir = os.homedir(), env = process.env, fsImpl = fs, useRouter = false, sessionId, onStage, databaseWorker } = {}) {
   const created = [];
   const missingAuth = [];
   const brokenAuth = [];
@@ -256,7 +256,7 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
       advance('rollout-aliases');
       await prepareCodexRolloutAliases(homeDir, codexHome);
       advance('sqlite-fork');
-      const work = await prepareTaskDatabases({ sqlite, sessionId, env });
+      const work = await prepareTaskDatabases({ sqlite, sessionId, env, worker: databaseWorker });
       if (work !== sqlite) discardUnlaunchedFork = () => fsImpl.promises.rm(path.dirname(work), { recursive: true, force: true });
     }
     onStage?.(stage);

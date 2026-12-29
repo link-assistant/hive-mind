@@ -235,23 +235,13 @@ test('failed fork disposal still releases both sidecars and preserves the origin
 test('incomplete SQLite fork cleanup preserves the copy error and blocks retry', async t => {
   const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-4446-copy-'));
   const { sqlite } = codexStatePaths(homeDir);
-  const { root, work } = forkPaths(sqlite, 'attempt');
-  const copy = fs.copyFile;
-  const remove = fs.rm;
-  t.after(() => remove(homeDir, { recursive: true, force: true }));
+  const databaseWorker = new URL('../experiments/issue-4461/fork-copy-failure.mjs', import.meta.url);
+  t.after(() => fs.rm(homeDir, { recursive: true, force: true }));
   await fs.mkdir(sqlite, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(path.join(sqlite, 'thread_history_1.sqlite'));
   db.exec('CREATE TABLE history(id INTEGER)');
   db.close();
-  t.mock.method(fs, 'copyFile', async (from, to, ...args) => {
-    if (path.dirname(to) === work) throw Object.assign(new Error('copy failed'), { code: 'EBUSY' });
-    return copy(from, to, ...args);
-  });
-  t.mock.method(fs, 'rm', async (target, opts) => {
-    if (target === root) throw Object.assign(new Error('remove failed'), { code: 'EPERM' });
-    return remove(target, opts);
-  });
-  await assert.rejects(prepareDockerIsolationHostPaths({ tool: 'codex', homeDir, sessionId: 'attempt', env: {} }), error => {
+  await assert.rejects(prepareDockerIsolationHostPaths({ tool: 'codex', homeDir, sessionId: 'attempt', env: {}, databaseWorker }), error => {
     assert.equal(error.code, 'EBUSY');
     assert.equal(error.cleanupFailed, true);
     assert.deepEqual(preparationFailure(error.preparationStage, error, true), { stage: 'sqlite-fork', code: 'EBUSY', retryable: false, cleanup: 'unconfirmed' });

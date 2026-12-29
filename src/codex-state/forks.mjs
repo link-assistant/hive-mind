@@ -18,7 +18,7 @@ export function taskDatabaseDirectory(sqlite, sessionId, env) {
   return mode === 'shared' || !sessionId ? sqlite : forkPaths(sqlite, sessionId).work;
 }
 
-export async function prepareTaskDatabases({ sqlite, sessionId, env = process.env, warn = console.warn }) {
+export async function prepareTaskDatabases({ sqlite, sessionId, env = process.env, warn = console.warn, worker }) {
   const options = { warn, verbose: env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' };
   const directory = taskDatabaseDirectory(sqlite, sessionId, env);
   if (directory === sqlite) {
@@ -27,7 +27,7 @@ export async function prepareTaskDatabases({ sqlite, sessionId, env = process.en
   }
   const { root, baseline, work } = forkPaths(sqlite, sessionId);
   await withCodexStorage(sqlite, async ({ lockFd }) => {
-    await runMaintenance({ operation: 'prepare', sqlite, root, baseline, work, sessionId, verbose: options.verbose }, lockFd, warn);
+    await runMaintenance({ operation: 'prepare', sqlite, root, baseline, work, sessionId, verbose: options.verbose }, lockFd, warn, { worker });
   });
   return work;
 }

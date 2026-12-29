@@ -9,13 +9,15 @@ const DOCKER_START_GATE_WAIT_TENTHS = 3000;
 export function buildDockerStartGatePath(sessionId) {
   return sessionId ? `/tmp/hive-mind-disk-baseline-${sessionId}` : null;
 }
-export function buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed = false, globalGitConfig = null } = {}) {
+export function buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed = false, token = null, globalGitConfig = null } = {}) {
   const gitStartup = globalGitConfig ? `rm -f -- ${shellQuote(CONTAINER_LEGACY_GIT_CONFIG)} && (test -e ${shellQuote(globalGitConfig)} || (umask 077 && touch ${shellQuote(globalGitConfig)})) && ` : '';
   const launch = `${gitStartup}exec ${taskCommand}`;
   const gatePath = buildDockerStartGatePath(sessionId);
   if (!gatePath) return launch;
+  const handshake = token ? `gate="$gate".${shellQuote(token)}; (set -C; : > "$gate.ready") || exit 124; ` : '';
+  const receipt = token ? 'mv "$gate" "$gate.accepted" || exit 124; ' : 'rm -f "$gate"; ';
   const requireGate = failClosed ? '[ -e "$gate" ] || exit 124; ' : '';
-  return `gate=${shellQuote(gatePath)}; trap 'exit 143' TERM HUP; trap 'exit 130' INT; i=0; while [ ! -e "$gate" ] && [ "$i" -lt ${DOCKER_START_GATE_WAIT_TENTHS} ]; do i=$((i+1)); sleep 0.1; done; ${requireGate}rm -f "$gate"; ${launch}`;
+  return `gate=${shellQuote(gatePath)}; trap 'exit 143' TERM HUP; trap 'exit 130' INT; ${handshake}i=0; while [ ! -e "$gate" ] && [ "$i" -lt ${DOCKER_START_GATE_WAIT_TENTHS} ]; do i=$((i+1)); sleep 0.1; done; ${requireGate}${receipt}${launch}`;
 }
 
 // The parent starts its clock before detached launch. Reserve the final

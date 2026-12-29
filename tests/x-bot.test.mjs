@@ -88,7 +88,7 @@ test('paginated mentions use the saved cursor on restart and respect persistent 
     try {
       await bot.poll();
     } finally {
-      bot.close();
+      await bot.close();
     }
   };
   await poll();
@@ -121,7 +121,7 @@ test('dry run previews without writes, live poll follows a real LINO solve to co
   const options = { directory, x, parse, botId, sinceId: '1', log: message => logs.push(message) };
   const preview = await openPoller({ ...options, dryRun: true, connect: () => assert.fail() });
   await preview.poll();
-  preview.close();
+  await preview.close();
   assert.match(logs[0], /would enqueue .*issues\/42.*Solve finished/);
   const started = Promise.withResolvers();
   const done = Promise.withResolvers();

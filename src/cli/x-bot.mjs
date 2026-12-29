@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { parseArgs } from 'node:util';
+import { readFile } from 'node:fs/promises';
+import { parseArgs, parseEnv } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { setupStdioLogInterceptor } from '../lib.mjs';
 import { resolveBotStateDir } from '../lib/sessions/store.mjs';
@@ -31,7 +32,7 @@ Set X_BOT_ENABLED=true, X_BOT_ID, X_BOT_USERNAME and X_ACCESS_TOKEN
   console.log(await (await import('../lib/version/index.mjs')).getVersion());
 } else {
   try {
-    process.loadEnvFile();
+    for (const [key, value] of Object.entries(parseEnv(await readFile('.env', 'utf8')))) process.env[key] ??= value;
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }

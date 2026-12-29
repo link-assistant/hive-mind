@@ -1,3 +1,6 @@
+import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -32,12 +35,15 @@ test('CLI and Telegram keep maintenance flags out of individual solve commands',
   assert.match(await validateFixCommandOptions(['owner/repo', '--ci-cd', '--repeat-on-major-minor']), /requires --all/);
 });
 
-test('a solve without changes still rechecks the repository and permits final repairs', { timeout: 30000 }, async () => {
+test('a solve without changes still rechecks the repository and permits final repairs', { timeout: 30000 }, async t => {
+  const home = await mkdtemp(join(tmpdir(), 'fix all '));
+  t.after(() => rm(home, { recursive: true, force: true }));
   const fixture = fileURLToPath(new URL('../experiments/issue-4458-fix-preload.mjs', import.meta.url));
   const cli = fileURLToPath(new URL('../src/cli/fix.mjs', import.meta.url));
   const { stdout } = await promisify(execFile)(process.execPath, ['--max-old-space-size=192', '--import', fixture, cli, 'fixture/project', '--all', '--tool', 'codex'], {
-    env: { ...process.env, HIVE_MIND_SOLVE_NO_CHANGES_EXIT_CODE: '5' },
+    env: { ...process.env, HOME: home, USERPROFILE: home, HIVE_MIND_SOLVE_NO_CHANGES_EXIT_CODE: '5' },
   });
+  assert.ok((await stat(join(home, '.hive-mind', 'dependabot', 'actions.sqlite'))).isFile());
   const solves = stdout.match(/^Fixture solve .+$/gm);
   assert.deepEqual(
     solves.map(line => line.includes('--update-all-dependencies')),
@@ -200,4 +206,16 @@ test('the green decision is discarded if the branch moves during inspection', as
   const result = await inspectCi(parse(), { run, log, sleep: async () => assert.equal(reads, 2) });
   assert.equal(result.draft.commit.sha, 'head');
   assert.equal(reads, 4);
+});
+
+test('version lookup decodes file URLs and reports only a sanitized cause', async t => {
+  const { getVersionInfo } = await import('../src/lib.mjs');
+  const { writeFile } = await import('node:fs/promises');
+  const { pathToFileURL } = await import('node:url');
+  const dir = await mkdtemp(join(tmpdir(), 'package path '));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const url = pathToFileURL(join(dir, 'package.json'));
+  assert.equal(await getVersionInfo(url), 'unknown (ENOENT)');
+  await writeFile(url, '{"version":"7.8.9"}');
+  assert.match(await getVersionInfo(url), /7\.8\.9/);
 });

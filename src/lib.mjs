@@ -990,21 +990,20 @@ export const logSolveStartup = async versionInfo => {
  * Get version information for logging
  * @returns {Promise<string>} Version string
  */
-export const getVersionInfo = async () => {
+export const getVersionInfo = async (packagePath = new globalThis.URL('../package.json', import.meta.url)) => {
   const use = globalThis.use ?? (await ensureUseM());
   const $ = (await use('zx')).$;
   const { getGitVersionAsync } = await import('./lib/git/index.mjs');
 
   try {
-    const packagePath = path.join(path.dirname(path.dirname(new globalThis.URL(import.meta.url).pathname)), 'package.json');
     const packageJson = JSON.parse(await fs.readFile(packagePath, 'utf8'));
     const currentVersion = packageJson.version;
 
     // Use lib/git/index.mjs to get version with proper git error handling
     return await getGitVersionAsync($, currentVersion);
-  } catch {
-    // Fallback to hardcoded version if all else fails
-    return '0.10.4';
+  } catch (error) {
+    const cause = ['ENOENT', 'EACCES', 'EPERM', 'EISDIR'].includes(error.code) ? error.code : error instanceof SyntaxError ? 'invalid metadata' : 'version lookup failed';
+    return `unknown (${cause})`;
   }
 };
 

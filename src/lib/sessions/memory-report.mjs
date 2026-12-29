@@ -54,6 +54,7 @@ export function observeMemory(session, status, { running = false, exitCode = nul
     return observeMemory(session, status, { running, exitCode, observedAt: now, logEvent, attach, now });
   }
   if (!current && !main && !observedAt && Number.isSafeInteger(session.memoryKillBaseline) && kills <= session.memoryKillBaseline) return null;
+  const newKills = Number.isSafeInteger(kills) ? Math.max(0, kills - (current?.kills ?? session.memoryKillBaseline ?? 0)) : undefined;
   const newObservation = !current || (main && !current.main) || (Number.isSafeInteger(kills) && kills > (current.kills ?? 0));
   const item = current || { number, observedAt: observedAt || now };
   if (!current) (session.memoryReports ??= []).push(item);
@@ -70,13 +71,16 @@ export function observeMemory(session, status, { running = false, exitCode = nul
     item.exitCode = exitCode;
     item.interrupted = item.main;
   }
-  if (newObservation) logEvent?.('session_oom_observed', { sessionId: session.sessionId, executionUuid: session.executionUuid || status?.uuid, memoryAttempt: number, oomKills: item.kills, main: item.main, running: item.running, exitCode: item.exitCode });
+  if (newObservation) logEvent?.('session_oom_observed', { sessionId: session.sessionId, executionUuid: session.executionUuid || status?.uuid, memoryAttempt: number, oomKills: item.kills, newKills, main: item.main, running: item.running, exitCode: item.exitCode });
   return item;
 }
 
 export async function publishMemoryReports(session, { pullRequestUrl, runCommand, verbose, persist = () => {}, publish = postKillRecoveryNotice } = {}) {
   const target = pullRequestUrl || session.resolvedPullRequestUrl || (session.urlContext?.type === 'pull' ? session.urlContext.normalized : null);
-  if (!target) return false;
+  if (!target) {
+    for (const item of session.memoryReports || []) if (!item.suppressed && (!item.warningUrl || (item.startedAt && !item.startUrl))) item.pending = true;
+    return false;
+  }
   // Each confirmed handle is durable before the dependent post is attempted.
   for (const item of session.memoryReports || []) {
     if (item.suppressed) continue;

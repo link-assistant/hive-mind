@@ -383,9 +383,17 @@ function attemptKey(sessionName, info) {
   const started = info.startTime instanceof Date ? info.startTime.toISOString() : info.startTime;
   return JSON.stringify([sessionName, info.executionUuid || started, info.launchAttempt]);
 }
-function completeSession(sessionName, expected, exitCode = 0, verbose = false, status = null) {
+async function completeSession(sessionName, expected, exitCode = 0, verbose = false, status = null) {
   const sessionInfo = activeSessions.get(sessionName) || null;
   if (!sessionInfo || sessionInfo !== expected) return;
+  if (!sessionInfo.retainedForResume && sessionStore?.deliveries && isPersistableSession(sessionInfo)) {
+    const delivery = remainingDelivery(sessionInfo);
+    if (delivery) {
+      // Persist the retry before dropping its only other durable copy.
+      const saved = await sessionStore.deliveries.persist(sessionName, delivery, { confirm: true });
+      if (saved === false || activeSessions.get(sessionName) !== sessionInfo) return;
+    }
+  }
   const key = attemptKey(sessionName, sessionInfo);
   const legacy = [sessionInfo.executionUuid, sessionInfo.launchAttempt, sessionInfo.completionNotifiedAt].join('/');
   const duplicate = sessionInfo.completionRecordedFor === key || sessionInfo.completionRecordedFor === legacy;
@@ -400,8 +408,6 @@ function completeSession(sessionName, expected, exitCode = 0, verbose = false, s
     try {
       if (sessionInfo.retainedForResume) persistSessionSnapshot(sessionName, sessionInfo);
       else {
-        const delivery = remainingDelivery(sessionInfo);
-        if (delivery) sessionStore.deliveries?.persist(sessionName, delivery);
         sessionStore.remove(sessionName, { status, exitCode });
       }
     } catch (error) {
@@ -646,7 +652,10 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         if (verbose) console.warn('[session-monitor] Merge reconciliation unconfirmed', error.code || error.name);
       }
     }
-    if (sessionInfo.memoryReports?.some(item => item.pending)) await publishMemoryReports(sessionInfo, { ...options, persist: () => persistSessionSnapshot(sessionName, sessionInfo), verbose });
+    if (sessionInfo.memoryReports?.some(item => item.pending)) {
+      sessionInfo.resolvedPullRequestUrl ||= await resolvePullRequestUrlForSession(sessionInfo, options);
+      await publishMemoryReports(sessionInfo, { ...options, persist: () => persistSessionSnapshot(sessionName, sessionInfo), verbose });
+    }
     const runner = options.isolationRunner || (await getIsolationRunner());
     const containerName = sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName;
     if ((await runner.inspectDockerContainerState?.(containerName, verbose)) === 'removed') {
@@ -655,7 +664,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         await finishCodexTask({ sessionId: containerName, homeDir: options.homeDir, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' });
       }
       delete sessionInfo.retainedForResume;
-      completeSession(sessionName, sessionInfo, completionExitForAudit(sessionInfo.completionExitCode), verbose, sessionInfo.completionStatus ?? null);
+      await completeSession(sessionName, sessionInfo, completionExitForAudit(sessionInfo.completionExitCode), verbose, sessionInfo.completionStatus ?? null);
     }
     return;
   }
@@ -669,7 +678,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     if (verbose) {
       console.log(`[VERBOSE] Session ${sessionName} was already reported at ${sessionInfo.completionNotifiedAt}; finalizing without repeating the completion work (issue #2189)`);
     }
-    completeSession(sessionName, sessionInfo, completionExitForAudit(sessionInfo.completionExitCode), verbose, sessionInfo.completionStatus ?? null);
+    await completeSession(sessionName, sessionInfo, completionExitForAudit(sessionInfo.completionExitCode), verbose, sessionInfo.completionStatus ?? null);
     return;
   }
   let stillRunning;
@@ -1225,7 +1234,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         removeDockerContainer: options.removeDockerContainer,
         sessionInfo,
       });
-      completeSession(sessionName, sessionInfo, completionExitForAudit(finalExitCode), verbose, resolvedStatus);
+      await completeSession(sessionName, sessionInfo, completionExitForAudit(finalExitCode), verbose, resolvedStatus);
     } catch (error) {
       const diagnosis = diagnoseFailure('Completion notification', error);
       console.error('[session-monitor]', diagnosis.message);

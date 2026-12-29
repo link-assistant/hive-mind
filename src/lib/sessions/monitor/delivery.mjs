@@ -10,8 +10,10 @@ export function remainingDelivery(info) {
   const memory = info.memoryReports?.some(item => item.pending || (!item.suppressed && (!item.warningUrl || (item.startedAt && !item.startUrl))));
   const merge = info.stopOutcome && !info.stopOutcome.delivered;
   if (!memory && !merge) return;
-  const fields = ['sessionId', 'executionUuid', 'rootSessionName', 'resolvedIssueUrl', 'resolvedPullRequestUrl', 'urlContext', 'url', 'tool', 'chatId', 'messageId', 'locale', 'completionExitCode'];
+  const fields = ['command', 'messageThreadId', 'logPath', 'killRecoveryLogStartBytes', 'explicitResumeLogStartBytes', 'sessionId', 'executionUuid', 'rootSessionName', 'resolvedIssueUrl', 'resolvedPullRequestUrl', 'urlContext', 'url', 'tool', 'chatId', 'messageId', 'locale', 'completionExitCode'];
   const record = Object.fromEntries(fields.map(key => [key, info[key]]));
+  if (info.livePullRequest?.shownUrl) record.livePullRequest = { shownUrl: info.livePullRequest.shownUrl };
+  if (info.fixProgress?.issueUrl) record.fixProgress = { issueUrl: info.fixProgress.issueUrl };
   if (memory) record.memoryReports = info.memoryReports;
   if (merge) record.stopOutcome = info.stopOutcome;
   return record;
@@ -34,7 +36,7 @@ export async function reconcileDeliveries(store, { resolveTarget, stopOptions, o
           if ((await publishMemoryReports(info, settings)) && (await finishMemoryTrace(info, settings))) delete info.memoryReports;
         }
         if (info.stopOutcome) await reconcileStop(info, { ...stopOptions(sessionName, info), persist });
-        if (remainingDelivery(info)) persist();
+        if (remainingDelivery(info)) await persist();
         else store.remove(sessionName);
       } catch (error) {
         onError(diagnoseFailure('Deferred task notification', error));

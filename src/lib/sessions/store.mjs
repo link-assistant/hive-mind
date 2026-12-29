@@ -143,6 +143,7 @@ const PERSISTABLE_FIELDS = [
   'resolvedPullRequestUrl',
   'fixProgress',
   'solveProgress',
+  'solveDecision',
   'telegramRetryAt',
   'recoveryVolumes',
   'recoveryMemory',

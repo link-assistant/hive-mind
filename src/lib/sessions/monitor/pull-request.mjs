@@ -1,7 +1,9 @@
 import fs from 'fs/promises';
 import { scanLogTextChunks } from '../../logging/bounded-read.mjs';
 import { createSessionPullRequestUrlScanner, lookupSessionPullRequestUrl } from '../../github/pulls/session-own-pr.mjs';
-import { getSessionIssueContext } from '../live-pr-link.mjs';
+import { sessionLogStartBytes } from '../recovery-footer.mjs';
+import { taskLink } from '../task-target.mjs';
+import { getSessionIssueContext, scanLogForLivePullRequestUrl } from '../live-pr-link.mjs';
 async function resolvePullRequestUrlFromSessionLog(logPath, ctx, { verbose = false, readFile = fs.readFile, rejectedUrls = null } = {}) {
   if (!logPath) return null;
   try {
@@ -45,14 +47,32 @@ async function resolvePullRequestUrlFromSessionLog(logPath, ctx, { verbose = fal
  */
 export async function resolvePullRequestUrlForSession(sessionInfo, { verbose = false, lookupLinkedPullRequest = null, statusResult = null, readFile = fs.readFile } = {}) {
   if (sessionInfo.urlContext?.type === 'pull') return sessionInfo.urlContext.normalized || sessionInfo.url || null;
-  const ctx = getSessionIssueContext(sessionInfo);
-  if (!ctx) return null;
-  // Issue #2189: a completion that has to be retried must not re-run the linked-PR
-  // lookup (an API round trip, then a scan of the session log). The answer cannot
-  // change for a session that has already finished, so remember it.
-  if (typeof sessionInfo.resolvedPullRequestUrl === 'string' && sessionInfo.resolvedPullRequestUrl) {
-    if (verbose) console.log(`[VERBOSE] Reusing resolved pull request ${sessionInfo.resolvedPullRequestUrl} for this session (not looked up again)`);
-    return sessionInfo.resolvedPullRequestUrl;
+  let ctx = getSessionIssueContext(sessionInfo);
+  const origin = taskLink(sessionInfo.url) || sessionInfo.urlContext || ctx;
+  // A repository task can discover its PR before the combined issue.
+  // Keep only producer records on the submitted repository.
+  const known = sessionInfo.resolvedPullRequestUrl || sessionInfo.livePullRequest?.shownUrl;
+  const repository = origin?.owner && origin.repo ? { ...origin, type: 'repo' } : null;
+  const sameRepository = link => {
+    return repository && link && (repository.provider || 'github') === (link.provider || 'github') && repository.owner.toLowerCase() === link.owner.toLowerCase() && repository.repo.toLowerCase() === link.repo.toLowerCase();
+  };
+  const candidate = taskLink(known);
+  if (candidate?.type === 'pull' && sameRepository(candidate)) return candidate.normalized;
+  if (ctx && !sameRepository(ctx)) return null;
+  const logPath = statusResult?.logPath || sessionInfo.logPath;
+  if (!ctx) {
+    if (!repository || !logPath || sessionInfo.command === 'hive') return null;
+    const start = sessionLogStartBytes(sessionInfo);
+    try {
+      const scan = await scanLogForLivePullRequestUrl(logPath, repository, { offset: start, recordStart: start, completed: true });
+      if (scan.issueUrl) sessionInfo.resolvedIssueUrl = scan.issueUrl;
+      if (scan.url) return scan.url;
+      ctx = taskLink(scan.issueUrl);
+      if (!ctx) return null;
+    } catch (error) {
+      if (verbose) console.warn('[monitor] Repository task links unavailable', error.code || error.name);
+      return null;
+    }
   }
   // Issue #2891: the session's own PR (branch `issue-<n>-*`), never the first
   // linked one, which can be a parent plan PR on another issue's branch.
@@ -70,7 +90,7 @@ export async function resolvePullRequestUrlForSession(sessionInfo, { verbose = f
       }
     }
   }
-  const logPath = statusResult?.logPath || sessionInfo?.logPath || null;
+
   const pullRequestUrlFromLog = await resolvePullRequestUrlFromSessionLog(logPath, ctx, { verbose, readFile, rejectedUrls });
   if (pullRequestUrlFromLog) return pullRequestUrlFromLog;
   if (verbose && logPath) {

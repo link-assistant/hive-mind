@@ -60,6 +60,7 @@ function describe(line, task, attempt) {
   }
   if (recovery && Number.isSafeInteger(data?.attempt)) observation.recovery = data.attempt;
   if (event === 'session_oom_observed') {
+    if (Number.isSafeInteger(data?.newKills) && data.newKills >= 0) observation.newKills = data.newKills;
     if (Number.isSafeInteger(data?.memoryAttempt)) observation.memoryAttempt = data.memoryAttempt;
     for (const key of ['main', 'running']) if (typeof data?.[key] === 'boolean') observation[key] = data[key];
   }

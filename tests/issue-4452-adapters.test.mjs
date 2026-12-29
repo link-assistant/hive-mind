@@ -104,11 +104,11 @@ function accountFixture(kind, effects) {
   async function invoke(request) {
     effects.push(request);
     if (effects.length === 1) throw Object.assign(new Error('lost response'), { code: 'ECONNRESET' });
-    if (td) return { _: 'message', chat_id: 7, id: 18 };
+    if (td) return { _: 'message', chat_id: 7, id: 18, topic_id: request.topic_id };
     return { updates: [{ _: 'updateMessageID', random_id: request.params.random_id, id: 18 }] };
   }
   const adapter = { kind, protocol: protocols[kind], invoke, client: { invoke } };
-  const parts = ['one', 'two'].map(text => (td ? { chat_id: 7, input_message_content: { _: 'inputMessageText', text: { text } } } : { peer: { _: 'inputPeerSelf' }, message: text }));
+  const parts = ['one', 'two'].map(text => (td ? { chat_id: 7, topic_id: { _: 'messageTopicForum', forum_topic_id: 2 }, input_message_content: { _: 'inputMessageText', text: { text } } } : { peer: { _: 'inputPeerUser', user_id: 7 }, reply_to: { _: 'inputReplyToMessage', reply_to_msg_id: 8, top_msg_id: 2 }, message: text }));
   return { adapter, parts };
 }
 const original = { id: 'message:7:8', chat: 7, topic: 2, message: 8, body: { text: '/limits secret' } };
@@ -461,4 +461,168 @@ test('a confirmed operation cannot silently acknowledge a different account mess
   assert.throws(() => resumed.enqueue('sent', [parts[1]]), /identity conflict/);
   assert.throws(() => resumed.enqueue('sent', [{ ...parts[0], chat_id: 9 }]), /identity conflict/);
   assert.equal(effects.length, 1);
+});
+
+for (const kind of accounts)
+  test(kind + ' rejects cross-chat and cross-topic reply parts before dispatch and accepts a corrected reply after restart', async t => {
+    const { store, options } = await fixture(t);
+    const effects = [];
+    const { adapter, parts } = accountFixture(kind, effects);
+    const td = kind === 'tdl';
+    const wrongChat = td ? { ...parts[0], chat_id: 99 } : { ...parts[0], peer: { _: 'inputPeerSelf' } };
+    const wrongTopic = td ? { ...parts[0], topic_id: { _: 'messageTopicForum', forum_topic_id: 4 } } : { ...parts[0], reply_to: { _: 'inputReplyToMessage', reply_to_msg_id: 8, top_msg_id: 4 } };
+    const client = store.account(10, adapter);
+    let calls = 0;
+    await client.sync({
+      receive: async () => ({ cursor: 1, updates: [original] }),
+      handle: ({ event }) => {
+        calls++;
+        event.chat = 99;
+        return { parts: [parts[0], wrongChat] };
+      },
+    });
+    assert.equal(effects.length, 0);
+    assert.equal(store.health().accounts.inbound[0].state, 'missing');
+    const next = await openIntake(options.dir, options);
+    t.after(() => next.close());
+    const resumed = next.account(10, adapter);
+    const noTopic = td ? { ...parts[0], topic_id: undefined } : { ...parts[0], reply_to: undefined };
+    const wrongReply = td ? { ...parts[0], reply_to: { _: 'inputMessageReplyToMessage', message_id: 9 } } : { ...parts[0], reply_to: { ...parts[0].reply_to, reply_to_msg_id: 9 } };
+    assert.throws(() => resumed.supplyReply(original.id, [noTopic]), /Invalid/);
+    assert.throws(() => resumed.supplyReply(original.id, [wrongReply]), /Invalid/);
+    assert.throws(() => resumed.supplyReply(original.id, [wrongTopic]), /Invalid/);
+    assert.throws(() => resumed.supplyReply(original.id, [wrongChat]), /Invalid/);
+    assert.ok(resumed.supplyReply(original.id, [parts[0]]));
+    await resumed.sync({ handle: assert.fail });
+    assert.equal(calls, 1);
+    assert.equal(effects.length, 1);
+  });
+
+test('TDLib receipt for a different topic cannot complete a reply', async t => {
+  const { store } = await fixture(t);
+  const { adapter, parts } = accountFixture('tdl', []);
+  adapter.client.invoke = async () => ({ _: 'message', chat_id: 7, id: 18, topic_id: { _: 'messageTopicForum', forum_topic_id: 9 } });
+  const client = store.account(10, adapter);
+  client.enqueue('topic', [parts[0]]);
+  await client.recover();
+  assert.equal(client.status('topic').status, 'verify');
+});
+
+test('conflicting native IDs for one MTProto random_id leave the outcome unresolved', async t => {
+  const { store } = await fixture(t);
+  const { adapter, parts } = accountFixture('gramjs', []);
+  adapter.invoke = async ({ params }) => ({ updates: [17, 18].map(id => ({ _: 'updateMessageID', random_id: params.random_id, id })) });
+  const client = store.account(10, adapter);
+  client.enqueue('mapping', [parts[0]]);
+  await client.recover();
+  assert.equal(client.status('mapping').status, 'verify');
+});
+
+for (const channel of [false, true])
+  test((channel ? 'channel' : 'global') + ' account intake honors the native flood wait across owner changes', async t => {
+    const { store, options, clock } = await fixture(t);
+    let calls = 0;
+    const invoke = async () => {
+      if (++calls === 1) throw Object.assign(new Error('wait'), { error_code: 420, error_message: 'FLOOD_WAIT_180' });
+      return channel ? { _: 'updates.channelDifferenceEmpty', pts: 8 } : { _: 'updates.state', pts: 7, qts: 0, seq: 1, date: 90 };
+    };
+    const sync = db => {
+      const client = db.account(10, { kind: 'mtproto', protocol: 'mtproto', invoke });
+      return channel ? client.syncChannel({ channel: { channel_id: 11 }, pts: 7, normalize: assert.fail }) : client.sync({ receive: client.difference(assert.fail) });
+    };
+    await assert.rejects(sync(store), /wait/);
+    const next = await openIntake(options.dir, options);
+    t.after(() => next.close());
+    clock.time += 179999;
+    const state = next.health().accounts[channel ? 'channels' : 'streams'][0];
+    assert.equal(state.fault, 'throttled');
+    assert.equal(state.retryAt, clock.time + 1);
+    await assert.rejects(sync(next), /deferred/);
+    assert.equal(calls, 1);
+    clock.time++;
+    await sync(next);
+    assert.equal(calls, 2);
+  });
+
+test('native FLOOD_WAIT is a refusal with a retry deadline, never an ambiguous accepted send', async t => {
+  const { store, options, clock } = await fixture(t);
+  const { adapter, parts } = accountFixture('gramjs', []);
+  const calls = [];
+  adapter.invoke = async request => {
+    calls.push(request.params.random_id);
+    if (calls.length === 1) throw Object.assign(new Error('wait'), { code: 420, errorMessage: 'FLOOD_WAIT_180' });
+    return { _: 'updateShortSentMessage', id: 78 };
+  };
+  const client = store.account(10, adapter);
+  client.enqueue('floor', [parts[0]]);
+  await client.recover();
+  assert.equal(client.status('floor').status, 'ready');
+  const next = await openIntake(options.dir, options);
+  t.after(() => next.close());
+  const resumed = next.account(10, adapter);
+  clock.time += 179999;
+  await resumed.recover();
+  assert.equal(calls.length, 1);
+  clock.time++;
+  await resumed.recover();
+  assert.deepEqual(calls, [calls[0], calls[0]]);
+  assert.equal(resumed.status('floor').status, 'confirmed');
+});
+
+test('MTProto channel replies use signed dialog IDs and reject contradictory peer and topic fields', async t => {
+  const { store } = await fixture(t);
+  const { adapter } = accountFixture('gramjs', []);
+  const calls = [];
+  adapter.invoke = async request => {
+    calls.push(request);
+    return { className: 'UpdateShortSentMessage', id: 78 };
+  };
+  const client = store.account(10, adapter);
+  const chat = -1000000000042;
+  const updates = [1, 2].map(topic => ({ ...original, id: 'channel-' + topic, topic, chat }));
+  await client.sync({ receive: async () => ({ cursor: 1, updates }), handle: () => undefined });
+  const peer = { className: 'InputPeerChannel', channelId: '42' };
+  const replyTo = { className: 'InputReplyToMessage', replyToMsgId: 8 };
+  const part = { peer, replyTo, message: 'ok' };
+  assert.throws(() => client.supplyReply('channel-1', [{ ...part, peer: { ...peer, channel_id: 99 } }]), /Invalid/);
+  assert.throws(() => client.supplyReply('channel-1', [{ ...part, replyTo: { ...replyTo, replyToPeerId: { _: 'inputPeerSelf' } } }]), /Invalid/);
+  assert.throws(() => client.supplyReply('channel-2', [{ ...part, replyTo: { ...replyTo, topMsgId: 2, top_msg_id: 3 } }]), /Invalid/);
+  assert.ok(client.supplyReply('channel-1', [part]));
+  assert.ok(client.supplyReply('channel-2', [{ ...part, replyTo: { ...replyTo, replyToMsgId: 2 } }]));
+  await client.recover();
+  assert.equal(calls.length, 2);
+  assert.equal(store.health().accounts.pending, 0);
+});
+
+test('TDLib rate limit and verification wait survive reconnect without treating ambiguous text as a refusal', async t => {
+  const { store, clock } = await fixture(t);
+  const { adapter, parts } = accountFixture('tdl', []);
+  let sends = 0;
+  let reads = 0;
+  adapter.client.invoke = async () => {
+    if (++sends === 1) throw Object.assign(new Error('Too Many Requests: retry after 75'), { code: 429 });
+    throw new Error('FLOOD_WAIT_75');
+  };
+  const client = store.account(10, adapter, async () => {
+    if (++reads === 1) throw Object.assign(new Error('Too Many Requests: retry after 90'), { code: 429 });
+    return { status: 'confirmed', messageId: 18 };
+  });
+  client.enqueue('wait', [parts[0]]);
+  await client.recover();
+  clock.time += 74999;
+  await client.recover();
+  assert.equal(sends, 1);
+  clock.time++;
+  await client.recover();
+  assert.equal(client.status('wait').status, 'verify');
+  clock.time += 60000;
+  await client.recover();
+  clock.time += 89999;
+  await client.recover();
+  assert.equal(reads, 1);
+  clock.time++;
+  await client.recover();
+  assert.equal(client.status('wait').status, 'confirmed');
+  assert.equal(sends, 2);
+  assert.equal(reads, 2);
 });

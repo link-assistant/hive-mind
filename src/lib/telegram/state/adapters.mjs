@@ -1,3 +1,5 @@
+import { accountError } from './account-connectors.mjs';
+import { matchesAccountRoute, matchesTdReceipt } from './account-routing.mjs';
 import { accountFingerprint, accountIntake, differenceReader } from './account-intake.mjs';
 // Accept initialized Anygram adapters. Never discover accounts, open another
 // session or fall back to a different transport when verification fails.
@@ -55,14 +57,29 @@ export function accountOutbox({ db, transaction, now, retentionDays }) {
     if (!invoke) throw new Error('Account invocation unavailable');
     const service = 'account-' + adapter.kind;
     const key = (operation, part) => ({ service, owner: account, operation, part });
+    const validRoute = (operation, params) => {
+      const event = db.prepare('SELECT chat,topic,msg FROM account_events WHERE operation=? AND account=?').get(operation, account);
+      return matchesAccountRoute(event, params, account, td);
+    };
     const transport = {
-      async apply({ intent, signal }) {
-        if (td) return invoke({ ...intent.params, _: 'sendMessage' });
-        return invoke({ method: 'messages.sendMessage', params: { ...intent.params, random_id: BigInt(intent.randomId) } }, { signal });
+      async apply({ operation, intent, signal }) {
+        if (!validRoute(operation, intent.params)) throw new Error('Invalid account reply destination');
+        try {
+          if (td) return await invoke({ ...intent.params, _: 'sendMessage' });
+          return await invoke({ method: 'messages.sendMessage', params: { ...intent.params, random_id: BigInt(intent.randomId) } }, { signal });
+        } catch (error) {
+          throw accountError(error);
+        }
       },
       async verify(entry, result) {
+        if (!validRoute(entry.operation, entry.intent.params)) return { status: 'blocked', code: 'destination' };
         if (result === undefined) {
-          const evidence = await readBack?.(entry);
+          let evidence;
+          try {
+            evidence = await readBack?.({ ...entry, intent: globalThis.structuredClone(entry.intent) });
+          } catch (error) {
+            throw accountError(error);
+          }
           if (evidence?.status === 'absent') return { status: 'absent' };
           if (evidence?.status === 'confirmed' && Number.isSafeInteger(evidence.messageId) && evidence.messageId > 0) return { status: 'confirmed', receipt: { messageId: evidence.messageId } };
           return { status: 'unknown' };
@@ -70,13 +87,13 @@ export function accountOutbox({ db, transaction, now, retentionDays }) {
         const { intent } = entry;
         // TDLib may return a local temporary ID before updateMessageSendSucceeded.
         if (td) {
-          if (result?._ === 'message' && !result.sending_state && result.chat_id === intent.params.chat_id && Number.isSafeInteger(result.id) && result.id > 0) return { status: 'confirmed', receipt: { messageId: result.id } };
+          if (matchesTdReceipt(intent.params, result) && Number.isSafeInteger(result.id) && result.id > 0) return { status: 'confirmed', receipt: { messageId: result.id } };
           return { status: 'unknown' };
         }
         const tag = value => value?._ ?? value?.className;
-        const mapped = result?.updates?.find?.(item => ['updateMessageID', 'UpdateMessageID'].includes(tag(item)) && String(item.random_id ?? item.randomId) === intent.randomId);
-        const id = mapped?.id ?? (['updateShortSentMessage', 'UpdateShortSentMessage'].includes(tag(result)) ? result.id : null);
-        return Number.isSafeInteger(id) && id > 0 ? { status: 'confirmed', receipt: { messageId: id } } : { status: 'unknown' };
+        const mappings = result?.updates?.filter?.(item => ['updateMessageID', 'UpdateMessageID'].includes(tag(item)) && String(item.random_id ?? item.randomId) === intent.randomId);
+        const id = mappings?.length ? mappings[0].id : ['updateShortSentMessage', 'UpdateShortSentMessage'].includes(tag(result)) ? result.id : null;
+        return Number.isSafeInteger(id) && id > 0 && !mappings?.some(item => item.id !== id) ? { status: 'confirmed', receipt: { messageId: id } } : { status: 'unknown' };
       },
     };
     function enqueue(operation, parts) {
@@ -85,6 +102,7 @@ export function accountOutbox({ db, transaction, now, retentionDays }) {
         const existing = db.prepare("SELECT service,count(*) n FROM network_operations WHERE service LIKE 'account-%' AND owner=? AND operation=? GROUP BY service").get(String(account), operation);
         if (existing && (existing.service !== service || existing.n !== parts.length)) throw new Error('Account delivery identity conflict');
         for (const [part, params] of parts.entries()) {
+          if (!validRoute(operation, params)) throw new Error('Invalid account reply destination');
           const row = key(operation, part);
           const prior = operations.get(row);
           if (prior?.status === 'confirmed') {
@@ -106,6 +124,6 @@ export function accountOutbox({ db, transaction, now, retentionDays }) {
       const row = operations.get(key(operation, part));
       if (row) return { status: row.status, reason: row.reason, attempts: row.attempts, receipt: JSON.parse(row.receipt) };
     }
-    return { ...(td ? {} : { difference: normalize => differenceReader(invoke, normalize) }), ...accountIntake({ db, transaction, now, retentionDays, account, service, enqueue, recover, client: adapter.client, invoke }), enqueue, status, recover, cancel: (operation, part = 0) => operations.cancel(key(operation, part)) };
+    return { ...(td ? {} : { difference: normalize => differenceReader(invoke, normalize) }), ...accountIntake({ db, transaction, now, retentionDays, account, service, enqueue, validRoute, recover, client: adapter.client, invoke }), enqueue, status, recover, cancel: (operation, part = 0) => operations.cancel(key(operation, part)) };
   };
 }

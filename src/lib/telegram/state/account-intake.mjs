@@ -1,6 +1,7 @@
 // A connector supplies an authorized difference page. Neither a chat message
 // ID nor an empty response is a substitute for the account's native cursor.
-import { tdListener, channelReader } from './account-connectors.mjs';
+import { retryFloor } from '../../network/retry.mjs';
+import { accountError, tdListener, channelReader } from './account-connectors.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createOperations } from '../../network/operations.mjs';
@@ -11,7 +12,7 @@ const dispositions = new Set(['filtered', 'unsupported', 'unauthorized', 'cancel
 export const accountFingerprint = data => createHash('sha256').update(JSON.stringify(data)).digest('hex');
 const lost = () => new Error('Another owner controls account intake');
 
-export function accountIntake({ db, transaction, now, retentionDays, account, service, enqueue, recover, client, invoke }) {
+export function accountIntake({ db, transaction, now, retentionDays, account, service, enqueue, validRoute, recover, client, invoke }) {
   db.exec(`CREATE TABLE IF NOT EXISTS account_streams(
  account INTEGER PRIMARY KEY, service TEXT, cursor TEXT, owner TEXT, until INTEGER, seen INTEGER, fault TEXT);
  CREATE TABLE IF NOT EXISTS account_channels(account INTEGER,channel INTEGER,pts INTEGER,owner TEXT,until INTEGER,seen INTEGER,fault TEXT,PRIMARY KEY(account,channel));
@@ -28,7 +29,12 @@ export function accountIntake({ db, transaction, now, retentionDays, account, se
     now,
     onChange(row) {
       if (row.status !== 'confirmed') return;
-      const { parts, disposition, result } = JSON.parse(row.receipt);
+      let { parts, disposition, result } = JSON.parse(row.receipt);
+      // Keep the handler receipt, but never send a partial or misrouted reply.
+      if (!parts.every(params => validRoute(row.operation, params))) {
+        parts = [];
+        disposition = 'missing';
+      }
       if (parts.length) enqueue(row.operation, parts);
       db.prepare('UPDATE account_events SET state=?,parts=? WHERE operation=?').run(disposition, parts.length, row.operation);
       // Keep the result and intent transactionally. The outbox owns the only
@@ -47,7 +53,11 @@ export function accountIntake({ db, transaction, now, retentionDays, account, se
   async function poll(receive, parent) {
     const owner = randomUUID();
     const lease = db.prepare('UPDATE account_streams SET owner=?,until=? WHERE account=? AND until<=? RETURNING cursor').get(owner, now() + 35000, account, now());
-    if (!lease) throw lost();
+    if (!lease) {
+      const stream = db.prepare('SELECT until FROM account_streams WHERE account=? AND owner IS NULL').get(account);
+      if (stream?.until > now()) throw Object.assign(new Error('Account intake deferred'), { parameters: { retry_after: (stream.until - now()) / 1000 } });
+      throw lost();
+    }
     const timeout = AbortSignal.timeout(30000);
     const signal = parent ? AbortSignal.any([parent, timeout]) : timeout;
     try {
@@ -58,7 +68,9 @@ export function accountIntake({ db, transaction, now, retentionDays, account, se
         for (const event of page.updates) capture(event);
       });
     } catch (error) {
-      db.prepare("UPDATE account_streams SET fault=CASE WHEN fault='gap' THEN fault ELSE ? END,until=0 WHERE account=? AND owner=?").run(error instanceof AccountGap ? 'gap' : networkFailure(error).code, account, owner);
+      const failure = accountError(error);
+      const at = now();
+      db.prepare("UPDATE account_streams SET fault=CASE WHEN fault='gap' THEN fault ELSE ? END,owner=NULL,until=? WHERE account=? AND owner=? AND until>?").run(error instanceof AccountGap ? 'gap' : networkFailure(failure).code, at + retryFloor(failure, at), account, owner, at);
       throw error;
     }
   }
@@ -77,14 +89,15 @@ export function accountIntake({ db, transaction, now, retentionDays, account, se
         // failing, even on a DNS error from a later call.
         try {
           return { outcome: await handle(context(entry)) };
-        } catch {
-          return { interrupted: true };
+        } catch (error) {
+          return { interrupted: true, error };
         }
       },
       async verify(entry, reply) {
+        if (reply?.interrupted) throw accountError(reply.error);
         const proof = reply ?? (await reconcile?.(context(entry)));
         if (!reply && proof?.status === 'absent') return { status: 'absent' };
-        if (reply?.interrupted || (!reply && proof?.status !== 'confirmed')) return { status: 'unknown' };
+        if (!reply && proof?.status !== 'confirmed') return { status: 'unknown' };
         return outcome(proof.outcome, replyPolicy?.(entry.intent) ?? true);
       },
     };
@@ -143,8 +156,8 @@ export function accountIntake({ db, transaction, now, retentionDays, account, se
         failures = 0;
       } catch (error) {
         if (signal.aborted) break;
-        if (!failures) console.warn('[intake] Account reconciliation interrupted', networkFailure(error).code);
-        delay = backoff(++failures, { base: 3000, after: 1000 * (error?.response?.parameters?.retry_after || 0) });
+        if (!failures) console.warn('[intake] Account reconciliation interrupted', networkFailure(accountError(error)).code);
+        delay = Math.min(2147483647, backoff(++failures, { base: 3000, after: retryFloor(accountError(error), now()) }));
       }
       // eslint-disable-next-line no-await-in-loop -- cancellable retry delay
       await sleep(delay, undefined, { signal }).catch(error => {
@@ -159,7 +172,7 @@ export function accountIntake({ db, transaction, now, retentionDays, account, se
 
 export function accountHealth(db, now) {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='account_events'").get()) return;
-  const streams = db.prepare('SELECT service,seen,fault,max(0,?-seen) ageMs FROM account_streams').all(now);
+  const streams = db.prepare('SELECT service,seen,fault,max(0,?-seen) ageMs,CASE WHEN owner IS NULL AND until>? THEN until END retryAt FROM account_streams').all(now, now);
   const inbound = db
     .prepare(
       `SELECT e.state,n.status,n.reason,count(*) total,min(received) oldest,max(attempts) attempts,min(ready) next FROM account_events e
@@ -174,7 +187,7 @@ export function accountHealth(db, now) {
     FROM account_events e JOIN account_streams s USING(account) GROUP BY e.account,chat,topic`
     )
     .all();
-  const channels = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='account_channels'").get() ? db.prepare('SELECT rowid scope,seen,fault,max(0,?-seen) ageMs FROM account_channels').all(now) : [];
+  const channels = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='account_channels'").get() ? db.prepare('SELECT rowid scope,seen,fault,max(0,?-seen) ageMs,CASE WHEN owner IS NULL AND until>? THEN until END retryAt FROM account_channels').all(now, now) : [];
   return { streams, channels, inbound, scopes, pending: scopes.reduce((n, row) => n + row.unresolved, 0) };
 }
 

@@ -3,6 +3,21 @@
 import { randomUUID } from 'node:crypto';
 import { boundedProbe } from '../../runtime/probe-deadline.mjs';
 import { networkFailure } from '../../network/policy.mjs';
+import { retryFloor } from '../../network/retry.mjs';
+
+// An explicit native RPC refusal is safe to retry. A dropped connection
+// with a similar message still requires verification before replay.
+export function accountError(error) {
+  const code = Number(error?.error_code ?? error?.code);
+  const text = error?.error_message ?? error?.errorMessage ?? error?.message;
+  let seconds;
+  if (code === 420) seconds = text === 'FLOOD_WAIT' ? error.seconds : /^FLOOD_WAIT_(\d+)$/.exec(text)?.[1];
+  if (code === 429) seconds = /^Too Many Requests: retry after (\d+)$/i.exec(text)?.[1];
+  if (!Number.isSafeInteger(Number(seconds) * 1000) || !(seconds > 0)) return error;
+  return Object.assign(new Error('Telegram flood wait', { cause: error }), {
+    response: { ...error.response, error_code: 429, parameters: { retry_after: Number(seconds) } },
+  });
+}
 
 export function tdListener({ db, transaction, now, account, capture, client }) {
   return ({ normalize, signal, onError }) => {
@@ -51,7 +66,11 @@ export function channelReader({ db, transaction, now, account, capture, invoke }
       ON CONFLICT(account,channel) DO UPDATE SET owner=excluded.owner,until=excluded.until WHERE until<=? RETURNING pts`
       )
       .get(account, id, pts, owner, now() + 35000, now());
-    if (!claim) throw new Error('Another owner controls channel intake');
+    if (!claim) {
+      const saved = db.prepare('SELECT until FROM account_channels WHERE account=? AND channel=? AND owner IS NULL').get(account, id);
+      if (saved?.until > now()) throw Object.assign(new Error('Channel intake deferred'), { parameters: { retry_after: (saved.until - now()) / 1000 } });
+      throw new Error('Another owner controls channel intake');
+    }
     const timeout = AbortSignal.timeout(30000);
     const attempt = signal ? AbortSignal.any([signal, timeout]) : timeout;
     let fault;
@@ -86,7 +105,9 @@ export function channelReader({ db, transaction, now, account, capture, invoke }
       });
       return { final: page.final === true, timeout: page.timeout };
     } catch (error) {
-      db.prepare('UPDATE account_channels SET fault=coalesce(fault,?),until=0 WHERE account=? AND channel=? AND owner=?').run(fault ?? networkFailure(error).code, account, id, owner);
+      const failure = accountError(error);
+      const at = now();
+      db.prepare("UPDATE account_channels SET fault=CASE WHEN fault='gap' THEN fault ELSE ? END,owner=NULL,until=? WHERE account=? AND channel=? AND owner=? AND until>?").run(fault ?? networkFailure(failure).code, at + retryFloor(failure, at), account, id, owner, at);
       throw error;
     }
   };

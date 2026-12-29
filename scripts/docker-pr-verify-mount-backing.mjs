@@ -26,13 +26,10 @@ if (!imageVariants.length) throw new Error(`Unknown Docker image variant ${selec
 
 const fixture = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-packaged-mounts-'));
 const probeImage = process.env.HIVE_MOUNT_TEST_IMAGE || 'node:24-alpine';
-// The Gemini native history adapter requires util-linux flock's timed locks.
-const geminiImage = process.env.HIVE_MOUNT_TEST_GEMINI_IMAGE || 'node:24-bookworm-slim';
-const geminiFixture = fileURLToPath(new URL('../experiments/issue-3785', import.meta.url));
+const handoverImage = process.env.HIVE_HANDOVER_IMAGE || 'node:24-bookworm-slim';
 const handover = fileURLToPath(new URL('../experiments/issue-4452-handover.mjs', import.meta.url));
 const script = fileURLToPath(new URL('./verify-mounted-task-backing.mjs', import.meta.url));
 const dataScript = fileURLToPath(new URL('./verify-mounted-tool-data.mjs', import.meta.url));
-const codexAuthScript = fileURLToPath(new URL('./verify-mounted-codex-auth.mjs', import.meta.url));
 const stockCodexScript = fileURLToPath(new URL('../experiments/issue-4248/stock-codex.mjs', import.meta.url));
 const claudeAuthScript = fileURLToPath(new URL('./verify-mounted-claude-auth.mjs', import.meta.url));
 const claudeHistoryScript = fileURLToPath(new URL('./verify-mounted-claude-history.mjs', import.meta.url));
@@ -51,7 +48,7 @@ try {
   const historyDirectories = ['sessions', 'archived_sessions', 'thread-writer-locks', 'rollout-migrations'];
   for (const directory of historyDirectories) await fs.mkdir(path.join(fixture, 'home/.codex', directory), { recursive: true });
   for (const relative of ['', 'home', 'home/.codex', ...historyDirectories.map(directory => `home/.codex/${directory}`)]) await fs.chmod(path.join(fixture, relative), 0o777);
-  for (const image of new Set([probeImage, geminiImage, routerImage])) {
+  for (const image of new Set([probeImage, handoverImage, routerImage])) {
     try {
       await docker(['image', 'inspect', '--format', '{{.Id}}', image]);
     } catch {
@@ -60,7 +57,7 @@ try {
   }
   if (imageVariants.some(({ variant }) => variant === 'nested')) {
     await docker(['image', 'save', '-o', path.join(fixture, 'probe-image.tar'), probeImage]);
-    await docker(['image', 'save', '-o', path.join(fixture, 'gemini-image.tar'), geminiImage]);
+    await docker(['image', 'save', '-o', path.join(fixture, 'handover-image.tar'), handoverImage]);
     await docker(['image', 'save', '-o', path.join(fixture, 'router-image.tar'), routerImage], 300_000);
   }
   for (const { variant, image } of imageVariants) {
@@ -73,24 +70,22 @@ try {
     try {
       const args = ['run', '--detach', '--pull', 'never', '--name', name, '--env', 'DIND_HOST_PASSTHROUGH=off', '--mount', `type=bind,source=${fixture},target=/mount-fixture`, '--mount', `type=bind,source=${script},target=/verify-mounted-task-backing.mjs,readonly`];
       args.push('--mount', `type=bind,source=${dataScript},target=/verify-mounted-tool-data.mjs,readonly`);
-      args.push('--mount', `type=bind,source=${codexAuthScript},target=/verify-mounted-codex-auth.mjs,readonly`);
       args.push('--mount', `type=bind,source=${stockCodexScript},target=/verify-stock-codex.mjs,readonly`);
       args.push('--mount', `type=bind,source=${claudeAuthScript},target=/verify-mounted-claude-auth.mjs,readonly`);
       args.push('--mount', `type=bind,source=${claudeHistoryScript},target=/verify-mounted-claude-history.mjs,readonly`);
       args.push('--mount', `type=bind,source=${claudeRefreshScript},target=/verify-mounted-claude-refresh.mjs,readonly`);
       args.push('--mount', `type=bind,source=${nativeRuntimeHelper},target=/lib/mounted-native-runtime.mjs,readonly`);
-      args.push('--mount', `type=bind,source=${geminiFixture},target=/verify-gemini-storage-fixture,readonly`);
       for (const [source, target] of lifecycleScripts) args.push('--mount', `type=bind,source=${source},target=${target},readonly`);
       if (variant === 'host') args.push('--mount', `type=bind,source=${lifecycleFixture},target=${lifecycleFixture}`);
       if (variant === 'host') args.push('--group-add', socketGroup, '--mount', `type=bind,source=${socket},target=${socket}`);
       else args.push('--privileged');
-      args.push('--mount', `type=bind,source=${handover},target=/probe.mjs,readonly`, '--env', 'HIVE_MIND_STATE_DIR=/tmp/hive-switch-client', '--env', `HIVE_HANDOVER_IMAGE=${geminiImage}`, '--env', `HIVE_HANDOVER_PARENT=${variant === 'host' ? lifecycleFixture : '/tmp'}`);
+      args.push('--mount', `type=bind,source=${handover},target=/probe.mjs,readonly`, '--env', 'HIVE_MIND_STATE_DIR=/tmp/hive-switch-client', '--env', `HIVE_HANDOVER_IMAGE=${handoverImage}`, '--env', `HIVE_HANDOVER_PARENT=${variant === 'host' ? lifecycleFixture : '/tmp'}`);
       args.push(image, 'sleep', 'infinity');
       await docker(args);
       await waitForPackagedDockerDaemon({ docker, name, variant });
       if (variant === 'nested') {
         await docker(['exec', name, 'docker', 'image', 'load', '-i', '/mount-fixture/probe-image.tar']);
-        await docker(['exec', name, 'docker', 'image', 'load', '-i', '/mount-fixture/gemini-image.tar']);
+        await docker(['exec', name, 'docker', 'image', 'load', '-i', '/mount-fixture/handover-image.tar']);
         await docker(['exec', name, 'docker', 'image', 'load', '-i', '/mount-fixture/router-image.tar'], 300_000);
       }
       // Run after loading the local Debian task image and before any other
@@ -122,10 +117,6 @@ try {
       process.stdout.write(`${variant}: ${dataResult.stdout}`);
       const stockCodexResult = await docker(['exec', name, 'bash', '-lc', 'export HIVE_MOUNT_TEST_HIVE_SOURCE="$(dirname "$(dirname "$(readlink -f "$(command -v hive)")")")"; node --max-old-space-size=128 /verify-stock-codex.mjs codex --image-wrapper'], 120_000);
       process.stdout.write(`${variant}: ${stockCodexResult.stdout}`);
-      if (process.env.HIVE_MIND_BUILD_CUSTOM_CODEX === 'true') {
-        const codexAuthResult = await docker(['exec', '--env', `HIVE_MOUNT_TEST_IMAGE=${probeImage}`, name, 'bash', '-lc', 'node --max-old-space-size=128 /verify-mounted-codex-auth.mjs "$(command -v hive)"'], 120_000);
-        process.stdout.write(`${variant}: ${codexAuthResult.stdout}`);
-      }
       const claudeAuthResult = await docker(['exec', '--env', `HIVE_MOUNT_TEST_IMAGE=${probeImage}`, name, 'bash', '-lc', 'node --max-old-space-size=128 /verify-mounted-claude-auth.mjs "$(command -v hive)"'], 120_000);
       process.stdout.write(`${variant}: ${claudeAuthResult.stdout}`);
       // Peers must reach the synthetic provider in the root's loopback namespace.
@@ -141,20 +132,6 @@ try {
       const refreshResult = await docker(['exec', ...diagnostics, '--env', `HIVE_MOUNT_TEST_IMAGE=${probeImage}`, '--env', `HIVE_MOUNT_TEST_NETWORK=${historyNetwork}`, name, 'bash', '-lc', 'node --max-old-space-size=128 /verify-mounted-claude-refresh.mjs "$(command -v hive)"'], 360_000);
       if (diagnostics.length) process.stderr.write(refreshResult.stderr);
       process.stdout.write(`${variant}: ${refreshResult.stdout}`);
-      const geminiCommand = `set -euo pipefail
-        launcher=$(command -v hive)
-        hive_source=$(dirname "$(dirname "$(readlink -f "$launcher")")")
-        native_root=$(node --max-old-space-size=128 --input-type=module -e 'import {pathToFileURL} from "node:url";const {verifyNativeGeminiCommand}=await import(pathToFileURL(process.argv[1]+"/lib/agents/native/native-gemini-command.mjs"));process.stdout.write((await verifyNativeGeminiCommand()).root)' "$hive_source")
-        python3 /verify-gemini-storage-fixture/verify-gemini-tls-proxy.py
-        python3 /verify-gemini-storage-fixture/probe-gemini-native-cli.py "$native_root" --history --docker-storage --docker-launcher "$launcher" --docker-network "$HIVE_MOUNT_TEST_NETWORK" --diagnostics /mount-fixture/gemini-native-storage.log`;
-      const geminiResult = await docker(['exec', '--env', `HIVE_MOUNT_TEST_GEMINI_IMAGE=${geminiImage}`, '--env', `HIVE_MOUNT_TEST_NETWORK=${historyNetwork}`, '--env', 'TMPDIR=/mount-fixture', '--env', 'PYTHONDONTWRITEBYTECODE=1', '--env', 'HIVE_MOUNT_TEST_DIAGNOSTICS=1', name, 'bash', '-lc', geminiCommand], 360_000).catch(async error => {
-        // Synthetic fixture only; omit native conversation payloads and bound each line.
-        const tail = await docker(['exec', name, 'tail', '-c', '16384', '/mount-fixture/gemini-native-storage.log']).catch(() => ({ stdout: '' }));
-        const lines = tail.stdout.split('\n').filter(line => !line.includes('native-gemini-output'));
-        process.stdout.write(`${variant}: ${error.stdout ?? ''}${lines.map(line => `${variant}: gemini diagnostics: ${line.slice(0, 400)}`).join('\n')}\n`);
-        throw error;
-      });
-      process.stdout.write(`${variant}: ${geminiResult.stdout}`);
       for (const directory of historyDirectories) for (const index of [0, 1]) assert.equal(await fs.readFile(path.join(fixture, `home/.codex/${directory}/task-${index}`), 'utf8'), 'persisted');
       // Last: it installs previous CLI releases into its own synthetic home and
       // restarts the Router sidecar on an internal-only upstream network.

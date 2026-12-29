@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { installNativeGeminiCommand, verifyNativeGeminiCommand } from '../src/lib/agents/native/native-gemini-command.mjs';
+import { verifyNativeGeminiCommand } from '../src/lib/agents/native/native-gemini-command.mjs';
 
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'native-gemini-command-'));
@@ -32,24 +32,4 @@ test('PATH selection admits no unverified command and executes no version probe'
   const f = await fixture(t);
   await assert.rejects(verifyNativeGeminiCommand({ command: 'gemini', searchPath: f.searchPath }), /execution were refused/u);
   await assert.rejects(fs.stat(f.ran), { code: 'ENOENT' });
-});
-
-test('a failed native install preserves the original selected command', { timeout: 10000 }, async t => {
-  const f = await fixture(t);
-  const before = await fs.lstat(f.command);
-  await assert.rejects(installNativeGeminiCommand(f), /execution were refused/u);
-  assert.equal((await fs.lstat(f.command)).ino, before.ino);
-  assert.equal(await fs.realpath(f.command), f.entrypoint);
-  assert.deepEqual((await fs.readdir(f.root)).sort(), ['bin', 'upstream']);
-  await assert.rejects(fs.stat(f.ran), { code: 'ENOENT' });
-});
-
-test('activation refuses to replace an ordinary executable file', { timeout: 10000 }, async t => {
-  const f = await fixture(t);
-  await fs.unlink(f.command);
-  await fs.copyFile(f.entrypoint, f.command);
-  const before = await fs.readFile(f.command);
-  await assert.rejects(installNativeGeminiCommand(f), /execution were refused/u);
-  assert.deepEqual(await fs.readFile(f.command), before);
-  assert.deepEqual((await fs.readdir(f.root)).sort(), ['bin', 'upstream']);
 });

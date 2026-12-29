@@ -69,7 +69,6 @@ COPY --from=docker-client /usr/local/bin/docker /usr/local/bin/docker
 RUN docker --version
 ARG HIVE_MIND_VERSION=latest
 ARG HIVE_MIND_INSTALL_SOURCE=false
-ARG HIVE_MIND_BUILD_CUSTOM_CODEX=false
 # Task-container prerequisite installs stay within the workspace (formal-ai#1159).
 ENV FORMAL_AI_INSTALL_GRANT=workspace
 # Formal AI reads issue PNG attachments with Tesseract (formal-ai#1697).
@@ -256,20 +255,9 @@ RUN mkdir -p /home/box/.local/bin && \
 # --- AI-specific packages installation ---
 # Every install must fail the build on error — no silent fallbacks (see issue #1505)
 
-# Install the reviewed native adapters separately from the rolling upstream tools.
-ENV HIVE_MIND_IMAGE_NATIVE_BIN=/home/box/.hive-native/bin
-RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
-    codex_version=$(node -p 'require("/tmp/hive-mind-source/src/native-codex/recipe.json").version') && \
-    gemini_version=$(node -p 'require("/tmp/hive-mind-source/src/native-gemini/recipe/manifest.json").version') && \
-    PATH="$PATH:${HIVE_MIND_IMAGE_NATIVE_BIN}" \
-    BUN_INSTALL=/home/box/.hive-native bun install --backend=copyfile -g "@openai/codex@${codex_version}" "@google/gemini-cli@${gemini_version}"
+ENV HIVE_MIND_IMAGE_NATIVE_BIN=/home/box/.bun/bin
 ARG START_COMMAND_VERSION=1.2.1
 
-# Agent must search without executing binaries from its shared data directory.
-# Use the architecture-matched executable supplied by the native adapter input.
-RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
-    node /tmp/hive-mind-source/scripts/install-image-ripgrep.mjs \
-      /home/box/.hive-native/install/global/node_modules/@openai/codex /home/box/.local/bin/rg
 
 # Install hive-mind workflow utilities
 # Release builds pass HIVE_MIND_VERSION after npm publish, so Docker installs
@@ -281,7 +269,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 COPY --chmod=0755 scripts/docker-hive-source.sh /usr/local/bin/hive-source
 RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     if [ "${HIVE_MIND_INSTALL_SOURCE}" = "true" ]; then \
-      HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" bash /tmp/hive-mind-source/scripts/install-image-package.sh /tmp/hive-mind-source; \
+      bash /tmp/hive-mind-source/scripts/install-image-package.sh /tmp/hive-mind-source; \
     else \
       bun install --backend=copyfile -g "@link-assistant/hive-mind@${HIVE_MIND_VERSION}"; \
     fi && \
@@ -334,11 +322,11 @@ RUN curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 
     install -d -m 0700 /home/box/.gemini/antigravity-cli && \
     agy --version && agy --help 2>&1 | grep -q -- '--input-format'
 
-# Verify and activate the adapters from the installed Hive Mind package.
-RUN --network=none node "$(hive-source)/install-native-gemini.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/gemini"
-RUN --network=none if [ "${HIVE_MIND_BUILD_CUSTOM_CODEX}" = "true" ]; then \
-      HIVE_MIND_NATIVE_CODEX_DEBUG=1 node "$(hive-source)/install-native-codex.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/codex"; \
-    fi
+# Agent must search without executing binaries from its shared data directory.
+# Use the architecture-matched executable supplied by the upstream Codex installation.
+RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
+    node /tmp/hive-mind-source/scripts/install-image-ripgrep.mjs \
+      /home/box/.bun/install/global/node_modules/@openai/codex /home/box/.local/bin/rg
 COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/codex
 COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/gemini
 COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/opencode
@@ -467,7 +455,7 @@ RUN echo "[user]" > /home/box/.gitconfig && \
     echo "  directory = *" >> /home/box/.gitconfig
 
 # Required installed-package baseline before deployment; no provider access.
-RUN --network=none HIVE_MIND_AGENT_RUNTIME_DEBUG=1 HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" node "$(hive-source)/verify-agent-runtime.mjs" --verify-image-versions
+RUN --network=none HIVE_MIND_AGENT_RUNTIME_DEBUG=1 node "$(hive-source)/verify-agent-runtime.mjs" --verify-image-versions
 
 # Runtime configuration
 ENV NODE_ENV=production

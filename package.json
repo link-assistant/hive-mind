@@ -42,7 +42,7 @@
     "format:check": "prettier --check \"**/*.{js,mjs,json,md}\" --ignore-path .prettierignore",
     "changeset": "changeset",
     "changeset:version": "changeset version",
-    "changeset:publish": "npm run build:pre && bash scripts/publish-custom-codex.sh && changeset publish",
+    "changeset:publish": "npm run build:pre && changeset publish",
     "build:pre": "chmod +x src/cli/orchestrator.mjs && chmod +x src/cli/hive.mjs && chmod +x src/cli/solve.mjs && chmod +x src/cli/task.mjs && chmod +x src/cli/fix.mjs && chmod +x src/cli/cleanup.mjs && chmod +x src/cli/review.mjs && chmod +x src/cli/configure-claude.mjs && chmod +x src/cli/start-screen.mjs && chmod +x src/cli/hive-screens.mjs && chmod +x src/hive-manager/cli.sh && chmod +x src/cli/hive-models.mjs && chmod +x src/cli/telegram-bot.mjs && chmod +x src/cli/x-bot.mjs && chmod +x src/cli/close-linked-issues.mjs",
     "prepare": "husky"
   },
@@ -74,7 +74,6 @@
   },
   "files": [
     "src",
-    "!src/native-codex/runtime",
     "locales",
     "*.md"
   ],

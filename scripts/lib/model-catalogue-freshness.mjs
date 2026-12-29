@@ -1,12 +1,9 @@
 import { fetchWithRetry } from '../../src/lib/network/retry.mjs';
-import { createRequire } from 'node:module';
 import { getBundledReasoningCapabilities } from '../../src/lib/models/reasoning.mjs';
 import { QWEN_PRESETS, readGeminiModelIds, readQwenModelIds } from '../../src/lib/models/public-model-inventories.mjs';
 import { AGENT_PROVIDER_MODEL_OVERLAYS } from '../../src/lib/agents/model-overlay.mjs';
 import { AGENT_LEGACY_MODELS, CODEX_CURRENT_MODELS, CODEX_HIDDEN_MODELS, GEMINI_CURRENT_MODELS, OPENCODE_ZEN_FREE_MODELS, QWEN_CURRENT_MODELS, claudeModels, codexModels } from '../../src/models/catalog.mjs';
 
-const require = createRequire(import.meta.url);
-const codexRecipe = require('../../src/native-codex/recipe.json');
 const raw = 'https://raw.githubusercontent.com';
 const catalogueFile = 'src/models/catalog.mjs';
 const agentOverlayFile = 'src/lib/agents/model-overlay.mjs';
@@ -95,7 +92,7 @@ function compareKiloCatalogue(entries) {
 /** Compare curated public model lists without making account or inference requests. */
 export async function checkBundledModelCatalogues({ codexVersion, geminiVersion, qwenVersion, fetchImpl = globalThis.fetch } = {}) {
   const checks = [
-    ['Codex', async () => compareCodexCatalogue((await readUpstream(fetchImpl, `${raw}/openai/codex/${codexVersion ? `rust-v${codexVersion}` : codexRecipe.upstreamCommit}/codex-rs/models-manager/models.json`, 'json')).models)],
+    ['Codex', async () => compareCodexCatalogue((await readUpstream(fetchImpl, `${raw}/openai/codex/${`rust-v${codexVersion ?? '0.180.0'}`}/codex-rs/models-manager/models.json`, 'json')).models)],
     [
       'OpenCode Zen',
       async () => {

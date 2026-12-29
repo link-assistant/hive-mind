@@ -48,7 +48,7 @@ assert.match(gate, / {4}if: always\(\)/, 'terminal status gate must run after fa
 assert.match(gate, /NEEDS_JSON: \$\{\{ toJSON\(needs\) \}\}/, 'terminal gate receives every dependency result');
 assert.match(gate, /REQUIRED_SUCCESS_JOBS: >-\s+.*'detect-changes' .*'detect-changes release-preflight'/);
 assert.match(gate, /inputs.build_docker && 'docker-pr-check docker-coolify-check'/);
-assert.match(gate, /inputs.build_custom_codex && 'custom-codex-build'/);
+assert.doesNotMatch(gate, /custom-codex-build/);
 assert.deepEqual(listNeededJobs(gate).sort(), jobs.filter(job => job !== 'pipeline-status').sort(), 'terminal gate observes every other release job');
 
 // Issue #4025: Links, Security and Workflows had no status gate, so a job

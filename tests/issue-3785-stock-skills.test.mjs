@@ -52,12 +52,10 @@ test('an empty stock directory is not a pristine CLI baseline', async t => {
 });
 
 for (const dockerfile of ['Dockerfile', 'Dockerfile.dind', 'coolify/Dockerfile']) {
-  test(`${dockerfile} keeps the native adapter tied to the reviewed stock baseline`, async () => {
+  test(`${dockerfile} installs the upstream CLI alongside the reviewed stock baseline`, async () => {
     const content = await readFile(new URL(`../${dockerfile}`, import.meta.url), 'utf8');
-    const recipe = JSON.parse(await readFile(new URL('../src/native-codex/recipe.json', import.meta.url), 'utf8'));
-    assert.equal(CODEX_STOCK_SKILLS.cliVersion, `codex-cli ${recipe.version}`);
-    assert.ok(content.includes('require("/tmp/hive-mind-source/src/native-codex/recipe.json").version'));
-    assert.ok(content.includes('bun install --backend=copyfile -g "@openai/codex@${codex_version}"'));
+    assert.equal(CODEX_STOCK_SKILLS.cliVersion, 'codex-cli 0.172.0');
+    assert.ok(content.includes('bun install --backend=copyfile -g "@openai/codex@${CODEX_CLI_VERSION}"'));
     assert.ok(content.includes('bash /tmp/claude-code-install.sh "${CLAUDE_CODE_VERSION}"'));
   });
 }

@@ -43,7 +43,7 @@ docker build -t hive-mind:local .
 docker run -it hive-mind:local
 ```
 
-普通、DinD 和 Coolify Dockerfile 支持通过 `--build-arg` 覆盖 Box 基础镜像（`HIVE_MIND_BOX_IMAGE`）、Rust 构建镜像（`HIVE_MIND_RUST_BUILDER_IMAGE`），以及 Claude、Codex、Gemini、Qwen、OpenCode、Agent 和 start-command 的版本（`CLAUDE_CODE_VERSION`、`CODEX_CLI_VERSION`、`GEMINI_CLI_VERSION`、`QWEN_CODE_VERSION`、`OPENCODE_VERSION`、`AGENT_CLI_VERSION`、`START_COMMAND_VERSION`）。普通构建和 Coolify 构建还支持 `HIVE_MIND_DOCKER_CLI_IMAGE`。镜像运行由 `CODEX_CLI_VERSION` 固定版本的官方 `@openai/codex` 发行版。只有使用 `--build-arg HIVE_MIND_BUILD_CUSTOM_CODEX=true` 时，才会构建并安装 Hive Mind 的自定义 Codex 适配器（[issue #4248](./case-studies/issue-4248/README.md)）。Gemini 存储适配器仍针对其原生构建配方指定的确切上游版本，因此在修改 `GEMINI_CLI_VERSION` 之前，请先更新并验证该适配器。
+普通、DinD 和 Coolify Dockerfile 支持通过 `--build-arg` 覆盖 Box 基础镜像（`HIVE_MIND_BOX_IMAGE`）、Rust 构建镜像（`HIVE_MIND_RUST_BUILDER_IMAGE`），以及 Claude、Codex、Gemini、Qwen、OpenCode、Agent 和 start-command 的版本（`CLAUDE_CODE_VERSION`、`CODEX_CLI_VERSION`、`GEMINI_CLI_VERSION`、`QWEN_CODE_VERSION`、`OPENCODE_VERSION`、`AGENT_CLI_VERSION`、`START_COMMAND_VERSION`）。普通构建和 Coolify 构建还支持 `HIVE_MIND_DOCKER_CLI_IMAGE`。镜像运行由 `CODEX_CLI_VERSION` 固定版本的官方 `@openai/codex` 发行版。
 
 ### 选项 3：Docker-in-Docker 镜像
 
@@ -369,7 +369,7 @@ Codex 应用目录包含以下文件和子目录。
 
 OpenCode 共享原生数据，每次 Hive Mind 运行使用私有服务并禁用定时自动化。配置投射支持 `provider` 和 `providers`，并将引用的凭据复制到任务的私有文件中。直接运行原生命令时请使用 `opencode.json` 或 `opencode.jsonc`。如果根配置同时使用旧 `config.json` 和 `opencode.json`，请在升级前将提供商设置合并到后者。 [OpenCode #70569](https://github.com/anomalyco/opencode/issues/70569)
 
-根 Telegram bot 审计全部七个工具。`solve`、`hive` 和 `task` 在使用所选工具前审计其全局配置，默认启用修复。`--no-agent-config-auto-repair` 或 `HIVE_MIND_AGENT_CONFIG_AUTO_REPAIR=0` 仅关闭修复；仍有发现项或修复失败时，执行会被阻止。Dry-run 和命令准备检查不会修复状态。审计会将现有 Codex 内置技能与同一版本 CLI 在无凭据的隔离目录中生成的目录清单进行比较。内容被修改、缺失或包含链接时会阻止启动。明确选择 Hive Mind 原生存储适配器的 Gemini 任务会使用单独验证的适配器版本。自定义 Codex 适配器只存在于使用 `HIVE_MIND_BUILD_CUSTOM_CODEX=true` 构建的镜像中。普通任务使用独立更新的上游 CLI。
+根 Telegram bot 审计全部七个工具。`solve`、`hive` 和 `task` 在使用所选工具前审计其全局配置，默认启用修复。`--no-agent-config-auto-repair` 或 `HIVE_MIND_AGENT_CONFIG_AUTO_REPAIR=0` 仅关闭修复；仍有发现项或修复失败时，执行会被阻止。Dry-run 和命令准备检查不会修复状态。审计会将现有 Codex 内置技能与同一版本 CLI 在无凭据的隔离目录中生成的目录清单进行比较。内容被修改、缺失或包含链接时会阻止启动。
 
 镜像会在发布构建时安装最新的稳定版代理 CLI，Hive Mind 会默认更新这些 CLI。可设置 `HIVE_MIND_AGENTIC_CLI_AUTO_UPDATE=0` 来保留所选镜像中的版本，或使用 `HIVE_MIND_AGENTIC_CLI_UPDATE_EXCLUDE` 排除指定 CLI。单个任务可用 `--no-tool-update` 跳过启动时的更新。运行 `hive-manager deploy update` 会拉取所选任务镜像并重新创建机器人。参见[构建和部署说明](./DOCKER.md#updating-task-images-and-their-clis)。
 

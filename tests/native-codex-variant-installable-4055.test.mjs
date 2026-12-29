@@ -8,17 +8,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { awaitInstallableVariants, VARIANT_INSTALLABLE_ATTEMPTS, VARIANT_INSTALLABLE_DELAY_MS, VARIANT_INSTALLABLE_MAX_DELAY_MS } from '../scripts/native-codex-packages.mjs';
 import { checkInstallable, pinnedVariantSpecs, waitUntilInstallable } from '../scripts/lib/npm-installable.mjs';
-import { describeNonRetryableFailure, isNonRetryableFailure } from '../scripts/publish-failure-classifier.mjs';
-import { DEFAULT_VERIFY_ATTEMPTS, DEFAULT_VERIFY_DELAY_MS, DEFAULT_VERIFY_MAX_DELAY_MS, publishWithRetry } from '../scripts/publish-to-npm.mjs';
 
 const NAME = '@link-assistant/hive-mind';
 const VERSION = '2.40.2';
 const X64 = `${NAME}@${VERSION}-native-codex-linux-x64`;
 const ARM64 = `${NAME}@${VERSION}-native-codex-linux-arm64`;
 const quiet = { log() {}, error() {} };
-const variant = arch => ({ name: NAME, version: `${VERSION}-native-codex-linux-${arch}` });
 
 /** A registry clock: each spec becomes resolvable `visibleAfterMs` after the start. */
 function registry(visibleAfterMs) {
@@ -42,11 +38,11 @@ function registry(visibleAfterMs) {
 // arm64 at 22:24:48.
 const RELEASE_2_40_2 = { [X64]: (7 * 60 + 9) * 1000, [ARM64]: (15 * 60 + 42) * 1000 };
 
-test('the release waits for the late linux-arm64 variant of 2.40.2 before publishing the main package', async () => {
+test('previously published 2.40.2 needs both historical tarballs', async () => {
   const npm = registry(RELEASE_2_40_2);
-  await awaitInstallableVariants([variant('x64'), variant('arm64')], { ...npm, env: {}, logger: quiet });
+  assert.deepEqual(await waitUntilInstallable([X64, ARM64], { ...npm, attempts: 40, delayMs: 10000, maxDelayMs: 60000, logger: quiet }), []);
   assert.ok(npm.elapsed() >= RELEASE_2_40_2[ARM64], 'no return before arm64 is resolvable');
-  assert.ok(npm.elapsed() < RELEASE_2_40_2[ARM64] + VARIANT_INSTALLABLE_MAX_DELAY_MS, 'it returns at the first check after arm64 lands');
+  assert.ok(npm.elapsed() < RELEASE_2_40_2[ARM64] + 60000, 'it returns at the first check after arm64 lands');
   assert.ok(
     npm.views.every(view => view.options.quiet === true),
     'probes are quiet by default'
@@ -57,73 +53,6 @@ test('before the fix the main package was published while arm64 was still unreso
   // The old order: publish the variants, then the main package right away.
   const npm = registry(RELEASE_2_40_2);
   assert.equal((await checkInstallable(ARM64, npm)).installable, false);
-});
-
-test('a variant that never lands fails the publication with an actionable, non-retryable error', async () => {
-  const npm = registry({ [X64]: 0 });
-  const logger = {
-    lines: [],
-    log() {},
-    error(line) {
-      this.lines.push(line);
-    },
-  };
-  await assert.rejects(awaitInstallableVariants([variant('x64'), variant('arm64')], { ...npm, env: {}, logger }), error => {
-    assert.match(error.message, /not installable after publication/);
-    assert.equal(isNonRetryableFailure(error.message), true, 'publishWithRetry must not repeat a 30-minute wait');
-    assert.equal(describeNonRetryableFailure(error.message, NAME).title, 'native Codex variant not installable');
-    return true;
-  });
-  assert.ok(logger.lines.join('\n').includes(`::error title=native Codex variant not installable::${ARM64} did not`), logger.lines.join('\n'));
-  assert.ok(!logger.lines.join('\n').includes(X64), 'only the missing variant is named');
-});
-
-test('publishWithRetry stops after the first variant timeout', async () => {
-  let publishes = 0;
-  const runner = async (command, args) => {
-    if (args[0] === 'run') {
-      publishes++;
-      return { code: 1, stdout: '', stderr: `Error: npm error native Codex variants ${ARM64} are not installable after publication` };
-    }
-    return { code: 1, stdout: '' };
-  };
-  const result = await publishWithRetry({ runner, version: VERSION, sleeper: async () => {}, logger: quiet });
-  assert.equal(result.ok, false);
-  assert.equal(result.nonRetryable, true);
-  assert.equal(publishes, 1);
-});
-
-test('the publish command waits for the variants after publishing them and before wiring', () => {
-  const source = readFileSync(new URL('../scripts/native-codex-packages.mjs', import.meta.url), 'utf8');
-  const publish = source.slice(source.indexOf("command === 'publish'"));
-  const order = ['await publishVariants(variants)', 'await awaitInstallableVariants(variants)', 'await wirePackage(repository)'].map(call => publish.indexOf(call));
-  assert.ok(
-    order.every(index => index > 0),
-    `all three calls exist: ${order}`
-  );
-  assert.deepEqual(
-    [...order].sort((a, b) => a - b),
-    order
-  );
-});
-
-const budget = (attempts, delay, max) => {
-  let total = 0;
-  for (let attempt = 1; attempt < attempts; attempt++, delay = Math.min(delay * 2, max)) total += delay;
-  return total;
-};
-
-test('the variant budget is about twice the slowest variant seen, and both publishing jobs hold it', () => {
-  const variantMs = budget(VARIANT_INSTALLABLE_ATTEMPTS, VARIANT_INSTALLABLE_DELAY_MS, VARIANT_INSTALLABLE_MAX_DELAY_MS);
-  assert.ok(variantMs >= 2 * RELEASE_2_40_2[ARM64], `${variantMs / 60000} minutes`);
-  const verifyMs = budget(DEFAULT_VERIFY_ATTEMPTS, DEFAULT_VERIFY_DELAY_MS, DEFAULT_VERIFY_MAX_DELAY_MS);
-  const workflow = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
-  for (const job of ['release', 'instant-release']) {
-    const body = workflow.split(new RegExp(`\\n  ${job}:\\n`))[1]?.split(/\n {2}[a-z][\w-]*:\n/)[0];
-    const minutes = Number(body?.match(/timeout-minutes:\s*(\d+)/)?.[1]);
-    // ~1 minute of setup and ~5 minutes of build, packing and uploads (run 43493862530).
-    assert.ok(minutes * 60000 >= variantMs + verifyMs + 10 * 60000, `${job}: ${minutes}m < ${(variantMs + verifyMs) / 60000}m + 10m`);
-  }
 });
 
 test('waitUntilInstallable backs off exponentially and reports what is still missing', async () => {
@@ -151,12 +80,8 @@ test('Docker jobs wait for exactly the variants a release pins', () => {
   assert.deepEqual(pinnedVariantSpecs(NAME, { other: 'npm:other@1.0.0', ranged: `npm:${NAME}@^2.0.0`, injected: `npm:${NAME}@1.0.0 --registry=x` }), []);
 });
 
-test('wait-for-npm checks the pinned variants and the image build explains a refusal', () => {
+test('wait-for-npm checks the pinned variants', () => {
   const script = readFileSync(new URL('../scripts/wait-for-npm.mjs', import.meta.url), 'utf8');
   assert.match(script, /pinnedVariantSpecs\(PACKAGE_NAME, optionalDependencies\)/);
   assert.match(script, /waitUntilInstallable\(variants, options\)/);
-  for (const file of ['Dockerfile', 'Dockerfile.dind']) {
-    const dockerfile = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-    assert.match(dockerfile, /RUN --network=none if \[ "\$\{HIVE_MIND_BUILD_CUSTOM_CODEX\}" = "true" \]; then \\\n\s+HIVE_MIND_NATIVE_CODEX_DEBUG=1 node .*install-native-codex\.mjs/u, file);
-  }
 });

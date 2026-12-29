@@ -441,10 +441,10 @@ export const codePattern = /\.(mjs|cjs|js|json|yml|yaml)$|^\.github\/(workflows|
 // sync with LOCKFILE_AGENTS in scripts/lib/check-package-manager.mjs (issue #2198).
 const PACKAGE_MANIFEST_PATTERN = /^(package-lock\.json|npm-shrinkwrap\.json|bun\.lock|bun\.lockb|deno\.lock|nub\.lock|pnpm-lock\.yaml|pnpm-workspace\.yaml|yarn\.lock|aube-lock\.yaml|aube-workspace\.yaml)$/;
 
-/** Native source/build/probe updates invalidate installed-image evidence too. */
-export function isNativeCodexBuildInput(file) {
+/** Upstream probe updates invalidate installed-image evidence too. */
+export function isAgentProbe(file) {
   if (file === 'experiments/issue-4159/probe-native-code-mode.mjs') return true;
-  return /^(scripts\/(build-native-codex\.py|verify-native-codex-publish\.mjs|native-codex-packages\.mjs|check-npm-tarball-size\.mjs)|experiments\/issue-3785\/(native-codex\/.+|test_native_codex_build\.py|probe-cargo-executable-hardlink\.py|probe_native_codex_(preparation|package)\.py|probe-packaged-native-codex\.mjs|probe-codex-native-[^/]+\.(mjs|py)|native_(process_group|network_fixture)\.py|native-request-proxy\.mjs))$/u.test(file);
+  return file === 'scripts/check-npm-tarball-size.mjs' || file.startsWith('experiments/issue-3785/probe-codex-native-');
 }
 
 /**
@@ -495,7 +495,7 @@ async function detectChanges() {
   // gates mount into the image under test count too: the capability lifecycle
   // verifier and its libraries, and the mounted native runtime (issue #4029).
   const dockerPattern = /^(Dockerfile|Dockerfile\.dind|Dockerfile\.e2e|Dockerfile\.formal-ai|coolify\/(Dockerfile|start\.sh)|\.dockerignore|src\/.+|scripts\/(dind\/.+|lib\/(capability-lifecycle-|mounted-)[^/]+|docker-[^/]+|verify-(docker|dind|mounted|capability)[^/]+|capability-lifecycle-[^/]+|mounted-[^/]+|check-docker-[^/]+|install-image-[^/]+|image-agentic-cli\.sh|detect-code-changes\.mjs))$/;
-  const dockerChanged = packageChanged || changedFiles.some(file => dockerPattern.test(file) || isNativeCodexBuildInput(file) || ['experiments/issue-3785/probe-formal-ai-codex-auth.mjs', 'experiments/issue-4248/stock-codex.mjs', 'experiments/issue-4271/opencode-native.mjs', 'experiments/issue-4271/start-command-list.mjs', 'experiments/issue-4311-local-deploy.sh'].includes(file));
+  const dockerChanged = packageChanged || changedFiles.some(file => dockerPattern.test(file) || isAgentProbe(file) || ['experiments/issue-3785/probe-formal-ai-codex-auth.mjs', 'experiments/issue-4248/stock-codex.mjs', 'experiments/issue-4271/opencode-native.mjs', 'experiments/issue-4271/start-command-list.mjs', 'experiments/issue-4311-local-deploy.sh'].includes(file));
   setOutput('docker', dockerChanged ? 'true' : 'false');
 
   // Detect helm chart changes

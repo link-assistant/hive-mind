@@ -62,11 +62,7 @@ and the Claude, Codex, Gemini, Qwen, OpenCode, Agent and start-command versions
 `QWEN_CODE_VERSION`, `OPENCODE_VERSION`, `AGENT_CLI_VERSION`,
 `START_COMMAND_VERSION`). The plain and Coolify builds also accept
 `HIVE_MIND_DOCKER_CLI_IMAGE`. Images run the stock `@openai/codex` release
-pinned by `CODEX_CLI_VERSION`. Hive Mind's custom Codex adapter is built and
-installed only with `--build-arg HIVE_MIND_BUILD_CUSTOM_CODEX=true`
-([issue #4248](./case-studies/issue-4248/README.md)). The Gemini storage
-adapter still targets the exact upstream version specified by its native build
-recipe, so update and verify that adapter before changing `GEMINI_CLI_VERSION`.
+pinned by `CODEX_CLI_VERSION`. See [upstream tools and profile migration](upstream-agents.md).
 
 The PR dependency freshness check verifies the default pins and the public
 bundled Codex, Gemini, Qwen and OpenCode Zen model lists. Account-specific
@@ -585,7 +581,7 @@ Every task starts with a private tool configuration. Hive Mind copies sanitized 
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | Claude             | Canonical OAuth credential directory and `projects/` and `sessions/`                                                                                                                            | Provider settings and relevant `~/.claude.json` fields, including API-key authentication without OAuth                          |
 | Codex              | `.hive-mind-auth/`, `.hive-mind-sqlite-forks/<session>/work/`, `.hive-mind-audit/<session>/`, `sessions/`, `archived_sessions/`, `thread-writer-locks/`, `rollout-migrations/` under `~/.codex` | Sanitized `config.toml` and the environment keys named by its providers                                                         |
-| Gemini and Qwen    | Independently selected Gemini native auth and history directories                                                                                                                               | Sanitized settings, OAuth files when native auth is unselected, and provider variables from the root environment or tool `.env` |
+| Gemini and Qwen | No split storage | Sanitized settings, OAuth files and provider variables |
 | Antigravity        | `brain/`, `conversations/`, `presence/` under `~/.gemini/antigravity-cli`                                                                                                                       | OAuth token, `credential-user-scope`, and sanitized provider configuration via `--settings`                                     |
 | Agent and OpenCode | App data under `~/.local/share`, with `noexec` tmpfs masks over executable and plugin directories                                                                                               | Sanitized XDG provider settings and referenced credential files                                                                 |
 
@@ -599,7 +595,7 @@ For Claude, `CLAUDE_CONFIG_DIR` selects the source of `projects/` and `sessions/
 
 The root Telegram bot audits all seven tools. Direct `solve`, `hive` and `task` audit the selected tool before using it. Findings or repair failures block execution. Repair is enabled by default. `--no-agent-config-auto-repair` on `solve` and `hive` or `HIVE_MIND_AGENT_CONFIG_AUTO_REPAIR=0` on any command disable repair. Dry-run and command preparation inspect without changing state. The audit checks Codex stock skills against a reference from the installed CLI or the reviewed custom runtime manifest. Changed, incomplete or linked stock files block admission.
 
-Gemini tasks that explicitly select Hive Mind's native storage adapter use the separately verified adapter version. The custom Codex adapter exists only in images built with `HIVE_MIND_BUILD_CUSTOM_CODEX=true`. Ordinary tasks use the upstream CLIs, which update independently.
+Split auth and history selectors require [migration](upstream-agents.md) before launch.
 
 TOML repairs preserve unrelated setting values, normalize formatting and remove comments. Clean configuration is left unchanged.
 

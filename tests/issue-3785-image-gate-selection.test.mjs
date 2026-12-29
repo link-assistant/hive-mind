@@ -49,7 +49,7 @@ test('the real detector requires image checks for packaged runtime and gate upda
     ['scripts/lib/capability-lifecycle-state.mjs', true],
     ['scripts/lib/capability-lifecycle-provider.mjs', true],
     ['scripts/lib/mounted-native-runtime.mjs', true],
-    ['.github/actions/assemble-native-codex/action.yml', false, { workflow: true }],
+    ['.github/workflows/upstream-agents.yml', false, { workflow: true }],
     ['scripts/test-docker-task-pause.sh', false, { code: true }],
     ['scripts/test-hive-dry-run-integration.sh', false, { code: true }],
     ['scripts/verify-log-file-contents.sh', false, { code: true }],

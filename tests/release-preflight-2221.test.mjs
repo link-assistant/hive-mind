@@ -341,12 +341,6 @@ describe('release.yml', () => {
     }
   });
 
-  it('waits for the credential preflight before building the native release binaries', () => {
-    const job = jobOf('custom-codex-build');
-    assert.match(job, /needs: \[[^\]]*release-preflight/);
-    assert.match(job, /needs\.release-preflight\.result == 'success'/);
-  });
-
   it('lets the preflight report on pull requests instead of blocking them', () => {
     const caller = jobOf('release-preflight');
     assert.match(caller, /mode: \$\{\{ github.ref == 'refs\/heads\/main'/, 'publishing credentials are enforced only on main');

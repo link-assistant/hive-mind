@@ -10,14 +10,14 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 const execute = promisify(execFile);
 
-for (const [selection, failed, custom] of [
+for (const [selection, failed, verbose] of [
   ['all', false],
   ['standard', false],
   ['standard', false, true],
   ['dind', false],
   ['dind', true],
 ]) {
-  test(`the ${selection} image gate ${failed ? 'preserves synthetic diagnostics before failed-container cleanup' : 'exercises the installed search executable'}${custom ? ' with the custom fallback' : ''}`, { timeout: 10000 }, async t => {
+  test(`the ${selection} image gate ${failed ? 'preserves synthetic diagnostics before failed-container cleanup' : 'exercises the installed search executable'}${verbose ? ' with verbose diagnostics' : ''}`, { timeout: 10000 }, async t => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-image-search-gate-'));
     t.after(() => fs.rm(root, { recursive: true, force: true }));
     const calls = path.join(root, 'calls.jsonl');
@@ -66,7 +66,7 @@ fs.stat=(file,...args)=>stat(file==='/var/run/docker.sock'?import.meta.filename:
     );
     const args = ['--import', stub, fileURLToPath(new URL('../scripts/docker-pr-verify-mount-backing.mjs', import.meta.url))];
     if (selection !== 'all') args.push(selection);
-    const pending = execute(process.execPath, args, { env: { PATH: root, TMPDIR: root, RUNNER_TEMP: root, HIVE_MIND_CI_VERBOSE: String(Boolean(custom)), HIVE_MIND_BUILD_CUSTOM_CODEX: String(Boolean(custom)) }, maxBuffer: 64 * 1024 });
+    const pending = execute(process.execPath, args, { env: { PATH: root, TMPDIR: root, RUNNER_TEMP: root, HIVE_MIND_CI_VERBOSE: String(Boolean(verbose)) }, maxBuffer: 64 * 1024 });
     if (failed) await assert.rejects(pending);
     else await pending;
     const commands = (await fs.readFile(calls, 'utf8'))
@@ -113,9 +113,7 @@ fs.stat=(file,...args)=>stat(file==='/var/run/docker.sock'?import.meta.filename:
       const daemonProbe = script => commands.find(command => command[0] === 'exec' && command.includes(name) && command.at(-1).includes(script));
       assert.ok(commands.indexOf(daemonProbe('/verify-stock-codex.mjs')) > commands.indexOf(args));
       assert.ok(commands.indexOf(daemonProbe('/verify-mounted-claude-auth.mjs')) > commands.indexOf(args));
-      const customProbe = daemonProbe('/verify-mounted-codex-auth.mjs');
-      if (custom) assert.ok(commands.indexOf(customProbe) > commands.indexOf(args));
-      else assert.equal(customProbe, undefined);
+      assert.equal(daemonProbe('/verify-mounted-codex-auth.mjs'), undefined);
       const launch = commands.find(command => command[0] === 'run' && command.includes(name));
       const nested = expectedImages[index] === 'konard/hive-mind-dind:test';
       assert.equal(launch.includes('--privileged'), nested, 'only DinD starts a nested daemon');
@@ -127,7 +125,7 @@ fs.stat=(file,...args)=>stat(file==='/var/run/docker.sock'?import.meta.filename:
       for (const control of history) assert.ok(control.includes(`HIVE_MOUNT_TEST_NETWORK=${historyNetwork}`), 'native peers must reach the synthetic provider in the root namespace');
       assert.ok(launch.some(arg => arg.endsWith('target=/verify-mounted-claude-history.mjs,readonly')));
       const refresh = commands.filter(command => command[0] === 'exec' && command.includes(name) && command.at(-1).includes('/verify-mounted-claude-refresh.mjs'));
-      assert.equal(refresh[0].includes('HIVE_MOUNT_TEST_DIAGNOSTICS=1'), Boolean(custom));
+      assert.equal(refresh[0].includes('HIVE_MOUNT_TEST_DIAGNOSTICS=1'), Boolean(verbose));
       assert.equal(refresh.length, 1, 'each daemon requires the default-authority concurrent native refresh control');
       assert.ok(refresh[0].includes(`HIVE_MOUNT_TEST_NETWORK=${historyNetwork}`), 'refresh peers must reach the synthetic provider in the root namespace');
       assert.ok(launch.some(arg => arg.endsWith('target=/verify-mounted-claude-refresh.mjs,readonly')));

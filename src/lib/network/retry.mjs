@@ -1,7 +1,7 @@
 // Keep this module usable before CLI dependencies have been installed.
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createNetworkRetryWindow } from './retry-window.mjs';
-import { networkFailure, backoff, withNetworkSlot } from './policy.mjs';
+import { responseEvidence, networkFailure, backoff, withNetworkSlot } from './policy.mjs';
 
 /**
  * Parse an HTTP Retry-After header (delta seconds or HTTP-date) into milliseconds.
@@ -19,11 +19,15 @@ export function parseRetryAfterMs(retryAfter, now = Date.now()) {
   return Number.isNaN(at) || at <= now ? null : at - now;
 }
 
-export function retryFloor(error, now) {
-  const headers = error?.response?.headers;
-  const header = headers?.get?.('retry-after') ?? headers?.['retry-after'] ?? headers?.['Retry-After'];
-  const delay = Math.max(parseRetryAfterMs(header, now) || 0, 1000 * (Number(error?.response?.parameters?.retry_after ?? error?.parameters?.retry_after) || 0));
-  return Number.isFinite(delay) ? delay : 0;
+export function retryFloor(error, now = Date.now()) {
+  const { header, status, throttled } = responseEvidence(error);
+  const server = Date.parse(header('date'));
+  const base = Number.isFinite(server) ? server : now;
+  const reset = Number(header('x-ratelimit-reset')) * 1000;
+  const primary = throttled && String(header('x-ratelimit-remaining')) === '0' && Number.isFinite(reset) ? Math.max(0, reset - base) : 0;
+  const delay = Math.max(primary, parseRetryAfterMs(header('retry-after'), base) || 0, 1000 * (Number(error?.response?.parameters?.retry_after ?? error?.parameters?.retry_after) || 0));
+  if (delay > 0 && Number.isFinite(delay)) return delay;
+  return throttled && status !== 429 ? 60000 : 0;
 }
 
 const transientStatuses = new Set([408, 425, 429, 500, 502, 503, 504]);
@@ -59,8 +63,9 @@ export async function retryNetwork(request, { signal, timeoutMs, readOnly = true
         if (Date.now() >= deadline) throw new globalThis.DOMException('Request deadline exceeded', 'TimeoutError');
         response = await request(deadline === Infinity ? timeoutMs : Math.max(1, deadline - Date.now()));
         const status = response?.status;
-        if (!readOnly || (!transientStatuses.has(status) && !(status >= 500 && status <= 599)) || (status === 429 && !retryRateLimit)) return { value: await read(response) };
-        retryAfter = parseRetryAfterMs(response.headers?.get?.('retry-after'));
+        const limited = status === 403 && responseEvidence({ response }).throttled;
+        if (!readOnly || (!limited && !transientStatuses.has(status) && !(status >= 500 && status <= 599)) || ((limited || status === 429) && !retryRateLimit)) return { value: await read(response) };
+        retryAfter = retryFloor({ response });
       };
       const budget = deadline === Infinity ? null : AbortSignal.timeout(Math.min(2147483647, Math.max(1, deadline - Date.now())));
       const admission = budget && signal instanceof AbortSignal ? AbortSignal.any([signal, budget]) : budget || signal;
@@ -80,7 +85,7 @@ export async function retryNetwork(request, { signal, timeoutMs, readOnly = true
     // Received HTTP errors retain their own short policy. Only a transport
     // outage can consume the longer window.
     const delay = transport ? window.next(attempt, backoff(1, { random })) : backoff(attempt, { random, after: retryAfter ?? 0 });
-    if (delay === null || (!transport && delay >= window.remaining()) || attempt >= (maxAttempts ?? (transport ? Infinity : 3)) || Date.now() + delay >= deadline || retryAfter > 5000 || signal?.aborted || (canRetry && !(await canRetry()))) {
+    if (delay === null || (!transport && delay >= window.remaining()) || attempt >= (maxAttempts ?? (transport ? Infinity : 3)) || Date.now() + delay >= deadline || retryAfter > 300000 || signal?.aborted || (canRetry && !(await canRetry()))) {
       if (failure) throw failure;
       return read(response);
     }

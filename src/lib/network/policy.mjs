@@ -6,16 +6,29 @@ const beforeConnect = new Set(['EAI_AGAIN', 'ENOTFOUND', 'ECONNREFUSED', 'EHOSTU
 const lost = new Set(['ETIMEDOUT', 'ECONNRESET', 'ECONNABORTED', 'EPIPE', 'UND_ERR_SOCKET', 'UND_ERR_BODY_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'ERR_STREAM_PREMATURE_CLOSE', 'UND_ERR_RES_CONTENT_LENGTH_MISMATCH']);
 const cert = /CERT_HAS_EXPIRED|CERT_NOT_YET_VALID|ERR_TLS_CERT_ALTNAME_INVALID|SELF_SIGNED_CERT|UNABLE_TO_(?:VERIFY|GET_ISSUER)|certificate (?:verify failed|has expired|signed by unknown authority|is not trusted)|self.signed certificate|hostname.*does not match.*certificate|host key verification failed/i;
 
+export function responseEvidence(error, text = collectErrorText(error)) {
+  let current = error;
+  for (let depth = 0; depth < 5 && current?.cause && !current.response && !current.status; depth++) current = current.cause;
+  const response = current?.response ?? current;
+  const status = Number(response?.error_code ?? response?.status ?? text.match(/\bHTTP(?: status)?[ :]+([45]\d\d)\b/i)?.[1]);
+  const headers = response?.headers;
+  const header = name => headers?.get?.(name) ?? headers?.[Object.keys(headers ?? {}).find(key => key.toLowerCase() === name)] ?? text.match(new RegExp('^' + name + ':[ \\t]*(.+)$', 'im'))?.[1]?.trim();
+  const message = response?.data?.message ?? response?.message ?? '';
+  const limit = /(?:secondary rate limit|rate limit exceeded|exceeded (?:a |the )?(?:api )?rate limit)/i.test(text + ' ' + message);
+  const throttled = status === 429 || ((status === 403 || !status) && (limit || (status === 403 && (String(header('x-ratelimit-remaining')) === '0' || !!header('retry-after')))));
+  return { status, header, throttled };
+}
+
 export function networkFailure(error, { write = false, received = false, stage = 'request', cli = false } = {}) {
   const cause = error?.cause ?? error;
   const source = String(cause?.code ?? '');
   const text = collectErrorText(error);
-  const status = Number(error?.response?.error_code ?? error?.response?.status ?? error?.status ?? text.match(/\bHTTP(?: status)?[ :]+([45]\d\d)\b/i)?.[1]);
+  const { status, throttled } = responseEvidence(error, text);
   const result = (code, transient = false, certainty = write ? 'unknown' : 'read') => ({ code, stage, certainty, transient, retry: transient && (!write || certainty === 'unsent' || certainty === 'refused') });
   if (error?.name === 'AbortError' || error?.continuesInBackground) return result('cancelled');
   if (cert.test(source) || cert.test(text)) return result('certificate', false, 'unsent');
   if (status === 401 || status === 407) return result(status === 401 ? 'authentication' : 'proxy-authentication', false, 'refused');
-  if (status === 429 || (status === 403 && /rate limit exceeded/i.test(text))) return result('throttled', true, 'refused');
+  if (throttled) return result('throttled', true, 'refused');
   if (status === 403) return result('permission', false, 'refused');
   if ([408, 425].includes(status) || (status >= 500 && status <= 599) || /bad gateway|service unavailable|gateway timeout|proxy connect.*failed/i.test(text)) return result('service', true);
   if (status >= 400 && status < 500) return result('rejected', false, 'refused');

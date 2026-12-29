@@ -7,7 +7,7 @@
 - December 29. Two limits requests and two plain commands encountered uncertain membership. Separate launches exited 124 before checkout. The temporary longer wait and private-copy workaround tested setup only.
 - December 29, PR validation. Replayed synthetic histories, transport failures, output capture failures, tool and checkout events. [Docker CI](https://github.com/link-assistant/hive-mind/actions/runs/52610298165/job/162798482481) ran setup with stand-in commands. No user commands were replayed.
 
-## Evidence and outstanding verification
+## Initial evidence and gaps before the follow-up checks below
 
 Test names below refer to files under tests. Reproduced means the named behavior has a synthetic regression case. Each open observation still requires evidence on the candidate.
 
@@ -66,3 +66,14 @@ The local test environment has no Docker socket or live deployment records. CI s
 |668a6f992|[Issue link timeline](issue-713.md) covers the temporary gap in PR 710. 17 checks passed for a destructive rewrite, active PR selection and recovery.|The two public logs do not prove the state of the GitHub sidebar during the gap.|
 |3c3249b7f|issue-4031-feedback initially counted a live progress end marker and collapsed identical IDs from different sources. 19 checks passed for automated markers, human revisions and watch budgets.|Live cross-host feedback and interrupted watch history.|
 |44bc83e6c|issue-4452-membership failed with two pending notices offline and zero dispatches online. 96 checks passed including partial 429, shared command ownership across different bot update IDs and restart, duplicate receipt, changed membership and delayed polling. Peak heartbeat delay during the concurrent merge check was 29.9 ms.|A shared journal can serialize eligible peers. Separate journals cannot establish ownership from Telegram membership alone. A confirmed external peer blocks dispatch. Independent-host election during partitions and live delivery remain unverified.|
+
+## Additional controls after the successful [CI run on b7a69dd80](https://github.com/link-assistant/hive-mind/actions/runs/52632721397)
+
+|Revision|Reproduction and evidence|Limits|
+|---|---|---|
+|cdd8295f7|The stock-schema experiment ran twice against the native arm64 Codex 0.180.0 binary using a loopback synthetic response. Fresh turn, fork, host resume, merge, fork resume, integrity and foreign key checks passed. The seven stores produced profile 6b2e65e5b3d4a825bea6ec54. Verified all 114 agent-commander package files. The synthetic verifier rejects changed archives, drift and extra files.|CI compares Linux profiles and checks installed packages. A new or mixed schema needs evidence before enabling writes.|
+|c2b759349|issue-4461-inventory covers ignored errors, dependency contracts and branch changes. Three checks passed. The guard compares individual digests with the frozen inventory and requires decisions for changes.|Discovery alone does not adjudicate every existing failure path.|
+|e9cf11345|issue-2917-docker reproduced zero counted work and a stale 137 result. 70 checks passed including restart, stale identity, orphan accounting and blocked admission.|An untracked container consumes capacity. Recovery requires trusted local evidence linking both IDs.|
+|cda102de4|The real launcher contention experiment observed two writes instead of one on 0.48.0 and 1.0.0–2. After the backport, isolated Bun probes passed on 0.48.0, 1.0.0–2, 1.0.4, 1.1.0–2 and 1.2.1. 39 launch and SQLite checks passed.|The probes use a controlled Docker interface. Live deployment remains untested.|
+|9712bee12|The full fixture preview exhausted a 110 MiB JS heap. Projecting each page completed with the same heap in 132 s across 2,301 PRs. 14 focused checks passed. The dry run retained 1,114 fixture branches and 272 associated heads.|Ruleset 21204104 prohibits deletion across branches. No policy or branch was changed. An operator would need to authorize an exception for deletion.|
+|c480919dd|recovery-branch-restore-4079 adds a restoration beyond 32 path revisions. Ten restoration and workspace checks passed. The branch remains available if the original restore cannot be proven.|Synthetic local repositories.|

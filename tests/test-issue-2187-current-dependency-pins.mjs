@@ -26,18 +26,18 @@ const expected = {
   bun: '1.5.0',
   copilot: '1.0.129',
   eslint: '10.17.0',
-  formalAi: '0.359.11',
+  formalAi: '0.359.13',
   jscpd: '5.5.0',
   jscpdThreshold: 12,
   lintStaged: '17.7.1',
   node: '26.15.1',
-  opencode: '2.6.7',
+  opencode: '2.7.0',
   prettier: '3.10.3',
   qwenCode: '0.34.0',
-  sentry: '11.29.0',
+  sentry: '11.30.0',
   sentryProfiler: '2.5.0',
-  startCommand: '1.1.2',
-  useM: '8.18.2',
+  startCommand: '1.2.1',
+  useM: '8.18.4',
 };
 
 assert.ok(repairStartVersions.includes(expected.startCommand), `Recorded-resume repair must support the image's start-command ${expected.startCommand}`);

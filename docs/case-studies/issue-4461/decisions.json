@@ -28,9 +28,9 @@
     "test": "tests/issue-4461-inventory.test.mjs"
   },
   "src/cli/telegram-bot.mjs": {
-    "digest": "30aecf95b951d7ccb3800a21",
-    "reason": "Enable one shared inventory only with a live Docker runner. Preserve direct accounting for other backends.",
-    "test": "tests/issue-2917-docker.test.mjs"
+    "digest": "815d74a7664b5f2b45b88f8f",
+    "reason": "Acknowledge all solve aliases before slow preflight and preserve the Docker inventory selection tested in issue-2917-docker. Only confirmed queue receipts move to queue handling.",
+    "test": "tests/issue-4193-admission.test.mjs"
   },
   "src/hive-manager/task/apply-start-command-fixes.sh": {
     "digest": "36eb94220b673e5cf1c3bdf4",
@@ -145,6 +145,16 @@
     "digest": "60e1c17d262557b410872c6d",
     "reason": "An absent event journal provides no route. Propagate other read errors to inventory.",
     "test": "tests/issue-2917-docker.test.mjs"
+  },
+  "src/lib/telegram/progress.mjs": {
+    "digest": "5218e501a28daf08aa09f2af",
+    "reason": "Classify interim edits as progress so a preflight card cannot settle an intake receipt. Record a replacement card only on a verified response.",
+    "test": "tests/issue-4193-admission.test.mjs"
+  },
+  "src/lib/telegram/solve/admission.mjs": {
+    "digest": "bb745f02e6fa3ed17072252b",
+    "reason": "Bound interim edits and keep them separate from the terminal reply. A batch transfers ownership to each queued target before issuing the next card.",
+    "test": "tests/issue-4193-admission.test.mjs"
   },
   "src/lib/telegram/solve/queue.mjs": {
     "digest": "b541c047335aff0dfc8b3728",

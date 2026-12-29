@@ -31,13 +31,13 @@ export async function beginProgress(ctx, text, options = {}, reply = safeReply, 
 
 // Return a receipt for subsequent updates. Only a known refusal of the
 // original edit or proof that it never left the client permits a direct send.
-export async function updateProgress(ctx, receipt, text, options = {}, { edit = safeEditMessageText, reply = safeReply, signal } = {}) {
+export async function updateProgress(ctx, receipt, text, options = {}, { edit = safeEditMessageText, reply = safeReply, signal, stage = 'result' } = {}) {
   if (signal?.aborted) return false;
   const id = deliveryId();
   const started = Date.now();
-  return deliveryContext.run({ id, stage: 'result', signal }, async () => {
+  return deliveryContext.run({ id, stage, signal }, async () => {
     const delivered = (outcome = 'delivered') => {
-      recordDelivery('result', outcome, { started, id, verbose: true });
+      recordDelivery(stage, outcome, { started, id, verbose: true });
       return true;
     };
     const { message_thread_id: thread, business_connection_id: business } = route(ctx);
@@ -56,9 +56,10 @@ export async function updateProgress(ctx, receipt, text, options = {}, { edit = 
       const result = ctx.reply || reply !== safeReply ? await reply(ctx, text, target) : await safeSendMessage(ctx.telegram, receipt.chat.id, text, target);
       if (!matchesMessage(result, { chat_id: ctx.chat?.id, ...route(ctx) }, false, 'sendMessage', ctx.botInfo?.id)) return false;
       Object.assign(receipt, result);
+      if (stage === 'progress') await ctx.intake?.progressCard?.(result);
       return delivered();
     } catch (error) {
-      recordDelivery('result', deliveryOutcome(error), { error, id, started });
+      recordDelivery(stage, deliveryOutcome(error), { error, id, started });
       return false;
     }
   });

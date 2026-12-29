@@ -463,6 +463,7 @@ en
         only
           in
             groups "❌ The /queue command only works in group chats. Please add this bot to a group and make it an admin."
+      checking "🔎 Checking access and queue limits. Checks resume automatically after an API limit resets."
       disabled "❌ The solve command is disabled on this bot instance."
       rejected """
         ❌ Solve command rejected.

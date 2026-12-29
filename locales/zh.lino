@@ -463,6 +463,7 @@ zh
         only
           in
             groups "❌ /queue 命令仅在群聊中有效。请将本机器人加入群组并设为管理员。"
+      checking "🔎 正在检查访问权限和队列限额。API 限额重置后将自动继续检查。"
       disabled "❌ 此机器人实例已禁用 solve 命令。"
       rejected """
         ❌ Solve 命令被拒绝。

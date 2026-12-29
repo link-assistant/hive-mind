@@ -407,6 +407,7 @@ bot.command('help', async ctx => {
   await safeReply(ctx, message, { fallbackLocale: helpLocale });
 });
 
+const { admissionProgress } = await import('../lib/telegram/solve/admission.mjs');
 const { beginProgress, updateProgress, runLookup } = await import('../lib/telegram/progress.mjs');
 // Issue #3206: /limits and /version wait on usage APIs and CLI --version calls, so they run outside the update loop.
 bot.command(
@@ -650,13 +651,15 @@ async function handleSolveCommand(ctx) {
   if (targets.mode === 'single') return void (await launchSolveTarget(ctx, targets.userArgs, { ...launchOptions, respectBlockers: respectFlag.respectBlockers ?? SOLVE_RESPECT_BLOCKERS }));
   // Issue #4069: unblocked issues start first; the others wait for their blockers in the batch.
   const respectBlockers = respectFlag.respectBlockers ?? BATCH_RESPECT_BLOCKERS;
+  const admission = admissionProgress(ctx, solveLocale);
+  if (respectBlockers) await admission.checking();
   const { urls: batchUrls, relations } = respectBlockers ? await prepareBatchBlockers({ urls: targets.urls, fetchRelations: fetchIssueRelations, log: line => VERBOSE && console.log(`[VERBOSE] ${line}`) }) : targets;
   await runSolveBatch({
     ...targets,
     urls: batchUrls,
     locale: solveLocale,
-    launch: (args, reject) => launchSolveTarget(ctx, args, { ...launchOptions, reject, respectBlockers, relations }),
-    reply: text => safeReply(ctx, text, { reply_to_message_id: ctx.message.message_id }),
+    launch: (args, reject) => launchSolveTarget(ctx, args, { ...launchOptions, admission, reject, respectBlockers, relations }),
+    reply: admission.finish,
     validateLink: link => describeInvalidBatchLink(link, { parseGitHubUrl, validateUrl: url => validateTelegramGitHubUrl(url, { locale: solveLocale }), locale: solveLocale }),
     isStopped: () => isChatStopped(chatId),
     log: line => VERBOSE && console.log(`[VERBOSE] ${line}`),
@@ -666,10 +669,10 @@ async function handleSolveCommand(ctx) {
 // One link of /solve: validate, then start or queue it. `reject` (issue #4067)
 // collects errors for the batch summary instead of replying to each one.
 // Issue #4069: `dependsOn` (/after, /enqueue) and `respectBlockers` may make it wait for other tasks.
-async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, solveShowLimits, solveCommandName, dependsOn = null, respectBlockers = false, relations = null, reject = null }) {
+async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, solveShowLimits, solveCommandName, dependsOn = null, respectBlockers = false, relations = null, admission = admissionProgress(ctx, solveLocale), reject = null }) {
   const fail = async (text, scope = SOLVE_REJECT_SCOPE.TARGET, summary = null) => {
     if (reject) return reject(text, { scope, summary });
-    await safeReply(ctx, text, { reply_to_message_id: ctx.message.message_id });
+    await admission.finish(text);
     return { started: false };
   };
   const OPTIONS = SOLVE_REJECT_SCOPE.OPTIONS;
@@ -709,6 +712,7 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
   }
   const effectiveSolveIsolation = solveOverrideIsolation || solvePerCommandIsolation;
 
+  await admission.checking();
   const solveTool = getCommandTool(args);
   // Validate model name with helpful error message (before yargs validation)
   const modelError = await validateRuntimeModelInArgs(args, solveTool);
@@ -749,7 +753,7 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
   }
   // Issue #2266: answer an empty repository directly. The CLI repeats the
   // check for direct use and races; preflight errors fall through to it.
-  const repositoryPreflight = await preflightRepositoryTarget({ ctx, parsed: validation.parsed, locale: solveLocale, selection: repositoryModeSelectionFromArgv(parsedSolveArgs), onError: error => VERBOSE && console.log(`[VERBOSE] Repository no-work preflight failed; continuing with /solve: ${error.message || error}`) });
+  const repositoryPreflight = await preflightRepositoryTarget({ ctx, reply: (_, text) => admission.finish(text), parsed: validation.parsed, locale: solveLocale, selection: repositoryModeSelectionFromArgv(parsedSolveArgs), onError: error => VERBOSE && console.log(`[VERBOSE] Repository no-work preflight failed; continuing with /solve: ${error.message || error}`) });
   if (repositoryPreflight.repliedNoWork) return { started: false };
   // Issue #3108: a repository with a single open issue is solved as that issue.
   const singleIssueRedirect = repositoryPreflight.singleIssue && redirectRepositoryArgsToSingleIssue({ args, parsed: validation.parsed, singleIssue: repositoryPreflight.singleIssue });
@@ -802,7 +806,7 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
       return fail(t(messageKey, { url: escapeMarkdown(normalizedUrl), session: activeSession.sessionName }, { locale: solveLocale })); // telegram-markdown-ok: telegram.url_session_running shows the session name in a code span
     }
     if (instanceState?.isIntakePaused()) return fail(getStoppedChatRejectMessage(ctx.chat.id, 'Solve'));
-    const delegated = await delegation.delegate('solve', injectLanguageIfMissing(args, solveLocale), text => safeReply(ctx, text + '\n\n' + infoBlock, { reply_to_message_id: ctx.message.message_id }), waitTargets.length ? { ids: waitTargets.map(target => target.item?.id), mode: waitPlan.mode } : null);
+    const delegated = await delegation.delegate('solve', injectLanguageIfMissing(args, solveLocale), text => admission.finish(text + '\n\n' + infoBlock), waitTargets.length ? { ids: waitTargets.map(target => target.item?.id), mode: waitPlan.mode } : null);
     if (delegated) return delegated;
     const queueStats = solveQueue.getStats();
     const check = waitTargets.length ? {} : await solveQueue.canStartCommand({ tool: solveTool, args, locale: solveLocale, url: normalizedUrl });
@@ -825,7 +829,7 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
     const itemOptions = { url: normalizedUrl, args: argsWithLocale, ctx, requester, infoBlock, commandAlias: solveCommandName, tool: solveTool, perCommandIsolation: effectiveSolveIsolation, urlContext: solveUrlContext, showLimits: solveShowLimits, limitsAtStart: solveLimitsAtStart, locale: solveLocale };
     const waits = waitTargets.length > 0; // #4069: kept out of the tool queue until the awaited tasks are done
     const queueMessage = waits ? buildSolveWaitingForTasksMessage({ locale: solveLocale, infoBlock, waitingText: waitPlan.waitingText }) : buildSolveQueuedMessage({ locale: solveLocale, tool: solveTool, position: toolQueuedCount + 1, infoBlock, reason: check.reason ? escapeMarkdown(check.reason) : '' }); // tool-specific position (#1551)
-    const queuedMessage = await beginProgress(ctx, queueMessage, { reply_to_message_id: ctx.message.message_id });
+    const queuedMessage = await admission.queued(queueMessage);
     if (instanceState?.isIntakePaused()) return fail(getStoppedChatRejectMessage(ctx.chat.id, 'Solve'));
     const queueItem = waits ? solveQueue.enqueueAfter({ ...itemOptions, waitingReason: waitPlan.waitingText }, { targets: waitTargets, mode: waitPlan.mode }) : solveQueue.enqueue(itemOptions);
     queueItem.messageInfo = {

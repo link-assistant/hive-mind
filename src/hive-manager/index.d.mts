@@ -82,6 +82,11 @@ export interface TaskEvidence {
     turns?: number;
     noChanges?: boolean;
     possibleFalseSuccess?: boolean;
+    confirmedSuccess?: boolean;
+    incompleteEvidence?: boolean;
+    decisionConflict?: boolean;
+    decisionSource?: 'receipt';
+    solveDecision?: { prUrl: string; at: string; decision: 'success' | 'stopped'; reason: string; checkedHeadSha?: string; logCommentId?: string };
     retries?: number;
     reconnects?: number;
     repeatedCommands?: number[];

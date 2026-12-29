@@ -150,7 +150,10 @@ export const runWatchWithProgress = async ({ params, run, lib, finish = finishWa
   } finally {
     markMonitoringEnded();
     lib.setConsoleTimestamps(timestamps);
+    const terminal = await import('../../../recovery/terminal.mjs');
+    await terminal.persistDecision(result || { success: false, reason: 'watch_error' });
     await finish({ result: result || { success: false, reason: 'watch_error' }, watchStartedAt: watch.startedAt, checks: watch.checks });
+    await terminal.flushDecision();
   }
   return result;
 };

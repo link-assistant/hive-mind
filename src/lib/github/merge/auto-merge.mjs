@@ -192,7 +192,7 @@ const runWatchLoop = async (params, watch) => {
       await log(formatAligned('🎉', 'PR MERGED!', 'Stopping auto-restart-until-mergeable mode'));
       await log(formatAligned('', 'Pull request:', `#${prNumber} has been merged`, 2));
       await log('');
-      return { success: true, reason: 'merged', latestSessionId, latestAnthropicCost };
+      return { success: true, reason: 'merged', checkedHeadSha: terminalState.data?.pr?.head?.sha, latestSessionId, latestAnthropicCost };
     }
     if (terminalState.terminal) {
       await log('');
@@ -456,7 +456,7 @@ const runWatchLoop = async (params, watch) => {
             } catch {
               // Don't fail if comment posting fails
             }
-            return { success: true, reason: 'auto-merged', latestSessionId, latestAnthropicCost };
+            return { success: true, reason: 'auto-merged', checkedHeadSha, latestSessionId, latestAnthropicCost };
           } else {
             if (mergeResult.blocker) {
               const notice = await reportAutoMergeBlockedByIssue({ owner, repo, prNumber, issueNumber, mergeBlockers: [mergeResult.blocker], verbose: argv.verbose, attachLogWithNotice });
@@ -488,7 +488,7 @@ const runWatchLoop = async (params, watch) => {
             await log(formatAligned('⚠️', 'Readiness status not confirmed:', 'Check the pull request comments and GitHub API access', 2), { level: 'warning' });
             return { success: false, reason: 'ready_status_publish_failed', latestSessionId, latestAnthropicCost };
           }
-          return holds.length > 0 ? { success: true, reason: 'ready_for_review_blocked', holds, latestSessionId, latestAnthropicCost } : { success: true, reason: 'mergeable', latestSessionId, latestAnthropicCost };
+          return holds.length > 0 ? { success: true, reason: 'ready_for_review_blocked', holds, latestSessionId, latestAnthropicCost } : { success: true, reason: 'mergeable', checkedHeadSha, latestSessionId, latestAnthropicCost };
         }
       }
       // Determine if we need to restart

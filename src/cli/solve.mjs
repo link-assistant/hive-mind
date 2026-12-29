@@ -507,6 +507,11 @@ try {
     }
   }
   if (prNumber) cleanupContext.prNumber = prNumber;
+  if (!prepareOnly && prNumber) {
+    const { beginDecision } = await import('../recovery/terminal.mjs');
+    const key = beginDecision({ provider: hosting.name, owner, repo, prNumber, issueNumber });
+    if (key) await log('Solve evidence ID ' + key, { verbose: true });
+  }
   const { branchPushRepository } = await import('../lib/git-hosting/push-repository.mjs');
   argv.workRepository = argv.pullRequestHeadRepository || (await branchPushRepository({ $, tempDir, branchName })) || forkedRepo;
   // CRITICAL: Validate that we have a PR number when required This prevents continuing without a PR when one was supposed to be created
@@ -1325,5 +1330,7 @@ try {
     $,
   });
 } finally {
+  // Flush publication receipts acquired after the watch ended, before cleanup.
+  if (!prepareOnly) await (await import('../recovery/terminal.mjs')).persistDecision();
   await finalizeSolveProcess({ restoreDrafts: prepareOnly ? null : async () => (await import('../lib/github/pulls/pr-draft-state.mjs')).restoreDeliberateDraftsAtRunEnd({ $, log, formatAligned, reportError }), tempDir: cleanupContext.tempDir, argv, autoMergeResult, verificationError, limitReached, path, getLogFile, log, closeSentry, logActiveHandles, cleanupTempDirectory, safeExit });
 }

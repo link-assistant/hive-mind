@@ -791,6 +791,11 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   if (!stillRunning) {
     console.log(`Session ${sessionName} has finished. Sending notification to chat ${sessionInfo.chatId}`);
     try {
+      const decision = await (await import('../../../recovery/terminal.mjs')).readDecision({ ...sessionInfo, sessionName }, { home: options.homeDir });
+      if (decision) {
+        sessionInfo.solveDecision = decision;
+        persistSessionSnapshot(sessionName, sessionInfo);
+      }
       const finalExitCode = getSessionCompletionExitCode({ exitCode, statusResult });
       const dockerTaskContainerAction = buildDockerTaskContainerCompletionAction({
         sessionName,

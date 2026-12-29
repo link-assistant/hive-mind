@@ -1,3 +1,4 @@
+import { readDecision } from '../../../recovery/terminal.mjs';
 import { correlatedEvents } from './correlated-events.mjs';
 import { discoverTaskLinks } from '../../../lib/sessions/task-links.mjs';
 import { taskLink } from '../../../lib/sessions/task-target.mjs';
@@ -92,7 +93,22 @@ export async function attemptEvidence(task, attempts, attempt, maxBytes) {
   const excerpt = await readSelectedAttempt(task, attempts, attempt, maxBytes);
   const context = taskLink(task.url || task.issueUrl || task.prUrl);
   const links = context && excerpt.available ? discoverTaskLinks(excerpt.text, context) : {};
-  return { ...summarizeTaskEvidence(excerpt, attempt), ...links };
+  const decision = await readDecision({ ...attempt, prUrl: attempt.prUrl || task.prUrl, issueUrl: attempt.issueUrl || task.issueUrl, url: attempt.url || task.url });
+  const result = { ...summarizeTaskEvidence(excerpt, attempt), ...links };
+  if (decision) {
+    result.solveDecision = decision;
+    const linked = result.prUrl || attempt.prUrl || task.prUrl || (context?.type === 'pull' && task.url);
+    if (attempt.exitCode === 0 && !result.noChanges && decision.decision === 'success' && ['merged', 'auto-merged', 'mergeable'].includes(decision.reason) && decision.checkedHeadSha && linked === decision.prUrl) {
+      result.confirmedSuccess = true;
+      result.possibleFalseSuccess = false;
+      result.decisionSource = 'receipt';
+    } else if (result.confirmedSuccess && (decision.decision !== 'success' || (linked && linked !== decision.prUrl))) {
+      delete result.confirmedSuccess;
+      result.decisionConflict = true;
+    }
+  }
+  if (attempt.exitCode === 0 && !result.confirmedSuccess && !result.noChanges && (!result.available || result.possibleFalseSuccess || decision)) result.incompleteEvidence = true;
+  return result;
 }
 
 // Read only the end of failed signal attempts, within their own log offsets.

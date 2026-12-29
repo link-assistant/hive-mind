@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { flushOutput } from './flush-output.mjs';
 
 /**
  * Centralized exit handler to ensure log path is always displayed
@@ -341,6 +342,7 @@ export const safeExit = async (code = 0, reason = 'Process completed', { skipPre
     // Ignore Sentry.close() errors - exit anyway
   }
 
+  await Promise.all([flushOutput(process.stdout), flushOutput(process.stderr)]);
   process.exit(code);
 };
 

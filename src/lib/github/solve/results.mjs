@@ -832,9 +832,14 @@ Fixes ${issueRef}
           const sessionOutcome = await reportSessionWithoutChanges({ owner, repo, prNumber: pr.number, issueNumber, $, log });
           noChanges = sessionOutcome.noChanges;
           effectUnverified = sessionOutcome.unmeasured === true;
-          if (!sessionOutcome.keepsDraft) {
+          if (errorDuringExecution || shouldRestart) {
+            const { ensurePullRequestStaysDraftAfterFailure } = await import('../pulls/pr-draft-state.mjs');
+            await ensurePullRequestStaysDraftAfterFailure({ owner, repo, prNumber: pr.number, $, log, reason: errorDuringExecution ? 'execution failed' : 'working tree changes remain' });
+            effectUnverified = true;
+          } else if (!sessionOutcome.keepsDraft) {
             const { ensurePullRequestIsReady } = await import('../pulls/pr-draft-state.mjs');
-            const readyResult = await ensurePullRequestIsReady({ owner, repo, prNumber: pr.number, $, log, reason: 'solution draft verified', requireChanges: true });
+            const readyResult = await ensurePullRequestIsReady({ owner, repo, prNumber: pr.number, $, log, tempDir, reason: 'solution draft verified', requireChanges: true });
+            if (readyResult.reason === 'submodule_unverified') throw new Error(readyResult.error);
             if (readyResult.reason === 'no_changes' && !noChanges) {
               await postNoChangesProducedComment({ owner, repo, prNumber: pr.number, changeStats: readyResult.changeStats, $, log });
             }

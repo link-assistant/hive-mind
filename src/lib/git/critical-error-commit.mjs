@@ -7,7 +7,7 @@
 //
 // Issue #2315: that commit went into the PR branch with `git add -A`, so kotlinc's `Main.jar` and
 // a garbage `Main.java` became part of the reviewable diff. The commit is built in a private index
-// instead, and untracked binaries, known build directories and AI tool state are never committed.
+// instead, and known build directories and AI tool state are never committed.
 //
 // Issue #4252: #2315 also moved the commit to a separate `recovery/<branch>` branch, which nobody
 // continued from: recovery runs opened new PRs and the work looked lost. The commit now goes
@@ -19,6 +19,7 @@
 // It is intentionally dependency-light (receives `$` and `log`) and NEVER throws: a failure to
 // preserve must not mask the original critical error or break the recovery flow.
 
+import { inspectSubmodules } from './submodules.mjs';
 import { lstat, rm, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 
@@ -102,6 +103,7 @@ export const recoveryBranchRequested = (env = process.env) => /^(1|true|yes|on)$
  * @returns {string}
  */
 export const describePreservedWork = preserved => {
+  if (preserved?.blockedModules?.length) return 'Parent push withheld. Verify local recovery branches and upstream PRs for submodules ' + preserved.blockedModules.join(', ') + '. ' + describePreservedWork({ ...preserved, blockedModules: [] });
   if (!preserved || preserved.unavailable) return 'Working tree unavailable or incomplete. Recovery was skipped.';
   if (preserved.pushUnconfirmed) return `Work retained locally as ${preserved.commit}. Verify the remote ref for ${preserved.recoveryBranch || preserved.branch} before another push.`;
   const commits = preserved?.unpushedCommits || [];
@@ -129,7 +131,7 @@ export const describePreservedWork = preserved => {
   return `The uncommitted changes were preserved outside this pull request${why}: ${where}; the pull request branch was not changed.${apply}${drop}${skippedNote(preserved)}`;
 };
 
-export const preservationNote = preserved => (preserved?.unavailable || preserved?.committed || preserved?.unpushedCommits?.length || preserved?.unverifiedHead ? describePreservedWork(preserved) : null);
+export const preservationNote = preserved => (preserved?.blockedModules?.length || preserved?.unavailable || preserved?.committed || preserved?.unpushedCommits?.length || preserved?.unverifiedHead ? describePreservedWork(preserved) : null);
 
 // The `To <remote URL>` line of git push output may embed credentials; it never goes into a comment.
 const output = result =>
@@ -160,7 +162,7 @@ const directCommitBlocker = async ({ git, tempDir, branchName }) => {
 
 // Keep snapshot creation independent of publishing. Even if staging fails or all
 // files are filtered, HEAD may already contain the entire solution (#4372).
-const snapshotChanges = async ({ git, tempDir, branchName, head, log, reason, useRecoveryBranch, statusOutput }) => {
+const snapshotChanges = async ({ git, tempDir, branchName, head, log, reason, useRecoveryBranch, statusOutput, pointers }) => {
   let indexFile = null;
   try {
     await log(`💾 Failure (${reason}) — auto-committing uncommitted changes${useRecoveryBranch ? ` on ${recoveryBranchFor(branchName)} (requested)` : branchName ? ` to the pull request branch ${branchName}` : ''}...`);
@@ -179,6 +181,7 @@ const snapshotChanges = async ({ git, tempDir, branchName, head, log, reason, us
     const indexPath = (await git`git rev-parse --git-path hive-mind-recovery.index`).stdout?.toString().trim();
     indexFile = isAbsolute(indexPath) ? indexPath : join(tempDir, indexPath);
     const steps = [() => git`GIT_INDEX_FILE=${indexFile} git read-tree HEAD`, () => git`GIT_INDEX_FILE=${indexFile} git add -u`, ...keep.map(path => () => git`GIT_INDEX_FILE=${indexFile} git --literal-pathspecs add -- ${path}`)];
+    for (const [path, sha] of pointers) steps.push(() => git`GIT_INDEX_FILE=${indexFile} git update-index --add --cacheinfo ${'160000,' + sha + ',' + path}`);
     for (const step of steps) {
       const result = await step();
       if (result.code !== 0) {
@@ -251,7 +254,7 @@ const inspectHistory = async ({ git, remoteGit, network, branchName, head, push,
  * @param {boolean} [params.useRecoveryBranch] - Preserve on `recovery/<branch>` instead (default: HIVE_MIND_AUTO_COMMIT_TO_RECOVERY_BRANCH, false).
  * @returns {Promise<{committed: boolean, pushed: boolean, unpushedCommits?: string[], unverifiedHead?: string, target?: 'pull-request-branch'|'recovery-branch', branch?: string, recoveryBranch?: string, fallbackReason?: string, commit?: string, preserved?: string[], skipped?: string[]}>}
  */
-export const commitUncommittedChangesOnCriticalError = async ({ tempDir, branchName, $, log, reason = 'critical error', push = true, useRecoveryBranch = recoveryBranchRequested() }) => {
+export const commitUncommittedChangesOnCriticalError = async ({ tempDir, branchName, $, log, reason = 'critical error', push = true, depth = 0, useRecoveryBranch = recoveryBranchRequested() }) => {
   if (!tempDir || typeof $ !== 'function' || isRecoveryWorkspaceBlocked(tempDir)) {
     return { committed: false, pushed: false, unavailable: true };
   }
@@ -290,6 +293,25 @@ export const commitUncommittedChangesOnCriticalError = async ({ tempDir, branchN
       return unavailable;
     }
     const head = headResult.code === 0 ? headResult.stdout?.toString().trim() : null;
+    const pointers = new Map();
+    const blockedModules = [];
+    const modules = await inspectSubmodules({ tempDir, $, depth, verify: push });
+    for (const module of modules) {
+      if (module.missing) {
+        blockedModules.push(module.path);
+        continue;
+      }
+      if (!module.changes.length && module.head === module.base && !module.commits.length && (!push || module.published)) continue;
+      await log('Submodule ' + module.path + ' — ' + module.changes.length + ' changes, ' + module.commits.length + ' local commits');
+      const saved = await commitUncommittedChangesOnCriticalError({ tempDir: module.dir, $, log, reason, branchName, push: push && module.trusted, useRecoveryBranch: true, depth: depth + 1 });
+      if (saved.commit) pointers.set(module.path, saved.commit);
+      if (!saved.pushed || !saved.commit || saved.exclusions?.length || (module.changes.length && !saved.committed)) blockedModules.push(module.path, ...(saved.blockedModules || []).map(child => module.path + '/' + child));
+    }
+    if (blockedModules.length) {
+      await log('Parent push withheld. Check recovery branches and missing upstream submodule PRs for ' + blockedModules.join(', '), { level: 'warning' });
+      push = false;
+      useRecoveryBranch = true;
+    }
     const statusResult = await git`git status --porcelain --untracked-files=all`;
     const statusOutput = statusResult.stdout?.toString().trim() || '';
     if (statusResult.code !== 0) {
@@ -297,16 +319,16 @@ export const commitUncommittedChangesOnCriticalError = async ({ tempDir, branchN
       return { committed: false, pushed: false, unavailable: true };
     }
     if (head) history = { unverifiedHead: head };
-    const snapshot = statusResult.code === 0 && statusOutput ? await snapshotChanges({ git, tempDir, branchName, head, log, reason, useRecoveryBranch, statusOutput }) : {};
+    const snapshot = statusResult.code === 0 && (statusOutput || pointers.size) ? await snapshotChanges({ git, tempDir, branchName, head, log, reason, useRecoveryBranch, statusOutput, pointers }) : {};
     history = await inspectHistory({ git, remoteGit, network, branchName, head, push, log });
     const count = history.unpushedCommits?.length || 0;
     const committed = Boolean(snapshot.commit);
     const commit = snapshot.commit || head;
-    const outcome = { ...snapshot, ...history, committed, pushed: false, branch: branchName, commit };
+    const outcome = { ...(blockedModules.length ? { blockedModules } : {}), ...snapshot, ...history, committed, pushed: false, branch: branchName, commit };
     if (count) {
       const state = statusOutput || statusResult.code !== 0 ? 'Local history' : 'Working tree clean';
       await log(`💾 ${state}, ${count} unpushed commit${count === 1 ? '' : 's'}${history.unverifiedHead ? ' against cached history' : ''}: ${history.unpushedCommits.join(', ')}`);
-    } else if (!committed && !history.unverifiedHead) {
+    } else if (!depth && !committed && !history.unverifiedHead) {
       if (!statusOutput && statusResult.code === 0 && branchName && head) await log('   ℹ️ Working tree clean, no unpushed commits.', { verbose: true });
       return outcome;
     }
@@ -358,7 +380,7 @@ export const commitUncommittedChangesOnCriticalError = async ({ tempDir, branchN
     const localOutcome = recoveryRef.code === 0 ? recovery : { ...history, committed: false, pushed: false, skipped: snapshot.skipped };
     if (recoveryRef.code === 0) await log(`✅ Work preserved as ${commit} on ${recoveryBranch}.`);
     else await log(`⚠️ Could not record local recovery branch ${recoveryBranch}: ${output(recoveryRef)}`, { level: 'warning' });
-    if (!push || !branchName || (!count && !committed)) return localOutcome;
+    if (!push || !branchName || (!depth && !count && !committed)) return localOutcome;
     const refspec = `${commit}:refs/heads/${recoveryBranch}`;
     const pushResult = await publish(commit, recoveryBranch, () => remoteGit`git push origin ${refspec}`, true);
     if (pushResult.unconfirmed) return { ...localOutcome, commit, pushUnconfirmed: true };

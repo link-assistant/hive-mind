@@ -135,7 +135,10 @@ const untrackWorkingSessionDraft = ({ owner, repo, prNumber }) => {
 export const getOutstandingWorkingSessionDrafts = () => Array.from(outstandingWorkingSessionDrafts.values());
 
 /** Forget every tracked draft (used by tests and by a clean process restart). */
+const draftWorkspaces = new Map();
+export const trackDraftWorkspace = ({ owner, repo, tempDir }) => draftWorkspaces.set(owner + '/' + repo, tempDir);
 export const resetWorkingSessionDrafts = () => {
+  draftWorkspaces.clear();
   outstandingWorkingSessionDrafts.clear();
   deliberateDrafts.clear();
   initialDraftStates.clear();
@@ -413,6 +416,17 @@ export const ensurePullRequestIsReady = async ({ requireChanges = false, changeS
     }
   }
 
+  const tempDir = options.tempDir || draftWorkspaces.get(owner + '/' + repo);
+  if (tempDir) {
+    const { submoduleStatus } = await import('../../git/submodules.mjs');
+    const problems = await submoduleStatus({ tempDir, $, verify: true }).catch(() => ['submodule inspection unavailable']);
+    if (problems.length) {
+      const reason = 'Check unpublished submodule changes and missing upstream PRs — ' + problems.slice(0, 12).join(', ');
+      markPullRequestLeftInDraft({ owner, repo, prNumber, reason, kind: 'failure' });
+      await log(reason, { level: 'warning' });
+      return { ok: false, changed: false, skipped: true, reason: 'submodule_unverified', error: reason };
+    }
+  }
   if (requireChanges) {
     // `measured: false` means the diff could not be read, not that it is empty;
     // treating that as "no changes" would leave real work stuck in draft.

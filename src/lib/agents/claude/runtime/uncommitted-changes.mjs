@@ -1,4 +1,5 @@
 /** Preserve and report uncommitted Claude work before retrying a task. */
+import { submoduleStatus } from '../../../git/submodules.mjs';
 import { commandOutput } from '../../../runtime/errors/transient-errors.mjs';
 import { reportError } from '../../../telemetry/sentry.mjs';
 import { stageAgentChanges, ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from '../../ai-tool-scratch.mjs';
@@ -11,14 +12,15 @@ export const checkForUncommittedChanges = async (tempDir, owner, repo, branchNam
   try {
     const gitStatusResult = await $({ cwd: tempDir })`git status --porcelain 2>&1`;
     if (gitStatusResult.code === 0) {
-      const statusOutput = filterAiToolScratchFromStatus(gitStatusResult.stdout.toString().trim());
+      const nested = await submoduleStatus({ tempDir, $ });
+      const statusOutput = [filterAiToolScratchFromStatus(gitStatusResult.stdout.toString().trim()), ...nested].filter(Boolean).join('\n');
       if (statusOutput) {
         await log('📝 Found uncommitted changes');
         await log('Changes:');
         for (const line of statusOutput.split('\n')) {
           await log(`   ${line}`);
         }
-        if (autoCommit) {
+        if (autoCommit && !nested.length) {
           await log('💾 Auto-committing changes (--auto-commit-uncommitted-changes is enabled)...');
           const addResult = await stageAgentChanges({ $, tempDir, log });
           if (addResult.code === 0) {

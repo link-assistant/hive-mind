@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { submoduleStatus } from '../../git/submodules.mjs';
 import { codacyFeedback } from '../../../ci-state/lib/provider.mjs';
 import { pullUrlFor as hostingPullUrl } from '../../git-hosting/context.mjs';
 import { withForkSecurityNote, recheckForkSession } from '../repositories/fork-access.mjs';
@@ -151,7 +152,7 @@ export const checkForUncommittedChanges = async (tempDir, argv = {}) => {
     const gitStatusResult = await $({ cwd: tempDir })`git status --porcelain 2>&1`;
     if (gitStatusResult.code === 0) {
       const statusOutput = filterAiToolScratchFromStatus(gitStatusResult.stdout.toString().trim());
-      return statusOutput.length > 0;
+      return statusOutput.length > 0 || (await submoduleStatus({ tempDir, $ })).length > 0;
     }
   } catch (error) {
     reportError(error, {
@@ -178,6 +179,7 @@ export const getUncommittedChangesDetails = async tempDir => {
       if (statusOutput) {
         changes.push(...statusOutput.split('\n'));
       }
+      changes.push(...(await submoduleStatus({ tempDir, $ })));
     }
   } catch (error) {
     reportError(error, {

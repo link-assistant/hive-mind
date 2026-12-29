@@ -9,7 +9,7 @@ import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { observeMemory, publishMemoryReports } from '../memory-report.mjs';
 import { shouldRefreshDockerFilesystemSize } from './filesystem.mjs';
 export { DOCKER_FILESYSTEM_REFRESH_INTERVAL_MS, shouldRefreshDockerFilesystemSize } from './filesystem.mjs';
-import { hasMainOom } from '../../../recovery/oom.mjs';
+import { hasMainOom, infrastructureCause } from '../../../recovery/oom.mjs';
 import { observeWork, boundedProbe } from '../../runtime/probe-deadline.mjs';
 import { cloudItems } from '../../git-hosting/hosts.mjs';
 /**
@@ -45,6 +45,7 @@ import { reclassifyUnobservedDockerExit } from './unobserved-exit.mjs';
 import { observeHostDiskForSession } from './host-disk.mjs';
 import { exec as execCallback } from 'child_process';
 import { promisify } from 'util';
+import { heartbeat, applyHostEvidence } from './host-boot.mjs';
 import { formatSessionCompletionMessage, getSessionCompletionExitCode, classifySessionOutcome } from '../../logging/work-session-formatting.mjs';
 import { notifySubscribers, getSubscriberCount } from '../../telegram/subscribers.mjs';
 import { safeSendMessage, safeEditMessageText } from '../../telegram/messages/telegram-safe-reply.mjs';
@@ -182,6 +183,7 @@ export function trackSession(sessionName, sessionInfo, verbose = false) {
   // Launch registration can mutate the same object in place. Persist the
   // handoff and deliver pending controls even when the tracking event repeats.
   const duplicate = activeSessions.get(sessionName) === sessionInfo && trackedExecutions.get(sessionInfo) === sessionInfo.executionUuid;
+  if (!duplicate) heartbeat(sessionInfo);
   activeSessions.set(sessionName, sessionInfo);
   if (sessionInfo.stopPending && !sessionInfo.launchPending) {
     setImmediate(() => {
@@ -701,7 +703,15 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     launchUnobserved = state.launchUnobserved === true;
     exitCode = state.exitCode;
     statusResult = state.statusResult;
-    resolvedStatus = state.status || statusResult?.status || null;
+    if (stillRunning && !state.deferred && !state.unverifiedRunning && !launchUnobserved && heartbeat(sessionInfo)) persistSessionSnapshot(sessionName, sessionInfo);
+    if (!stillRunning && !sessionInfo.stopRequestedByUser) {
+      const observed = applyHostEvidence(sessionInfo, statusResult, exitCode);
+      if (infrastructureCause(observed)) {
+        statusResult = observed;
+        logEvent('session_infrastructure_exit', { sessionName, cause: infrastructureCause(observed), heartbeat: sessionInfo.hostHeartbeat?.at, count: observed.hostInterruption?.count });
+      }
+    }
+    resolvedStatus = infrastructureCause(statusResult) ? 'killed' : state.status || statusResult?.status || null;
     if (state.stale && verbose) {
       console.log(`[VERBOSE] Session ${sessionName} detected as killed/terminated despite an 'executing' status report (issue #1927 cross-check)`);
     }
@@ -1000,7 +1010,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       const canRecover = !sessionInfo.stopRequestedByUser && !killReport.stopped;
       const shouldAttemptKillRecovery = canRecover && (killReport.killed || killReport.oomEventOnly) && !killReport.deliberateStop && !sessionInfo?.containerResourceLimitExceeded;
       const previousRecovery = (sessionInfo.memoryToolAttempts || 0) + (sessionInfo.killRecoveryAttempts || 0) - (sessionInfo.killRecoverySessionId ? 1 : 0);
-      const memory = observeMemory(sessionInfo, statusResult, { logEvent, exitCode: finalExitCode, attach: argsIncludeAttachLogs(sessionInfo.args) && finalExitCode !== 0 });
+      const memory = killReport.infrastructure ? null : observeMemory(sessionInfo, statusResult, { logEvent, exitCode: finalExitCode, attach: argsIncludeAttachLogs(sessionInfo.args) && finalExitCode !== 0 });
       const publicMemory = { ...options, pullRequestUrl: pullRequestUrl || startedPullRequestUrl(sessionInfo), persist: () => persistSessionSnapshot(sessionName, sessionInfo), verbose };
       if (memory) {
         if (killReport.skippedReason && !memory.warningUrl) memory.suppressed = true;
@@ -1016,7 +1026,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         if (!killReport.skippedReason || memory.warningUrl) await publishMemoryReports(sessionInfo, publicMemory);
       }
       const limits = sessionInfo.containerResourceLimits;
-      if (shouldAttemptKillRecovery && !sessionInfo.killRecoverySessionId && limits?.requested?.memoryPolicy && (killReport.oomEventOnly || hasMainOom(statusResult) || statusResult?.cgroupMemory?.oomKills > 0)) {
+      if (!killReport.infrastructure && shouldAttemptKillRecovery && !sessionInfo.killRecoverySessionId && limits?.requested?.memoryPolicy && (killReport.oomEventOnly || hasMainOom(statusResult) || statusResult?.cgroupMemory?.oomKills > 0)) {
         const next = afterOom(limits.requested, {
           execution: statusResult?.uuid || sessionInfo.executionUuid,
           run: statusResult?.attemptNumber ?? (statusResult?.resumeCount || 0) + 1,
@@ -1065,7 +1075,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           others: () => activeSessions.values(),
           trackSession: options.trackSession || trackSession,
           persistSnapshot: () => persistSessionSnapshot(sessionName, sessionInfo),
-          onLifecycle: recoveryLifecycleCallback({ interruptedLog: attemptLog, previousExitCode: finalExitCode, previousCause: killReport.diagnosis?.summary || statusResult?.exitReason, diagnostics, bot, sessionName, sessionInfo, pullRequestUrl, options, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent }),
+          onLifecycle: recoveryLifecycleCallback({ infrastructure: killReport.infrastructure, interruptedLog: attemptLog, previousExitCode: finalExitCode, previousCause: killReport.diagnosis?.summary || statusResult?.exitReason, diagnostics, bot, sessionName, sessionInfo, pullRequestUrl, options, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent }),
           // Issue #2189: reuse the id already read above instead of scanning
           // the same (possibly multi-gigabyte) log a second time.
           readLastSessionId: logPath => resolveLastToolSessionId(logPath),

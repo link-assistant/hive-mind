@@ -154,6 +154,8 @@ const PERSISTABLE_FIELDS = [
   'lastExecutionAt',
   'livePullRequest',
   'launchPending',
+  'hostHeartbeat',
+  'hostInterruption',
   'launchGate',
   'launchedAt',
   'containerSeenAt',

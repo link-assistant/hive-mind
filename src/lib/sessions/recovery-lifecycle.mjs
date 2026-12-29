@@ -137,14 +137,14 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
       persist();
       await publishMemoryReports(sessionInfo, { ...options, pullRequestUrl: pullRequestUrl || sessionInfo.resolvedPullRequestUrl, persist, verbose });
     }
-    const memory = sessionInfo.memoryReports?.at(-1);
+    const memory = sessionInfo.recoveryContext?.infrastructure ? null : sessionInfo.memoryReports?.at(-1);
     if (worker && memory?.startedAt && !memory.outcome) {
       memory.worker = worker;
       memory.workerUpdated = at;
       memory.pending = true;
     }
     if (memory) githubDelivered = true;
-    if (pr && !sessionInfo.memoryReports?.length) {
+    if (pr && !memory) {
       if (state.commentUrl && !state.commentUrl.startsWith(pr + '#')) state.commentUrl = null;
       githubDelivered = await sendRecoveryNotice(sessionInfo, { state, target: pr, body: `${RECOVERY_LIFECYCLE_MARKER}\n${text}`, persist, runCommand: options.runCommand, verbose });
     }
@@ -181,7 +181,7 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
 }
 
 /** Used before launch so a delayed recovery is visible on both surfaces. */
-export function recoveryLifecycleCallback({ interruptedLog, previousExitCode, previousCause, diagnostics, ...context }) {
+export function recoveryLifecycleCallback({ infrastructure, interruptedLog, previousExitCode, previousCause, diagnostics, ...context }) {
   const { sessionInfo } = context;
   return async event => {
     if (event.phase === 'waiting' && event.delayMs != null) {
@@ -191,7 +191,7 @@ export function recoveryLifecycleCallback({ interruptedLog, previousExitCode, pr
         await reportRecoveryLifecycle({ ...context, phase: 'superseded', running: false, exitCode: previousExitCode, reason: [previousCause, 'Scheduling recovery attempt ' + event.attempt].filter(Boolean).join('. ') });
         sessionInfo.recoveryLifecycle = null;
       }
-      sessionInfo.recoveryContext = { diagnostics, interruptedLog };
+      sessionInfo.recoveryContext = { diagnostics, interruptedLog, ...(infrastructure && { infrastructure }) };
     }
     if (event.phase === 'failed' || event.phase === 'stopped') event = { ...event, running: false };
     return reportRecoveryLifecycle({ ...context, ...event });

@@ -104,6 +104,11 @@
     "test": "tests/test-issue-1834-thinking-block-recovery.mjs",
     "removeWhen": "Verify supported releases resume these transcripts directly."
   },
+  "src/lib/cli/tasks/failure-signature.mjs": {
+    "digest": "ba61476f0aef0c4afef1fb4b",
+    "reason": "Prefer independent host and daemon evidence over sticky memory flags in task failure groups.",
+    "test": "tests/issue-3533-host-interruption.test.mjs"
+  },
   "src/lib/docker/isolation/inventory.mjs": {
     "digest": "66b56befee06ce826d6d5838",
     "reason": "A failed daemon query or a malformed ID cannot confirm an idle queue. Propagate failure to admission.",
@@ -136,10 +141,20 @@
     "reason": "Count untrusted orphans without using any label for a Telegram route. Ambiguous inventory prevents admission.",
     "test": "tests/issue-2917-docker.test.mjs"
   },
+  "src/lib/sessions/monitor/host-boot.mjs": {
+    "digest": "902a4e43369d28fc472f437c",
+    "reason": "Use uptime if proc is absent, reboot if the previous journal is unavailable and omit victims without matching boot, container and time evidence.",
+    "test": "tests/issue-3533-host-interruption.test.mjs"
+  },
   "src/lib/sessions/monitor/isolation-state.mjs": {
     "digest": "5258c2144ec2820ae28c3f5b",
     "reason": "Recheck the observed immutable ID before accepting a prior attempt footer. Defer unknown exits during adoption.",
     "test": "tests/issue-2917-docker.test.mjs"
+  },
+  "src/lib/sessions/monitor/kill-sections.mjs": {
+    "digest": "e43fa49cb1ea5ae063f57226",
+    "reason": "Known infrastructure exits use the last heartbeat or exit time and keep survived OOMs separate.",
+    "test": "tests/issue-3533-host-interruption.test.mjs"
   },
   "src/lib/sessions/store.mjs": {
     "digest": "60e1c17d262557b410872c6d",
@@ -165,5 +180,10 @@
     "digest": "3f70697c5cfa89345ab2fa3b",
     "reason": "Allow a delayed preflight to hand off only its own lease. Never replay an ambiguous launch. Bind each target to a unique local receipt so restoring or cancelling a sibling cannot replace its reservation.",
     "test": "tests/issue-4461-intake.test.mjs"
+  },
+  "src/recovery/oom.mjs": {
+    "digest": "9ab8bfe3167e8ef5181d42d0",
+    "reason": "Gate main process OOM handling on absence of a correlated infrastructure interruption.",
+    "test": "tests/issue-3533-host-interruption.test.mjs"
   }
 }

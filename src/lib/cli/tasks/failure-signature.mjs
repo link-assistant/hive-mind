@@ -1,5 +1,5 @@
 import { launchSignature } from './launch-failure.mjs';
-import { hasMainOom } from '../../../recovery/oom.mjs';
+import { hasMainOom, infrastructureCause } from '../../../recovery/oom.mjs';
 import { historyFailure } from '../../../codex-state/failure.mjs';
 import { isQuotedMemoryReason, readExitMarkers } from '../../runtime/child-exit.mjs';
 
@@ -13,6 +13,7 @@ export function stoppedAttempt(attempt) {
   return attempt.status === 'stopped' || Boolean((attempt.stopConfirmed || attempt.stopDeliveredAt) && [130, 137, 143].includes(attempt.exitCode));
 }
 export function memoryFailure(attempt) {
+  if (infrastructureCause(attempt)) return false;
   if (stoppedAttempt(attempt)) return false;
   if (attempt?.oomKilled === true || attempt?.exitEvidence?.mainOom === true || attempt?.options?.exitEvidence?.mainOom === true || attempt?.cgroupMemory?.oomKills > 0) return true;
   return attempt?.exitCode !== 0 && !isQuotedMemoryReason(attempt?.memoryExhaustedReason) && (attempt?.memoryExhausted === true || /^memory-exhaustion\b/.test(attempt?.exitReason || ''));
@@ -109,6 +110,8 @@ function solveFailureSignature(text) {
 export function classifyTaskFailure(attempt, text = '') {
   if (isLive(attempt)) return undefined;
   if (stoppedAttempt(attempt)) return 'operator-stop';
+  const interruption = infrastructureCause(attempt);
+  if (interruption) return interruption;
   const launch = launchSignature(attempt);
   if (launch) return launch;
   if (!(attempt.exitCode > 0)) return undefined;

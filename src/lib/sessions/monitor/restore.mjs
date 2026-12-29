@@ -1,3 +1,4 @@
+import { correlateHostBoot } from './host-boot.mjs';
 import { sessionStartMs } from './stale-executing.mjs';
 import { isCompletionHandled } from '../completion-state.mjs';
 
@@ -90,6 +91,7 @@ export async function restoreSessions(options, { sessionStore, activeSessions, p
     }
   }
   if (resumed.length > 0) {
+    await correlateHostBoot(resumed, options);
     // Issue #2189: say how many of these are already-reported leftovers, so the
     // startup line is not read as "N sessions are still working".
     const alreadyReported = resumed.filter(({ sessionInfo }) => isCompletionHandled(sessionInfo)).length;

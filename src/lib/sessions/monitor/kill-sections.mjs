@@ -24,7 +24,7 @@ import fs from 'fs/promises';
 import { classifySessionOutcome } from '../../logging/work-session-formatting.mjs';
 import { buildKillDiagnosticsSection, formatKillDiagnosticsSection, formatKillRecoverySection, KILL_CAUSE_FORCED_KILL, KILL_CAUSE_OUT_OF_MEMORY } from '../kill/diagnostics.mjs';
 import { stoppedAttempt } from '../../cli/tasks/failure-signature.mjs';
-import { hasMainOom, hasCgroupOom } from '../../../recovery/oom.mjs';
+import { hasMainOom, hasCgroupOom, infrastructureCause } from '../../../recovery/oom.mjs';
 import { getOomEventObservedAt } from './oom.mjs';
 import { resolveOnSessionKillPolicy } from '../kill/policy.mjs';
 import { describeObservedHostDisk } from './host-disk.mjs';
@@ -118,10 +118,12 @@ export function hasContainerOomEvidence({ sessionInfo = null, statusResult = nul
 export async function buildKillCompletionSections({ sessionName, sessionInfo, statusResult = null, exitCode = null, status = null, pullRequestState = null, verbose = false, readFile = fs.readFile, env = process.env } = {}) {
   const empty = { sections: [], diagnosis: null, killed: false, survived: false, recovered: false, oomEventOnly: false, deliberateStop: null, policy: null, observedAt: null, skippedReason: null };
   try {
-    const detectedAt = new Date().toISOString();
+    const ended = Date.parse(statusResult?.endTime || statusResult?.finishedAt);
+    const detectedAt = new Date(Number.isFinite(ended) ? ended : Date.now()).toISOString();
     const outcome = classifySessionOutcome({ exitCode, status });
     const observedAt = getOomEventObservedAt(sessionInfo);
-    const killed = outcome.killed === true;
+    const infrastructure = infrastructureCause(statusResult);
+    const killed = outcome.killed === true || Boolean(infrastructure);
     const stop = sessionInfo?.stopRequestedByUser === true || stoppedAttempt(statusResult);
     const event = hasContainerOomEvidence({ sessionInfo, statusResult });
     const survived = !stop && !outcome.failed && event;
@@ -140,6 +142,17 @@ export async function buildKillCompletionSections({ sessionName, sessionInfo, st
     const locale = sessionInfo?.locale || null;
     const logPath = statusResult?.logPath || sessionInfo?.logPath || null;
     const minByteOffset = sessionLogStartBytes(sessionInfo);
+    if (infrastructure && !stop) {
+      const host = statusResult.hostInterruption;
+      const last = host ? sessionInfo.hostHeartbeat.at : detectedAt;
+      const summary = host ? (infrastructure === 'host-reset' ? 'Host hard reset (no shutdown recorded)' : 'Host rebooted') + '. Monitoring resumed for ' + host.count + ' running task' + (host.count === 1 ? '' : 's') + '. Last heartbeat at ' + last + '.' : 'Killed by Docker daemon restart.' + (statusResult.exitEvidence?.daemonRestartSource === 'api' ? ' Docker reported multiple containers ending together.' : '');
+      const evidence = [];
+      if (host?.survivedVictim) evidence.push('Earlier OOM kill of ' + host.survivedVictim.task + ' at ' + host.survivedVictim.at + ', survived.');
+      else if (event) evidence.push(observedAt && Date.parse(observedAt) < Date.parse(sessionInfo.hostHeartbeat?.at) ? 'Earlier container OOM observed at ' + observedAt + ', survived.' : 'A container OOM was recorded during this attempt. The victim is unknown.');
+      const policy = resolveOnSessionKillPolicy({ argv: argvFromSessionArgs(sessionInfo?.args), env, sessionInfo, verbose });
+      const deliberateStop = await detectDeliberateSolveStop(logPath, { readFile: readFile === fs.readFile ? null : readFile, verbose, minByteOffset });
+      return { ...empty, diagnosis: { cause: infrastructure, summary, evidence }, infrastructure, killed, policy, deliberateStop, detectedAt: last, sections: [summary, 'Detected at: ' + last, ...evidence] };
+    }
     const { section, diagnosis } = await buildKillDiagnosticsSection(logPath, {
       verbose,
       readFile,
@@ -276,7 +289,7 @@ export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, s
   // The editable lifecycle already carries the diagnosis. Never publish a
   // second, stale "launching" comment after a slow log upload.
   if (resumed && sessionInfo?.recoveryLifecycle?.commentUrl) return { posted: true, url: sessionInfo.recoveryLifecycle.commentUrl, logUploaded: upload.uploaded };
-  if (sessionInfo?.memoryReports?.length) {
+  if (sessionInfo?.memoryReports?.length && !['host-reboot', 'host-reset', 'daemon-restart'].includes(diagnosis?.cause)) {
     const record = sessionInfo.memoryReports.at(-1);
     return { posted: Boolean(record.warningUrl), url: null, logUploaded: upload.uploaded, links: upload.links };
   }

@@ -1,6 +1,11 @@
 // A check run belongs to a GitHub App. Only Actions owns Actions approvals.
+// GitHub may display this banner only in the UI. Never infer an outage
+// from a label, the age of a job or text quoted in a build log.
+export const runnerCapacityDiagnostic = message => typeof message === 'string' && /^Due to capacity constraints, jobs targeting [^\r\n]{1,180} runners? may experience longer queue times?\.?$/i.test(message.trim());
+
 export function checkIdentity(check, sha) {
-  return { provider: check.app?.slug ?? null, title: check.output?.title ?? null, sha: check.head_sha ?? sha, detailsUrl: check.details_url ?? null };
+  const capacity = sha && check.head_sha === sha && check.app?.slug === 'github-actions' && !['success', 'neutral', 'skipped'].includes(check.conclusion) && [check.output?.title, check.output?.summary, check.output?.text].some(runnerCapacityDiagnostic);
+  return { ...(capacity ? { runnerCapacity: true } : {}), provider: check.app?.slug ?? null, title: check.output?.title ?? null, sha: check.head_sha ?? sha, detailsUrl: check.details_url ?? null };
 }
 
 export const providerOf = check => check?.provider || check?.app?.slug;

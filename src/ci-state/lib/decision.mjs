@@ -17,6 +17,7 @@ import { ACTIONS_STATES } from '../../lib/github/ci/actions-availability.mjs';
 
 export const CI_STOP_REASONS = Object.freeze({
   ACTIONS_DISABLED: 'actions_disabled',
+  RUNNER_CAPACITY: 'ci_runner_capacity',
   APPROVAL_REQUIRED: 'ci_approval_required',
 });
 
@@ -62,7 +63,7 @@ export const buildApprovalRequiredBlocker = ({ owner, repo, items = [] } = {}) =
 });
 
 /** Blocker types after which no amount of waiting or restarting helps. */
-export const TERMINAL_CI_BLOCKER_TYPES = Object.freeze([CI_STOP_REASONS.ACTIONS_DISABLED, CI_STOP_REASONS.APPROVAL_REQUIRED]);
+export const TERMINAL_CI_BLOCKER_TYPES = Object.freeze([CI_STOP_REASONS.ACTIONS_DISABLED, CI_STOP_REASONS.APPROVAL_REQUIRED, CI_STOP_REASONS.RUNNER_CAPACITY]);
 
 /** First blocker that must stop a wait loop, or null. */
 export const findTerminalCiBlocker = (blockers = []) => (blockers || []).find(blocker => TERMINAL_CI_BLOCKER_TYPES.includes(blocker?.type)) || null;

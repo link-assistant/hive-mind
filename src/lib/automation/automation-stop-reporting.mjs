@@ -184,8 +184,13 @@ export const STOP_REASONS = {
   },
   ci_not_started: {
     title: 'workflow runs on the HEAD commit never started',
-    detail: 'Workflow runs on the HEAD commit stayed `queued` or `pending` with no jobs for longer than `HIVE_MIND_STUCK_PENDING_RUN_STOP_MINUTES` (a `concurrency` queue, no available runner, or GitHub Actions disabled or degraded for the repository). They were not cancelled or re-run, so they keep their place in the queue. Waiting longer would only hold this process without making progress.',
+    detail: 'Workflow runs on the HEAD commit stayed `queued` or `pending` for longer than `HIVE_MIND_STUCK_PENDING_RUN_STOP_MINUTES` (a `concurrency` queue, no available runner, or GitHub Actions disabled or degraded for the repository). They were not cancelled or re-run, so they keep their place in the queue. Waiting longer would only hold this process without making progress.',
     nextSteps: ['Open the runs linked below: check that GitHub Actions is enabled for the repository and runners are available, and which runs hold the concurrency group of this workflow; let them finish, or cancel them.', 'Once the runs have finished, merge this pull request or re-run the command to continue monitoring.'],
+  },
+  ci_runner_capacity: {
+    title: 'GitHub Actions reported constrained runner capacity',
+    detail: 'GitHub reports longer queue times for the requested runners. Restarting the agent cannot provide runner capacity.',
+    nextSteps: ['Keep queued jobs in place. Check the Actions queue and resume monitoring when runners are available.'],
   },
   ci_approval_required: {
     title: 'CI waits for a maintainer to approve the workflow runs',

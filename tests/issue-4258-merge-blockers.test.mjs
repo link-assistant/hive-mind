@@ -119,3 +119,22 @@ for (const scenario of ['codacy-stale', 'codacy-partial'])
       ['ci_pending']
     );
   });
+
+test('a GitHub runner capacity message blocks the AI restart even when the check concluded failure', { timeout: 30000 }, () => {
+  const result = runGetMergeBlockers({ scenario: 'runner', actions: 'enabled' });
+  assert.deepEqual(
+    result.blockers.map(row => row.type),
+    ['ci_runner_capacity']
+  );
+  assert.ok(!result.calls.some(call => /cancel|rerun/.test(call)));
+});
+
+test('capacity detection follows the provider and revision, independent of the runner label', async () => {
+  const { checkIdentity } = await import('../src/ci-state/lib/provider.mjs');
+  for (const label of ['macOS arm64', 'ubuntu-latest', 'Windows x64', 'self-hosted · custom']) {
+    const summary = `Due to capacity constraints, jobs targeting ${label} runners may experience longer queue times.`;
+    const row = { app: { slug: 'github-actions' }, output: { summary }, head_sha: 'abc', status: 'queued' };
+    assert.ok(checkIdentity(row, 'abc').runnerCapacity);
+    for (const override of [{ app: { slug: 'other' } }, { output: { summary: 'Build echoed ' + summary } }, { head_sha: 'def' }, { conclusion: 'success' }]) assert.ok(!checkIdentity({ ...row, ...override }, 'abc').runnerCapacity);
+  }
+});

@@ -134,7 +134,7 @@ export const createStuckCiMonitor = ({ owner, repo, prNumber, log, formatAligned
       const body = buildUnstartedRunNoticeComment({ sha, runs: decision.runs, kind: decision.kind, ageMs: decision.ageMs, stopAt: recomputed.stopAt });
       try {
         await postComment({ $, owner, repo, targetNumber: prNumber, body });
-        await say('💬', 'Posted CI wait notice:', `${decision.kind === RUN_KINDS.APPROVAL ? 'approval needed' : 'runs held by a concurrency queue'} for ${formatDuration(decision.ageMs)}; ${stopText}`);
+        await say('💬', 'Posted CI wait notice:', `${decision.kind === RUN_KINDS.APPROVAL ? 'approval needed' : decision.kind === RUN_KINDS.WAITING_FOR_RUNNER ? 'jobs queued for runners' : 'runs held by a concurrency queue'} for ${formatDuration(decision.ageMs)}; ${stopText}`);
       } catch (error) {
         await say('⚠️', 'Could not post CI wait notice:', error?.message || String(error));
       }
@@ -168,7 +168,7 @@ export const createStuckCiMonitor = ({ owner, repo, prNumber, log, formatAligned
      *
      * @returns {Promise<{action: string, summary?: string, reason?: string, message?: string, details?: string[], stopAt?: number|null}>}
      */
-    async onPendingWorkflowRuns({ sha }) {
+    async onPendingWorkflowRuns({ sha, queuedOnly = false }) {
       if (!sha) return { action: 'none' };
       // Issue #4258: out-of-band runs (workflow_dispatch, schedule, …) are not part of the PR
       // merge state. Their ghost runs are reported once, never waited on or re-triggered.
@@ -184,6 +184,9 @@ export const createStuckCiMonitor = ({ owner, repo, prNumber, log, formatAligned
       for (const run of classified) {
         if (run.kind !== RUN_KINDS.RUNNING) await say(run.kind === RUN_KINDS.APPROVAL ? '✋' : '⏸️', 'Run state:', describeIncompleteRun(run), 4);
       }
+      // With queued checks, inspect only confirmed waits. Do not enter
+      // ghost cancellation while any check is still queued.
+      if (queuedOnly) return classified.every(run => run.kind === RUN_KINDS.WAITING_FOR_RUNNER && run.jobs > 0) ? handleUnstartedRuns({ sha, classified }) : { action: 'none' };
       const unstarted = await handleUnstartedRuns({ sha, classified });
       const ghostRuns = classified.filter(run => run.kind === RUN_KINDS.GHOST_QUEUED && run.ageMs >= ghostMinAgeMs);
       if (ghostRuns.length === 0 && ghostState.awaitingRerun.size === 0) {

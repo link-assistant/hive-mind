@@ -1266,7 +1266,8 @@ const runWatchLoop = async (params, watch) => {
         } else if (pendingBlocker) {
           await renderBlocker('⏳', 'Waiting for CI:', pendingBlocker);
           // Issue #4048/#4258: a HEAD workflow run never started, with all checks passed or none registered.
-          const unstarted = ciStatus?.status === 'success' || ciStatus?.status === 'no_checks' ? await stuckCiMonitor.onPendingWorkflowRuns({ sha: currentHeadSha || ciStatus.sha }) : null;
+          const queuedOnly = ciStatus?.status === 'pending' && !ciStatus.hasPending && ciStatus.hasQueued;
+          const unstarted = queuedOnly || ciStatus?.status === 'success' || ciStatus?.status === 'no_checks' ? await stuckCiMonitor.onPendingWorkflowRuns({ sha: currentHeadSha || ciStatus.sha, queuedOnly }) : null;
           if (unstarted?.summary) watchProgress.report({ blockers, unstarted }); // Issue #4091: not started, approval needed
           if (unstarted?.action === 'stop') {
             await log(formatAligned('🛑', 'CI never started:', unstarted.message, 2), { level: 'warning' });

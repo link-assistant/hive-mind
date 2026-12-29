@@ -14,7 +14,7 @@ import { readLogTextBounded } from '../logging/bounded-read.mjs';
 import { AUTOMATION_STOP_LOG_PREFIX, AUTOMATION_STOP_LOG_MESSAGE_PREFIX, describeStopReason } from '../automation/automation-stop-reporting.mjs';
 
 /** Stop reasons that mean "manual action required" for CI; only these reach Telegram. */
-export const CI_TELEGRAM_STOP_REASONS = Object.freeze(['actions_disabled', 'ci_approval_required', 'ci_not_started']);
+export const CI_TELEGRAM_STOP_REASONS = Object.freeze(['actions_disabled', 'ci_approval_required', 'ci_not_started', 'ci_runner_capacity']);
 
 const MAX_MESSAGE_LENGTH = 400;
 const MAX_STEPS = 3;

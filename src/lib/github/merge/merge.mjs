@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
-import { checkIdentity, checksForHead, statusesForHead } from '../../../ci-state/lib/provider.mjs';
+import { runnerCapacityDiagnostic, checkIdentity, checksForHead, statusesForHead } from '../../../ci-state/lib/provider.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 /**
@@ -855,10 +855,12 @@ export async function checkForBillingLimitError(owner, repo, prNumber, verbose =
           const hasNoSteps = !job.steps || job.steps.length === 0;
           const hasNoRunner = job.runner_id === 0 || job.runner_id === null;
 
-          if (job.conclusion === 'failure' && hasNoSteps && hasNoRunner) {
+          if (['failure', 'cancelled', 'timed_out', 'startup_failure'].includes(job.conclusion) && hasNoSteps && hasNoRunner) {
             // Fetch annotations to confirm billing limit error
             const annotations = await getCheckRunAnnotations(owner, repo, job.id, verbose, { strict: true });
 
+            if (job.head_sha === sha && annotations.some(a => runnerCapacityDiagnostic(a.message))) return { isBillingLimitError: false, runnerCapacity: job.name, sha };
+            if (job.conclusion !== 'failure') continue;
             const billingAnnotation = annotations.find(a => a.message?.includes(BILLING_LIMIT_ERROR_PATTERN));
 
             if (billingAnnotation) {

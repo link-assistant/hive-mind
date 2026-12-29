@@ -38,6 +38,8 @@ const runs = scenario === 'approval' ? [{ ...runsFixture.workflow_runs[0], id: 1
 
 const codacy = JSON.parse(readFileSync(new URL('../../dev/log/issues/4452/pulls/4453/memory-check.json', import.meta.url), 'utf8'));
 const checks = scenario.startsWith('codacy') ? [{ id: 1, name: 'Codacy', app: { slug: codacy.provider }, head_sha: scenario === 'codacy-stale' ? codacy.sha : SHA, status: codacy.status, conclusion: codacy.conclusion, output: { title: codacy.title }, html_url: codacy.url }] : [];
+if (scenario === 'runner') checks.push({ id: 17, name: 'test', app: { slug: 'github-actions' }, head_sha: SHA, status: 'completed', conclusion: 'failure', output: { title: 'Unable to start', summary: 'Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.' } });
+
 const routes = [
   [/^pr view 520 --repo \S+ --json headRefOid$/, () => reply({ headRefOid: SHA })],
   [/^pr view 520 --repo \S+ --json isDraft,mergeable,mergeStateStatus,headRefOid$/, () => reply({ isDraft: false, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: SHA })],

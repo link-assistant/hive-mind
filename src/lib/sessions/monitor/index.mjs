@@ -378,13 +378,21 @@ function notifySessionCompletionListeners(event) {
     }
   }
 }
-function completeSession(sessionName, exitCode = 0, verbose = false, status = null) {
+// A notification timestamp can change on a retry. A new launch of the same
+// named container must have its own delivery and completion identity.
+function attemptKey(sessionName, info) {
+  const started = info.startTime instanceof Date ? info.startTime.toISOString() : info.startTime;
+  return JSON.stringify([sessionName, info.executionUuid || started, info.launchAttempt]);
+}
+function completeSession(sessionName, expected, exitCode = 0, verbose = false, status = null) {
   const sessionInfo = activeSessions.get(sessionName) || null;
-  const key = [sessionInfo?.executionUuid, sessionInfo?.launchAttempt, sessionInfo?.completionNotifiedAt].join('/');
-  const duplicate = sessionInfo?.completionRecordedFor === key;
+  if (!sessionInfo || sessionInfo !== expected) return;
+  const key = attemptKey(sessionName, sessionInfo);
+  const legacy = [sessionInfo.executionUuid, sessionInfo.launchAttempt, sessionInfo.completionNotifiedAt].join('/');
+  const duplicate = sessionInfo.completionRecordedFor === key || sessionInfo.completionRecordedFor === legacy;
   // A retained task already emitted its terminal event at the first
   // completion. Removing that container later is only a storage change.
-  if (sessionInfo?.retainedForResume) sessionInfo.completionRecordedFor = key;
+  sessionInfo.completionRecordedFor = key;
   if (!sessionInfo?.retainedForResume) activeSessions.delete(sessionName);
   if (verbose && !sessionInfo?.retainedForResume) {
     console.log(`[VERBOSE] Session ${sessionName} removed from tracking (exit: ${exitCode}${status ? `, status: ${status}` : ''})`);
@@ -403,7 +411,7 @@ function completeSession(sessionName, exitCode = 0, verbose = false, status = nu
   }
   void removeScreenExitMarker(sessionInfo?.exitMarkerPath);
   if (duplicate) return;
-  logEvent('session_completed', { sessionName, ...(sessionInfo?.executionUuid && { executionUuid: sessionInfo.executionUuid }), exitCode: exitCode ?? null, status: status || null });
+  logEvent('session_completed', { sessionName, attemptKey: key, launchAttempt: sessionInfo.launchAttempt, ...(sessionInfo?.executionUuid && { executionUuid: sessionInfo.executionUuid }), exitCode: exitCode ?? null, status: status || null });
   notifySessionCompletionListeners({
     sessionName,
     exitCode: exitCode ?? null,
@@ -591,6 +599,9 @@ export async function monitorSessions(bot, verbose = false, options = {}) {
     // run the same completion three and six times over: every copy uploaded the
     // log and posted a notice, and the later copies — finding the recovery
     // budget already spent — overwrote "recovering" with "❌ failed".
+    // This pass may have waited on another session while a newer poll
+    // finalized, replaced or resumed the current item.
+    if (activeSessions.get(entry.sessionName) !== entry.sessionInfo) continue;
     if (sessionsInFlight.has(entry.sessionName) || dockerControlsInFlight.has(entry.sessionName)) {
       // Monitor age is reported by the heartbeat. Overlap alone is expected.
       continue;
@@ -664,7 +675,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         await finishCodexTask({ sessionId: containerName, homeDir: options.homeDir, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' });
       }
       delete sessionInfo.retainedForResume;
-      completeSession(sessionName, completionExitForAudit(sessionInfo.completionExitCode), verbose, sessionInfo.completionStatus ?? null);
+      completeSession(sessionName, sessionInfo, completionExitForAudit(sessionInfo.completionExitCode), verbose, sessionInfo.completionStatus ?? null);
     }
     return;
   }
@@ -678,7 +689,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     if (verbose) {
       console.log(`[VERBOSE] Session ${sessionName} was already reported at ${sessionInfo.completionNotifiedAt}; finalizing without repeating the completion work (issue #2189)`);
     }
-    completeSession(sessionName, completionExitForAudit(sessionInfo.completionExitCode), verbose, sessionInfo.completionStatus ?? null);
+    completeSession(sessionName, sessionInfo, completionExitForAudit(sessionInfo.completionExitCode), verbose, sessionInfo.completionStatus ?? null);
     return;
   }
   let stillRunning;
@@ -1220,7 +1231,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         removeDockerContainer: options.removeDockerContainer,
         sessionInfo,
       });
-      completeSession(sessionName, completionExitForAudit(finalExitCode), verbose, resolvedStatus);
+      completeSession(sessionName, sessionInfo, completionExitForAudit(finalExitCode), verbose, resolvedStatus);
     } catch (error) {
       const diagnosis = diagnoseFailure('Completion notification', error);
       console.error('[session-monitor]', diagnosis.message);

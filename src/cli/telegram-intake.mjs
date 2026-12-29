@@ -16,7 +16,7 @@ if (process.argv.includes('--receipts')) {
 } else if (process.argv.includes('--health')) {
   const health = intakeHealth(dir);
   console.log(JSON.stringify(health));
-  if (!health.polls?.length || health.polls.some(row => row.ageMs > 120000 || row.disconnected) || health.gaps.length) process.exitCode = 1;
+  if (!health.polls?.length || health.polls.some(row => row.at == null || row.ageMs > 120000 || row.disconnected != null) || health.gaps.length) process.exitCode = 1;
 } else {
   if (!process.env.TELEGRAM_BOT_TOKEN) throw new Error('A bot credential is required');
   const telegram = protectTelegramClient(new Telegram(process.env.TELEGRAM_BOT_TOKEN));
@@ -45,7 +45,7 @@ if (process.argv.includes('--receipts')) {
           break;
         }
         if (failures === 0) console.warn('[intake]', standby ? 'Standby receiver' : failure.code);
-        await wait(backoff(++failures, { base: 1000, cap: standby ? 5000 : 30000, after: 1000 * (error.response?.parameters?.retry_after || 0) }), undefined, { signal }).catch(() => {});
+        await wait(backoff(++failures, { base: 1000, cap: standby ? 5000 : 30000, after: 1000 * (error.parameters?.retry_after ?? error.response?.parameters?.retry_after ?? 0) }), undefined, { signal }).catch(() => {});
       }
     }
   } finally {

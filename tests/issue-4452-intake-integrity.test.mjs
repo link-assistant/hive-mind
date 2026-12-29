@@ -182,3 +182,44 @@ test('a resend cannot absorb a pending command from another business connection'
   assert.ok(store.begin(10, second).claim());
   assert.ok(store.begin(10, first).claim());
 });
+
+for (const [name, response] of [
+  ['Telegram throttle', { error_code: 429, parameters: { retry_after: 180 } }],
+  ['HTTP outage', { status: 503, headers: { 'Retry-After': '180' } }],
+]) {
+  test(name + ' holds the poll across shutdown, lease expiry and standby takeover', async t => {
+    const state = await fixture(t);
+    const start = state.time;
+    let calls = 0;
+    const call = async () => {
+      if (++calls === 1) throw Object.assign(new Error('come back later'), { response });
+      return [update(2)];
+    };
+    await assert.rejects(poll(state.store, call));
+    const deferred = { name: 'FetchError', code: 'POLL_BACKOFF' };
+    await assert.rejects(
+      state.store.poll(10, call, [{ limit: 1 }], () => {}),
+      deferred
+    );
+    state.store.poll.release(10);
+    state.time += 80000;
+    const standby = await state.open();
+    await assert.rejects(poll(standby, call), deferred);
+    assert.equal(standby.health().polls[0].retryAt, start + 180000);
+    await standby.poll(
+      11,
+      async () => [],
+      [{}],
+      () => {}
+    );
+    state.time = start + 179999;
+    await assert.rejects(poll(standby, call), deferred);
+    assert.equal(calls, 1);
+    state.time++;
+    await poll(standby, call);
+    assert.equal(calls, 2);
+    const row = standby.health().polls.find(item => item.offset === 3);
+    assert.equal(row.retryAt, null);
+    assert.equal(row.disconnected, null);
+  });
+}

@@ -8,7 +8,7 @@ Use `bash scripts/check-network-recovery.sh`. The membership fixture feeds the e
 
 Use only synthetic targets in deployment tests. Never submit the historical auto-merge command. The Bot API cannot enumerate every ordinary group member. Different bot identities on independent stores cannot guarantee exclusive ownership against an undiscoverable peer. Configure peers and use an explicit bot mention where ownership matters.
 
-A standby can take over after the polling lease expires. The lease owner and generation fence both successes and failures. A failed poll invalidates handover health until a batch commits, including an empty batch. An initial outage contributes to the retention warning without supplying a successful poll timestamp. Conflicting update identities roll back the batch and withhold its cursor. Inspect the conflicting source before resuming intake. A repeated command cannot take over a pending command from a different business connection.
+A standby can take over after the polling lease expires. A server retry deadline survives lease expiry, release and restart. Poll health shows the deadline as `retryAt` in epoch milliseconds until a successful poll. The lease owner and generation fence both successes and failures. A failed poll invalidates handover health until a batch commits, including an empty batch. An initial outage contributes to the retention warning without supplying a successful poll timestamp. Conflicting update identities roll back the batch and withhold its cursor. Inspect the conflicting source before resuming intake. A repeated command cannot take over a pending command from a different business connection.
 
 ## Upgrade and inspection
 

@@ -2,16 +2,9 @@
 // in its transactions, so command completion and the delivery obligation
 // cannot be committed separately. Nothing from intent or receipt is logged.
 import { diagnoseFailure } from '../runtime/errors/diagnosis.mjs';
-import { parseRetryAfterMs } from './retry.mjs';
+import { retryFloor } from './retry.mjs';
 import { boundedProbe } from '../runtime/probe-deadline.mjs';
 import { backoff, networkFailure, withNetworkSlot } from './policy.mjs';
-
-function retryFloor(error, now) {
-  const headers = error?.response?.headers;
-  const header = headers?.get?.('retry-after') ?? headers?.['retry-after'] ?? headers?.['Retry-After'];
-  const delay = Math.max(parseRetryAfterMs(header, now) || 0, 1000 * (Number(error?.response?.parameters?.retry_after) || 0));
-  return Number.isFinite(delay) ? delay : 0;
-}
 
 const encode = value => JSON.stringify(value ?? null);
 const lostLease = Symbol('lost lease');

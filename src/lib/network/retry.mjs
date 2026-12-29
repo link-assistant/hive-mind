@@ -19,6 +19,13 @@ export function parseRetryAfterMs(retryAfter, now = Date.now()) {
   return Number.isNaN(at) || at <= now ? null : at - now;
 }
 
+export function retryFloor(error, now) {
+  const headers = error?.response?.headers;
+  const header = headers?.get?.('retry-after') ?? headers?.['retry-after'] ?? headers?.['Retry-After'];
+  const delay = Math.max(parseRetryAfterMs(header, now) || 0, 1000 * (Number(error?.response?.parameters?.retry_after ?? error?.parameters?.retry_after) || 0));
+  return Number.isFinite(delay) ? delay : 0;
+}
+
 const transientStatuses = new Set([408, 425, 429, 500, 502, 503, 504]);
 export function isRetryableConnectionError(error, readOnly = true, { allowPreTlsReset = false } = {}) {
   const fault = networkFailure(error, { write: !readOnly });
@@ -67,7 +74,7 @@ export async function retryNetwork(request, { signal, timeoutMs, readOnly = true
       if (!fault.retry || (!readOnly && (fault.certainty !== 'unsent' || fault.code === 'pre-tls'))) throw error;
       transport = !['malformed', 'service', 'throttled'].includes(fault.code);
       if (fault.code === 'throttled' && !retryRateLimit) throw error;
-      retryAfter = error?.response?.parameters?.retry_after * 1000 || parseRetryAfterMs(error?.response?.headers?.get?.('retry-after'));
+      retryAfter = retryFloor(error);
       failure = error;
     }
     // Received HTTP errors retain their own short policy. Only a transport

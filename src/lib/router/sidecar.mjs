@@ -40,7 +40,7 @@ import { drainTaskSessionData } from './session-drain.mjs';
 import { buildRouterTaskWiringScript, getInternalRouterBaseUrl, resolveRouterBaseUrl, resolveRouterDialect, resolveRouterSidecarImage, ROUTER_CREDENTIAL_MOUNTS, ROUTER_DATA_MOUNT, ROUTER_DATA_VOLUME_NAME, ROUTER_GH_CONFIG_MOUNT, ROUTER_SIDECAR_CONTAINER_NAME, ROUTER_SIDECAR_LABEL, ROUTER_SIDECAR_NETWORK_ALIAS, ROUTER_SIDECAR_NETWORK_NAME, ROUTER_SIDECAR_PORT, ROUTER_TLS_DNS_NAMES } from './isolation.mjs';
 import { withStateLock } from '../runtime/state-lock.mjs';
 import { routerSidecarExtraArgs, verifyRouterSidecarStorage } from './storage-contract.mjs';
-import { ensureCodexHistory } from '../../codex-state/sqlite.mjs';
+import { ensureCodexHistory } from '../../codex-state/storage-lock.mjs';
 import { codexStatePaths, prepareCodexOperatorAuth } from '../../codex-state/shared.mjs';
 import { CODEX_SESSION_DIRECTORIES } from '../agents/codex/sessions.mjs';
 import { dockerCodexExecutionHome } from '../agents/codex/task-scope.mjs';

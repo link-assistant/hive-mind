@@ -4,7 +4,7 @@ import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { runMaintenance } from './maintenance/run.mjs';
 import { codexStatePaths } from './shared.mjs';
-import { ensureCodexHistory, restoreHistory, withCodexStorage } from './sqlite.mjs';
+import { ensureCodexHistory, withCodexStorage } from './storage-lock.mjs';
 
 export function forkPaths(sqlite, sessionId) {
   if (!sessionId || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/u.test(sessionId)) throw Object.assign(new Error('Invalid Codex SQLite session ID.'), { code: 'EINVAL' });
@@ -86,7 +86,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (!(await mergeTaskDatabases({ sqlite, sessionId, verbose: true }))) throw new Error('No matching Codex SQLite fork.');
   } else if (['check', 'repair'].includes(action)) {
     await ensureCodexHistory(sqlite, { checkOnly: action === 'check', verbose: true });
+    const { auditStores } = await import('./maintenance/schedule.mjs');
+    const results = await auditStores({ sqlite, checkOnly: action === 'check' });
+    if (results.some(entry => entry.error)) throw new Error('Unresolved Codex SQLite validation failures. See the affected copies above.');
   } else if (action === 'restore' && sessionId) {
-    await restoreHistory(sqlite, sessionId);
+    await runMaintenance({ operation: 'restore', sqlite, source: sessionId }, 'ignore', console.warn);
   } else throw new Error('Usage: forks.mjs check | repair | restore /path/thread_history_N.sqlite | merge SESSION_ID');
 }

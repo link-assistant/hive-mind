@@ -1125,6 +1125,7 @@ if (VERBOSE) {
 // Launch bot with retry logic (issue #1240: handle 409 Conflict with exponential backoff)
 // The launcher handles deleteWebhook + bot.launch() with retry on transient errors.
 // Non-retryable errors (401 Unauthorized) cause immediate exit.
+void (await import('../codex-state/maintenance/schedule.mjs')).scheduleAudits(launchAbortController.signal);
 (await import('../codex-state/shared.mjs')).watchOperatorAuth(launchAbortController.signal);
 let sessionMonitoringTimer = null;
 let formalAiMaintenance = null;

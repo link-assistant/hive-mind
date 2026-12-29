@@ -3,7 +3,8 @@ import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
 import { prepareStorageDirectory } from '../../lib/runtime/storage-directory.mjs';
-import { databaseName, repairHistory, snapshot } from '../sqlite.mjs';
+import { auditDatabase } from './integrity.mjs';
+import { restoreHistory, databaseName, repairHistory, snapshot } from '../sqlite.mjs';
 import { mergeDatabase } from '../merge.mjs';
 
 async function databases(directory) {
@@ -15,9 +16,12 @@ async function databases(directory) {
   return [...files].filter(name => databaseName.test(name)).sort();
 }
 
-async function perform({ operation, sqlite, root, baseline, work, sessionId, verbose, checkOnly }) {
+async function perform(request) {
+  const { operation, sqlite, root, baseline, work, sessionId, verbose, checkOnly } = request;
   const warn = warning => process.send({ warning });
   const options = { warn, verbose, checkOnly };
+  if (operation === 'audit') return auditDatabase(request, warn);
+  if (operation === 'restore') return restoreHistory(sqlite, request.source, warn);
   if (operation === 'history') return repairHistory(sqlite, options);
   if (operation === 'prepare') {
     await repairHistory(sqlite, options);

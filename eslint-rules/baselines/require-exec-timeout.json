@@ -1,10 +1,10 @@
 {
   "src/lib/agents/tools/agent-commander.mjs": {
-    "count": 4,
+    "count": 3,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/agents/tools/agent.mjs": {
-    "count": 4,
+    "count": 3,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/agents/agents-md-claude-support.mjs": {
@@ -16,11 +16,11 @@
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/agents/claude/runtime/uncommitted-changes.mjs": {
-    "count": 4,
+    "count": 3,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/agents/tools/codex.mjs": {
-    "count": 4,
+    "count": 3,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/github/repositories/contributing-guidelines.mjs": {
@@ -32,7 +32,7 @@
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/agents/tools/gemini.mjs": {
-    "count": 4,
+    "count": 3,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/git/index.mjs": {
@@ -60,7 +60,7 @@
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/agents/tools/opencode.mjs": {
-    "count": 4,
+    "count": 3,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/playwright/skill.mjs": {
@@ -88,7 +88,7 @@
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/agents/tools/qwen.mjs": {
-    "count": 4,
+    "count": 3,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/github/cli/reviewers-hive.mjs": {

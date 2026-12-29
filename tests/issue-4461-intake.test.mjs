@@ -167,3 +167,45 @@ test('album cost, per-chat pacing and restart-safe cooldowns stay scoped to the 
   assert.equal(fresh.planRequest('getUpdates').action, 'send');
   assert.deepEqual(await store.cooldowns(11), []);
 });
+
+import { createHeartbeat } from '../src/lib/telegram/state/lifecycle.mjs';
+import { setTimeout as delay } from 'node:timers/promises';
+
+test('heartbeat measures lag and skips overlapping probes while storage is stalled', { timeout: 5000 }, async t => {
+  const pending = Promise.withResolvers();
+  const events = [];
+  let probes = 0;
+  const heartbeat = createHeartbeat({
+    logger: { heartbeat: event => events.push(event) },
+    intervalMs: 30,
+    traceLag: true,
+    captureResources: () => {
+      probes++;
+      return pending.promise;
+    },
+  });
+  heartbeat.start();
+  t.after(() => heartbeat.stop());
+  for (let tick = 0; tick < 20 && !events.some(event => event.eventLoopDelay); tick++) await delay(30);
+  await heartbeat.beat();
+  assert.equal(probes, 1);
+  assert.ok(events.length >= 2);
+  assert.ok(events.some(event => event.eventLoopDelay?.samples > 0));
+  pending.resolve({ phase: 'bot_heartbeat' });
+  await pending.promise;
+  assert.equal(events.at(-1).resources.phase, 'bot_heartbeat');
+});
+
+test('default heartbeat collects current process and disk figures asynchronously', async () => {
+  let event;
+  await createHeartbeat({
+    logger: {
+      heartbeat: value => {
+        event = value;
+      },
+    },
+  }).beat();
+  assert.ok(event.resources.memory.processHeapUsedBytes > 0);
+  assert.ok(event.resources.disk.totalBytes > 0);
+  assert.equal(event.eventLoopDelay, undefined);
+});

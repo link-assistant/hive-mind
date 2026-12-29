@@ -1,6 +1,1 @@
-{
-  "src/lib/cli/solve/resource-diagnostics.mjs": {
-    "count": 16,
-    "reason": "procfs, cgroupfs and statfs reads that the kernel serves from memory (no disk or network wait), used by the heartbeat and the solve process."
-  }
-}
+{}

@@ -66,6 +66,7 @@ test('baseline counts are exact, so a converted call shrinks the baseline', asyn
   for (const name of RULES) {
     const baseline = readBaseline(name);
     const files = Object.keys(baseline);
+    if (!files.length) continue;
     // The same config, with the baseline emptied: every remaining finding is reported.
     const eslint = new ESLint({ cwd: rootDir, overrideConfig: { rules: { [`hive/${name}`]: ['error', { baseline: {} }] } } });
     const results = await eslint.lintFiles(files.map(file => path.join(rootDir, file)));

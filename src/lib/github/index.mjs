@@ -28,7 +28,7 @@ import { emitSolveProgress, getLastSolveProgress } from '../cli/solve/progress.m
 // Issue #2189: bracket the log-upload phase with resource samples. The incident
 // log's last sample was `after_agent`, ten minutes before the heap OOM, so the
 // phase that actually died left no telemetry at all.
-import { recordResourceSnapshot, RESOURCE_PHASE_LOG_UPLOAD_START, RESOURCE_PHASE_LOG_UPLOAD_END } from '../cli/solve/resource-diagnostics.mjs';
+import { recordResourceSnapshot, RESOURCE_PHASE_LOG_UPLOAD_START, RESOURCE_PHASE_LOG_UPLOAD_END } from '../cli/solve/resource-sampling.mjs';
 import { formatResetTimeWithRelative } from '../limits/usage-limit.mjs'; // See: https://github.com/link-assistant/hive-mind/issues/1236
 // Import model info helpers (Issue #1225)
 import { isAntigravityTool } from '../agents/antigravity/runtime.mjs';

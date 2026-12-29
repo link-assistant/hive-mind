@@ -12,7 +12,8 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1927
  */
 
-import { RESOURCE_PHASE_BOT_HEARTBEAT, captureResourceSnapshot, formatHeapUsage, isHeapUnderPressure, summarizeResourceSnapshot } from '../../cli/solve/resource-diagnostics.mjs';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { RESOURCE_PHASE_BOT_HEARTBEAT, captureResourceSnapshot, formatHeapUsage, isHeapUnderPressure, summarizeResourceSnapshot } from '../../cli/solve/resource-sampling.mjs';
 
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 60 * 1000;
 
@@ -32,20 +33,23 @@ const DEFAULT_HEARTBEAT_INTERVAL_MS = 60 * 1000;
  *
  * @returns {{ start: () => void, stop: () => void, beat: () => void, get timer(): any }}
  */
-export function createHeartbeat({ logger, getActiveSessionCount, intervalMs = DEFAULT_HEARTBEAT_INTERVAL_MS, processImpl = process, setIntervalImpl = setInterval, clearIntervalImpl = clearInterval, captureResources = captureResourceSnapshot, resourceDiskPath = '/', getHandlerStats = null } = {}) {
+export function createHeartbeat({ logger, getActiveSessionCount, intervalMs = DEFAULT_HEARTBEAT_INTERVAL_MS, processImpl = process, setIntervalImpl = setInterval, clearIntervalImpl = clearInterval, captureResources = captureResourceSnapshot, resourceDiskPath = '/', getHandlerStats = null, traceLag = false } = {}) {
   let timer = null;
 
-  const beat = () => {
+  const lag = traceLag ? monitorEventLoopDelay({ resolution: 20 }) : null;
+  let sampling = false;
+  const beat = async () => {
     try {
       let resources = null;
       try {
-        if (typeof captureResources === 'function') {
-          resources = summarizeResourceSnapshot(
-            captureResources({
-              phase: RESOURCE_PHASE_BOT_HEARTBEAT,
-              diskPath: resourceDiskPath,
-            })
-          );
+        if (!sampling && typeof captureResources === 'function') {
+          sampling = true;
+          try {
+            const snapshot = captureResources({ phase: RESOURCE_PHASE_BOT_HEARTBEAT, diskPath: resourceDiskPath });
+            resources = summarizeResourceSnapshot(snapshot?.then ? await snapshot : snapshot);
+          } finally {
+            sampling = false;
+          }
         }
       } catch {
         resources = null;
@@ -56,7 +60,10 @@ export function createHeartbeat({ logger, getActiveSessionCount, intervalMs = DE
       } catch {
         handlers = undefined;
       }
+      const delay = lag?.count ? { samples: lag.count, p99Ms: lag.percentile(99) / 1e6, maxMs: lag.max / 1e6 } : null;
+      if (delay) lag.reset();
       logger.heartbeat({
+        ...(delay ? { eventLoopDelay: delay } : {}),
         activeSessions: typeof getActiveSessionCount === 'function' ? getActiveSessionCount(false) : undefined,
         uptimeSec: Math.floor(processImpl.uptime()),
         resources,
@@ -77,12 +84,14 @@ export function createHeartbeat({ logger, getActiveSessionCount, intervalMs = DE
   return {
     start() {
       if (timer) return;
+      lag?.enable();
       timer = setIntervalImpl(beat, intervalMs);
       if (timer && typeof timer.unref === 'function') timer.unref();
       beat();
     },
     stop() {
       if (timer) {
+        lag?.disable();
         clearIntervalImpl(timer);
         timer = null;
       }

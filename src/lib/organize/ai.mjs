@@ -1,4 +1,5 @@
-import { withTaskMemory } from '../prompts/task-memory.mjs';
+import { formatTaskMemory } from '../prompts/memory-instruction.mjs';
+import { currentCgroupMemory } from '../cli/solve/resource-sampling.mjs';
 import { SECRET_TOOL_ENV_NAMES } from '../github/auth/tool-env-gh-auth.mjs';
 import { DEFAULT_TOOL } from '../agents/default-tool.mjs';
 import { spawn } from 'node:child_process';
@@ -211,7 +212,7 @@ export function describeOrganizationPrompts({ tool, invocation, prompts, tempDir
 
 /** Run one classification chunk. This function has no GitHub client or token. */
 export async function runOrganizationClassifier({ prompts: original, tool = DEFAULT_TOOL, model = null, think = null, run = runProcess, log = null }) {
-  const prompts = { ...original, system: withTaskMemory(original.system) };
+  const prompts = { ...original, system: formatTaskMemory(original.system, process.env.HIVE_MIND_PARENT_SESSION_ID ? await currentCgroupMemory() : null) };
   const normalizedTool = String(tool || DEFAULT_TOOL).toLowerCase();
   if (!ORGANIZE_TOOLS.includes(normalizedTool)) throw new Error(`Unsupported organization tool "${normalizedTool}". Supported tools: ${ORGANIZE_TOOLS.join(', ')}`);
   const { resolveRuntimeDefaultModel, validateRuntimeModelName } = await import('../../models/index.mjs');

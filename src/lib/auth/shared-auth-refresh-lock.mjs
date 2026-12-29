@@ -78,11 +78,15 @@ export async function withSharedAuthRefreshLock({ directory, lockName = '.hive-m
     // Preserve only a safe failure category after the child and descriptor
     // have been reaped. Explicit cancellation must never authorize retry.
     const rejection = refused();
+    if (process.platform !== 'linux' || (error.code === 'ENOENT' && error.syscall === 'spawn flock')) {
+      rejection.code = 'ENOTSUP';
+      rejection.message = 'Shared locking requires Linux and flock in /usr/bin or /bin.';
+    }
     if (!signal?.aborted && ['ETIMEDOUT', 'EAGAIN', 'EBUSY', 'EIO', 'ESTALE', 'ENOSPC', 'EDQUOT', 'EROFS', 'EACCES', 'EPERM'].includes(error.code)) rejection.code = error.code;
     throw rejection;
   }
   try {
-    const result = await operation({ assertCurrent });
+    const result = await operation({ assertCurrent, lockFd: handle.fd });
     await assertCurrent();
     return result;
   } finally {

@@ -1,0 +1,86 @@
+/** @hive-mind-test-suite default,pr-essential */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { prepareTaskDatabases, mergeTaskDatabases } from '../src/codex-state/forks.mjs';
+import { describeSchema } from '../src/codex-state/schema.mjs';
+import { mapLocalIds } from '../src/codex-state/local-ids.mjs';
+import { runMaintenance } from '../src/codex-state/maintenance/run.mjs';
+
+const schema = `CREATE TABLE turns(id INTEGER PRIMARY KEY, label TEXT);
+CREATE TABLE facts(turn INTEGER REFERENCES turns(id), ordinal INTEGER, fact_index INTEGER, payload BLOB, PRIMARY KEY(turn,ordinal,fact_index));`;
+
+for (const collision of [true, false])
+  test(`mapped foreign keys support composite index lookup (collision=${collision})`, t => {
+    const db = new DatabaseSync(':memory:');
+    t.after(() => db.close());
+    for (const name of ['identity', 'original', 'incoming']) db.exec(`ATTACH ':memory:' AS ${name}`);
+    for (const name of ['main', 'original', 'incoming']) db.exec(schema.replaceAll('CREATE TABLE ', `CREATE TABLE ${name}.`));
+    db.exec(`INSERT INTO main.turns VALUES(9007199254740992,'host');
+  INSERT INTO incoming.turns VALUES(${collision ? '9007199254740992' : '9007199254740993'},'task');
+  INSERT INTO incoming.facts SELECT id,0,1,NULL FROM incoming.turns;
+  INSERT INTO incoming.facts VALUES(NULL,1,1,NULL)`);
+    const names = ['turns', 'facts'];
+    const shapes = describeSchema(db, names);
+    let n = 0;
+    mapLocalIds(db, names, shapes, true, () => String(++n));
+    const { source, original } = shapes.facts;
+    assert.equal(db.prepare(`SELECT count(*) n FROM ${source} WHERE turn IS NULL OR turn=9007199254740993`).get().n, 2);
+    for (const table of [source, original]) {
+      const plan = db.prepare(`EXPLAIN QUERY PLAN DELETE FROM facts AS h WHERE EXISTS(SELECT 1 FROM ${table} b WHERE h.turn IS b.turn AND h.ordinal IS b.ordinal AND h.fact_index IS b.fact_index AND h.payload IS b.payload)`).all();
+      assert.match(plan.map(row => row.detail).join(' '), /SEARCH b USING .*INDEX .*turn=.*ordinal=.*fact_index=/);
+    }
+  });
+
+test('turn metadata collision and resumed merge leave parent timers responsive', { timeout: 30000 }, async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'metadata-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const sqlite = path.join(root, 'store');
+  await fs.mkdir(sqlite);
+  const file = 'turn_metadata_1.sqlite';
+  const db = new DatabaseSync(path.join(sqlite, file));
+  t.after(() => db.close());
+  db.exec(
+    schema +
+      `WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ids WHERE n<250)
+  INSERT INTO turns SELECT n,'base' FROM ids;
+  INSERT INTO facts SELECT a.id,0,b.id,zeroblob(80) FROM turns a JOIN turns b ON b.id<=67`
+  );
+  const options = { sqlite, sessionId: 'test', env: {} };
+  const work = await prepareTaskDatabases(options);
+  db.exec("INSERT INTO turns VALUES(2000,'host')");
+  const task = new DatabaseSync(path.join(work, file));
+  task.exec("INSERT INTO turns VALUES(2000,'task'); UPDATE facts SET payload=NULL WHERE turn=1");
+  task.close();
+  let ticks = 0;
+  const timer = setInterval(() => ticks++, 10);
+  try {
+    await mergeTaskDatabases({ ...options, retain: true });
+    assert.ok(ticks >= 2);
+  } finally {
+    clearInterval(timer);
+  }
+  await mergeTaskDatabases(options);
+  assert.equal(db.prepare('SELECT count(*) n FROM turns').get().n, 252);
+  assert.equal(db.prepare('SELECT count(*) n FROM facts WHERE payload IS NULL').get().n, 67);
+  assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
+  assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+});
+
+test('a lost worker receipt or crash cannot authorize fork deletion', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'worker-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const worker = path.join(root, 'failed.mjs');
+  const lock = await fs.open(path.join(root, 'lock'), 'w');
+  t.after(() => lock.close());
+  for (const action of ['process.disconnect()', 'process.send({done:true}); process.exitCode=1;process.disconnect()']) {
+    await fs.writeFile(worker, `process.once('message',()=>{${action}})`);
+    await assert.rejects(
+      runMaintenance({ operation: 'merge' }, lock.fd, () => {}, { worker }),
+      { code: 'SQLITE_WORKER_FAILED' }
+    );
+  }
+});

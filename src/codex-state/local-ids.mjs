@@ -14,7 +14,12 @@ function mappedSource(db, shape, schema, remaps, nextTemp) {
     return `coalesce((SELECT target_id FROM ${map} WHERE source_id=${field}), ${field}) AS ${quote(name)}`;
   });
   const result = qualified('temp', nextTemp('mapped'));
-  db.exec(`CREATE TABLE ${result} AS SELECT ${fields.join(',')} FROM ${source} f`);
+  // COALESCE has no affinity. Derive the temporary schema from the original
+  // columns first so lookups can use all parts of a composite key. No casts
+  // of user values, including nullable references and 64-bit identifiers.
+  const columns = shape.columns.map(({ name }) => quote(name)).join(',');
+  db.exec(`CREATE TABLE ${result} AS SELECT ${columns} FROM ${source} LIMIT 0`);
+  db.exec(`INSERT INTO ${result} SELECT ${fields.join(',')} FROM ${source} f`);
   db.exec(`CREATE UNIQUE INDEX temp.${quote(nextTemp('key'))} ON ${result.slice(5)} (${shape.pk.map(quote).join(',')})`);
   return result;
 }
@@ -38,7 +43,7 @@ function allocate(db, shape, source, hasBase) {
   const floor = shape.autoIncrement ? db.prepare('SELECT seq FROM main.sqlite_sequence WHERE name=?') : null;
   floor?.setReadBigInts(true);
   const sequence = floor?.get(shape.name)?.seq ?? 0;
-  db.prepare(
+  const insert = db.prepare(
     `WITH bounds AS (
     SELECT max(?, coalesce((SELECT max(${id}) FROM ${table}),0), coalesce((SELECT max(${id}) FROM ${source}),0), coalesce((SELECT max(target_id) FROM ${map}),0)) AS highest
   )
@@ -48,7 +53,9 @@ function allocate(db, shape, source, hasBase) {
     WHERE ${added} AND (EXISTS (SELECT 1 FROM ${table} h WHERE h.${id}=f.${id})
       OR EXISTS (SELECT 1 FROM ${map} m WHERE m.target_id=f.${id})
       OR f.${id} <= ?)`
-  ).run(sequence, sequence);
+  );
+  insert.setReadBigInts(true);
+  insert.run(sequence, sequence);
 }
 
 // Resolve parents before their children, including children which are

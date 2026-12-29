@@ -1,4 +1,4 @@
-/** Three-way merge for stock Codex SQLite stores. Run in the parent only,
+/** Three-way merge for stock Codex SQLite stores. Run in the maintenance worker,
  * after the container stops. Values (including blobs and i64s) stay in SQL. */
 import fs from 'node:fs/promises';
 import path from 'node:path';

@@ -1,3 +1,5 @@
+import { performance } from 'node:perf_hooks';
+import { runMaintenance } from './maintenance/run.mjs';
 /** Host-side maintenance for stock Codex. Never copy a live main file alone. */
 import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
@@ -129,7 +131,18 @@ export async function quarantine(file, entries) {
 export async function withCodexStorage(sqlite, operation) {
   const directory = path.join(sqlite, '.maintenance');
   await prepareStorageDirectory(directory);
-  return withSharedAuthRefreshLock({ directory, lockName: 'history.lock', waitMs: 300000 }, operation);
+  const start = performance.now();
+  try {
+    return await withSharedAuthRefreshLock({ directory, lockName: 'history.lock', waitMs: 300000 }, lock => {
+      if (process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1') console.warn(`[codex-sqlite] history.lock waitMs=${Math.round(performance.now() - start)}`);
+      return operation(lock);
+    });
+  } catch (error) {
+    if (error.message.includes('shared authentication refresh lock')) {
+      error.message = `Codex SQLite history.lock ${error.code || 'unsafe or unavailable'} after ${Math.round(performance.now() - start)}ms`;
+    }
+    throw error;
+  }
 }
 
 export async function repairHistory(sqlite, { warn = console.warn, verbose = false, checkOnly = false } = {}) {
@@ -150,7 +163,7 @@ export async function repairHistory(sqlite, { warn = console.warn, verbose = fal
   return quarantines;
 }
 
-export const ensureCodexHistory = (sqlite, options) => withCodexStorage(sqlite, () => repairHistory(sqlite, options));
+export const ensureCodexHistory = (sqlite, { verbose = false, checkOnly = false, warn = console.warn } = {}) => withCodexStorage(sqlite, ({ lockFd }) => runMaintenance({ operation: 'history', sqlite, verbose, checkOnly }, lockFd, warn));
 
 // Offline operator action. Only a verified copy may displace the current
 // store, which remains recoverable even when restoring an older backup.

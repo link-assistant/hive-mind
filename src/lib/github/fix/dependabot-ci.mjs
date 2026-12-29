@@ -10,7 +10,7 @@ import { cancellationJournal } from './dependabot-journal.mjs';
 import { networkFailure } from '../../network/policy.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
-import { commandOutput, getRunsForCommit } from './github.mjs';
+import { commandOutput, getRunsForCommit, runCommand } from './github.mjs';
 
 const ACTIVE = new Set(['requested', 'queued', 'waiting', 'pending', 'in_progress']);
 const SETTLE_POLLS = 16;
@@ -43,7 +43,7 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
         pull = JSON.parse(await api(path));
       }
       if (pull.merged === false) {
-        entry.outcome = 'failed';
+        entry.outcome = 'merge-queued';
         entry.error = 'GitHub has not completed the merge. Check the merge queue.';
       }
       if (pull.merged === true && pull.base?.ref === entry.baseRefName && pull.head?.sha === entry.headRefOid && /^[0-9a-f]{40}$/i.test(pull.merge_commit_sha)) {
@@ -57,7 +57,27 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
     return null;
   }
 
+  // A workflow name cannot establish which checks its jobs will publish.
+  // On protected bases even a queued job may be required. Keep it running
+  // unless the branch read positively establishes absence of protection.
+  const optional = new Map();
+  async function canCancel(entry) {
+    const branch = entry.baseRefName;
+    if (!optional.has(branch)) {
+      let allowed = false;
+      try {
+        const metadata = JSON.parse(await api('branches/' + encodeURIComponent(branch)));
+        allowed = metadata.name === branch && metadata.protected === false;
+        if (!allowed) warning(entry, 'Branch protected or protection unknown. Keeping push workflows enabled.');
+      } catch (error) {
+        warning(entry, diagnoseFailure('Read branch protection', error).message);
+      }
+      optional.set(branch, allowed);
+    }
+    return optional.get(branch);
+  }
   async function cancel(entry) {
+    if (!(await canCancel(entry))) return null;
     const ci = entry.mergeCi;
     let failed = false;
     const { runs, state } = await getRunsForCommit(repository, ci.sha, run, message => {
@@ -101,7 +121,7 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
   // the fallback commit, never wait for a build to pass or rerun a newer attempt.
   async function restore(entry) {
     const ci = entry.mergeCi;
-    const pending = new Set(ci.cancelled);
+    const pending = new Set([...ci.cancelled, ...(ci.unconfirmed || []).map(item => ({ ...item, state: 'cancelling' }))]);
     for (let poll = 0; pending.size && poll < SETTLE_POLLS; poll++) {
       if (poll) await sleep(1000);
       for (const item of pending) {
@@ -154,7 +174,7 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
         }
       }
     }
-    for (const item of pending) warning(entry, 'Run ' + item.id + ' still awaiting cancellation. Restoration saved for the next dependency pass.');
+    for (const item of pending) warning(entry, 'Run ' + item.id + ' still awaiting cancellation. Restoration remains pending in the cancellation journal.');
   }
 
   // One pass is the immediate batch, one polling sweep, or a reconciliation
@@ -208,6 +228,26 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
       await journal.close();
     }
   }
+}
+
+// The issue and solve boundaries may be the last chance to reconcile a
+// cancellation. A rerun acceptance alone does not establish green CI.
+export async function settleDependabotCi({ repository, result, run = runCommand, log = console.log, sleep = interruptibleDelay, verbose = false }) {
+  if (!result?.enabled || result.dryRun) return [];
+  const latest = result.pullRequests.filter(entry => entry.mergeCi?.latest);
+  if (!latest.length) return [];
+  await recoverDependabotCi({ repository, result, run, say: log, warn: log, verbose, sleep }, journals.get(result));
+  const evidence = [];
+  for (const entry of latest) {
+    const { sha } = entry.mergeCi;
+    const branch = entry.baseRefName;
+    const { runs, state } = await getRunsForCommit(repository, sha, run, log);
+    const pushes = runs.filter(item => item.head_sha === sha && item.head_branch === branch && item.event === 'push');
+    const status = state !== 'complete' || !pushes.length ? 'unverified' : pushes.some(item => item.status !== 'completed') ? 'pending' : pushes.every(item => item.conclusion === 'success') ? 'success' : 'not green';
+    evidence.push({ branch, sha, status });
+    log('Dependabot push CI/CD for ' + branch + ' at ' + sha + ': ' + status + ' (' + pushes.length + ' runs).');
+  }
+  return evidence;
 }
 
 export function describeMergeCi(entry) {

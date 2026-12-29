@@ -36,6 +36,7 @@ import { resolveFixDependencyReporting } from '../lib/cli/fix/report-dependencie
 import { commentCiWaitResult, waitForDefaultBranchCi } from '../lib/github/fix/ci-wait.mjs';
 import { createCiProgressReporter, fixProgressLogLine, formatDurationShort } from '../lib/cli/fix/progress.mjs';
 import { refreshTaskIssue } from '../lib/github/task/issue-creation.mjs';
+import { settleDependabotCi } from '../lib/github/fix/dependabot-ci.mjs';
 import { reconcileDependabot, outstandingDependabot, summarizeDependabotPullRequests } from '../lib/github/fix/dependabot-merge.mjs';
 
 setupStdioLogInterceptor();
@@ -245,9 +246,11 @@ async function runMode(parsed, draft, maintenance = false, checkpoint) {
   // Issue #3326: `[HIVE-MIND FIX]` lines let the Telegram bot show each phase.
   console.log(fixProgressLogLine({ phase: 'issue-created', issueUrl: issue.url, branch }));
 
+  const settle = () => settleDependabotCi({ repository, result: prepared.dependabot, log, verbose });
   let solveArgs = buildSolveArgs({ issueUrl: issue.url, passthrough: parsed.passthrough, mode: parsed.mode });
 
   if (!parsed.runSolve) {
+    await settle();
     console.log('ℹ️  --no-solve set; skipping /solve. Run it manually with:');
     console.log(`   solve ${solveArgs.join(' ')}`);
     return;
@@ -291,6 +294,7 @@ async function runMode(parsed, draft, maintenance = false, checkpoint) {
     }
   }
   await reconcile(issue);
+  await settle();
   const solveFinished = code => code === 0 || (maintenance && code === getSolveNoChangesExitCode());
   if (checkpoint) {
     const code = pass.exitCode ?? (await solveReceipt(checkpoint.dir, pass.handoff));
@@ -314,6 +318,7 @@ async function runMode(parsed, draft, maintenance = false, checkpoint) {
     pass.exitCode = 0;
     await save();
     await reconcile(issue);
+    await settle();
   };
   const { routing } = await import('../orchestrator/lib/options.mjs');
   const { endpoint, args } = routing(solveArgs);

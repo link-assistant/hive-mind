@@ -499,7 +499,7 @@ async function handleBlockedMerge({ repository, entry, error, run, say, verbose,
 const WAITING_OUTCOMES = new Set(['recreate-requested', 'rebase-requested', 'waiting-for-checks']);
 
 /** What a merge attempt saw; the next one is only worth making once it changes. */
-export const outstandingDependabot = result => result?.pullRequests?.filter(pr => WAITING_OUTCOMES.has(pr.outcome)) || [];
+export const outstandingDependabot = result => result?.pullRequests?.filter(pr => WAITING_OUTCOMES.has(pr.outcome) || pr.outcome === 'merge-queued') || [];
 
 // Dependabot can close one PR and open another. Follow only an unambiguous
 // update on the same base and branch, excluding already tracked candidates.
@@ -539,7 +539,8 @@ export async function reconcileDependabot({ repository, result, run = runCommand
       continue;
     }
     if (state.state !== 'OPEN' || (state.author && !isDependabotAuthor(state.author)) || (state.headRefName && entry.headRefName && state.headRefName !== entry.headRefName) || !state.headRefOid || !state.baseRefName || state.baseRefName !== entry.baseRefName || state.isDraft !== false) continue;
-    if (entry.requestedHead === state.headRefOid) continue;
+    // The merge queue owns this PR until its outcome is known.
+    if (entry.outcome === 'merge-queued' || entry.requestedHead === state.headRefOid) continue;
     if (entry.headRefOid !== state.headRefOid) {
       entry.recreated = entry.outcome === 'recreate-requested' || entry.recreated;
       entry.rebased = entry.outcome === 'rebase-requested' || entry.rebased;
@@ -806,11 +807,12 @@ export function buildDependabotPullRequestsSection(dependabot) {
 
   const landed = pullRequests.filter(entry => entry.outcome === 'merged' || entry.outcome === 'planned');
   const superseded = pullRequests.filter(entry => entry.outcome === 'closed' || entry.outcome === 'closed-by-dependabot' || entry.outcome === 'planned-close');
-  const leftOpen = pullRequests.filter(entry => ['failed', 'skipped', 'recreate-requested', 'rebase-requested', 'waiting-for-checks', 'planned-recreate'].includes(entry.outcome));
+  const leftOpen = pullRequests.filter(entry => ['failed', 'merge-queued', 'skipped', 'recreate-requested', 'rebase-requested', 'waiting-for-checks', 'planned-recreate'].includes(entry.outcome));
   const link = entry => `[#${entry.number}](${entry.url}) ${entry.title}${entry.baseRefName ? ` → \`${entry.baseRefName}\`` : ''}`;
   const item = entry => `- ${link(entry)} — ${describeChecks(entry.checks)}${entry.recreated ? ' — recreated by Dependabot on top of the base branch first' : ''}${entry.rebased ? ' — rebased by Dependabot on top of the base branch first' : ''}${entry.admin ? ' — merged with `--admin`, bypassing branch rules' : ''}${describeMergeCi(entry)}`;
   const rules = entry => (entry.rules ? ` (${entry.rules})` : '');
   const leftOpenReason = entry => {
+    if (entry.outcome === 'merge-queued') return 'merge submitted, awaiting confirmation from GitHub';
     if (entry.outcome === 'recreate-requested') return `conflicts with the base branch; Dependabot was asked to recreate it (\`${DEPENDABOT_RECREATE_COMMAND}\`) but had not finished when this issue was created`;
     if (entry.outcome === 'rebase-requested') return `behind the base branch, and a branch rule blocks merging it${rules(entry)}; Dependabot was asked to rebase it (\`${DEPENDABOT_REBASE_COMMAND}\`) but had not finished when this issue was created`;
     if (entry.outcome === 'waiting-for-checks') return `${entry.rebased ? 'rebased by Dependabot, but its' : entry.recreated ? 'recreated by Dependabot, but its' : 'its'} checks had not finished when this issue was created, and a branch rule blocks merging it before they pass${rules(entry)}${entry.error ? `: ${entry.error}` : ''}`;
@@ -857,6 +859,6 @@ export function summarizeDependabotPullRequests(dependabot) {
     return `Dependabot:     ${count('planned')} of ${pullRequests.length} open pull request(s) would be merged${extra.length > 0 ? `, ${extra.join(', ')}` : ''}`;
   }
   const closed = count('closed', 'closed-by-dependabot');
-  const leftOpen = count('failed', 'skipped', 'recreate-requested', 'rebase-requested', 'waiting-for-checks');
+  const leftOpen = count('failed', 'merge-queued', 'skipped', 'recreate-requested', 'rebase-requested', 'waiting-for-checks');
   return `Dependabot:     ${count('merged')} of ${pullRequests.length} open pull request(s) merged without waiting for CI/CD${closed > 0 ? `, ${closed} closed as superseded` : ''}${leftOpen > 0 ? `, ${leftOpen} left open` : ''}`;
 }

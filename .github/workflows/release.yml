@@ -183,6 +183,10 @@ jobs:
         run: node scripts/check-package-manager.mjs
       - name: Install dependencies
         run: node scripts/npm-install-with-retry.mjs ci
+      - name: Require dispositions for changed failures and dependency workarounds
+        env:
+          FAILURE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/failure-inventory.mjs
       - name: Check all reachable bot modules without inline overrides
         run: node scripts/check-bot-blocking.mjs
       - name: Run Prettier format check

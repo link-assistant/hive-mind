@@ -19,8 +19,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 24.x
       - run: node scripts/npm-install-with-retry.mjs ci --ignore-scripts
+      - name: Require dispositions for changed failures and dependency workarounds
+        env:
+          FAILURE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/failure-inventory.mjs
       - run: node scripts/check-bot-blocking.mjs

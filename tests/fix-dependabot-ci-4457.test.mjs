@@ -257,3 +257,32 @@ test('an empty later pass reopens owned obligations after rate limits but never 
   assert.deepEqual(next.events, ['rerun 1']);
   assert.match(next.warnings.join(' '), /unconfirmed/i);
 });
+
+import { DatabaseSync } from 'node:sqlite';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { cancellationJournal } from '../src/lib/github/fix/dependabot-journal.mjs';
+
+test('a contested cancellation receipt cannot stall polling or permit two owners', { timeout: 15000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'ci-journal-'));
+  const path = join(dir, 'requests.sqlite');
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const journal = await cancellationJournal(repository.fullName, path);
+  t.after(() => journal.close());
+  const writer = new DatabaseSync(path);
+  writer.exec('BEGIN IMMEDIATE');
+  const entry = { ...pr(1), mergeCi: { sha: sha(1) } };
+  const item = { id: 41, attempt: 1 };
+  let released = false;
+  const release = setTimeout(() => {
+    writer.exec('ROLLBACK');
+    released = true;
+  }, 100);
+  try {
+    assert.equal(await journal.reserve(entry, item), 1);
+    assert.ok(released);
+    assert.equal(await journal.reserve(entry, item), 0);
+  } finally {
+    clearTimeout(release);
+    writer.close();
+  }
+});

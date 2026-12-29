@@ -78,17 +78,17 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
       const sameAttempt = previous => previous.id === item.id && previous.attempt === item.run_attempt;
       if (!Number.isSafeInteger(item.id) || !Number.isSafeInteger(item.run_attempt) || item.run_attempt < 1 || !ACTIVE.has(item.status) || ci.cancelled.some(sameAttempt) || ci.unconfirmed?.some(sameAttempt)) continue;
       const attempt = { id: item.id, attempt: item.run_attempt };
-      if (!journal.reserve(entry, attempt)) continue;
+      if (!(await journal.reserve(entry, attempt))) continue;
       try {
         await api('actions/runs/' + item.id + '/cancel', '-X', 'POST');
-        journal.move(attempt, 'cancelling', ci.latest ? 'owned' : 'superseded');
+        await journal.move(attempt, 'cancelling', ci.latest ? 'owned' : 'superseded');
         ci.cancelled.push(attempt);
         say('   Requested cancellation of intermediate push run ' + item.id + ' for #' + entry.number);
       } catch (error) {
         // A later sweep can still see a stale active run. Without a receipt
         // neither repeat this POST nor claim ownership of a manual cancellation.
         const uncertain = networkFailure(error, { write: true, cli: true }).certainty === 'unknown';
-        if (!uncertain) journal.move(attempt, 'cancelling', 'refused');
+        if (!uncertain) await journal.move(attempt, 'cancelling', 'refused');
         if (uncertain) (ci.unconfirmed ??= []).push({ id: item.id, attempt: item.run_attempt });
         const detail = diagnoseFailure('Cancel run ' + item.id, error).message;
         warning(entry, uncertain ? 'Cancellation unconfirmed. ' + detail : detail);
@@ -120,7 +120,7 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
             continue;
           }
           if (state.run_attempt > item.attempt || (state.status === 'completed' && state.conclusion && state.conclusion !== 'cancelled')) {
-            journal.move(item, prior, 'finished');
+            await journal.move(item, prior, 'finished');
             pending.delete(item);
             continue;
           }
@@ -131,17 +131,17 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
           }
           if (state.status !== 'completed' || state.conclusion !== 'cancelled') continue;
           // Compare-and-set reserves the write even across competing processes.
-          if (!journal.move(item, 'owned', 'rerunning')) {
+          if (!(await journal.move(item, 'owned', 'rerunning'))) {
             pending.delete(item);
             continue;
           }
           try {
             await api(path + '/rerun', '-X', 'POST');
           } catch (error) {
-            if (/HTTP (?:409|429)\b/.test(error.message) || networkFailure(error, { write: true, cli: true }).certainty !== 'unknown') journal.move(item, 'rerunning', 'owned');
+            if (/HTTP (?:409|429)\b/.test(error.message) || networkFailure(error, { write: true, cli: true }).certainty !== 'unknown') await journal.move(item, 'rerunning', 'owned');
             throw error;
           }
-          journal.move(item, 'rerunning', 'restored');
+          await journal.move(item, 'rerunning', 'restored');
           pending.delete(item);
           ci.restarted.push(item);
           say('   Restarted push run ' + item.id + ' for the last successful merge #' + entry.number);
@@ -164,7 +164,7 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
   const unlisted = [];
   try {
     if (recover) {
-      for (const item of journal.pending()) {
+      for (const item of await journal.pending()) {
         const prior = { number: item.pr, baseRefName: item.branch, mergeCi: { sha: item.sha, cancelled: [item], restarted: [] } };
         await restore(prior);
       }
@@ -188,7 +188,7 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
       touched.add(branch);
       if (previous) {
         previous.mergeCi.latest = false;
-        journal.supersede(previous);
+        await journal.supersede(previous);
       }
       if (more) await cancel(entry);
       // GitHub indexes Actions asynchronously. Sweep again after the next
@@ -205,7 +205,7 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
     try {
       for (const branch of touched) await restore(latest.get(branch));
     } finally {
-      journal.close();
+      await journal.close();
     }
   }
 }

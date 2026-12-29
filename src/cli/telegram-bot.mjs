@@ -286,6 +286,7 @@ if (!config.dryRun) {
   rootLogger = createBotLogger({ baseName: 'root', mirrorConsole: false, bootId });
   rootLogger.event('bot_starting', { pid: process.pid });
 }
+await Promise.all([botLogger.ready, rootLogger?.ready]);
 const sessionStore = createSessionStore({ verbose: VERBOSE, logger: botLogger });
 setSessionLogger(botLogger);
 setSessionStore(sessionStore);

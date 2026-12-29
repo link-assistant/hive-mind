@@ -146,44 +146,8 @@ export function createBotLogger(options = {}) {
     pending.length = 0;
   }
 
-  // Startup only: runs once while the bot is being created, before it polls.
-  function ensureDir() {
-    try {
-      fsImpl.mkdirSync(dir, { recursive: true }); // hive-sync-ok: one-time startup setup before polling
-      return true;
-    } catch (error) {
-      disableFile(`[bot-logger] Could not create log dir ${dir}: ${error.message} — file logging disabled, console only`);
-      return false;
-    }
-  }
-
   function backupName(date, suffix = 0) {
     return path.join(dir, `${baseName}-${fileStamp(date)}${suffix ? `-${suffix}` : ''}.log`);
-  }
-
-  // Preserve the previous run's log instead of overwriting it (requirement #4).
-  function rotateOnStartup() {
-    // Runs once, before polling starts, so the synchronous calls below block nothing.
-    try {
-      if (!fsImpl.existsSync(activePath)) return; // hive-sync-ok: one-time startup rotation
-      const stat = fsImpl.statSync(activePath); // hive-sync-ok: one-time startup rotation
-      if (!stat || stat.size === 0) return;
-      let target = backupName(now());
-      // Avoid clobbering an existing backup created within the same millisecond.
-      for (let suffix = 1; fsImpl.existsSync(target); suffix += 1) target = backupName(now(), suffix); // hive-sync-ok: one-time startup rotation
-      fsImpl.renameSync(activePath, target); // hive-sync-ok: one-time startup rotation
-      if (verbose) consoleImpl.log(`[bot-logger] Rotated previous log to ${target} (startup)`);
-      const entries = fsImpl.readdirSync(dir); // hive-sync-ok: one-time startup rotation
-      for (const name of backupsToPrune(entries)) {
-        try {
-          fsImpl.unlinkSync(path.join(dir, name)); // hive-sync-ok: one-time startup rotation
-        } catch {
-          /* best effort */
-        }
-      }
-    } catch (error) {
-      consoleImpl.error(`[bot-logger] Log rotation failed (startup): ${error.message}`);
-    }
   }
 
   function backupsToPrune(entries) {
@@ -201,18 +165,17 @@ export function createBotLogger(options = {}) {
     }
   }
 
-  // Mid-run rotation: the oversized file becomes a timestamped backup.
-  async function rotateForSize() {
+  async function rotate(reason) {
     try {
       let target = backupName(now());
       for (let suffix = 1; await pathExists(target); suffix += 1) target = backupName(now(), suffix);
       await fsp.rename(activePath, target);
-      if (verbose) consoleImpl.log(`[bot-logger] Rotated previous log to ${target} (size)`);
+      if (verbose) consoleImpl.log(`[bot-logger] Rotated previous log to ${target} (${reason})`);
       for (const name of backupsToPrune(await fsp.readdir(dir))) {
         await fsp.unlink(path.join(dir, name)).catch(() => {});
       }
     } catch (error) {
-      consoleImpl.error(`[bot-logger] Log rotation failed (size): ${error.message}`);
+      consoleImpl.error(`[bot-logger] Log rotation failed (${reason}): ${error.message}`);
     }
   }
 
@@ -223,23 +186,34 @@ export function createBotLogger(options = {}) {
   let draining = null;
   let size = 0;
 
-  if (ensureDir()) {
-    if (rotateOnStart) rotateOnStartup();
+  const ready = (async () => {
     try {
-      size = fsImpl.statSync(activePath).size; // hive-sync-ok: one-time startup read before polling
-    } catch {
-      size = 0;
+      await fsp.mkdir(dir, { recursive: true });
+    } catch (error) {
+      disableFile(`[bot-logger] Could not create log dir ${dir}: ${error.message} — file logging disabled, console only`);
+      return;
     }
-  }
+    const readSize = async () =>
+      fsp.stat(activePath).then(
+        stat => stat.size,
+        () => 0
+      );
+    size = await readSize();
+    if (rotateOnStart && size > 0 && !exiting) {
+      await rotate('startup');
+      size = await readSize();
+    }
+  })();
 
   // Lines stay in `pending` until their write completes, so `flushSync()` at
   // exit still sees a batch whose asynchronous write never finished.
   let exiting = false;
 
   async function drain() {
+    await ready;
     while (pending.length > 0 && !fileDisabled && !exiting) {
       if (size > 0 && size + Buffer.byteLength(pending[0]) > maxBytes) {
-        await rotateForSize();
+        await rotate('size');
         size = 0;
       }
       // Take as many lines as fit before the next rotation (at least one).
@@ -278,6 +252,7 @@ export function createBotLogger(options = {}) {
 
   /** Resolves once every line logged so far has reached the file. */
   async function flush() {
+    await ready;
     while (draining) await draining;
   }
 
@@ -332,6 +307,7 @@ export function createBotLogger(options = {}) {
     event: (type, data) => emit('info', `EVENT ${type}`, data),
     /** Record a heartbeat marker so the last-active time is always discoverable. */
     heartbeat: data => emit('info', 'EVENT heartbeat', { pid: process.pid, ...data }),
+    ready,
     flush,
     flushSync,
     /** Re-export of the formatter for callers that need raw lines. */

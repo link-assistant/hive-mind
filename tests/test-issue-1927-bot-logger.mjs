@@ -131,6 +131,7 @@ assert(formatLogLine('info', 'm', { big: 10n }, D).includes('"big":"10"'), 'bigi
     fs.writeFileSync(activePath, '2026-06-14T18:00:00.000Z INFO  previous run line\n');
 
     const logger = createBotLogger({ dir, now: advancingClock(), consoleImpl: captureConsole().impl, rotateOnStart: true });
+    await logger.ready;
     const backups = listBackups(dir);
     assert(backups.length === 1, 'startup preserves the previous active log as exactly one backup');
     const backupContent = fs.readFileSync(path.join(dir, backups[0]), 'utf8');
@@ -173,7 +174,7 @@ assert(formatLogLine('info', 'm', { big: 10n }, D).includes('"big":"10"'), 'bigi
     // An existing active log that startup will rotate into a fresh 2026 backup.
     fs.writeFileSync(path.join(dir, 'telegram-bot.log'), 'active to rotate\n');
 
-    createBotLogger({ dir, now: advancingClock(), consoleImpl: captureConsole().impl, rotateOnStart: true, maxBackups: 3 });
+    await createBotLogger({ dir, now: advancingClock(), consoleImpl: captureConsole().impl, rotateOnStart: true, maxBackups: 3 }).ready;
     const backups = listBackups(dir);
     assert(backups.length === 3, 'pruneBackups trims to maxBackups (3) newest backups');
     // The just-rotated active content (newest) must be among the survivors.
@@ -191,7 +192,7 @@ assert(formatLogLine('info', 'm', { big: 10n }, D).includes('"big":"10"'), 'bigi
   try {
     for (let i = 1; i <= 4; i++) fs.writeFileSync(path.join(dir, `telegram-bot-2020-01-0${i}T00-00-00-000Z.log`), `old ${i}\n`);
     fs.writeFileSync(path.join(dir, 'telegram-bot.log'), 'active\n');
-    createBotLogger({ dir, now: advancingClock(), consoleImpl: captureConsole().impl, rotateOnStart: true, maxBackups: -1 });
+    await createBotLogger({ dir, now: advancingClock(), consoleImpl: captureConsole().impl, rotateOnStart: true, maxBackups: -1 }).ready;
     assert(listBackups(dir).length === 5, 'maxBackups < 0 keeps every backup (4 old + 1 rotated), pruning nothing');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -202,19 +203,14 @@ assert(formatLogLine('info', 'm', { big: 10n }, D).includes('"big":"10"'), 'bigi
 {
   const cap = captureConsole();
   const throwingFs = {
-    mkdirSync: () => {
-      throw new Error('EACCES: permission denied');
+    promises: {
+      mkdir: async () => {
+        throw new Error('EACCES: permission denied');
+      },
     },
-    existsSync: () => false,
-    statSync: () => ({ size: 0 }),
-    appendFileSync: () => {
-      throw new Error('EACCES');
-    },
-    renameSync: () => {},
-    readdirSync: () => [],
-    unlinkSync: () => {},
   };
   const logger = createBotLogger({ dir: '/forbidden', fsImpl: throwingFs, consoleImpl: cap.impl, now: advancingClock() });
+  await logger.ready;
   assert(logger.fileDisabled === true, 'logger disables file writes when the log dir cannot be created');
   // Must still log to console without throwing.
   logger.info('still alive via console');

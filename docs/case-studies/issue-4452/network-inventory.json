@@ -896,7 +896,7 @@
   "src/lib/telegram/state/intake-worker.mjs": "062e831ba5260f1d bot=2 dependency=1 http=1",
   "src/lib/telegram/state/intake.mjs": "2c42408d83a386bb bot=27 dependency=4 hosting=2 identity=11 image=53 process=5",
   "src/lib/telegram/state/lifecycle.mjs": "9c25b9006e9c524b bot=2 dependency=1 identity=2 process=1",
-  "src/lib/telegram/state/logger.mjs": "c2ea822997d656ae bot=5 dependency=3",
+  "src/lib/telegram/state/logger.mjs": "9082a9bf82d261fd bot=3 dependency=3",
   "src/lib/telegram/state/polling.mjs": "db68b136249b8603 bot=8 dependency=1 http=5 image=9 process=4",
   "src/lib/telegram/state/receipt-proof.mjs": "a53064794794db8d bot=8 dependency=1 image=2",
   "src/lib/telegram/state/results.mjs": "7978e62cae415935 bot=10 dependency=1 image=7 process=1",

@@ -1,7 +1,7 @@
 // Keep this module usable before CLI dependencies have been installed.
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createNetworkRetryWindow } from './retry-window.mjs';
-import { NETWORK_TRANSIENT_PATTERNS, collectErrorText, hasNetworkEof, isTlsInterruption } from '../runtime/errors/transient-errors.mjs';
+import { networkFailure, backoff, withNetworkSlot } from './policy.mjs';
 
 /**
  * Parse an HTTP Retry-After header (delta seconds or HTTP-date) into milliseconds.
@@ -19,25 +19,17 @@ export function parseRetryAfterMs(retryAfter, now = Date.now()) {
   return Number.isNaN(at) || at <= now ? null : at - now;
 }
 
-const transientStatuses = new Set([408, 425, 429, 500, 502, 503, 504]);
-// Some CLIs throw with the response status in stdout or stderr.
-const transientServiceMessage = /\b(?:http(?: status)?|status code:?) (?:408|425|429|50[0234])\b|too many requests|bad gateway|service unavailable|gateway timeout/i;
-// Even a write can be retried if no connection was established. Never repeat
-// a write on a lost response, a generic reset, or a server error.
-const beforeConnect = new Set(['EAI_AGAIN', 'ENOTFOUND', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT']);
+export function retryFloor(error, now) {
+  const headers = error?.response?.headers;
+  const header = headers?.get?.('retry-after') ?? headers?.['retry-after'] ?? headers?.['Retry-After'];
+  const delay = Math.max(parseRetryAfterMs(header, now) || 0, 1000 * (Number(error?.response?.parameters?.retry_after ?? error?.parameters?.retry_after) || 0));
+  return Number.isFinite(delay) ? delay : 0;
+}
 
-export function isRetryableConnectionError(error, readOnly = true) {
-  if (!error || error.continuesInBackground || error.name === 'AbortError' || error instanceof SyntaxError) return false;
-  const cause = error.cause ?? error;
-  if (beforeConnect.has(cause.code)) return true;
-  if (!readOnly) return false;
-  if (error.name === 'TimeoutError' || cause.code === 'UND_ERR_SOCKET' || /^UND_ERR_(BODY|HEADERS)_TIMEOUT$/.test(cause.code)) return true;
-  if (cause instanceof AggregateError && cause.errors.some(item => isRetryableConnectionError(item))) return true;
-  const detail = collectErrorText(error);
-  if (hasNetworkEof(detail) || isTlsInterruption(detail)) return true;
-  const text = [detail, cause.code].join(' ').toLowerCase();
-  if (/temporary failure in name resolution|no such host|unexpected eof|failed to fetch|connection timed out/.test(text)) return true;
-  return NETWORK_TRANSIENT_PATTERNS.some(pattern => text.includes(pattern)) || /disconnected before secure tls|network error|network request failed/.test(text) || (!error.cause && error.message === 'fetch failed');
+const transientStatuses = new Set([408, 425, 429, 500, 502, 503, 504]);
+export function isRetryableConnectionError(error, readOnly = true, { allowPreTlsReset = false } = {}) {
+  const fault = networkFailure(error, { write: !readOnly });
+  return fault.retry && !['service', 'throttled'].includes(fault.code) && (readOnly || (fault.certainty === 'unsent' && (fault.code !== 'pre-tls' || allowPreTlsReset)));
 }
 
 const trace = message => {
@@ -53,7 +45,7 @@ export function throwIfAborted(signal) {
 
 // Keep the caller's deadline across requests, body reads and backoff. Only
 // discard a response when we actually retry. Callers own final HTTP errors.
-export async function retryNetwork(request, { signal, timeoutMs, readOnly = true, read = response => response, sleepImpl = sleep, log = trace, retryRateLimit = true, canRetry, networkRetryBudgetMs, maxAttempts } = {}) {
+export async function retryNetwork(request, { signal, timeoutMs, readOnly = true, read = response => response, sleepImpl = sleep, log = trace, retryRateLimit = true, canRetry, networkRetryBudgetMs, maxAttempts, random = sleepImpl === sleep ? Math.random : () => 0.5, service } = {}) {
   const window = createNetworkRetryWindow({ signal, networkRetryBudgetMs });
   const deadline = timeoutMs > 0 ? Date.now() + timeoutMs : Infinity;
   for (let attempt = 1; ; attempt++) {
@@ -63,26 +55,32 @@ export async function retryNetwork(request, { signal, timeoutMs, readOnly = true
     let transport = false;
     let retryAfter;
     try {
-      response = await request(deadline === Infinity ? timeoutMs : Math.max(1, deadline - Date.now()));
-      const status = response?.status;
-      if (!readOnly || !transientStatuses.has(status) || (status === 429 && !retryRateLimit)) return await read(response);
-      retryAfter = parseRetryAfterMs(response.headers?.get?.('retry-after'));
+      const invoke = async () => {
+        if (Date.now() >= deadline) throw new globalThis.DOMException('Request deadline exceeded', 'TimeoutError');
+        response = await request(deadline === Infinity ? timeoutMs : Math.max(1, deadline - Date.now()));
+        const status = response?.status;
+        if (!readOnly || (!transientStatuses.has(status) && !(status >= 500 && status <= 599)) || (status === 429 && !retryRateLimit)) return { value: await read(response) };
+        retryAfter = parseRetryAfterMs(response.headers?.get?.('retry-after'));
+      };
+      const budget = deadline === Infinity ? null : AbortSignal.timeout(Math.min(2147483647, Math.max(1, deadline - Date.now())));
+      const admission = budget && signal instanceof AbortSignal ? AbortSignal.any([signal, budget]) : budget || signal;
+      const completed = service ? await withNetworkSlot(service, admission, invoke) : await invoke();
+      if (completed) return completed.value;
     } catch (error) {
       // Once a response exists, a body read failure cannot be a pre-connect failure.
       if (response && (!readOnly || response.ok === false)) throw error;
-      // A caller-supplied signal covers the whole operation. Only our own
-      // per-attempt timeout can be renewed on a subsequent request.
-      if (error?.continuesInBackground || error instanceof SyntaxError || error?.name === 'AbortError' || (signal && error?.name === 'TimeoutError')) throw error;
-      if (!(readOnly && transientServiceMessage.test(collectErrorText(error)))) {
-        if (!isRetryableConnectionError(error, readOnly)) throw error;
-        transport = true;
-      }
+      throwIfAborted(signal);
+      const fault = networkFailure(error, { write: !readOnly, received: Boolean(response) });
+      if (!fault.retry || (!readOnly && (fault.certainty !== 'unsent' || fault.code === 'pre-tls'))) throw error;
+      transport = !['malformed', 'service', 'throttled'].includes(fault.code);
+      if (fault.code === 'throttled' && !retryRateLimit) throw error;
+      retryAfter = retryFloor(error);
       failure = error;
     }
     // Received HTTP errors retain their own short policy. Only a transport
     // outage can consume the longer window.
-    const delay = transport ? window.next(attempt, 250) : Math.max(retryAfter ?? 0, 250 * 2 ** (attempt - 1));
-    if (delay === null || attempt >= (maxAttempts ?? (transport ? Infinity : 3)) || Date.now() + delay >= deadline || retryAfter > 5000 || signal?.aborted || (canRetry && !(await canRetry()))) {
+    const delay = transport ? window.next(attempt, backoff(1, { random })) : backoff(attempt, { random, after: retryAfter ?? 0 });
+    if (delay === null || (!transport && delay >= window.remaining()) || attempt >= (maxAttempts ?? (transport ? Infinity : 3)) || Date.now() + delay >= deadline || retryAfter > 5000 || signal?.aborted || (canRetry && !(await canRetry()))) {
       if (failure) throw failure;
       return read(response);
     }
@@ -107,11 +105,21 @@ export function fetchWithRetry(url, init = {}, { fetchImpl = globalThis.fetch, a
   const method = (init.method ?? url?.method ?? 'GET').toUpperCase();
   const readOnly = method === 'GET' || method === 'HEAD';
   const body = init.body ?? url?.body;
-  // network-retry-ok: retryNetwork drives this callback for replayable requests.
-  const request = async () => fetchImpl(url, { ...init, signal: signal ?? AbortSignal.timeout(attemptTimeoutMs) });
+  let service;
+  try {
+    service = new URL(url?.url ?? url).origin;
+  } catch {
+    /* fetch validates relative or custom inputs */
+  }
+  const request = async remaining => {
+    const deadline = AbortSignal.timeout(Math.max(1, Math.min(remaining ?? Infinity, attemptTimeoutMs)));
+    const attemptSignal = signal instanceof AbortSignal ? AbortSignal.any([signal, deadline]) : (signal ?? deadline);
+    // network-retry-ok: retryNetwork drives this callback for replayable requests.
+    return fetchImpl(url, { ...init, signal: attemptSignal });
+  };
   // Streams and Request bodies cannot be reused.
-  if (body != null && typeof body !== 'string') return request().then(options.read);
-  return retryNetwork(request, { ...options, signal, readOnly });
+  if (body != null && typeof body !== 'string') return retryNetwork(request, { service, ...options, signal, readOnly: false, maxAttempts: 1 });
+  return retryNetwork(request, { service, ...options, signal, readOnly });
 }
 
 export const fetchJsonWithRetry = (url, init, options) => fetchWithRetry(url, init, { ...options, read: async response => ({ response, data: response.ok ? await response.json() : null }) });

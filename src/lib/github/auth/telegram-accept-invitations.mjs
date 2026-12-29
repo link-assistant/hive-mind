@@ -17,12 +17,14 @@
  * @see https://docs.github.com/en/rest/orgs/members
  */
 
+import { ghPaginated, runLinkGh } from '../issues/issue-link-verification.mjs';
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
+import { beginProgress, updateProgress } from '../../telegram/progress.mjs';
 import { promisify } from 'util';
 import { exec as execCallback } from 'child_process';
 import { ghWithRateLimitRetry, isReadOnlyGhCommand } from '../rate-limit.mjs';
 import { runShell } from '../../git-hosting/routing.mjs';
 import { githubLimits } from '../../config/config.mjs';
-import { safeReply, safeEditMessageText } from '../../telegram/messages/telegram-safe-reply.mjs';
 
 const execRaw = promisify(execCallback);
 // Issue #1726: rate-limit safe gh wrapper.
@@ -142,7 +144,7 @@ export function registerAcceptInvitesCommand(bot, options) {
       category: 'telegram.command',
       message: '/accept_invites command received',
       level: 'info',
-      data: { chatId: ctx.chat?.id, chatType: ctx.chat?.type, userId: ctx.from?.id, username: ctx.from?.username },
+      data: { chatType: ctx.chat?.type },
     });
     if (isOldMessage(ctx) || isForwardedOrReply(ctx)) return;
     if (!isGroupChat(ctx))
@@ -155,7 +157,7 @@ export function registerAcceptInvitesCommand(bot, options) {
       return await ctx.reply(errMsg, { reply_to_message_id: ctx.message.message_id });
     }
 
-    const fetchingMessage = await safeReply(ctx, '🔄 Fetching pending GitHub invitations\\.\\.\\.', {
+    const fetchingMessage = await beginProgress(ctx, '🔄 Fetching pending GitHub invitations\\.\\.\\.', {
       reply_to_message_id: ctx.message.message_id,
       parse_mode: 'MarkdownV2',
       verbose: VERBOSE,
@@ -177,7 +179,7 @@ export function registerAcceptInvitesCommand(bot, options) {
     const updateMessage = async () => {
       try {
         const message = buildProgressMessage(state);
-        await safeEditMessageText(ctx.telegram, fetchingMessage.chat.id, fetchingMessage.message_id, undefined, message, { parse_mode: 'MarkdownV2', verbose: VERBOSE });
+        await updateProgress(ctx, fetchingMessage, message, { parse_mode: 'MarkdownV2', verbose: VERBOSE });
       } catch (err) {
         // Ignore "message not modified" errors
         if (!err.message?.includes('message is not modified')) {
@@ -188,15 +190,8 @@ export function registerAcceptInvitesCommand(bot, options) {
 
     try {
       // Fetch repository invitations
-      const { stdout: repoInvJson } = await exec('gh api /user/repository_invitations --paginate 2>/dev/null || echo "[]"');
-      const repoInvitations = JSON.parse(repoInvJson.trim() || '[]');
+      const { repoInvitations, pendingOrgs } = await pendingInvitations(options.runGh);
       state.totalRepos = repoInvitations.length;
-      VERBOSE && console.log(`[VERBOSE] Found ${repoInvitations.length} pending repo invitations`);
-
-      // Fetch organization invitations
-      const { stdout: orgMemJson } = await exec('gh api /user/memberships/orgs --paginate 2>/dev/null || echo "[]"');
-      const orgMemberships = JSON.parse(orgMemJson.trim() || '[]');
-      const pendingOrgs = orgMemberships.filter(m => m.state === 'pending');
       state.totalOrgs = pendingOrgs.length;
       VERBOSE && console.log(`[VERBOSE] Found ${pendingOrgs.length} pending org invitations`);
 
@@ -218,8 +213,8 @@ export function registerAcceptInvitesCommand(bot, options) {
           state.acceptedRepos.push(repoName);
           VERBOSE && console.log(`[VERBOSE] Accepted repo invitation: ${repoName}`);
         } catch (e) {
-          state.errors.push(`📦 ${repoName}: ${e.message}`);
-          VERBOSE && console.log(`[VERBOSE] Failed to accept repo invitation ${repoName}: ${e.message}`);
+          state.errors.push(`📦 ${repoName}: ${diagnoseFailure('Invitation acceptance', e).publicMessage}`);
+          VERBOSE && console.log(`[VERBOSE] Failed to accept repo invitation ${repoName}: ${diagnoseFailure('Invitation acceptance', e).publicMessage}`);
         }
         state.processedRepos++;
         await updateMessage();
@@ -233,8 +228,8 @@ export function registerAcceptInvitesCommand(bot, options) {
           state.acceptedOrgs.push(orgName);
           VERBOSE && console.log(`[VERBOSE] Accepted org invitation: ${orgName}`);
         } catch (e) {
-          state.errors.push(`🏢 ${orgName}: ${e.message}`);
-          VERBOSE && console.log(`[VERBOSE] Failed to accept org invitation ${orgName}: ${e.message}`);
+          state.errors.push(`🏢 ${orgName}: ${diagnoseFailure('Invitation acceptance', e).publicMessage}`);
+          VERBOSE && console.log(`[VERBOSE] Failed to accept org invitation ${orgName}: ${diagnoseFailure('Invitation acceptance', e).publicMessage}`);
         }
         state.processedOrgs++;
         await updateMessage();
@@ -244,11 +239,21 @@ export function registerAcceptInvitesCommand(bot, options) {
       state.isComplete = true;
       await updateMessage();
     } catch (error) {
-      console.error('Error in /accept_invites:', error);
-      const escapedError = escapeMarkdown(error.message);
-      await safeEditMessageText(ctx.telegram, fetchingMessage.chat.id, fetchingMessage.message_id, undefined, `❌ Error fetching invitations: ${escapedError}\n\nMake sure \`gh\` CLI is installed and authenticated\\.`, { parse_mode: 'MarkdownV2', verbose: VERBOSE });
+      const diagnosis = diagnoseFailure('GitHub invitation lookup', error);
+      console.error('[accept_invites]', diagnosis.message);
+      await updateProgress(ctx, fetchingMessage, escapeMarkdown(diagnosis.publicMessage), { parse_mode: 'MarkdownV2', verbose: VERBOSE });
     }
   }
 
   bot.command(/^accept[_-]?invites$/i, detachHandler(handleAcceptInvitesCommand));
+}
+
+// Fetch every page of both lists before beginning a mutation. A failed
+// command or malformed response cannot establish an empty invitation list.
+export async function pendingInvitations(run = runLinkGh) {
+  const repoInvitations = await ghPaginated(run, '/user/repository_invitations');
+  const memberships = await ghPaginated(run, '/user/memberships/orgs');
+  const pendingOrgs = memberships.filter(item => item.state === 'pending');
+  if (repoInvitations.some(item => !Number.isSafeInteger(item.id)) || memberships.some(item => !['active', 'pending'].includes(item.state)) || pendingOrgs.some(item => !/^[a-z0-9-]+$/i.test(item.organization?.login || ''))) throw new Error('Invalid invitation response');
+  return { repoInvitations, pendingOrgs };
 }

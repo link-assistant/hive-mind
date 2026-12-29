@@ -12,6 +12,7 @@
  * importers are unaffected.
  */
 
+import { evidencePending, retentionWarning } from '../../github/logs/retention.mjs';
 import fs from 'node:fs/promises';
 
 import { log } from '../../../lib.mjs';
@@ -101,6 +102,10 @@ export const cleanupKeptWorkspaceCaches = async (tempDir, argv, limitReached, { 
 
 // Cleanup temporary directory
 export const cleanupTempDirectory = async (tempDir, argv, limitReached, { pauseMarkerPath = TASK_PAUSE_MARKER } = {}) => {
+  if (await evidencePending(tempDir)) {
+    await log(retentionWarning, { level: 'warning' });
+    return;
+  }
   if (isRecoveryWorkspaceBlocked(tempDir)) {
     await log(`📁 Keeping directory after blocked recovery: ${tempDir}`);
     return;

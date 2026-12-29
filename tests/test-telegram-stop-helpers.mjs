@@ -59,7 +59,7 @@ export function makeStopCtx({ text = '/stop', repliedTo = null, chatType = 'priv
       reply_to_message: repliedTo,
     },
     reply: async (replyText, opts) => {
-      const r = { chat: { id: chatId }, message_id: 100 + replies.length, text: replyText, opts };
+      const r = { chat: { id: chatId }, message_id: 100 + replies.length, reply_to_message: { message_id: 7 }, text: replyText, opts };
       replies.push(r);
       return r;
     },
@@ -67,7 +67,7 @@ export function makeStopCtx({ text = '/stop', repliedTo = null, chatType = 'priv
       getChatMember: async () => ({ status: 'creator' }),
       editMessageText: async (cId, mId, _x, newText, opts) => {
         edits.push({ chatId: cId, messageId: mId, text: newText, opts });
-        return true;
+        return { chat: { id: cId }, message_id: mId, reply_to_message: { message_id: 7 } };
       },
     },
   };

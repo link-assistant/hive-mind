@@ -390,6 +390,7 @@ try {
   phase = 'checkout validation';
   let cloneStatus = null;
   const defaultBranch = await verifyDefaultBranchAndStatus({
+    needsClone,
     tempDir,
     log,
     formatAligned,
@@ -993,7 +994,10 @@ try {
     const logTargetType = hasPR ? 'pr' : hasIssue ? 'issue' : null;
     const logTargetNumber = hasPR ? global.createdPR.number : hasIssue ? global.issueNumber : null;
     const logTargetLabel = hasPR ? 'Pull Request' : `original issue #${logTargetNumber}`;
-    if (shouldAttachLogs && logTargetType && logTargetNumber) {
+    const { monitorOwnsInterruption } = await import('../lib/cli/solve/memory-interruption.mjs');
+    const monitored = logTargetType === 'pr' && !subscriptionInfo && monitorOwnsInterruption(toolResult);
+    if (monitored) await log('⚠️ Tool interrupted with fresh cgroup OOM evidence. The session monitor owns the attempt log and recovery outcome.');
+    if (!monitored && shouldAttachLogs && logTargetType && logTargetNumber) {
       await log(`\n📄 Attaching failure logs to ${logTargetLabel}...`);
       try {
         // Build Claude CLI resume command
@@ -1279,6 +1283,7 @@ try {
   // Start auto-restart-until-mergeable mode if enabled This runs after the normal watch mode completes (if any) --auto-merge implies --auto-restart-until-mergeable
   if (argv.autoMerge || argv.autoRestartUntilMergeable) {
     autoMergeResult = await startAutoRestartUntilMergeable({
+      initialSessionId: sessionId,
       issueUrl,
       owner,
       repo,

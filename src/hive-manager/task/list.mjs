@@ -1,3 +1,6 @@
+import { normalizeLauncherEvidence } from '../../lib/runtime/child-exit.mjs';
+import { recordSession, linkedTaskList } from './lib/session-evidence.mjs';
+import { diagnoseFailure } from '../../lib/runtime/errors/diagnosis.mjs';
 import { mergeLaunchFailures } from './lib/launch-failures.mjs';
 import { persistenceWarning } from '../../lib/cli/tasks/launch-failure.mjs';
 import { execFile } from 'node:child_process';
@@ -5,7 +8,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { quoteLinoScalar } from '../../lib/telegram/state/state-lino.mjs';
-import { readLaunchFailedEvents } from '../../lib/sessions/store.mjs';
+import { readLaunchFailedEvents, resolveBotStateDir } from '../../lib/sessions/store.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -14,9 +17,20 @@ async function loadList(args, timeout = 120_000) {
   return stdout;
 }
 
-async function launchFailedTasks({ sessionStoreDir, fsImpl } = {}) {
+async function launchFailedTasks(records, { sessionStoreDir, fsImpl, onTracked } = {}) {
   // Older persistence failures still explain executions in the full store.
-  const events = await readLaunchFailedEvents({ dir: sessionStoreDir, fsImpl, limit: Infinity });
+  const events = await readLaunchFailedEvents({
+    dir: sessionStoreDir,
+    fsImpl,
+    limit: Infinity,
+    onTracked: (info, name) => {
+      recordSession(records, info);
+      onTracked?.(info, name);
+    },
+  });
+  // A deferred delivery can be confirmed after removal. Its journal is
+  // evidence only and must never add an execution or replace its exit.
+  await readLaunchFailedEvents({ dir: resolve(sessionStoreDir ?? resolveBotStateDir(), 'deliveries'), fsImpl, limit: 0, onTracked: info => recordSession(records, info, true) });
   return events
     .filter((event, index) => index >= events.length - 100 || event.executionUuid || persistenceWarning(event.reason))
     .map(event => ({
@@ -34,7 +48,7 @@ async function launchFailedTasks({ sessionStoreDir, fsImpl } = {}) {
     }));
 }
 
-function appendJsonFailures(output, failures) {
+function appendJsonFailures(output, failures, records) {
   const data = JSON.parse(output);
   if (!Array.isArray(data.executions)) throw new Error('Invalid start-command task list');
   const existing = new Map(data.executions.filter(row => row.uuid).map(row => [row.uuid, row]));
@@ -48,16 +62,22 @@ function appendJsonFailures(output, failures) {
       existing.set(record.uuid, record);
     }
   }
-  const executions = mergeLaunchFailures(data.executions);
+  const executions = mergeLaunchFailures(data.executions).map(row => {
+    const record = normalizeLauncherEvidence(row);
+    if (Array.isArray(record.attemptHistory)) record.attemptHistory = record.attemptHistory.map(normalizeLauncherEvidence);
+    return record;
+  });
+  for (const row of executions) Object.assign(row, records.get(row.uuid));
   return { ...data, executions, count: executions.length };
 }
 
 export async function listTrackedTasks(timeout, options) {
   try {
-    const [output, failures] = await Promise.all([loadList(['--output-format', 'json'], timeout), launchFailedTasks(options)]);
-    return appendJsonFailures(output, failures).executions;
-  } catch {
-    throw new Error('Could not load start-command task records. Check that $ is installed and that tasks list succeeds.');
+    const records = new Map();
+    const [output, failures] = await Promise.all([loadList(['--output-format', 'json'], timeout), launchFailedTasks(records, options)]);
+    return appendJsonFailures(output, failures, records).executions;
+  } catch (cause) {
+    throw new Error('Could not load start-command task records. ' + diagnoseFailure('Task list', cause).message, { cause });
   }
 }
 
@@ -118,11 +138,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       limit = Number(value);
     }
     const output = await loadList(args);
-    const failures = args.includes('--running') ? [] : await launchFailedTasks();
+    const records = new Map();
+    const history = await launchFailedTasks(records);
+    const failures = args.includes('--running') ? [] : history;
     let result = output;
-    if (failures.length > 0 || limit !== undefined) {
+    if (failures.length > 0 || limit !== undefined || records.size || output.includes('memory-exhaustion')) {
       if (output.startsWith('{')) {
-        const data = appendJsonFailures(output, failures);
+        const data = appendJsonFailures(output, failures, records);
         if (limit !== undefined) {
           data.executions.sort((a, b) => compareStartTimes(a.startTime, b.startTime));
           data.executions = data.executions.slice(0, limit);
@@ -137,7 +159,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     } else if (limit !== undefined && result.startsWith('executions\n')) {
       result = limitRenderedList(result, limit, { recordStart: /\n(?= {4}\S)/u, timeField: /^ {6}startTime "?([^"\n]+)/mu, countField: /^( {2}count )\d+$/mu, separator: '\n' });
     }
-    process.stdout.write(result);
+    process.stdout.write(linkedTaskList(result, records));
   } catch (error) {
     process.stderr.write(error.stderr || `hive-manager: ${error.message}\n`);
     process.exitCode = Number.isInteger(error.code) ? error.code : 1;

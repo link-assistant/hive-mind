@@ -280,6 +280,11 @@ const recordingGit$ = codes => {
     (strings, ...values) => {
       const command = strings.reduce((acc, part, index) => acc + part + (index < values.length ? String(values[index]) : ''), '');
       commands.push(command.trim());
+      const head = 'a'.repeat(40);
+      if (command.startsWith('git check-ignore ')) return Promise.resolve({ code: 1 });
+      if (command.startsWith('git symbolic-ref ')) return Promise.resolve({ code: 0, stdout: 'refs/heads/issue-191-abc' });
+      if (command.startsWith('git rev-parse ')) return Promise.resolve({ code: 0, stdout: head });
+      if (command.startsWith('git ls-remote ')) return Promise.resolve({ code: 0, stdout: head + '\trefs/heads/issue-191-abc' });
       const entry = Object.entries(codes).find(([prefix]) => command.trim().startsWith(prefix));
       return Promise.resolve({ code: entry ? entry[1] : 0, stdout: '', stderr: '' });
     };
@@ -325,7 +330,7 @@ test('a publication that cannot be committed discards its own copies', async t =
   t.after(() => rm(repositoryPath, { recursive: true, force: true }));
 
   // `git diff --cached --quiet` answers 1 when there is something staged.
-  const result = await publishInto(repositoryPath, recordingGit$({ 'git diff --cached': 1, 'git commit': 128 }));
+  const result = await publishInto(repositoryPath, recordingGit$({ 'git diff --cached --quiet': 1, 'git commit': 128 }));
 
   assert.equal(result.committed, false);
   assert.equal(result.discarded, true);
@@ -336,7 +341,7 @@ test('a publication that succeeds keeps its artifacts', async t => {
   const repositoryPath = await mkdtemp(join(tmpdir(), 'hive-2135-'));
   t.after(() => rm(repositoryPath, { recursive: true, force: true }));
 
-  const result = await publishInto(repositoryPath, recordingGit$({ 'git diff --cached': 1 }));
+  const result = await publishInto(repositoryPath, recordingGit$({ 'git diff --cached --quiet': 1 }));
 
   assert.equal(result.committed, true);
   assert.equal(result.pushed, true);

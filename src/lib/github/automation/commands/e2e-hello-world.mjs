@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { buildDockerArgv } from '../formal-ai-draft.mjs';
 import { buildE2eSolveArgv, evaluateE2eRun, formatE2eReport, parseIssue, parseIssueUrl, selectPullRequest } from '../e2e-hello-world.mjs';
 import { helloWorldReadme, helloWorldIssue } from '../fixtures/hello-world-task.mjs';
-import { createBranchFixture, cleanupBranchFixture, fixtureBranch } from '../fixtures/task-fixture.mjs';
+import { disposableTarget, createBranchFixture, cleanupBranchFixture, fixtureBranch } from '../fixtures/task-fixture.mjs';
 import { verifyGeneratedWorkflow } from '../fixtures/e2e-workflow.mjs';
 import { detectWorkflowPushRejection, splitE2eVerdict, stagedWorkflowExecution, stagedWorkflowTarget, workflowDirectoryForLayer, workflowPushRejectionResult } from '../fixtures/e2e-matrix-harness.mjs';
 import { gh, ghApi, ghJson, ghList } from '../actions.mjs';
@@ -66,8 +66,7 @@ try {
     baseBranch = fixtureBranch({ runId, tool, model });
     if (dryRun) issueUrl = `https://github.com/${env.GITHUB_REPOSITORY || 'owner/repo'}/issues/1`;
     else if (isolation === 'branch') {
-      const repository = env.GITHUB_REPOSITORY;
-      if (!repository) throw new Error('Branch isolation needs GITHUB_REPOSITORY=owner/repo');
+      const repository = disposableTarget(env);
       const language = env.E2E_LANGUAGE || { claude: 'Kotlin', agent: 'Scala', codex: 'Rust' }[tool];
       resource = await createBranchFixture({
         repository,
@@ -82,6 +81,7 @@ try {
       });
       issueUrl = resource.issueUrl;
     } else {
+      if (env.ENABLE_REAL_GITHUB_E2E !== 'true') throw new Error('Repository creation needs explicit live opt-in');
       baseBranch = undefined;
       const created = await run('node', ['create-test-repo.mjs'], 'create-repo.log');
       issueUrl = parseIssueUrl(created.stdout);

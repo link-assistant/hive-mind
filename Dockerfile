@@ -20,7 +20,7 @@
 # Build: docker build -t konard/hive-mind .
 
 ARG FORMAL_AI_VERSION=0.359.11
-ARG HIVE_MIND_RUST_BUILDER_IMAGE=rust:1.100-slim-bookworm
+ARG HIVE_MIND_RUST_BUILDER_IMAGE=rust:1.101-slim-bookworm
 ARG HIVE_MIND_BOX_IMAGE=ghcr.io/link-foundation/box:2.10.7
 ARG HIVE_MIND_DOCKER_CLI_IMAGE=docker:29.10.2-cli
 # Bookworm's glibc 2.36 remains compatible with the Ubuntu 24.04 Box runtime.
@@ -77,7 +77,7 @@ ENV FORMAL_AI_INSTALL_GRANT=workspace
 ENV FORMAL_AI_ATTACHMENT_OCR_LANGUAGES=eng+rus
 USER root
 COPY scripts/install-image-ubuntu.sh scripts/install-image-formal-ai-ocr.sh /tmp/
-RUN sh /tmp/install-image-formal-ai-ocr.sh
+RUN sh /tmp/install-image-formal-ai-ocr.sh tmux
 USER box
 # Release builds pass the exact published package version here. Bake it as the
 # default child isolation image tag so a parent started via :latest still runs
@@ -290,8 +290,8 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 # Release builds pass HIVE_MIND_VERSION after npm publish, so Docker installs
 # the exact package version that contains the configure-claude bin.
 # Note: start-command provides `$` CLI for isolation modes (--isolation screen/tmux/docker)
-# The Box base image includes screen. For tmux/docker isolation, ensure they are
-# available in the base image or install them separately.
+# Box supplies Screen. Install tmux in the runtime layer above. Docker isolation
+# requires access to a Docker daemon.
 # START_COMMAND_VERSION selects the tested launcher. Version 0.29.1 fixed detached docker
 # `--status`/`--list` reporting a terminal status (`executed`) with the `-1`
 # sentinel while the container is still running (link-foundation/start#136,
@@ -388,7 +388,7 @@ ENV DISABLE_AUTOUPDATER=1
 ARG HIVE_MIND_AGENTIC_CLI_REFRESH=local
 ARG CLAUDE_CODE_VERSION=2.1.358
 ARG CODEX_CLI_VERSION=0.180.0
-ARG QWEN_CODE_VERSION=0.33.1
+ARG QWEN_CODE_VERSION=0.34.0
 ARG GEMINI_CLI_VERSION=0.74.1
 ARG OPENCODE_VERSION=2.6.7
 ARG COPILOT_CLI_VERSION=1.0.129

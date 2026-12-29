@@ -1,3 +1,4 @@
+import { observeWorker } from '../../../cli/tasks/worker-checkpoint.mjs';
 import { classifyRetryableError } from './retry.mjs';
 
 // Only provider work counts as recovery. Startup, heartbeats, synthetic API
@@ -35,7 +36,9 @@ export const createRetryProgressObserver = ({ tool, budget, argv, onRecovery, lo
   let recovered = false;
   return {
     observe(data) {
-      if (!isRetryProgressEvent(tool, data) || !budget.recordProgress()) return;
+      const progress = isRetryProgressEvent(tool, data);
+      observeWorker(data, progress);
+      if (!progress || !budget.recordProgress()) return;
       // Both backoff and fallback attempts describe the continuous outage.
       argv._capacityRetryCount = 0;
       onRecovery();

@@ -47,7 +47,7 @@
 
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { commandOutput, runCommand } from './github.mjs';
-import { describeMergeCi, withDependabotCi } from './dependabot-ci.mjs';
+import { recoverDependabotCi, describeMergeCi, withDependabotCi } from './dependabot-ci.mjs';
 import { checkSupersededByBase } from './dependabot-superseded.mjs';
 
 /** `gh pr list --author` value that matches pull requests opened by Dependabot. */
@@ -690,10 +690,11 @@ async function awaitPendingPullRequests({ result, warn, progress, signal, reposi
  * `planned-recreate`), `admin`, `error`, `rules` (the branch rules that
  * blocked a merge) and `supersession`.
  */
-export async function mergeDependabotPullRequests({ onProgress, signal, repository, run = runCommand, warn = message => console.warn(message), log = null, dryRun = false, verbose = false, sleep = defaultSleep, now = Date.now, recreateTimeoutMs = DEPENDABOT_RECREATE_TIMEOUT_MS, recreatePollMs = DEPENDABOT_RECREATE_POLL_MS, waitTimeoutMs = DEPENDABOT_WAIT_TIMEOUT_MS, checksPollMs = DEPENDABOT_CHECKS_POLL_MS } = {}) {
+export async function mergeDependabotPullRequests({ ciJournal, onProgress, signal, repository, run = runCommand, warn = message => console.warn(message), log = null, dryRun = false, verbose = false, sleep = defaultSleep, now = Date.now, recreateTimeoutMs = DEPENDABOT_RECREATE_TIMEOUT_MS, recreatePollMs = DEPENDABOT_RECREATE_POLL_MS, waitTimeoutMs = DEPENDABOT_WAIT_TIMEOUT_MS, checksPollMs = DEPENDABOT_CHECKS_POLL_MS } = {}) {
   const say = typeof log === 'function' ? log : () => {};
   const result = { enabled: true, dryRun: Boolean(dryRun), method: null, listingError: null, pullRequests: [] };
 
+  await recoverDependabotCi({ repository, run, result, say, warn, verbose, sleep }, ciJournal);
   let pullRequests;
   try {
     pullRequests = await listOpenDependabotPullRequests(repository, run);

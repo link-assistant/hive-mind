@@ -39,6 +39,8 @@ fs.appendFileSync(${JSON.stringify(calls)},JSON.stringify(args)+'\\n');
 if(args[0]==='run'){
   const mount=args.find(arg=>arg.startsWith('type=bind,source=')&&arg.endsWith('target=/mount-fixture'));
   fs.writeFileSync(${JSON.stringify(state)},mount.split(',')[1].slice(7));
+}else if(args[0]==='inspect' && args[2]==='{{.Id}}'){
+  console.log('a'.repeat(64));
 }else if(args[0]==='cp'){
   fs.writeFileSync(args[2],args[1].endsWith('/hive-tool-data-gate-private.log')?'synthetic failure diagnostic':'synthetic image search executable',{mode:0o755});
 }else if(args[0]==='exec'&&args.at(-1).includes('/verify-mounted-tool-data.mjs')&&${JSON.stringify(failed)}){
@@ -52,7 +54,17 @@ if(args[0]==='run'){
 `,
       { mode: 0o700 }
     );
-    const args = [fileURLToPath(new URL('../scripts/docker-pr-verify-mount-backing.mjs', import.meta.url))];
+    // The synthetic Docker client needs only the socket group. Never open
+    // the runner's daemon or require one for command construction tests.
+    const stub = path.join(root, 'socket.mjs');
+    await fs.writeFile(
+      stub,
+      `import fs from 'node:fs/promises';
+const stat=fs.stat;
+fs.stat=(file,...args)=>stat(file==='/var/run/docker.sock'?import.meta.filename:file,...args);
+`
+    );
+    const args = ['--import', stub, fileURLToPath(new URL('../scripts/docker-pr-verify-mount-backing.mjs', import.meta.url))];
     if (selection !== 'all') args.push(selection);
     const pending = execute(process.execPath, args, { env: { PATH: root, TMPDIR: root, RUNNER_TEMP: root, HIVE_MIND_CI_VERBOSE: String(Boolean(custom)), HIVE_MIND_BUILD_CUSTOM_CODEX: String(Boolean(custom)) }, maxBuffer: 64 * 1024 });
     if (failed) await assert.rejects(pending);
@@ -65,13 +77,19 @@ if(args[0]==='run'){
     const expectedImages = selection === 'all' ? ['konard/hive-mind:test', 'konard/hive-mind-dind:test'] : [selection === 'standard' ? 'konard/hive-mind:test' : 'konard/hive-mind-dind:test'];
     assert.deepEqual(
       commands.filter(args => args[0] === 'bash'),
-      selection === 'dind' ? [] : [['bash', 'experiments/issue-4311-local-deploy.sh', 'konard/hive-mind:test']]
+      [...(selection === 'dind' ? [] : [['bash', 'experiments/issue-4311-local-deploy.sh', 'konard/hive-mind:test']]), ...expectedImages.map(() => ['bash', 'scripts/verify-controller-handover.sh', '--daemon', 'a'.repeat(64)])]
     );
     const launches = commands.filter(args => args[0] === 'run');
     assert.deepEqual(
       launches.map(args => args.at(-3)),
       expectedImages
     );
+    for (const launch of launches) {
+      assert.ok(launch.includes('HIVE_HANDOVER_IMAGE=node:24-bookworm-slim'));
+      assert.ok(launch.some(arg => arg.endsWith('target=/probe.mjs,readonly')));
+      const daemon = launch.includes('--privileged');
+      assert.equal(launch.includes('HIVE_HANDOVER_PARENT=/tmp'), daemon);
+    }
     assert.equal(commands.filter(args => args[0] === 'image' && args[1] === 'save').length, selection === 'standard' ? 0 : 3);
     if (failed) {
       const diagnostic = copies.find(args => args[1].endsWith('/hive-tool-data-gate-private.log'));

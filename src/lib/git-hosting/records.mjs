@@ -38,6 +38,11 @@ export function comment(data, target) {
 export function entity(data, target) {
   const { type, owner, repo } = target;
   const number = data.iid ?? data.number ?? data.id;
+  if (target.requireIssueIdentity) {
+    // A display URL synthesized from a global database ID isn't a receipt.
+    const local = target.provider === 'gitlab' ? data.iid : target.provider === 'bitbucket' ? data.id : data.number;
+    if (!Number.isSafeInteger(local) || local <= 0 || local !== number || !web(data)) throw new Error('Missing native issue identity');
+  }
   const url = web(data) || buildUrl({ ...target, number });
   const author = user(data.author || data.reporter || data.user);
   const merged = !!data.merged_at || data.merged === true || data.state?.toUpperCase() === 'MERGED';

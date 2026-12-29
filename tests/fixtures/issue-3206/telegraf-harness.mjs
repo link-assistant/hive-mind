@@ -38,14 +38,14 @@ globalThis.fetch = async url => {
   throw new Error(`network access is disabled in this test (${url})`);
 };
 
+// Context clients share one synthetic Telegram service.
+let nextMessageId = 1000;
 class FakeTelegram {
-  constructor() {
-    this.nextMessageId = 1000;
-  }
   async callApi(method, payload = {}) {
     emit({ type: 'api', method, payload: { chat_id: payload.chat_id, text: typeof payload.text === 'string' ? payload.text.slice(0, 200) : undefined }, atMs: elapsed() });
-    if (method === 'sendMessage' || method === 'sendDocument') {
-      return { message_id: this.nextMessageId++, chat: { id: payload.chat_id, type: 'supergroup' }, date: Math.floor(Date.now() / 1000), text: payload.text, message_thread_id: payload.message_thread_id };
+    if (method === 'sendMessage' || method === 'sendDocument' || (method === 'editMessageText' && payload.message_id)) {
+      const reply = payload.reply_parameters?.message_id ?? payload.reply_to_message_id;
+      return { message_id: method === 'editMessageText' ? payload.message_id : nextMessageId++, from: { id: 1, is_bot: true }, business_connection_id: payload.business_connection_id, ...(reply && { reply_to_message: { message_id: reply, chat: { id: payload.reply_parameters?.chat_id ?? payload.chat_id } } }), chat: { id: payload.chat_id, type: 'supergroup' }, date: Math.floor(Date.now() / 1000), text: payload.text, message_thread_id: payload.message_thread_id };
     }
     if (method === 'getMe') return { id: 1, is_bot: true, username: 'hive_test_bot', first_name: 'Hive' };
     if (method === 'getChatMember') return { status: process.env.HIVE_HARNESS_MEMBER_STATUS || 'member', user: { id: payload.user_id } };

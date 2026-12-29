@@ -53,7 +53,8 @@ test('the manifest that owns the binary wins over a CLI that misreports its vers
       if (args[0] === '--version') return { stdout: `${misreported[command]}\n` };
       if (command === 'npm') return { stdout: `${published[args[1]]}\n` };
       if (command === 'bun' && args[0] === 'install') {
-        const name = args[2].replace(/@latest$/, '');
+        const name = args[2].slice(0, args[2].lastIndexOf('@'));
+        assert.equal(args[2], name + '@' + published[name]);
         installs.push(name);
         fs.writeFileSync(path.join(dirs[name], 'package.json'), JSON.stringify({ name, version: published[name] }));
         return { stdout: 'installed' };

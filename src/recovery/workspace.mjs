@@ -91,13 +91,23 @@ async function checkpointWorkspace(cwd, log) {
   if (await git('rev-parse', '--show-prefix')) throw new Error('Recovery blocked by an incomplete clone. The requested directory is not the worktree root.');
   const index = await git('rev-parse', '--path-format=absolute', '--git-path', 'index');
   await clearAbandonedLock(index, log);
+  // A clean tree can still contain unpublished commits. Pin the exact tip
+  // before repository setup can move it, including kills between samples.
+  const head = await git('rev-parse', '--verify', 'HEAD').catch(error => {
+    if (error.code !== 128) throw error;
+    return null;
+  });
+  if (head) {
+    await git('update-ref', 'refs/hive-mind/retained/' + head, head);
+    await log('Preserved pre-recovery HEAD at refs/hive-mind/retained/' + head, { verbose: true });
+  }
   if (!(await git('status', '--porcelain', '--untracked-files=normal'))) return null;
   const id = randomUUID();
   const ref = 'refs/hive-mind/recovery/' + id;
   const temporary = index + '.recovery-' + id;
   const commit = async (tree, ...parents) => git('-c', 'user.name=Hive Mind', '-c', 'user.email=hive-mind@localhost', 'commit-tree', tree, ...parents.flatMap(parent => ['-p', parent]), '-m', 'Preserve interrupted session before recovery');
   try {
-    const head = await git('rev-parse', 'HEAD');
+    if (!head) throw new Error('Recovery blocked by missing HEAD');
     await copyFile(index, temporary);
     env.GIT_INDEX_FILE = temporary;
     const staged = await commit(await git('write-tree'), head);

@@ -1,3 +1,4 @@
+import { deliveryCode } from './delivery.mjs';
 /* eslint-disable no-await-in-loop -- launch attempts are retried one after another with a delay */
 /**
  * Bot launcher with exponential backoff retry for Telegraf polling mode.
@@ -10,6 +11,7 @@
  * @see https://core.telegram.org/bots/api#getupdates
  */
 
+import { networkFailure } from '../network/policy.mjs';
 import { isRetryableConnectionError } from '../network/retry.mjs';
 import { createNetworkRetryWindow } from '../network/retry-window.mjs';
 
@@ -40,7 +42,7 @@ const NON_RETRYABLE_CODES = new Set([401]);
  * @returns {boolean} true if the error is retryable
  */
 export function isRetryableError(error) {
-  if (NON_RETRYABLE_CODES.has(error.code)) {
+  if (NON_RETRYABLE_CODES.has(error.code) || ['certificate', 'cancelled', 'permission', 'authentication', 'proxy-authentication'].includes(networkFailure(error).code)) {
     return false;
   }
   return true;
@@ -109,15 +111,17 @@ export function formatDelay(delayMs) {
  * @param {number} [retryOptions.jitterFraction] - Jitter fraction (default: 0.1)
  * @param {boolean} [retryOptions.verbose] - Enable verbose logging
  * @param {Function} [retryOptions.onRetry] - Callback on each retry: (attempt, error, delayMs) => void
+ * @param {Function} [retryOptions.beforePolling] - Await once with a verified bot identity before allowing updates
  * @param {Function} [retryOptions.onLaunch] - Callback when Telegraf reports that launch has started
  * @param {AbortSignal} [retryOptions.signal] - AbortSignal to cancel retry loop
  * @returns {Promise<void>} Resolves when bot is successfully launched
  * @throws {Error} If a non-retryable error occurs or signal is aborted
  */
 export async function launchBotWithRetry(bot, launchOptions, retryOptions = {}) {
-  const { verbose = false, onRetry, onLaunch, signal, ...backoffConfig } = retryOptions;
+  const { verbose = false, onRetry, onLaunch, beforePolling, signal, ...backoffConfig } = retryOptions;
   let attempt = 0;
   let launchNotified = false;
+  let prepared = false;
   let window = createNetworkRetryWindow(retryOptions);
 
   const notifyLaunched = () => {
@@ -128,10 +132,10 @@ export async function launchBotWithRetry(bot, launchOptions, retryOptions = {}) 
     try {
       const result = onLaunch();
       if (result && typeof result.catch === 'function') {
-        result.catch(error => console.error(`[telegram-bot-launcher] onLaunch callback failed: ${error.message}`));
+        result.catch(error => console.error(`[telegram-bot-launcher] onLaunch callback failed: ${deliveryCode(error)}`));
       }
     } catch (error) {
-      console.error(`[telegram-bot-launcher] onLaunch callback failed: ${error.message}`);
+      console.error(`[telegram-bot-launcher] onLaunch callback failed: ${deliveryCode(error)}`);
     }
   };
 
@@ -144,11 +148,30 @@ export async function launchBotWithRetry(bot, launchOptions, retryOptions = {}) 
     }
 
     attempt++;
+    let preparing = false;
 
     try {
+      if (launchOptions.bufferedIntake) {
+        // The independent receiver owns polling and acknowledgements.
+        bot.botInfo ??= await bot.telegram.getMe();
+        preparing = true;
+        await (beforePolling ?? onLaunch)?.();
+        return;
+      }
       // Step 1: Delete webhook to prevent webhook/polling conflict
       if (verbose) console.log(`[VERBOSE] Launch attempt ${attempt}: deleting webhook...`);
-      await bot.telegram.deleteWebhook({ drop_pending_updates: true });
+      await bot.telegram.deleteWebhook({ drop_pending_updates: launchOptions?.dropPendingUpdates ?? true });
+
+      // Telegraf does not await the launch callback. Supervised controllers
+      // must restore their durable queue before the first getUpdates call.
+      if (beforePolling && !prepared) {
+        bot.botInfo ??= await bot.telegram.getMe();
+        preparing = true;
+        await beforePolling();
+        signal?.throwIfAborted();
+        prepared = true;
+        preparing = false;
+      }
 
       if (verbose) console.log(`[VERBOSE] Launch attempt ${attempt}: starting polling...`);
 
@@ -164,9 +187,11 @@ export async function launchBotWithRetry(bot, launchOptions, retryOptions = {}) 
       }
       return;
     } catch (error) {
+      // A partially restored controller must exit for supervisor rollback.
+      if (preparing) throw error;
       // Check if the error is retryable
       if (!isRetryableError(error)) {
-        console.error(`❌ Non-retryable error (${error.code}): ${error.message}`);
+        console.error(`❌ Non-retryable error (${deliveryCode(error)})`);
         throw error;
       }
 
@@ -174,15 +199,18 @@ export async function launchBotWithRetry(bot, launchOptions, retryOptions = {}) 
       const backoff = calculateRetryDelay(attempt, backoffConfig);
       const transport = !error.response && isRetryableConnectionError(error);
       window ??= createNetworkRetryWindow(retryOptions);
-      const delayMs = transport ? window.next(1, backoff) : backoff;
+      // Durable polling keeps probing after an individual retry burst.
+      // Callers with an explicit budget retain their requested bound.
+      const persistent = launchOptions?.dropPendingUpdates === false && retryOptions.networkRetryBudgetMs == null;
+      const delayMs = transport && !persistent ? window.next(1, backoff) : backoff;
       if (delayMs === null) throw error;
 
-      console.warn(`⚠️  Bot launch attempt ${attempt} failed` + ` (${error.code || 'unknown'}): ${error.message}.` + ` Retrying in ${formatDelay(delayMs)}...`);
+      console.warn(`⚠️  Bot launch attempt ${attempt} failed` + ` (${deliveryCode(error)}).` + ` Retrying in ${formatDelay(delayMs)}...`);
 
       if (verbose) {
         console.warn(`[VERBOSE] Retry delay: ${delayMs}ms, next attempt: ${attempt + 1}`);
         if (error.response) {
-          console.warn('[VERBOSE] API response:', JSON.stringify(error.response));
+          console.warn('[VERBOSE] API response:', deliveryCode(error));
         }
       }
 

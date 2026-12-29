@@ -79,7 +79,7 @@ const githubWith = ({ prBody = '', comments = [], states = {} }) => {
     const command = commandText(strings, values);
     calls.push(command);
     if (command === `gh api repos/${OWNER}/${REPO}/pulls/${PR}`) return response({ body: prBody });
-    if (command === `gh api repos/${OWNER}/${REPO}/issues/${PR}/comments --paginate`) return response(comments);
+    if (command === `gh api repos/${OWNER}/${REPO}/issues/${PR}/comments --paginate --slurp`) return response([[], comments]);
     const match = command.match(/^gh api repos\/([^/]+)\/([^/]+)\/issues\/(\d+)$/);
     if (match) {
       const state = states[`${match[1]}/${match[2]}#${match[3]}`];

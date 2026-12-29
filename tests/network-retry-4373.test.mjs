@@ -177,7 +177,8 @@ test('Telegram retries safe reads through admission and avoids duplicate message
   const telegram = installTelegramRateLimitTracker(
     {
       callApi: async () => {
-        if (++calls !== 2) throw reset();
+        if (++calls === 1) throw reset();
+        if (calls > 2) throw Object.assign(new Error('fetch failed'), { code: 'ECONNRESET' });
         return 'ok';
       },
     },

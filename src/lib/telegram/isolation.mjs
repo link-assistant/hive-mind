@@ -1,3 +1,4 @@
+import { taskOperation } from '../sessions/task-operation.mjs';
 import { failedLaunchDetails, startupEvidence } from '../cli/tasks/launch-failure.mjs';
 /**
  * Per-command isolation support for Telegram bot commands.
@@ -87,7 +88,9 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
       item.ctx?.intake?.identify?.(sid);
       const info = {
         chatId: item.ctx?.chat?.id,
+        ...(!item.messageInfo?.messageId && item.ctx?.message?.message_id && { replyToMessageId: item.ctx.message.message_id }),
         messageId: item.messageInfo?.messageId,
+        ...(item.ctx?.message?.business_connection_id && { businessConnectionId: item.ctx.message.business_connection_id }),
         messageThreadId: item.messageInfo?.messageThreadId ?? item.ctx?.message?.message_thread_id ?? null,
         startTime: new Date(),
         launchPending: true,
@@ -95,6 +98,7 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
         queueItemId: item.id,
         launchAttempt: (item.launchHistory?.length || 0) + 1,
         url: item.url,
+        operation: taskOperation(item),
         command: item.command || 'solve',
         commandAlias: item.commandAlias || null,
         isolationBackend: iso.backend,

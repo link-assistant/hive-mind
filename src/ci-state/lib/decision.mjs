@@ -57,7 +57,7 @@ export const buildApprovalRequiredBlocker = ({ owner, repo, items = [] } = {}) =
   type: CI_STOP_REASONS.APPROVAL_REQUIRED,
   message: buildApprovalRequiredMessage({ owner, repo, names: items.map(item => item?.name), urls: items.map(itemUrl) }),
   details: items.map(item => `${item?.name || 'workflow run'}: ${item?.status === 'action_required' ? 'status' : 'conclusion'} action_required${itemUrl(item) ? ` (${itemUrl(item)})` : ''}`),
-  runs: items.map(item => ({ name: item?.name || null, status: item?.status || null, conclusion: item?.conclusion ?? null, url: itemUrl(item) })),
+  runs: items.map(item => ({ provider: item.provider || item.app?.slug || 'github-actions', title: item.title ?? item.output?.title ?? null, sha: item.sha ?? item.head_sha ?? null, name: item?.name || null, status: item?.status || null, conclusion: item?.conclusion ?? null, url: itemUrl(item) })),
   terminal: true,
 });
 

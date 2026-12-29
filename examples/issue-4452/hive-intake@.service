@@ -1,0 +1,26 @@
+[Unit]
+Description=Hive Mind Telegram intake receiver %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hive
+Group=hive
+WorkingDirectory=/opt/hive-mind
+StateDirectory=hive-intake
+StateDirectoryMode=0700
+Environment=HIVE_MIND_STATE_DIR=/var/lib/hive-intake
+EnvironmentFile=/etc/hive-mind/receiver.env
+ExecStart=/usr/bin/env node /opt/hive-mind/src/cli/telegram-intake.mjs
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=75
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

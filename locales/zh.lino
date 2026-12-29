@@ -422,6 +422,11 @@ zh
         alert "任务 {{session}} 已暂停至少一小时。使用 /unpause 继续，或使用 /stop 释放 RAM。"
     fetching
       limits "🔄 正在获取使用限额……"
+    failure
+      request "❌ 无法处理你的请求。"
+      delivery "❌ 命令已运行，但 Telegram 拒绝了结果。"
+      limits "❌ 无法获取使用限额。"
+      version "❌ 无法获取版本信息。"
     gathering
       version "🔄 正在收集版本信息……"
     usage

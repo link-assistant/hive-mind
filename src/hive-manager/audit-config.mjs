@@ -30,7 +30,11 @@ export async function auditPublishedCodex({ env, log, warn, installed = readInst
 }
 
 export async function auditConfig(args = process.argv.slice(2), { env = process.env, log = console.log, warn = console.error, probe = auditPublishedCodex, audit = runAgentConfigAudit } = {}) {
-  const usage = 'Usage: hive-manager audit-config [--repair]\nAudit global agent settings and quarantine supported additions with --repair.\n';
+  if (args[0] === 'git') {
+    const { auditGitConfig } = await import('./maintenance/git-config.mjs');
+    return auditGitConfig(args.slice(1), { env, log });
+  }
+  const usage = 'Usage: hive-manager audit-config [--repair]\n       hive-manager audit-config git legacy|xdg [--restore PLAN_SHA256]\nAudit global agent settings and quarantine supported additions with --repair.\n';
   if (args.length === 1 && ['-h', '--help'].includes(args[0])) {
     log(usage.trimEnd());
     return 0;

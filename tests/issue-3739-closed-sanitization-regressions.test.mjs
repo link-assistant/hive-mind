@@ -91,8 +91,8 @@ await test('#580: a token inside an error is masked in the Telegram error reply'
   const error = new Error(`git push failed: https://x-access-token:${GHP_TOKEN}@github.com/o/r.git`);
   const reply = buildUpdateErrorMessage(error, { update: { update_id: 1 } }, { logger: { error() {} } });
   assert.ok(!reply.includes(GHP_TOKEN), reply);
-  assert.ok(reply.includes('Details:'), reply);
-  assert.ok(reply.includes(mask(GHP_TOKEN)), reply);
+  assert.doesNotMatch(reply, /Details:|github\.com|git push|Troubleshooting/);
+  assert.match(reply, /processing your request/);
 });
 
 await test('#580: a token inside an error is masked in the Sentry event', async () => {

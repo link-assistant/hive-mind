@@ -3,6 +3,13 @@ import { appendFileSync } from 'node:fs';
 import { ghApi, gh } from '../actions.mjs';
 import { isBranchDeletionRuleViolation } from './cleanup-task-fixtures.mjs';
 
+// Credentials and a checkout alone never authorize a live fixture.
+export function disposableTarget(env = process.env) {
+  const target = env.HIVE_MIND_FIXTURE_REPOSITORY;
+  if (env.ENABLE_REAL_GITHUB_E2E !== 'true' || !/^[a-z0-9-]+\/(?:hive-mind-e2e|test-feedback-lines)(?:-[a-z0-9-]+)?$/i.test(target ?? '') || target.toLowerCase() === env.GITHUB_REPOSITORY?.toLowerCase()) throw new Error('Live fixtures require ENABLE_REAL_GITHUB_E2E=true and an authorized disposable HIVE_MIND_FIXTURE_REPOSITORY');
+  return target;
+}
+
 export function fixtureBranch({ kind = 'hello-world', runId, tool, model }) {
   const prefix = `e2e/${kind}/${runId}/${tool}`;
   if (typeof model !== 'string' || !/^e2e\/[a-z-]+\/[a-zA-Z0-9-]+\/[a-zA-Z0-9._-]+$/.test(prefix) || !/^[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)*$/.test(model) || `${tool}-${model}`.includes('..') || model.endsWith('.')) throw new Error('Invalid fixture branch components');
@@ -10,7 +17,8 @@ export function fixtureBranch({ kind = 'hello-world', runId, tool, model }) {
   return `${prefix}-${model.replaceAll('/', '+')}`;
 }
 
-export async function createBranchFixture({ repository, baseBranch, readme, title, body, label = 'e2e-task', api = ghApi, runGh = gh, onResource = () => {} }) {
+export async function createBranchFixture({ repository, baseBranch, readme, title, body, label = 'e2e-task', api = ghApi, runGh = gh, env = process.env, onResource = () => {} }) {
+  if (repository !== disposableTarget(env) || !/^e2e\/(integration|hello-world)\/[a-zA-Z0-9-]+\/[a-zA-Z0-9._+-]+$/.test(baseBranch)) throw new Error('Unauthorized fixture destination');
   const resource = { repository, baseBranch, branches: [] };
   const root = `repos/${repository}`;
   const blob = await api(`${root}/git/blobs`, { method: 'POST', body: { content: readme, encoding: 'utf-8' } });
@@ -19,7 +27,15 @@ export async function createBranchFixture({ repository, baseBranch, readme, titl
   await api(`${root}/git/refs`, { method: 'POST', body: { ref: `refs/heads/${baseBranch}`, sha: commit.sha } });
   resource.branches.push(baseBranch);
   onResource(resource);
-  for (const name of [label, 'no-formal-ai-draft']) await runGh(['label', 'create', name, '--repo', repository, '--force', '--description', 'Isolated automation fixture']);
+  for (const name of [label, 'no-formal-ai-draft']) {
+    try {
+      await runGh(['label', 'create', name, '--repo', repository, '--description', 'Isolated automation fixture']);
+    } catch (error) {
+      // An existing label is sufficient. Never replace its metadata.
+      const existing = await api(root + '/labels/' + encodeURIComponent(name)).catch(() => null);
+      if (existing?.name !== name) throw error;
+    }
+  }
   const issue = await api(`${root}/issues`, { method: 'POST', body: { title, body, labels: [label, 'no-formal-ai-draft'] } });
   Object.assign(resource, { issueNumber: issue.number, issueUrl: issue.html_url });
   onResource(resource);

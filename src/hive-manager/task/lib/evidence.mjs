@@ -1,5 +1,10 @@
+import { latestWorker } from '../../../lib/sessions/worker-progress.mjs';
+import { readAgentLimit } from '../../../lib/agents/codex/agent-limit-log.mjs';
+import { sessionEvidence } from './session-evidence.mjs';
+import { providerObservations } from './worker-observations.mjs';
+import { stopCode } from '../../../lib/sessions/stop-outcome.mjs';
 import { parseSolveProgressEvent } from '../../../lib/cli/solve/progress-event.mjs';
-import { persistenceWarning, startupEvidence } from '../../../lib/cli/tasks/launch-failure.mjs';
+import { gateDiagnosis, persistenceWarning, startupEvidence } from '../../../lib/cli/tasks/launch-failure.mjs';
 import { readExitMarkers, stripSessionLogPrefix } from '../../../lib/runtime/child-exit.mjs';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
@@ -22,7 +27,15 @@ export async function readAttemptEvidence(file, start, end, maxBytes = evidenceB
     const excerpt = buffer.toString('utf8');
     const firstNewline = excerpt.indexOf('\n');
     const text = offset === start ? excerpt : firstNewline < 0 ? '' : excerpt.slice(firstNewline + 1);
-    return { available: true, bounded: offset > start || (Number.isFinite(end) && end > info.size), text };
+    // A long attempt can push preflight outside the log tail. Extract only
+    // typed configuration from the prefix, never failure markers or raw text.
+    let initialLimit;
+    if (offset > start) {
+      const prefix = Buffer.alloc(Math.min(128 * 1024, stop - start));
+      const read = await handle.read(prefix, 0, prefix.length, start);
+      for (const line of prefix.toString('utf8', 0, read.bytesRead).split('\n').slice(0, -1)) initialLimit = readAgentLimit(stripSessionLogPrefix(line)) ?? initialLimit;
+    }
+    return { available: true, bounded: offset > start || (Number.isFinite(end) && end > info.size), text, ...(initialLimit && { initialLimit }) };
   } catch {
     return { available: false };
   } finally {
@@ -49,23 +62,60 @@ function mostRepeated(counts, minimum) {
 // Only top-level stdout events describe the active run. Tool results may
 // themselves contain event objects copied from a different execution.
 function streamActivity(lines) {
+  const provider = providerObservations();
   let turns = 0;
+  let reconnects = 0;
+  let failedCommands = 0;
+  let failedTools = 0;
+  let splitEvents = 0;
+  let incompleteEvents = 0;
+  const unresolved = new Set();
+  let recoveredActions = 0;
   let turnOpen = false;
   let assistantMessages = 0;
   let reportedTurns = 0;
   const legacy = [];
   const pending = new Set();
   const commands = new Map();
-  for (const line of lines) {
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
     const message = line.replace(/^\[STDOUT\]\s*/i, '');
-    if (!message.startsWith('{')) continue;
+    if (!message.startsWith('{')) {
+      provider.diagnostic(line);
+      continue;
+    }
     let event;
     try {
       event = JSON.parse(message);
     } catch {
-      continue;
+      if (!/^\{\s*"type"\s*:\s*"item\.completed"/.test(message)) continue;
+      const tail = lines[index + 1]?.replace(/^\[STDOUT\]\s*/i, '');
+      if (!tail || tail.startsWith('{') || message.length + tail.length > 262144) {
+        incompleteEvents++;
+        continue;
+      }
+      try {
+        event = JSON.parse(message + tail);
+        if (event.type !== 'item.completed' || !event.item) throw new Error('Invalid event');
+        index++;
+        splitEvents++;
+      } catch {
+        incompleteEvents++;
+        continue;
+      }
     }
+    provider.stream(event);
     if (!(typeof event.type === 'string' && event.type.startsWith('item.')) && /"(?:command|cmd)"\s*:/.test(message)) legacy.push(message);
+    if (event.type === 'error' && /^Reconnecting\.{3}\s+\d+\/\d+/.test(event.message)) reconnects++;
+    if (event.type === 'item.completed' && ['command_execution', 'mcp_tool_call'].includes(event.item?.type)) {
+      const item = event.item;
+      const key = item.command ? JSON.stringify(item.command) : item.tool ? JSON.stringify([item.server, item.tool, item.arguments]) : null;
+      if (item.status === 'failed' || (Number.isInteger(item.exit_code) && item.exit_code !== 0)) {
+        if (item.type === 'command_execution') failedCommands++;
+        else failedTools++;
+        if (key && unresolved.size < 4096) unresolved.add(key);
+      } else if (key && (item.exit_code === 0 || item.status === 'completed') && unresolved.delete(key)) recoveredActions++;
+    }
     if (event.type === 'assistant') assistantMessages++;
     if (Number.isSafeInteger(event.num_turns)) reportedTurns = Math.max(reportedTurns, event.num_turns);
     if (event.type === 'thread.started') {
@@ -95,14 +145,18 @@ function streamActivity(lines) {
   // Other tools emit unpaired commands. Keep their existing threshold.
   const unpaired = repeatedCount(legacy.join('\n'), /"(?:command|cmd)"\s*:\s*("(?:[^"\\\n]|\\.){1,500}"|\[[^\n]{1,500}?\])/g, 20);
   const repeatedCommands = [...mostRepeated(commands, 2), ...unpaired].sort((a, b) => b - a).slice(0, 3);
-  return { turns: Math.max(turns, assistantMessages, reportedTurns), repeatedCommands };
+  return { provider: provider.summary(), turns: Math.max(turns, assistantMessages, reportedTurns), repeatedCommands, reconnects, failedCommands, diagnostics: { failedTools, splitEvents, incompleteEvents, recoveredActions, unconfirmedActions: unresolved.size } };
 }
 
-export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt) {
+export function summarizeTaskEvidence({ available, bounded, text = '', initialLimit }, attempt) {
   const signature = classifyTaskFailure(attempt, text);
   const launchFailure = persistenceWarning(attempt.exitReason);
   const launch = {};
-  if (attempt.startup) launch.startup = startupEvidence(attempt.startup);
+  if (attempt.startup) {
+    launch.startup = startupEvidence(attempt.startup);
+    const diagnosis = gateDiagnosis(launch.startup, attempt.exitCode);
+    if (diagnosis) launch.diagnosis = diagnosis;
+  }
   if (launchFailure) {
     launch.launchFailure = launchFailure;
     // Unlimited launches can have a timed gate. Its fallback may run the
@@ -110,9 +164,19 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
     const command = String(attempt.command ?? '');
     if (command.includes('/tmp/hive-mind-disk-baseline-') && command.includes('while [ ! -e "$gate" ];') && launchFailure.running === false) launch.taskNeverStarted = true;
   }
+  const worker = latestWorker(text || '', attempt, Date.now());
+  if (worker) launch.worker = worker;
+  if (attempt.memoryReports) launch.memoryReports = sessionEvidence(attempt).memoryReports;
+  if (attempt.stopOutcome) launch.stopOutcome = attempt.stopOutcome;
   if (!available) return { available, signature, ...launch };
+  if (initialLimit) launch.codexAgentLimit = initialLimit;
   const lines = text.split('\n').map(stripSessionLogPrefix);
+  for (const line of lines) {
+    const limit = readAgentLimit(line);
+    if (limit) launch.codexAgentLimit = limit;
+  }
   const activity = streamActivity(lines);
+  if (Object.keys(activity.provider).length) launch.providerEvidence = activity.provider;
   const output = lines.filter(line => !/^\s*(?:[[{}"\]]|[-+]\s)|"\w+"\s*:/.test(line));
   const plainTurns = output.reduce((maximum, line) => Math.max(maximum, Number(/Session num_turns:\s*(\d{1,8})\b/.exec(line)?.[1] ?? 0)), 0);
   const turns = Math.max(plainTurns, activity.turns);
@@ -123,12 +187,21 @@ export function summarizeTaskEvidence({ available, bounded, text = '' }, attempt
   }
   const noChanges = output.some(line => /^(?:\S+Z\s+)?\s*(?:💬 Posted:\s*)?No changes were produced\b/.test(line));
   const event = parseSolveProgressEvent(text);
-  const confirmed = attempt.exitCode === 0 && event?.phase === 'finished' && event.decision === 'success' && ['auto-merged', 'mergeable'].includes(event.reason);
-  const providerRetries = new Set(output.filter(line => line.includes('responses_retry: retrying response stream'))).size;
+  const reason = stopCode(text);
+  if (attempt.stopOutcome || reason) launch.stopOutcome = attempt.stopOutcome || { reason };
+
+  const confirmed = attempt.exitCode === 0 && event?.phase === 'finished' && event.decision === 'success' && ['auto-merged', 'merged', 'mergeable'].includes(event.reason);
+  const providerRetries = new Set(lines.filter(line => /^(?:\[STDERR\]\s*)?[^{}"\n]{0,300}responses_retry: retrying response stream/.test(line))).size;
   const retries = output.filter(line => /Retry \d+ in .{1,240}\((?:session preserved|resume requested)\b/.test(line)).length;
-  const reconnects = output.filter(line => line.includes('Reconnecting... waiting for network')).length;
-  const { repeatedCommands } = activity;
+  const reconnects = activity.reconnects + output.filter(line => line.includes('Reconnecting... waiting for network')).length;
+  const { repeatedCommands, failedCommands } = activity;
+  const counts = Object.fromEntries(Object.entries(activity.diagnostics).filter(([, n]) => n));
+  if (Object.keys(counts).length) launch.toolEvidence = counts;
+  const githubRetryExhaustions = output.filter(line => /\b(?:gh )?pr diff\b.{0,300}exhausted|exhausted.{0,200}\b(?:gh )?pr diff\b/i.test(line)).length;
+  const githubRetries = output.filter(line => /\bgh (?:pr|issue|api|run)\b.{0,300}retrying/i.test(line)).length;
+  const httpFallbacks = output.filter(line => /falling back to (?:http|https)/i.test(line)).length;
+  const progressIncomplete = !confirmed && lines.some(line => line.startsWith('[HIVE-MIND SOLVE]'));
   const repeatedToolCalls = repeatedCount(text, /"type"\s*:\s*"mcp_tool_call"[^\n]{0,200}?("server"\s*:\s*"[^"\n]{1,100}"[^\n]{0,100}?"tool"\s*:\s*"[^"\n]{1,200}"[^\n]{0,100}?"arguments"\s*:\s*\{[^{}\n]{0,300}\})/g, 20);
   const repeatedMessages = repeatedCount(text, /"type"\s*:\s*"(?:agent_message|text)"[^\n]{0,200}?"text"\s*:\s*"((?:[^"\\\n]|\\.){1,300})"/g, 10);
-  return { available, bounded, signature, ...launch, ...(child && { child }), ...(hasCodexUpdateFailure(text) && { codexUpdateFailed: true }), turns, noChanges, ...(providerRetries && { providerRetries }), ...(confirmed && { confirmedSuccess: true }), possibleFalseSuccess: attempt.exitCode === 0 && !confirmed && (noChanges || (turns >= 1 && turns <= 2)), retries, reconnects, repeatedCommands, repeatedToolCalls, repeatedMessages };
+  return { available, bounded, signature, ...launch, ...(child && { child }), ...(hasCodexUpdateFailure(text) && { codexUpdateFailed: true }), turns, noChanges, ...(providerRetries && { providerRetries }), ...(confirmed && { confirmedSuccess: true }), ...(failedCommands && { failedCommands }), ...(githubRetryExhaustions && { githubRetryExhaustions }), ...(githubRetries && { githubRetries }), ...(httpFallbacks && { httpFallbacks }), possibleFalseSuccess: attempt.exitCode === 0 && !confirmed && (noChanges || progressIncomplete), retries, reconnects, repeatedCommands, repeatedToolCalls, repeatedMessages };
 }

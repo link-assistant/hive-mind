@@ -1,3 +1,6 @@
+import { commentUrlFor } from '../../git-hosting/hosts.mjs';
+import { withLaunchConfirmation } from '../../../recovery/tool-start.mjs';
+import { toolMemoryReport, monitorOwnsInterruption } from './memory-interruption.mjs';
 import { emitSolveProgress } from './progress.mjs';
 import { pullUrlFor as hostingPullUrl } from '../../git-hosting/context.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
@@ -61,7 +64,9 @@ export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv =
   };
   const WORK_DONE_REASON = 'the pull request is already merged, so the work is complete';
   const maxAttempts = resolveSessionKillResumeAttempts({ argv, env });
+  let memory;
   const announce = async body => {
+    if (memory) return;
     if (!$ || !owner || !repo || !prNumber) return;
     try {
       const posted = await postComment({ $, owner, repo, targetNumber: prNumber, body, commentId });
@@ -80,7 +85,14 @@ export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv =
       await log(`ℹ️ Working process killed, but ${WORK_DONE_REASON}. No recovery is needed.`);
       return { toolResult: result, attemptsUsed: used, resumed, workDone: true };
     }
-    if (resolveOnSessionKillPolicy({ argv, env }) !== 'resume') break;
+    const enabled = resolveOnSessionKillPolicy({ argv, env }) === 'resume';
+    const target = $ && owner && repo && prNumber ? hostingPullUrl(owner, repo, prNumber) : null;
+    memory = toolMemoryReport({ result, used, maxAttempts, at: new Date(now()).toISOString(), target, managed: monitorOwnsInterruption(result, env), attach: !!(argv.attachLogs || argv['attach-logs']), post: postComment === postTrackedComment ? undefined : (body, id) => postComment({ $, owner, repo, targetNumber: prNumber, body, commentId: id }) });
+    if (memory) {
+      memory.item.stopped = !enabled || used >= maxAttempts || typeof runIteration !== 'function';
+      await memory.send();
+    }
+    if (!enabled) break;
     if (used >= maxAttempts || typeof runIteration !== 'function') {
       const reason = used >= maxAttempts ? `automatic recovery budget ${used}/${maxAttempts} is spent` : 'no retry execution callback is available';
       await log(`⚠️ Working process killed; ${reason}. No further retry is scheduled.`);
@@ -96,12 +108,21 @@ export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv =
     restart = null;
     const record = async (phase, fields = {}) => {
       const event = { kind: 'tool', restart, phase, attempt: used, startedAt, sessionName: sessionId, at: new Date(now()).toISOString(), ...fields };
+      if (memory) {
+        event.memory = { kills: memory.item.kills, delta: memory.item.delta, observedAt: memory.item.observedAt, confirmedAt: memory.item.startedAt };
+        if (['completed', 'cancelled', 'failed'].includes(phase)) {
+          if (memory.item.startedAt) memory.item.outcome = phase === 'completed' ? 'tool completed successfully' : 'tool attempt failed';
+          else memory.item.stopped = true;
+        }
+        await memory.send();
+      }
       await announce([RECOVERY_LIFECYCLE_MARKER, event.restart, formatRecoveryLifecycle(event)].filter(Boolean).join('\n'));
-      if (commentId) event.commentUrl = `${hostingPullUrl(owner, repo, prNumber)}#issuecomment-${commentId}`;
+      if (commentId) event.commentUrl = commentUrlFor(target, commentId);
       await log(recoveryLogLine(event));
     };
     await announce(buildToolKillWarningComment({ tool: argv.tool, sessionId, attempt: used, maxAttempts, delayMs }));
-    await log(recoveryLogLine({ kind: 'tool', phase: 'waiting', attempt: used, startedAt, delayMs, at: startedAt, ...(commentId ? { commentUrl: `${hostingPullUrl(owner, repo, prNumber)}#issuecomment-${commentId}` } : {}) }));
+    if (memory) await record('waiting', { delayMs });
+    else await log(recoveryLogLine({ kind: 'tool', phase: 'waiting', attempt: used, startedAt, delayMs, at: startedAt, ...(commentId ? { commentUrl: commentUrlFor(target, commentId) } : {}) }));
     if (delayMs > 0) {
       emitSolveProgress({ phase: 'sleeping', provider: argv.tool, reason: 'recovery-backoff', since: startedAt, nextCheck: new Date(Date.parse(startedAt) + delayMs).toISOString() });
       await log(`   ⏳ Waiting ${Math.round(delayMs / 1000)}s before resuming to spread recovery launches.`);
@@ -112,11 +133,13 @@ export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv =
       await log(`Recovery attempt ${used}/${maxAttempts} cancelled: ${WORK_DONE_REASON}.`);
       return { toolResult: result, attemptsUsed: used, resumed, workDone: true };
     }
+    // Do not stall launch on a Gist request. Join it before the final edit.
+    const trace = memory && interrupted && !env.HIVE_MIND_PARENT_SESSION_ID ? attachIntermediateSessionLog({ attachLogs: true, logPath: interrupted.path, pullRequestUrl: target, attachOptions: { memoryAttachment: true }, attachLog: options => uploadAttemptLog(interrupted, options, attachLog) }) : null;
     let timer = null;
     let heartbeat = Promise.resolve();
     try {
       if (tempDir) await prepareRecoveryWorkspace(tempDir, log);
-      if (interrupted) {
+      if (interrupted && !memory) {
         await attachIntermediateSessionLog({
           attachLogs: true,
           logPath: interrupted.path,
@@ -137,7 +160,13 @@ export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv =
       }, RECOVERY_HEARTBEAT_MS);
       timer?.unref?.();
       emitSolveProgress({ phase: 'executing', provider: argv.tool, since: new Date(now()).toISOString() });
-      result = await runIteration({ argv: sessionId ? { ...argv, resume: sessionId } : argv, feedbackLines: [localizePromptConstant(TOOL_KILL_RESUME_FEEDBACK)] });
+      const run = () => runIteration({ argv: sessionId ? { ...argv, resume: sessionId } : argv, feedbackLines: [localizePromptConstant(TOOL_KILL_RESUME_FEEDBACK)] });
+      result = memory
+        ? await withLaunchConfirmation(async () => {
+            memory.item.startedAt = new Date(now()).toISOString();
+            await record('running');
+          }, run)
+        : await run();
       resumed = true;
     } catch (error) {
       // A refused preflight never started a process with its own exit code.
@@ -150,6 +179,13 @@ export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv =
     const exitCode = result?.exitCode ?? result?.errorInfo?.exitCode ?? (isToolProcessKilled(result) ? SIGKILL_EXIT_CODE : result?.success ? 0 : null);
     const reason = result?.errorInfo?.message || result?.message || result?.error || (result?.limitReached ? 'usage limit reached' : null);
     await record(result?.success ? 'completed' : 'failed', { exitCode, reason });
+    if (trace) {
+      const upload = await trace;
+      memory.item.attachment = upload.uploaded ? 'published' : 'unavailable';
+      memory.item.links = upload.links;
+      logStart = interrupted.end;
+      await memory.send();
+    }
     await log(`Recovery attempt ${used}/${maxAttempts} ${result?.success ? 'finished successfully' : 'failed'} (exit ${exitCode ?? 'unknown'})${reason ? `: ${String(reason).slice(0, 500)}` : ''}.`);
   }
   return { toolResult: result, attemptsUsed: used, resumed, workDone: false };

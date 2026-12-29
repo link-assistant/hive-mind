@@ -1,4 +1,5 @@
-import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
+import { preparePublication } from './publication-policy.mjs';
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { isRecoveryWorkspaceBlocked } from '../../../recovery/workspace.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
 import fs from 'node:fs/promises';
@@ -303,12 +304,13 @@ export const discardUnpublishedDevelopmentLog = async ({ repositoryPath, session
     return { discarded: false, reason: 'nothing-to-discard' };
   }
 
+  const secondary = [];
   if ($ && publicationPaths.length) {
     try {
       const result = await $({ cwd: repositoryPath })`git reset -q -- ${publicationPaths}`;
-      if (result.code !== 0) throw new Error(commandOutput(result));
+      if (result.code !== 0) secondary.push(diagnoseFailure('Development log unstage', result));
     } catch (error) {
-      await log?.(`⚠️  Could not unstage development log artifacts: ${error.message}`, { level: 'warning' });
+      secondary.push(diagnoseFailure('Development log unstage', error));
     }
   }
 
@@ -323,8 +325,13 @@ export const discardUnpublishedDevelopmentLog = async ({ repositoryPath, session
       });
     }
   } catch (error) {
-    await log?.(`⚠️  Could not restore unpublished development log artifacts in ${sessionRelativeDirectory}: ${error.message}`, { level: 'warning' });
-    return { discarded: false, reason: 'unremovable' };
+    secondary.push(diagnoseFailure('Development log restoration', error));
+    for (const cause of secondary) await log?.(cause.message, { level: 'warning' });
+    return { discarded: false, reason: 'unremovable', secondary };
+  }
+  if (secondary.length) {
+    for (const cause of secondary) await log?.(cause.message, { level: 'warning' });
+    return { discarded: false, reason: 'still-staged', secondary };
   }
 
   await log?.(`🧹 Discarded unpublished development log artifacts in ${sessionRelativeDirectory}`);
@@ -351,6 +358,7 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
   const installedFiles = [];
   let sessionPrepared = false;
   let stagingAttempted = false;
+  let committed = false;
   let keepPreparation = false;
   const discardArtifacts = async () => {
     const cleanup = await discardUnpublishedDevelopmentLog({
@@ -366,6 +374,13 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
     return cleanup;
   };
 
+  const rejected = async (stage, failure) => {
+    const diagnosis = diagnoseFailure(stage, failure);
+    await log?.(diagnosis.message, { level: 'warning' });
+    const cleanup = await discardArtifacts();
+    diagnosis.secondary.push(...(cleanup.secondary || []));
+    return { ...artifacts, committed: false, pushed: false, discarded: cleanup.discarded, diagnosis };
+  };
   try {
     artifactRoot = await fs.mkdtemp(path.join(repositoryPath, '.development-log-'));
     artifacts = await writeDevelopmentLogArtifacts({
@@ -399,6 +414,18 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
       }
     }
     sessionPrepared = true;
+    if ($) {
+      publicationPaths = await preparePublication(repositoryPath, $({ cwd: repositoryPath, signal: AbortSignal.timeout(30000) }), artifactRoot, artifacts);
+      if (!publicationPaths.length) {
+        await log?.('Development log skipped by target ignore policy');
+        await discardArtifacts();
+        return { skipped: 'ignored', committed: false, pushed: false };
+      }
+      for (const warning of artifacts.hookWarnings || []) await log?.(warning.message, { level: 'warning' });
+      await verifyDevelopmentLogFile(path.join(artifactRoot, artifacts.metadataRelativePath), artifacts.metadataRelativePath);
+      if (artifacts.omitted.length) await log?.('Development log evidence pending retrieval. Keep the workspace and verify the manifest objects before cleanup.', { level: 'warning' });
+    }
+
     for (const relativePath of publicationPaths) {
       const destination = path.join(repositoryPath, relativePath);
       const previous = path.join(artifactRoot, `previous-${path.basename(relativePath)}`);
@@ -423,36 +450,27 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
     if (!$) return { ...artifacts, committed: false, pushed: false };
 
     stagingAttempted = true;
-    const addResult = await $({ cwd: repositoryPath })`git add -f -- ${publicationPaths}`;
-    if (addResult.code !== 0) {
-      await log?.(`⚠️  Could not stage development log: ${commandOutput(addResult)}`, { level: 'warning' });
-      await discardArtifacts();
-      return { ...artifacts, committed: false, pushed: false, discarded: true };
-    }
+    const addResult = await $({ cwd: repositoryPath })`git add -- ${publicationPaths}`;
+    if (addResult.code !== 0) return await rejected('Development log staging', addResult);
 
     const diffResult = await $({ cwd: repositoryPath })`git diff --cached --quiet -- ${publicationPaths}`;
     if (diffResult.code === 0) {
       await log?.('ℹ️  Development log artifacts already committed');
       return { ...artifacts, committed: false, pushed: false };
     }
-    if (diffResult.code !== 1) {
-      await log?.(`⚠️  Could not inspect staged development log changes: ${commandOutput(diffResult)}`, { level: 'warning' });
-      await discardArtifacts();
-      return { ...artifacts, committed: false, pushed: false, discarded: true };
-    }
+    if (diffResult.code !== 1) return await rejected('Development log staged comparison', diffResult);
 
+    const checked = await $({ cwd: repositoryPath, signal: AbortSignal.timeout(30000) })`git diff --cached --check -- ${publicationPaths}`;
+    if (checked.code !== 0) return await rejected('Development log staged whitespace validation', checked);
     const commitMessage = prNumber ? `Add development log for issue #${issueNumber} PR #${prNumber}` : `Add development log for issue #${issueNumber}`;
     const commitResult = await $({ cwd: repositoryPath })`git commit -m ${commitMessage} -- ${publicationPaths}`;
-    if (commitResult.code !== 0) {
-      await log?.(`⚠️  Could not commit development log: ${commandOutput(commitResult)}`, { level: 'warning' });
-      await discardArtifacts();
-      return { ...artifacts, committed: false, pushed: false, discarded: true };
-    }
+    if (commitResult.code !== 0) return await rejected('Development log commit', commitResult);
 
     // Preserve the files if later logging or pushing fails after the commit.
     installedFiles.length = 0;
     sessionPrepared = false;
     stagingAttempted = false;
+    committed = true;
     await log?.('✅ Development log committed');
 
     if (!branchName) {
@@ -460,19 +478,34 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
       return { ...artifacts, committed: true, pushed: false };
     }
 
-    const pushResult = await $({ cwd: repositoryPath })`git push origin ${branchName} 2>&1`;
-    if (pushResult.code !== 0) {
-      await log?.(`⚠️  Could not push development log commit: ${commandOutput(pushResult)}`, { level: 'warning' });
-      return { ...artifacts, committed: true, pushed: false };
+    const git = $({ cwd: repositoryPath, signal: AbortSignal.timeout(30000) });
+    const ref = 'refs/heads/' + branchName;
+    const branch = await git`git symbolic-ref HEAD`;
+    const head = await git`git rev-parse HEAD`;
+    const sha = head.stdout?.toString().trim() || '';
+    if (branch.code !== 0 || String(branch.stdout).trim() !== ref || head.code !== 0 || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha)) {
+      await log?.('Development log committed locally. Could not verify the checked-out branch. Push skipped.', { level: 'warning' });
+      return { ...artifacts, committed, pushed: false };
     }
-
-    await log?.('✅ Development log pushed');
-    return { ...artifacts, committed: true, pushed: true };
+    const push = await git`git push origin ${sha + ':' + ref}`;
+    // A lost transport reply can still mean the remote accepted the commit.
+    const remote = await git`git ls-remote --exit-code --refs origin ${ref}`;
+    const pushed = remote.code === 0 && String(remote.stdout).trim() === sha + '\t' + ref;
+    if (!pushed) {
+      const diagnosis = diagnoseFailure('Development log remote verification', push.code !== 0 ? push : remote.code !== 0 ? remote : 'Remote branch has a different head');
+      await log?.('⚠️  ' + diagnosis.message, { level: 'warning' });
+      return { ...artifacts, committed, commitSha: sha, pushed: false, diagnosis };
+    }
+    await log?.('✅ Development log pushed and verified');
+    return { ...artifacts, committed, commitSha: sha, pushed: true };
   } catch (error) {
-    await log?.(`⚠️  Development log collection failed: ${error.message}`, { level: 'warning' });
+    const diagnosis = diagnoseFailure(committed ? 'Development log push' : 'Development log collection', error);
+    await log?.('⚠️  ' + diagnosis.message, { level: 'warning' });
+    if (committed) return { ...artifacts, committed, pushed: false, diagnosis };
     const cleanup = await discardArtifacts();
-    return { skipped: 'error', error, discarded: cleanup.discarded };
+    diagnosis.secondary.push(...(cleanup.secondary || []));
+    return { skipped: 'error', error, diagnosis, discarded: cleanup.discarded };
   } finally {
-    if (artifactRoot && !keepPreparation) await fs.rm(artifactRoot, { recursive: true, force: true });
+    if (artifactRoot && !keepPreparation) await fs.rm(artifactRoot, { recursive: true, force: true }).catch(error => log?.(diagnoseFailure('Temporary artifact cleanup', error).message, { level: 'warning' }));
   }
 };

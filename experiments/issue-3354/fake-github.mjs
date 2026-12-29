@@ -48,6 +48,7 @@ export function createFakeGitHub(state) {
   const graphql = args => {
     const query = field(args, 'query') || '';
     const key = `${field(args, 'owner')}/${field(args, 'repo')}#${field(args, 'number')}`.toLowerCase();
+    if (query.includes('issueOrPullRequest') && !query.includes('subIssues')) return json({ data: { repository: { issueOrPullRequest: { __typename: state.prs[key] ? 'PullRequest' : 'Issue' } } } });
     if (query.includes('closingIssuesReferences')) {
       const nodes = (state.prs[key]?.linked || []).map(linked => ({ number: split(linked).number, repository: { nameWithOwner: linked.split('#')[0] } }));
       return json([{ data: { repository: { pullRequest: { closingIssuesReferences: { nodes, pageInfo: { hasNextPage: false } } } } } }]);

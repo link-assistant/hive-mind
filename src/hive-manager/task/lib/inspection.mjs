@@ -1,3 +1,6 @@
+import { correlatedEvents } from './correlated-events.mjs';
+import { discoverTaskLinks } from '../../../lib/sessions/task-links.mjs';
+import { taskLink } from '../../../lib/sessions/task-target.mjs';
 import { HiveManagerError } from '../../lib/error.mjs';
 import { stoppedAttempt, memoryFailure, classifyTaskFailure } from '../../../lib/cli/tasks/failure-signature.mjs';
 import { readAttemptEvidence, summarizeTaskEvidence } from './evidence.mjs';
@@ -86,7 +89,10 @@ export function readSelectedAttempt(task, attempts, attempt, maxBytes) {
 }
 
 export async function attemptEvidence(task, attempts, attempt, maxBytes) {
-  return summarizeTaskEvidence(await readSelectedAttempt(task, attempts, attempt, maxBytes), attempt);
+  const excerpt = await readSelectedAttempt(task, attempts, attempt, maxBytes);
+  const context = taskLink(task.url || task.issueUrl || task.prUrl);
+  const links = context && excerpt.available ? discoverTaskLinks(excerpt.text, context) : {};
+  return { ...summarizeTaskEvidence(excerpt, attempt), ...links };
 }
 
 // Read only the end of failed signal attempts, within their own log offsets.
@@ -210,5 +216,5 @@ export async function collectTaskEvidence(tasks, selection) {
   const { task, attempts, entry } = selectAttempt(tasks, selection);
   if (!entry) throw new HiveManagerError('ATTEMPT_NOT_FOUND', 'No recorded attempt has the selected number.');
   const evidence = await attemptEvidence(task, attempts, entry);
-  return { id: task.uuid, attempt: entry.number, status: entry.status, exitCode: entry.exitCode ?? null, startedAt: timestamp(entry.startedAt), finishedAt: timestamp(entry.endTime ?? entry.finishedAt), evidence };
+  return { id: task.uuid, sessionId: task.sessionId, operation: task.operation, issueUrl: task.issueUrl || evidence.issueUrl, prUrl: task.prUrl || evidence.prUrl, attempt: entry.number, status: entry.status, exitCode: entry.exitCode ?? null, startedAt: timestamp(entry.startedAt), finishedAt: timestamp(entry.endTime ?? entry.finishedAt), controller: await correlatedEvents(task, entry), evidence };
 }

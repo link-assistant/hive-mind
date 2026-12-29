@@ -1,3 +1,4 @@
+import { beginProgress, updateProgress } from '../progress.mjs';
 import { withTarget } from '../../git-hosting/context.mjs';
 import { buildUserMention } from '../buildUserMention.mjs';
 import { getLinoYargsFactory } from '../../cli/arguments.mjs';
@@ -147,12 +148,8 @@ function buildTaskIssueCreationUsage(commandDisplay) {
   return [`Usage: ${commandDisplay} <repository-url> followed by issue text.`, '', `Or reply to a message containing a repository URL and issue text with \`${commandDisplay}\`.`, '', 'To split an existing issue, use `/split <issue-url>` or `/task --split <issue-url>`.'].join('\n');
 }
 
-async function editTelegramMessage(ctx, message, text) {
-  try {
-    await ctx.telegram.editMessageText(message.chat.id, message.message_id, undefined, text, { disable_web_page_preview: true });
-  } catch (error) {
-    console.error(`[telegram-task-command] Failed to edit status message: ${error.message}`);
-  }
+function editTelegramMessage(ctx, message, text) {
+  return updateProgress(ctx, message, text, { parse_mode: undefined, disable_web_page_preview: true });
 }
 
 // Issue #378: inject --language LOCALE into spawn args if no language flag is
@@ -224,9 +221,10 @@ export function registerTaskCommands(bot, options) {
       }
 
       const createIssueFn = generatedIssueMode.mode === FIX_MODE_CI_CD ? createCiCdIssueFn : createUpdateDependenciesIssueFn;
-      const statusMessage = await ctx.reply(`Collecting ${generatedIssueMode.context} context and creating an issue in ${built.repository.fullName}...`, {
+      const statusMessage = await beginProgress(ctx, `Collecting ${generatedIssueMode.context} context and creating an issue in ${built.repository.fullName}...`, {
         reply_to_message_id: ctx.message.message_id,
         disable_web_page_preview: true,
+        parse_mode: undefined,
       });
 
       try {
@@ -262,17 +260,16 @@ export function registerTaskCommands(bot, options) {
         return;
       }
 
-      const statusMessage = await ctx.reply(`Creating issue in ${creation.repository.fullName}...`, {
+      const statusMessage = await beginProgress(ctx, `Creating issue in ${creation.repository.fullName}...`, {
         reply_to_message_id: ctx.message.message_id,
         disable_web_page_preview: true,
+        parse_mode: undefined,
       });
 
+      const input = { repository: creation.repository, title: creation.title, body: creation.issueText };
+      if (ctx.intake?.createIssue) return ctx.intake.createIssue(input, options.createTaskIssue);
       try {
-        const createdIssue = await createTaskIssueFn({
-          repository: creation.repository,
-          title: creation.title,
-          body: creation.issueText,
-        });
+        const createdIssue = await createTaskIssueFn(input);
         await editTelegramMessage(ctx, statusMessage, `Created issue:\n${createdIssue.url}\n\nReply to this message with /solve to start a solution.`);
       } catch (error) {
         await editTelegramMessage(ctx, statusMessage, `Error creating issue:\n${error.message || String(error)}`);
@@ -320,7 +317,7 @@ export function registerTaskCommands(bot, options) {
     const taskLocale = resolveLocale ? resolveLocale(ctx) : null;
     const argsForExec = injectLanguageIfMissing(filteredArgs, taskLocale);
     if (await options.delegation?.delegate('task', argsForExec, text => safeReply(ctx, text, { reply_to_message_id: ctx.message.message_id }))) return;
-    const startingMessage = await safeReply(ctx, formatStartingWorkSessionMessage({ infoBlock }), { reply_to_message_id: ctx.message.message_id });
+    const startingMessage = await beginProgress(ctx, formatStartingWorkSessionMessage({ infoBlock }), {}, safeReply);
     await submitWork(ctx, startingMessage, 'task', argsForExec, infoBlock, perCommandIsolation || null, getTaskToolFromArgs(argsForExec), taskUrlContext);
   }
 

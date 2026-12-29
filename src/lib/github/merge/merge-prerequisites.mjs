@@ -141,6 +141,12 @@ export const findMergePrerequisiteDeclarations = (text, { owner, repo, selfNumbe
   const isSelf = ref => ref.owner?.toLowerCase() === String(owner || '').toLowerCase() && ref.repo?.toLowerCase() === String(repo || '').toLowerCase() && (ref.type ? Number(selfNumbers[ref.type === 'pull' ? 0 : 1]) === ref.number : self.has(ref.number));
   const declarations = [];
   for (const line of proseLines(text)) {
+    // Acceptance is independent of issue state and green automated checks.
+    // Never resolve an explicit hold just because a nearby link has closed.
+    if (/\b(?:acceptance(?: criteria)?(?: and [^.!?\n]{1,100})? (?:is|remains?|are) (?:incomplete|open|pending|blocked|unverified)|goal status:\s*blocked|(?:keep|leave) (?:this |the )?(?:pr|pull request) unmerged|do not merge (?:this|yet))\b/i.test(line)) {
+      declarations.push({ text: 'Acceptance remains open. Verify outstanding requirements before merging.', references: [] });
+      continue;
+    }
     const declaration = matchDeclaration(line);
     if (!declaration) continue;
     // Issue-closing lines ("Fixes #12") are never prerequisites, even when they mention one.
@@ -189,12 +195,16 @@ export const checkReferenceState = async (reference, commandRunner) => {
 export const checkMergePrerequisites = async ({ owner, repo, prNumber, issueNumber, commandRunner }) => {
   const context = { owner, repo, selfNumbers: [prNumber, issueNumber] };
   const pullRequest = await readJson(commandRunner, run => run`gh api repos/${owner}/${repo}/pulls/${prNumber}`);
-  const comments = await readJson(commandRunner, run => run`gh api ${conversationPath(owner, repo, prNumber)} --paginate`);
+  const pages = await readJson(commandRunner, run => run`gh api ${conversationPath(owner, repo, prNumber)} --paginate --slurp`);
+  const comments = Array.isArray(pages) && pages.every(Array.isArray) ? pages.flat() : null;
+  const ok = typeof pullRequest?.body === 'string' || pullRequest?.body === null;
+
   const sources = [
     { source: 'pull request description', text: pullRequest?.body || '' },
     { source: 'working session summary', text: latestSessionSummary(comments) },
   ];
   const prerequisites = [];
+  if (!ok || !comments) prerequisites.push({ source: !ok ? 'pull request description' : 'working session summary', text: 'Acceptance could not be checked. Retry the GitHub lookup.', references: [], resolved: false });
   const stateCache = new Map();
   for (const { source, text } of sources) {
     for (const declaration of findMergePrerequisiteDeclarations(text, context)) {
@@ -209,7 +219,7 @@ export const checkMergePrerequisites = async ({ owner, repo, prNumber, issueNumb
       prerequisites.push({ source, text: declaration.text, references, resolved });
     }
   }
-  return { ok: pullRequest !== null, prerequisites, unresolved: prerequisites.filter(prerequisite => !prerequisite.resolved) };
+  return { ok: ok && Boolean(comments), prerequisites, unresolved: prerequisites.filter(prerequisite => !prerequisite.resolved) };
 };
 
 const describeReference = reference => `[${reference.owner}/${reference.repo}#${reference.number}](${reference.url}) is ${reference.state === 'unknown' ? 'in an unknown state (it could not be read)' : reference.state === 'merged' ? 'merged' : reference.kind === 'pull request' ? `${reference.state} and not merged` : reference.state}`;

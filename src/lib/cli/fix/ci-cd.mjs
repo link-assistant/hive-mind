@@ -443,7 +443,7 @@ export const CI_CD_ISSUE_LABELS = Object.freeze(['bug']);
  * collected to build it (commit, languages, template ranking) follows as a
  * collapsed context block so it stays available without displacing the prompt.
  */
-export function buildCiCdIssueBody({ repository, defaultBranch, commit, runs, languages, runsSource = 'commit', omittedOptions = FIX_FORWARDED_SOLVE_OPTIONS }) {
+export function buildCiCdIssueBody({ repository, defaultBranch, commit, runs, languages, runsSource = 'commit', coverage = null, omittedOptions = FIX_FORWARDED_SOLVE_OPTIONS }) {
   const { sortedTemplates } = mapLanguagesToTemplates(languages);
   // One row per workflow, including when the combined-history fallback returns
   // multiple runs across many commits (issue #2125).
@@ -459,7 +459,36 @@ export function buildCiCdIssueBody({ repository, defaultBranch, commit, runs, la
   const runsHeading = runsSource === 'branch' ? promptText('prompt.templates.fix-ci-cd.buildCiCdIssueBody.text14', { value1: String(defaultBranch || promptText('prompt.templates.fix-ci-cd.buildCiCdIssueBody.text13')) }) : promptText('prompt.templates.fix-ci-cd.buildCiCdIssueBody.text15');
   const runsEmptyMessage = runsSource === 'branch' ? promptText('prompt.templates.fix-ci-cd.buildCiCdIssueBody.text17', { value1: String(defaultBranch || promptText('prompt.templates.fix-ci-cd.buildCiCdIssueBody.text16')) }) : promptText('prompt.templates.fix-ci-cd.buildCiCdIssueBody.text18');
 
-  const sections = [`### ${runsHeading}`, '', buildRunsSection(uniqueRuns, { emptyMessage: runsEmptyMessage, includeCommit: runsSource === 'branch' }), '', buildStandardPrompt({ templatesSorted: sortedTemplates, omittedOptions }), '', '---', '', '<details>', promptText('prompt.templates.fix-ci-cd.buildCiCdIssueBody.text19'), '', `- **Repository:** [${repository?.fullName}](${repository?.url})`, promptText('prompt.templates.fix-ci-cd.buildCiCdIssueBody.text20', { value1: String(defaultBranch || 'unknown') }), promptText('prompt.templates.fix-ci-cd.buildCiCdIssueBody.text21', { commitLine: String(commitLine) }), promptText('prompt.templates.fix-ci-cd.buildCiCdIssueBody.text22', { total: String(total), failing: String(failing) }), '', promptText('prompt.templates.fix-ci-cd.buildCiCdIssueBody.text23'), '', buildLanguagesSection(languages), '', promptText('prompt.templates.fix-ci-cd.buildCiCdIssueBody.text24'), '', buildTemplatesSection(languages), '', '</details>'];
+  const gap = coverage && coverage.state !== 'complete' ? `Actions history is ${coverage.state}. Check Actions read access and inspect the current branch and commit runs before drawing conclusions.` : '';
+  const sections = [
+    `### ${runsHeading}`,
+    ...(gap ? ['', gap] : []),
+    ...(coverage?.otherBranches ? ['', `Excluded ${coverage.otherBranches} run(s) for this commit on other branches.`] : []),
+    '',
+    gap && !total ? '' : buildRunsSection(uniqueRuns, { emptyMessage: runsEmptyMessage, includeCommit: runsSource === 'branch' }),
+    '',
+    buildStandardPrompt({ templatesSorted: sortedTemplates, omittedOptions }),
+    '',
+    '---',
+    '',
+    '<details>',
+    promptText('prompt.templates.fix-ci-cd.buildCiCdIssueBody.text19'),
+    '',
+    `- **Repository:** [${repository?.fullName}](${repository?.url})`,
+    promptText('prompt.templates.fix-ci-cd.buildCiCdIssueBody.text20', { value1: String(defaultBranch || 'unknown') }),
+    promptText('prompt.templates.fix-ci-cd.buildCiCdIssueBody.text21', { commitLine: String(commitLine) }),
+    gap && !total ? '- **CI/CD runs found:** unknown' : promptText('prompt.templates.fix-ci-cd.buildCiCdIssueBody.text22', { total: String(total), failing: String(failing) }),
+    '',
+    promptText('prompt.templates.fix-ci-cd.buildCiCdIssueBody.text23'),
+    '',
+    buildLanguagesSection(languages),
+    '',
+    promptText('prompt.templates.fix-ci-cd.buildCiCdIssueBody.text24'),
+    '',
+    buildTemplatesSection(languages),
+    '',
+    '</details>',
+  ];
 
   return sections.join('\n');
 }

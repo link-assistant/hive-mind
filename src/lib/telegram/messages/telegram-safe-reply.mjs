@@ -1,4 +1,5 @@
 /* eslint-disable no-await-in-loop -- message chunks are sent in order */
+import { deliveryCode, deliveryContext, deliveryId, deliveryOutcome } from '../delivery.mjs';
 import { normalizeLocale, t } from '../../i18n/i18n.mjs';
 import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs';
 import { validateTelegramText } from './telegram-markdown-validator.mjs';
@@ -222,67 +223,17 @@ export function buildTelegramFormattingFallbackText(text, options = {}) {
   return `${getFormattingFallbackWarning(locale)}\n\n${stripTelegramMarkdown(text)}`;
 }
 
-function logFormattingFailure(scope, error, text, verbose = false, fallbackText = null) {
-  const message = getTelegramErrorMessage(error);
-  console.error(`[telegram-bot] ${scope}: formatted Telegram message failed: ${message}`);
-  if (verbose) {
-    const originalBytes = Buffer.byteLength(String(text ?? ''), 'utf-8');
-    console.error(`[telegram-bot] ${scope}: Failing message (${originalBytes} bytes): ${text}`);
-    // Issue #1801: when the parser rejects an entity, surface the byte offset
-    //   from the error along with a small window of the message around it to
-    //   make pinpointing the offending character trivial on the next iteration.
-    const offsetMatch = /byte offset (\d+)/i.exec(message);
-    if (offsetMatch) {
-      const offset = Number(offsetMatch[1]);
-      const buf = Buffer.from(String(text ?? ''), 'utf-8');
-      const start = Math.max(0, offset - 32);
-      const end = Math.min(buf.length, offset + 32);
-      // Decode the window; replacement character is used for bytes that fall
-      // mid-codepoint so we still print *something* useful.
-      const window = buf.slice(start, end).toString('utf-8');
-      console.error(`[telegram-bot] ${scope}: Byte offset ${offset} context [${start}..${end}]: ${JSON.stringify(window)}`);
-    }
-    if (fallbackText !== null) {
-      const fallbackBytes = Buffer.byteLength(String(fallbackText ?? ''), 'utf-8');
-      console.error(`[telegram-bot] ${scope}: Fallback message (${fallbackBytes} bytes): ${fallbackText}`);
-    }
-  }
+function logFormattingFailure(scope, error, text, verbose, fallbackText) {
+  if (verbose && fallbackText) console.error(`[telegram-bot] Failing message (${Buffer.byteLength(text)} bytes), Fallback message (${Buffer.byteLength(fallbackText)} bytes)`);
+  console.error(`[telegram-bot] ${scope}: formatted Telegram message failed code=${deliveryCode(error)} bytes=${Buffer.byteLength(text)}`);
 }
 
-function logMessageTooLongFailure(scope, error, text, verbose = false, fallbackText = null) {
-  const message = getTelegramErrorMessage(error);
-  console.error(`[telegram-bot] ${scope}: Telegram message exceeded ${TELEGRAM_TEXT_LIMIT} character limit: ${message}`);
-  if (verbose) {
-    const original = String(text ?? '');
-    console.error(`[telegram-bot] ${scope}: Oversized message (${original.length} chars, ${Buffer.byteLength(original, 'utf-8')} bytes): ${original}`);
-    if (fallbackText !== null) {
-      const fallback = String(fallbackText ?? '');
-      console.error(`[telegram-bot] ${scope}: Plain text fallback (${fallback.length} chars, ${Buffer.byteLength(fallback, 'utf-8')} bytes): ${fallback}`);
-    }
-  }
+function logMessageTooLongFailure(scope, error, text) {
+  console.error(`[telegram-bot] ${scope}: Telegram message exceeded ${TELEGRAM_TEXT_LIMIT} character limit code=${deliveryCode(error)} chars=${text.length}`);
 }
 
-function logChunking(scope, text, chunks, verbose = false) {
-  if (chunks.length <= 1) return;
-  const source = String(text ?? '');
-  console.warn(`[telegram-bot] ${scope}: Telegram text is ${source.length} chars (${Buffer.byteLength(source, 'utf-8')} bytes), splitting into ${chunks.length} messages (limit ${TELEGRAM_TEXT_LIMIT}).`);
-  if (verbose) {
-    chunks.forEach((chunk, index) => {
-      console.error(`[telegram-bot] ${scope}: Chunk ${index + 1}/${chunks.length} (${chunk.length} chars, ${Buffer.byteLength(chunk, 'utf-8')} bytes): ${chunk}`);
-    });
-  }
-}
-
-// Issue #2166: every outgoing Telegram text goes through this module, so this is
-// the one place where a complete audit trail of what the bot tried to send (and
-// what Telegram answered) can be produced. Without it a rejected message is
-// invisible in the logs beyond a stack trace.
-const SEND_LOG_PREVIEW_LIMIT = 300;
-let sendLogSequence = 0;
-
-function nextSendId() {
-  sendLogSequence += 1;
-  return `s${sendLogSequence}`;
+function logChunking(scope, text, chunks) {
+  if (chunks.length > 1) console.warn(`[telegram-bot] ${scope}: splitting ${text.length} characters into ${chunks.length} messages.`);
 }
 
 export function describeTelegramSendTarget(target) {
@@ -295,35 +246,24 @@ export function describeTelegramSendTarget(target) {
   return parts.length ? parts.join(' ') : 'chat=unknown';
 }
 
-function previewForLog(text, verbose) {
-  const source = String(text ?? '');
-  if (verbose || source.length <= SEND_LOG_PREVIEW_LIMIT) return JSON.stringify(source);
-  return `${JSON.stringify(source.slice(0, SEND_LOG_PREVIEW_LIMIT))}… (+${source.length - SEND_LOG_PREVIEW_LIMIT} chars)`;
-}
-
-function describeOptionsForLog(options = {}) {
-  const parseMode = options?.parse_mode ?? 'none';
-  const parts = [`parse_mode=${parseMode}`];
-  if (options?.reply_to_message_id) parts.push(`reply_to=${options.reply_to_message_id}`);
-  if (options?.message_thread_id) parts.push(`thread=${options.message_thread_id}`);
-  if (options?.reply_markup) parts.push('reply_markup=yes');
-  return parts.join(' ');
-}
-
-function logSendAttempt({ scope, target, text, options, verbose }) {
-  const id = nextSendId();
-  const source = String(text ?? '');
-  console.log(`[telegram-send] ${id} ${scope} → ${describeTelegramSendTarget(target)} ${describeOptionsForLog(options)} chars=${source.length} bytes=${Buffer.byteLength(source, 'utf-8')} text=${previewForLog(source, verbose)}`);
+function logSendAttempt({ scope, text }) {
+  const id = deliveryContext.getStore()?.id ?? deliveryId();
+  console.log(`[telegram-send] ${id} ${scope} → chars=${text.length} bytes=${Buffer.byteLength(text)}`);
   return id;
 }
 
-function logSendSuccess({ id, scope, result }) {
-  const messageId = result?.message_id ?? result?.message?.message_id ?? null;
-  console.log(`[telegram-send] ${id} ${scope} ✓ delivered${messageId === null ? '' : ` message_id=${messageId}`}`);
+function logSendSuccess({ id, scope }) {
+  console.log(`[telegram-send] ${id} ${scope} ✓ delivered`);
 }
 
 function logSendRejected({ id, scope, error }) {
-  console.error(`[telegram-send] ${id} ${scope} ✗ rejected: ${getTelegramErrorMessage(error)}`);
+  console.error(`[telegram-send] ${id} ${scope} ✗ ${deliveryOutcome(error)} code=${deliveryCode(error)}`);
+}
+
+// The outer safe helper already sanitizes, validates and handles fallbacks.
+// Avoid a second pass when Telegraf delegates to its wrapped client.
+function sendOnce(id, fn) {
+  return deliveryContext.run({ ...deliveryContext.getStore(), id, formatted: true }, fn);
 }
 
 /**
@@ -350,7 +290,7 @@ async function sendPlainTextChunks({ text, telegramOptions, scope, verbose, send
   for (const chunk of chunks) {
     const id = logSendAttempt({ scope: `${scope}:plainText`, target, text: chunk, options: plainOptions, verbose });
     try {
-      const result = await sendChunk(chunk, plainOptions);
+      const result = await sendOnce(id, () => sendChunk(chunk, plainOptions));
       logSendSuccess({ id, scope: `${scope}:plainText`, result });
       if (firstResult === undefined) firstResult = result;
     } catch (error) {
@@ -373,8 +313,8 @@ async function sendPlainTextChunks({ text, telegramOptions, scope, verbose, send
 function preflightChunk({ scope, chunk, telegramOptions, fallbackLocale, verbose }) {
   const validation = validateTelegramText(chunk, telegramOptions?.parse_mode);
   if (validation.valid) return validation;
-  console.error(`[telegram-send] ${scope}: pre-send validation rejected a ${telegramOptions?.parse_mode} message: ${validation.description}`);
-  console.error(`[telegram-send] ${scope}: byte offset ${validation.byteOffset} context: ${validation.context}`);
+  console.error(`[telegram-send] ${scope}: pre-send validation rejected a ${telegramOptions?.parse_mode} message: invalid markup`);
+  console.error(`[telegram-send] ${scope}: byte offset ${validation.byteOffset}`);
   const fallbackText = buildTelegramFormattingFallbackText(chunk, { fallbackLocale });
   logFormattingFailure(`${scope}:preflight`, { description: validation.description }, chunk, verbose, fallbackText);
   return { ...validation, fallbackText };
@@ -402,7 +342,7 @@ async function sendTelegramTextChunks({ text, telegramOptions, fallbackLocale, v
 
     const id = logSendAttempt({ scope, target, text: chunk, options: telegramOptions, verbose });
     try {
-      const result = await sendChunk(chunk, telegramOptions);
+      const result = await sendOnce(id, () => sendChunk(chunk, telegramOptions));
       logSendSuccess({ id, scope, result });
       if (firstResult === undefined) firstResult = result;
     } catch (error) {
@@ -484,7 +424,7 @@ async function editTelegramTextChunks({ text, telegramOptions, followUpTelegramO
   if (preflight.valid) {
     const id = logSendAttempt({ scope, target, text: firstChunk, options: telegramOptions, verbose });
     try {
-      const result = await editChunk(firstChunk, telegramOptions);
+      const result = await sendOnce(id, () => editChunk(firstChunk, telegramOptions));
       logSendSuccess({ id, scope, result });
       await sendRemainingEditChunks({
         chunks: remainingChunks,
@@ -532,7 +472,7 @@ async function editTelegramTextChunks({ text, telegramOptions, followUpTelegramO
     const plainId = logSendAttempt({ scope: `${scope}:plainText`, target, text: firstFallbackChunk, options: plainOptions, verbose });
     let result;
     try {
-      result = await editChunk(firstFallbackChunk, plainOptions);
+      result = await sendOnce(plainId, () => editChunk(firstFallbackChunk, plainOptions));
       logSendSuccess({ id: plainId, scope: `${scope}:plainText`, result });
     } catch (plainError) {
       logSendRejected({ id: plainId, scope: `${scope}:plainText`, error: plainError });
@@ -638,8 +578,8 @@ export function buildSafeCaptionOptions(options = {}, { scope = 'caption', verbo
   if (parseMode) {
     const validation = validateTelegramText(text, parseMode);
     if (!validation.valid) {
-      console.error(`[telegram-send] ${scope}: pre-send validation rejected a ${parseMode} caption: ${validation.description}`);
-      if (verbose) console.error(`[telegram-send] ${scope}: byte offset ${validation.byteOffset} context: ${validation.context}`);
+      console.error(`[telegram-send] ${scope}: pre-send validation rejected a ${parseMode} caption: invalid markup`);
+      if (verbose) console.error(`[telegram-send] ${scope}: byte offset ${validation.byteOffset}`);
       text = stripTelegramMarkdown(text);
       parseMode = undefined;
     }
@@ -716,7 +656,7 @@ function wrapTelegramSendMessage(telegram, defaults = {}) {
     const { telegramOptions, fallbackLocale, verbose } = splitOptions(originalOptions);
     args[2] = telegramOptions;
 
-    if (typeof text !== 'string') return await original.apply(this, args);
+    if (typeof text !== 'string' || deliveryContext.getStore()?.formatted) return await original.apply(this, args);
     const sanitizedText = await sanitizeForPublication(text);
 
     return await sendTelegramTextChunks({
@@ -747,7 +687,7 @@ function wrapTelegramEditMessageText(telegram, defaults = {}) {
     const { message_thread_id: messageThreadId, ...editOptions } = telegramOptions;
     args[4] = editOptions;
 
-    if (typeof text !== 'string') return await original.apply(this, args);
+    if (typeof text !== 'string' || deliveryContext.getStore()?.formatted) return await original.apply(this, args);
     const sanitizedText = await sanitizeForPublication(text);
 
     return await editTelegramTextChunks({

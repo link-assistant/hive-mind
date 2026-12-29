@@ -483,7 +483,8 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
     if (!credentials) {
       return {
         success: false,
-        error: 'Could not read Claude credentials. Make sure Claude is properly installed and authenticated.',
+        error: 'Could not read Claude credentials. Quota unknown.',
+        storage: true,
         failureKind: 'auth',
       };
     }
@@ -524,7 +525,9 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
         headers: requestHeaders,
         signal: AbortSignal.timeout(30000),
       },
-      { retryRateLimit: false, canRetry: checkAuthentication }
+      // The lookup journal owns prolonged outages. A single interactive
+      // probe must release capacity even if every request times out.
+      { maxAttempts: 3, retryRateLimit: false, canRetry: checkAuthentication }
     );
     // Keep transport diagnostics without recording credentials, cookies or bodies.
     if (verbose) {
@@ -645,7 +648,8 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
     if (!auth) {
       return {
         success: false,
-        error: 'Could not read Codex authentication. Make sure Codex is properly installed and authenticated.',
+        error: 'Could not read Codex authentication. Quota unknown.',
+        storage: true,
         failureKind: 'auth',
       };
     }
@@ -698,7 +702,9 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
         headers: requestHeaders,
         signal: signal || AbortSignal.timeout(30000),
       },
-      { retryRateLimit: false, canRetry: checkAuthentication }
+      // The lookup journal owns prolonged outages. A single interactive
+      // probe must release capacity even if every request times out.
+      { maxAttempts: 3, retryRateLimit: false, canRetry: checkAuthentication }
     );
     if (verbose) {
       console.log(`[VERBOSE] /limits Codex API HTTP status: ${response.status}`);

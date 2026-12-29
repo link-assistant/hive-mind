@@ -19,7 +19,8 @@ import { cloudItems } from '../git-hosting/hosts.mjs';
  */
 import { escapeMarkdown } from '../telegram/messages/telegram-markdown.mjs';
 import fsPromises from 'fs/promises';
-import { findLabeledSessionPullRequestUrl } from '../github/pulls/session-own-pr.mjs';
+import { discoverTaskLinks } from './task-links.mjs';
+import { taskLink } from './task-target.mjs';
 import { safeEditMessageText } from '../telegram/messages/telegram-safe-reply.mjs';
 import { lookupPullRequestIssue } from '../github/issues/pull-request-issue-url.mjs';
 import { appendIssueLine, appendPullRequestLine, formatExecutingWorkSessionMessage } from '../logging/work-session-formatting.mjs';
@@ -50,7 +51,7 @@ export function parseIssueUrlContext(url) {
 export function getSessionIssueContext(sessionInfo) {
   const ctx = sessionInfo?.urlContext;
   if (ctx?.type === 'issue' && ctx.owner && ctx.repo && ctx.number) return ctx;
-  if (ctx?.type === 'pull') return parseIssueUrlContext(sessionInfo.resolvedIssueUrl);
+  if (ctx?.type === 'pull' || sessionInfo?.resolvedIssueUrl) return parseIssueUrlContext(sessionInfo.resolvedIssueUrl);
   if (sessionInfo?.command !== 'fix') return null;
   const fromProgress = parseIssueUrlContext(sessionInfo.fixProgress?.issueUrl);
   if (fromProgress) return fromProgress;
@@ -64,19 +65,50 @@ export function getSessionIssueContext(sessionInfo) {
  * @returns {Promise<{url: string|null, offset: number}>} The PR URL (if found)
  *   and the byte offset the next scan starts from.
  */
-export async function scanLogForLivePullRequestUrl(logPath, ctx, { fsImpl = fsPromises, offset = 0, chunkBytes = LIVE_PR_SCAN_CHUNK_BYTES, overlapBytes = LIVE_PR_SCAN_OVERLAP_BYTES } = {}) {
-  const safeOffset = Number.isFinite(offset) && offset > 0 ? offset : 0;
+export async function scanLogForLivePullRequestUrl(logPath, ctx, { fsImpl = fsPromises, offset = 0, inode, recordStart, completed = false, chunkBytes = LIVE_PR_SCAN_CHUNK_BYTES, overlapBytes = LIVE_PR_SCAN_OVERLAP_BYTES } = {}) {
+  const safeOffset = Number.isSafeInteger(offset) && offset > 0 ? offset : 0;
   if (!logPath) return { url: null, offset: safeOffset };
-  const { size } = await fsImpl.stat(logPath);
-  // A truncated or replaced log restarts from the beginning.
-  const from = size < safeOffset ? 0 : Math.max(0, safeOffset - overlapBytes);
-  const to = Math.min(size, from + chunkBytes);
-  if (to <= from) return { url: null, offset: size < safeOffset ? 0 : safeOffset };
   const handle = await fsImpl.open(logPath, 'r');
   try {
-    const buffer = Buffer.alloc(to - from);
-    const { bytesRead } = await handle.read(buffer, 0, to - from, from);
-    return { url: findLabeledSessionPullRequestUrl(buffer.subarray(0, bytesRead).toString('utf8'), ctx), offset: to };
+    const { size, ino } = await (handle.stat?.() ?? fsImpl.stat(logPath));
+    const reset = size < safeOffset || (inode != null && ino !== inode);
+    let cursor = reset ? 0 : safeOffset;
+    // Persist only the byte range of the unfinished record, never log text.
+    // Legacy cursors have no boundary and use a short look-behind.
+    let start = reset ? 0 : (recordStart ?? Math.max(0, cursor - overlapBytes));
+    const end = completed ? size : Math.min(size, cursor + chunkBytes);
+    const links = {};
+    const limit = 2 * LIVE_PR_SCAN_CHUNK_BYTES;
+    let skip = start > 0 && recordStart == null && !reset;
+    if (cursor - start > limit) skip = true;
+    let position = skip && cursor - start > limit ? cursor : start;
+    let tail = Buffer.alloc(0);
+    while (position < end) {
+      const buffer = Buffer.alloc(Math.min(chunkBytes, end - position));
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, position);
+      if (!bytesRead) break;
+      position += bytesRead;
+      cursor = Math.max(cursor, position);
+      const block = Buffer.concat([tail, buffer.subarray(0, bytesRead)]);
+      const boundary = completed && position === size ? block.length : block.lastIndexOf(10) + 1;
+      if (boundary) {
+        const first = skip ? block.indexOf(10) + 1 : 0;
+        if (!skip || first > 0) {
+          const found = discoverTaskLinks(block.subarray(first, boundary).toString('utf8'), ctx);
+          links.prUrl ??= found.prUrl;
+          links.issueUrl ??= found.issueUrl;
+        }
+        skip = false;
+        start = position - block.length + boundary;
+      }
+      tail = block.subarray(boundary);
+      if (tail.length > limit) {
+        tail = Buffer.alloc(0);
+        skip = true;
+      }
+      if (links.prUrl && links.issueUrl) break;
+    }
+    return { url: links.prUrl || null, issueUrl: links.issueUrl, offset: cursor, recordStart: start, inode: ino };
   } finally {
     await handle.close();
   }
@@ -105,18 +137,21 @@ export function formatLivePullRequestMessage({ sessionName, sessionInfo }) {
  */
 export async function reportLivePullRequestLink({ lookupIssue = lookupPullRequestIssue, completed = false, bot, sessionName, sessionInfo, statusResult = null, verbose = false, persist = () => {}, fsImpl = fsPromises, editMessage = safeEditMessageText, now = Date.now() } = {}) {
   try {
-    if (!sessionInfo || (sessionInfo.recoveryLifecycle && !sessionInfo.killRecoveryResumed)) return null;
+    if (!sessionInfo || sessionInfo.command === 'hive') return null;
     const state = sessionInfo.livePullRequest || {};
     const redraw = async url => {
-      if (completed || sessionInfo.stopDeliveredAt || sessionInfo.stopPending || sessionInfo.paused || sessionInfo.pausedAt || sessionInfo.completionStatus || sessionInfo.recoveryLifecycle || !bot?.telegram || !sessionInfo.messageId) return url;
+      if (sessionInfo.recoveryLifecycle && !sessionInfo.messageId) return null;
+      if (completed || sessionInfo.stopDeliveredAt || sessionInfo.stopPending || sessionInfo.paused || sessionInfo.pausedAt || sessionInfo.completionStatus || !bot?.telegram || !sessionInfo.messageId) return url;
       // Save the delivery intent separately from the log cursor. On retry,
       // render the current wait or execution header, never a saved message.
       const link = (sessionInfo.livePullRequest ??= {});
-      link.pending = { url, next: Math.max(now, sessionInfo.telegramRetryAt || 0) };
+      link.pending = { url, next: Math.max(now, link.pending?.next || 0, sessionInfo.telegramRetryAt || 0) };
       persist();
       if (link.pending.next > now) return null;
       try {
-        await editMessage(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, formatLivePullRequestMessage({ sessionName, sessionInfo }), { locale: sessionInfo.locale || null, verbose });
+        const recovery = sessionInfo.recoveryLifecycle;
+        const message = recovery ? [sessionInfo.recoveryContext?.restart, (await import('./recovery-lifecycle.mjs')).formatRecoveryLifecycle({ ...recovery, sessionName, executionUuid: sessionInfo.executionUuid, at: new Date(now).toISOString() }), sessionInfo.recoveryContext?.note, sessionInfo.recoveryContext?.diagnostics, sessionInfo.infoBlock].filter(Boolean).join('\n\n') : formatLivePullRequestMessage({ sessionName, sessionInfo });
+        await editMessage(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, { locale: sessionInfo.locale || null, verbose });
       } catch (error) {
         if (!/message is not modified/i.test(error?.message || '')) {
           rememberFloodWait(sessionInfo, error, now);
@@ -135,33 +170,48 @@ export async function reportLivePullRequestLink({ lookupIssue = lookupPullReques
       persist();
       return url;
     };
-    if (state.pending && !completed) return state.pending.next > now ? null : await redraw(state.pending.url);
+    const retry = () => (state.pending && !completed && state.pending.next <= now ? redraw(state.pending.url) : null);
     if (sessionInfo.urlContext?.type === 'pull') {
       const ctx = sessionInfo.urlContext;
-      if (!ctx.normalized || sessionInfo.stopDeliveredAt || (!completed && now - sessionInfo.issueCheckedAt < 60000)) return null;
+      if (!ctx.normalized || sessionInfo.stopDeliveredAt || (!completed && now - sessionInfo.issueCheckedAt < 60000)) return await retry();
       sessionInfo.issueCheckedAt = now;
       const url = await lookupIssue(ctx);
-      if (url === undefined) return null;
+      if (url === undefined) return await retry();
       const locale = sessionInfo.locale || null;
       const block = appendIssueLine(sessionInfo.infoBlock, url, { locale });
-      if (url === sessionInfo.resolvedIssueUrl && block === sessionInfo.infoBlock) return null;
+      if (url === sessionInfo.resolvedIssueUrl && block === sessionInfo.infoBlock) return await retry();
       sessionInfo.resolvedIssueUrl = ctx.resolvedIssueUrl = url;
       sessionInfo.infoBlock = block;
       persist();
       return await redraw(url);
     }
-    if (state.shownUrl) return null;
-    const ctx = getSessionIssueContext(sessionInfo);
+    const ctx = getSessionIssueContext(sessionInfo) || sessionInfo.urlContext || taskLink(sessionInfo.url);
+    if (state.shownUrl && (ctx?.type === 'issue' || sessionInfo.resolvedIssueUrl)) return await retry();
     const logPath = statusResult?.logPath || sessionInfo.logPath || null;
-    if (!ctx || !logPath) return null;
-    const scan = await scanLogForLivePullRequestUrl(logPath, ctx, { fsImpl, offset: state.offset || 0 });
-    if (!scan.url) {
-      // Kept in memory only: after a restart the scan starts over, one bounded
-      // chunk per tick, instead of rewriting the session store every tick.
-      sessionInfo.livePullRequest = { ...state, offset: scan.offset };
-      return null;
+    if (!ctx || !logPath) return await retry();
+    let scan;
+    try {
+      scan = await scanLogForLivePullRequestUrl(logPath, ctx, { fsImpl, offset: state.offset || 0, inode: state.inode, recordStart: state.recordStart, completed });
+    } catch (error) {
+      if (state.pending) return await retry();
+      throw error;
     }
     const locale = sessionInfo.locale || null;
+    const stamp = new Date(now).toISOString();
+    sessionInfo.livePullRequest = { ...state, offset: scan.offset, inode: scan.inode, recordStart: scan.recordStart };
+    let changed = false;
+    const discovered = ctx.type === 'issue' ? sessionInfo.fixProgress?.issueUrl : scan.issueUrl;
+    if (discovered && !sessionInfo.resolvedIssueUrl) {
+      sessionInfo.resolvedIssueUrl = discovered;
+      sessionInfo.infoBlock = appendIssueLine(sessionInfo.infoBlock || escapeMarkdown(sessionInfo.url || discovered), discovered, { locale });
+      sessionInfo.livePullRequest.issueDiscoveredAt = stamp;
+      changed = true;
+    }
+    if (!scan.url || scan.url === state.shownUrl) {
+      if (!changed) return await retry();
+      persist();
+      return await redraw(discovered);
+    }
     if (sessionInfo.resolvedPullRequestUrl && sessionInfo.resolvedPullRequestUrl !== scan.url) {
       sessionInfo.infoBlock = String(sessionInfo.infoBlock || '')
         .replaceAll(escapeMarkdown(sessionInfo.resolvedPullRequestUrl), escapeMarkdown(scan.url))
@@ -169,7 +219,7 @@ export async function reportLivePullRequestLink({ lookupIssue = lookupPullReques
     }
     sessionInfo.resolvedPullRequestUrl = scan.url;
     sessionInfo.infoBlock = appendPullRequestLine(sessionInfo.infoBlock || '', scan.url, { locale });
-    sessionInfo.livePullRequest = { offset: scan.offset, shownUrl: scan.url };
+    Object.assign(sessionInfo.livePullRequest, { shownUrl: scan.url, prDiscoveredAt: stamp });
     persist();
     if (verbose) console.log(`[VERBOSE] [live-pr-link] ${sessionName}: found ${scan.url} in ${logPath}; adding it to the running status message`);
     return await redraw(scan.url);

@@ -238,3 +238,17 @@ test('Formal AI is free and missing public pricing stays unknown', { timeout: 50
   assert.equal(unknown.totalCostUSD, null);
   assert.equal(unknown.tokenUsage.reasoningTokens, 5);
 });
+
+import { createAntigravityUsageTracker } from '../src/lib/agents/antigravity/pricing.mjs';
+test('partial cumulative results preserve earlier counters and replayed steps count once', () => {
+  const tracker = createAntigravityUsageTracker();
+  tracker.result({ usage: { input_tokens: 80, output_tokens: 20 } });
+  tracker.result({ usage: { output_tokens: 23 } });
+  assert.equal(tracker.totals().inputTokens, 80);
+  const step = { state: 'DONE', step_id: 'unique', usage: { input_tokens: 3, output_tokens: 2 } };
+  tracker.step(step);
+  tracker.step(step);
+  tracker.result({ usage: { output_tokens: 25 } });
+  tracker.step(step);
+  assert.deepEqual(tracker.totals(), { inputTokens: 83, outputTokens: 25, thinkingTokens: 0, cacheReadTokens: 0 });
+});

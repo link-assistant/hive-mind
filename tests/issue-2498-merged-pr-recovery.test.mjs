@@ -124,15 +124,16 @@ test('with the pull request still open, a survived OOM event is described withou
   assert.equal(run.comments.length, 1, 'the open pull request still learns about the OOM event (issue #2134)');
   const [notice] = run.comments;
   assert.doesNotMatch(notice, /recovered from out of memory/);
-  assert.match(notice, /Work session completed — an earlier container OOM event did not stop it/);
-  for (const text of [notice, run.completion]) {
+  assert.match(notice, /Solution Draft Log[\s\S]*The session finished successfully/);
+  assert.doesNotMatch(notice, /AI Work Session Started|diagnostics/);
+  for (const text of [run.completion]) {
     assert.match(text, /Work session completed — an earlier container OOM event did not stop it/);
     assert.match(text, /No recovery was needed and no replacement session was launched/);
     assert.match(text, /first observed by start-command at 2026-10-06T06:23:41/);
     assert.match(text, /first observed by the bot/);
     assert.doesNotMatch(text, /Cause:|recovered from out of memory|Kill diagnostics/i);
   }
-  assert.match(notice, /OOM event observed at:\*\* 2026-10-06T06:23:56.266Z/);
+  assert.match(notice, /observed 2026-10-06T06:23:56.266Z/);
   assert.equal(run.uploads.length, 0, 'solve already published its own final log; no duplicate "killed session" log');
   assert.doesNotMatch(notice, /intermediate working-session log/i);
 });
@@ -140,9 +141,10 @@ test('with the pull request still open, a survived OOM event is described withou
 test('a killed session with an open pull request is still recovered (behaviour preserved)', { timeout: 15000 }, async () => {
   const run = await runCompletion({ exitCode: 137, pullRequestState: OPEN });
   assert.equal(run.launches.length, 1, `the open work is resumed:\n${run.comments.join('\n---\n')}\n${run.completion}`);
-  assert.match(run.comments.at(-1), /Recovery session: recovery-1/);
-  assert.match(run.comments.at(-1), /Kill diagnostics/);
-  for (const text of [run.comments.at(-1), run.edits.at(-1).message]) {
+  assert.match(run.comments[0], /Solution Draft Log/);
+  assert.equal(run.comments.filter(body => body.includes('AI Work Session Started')).length, 1);
+  assert.doesNotMatch(run.comments.join('\n'), /Recovery session:|Kill diagnostics|replacement-log/);
+  for (const text of [run.edits.at(-1).message]) {
     assert.match(text, /recovery-1/);
     assert.match(text, /replacement-log/);
     assert.match(text, /Detected at: \d{4}-\d\d-\d\dT/);

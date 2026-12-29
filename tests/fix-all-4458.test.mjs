@@ -150,13 +150,13 @@ function fakeGitHub({ runs, statuses = [], checks = [], date, denied = false }) 
     if (path.includes('/actions/workflows?')) return ok([{ workflows: [{ id: 1, state: 'active' }] }]);
     if (path.includes('/workflows/1/runs?')) return ok({ workflow_runs: [runs.length > 1 ? runs.shift() : runs[0]] });
     if (path.includes('/actions/runs?head_sha=')) return ok([{ workflow_runs: runs }]);
-    if (path.includes('/check-runs?')) return ok([{ check_runs: checks }]);
-    if (path.includes('/status?')) return denied ? { code: 1, stderr: 'access denied' } : ok([{ statuses }]);
+    if (path.includes('/check-runs?')) return ok([{ total_count: checks.length, check_runs: checks.map(row => ({ name: 'Build', app: { slug: 'external' }, ...row })) }]);
+    if (path.includes('/status?')) return denied ? { code: 1, stderr: 'access denied' } : ok([{ total_count: statuses.length, sha: 'head', statuses: statuses.map(row => ({ id: 8, context: 'lint', ...row })) }]);
     throw new Error('Unexpected request ' + path);
   };
 }
 
-const passed = { status: 'completed', conclusion: 'success', head_sha: 'head', head_branch: 'main', workflow_id: 1 };
+const passed = { id: 5, status: 'completed', conclusion: 'success', head_sha: 'head', head_branch: 'main', workflow_id: 1 };
 const pending = { ...passed, status: 'queued', conclusion: null };
 test('a new head with stale green history waits for registration and for queued CI before deciding', async () => {
   let polls = 0;
@@ -172,6 +172,7 @@ test('a pending, cancelled, failed, unreadable or externally red check never aut
   }
   for (const flag of ['--no-wait-for-ci', '--ci-wait-timeout=0']) await assert.rejects(inspectCi(parse(flag), { run: fakeGitHub({ runs: [pending] }), log }), /still pending/);
   await assert.rejects(inspectCi(parse(), { run: fakeGitHub({ runs: [passed], denied: true }), log }), /access denied/);
+  await assert.rejects(inspectCi(parse(), { run: fakeGitHub({ runs: [passed], checks: [{ ...passed, head_sha: 'other' }] }), log }), /identity/);
   assert.equal((await inspectCi(parse(), { run: fakeGitHub({ runs: [passed] }), log })).green, true);
 });
 
@@ -193,6 +194,7 @@ test('the green decision is discarded if the branch moves during inspection', as
   let reads = 0;
   const run = async (command, args) => {
     if (args[1].endsWith('/commits/main') && ++reads === 1) return { code: 0, stdout: '{"sha":"old"}' };
+    if (args[1].includes('/commits/old/status?')) return { code: 0, stdout: '[{"sha":"old","statuses":[],"total_count":0}]' };
     return github(command, args);
   };
   const result = await inspectCi(parse(), { run, log, sleep: async () => assert.equal(reads, 2) });

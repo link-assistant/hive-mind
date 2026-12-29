@@ -22,12 +22,13 @@ export async function prepareCiCdIssue({ repository, run = runCommand, warn = me
   // Never treat a successful subset as complete. If one workflow-specific
   // call fails (or the inventory itself is unavailable), the combined branch
   // endpoint is less precise but still preserves the best available evidence.
-  const branchRuns = perWorkflowRuns ?? (await getRecentBranchRuns(repository, defaultBranch, run, warn));
+  const branch = perWorkflowRuns == null ? await getRecentBranchRuns(repository, defaultBranch, run, warn) : { state: 'complete', runs: perWorkflowRuns };
+  const coverage = { inventory: hasWorkflowInventory, branch: branch.state, commit: 'not queried', perWorkflow: perWorkflowRuns != null };
   // Repository health is wider than one SHA. A merge commit can trigger only
   // auxiliary workflows while the required release workflow failed on the
   // immediately preceding commit (issue #2286). Always inspect recent branch
   // history, then keep the latest run of each workflow below.
-  let runs = branchRuns;
+  let runs = branch.runs;
   let runsSource = 'branch';
 
   // A branch history also contains the last run of deleted and disabled
@@ -42,9 +43,12 @@ export async function prepareCiCdIssue({ repository, run = runCommand, warn = me
   const inactiveWorkflowRuns = beforeActiveFilter - runs.length;
 
   if (runs.length === 0 && (!hasWorkflowInventory || activeWorkflows.length > 0)) {
-    const commitRuns = await getRunsForCommit(repository, commit?.sha, run, warn);
-    if (commitRuns.length > 0) {
-      runs = activeWorkflowIds.size > 0 ? commitRuns.filter(item => item.workflow_id == null || activeWorkflowIds.has(item.workflow_id)) : commitRuns;
+    const { runs: commitRuns, state } = await getRunsForCommit(repository, commit?.sha, run, warn);
+    coverage.commit = state;
+    const matching = commitRuns.filter(item => item.head_branch === defaultBranch);
+    coverage.otherBranches = commitRuns.filter(item => item.head_branch && item.head_branch !== defaultBranch).length;
+    if (matching.length > 0) {
+      runs = activeWorkflowIds.size > 0 ? matching.filter(item => item.workflow_id == null || activeWorkflowIds.has(item.workflow_id)) : matching;
       runsSource = 'commit';
     }
   }
@@ -61,19 +65,21 @@ export async function prepareCiCdIssue({ repository, run = runCommand, warn = me
     log(`ℹ️  Excluded ${inactiveWorkflowRuns} run(s) for deleted or disabled workflows.`);
   }
 
+  coverage.state = !defaultBranch || (branch.state === 'unavailable' && !runs.length) ? 'unavailable' : !coverage.perWorkflow || coverage.commit === 'incomplete' || coverage.commit === 'unavailable' ? 'incomplete' : 'complete';
   return {
+    coverage,
     repository,
     defaultBranch,
     commit,
     runs,
-    workflowDataComplete: hasWorkflowInventory && perWorkflowRuns !== null,
+    workflowDataComplete: hasWorkflowInventory && coverage.state === 'complete',
     fetchedRuns,
     duplicateRuns: duplicates,
     inactiveWorkflowRuns,
     languages,
     runsSource,
     title: buildCiCdIssueTitle(),
-    body: buildCiCdIssueBody({ repository, defaultBranch, commit, runs, languages, runsSource }),
+    body: buildCiCdIssueBody({ repository, defaultBranch, commit, runs, languages, runsSource, coverage }),
   };
 }
 

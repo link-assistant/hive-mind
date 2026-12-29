@@ -29,6 +29,7 @@ const probeImage = process.env.HIVE_MOUNT_TEST_IMAGE || 'node:24-alpine';
 // The Gemini native history adapter requires util-linux flock's timed locks.
 const geminiImage = process.env.HIVE_MOUNT_TEST_GEMINI_IMAGE || 'node:24-bookworm-slim';
 const geminiFixture = fileURLToPath(new URL('../experiments/issue-3785', import.meta.url));
+const handover = fileURLToPath(new URL('../experiments/issue-4452-handover.mjs', import.meta.url));
 const script = fileURLToPath(new URL('./verify-mounted-task-backing.mjs', import.meta.url));
 const dataScript = fileURLToPath(new URL('./verify-mounted-tool-data.mjs', import.meta.url));
 const codexAuthScript = fileURLToPath(new URL('./verify-mounted-codex-auth.mjs', import.meta.url));
@@ -83,6 +84,7 @@ try {
       if (variant === 'host') args.push('--mount', `type=bind,source=${lifecycleFixture},target=${lifecycleFixture}`);
       if (variant === 'host') args.push('--group-add', socketGroup, '--mount', `type=bind,source=${socket},target=${socket}`);
       else args.push('--privileged');
+      args.push('--mount', `type=bind,source=${handover},target=/probe.mjs,readonly`, '--env', 'HIVE_MIND_STATE_DIR=/tmp/hive-switch-client', '--env', `HIVE_HANDOVER_IMAGE=${geminiImage}`, '--env', `HIVE_HANDOVER_PARENT=${variant === 'host' ? lifecycleFixture : '/tmp'}`);
       args.push(image, 'sleep', 'infinity');
       await docker(args);
       await waitForPackagedDockerDaemon({ docker, name, variant });
@@ -91,6 +93,14 @@ try {
         await docker(['exec', name, 'docker', 'image', 'load', '-i', '/mount-fixture/gemini-image.tar']);
         await docker(['exec', name, 'docker', 'image', 'load', '-i', '/mount-fixture/router-image.tar'], 300_000);
       }
+      // Run after loading the local Debian task image and before any other
+      // probes. The enclosing finally owns the disposable root.
+      const root = (await docker(['inspect', '--format', '{{.Id}}', name])).stdout.trim();
+      const replay = await execute('bash', ['scripts/verify-controller-handover.sh', '--daemon', root]).catch(error => {
+        process.stdout.write(error.stdout ?? '');
+        throw error;
+      });
+      process.stdout.write(`${variant}: ${replay.stdout}`);
       const expectedHome = variant === 'host' ? path.join(fixture, 'home') : '/mount-fixture/home';
       const result = await docker(['exec', '--env', `HIVE_MOUNT_TEST_IMAGE=${probeImage}`, '--env', `HIVE_MOUNT_TEST_EXPECTED_HOME=${expectedHome}`, name, 'bash', '-lc', 'node --max-old-space-size=128 /verify-mounted-task-backing.mjs "$(command -v hive)"'], 120_000);
       process.stdout.write(`${variant}: ${result.stdout}`);

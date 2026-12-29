@@ -22,6 +22,7 @@
 import { open, rm, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 
+import { networkFailure } from '../network/policy.mjs';
 import { isAiToolScratchFile } from '../agents/ai-tool-scratch.mjs';
 import { isRecoveryWorkspaceBlocked } from '../../recovery/workspace.mjs';
 import { isGitHubRetryWrapped, retryGitHubOperation } from '../github/operation-retry.mjs';
@@ -97,6 +98,7 @@ export const recoveryBranchRequested = (env = process.env) => /^(1|true|yes|on)$
  */
 export const describePreservedWork = preserved => {
   if (!preserved || preserved.unavailable) return 'Working tree unavailable or incomplete. Recovery was skipped.';
+  if (preserved.pushUnconfirmed) return `Work retained locally as ${preserved.commit}. Verify the remote ref for ${preserved.recoveryBranch || preserved.branch} before another push.`;
   const commits = preserved?.unpushedCommits || [];
   if (commits.length || preserved?.unverifiedHead) {
     const destination = preserved.recoveryBranch || preserved.branch;
@@ -250,13 +252,23 @@ export const commitUncommittedChangesOnCriticalError = async ({ tempDir, branchN
   const signal = AbortSignal.timeout(CRITICAL_ERROR_COMMIT_TIMEOUT_MS - 30000);
   const remoteGit = $({ cwd: tempDir, mirror: false, signal });
   // A thrown transport failure must take the same fallback as a rejected push.
-  const network = async run => {
+  const network = async (run, write = false) => {
     try {
       // Recovery can run before the solver has loaded its retry wrapper and configuration.
-      return await (isGitHubRetryWrapped(remoteGit) ? run() : retryGitHubOperation(run, { noun: 'git', label: 'Work preservation', log, signal }));
+      return await (isGitHubRetryWrapped(remoteGit) ? run() : retryGitHubOperation(run, { noun: 'git', label: 'Work preservation', write, log, signal }));
     } catch (error) {
       return { code: 1, stderr: error.message };
     }
+  };
+  // Keep the local commit reachable while a lost acknowledgement is
+  // reconciled. Never roll it back or force an alternate ref on a timeout.
+  const publish = async (commit, branch, send, canCreate = false) => {
+    const ref = 'refs/heads/' + branch;
+    const read = () => network(() => remoteGit`git ls-remote --refs origin ${ref}`);
+    const guarded = retry => network(() => send(retry), true);
+    const tracking = !canCreate && !history.unverifiedHead && (await git`git rev-parse --verify ${'refs/remotes/origin/' + branch}`);
+    const expected = tracking?.code === 0 ? tracking.stdout.toString().trim() : null;
+    return verifyPreservationPush({ commit, ref, read, send: guarded, canCreate, expected });
   };
   let history = {};
   try {
@@ -313,7 +325,8 @@ export const commitUncommittedChangesOnCriticalError = async ({ tempDir, branchN
     if (!fallbackReason) {
       const direct = { ...outcome, target: 'pull-request-branch' };
       if (!push) return direct;
-      const pushResult = await network(() => remoteGit`git push origin ${`${commit}:refs/heads/${branchName}`}`);
+      const pushResult = await publish(commit, branchName, () => remoteGit`git push origin ${`${commit}:refs/heads/${branchName}`}`);
+      if (pushResult.unconfirmed) return { ...direct, commit, pushUnconfirmed: true };
       if (pushResult.code === 0) {
         await log(`✅ Pushed ${commit} to ${branchName}.`);
         return { ...direct, pushed: true };
@@ -339,7 +352,8 @@ export const commitUncommittedChangesOnCriticalError = async ({ tempDir, branchN
     else await log(`⚠️ Could not record local recovery branch ${recoveryBranch}: ${output(recoveryRef)}`, { level: 'warning' });
     if (!push || !branchName || (!count && !committed)) return localOutcome;
     const refspec = `${commit}:refs/heads/${recoveryBranch}`;
-    const pushResult = await network(() => (count || history.unverifiedHead ? remoteGit`git push origin ${refspec}` : remoteGit`git push --force origin ${refspec}`));
+    const pushResult = await publish(commit, recoveryBranch, retry => (retry || count || history.unverifiedHead ? remoteGit`git push origin ${refspec}` : remoteGit`git push --force origin ${refspec}`), true);
+    if (pushResult.unconfirmed) return { ...localOutcome, commit, pushUnconfirmed: true };
     if (pushResult.code === 0) {
       await log(`✅ Preserved work pushed to ${recoveryBranch}.`);
       return { ...recovery, pushed: true };
@@ -361,3 +375,22 @@ export const preserveFailedIteration = async params => {
 };
 
 export default { BUILD_OUTPUT_DIR_PATTERN, RECOVERY_BRANCH_ENV, classifyUntrackedFiles, commitUncommittedChangesOnCriticalError, describePreservedWork, recoveryBranchFor, recoveryBranchRequested };
+
+// Definitive success is either git's own acknowledgement or an exact match
+// on the intended full ref. Failed reads never prove that a push was absent.
+export async function verifyPreservationPush({ commit, ref, read, send, canCreate = false, expected }) {
+  let result = await send();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (result.code === 0 || !networkFailure(result, { write: true, cli: true }).transient) return result;
+    const probe = await read();
+    if (probe.code !== 0) break;
+    const actual = probe.stdout?.toString().trim();
+    if (actual === commit + '\t' + ref) return { code: 0, verified: true };
+    // Only retry an ordinary fast-forward against the independently
+    // fetched old head. Never recreate a missing PR branch or force a ref.
+    const unchanged = expected && actual === expected + '\t' + ref;
+    if (attempt > 0 || !(unchanged || (actual === '' && canCreate))) break;
+    result = await send(true);
+  }
+  return { ...result, unconfirmed: true };
+}

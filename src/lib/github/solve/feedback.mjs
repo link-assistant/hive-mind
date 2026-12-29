@@ -1,3 +1,6 @@
+import { githubLimits } from '../../config/config.mjs';
+import { checksForHead, statusesForHead } from '../../../ci-state/lib/provider.mjs';
+import { classifyCheckState, CHECK_STATES } from '../../../ci-state/lib/states.mjs';
 import { currentHost, conversationPath } from '../../git-hosting/context.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
 /**
@@ -8,7 +11,7 @@ import { promptText } from '../../prompts/prompt-text.mjs';
 // Import Sentry integration
 import { reportError } from '../../telemetry/sentry.mjs';
 
-import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry } from '../rate-limit.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller
+import { wrapDollarWithGhRetry } from '../rate-limit.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller
 import { QUIET_PROBE, quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #2130: keep read-only probe payloads out of the attached log
 // Issue #1827: tool-generated comments (markers + in-memory tracked IDs) must
 // not count as feedback in watch/continue mode, mirroring checkForNonBotComments.
@@ -366,12 +369,22 @@ export const detectAndCountFeedback = async params => {
 
           // 6. Check for failed PR checks
           try {
-            const prHeadResult = await quietProbe($)`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '.head.sha'`;
+            // Plain tagged-template runners cannot bind process options.
+            const probe = wrapDollarWithGhRetry(quietProbe($) === $ ? $ : $({ ...QUIET_PROBE, signal: AbortSignal.timeout(githubLimits.execTimeoutMs) }));
+            const prHeadResult = await probe`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '.head.sha'`;
             if (prHeadResult.code === 0) {
               const prHeadSha = prHeadResult.stdout.toString().trim();
-              const checksResult = await quietProbe($)`gh api repos/${owner}/${repo}/commits/${prHeadSha}/check-runs --paginate --slurp`;
-              const checkRuns = checksResult.code === 0 ? JSON.parse(checksResult.stdout.toString() || '[]').flatMap(page => page.check_runs || []) : [];
-              const failedChecks = checkRuns.filter(check => check.conclusion === 'failure' && new Date(check.completed_at) > lastCommitTime);
+              const checksResult = await probe`gh api repos/${owner}/${repo}/commits/${prHeadSha}/check-runs --paginate --slurp`;
+              if (checksResult.code !== 0) throw new Error('Check inventory unavailable');
+              const checks = checksForHead(JSON.parse(checksResult.stdout.toString() || '[]'), prHeadSha);
+              if (currentHost().name === 'github') {
+                const statuses = await probe`gh api repos/${owner}/${repo}/commits/${prHeadSha}/status --paginate --slurp`;
+                if (statuses.code !== 0) throw new Error('Status inventory unavailable');
+                checks.push(...statusesForHead(JSON.parse(statuses.stdout.toString() || '[]'), prHeadSha));
+              }
+              const current = await probe`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '.head.sha'`;
+              if (current.code !== 0 || current.stdout.toString().trim() !== prHeadSha) throw new Error('Head changed while reading feedback');
+              const failedChecks = checks.filter(check => classifyCheckState(check) === CHECK_STATES.FAILED && new Date(check.completed_at) > lastCommitTime);
 
               if (failedChecks.length > 0) {
                 feedbackLines.push(promptText('prompt.templates.solve-feedback.detectAndCountFeedback.text7', { value1: String(failedChecks.length) }));

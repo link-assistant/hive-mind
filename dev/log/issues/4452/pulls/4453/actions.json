@@ -1,0 +1,68 @@
+[
+  {
+    "issue": 4297,
+    "job": "https://github.com/link-foundation/meta-ontology/actions/runs/49174953779/job/151274194641",
+    "workflow": "Repository Quality",
+    "head": "328dc50b6c9e8a69bbc45bbcb79c027dcb81ce37",
+    "startedAt": "2026-12-13T22:51:38Z",
+    "completedAt": "2026-12-13T22:51:43Z",
+    "conclusion": "success"
+  },
+  {
+    "issue": 4297,
+    "job": "https://github.com/link-foundation/meta-ontology/actions/runs/49177763775/job/151283141374",
+    "workflow": "Repository Quality",
+    "head": "077e2c8f0050c8dc686942e4771135a1cf0c85ca",
+    "startedAt": "2026-12-13T23:17:53Z",
+    "completedAt": "2026-12-13T23:18:02Z",
+    "conclusion": "failure",
+    "failedStep": "Check documentation and changed whitespace",
+    "exitLines": [
+      1760
+    ],
+    "whitespace": {
+      "firstLine": 199,
+      "lastLine": 1758,
+      "count": 780
+    }
+  },
+  {
+    "issue": 4448,
+    "job": "https://github.com/link-foundation/rust-ai-driven-development-pipeline-template/actions/runs/51984441237/job/160728165219",
+    "workflow": "CI/CD Pipeline",
+    "head": "b4f9d5cce179f0828b04626ffbc8267d0498c50d",
+    "startedAt": "2026-12-26T18:26:29Z",
+    "completedAt": "2026-12-26T18:27:03Z",
+    "conclusion": "failure",
+    "failedStep": "Run hooks on tracked files",
+    "exitLines": [
+      267
+    ],
+    "sizeRejections": [
+      {
+        "line": 257,
+        "kib": 576,
+        "limitKiB": 500
+      },
+      {
+        "line": 258,
+        "kib": 1912,
+        "limitKiB": 500
+      }
+    ]
+  },
+  {
+    "issue": 4450,
+    "job": "https://github.com/link-foundation/ui/actions/runs/52038769488/job/160902337816",
+    "workflow": "Checks and release",
+    "head": "46ede9cf023dc6cdf2581d1ef327f48ceb36d264",
+    "startedAt": "2026-12-27T01:37:31Z",
+    "completedAt": "2026-12-27T01:37:41Z",
+    "conclusion": "failure",
+    "failedStep": "Probe every release credential",
+    "exitLines": [
+      160
+    ],
+    "issueCreatedAt": "2026-12-27T08:49:38Z"
+  }
+]

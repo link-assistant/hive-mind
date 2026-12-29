@@ -6,6 +6,7 @@
  */
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { createLinksStore } from '../state/state-links.mjs';
 import { runInBackground } from '../background-task.mjs';
 import { parseTelegramCommandPrefix } from './telegram-command-text.mjs';
 import { isGroupChat } from './telegram-message-filters.mjs';
@@ -27,9 +28,14 @@ function samePeers(previous, current) {
   return current.size === (previous?.size ?? 0) && [...current].every(id => previous?.has(id));
 }
 
-async function loadKnownPeers(file, log) {
+async function loadKnownPeers(file, log, links) {
   try {
-    const chats = JSON.parse(await readFile(file, 'utf8'));
+    let snapshot = await readFile(file, 'utf8').catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+      return null;
+    });
+    if (!snapshot && links) snapshot = (await links.read())?.snapshot;
+    const chats = JSON.parse(snapshot || '[]');
     return new Map(chats.map(([chatId, ids]) => [chatId, new Set(ids)]));
   } catch (error) {
     if (error.code !== 'ENOENT') log(`Could not read peer IDs (${error.code || error.name})`);
@@ -50,6 +56,7 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
 
   let knownPeers;
   let stateFile;
+  let links;
   let loading;
   let writeTail = Promise.resolve();
   const checks = new Map();
@@ -57,8 +64,20 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
   const isPeer = user => isBrandedBot(user) || (user?.is_bot && discovery?.isIdentified(user));
   const isKnown = (chatId, id) => knownPeers.get(chatId)?.has(id) || configuredByChat.get(chatId)?.has(id);
 
-  function setKnownPeers(chatId, ids) {
-    if (ids.size) knownPeers.set(chatId, ids);
+  async function initialize(selfId) {
+    if (knownPeers) return;
+    if (!stateDir || !Number.isSafeInteger(selfId)) {
+      knownPeers = new Map();
+      return;
+    }
+    stateFile ??= join(stateDir, `telegram-peers-${selfId}.json`);
+    if (discovery) links ??= createLinksStore({ dbPath: stateFile.replace(/\.json$/, '.links'), log });
+    loading ??= loadKnownPeers(stateFile, log, links).then(peers => (knownPeers = peers));
+    await loading;
+  }
+
+  function setKnownPeers(chatId, ids, left = false) {
+    if (!left && (discovery || ids.size)) knownPeers.set(chatId, ids);
     else knownPeers.delete(chatId);
     if (!stateFile) return;
     // Telegraf confirms updates after middleware returns. Queue atomic
@@ -70,6 +89,7 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
         const temporary = `${stateFile}.${process.pid}.tmp`;
         await writeFile(temporary, snapshot, { mode: 0o600 });
         await rename(temporary, stateFile);
+        if (links && !(await links.write({ snapshot }))) log('Peer database unavailable. Saved peer snapshot to disk.');
       })
       .catch(error => log(`Could not save peer IDs (${error.code || error.name})`));
     return writeTail;
@@ -97,7 +117,7 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
   function requiresAddress(ctx, chatId, selfId) {
     const known = knownPeers.get(chatId);
     const inFlight = checks.get(chatId);
-    if (inFlight && inFlight.known === known) return inFlight.result;
+    if (inFlight && inFlight.known === known && !(inFlight.settled && ctx.intake?.replay)) return inFlight.result;
 
     const peerIds = new Set([...(known ?? []), ...(configuredByChat.get(chatId) ?? [])]);
     peerIds.delete(selfId);
@@ -108,13 +128,13 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
     const lookup = async (method, payload) => withTelegramRequestPriority(TELEGRAM_PRIORITY_LOW, () => ctx.telegram.callApi(method, { chat_id: chatId, ...payload }, { signal }));
     const result = Promise.allSettled([lookup('getChatAdministrators', { return_bots: true }), discovery && !ids.length ? lookup('getChatMemberCount') : null, ...ids.map(id => lookup('getChatMember', { user_id: id }))])
       .then(async ([admins, memberCount, ...members]) => {
-        if (known !== knownPeers.get(chatId)) return 'unknown'; // Membership changed while the lookup was in flight.
-        const adminList = admins.status === 'fulfilled' && Array.isArray(admins.value) ? admins.value : null;
+        if (checks.get(chatId)?.result !== result || known !== knownPeers.get(chatId)) return 'unknown'; // Membership changed while the lookup was in flight.
+        const adminList = admins.status === 'fulfilled' && Array.isArray(admins.value) && admins.value.every(entry => Number.isSafeInteger(entry?.user?.id)) ? admins.value : null;
         const otherAdmins = (adminList ?? []).map(({ user }) => user).filter(user => user?.is_bot && user.id !== selfId);
         const peerAdmins = otherAdmins.filter(isPeer);
         const next = new Set(known);
         let peerPresent = peerAdmins.length > 0;
-        let uncertain = !adminList;
+        let uncertain = !adminList || (discovery && !ids.length && (!Number.isSafeInteger(memberCount.value) || memberCount.value < 1));
         for (const [index, id] of ids.entries()) {
           const member = members[index].status === 'fulfilled' ? members[index].value : null;
           if (member?.user?.id !== id) uncertain = true;
@@ -129,14 +149,24 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
         discovery?.observeCandidates(ctx, otherAdmins, id => isKnown(chatId, id));
         if (peerPresent) return 'addressed';
         // A failed read is not evidence that this bot is alone.
-        if (uncertain) log(`Could not verify membership in chat ${chatId}`);
+        if (uncertain) log('Could not verify membership. Deferring command.');
         if (uncertain || memberCount.status === 'rejected') return { unknown: true, after: 1000 * Math.max(...[admins, memberCount, ...members].map(item => Number(item.reason?.response?.parameters?.retry_after) || 0)) };
         const accountedFor = new Set([selfId, ...adminList.map(({ user }) => user?.id)].filter(Number.isSafeInteger)).size;
         return memberCount.value === accountedFor ? 'solo' : 'discover';
       })
-      .finally(() => {
-        if (checks.get(chatId)?.result === result) checks.delete(chatId);
-      });
+      .then(
+        value => {
+          if (checks.get(chatId)?.result === result) {
+            if (!discovery || value === 'unknown' || value?.unknown) checks.delete(chatId);
+            else checks.set(chatId, { known: knownPeers.get(chatId), result, settled: true });
+          }
+          return value;
+        },
+        error => {
+          if (checks.get(chatId)?.result === result) checks.delete(chatId);
+          throw error;
+        }
+      );
     checks.set(chatId, { known, result });
     return result;
   }
@@ -173,20 +203,21 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
     if (!membershipUpdate && !authors.length && !bareCommand && !(discovery && visible.length)) return addressedElsewhere ? ctx.intake?.reject('other bot') : dispatch();
 
     const chatId = ctx.chat.id;
-    if (!knownPeers) {
-      if (stateDir && Number.isSafeInteger(selfId)) {
-        stateFile ??= join(stateDir, `telegram-peers-${selfId}.json`);
-        loading ??= loadKnownPeers(stateFile, log).then(peers => (knownPeers = peers));
-        await loading;
-      } else {
-        knownPeers = new Map();
-      }
+    if (!stateDir) knownPeers ??= new Map();
+    else if (!knownPeers) await initialize(selfId);
+    if (discovery && (joined.some(u => u.is_bot) || departed?.is_bot || myMembership || message?.migrate_from_chat_id || message?.migrate_to_chat_id)) {
+      checks.delete(chatId);
+      discovery.resetProbes(chatId);
     }
+    if (discovery && !knownPeers.has(chatId)) await setKnownPeers(chatId, new Set());
     if (membershipUpdate || authors.length) await observePeers(ctx, chatId, selfId, authors, joined, departed);
     if (departed) discovery?.resetProbes(chatId, departed.id);
     const migratedFrom = message?.migrate_from_chat_id ?? (message?.migrate_to_chat_id ? chatId : null);
     if (migratedFrom) discovery?.resetProbes(migratedFrom);
-    if (myMembership && !isMember(myMembership.new_chat_member)) discovery?.resetProbes(chatId);
+    if (myMembership && !isMember(myMembership.new_chat_member)) {
+      await setKnownPeers(chatId, new Set(), true);
+      return;
+    }
     const knowsPeer = id => isKnown(chatId, id);
     discovery?.observeCandidates(ctx, [...joined, ...visible], knowsPeer);
     const selfJoined = joined.some(user => user.id === selfId) || (myMembership && !isMember(myMembership.old_chat_member) && isMember(myMembership.new_chat_member));
@@ -200,23 +231,50 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
     // human /version handler or the bare-command gate that it is discovering.
     if (command && message.from?.is_bot) return discovery.reply(ctx);
     if (!bareCommand) return dispatch();
-    const membership = await requiresAddress(ctx, chatId, selfId);
-    if (membership === 'unknown' || membership?.unknown) return ctx.intake?.defer(membership.after);
-    if (membership === 'addressed') return ctx.intake?.reject('peer present');
-    const pending = discovery?.waitForDiscovery(ctx, knowsPeer, membership === 'discover');
-    if (!pending) return dispatch();
-    // A later Telegram polling batch can contain the identity reply. Holding
-    // this update open would prevent Telegraf from reading that batch.
-    void runInBackground(
-      async () => {
-        if (!(await pending) || knownPeers.get(chatId)?.size) return ctx.intake?.defer();
-        // A reply or a new peer's probe can expose another candidate during
-        // the first round. Give the live probes one bounded round to finish.
-        const followUp = discovery.waitForDiscovery(ctx, knowsPeer, false);
-        if (followUp && !(await followUp)) return ctx.intake?.defer();
-        if (!knownPeers.get(chatId)?.size) await dispatch();
-      },
-      { label: 'Telegram command discovery', onError: onError && (error => onError(error, ctx)) }
-    );
+    async function routeBare() {
+      const membership = await requiresAddress(ctx, chatId, selfId);
+      if (membership === 'unknown' || membership?.unknown) return ctx.intake?.defer(membership.after);
+      if (membership === 'addressed') return ctx.intake?.reject('peer present');
+      const pending = discovery?.waitForDiscovery(ctx, knowsPeer, membership === 'discover');
+      if (!pending) return dispatch();
+      // A later Telegram polling batch can contain the identity reply. Holding
+      // this update open would prevent Telegraf from reading that batch.
+      void runInBackground(
+        async () => {
+          const verified = await pending;
+          if (knownPeers.get(chatId)?.size) return ctx.intake?.reject('peer present');
+          if (!verified) return ctx.intake?.defer();
+          // A reply or a new peer's probe can expose another candidate during
+          // the first round. Give the live probes one bounded round to finish.
+          const followUp = discovery.waitForDiscovery(ctx, knowsPeer, false);
+          if (followUp && !(await followUp)) return ctx.intake?.defer();
+          if (knownPeers.get(chatId)?.size) return ctx.intake?.reject('peer present');
+          await dispatch();
+        },
+        { label: 'Telegram command discovery', onError: onError && (error => onError(error, ctx)) }
+      );
+    }
+    // A durable receipt owns recovery. A slow membership request must
+    // never keep Telegraf from fetching the next batch.
+    if (!ctx.intake?.backgroundRouting) return routeBare();
+    void runInBackground(routeBare, { label: 'Telegram membership', onError: onError && (error => onError(error, ctx)) });
   });
+
+  // Called after getMe and polling ownership have been established. Use the
+  // same in-flight check as incoming updates, and keep startup off the poll path.
+  return async function discoverOnLaunch() {
+    const selfId = bot.botInfo?.id;
+    if (!discovery || !Number.isSafeInteger(selfId)) return;
+    if (!stateDir) knownPeers ??= new Map();
+    else if (!knownPeers) await initialize(selfId);
+    /* eslint-disable no-await-in-loop -- serialize startup API calls to respect the bot rate limit */
+    for (const id of new Set([...knownPeers.keys(), ...configuredByChat.keys()])) {
+      if (!Number.isSafeInteger(id) || id >= 0) continue;
+      if (!knownPeers.has(id)) await setKnownPeers(id, new Set());
+      const ctx = { chat: { id }, botInfo: bot.botInfo, telegram: bot.telegram, message: { date: Math.floor(Date.now() / 1000) } };
+      const membership = await requiresAddress(ctx, id, selfId);
+      if (membership === 'discover') await discovery.waitForDiscovery(ctx, peer => isKnown(id, peer), true);
+      /* eslint-enable no-await-in-loop */
+    }
+  };
 }

@@ -1,3 +1,5 @@
+import { describeAgentLimit } from '../../lib/agents/codex/agent-limit-log.mjs';
+import { correlatedEvents, eventLines } from './lib/correlated-events.mjs';
 import { launchIncidentLines } from './lib/launch-failures.mjs';
 import { launchSignature } from '../../lib/cli/tasks/launch-failure.mjs';
 import { historyGuidance } from '../../codex-state/failure.mjs';
@@ -9,12 +11,12 @@ import { parseArgs } from 'node:util';
 import { collectTaskEvidence, groupTaskFailures, groupTaskFailuresBySignature, inspectTasks, inspectTaskWindow } from '../index.mjs';
 import { outputTasks, selectTargets, trackedRecords } from './lib/targets.mjs';
 import { taskLink } from '../../lib/sessions/task-target.mjs';
-import { attributeStops, taskUuidPattern, attemptEvidence, failureKind, selectedAttempt, selectTask, taskAttempts, taskBackend, timestamp, validateReportLimit, validateTaskUuid } from './lib/inspection.mjs';
+import { taskUuidPattern, attemptEvidence, failureKind, selectedAttempt, selectTask, taskAttempts, taskBackend, timestamp, validateReportLimit, validateTaskUuid } from './lib/inspection.mjs';
 import { withIncidentDeadline } from '../../lib/github/manager/incident.mjs';
 import { incidentKey, postIncident, publicationUrl, readSinglePublication, withIncidentLock, writePublicationState } from '../../lib/github/manager/incident-publication.mjs';
 import { routedIssue, validateHostSignature, validateIncidentRoutes } from './lib/incident-routes.mjs';
 import { findReport, readIssue, reconcileReport } from '../../lib/github/manager/issue-history.mjs';
-import { createSessionStore, resolveBotStateDir } from '../../lib/sessions/store.mjs';
+import { resolveBotStateDir } from '../../lib/sessions/store.mjs';
 import { sanitizeForPublication } from '../../lib/logging/sanitize/token-sanitization.mjs';
 import { listTrackedTasks } from './list.mjs';
 
@@ -43,23 +45,26 @@ function requestedAttempt(value) {
 }
 
 async function reportTasks() {
-  return attributeStops(await listTrackedTasks(), await createSessionStore().load());
+  return trackedRecords({ report: true });
 }
 
 // Only publish enumerated context and numeric counters, never log lines,
 // arbitrary exitReason text, command arguments, or paths.
 function incidentContext(task, attempt, evidence) {
-  const lines = [];
+  const lines = evidence.diagnosis ? [evidence.diagnosis] : [];
   const command = String(attempt.command || task.command || '').match(/(?:^|[/'"\s])(solve|hive|claude|codex)(?:['"\s]|$)/)?.[1];
   if (command && !evidence.launchFailure) lines.push('Command ' + command);
   const tool = evidence.child?.tool || task.options?.tool;
   if (/^(?:claude|codex|opencode|qwen code|gemini|agent)$/i.test(tool)) lines.push('Tool ' + tool);
+  if (evidence.codexAgentLimit) lines.push(describeAgentLimit(evidence.codexAgentLimit));
   if (evidence.child) lines.push('AI tool exit code ' + evidence.child.code);
   if (!evidence.launchFailure && /^(?:memory-exhaustion(?: \((?:cgroup-oom-killer|v8-heap-limit|docker-oom-killed)\))?|out-of-memory|signal \(SIG(?:KILL|ABRT|TERM|INT)(?:; cause unknown)?\))$/.test(attempt.exitReason)) lines.push('exitReason ' + attempt.exitReason);
   for (const [name, fields, source] of [
     ['cgroupMemory', ['limitBytes', 'peakBytes', 'oomEvents', 'oomKills'], attempt.cgroupMemory],
     ['exitEvidence', ['daemonRestart', 'mainOom'], attempt.exitEvidence],
-    ['Evidence', ['turns', 'retries', 'reconnects'], evidence],
+    ['Evidence', ['turns', 'retries', 'reconnects', 'providerRetries', 'githubRetries', 'githubRetryExhaustions', 'httpFallbacks'], evidence],
+    ['Provider observations', ['unknownTurnDrops', 'distinctDroppedTurns', 'distinctDroppedPairs', 'dropsDuringResume', 'statsigWarnings', 'analyticsWarnings', 'invalidCacheTtl', 'modelRefreshTimeouts', 'webSocketWarnings', 'requiredMcpWarnings', 'mcpWarnings', 'httpFallbackEvents', 'quotaFailureRecords', 'distinctQuotaFailures', 'laterTurnCompleted'], evidence.providerEvidence],
+    ['Tool observations', ['failedTools', 'splitEvents', 'incompleteEvents', 'recoveredActions', 'unconfirmedActions'], evidence.toolEvidence],
   ]) {
     const values = fields.filter(k => Number.isSafeInteger(source?.[k]) || typeof source?.[k] === 'boolean').map(k => k + '=' + source[k]);
     if (values.length) lines.push(name + ' ' + values.join(', '));
@@ -94,11 +99,13 @@ async function incidentPreview(task, requestedAttempt, destination, explicitFoll
 ${exit ? exit + '\n' : ''}- ${historyGuidance(evidence.signature) || failureKind(attempt)}${evidence.signature ? `\n- ${launch ? 'Failure' : 'Log'} signature \`${evidence.signature}\`` : ''}${evidence.codexUpdateFailed ? '\n- Codex update failed during this attempt' : ''}${hostSignature ? `\n- Reviewed host journal correlation \`${hostSignature}\`` : ''}
 - ${launch ? 'Launch requested' : 'Started'} ${timestamp(attempt.startedAt)}
 - Finished ${timestamp(attempt.endTime ?? attempt.finishedAt)}${incidentContext(task, attempt, evidence)}
+${eventLines(await correlatedEvents(task, attempt)).join('\n')}
 
 Generated from ${launch ? 'launch evidence' : "start-command's execution record"} by Hive Mind Manager.
 `);
   const digest = createHash('sha256').update(JSON.stringify({ destination, followUp, title, body })).digest('hex');
-  return { destination, followUp, title, body, marker, digest, id: task.uuid, attempt: attempt.number };
+  // Links are for the operator preview only. A publication destination may be public.
+  return { destination, followUp, title, body, marker, digest, id: task.uuid, attempt: attempt.number, issueUrl: task.issueUrl || evidence.issueUrl, prUrl: task.prUrl || evidence.prUrl };
 }
 
 async function requireOpenIssue(destination, followUp) {
@@ -194,11 +201,11 @@ async function report() {
       const { followUp, title, body } = preview;
       const version = installedVersion ?? JSON.parse(await readFile(new URL('../../../package.json', import.meta.url), 'utf8')).version;
       const reconciliation = await withIncidentDeadline(() => reconcileReport(preview, values['legacy-ledger'], version));
-      process.stdout.write(`${JSON.stringify({ destination, followUp, title, body, reconciliation }, null, 2)}\n`);
+      process.stdout.write(`${JSON.stringify({ destination, followUp, title, body, issueUrl: preview.issueUrl, prUrl: preview.prUrl, reconciliation }, null, 2)}\n`);
     } else if (!values.publish) {
       if (preview.followUp !== undefined) await requireOpenIssue(destination, preview.followUp);
       const { followUp, title, body, digest } = preview;
-      process.stdout.write(`${JSON.stringify({ destination, followUp, title, body, digest: `sha256:${digest}` }, null, 2)}\n`);
+      process.stdout.write(`${JSON.stringify({ destination, followUp, title, body, issueUrl: preview.issueUrl, prUrl: preview.prUrl, digest: `sha256:${digest}` }, null, 2)}\n`);
     } else {
       if (preview.digest !== expectedDigest) throw new Error('The incident or destination changed since review.');
       process.stdout.write(`${await publishIncident(preview, values['confirm-absent'])}\n`);

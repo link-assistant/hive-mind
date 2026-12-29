@@ -130,7 +130,7 @@ async function setupPrForkRemote(tempDir, argv, prForkOwner, repo, isContinueMod
  *   `git status --porcelain` reports afterwards.
  * @returns {Promise<string>} the default branch
  */
-export async function verifyDefaultBranchAndStatus({ tempDir, log, formatAligned, $, argv, owner, repo, issueUrl, onCloneStatus }) {
+export async function verifyDefaultBranchAndStatus({ needsClone = true, tempDir, log, formatAligned, $, argv, owner, repo, issueUrl, onCloneStatus }) {
   // Verify we're on the default branch and get its name
   const defaultBranchResult = await $({ cwd: tempDir })`git branch --show-current`;
 
@@ -305,6 +305,10 @@ export async function verifyDefaultBranchAndStatus({ tempDir, log, formatAligned
 
   // Note: Empty output means clean working directory
   const statusOutput = statusResult.stdout.toString().trim();
+  if (statusOutput && !needsClone) {
+    await log('Inherited changes in reused workspace. Preserving ' + statusOutput.split('\n').length + ' path(s).');
+    return defaultBranch;
+  }
   if (statusOutput) {
     // Issue #4063: a fresh clone can already be "dirty" - e.g. a CRLF blob
     // marked `text eol=crlf` is reported as modified by every clone although

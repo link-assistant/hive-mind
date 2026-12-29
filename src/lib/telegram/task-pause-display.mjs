@@ -27,7 +27,7 @@ export async function reportDockerPause({ bot, sessionName, sessionInfo: info, r
     }
     const timestamp = now();
     if (info.paused && !info.pauseAlertedAt && timestamp - Date.parse(info.pausedAt) >= alertAfterMs) {
-      await safeSendMessage(bot.telegram, info.chatId, t('telegram.task_pause_alert', { session: escapeMarkdown(info.sessionId || sessionName) }, { locale }), { parse_mode: 'Markdown', reply_to_message_id: info.messageId ?? undefined, message_thread_id: info.messageThreadId ?? undefined, fallbackLocale: locale });
+      await safeSendMessage(bot.telegram, info.chatId, t('telegram.task_pause_alert', { session: escapeMarkdown(info.sessionId || sessionName) }, { locale }), { parse_mode: 'Markdown', ...(info.businessConnectionId && { business_connection_id: info.businessConnectionId }), reply_to_message_id: info.messageId ?? undefined, message_thread_id: info.messageThreadId ?? undefined, fallbackLocale: locale });
       info.pauseAlertedAt = new Date(timestamp).toISOString();
       persist();
     }

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { checksForHead, statusesForHead } from '../../../ci-state/lib/provider.mjs';
+import { currentHost } from '../../git-hosting/context.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
 
 /**
@@ -113,11 +115,15 @@ export const classifyPreExistingCiFailures = ({ failingChecks = [], references =
 
 const fetchCommitChecks = async ({ command, owner, repo, sha }) => {
   const checksText = await stdoutOf(command`gh api repos/${owner}/${repo}/commits/${sha}/check-runs --paginate --slurp`);
-  const statusText = await stdoutOf(command`gh api repos/${owner}/${repo}/commits/${sha}/status --jq .statuses`);
-  if (checksText === null && statusText === null) return null;
-  const pages = parseJson(checksText);
-  const statuses = parseJson(statusText);
-  return summarizeCommitChecks({ checkRuns: Array.isArray(pages) ? pages.flatMap(page => page?.check_runs || []) : [], statuses: Array.isArray(statuses) ? statuses : [] });
+  try {
+    const checkRuns = checksForHead(parseJson(checksText), sha);
+    if (currentHost().name !== 'github') return summarizeCommitChecks({ checkRuns });
+    const statusText = await stdoutOf(command`gh api repos/${owner}/${repo}/commits/${sha}/status --paginate --slurp`);
+    const statuses = statusesForHead(parseJson(statusText), sha).map(row => ({ context: row.name, state: row.conclusion || 'pending' }));
+    return summarizeCommitChecks({ checkRuns, statuses });
+  } catch {
+    return null;
+  }
 };
 
 /**

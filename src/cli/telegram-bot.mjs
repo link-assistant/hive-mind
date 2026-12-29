@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { taskKey, taskOperation } from '../lib/sessions/task-operation.mjs';
 import { buildUrl } from '../lib/git-hosting/hosts.mjs';
 import { loadTelegramConfiguration, moveTelegramSecretsOffArgv } from '../lib/telegram/private-configuration.mjs';
 moveTelegramSecretsOffArgv();
@@ -8,8 +9,13 @@ import { telegramRouting } from '../orchestrator/lib/telegram.mjs';
 import { ensureUseM } from '../lib/runtime/modules/use-m-bootstrap.mjs';
 import { maskToken, setupStdioLogInterceptor } from '../lib.mjs';
 
-setupStdioLogInterceptor();
-// Early exit for --version (issue #1318: avoid dotenvx MISSING_ENV_FILE warnings)
+import { observeRootOutput } from '../lib/telegram/state/root-events.mjs';
+let rootLogger;
+setupStdioLogInterceptor({
+  observe: chunk => {
+    if (rootLogger) observeRootOutput(rootLogger, chunk);
+  },
+});
 if (process.argv.includes('--version')) {
   const v = await import('../lib/version/index.mjs').then(m => m.getVersion()).catch(() => 'unknown');
   console.log(v);
@@ -25,7 +31,6 @@ const { getLinoYargsFactory, getenv, hideBin } = await import('../lib/cli/argume
 
 const dotenvxModule = await use('@dotenvx/dotenvx');
 const dotenvx = dotenvxModule.default || dotenvxModule;
-// Load .env/.lenv configuration (issue #1318)
 dotenvx.config({ quiet: true, ignore: ['MISSING_ENV_FILE'] });
 await loadLenvConfig({ override: true, quiet: true });
 
@@ -78,10 +83,8 @@ if (!config.dryRun) {
   await rememberInstalledCodexStock();
 }
 
-// Resolve final config values (CLI option > environment variable)
 const resolvedAllowedChats = config.allowedChats || getenv('TELEGRAM_ALLOWED_CHATS', '');
 const allowedChats = resolvedAllowedChats ? lino.parseNumericIds(resolvedAllowedChats) : null;
-// Parse allowed topics (chatId:topicId pairs in Links Notation)
 const resolvedAllowedTopics = config.allowedTopics || getenv('TELEGRAM_ALLOWED_TOPICS', '');
 const allowedTopics = resolvedAllowedTopics ? lino.parseLinks(resolvedAllowedTopics) : null;
 const telegramPeerBots = lino.parseLinks(config.peerBots);
@@ -105,7 +108,6 @@ const taskEnabled = config.task;
 const fixEnabled = config.fix;
 const organizeEnabled = config.organize;
 const authEnabled = config.auth;
-// Isolation mode (experimental): uses `$` from start-command with specified backend
 const ISOLATION_BACKEND = (config.isolation || getenv('TELEGRAM_ISOLATION', '')).trim().toLowerCase();
 const { initializeTelegramContainerResourceLimits, initializeTelegramDockerCpuPenalty } = await import('../lib/telegram/container-resource-limits.mjs');
 const CONTAINER_RESOURCE_LIMITS = initializeTelegramContainerResourceLimits(config, ISOLATION_BACKEND);
@@ -169,33 +171,11 @@ for (const { enabled, label, flag, overrides, createYargsConfig, dummyUrl } of [
   process.exit(1);
 }
 
-// Handle dry-run mode - exit after validation WITHOUT loading heavy dependencies
-// This significantly speeds up dry-run mode by skipping telegraf loading (~3-8 seconds)
-// See issue #801 for details
 if (config.dryRun) {
-  console.log('\n✅ Dry-run mode: All validations passed successfully!');
-  console.log('\nConfiguration summary:');
-  console.log('  Token:', BOT_TOKEN ? maskToken(BOT_TOKEN) : 'not set');
-  if (allowedChats && allowedChats.length > 0) {
-    console.log('  Allowed chats:', lino.format(allowedChats));
-  } else {
-    console.log('  Allowed chats: All (no restrictions)');
-  }
-  if (allowedTopics && allowedTopics.length > 0) {
-    console.log('  Allowed topics:', lino.formatLinks(allowedTopics));
-  }
-  console.log('  Commands enabled:', { solve: solveEnabled, hive: hiveEnabled, task: taskEnabled, fix: fixEnabled, organize: organizeEnabled, auth: authEnabled });
-  if (solveOverrides.length > 0) {
-    console.log('  Solve overrides:', lino.format(solveOverrides));
-  }
-  if (hiveOverrides.length > 0) {
-    console.log('  Hive overrides:', lino.format(hiveOverrides));
-  }
-  console.log('\n🎉 Bot configuration is valid. Exiting without starting the bot.');
+  const { printDryRun } = await import('../lib/telegram/dry-run.mjs');
+  printDryRun({ token: BOT_TOKEN, allowedChats, allowedTopics, commands: { solve: solveEnabled, hive: hiveEnabled, task: taskEnabled, fix: fixEnabled, organize: organizeEnabled, auth: authEnabled }, solveOverrides, hiveOverrides });
   process.exit(0);
 }
-// === HEAVY DEPENDENCIES LOADED BELOW (skipped in dry-run mode) ===
-// These imports are after dry-run check to speed up config validation. Telegraf can take 3-8s to load on cold start (issue #801).
 
 const { buildUserMention } = await import('../lib/telegram/buildUserMention.mjs');
 const { reportError, initializeSentry, addBreadcrumb } = await import('../lib/telemetry/sentry.mjs');
@@ -209,7 +189,7 @@ const { formatTelegramLimitsMessage } = await import('../lib/telegram/commands/t
 const { handleShowLimitsFlag, captureStartSnapshotAndAppend } = await import('../lib/telegram/show-limits.mjs'); // #594
 const { getVersionInfo, formatVersionMessage } = await import('../lib/version/info.mjs');
 const { getVersion } = await import('../lib/version/index.mjs');
-const { escapeMarkdown, escapeMarkdownKeepingCodeSpans, escapeMarkdownV2, cleanNonPrintableChars } = await import('../lib/telegram/messages/telegram-markdown.mjs');
+const { escapeMarkdown, escapeMarkdownKeepingCodeSpans, cleanNonPrintableChars } = await import('../lib/telegram/messages/telegram-markdown.mjs');
 const { revealHiddenCharacters } = await import('../lib/github/urls/url-recovery.mjs'); // #2194
 
 const { getSolveQueue, createQueueExecuteCallback } = await import('../lib/telegram/solve/queue.mjs');
@@ -237,7 +217,7 @@ const { installTelegramContextSafety } = await import('../lib/telegram/messages/
 const { installTelegramCommandRouting, TELEGRAM_ROUTING_UPDATES } = await import('../lib/telegram/messages/telegram-command-routing.mjs');
 const { registerTerminalWatchCommand, startAutoTerminalWatchForSession } = await import('../lib/telegram/commands/telegram-terminal-watch-command.mjs');
 const { launchBotWithRetry, logPollingStartupDiagnostics } = await import('../lib/telegram/bot-launcher.mjs');
-const { addSessionCompletionListener, trackSession, untrackSession, startSessionMonitoring, hasActiveSessionForUrlAsync, findStoppableSessionByUrl, findTrackedSessionByIdentifier, stopTrackedDockerSession, setSessionStore, setSessionLogger, resumeTrackedSessions, getActiveSessionCount, getActiveSessions } = await import('../lib/sessions/monitor/index.mjs');
+const { monitoringBusy, addSessionCompletionListener, trackSession, untrackSession, startSessionMonitoring, hasActiveSessionForUrlAsync, findStoppableSessionByUrl, findTrackedSessionByIdentifier, stopTrackedDockerSession, setSessionStore, setSessionLogger, resumeTrackedSessions, getActiveSessionCount, getActiveSessions } = await import('../lib/sessions/monitor/index.mjs');
 const { createBotLogger } = await import('../lib/telegram/state/logger.mjs');
 const { createSessionStore, resolveBotStateDir } = await import('../lib/sessions/store.mjs');
 const { createHeartbeat, resumeSessionsOnLaunch, createShutdownHandler } = await import('../lib/telegram/state/lifecycle.mjs');
@@ -245,14 +225,11 @@ const { formatExecutingWorkSessionMessage, formatStartingWorkSessionMessage } = 
 const { buildTelegramHelpMessage, buildTelegramInfoBlock, buildSolveQueuedMessage, buildSolveWaitingForTasksMessage } = await import('../lib/telegram/messages/telegram-ui-messages.mjs');
 const { startFormalAiMaintenance } = await import('../lib/formal-ai/maintenance.mjs');
 const { startRouterMaintenance } = await import('../lib/router/maintenance.mjs');
-// Initialize Sentry for error tracking
 await initializeSentry({
   debug: VERBOSE,
   environment: process.env.NODE_ENV || 'production',
 });
 
-// Initialize i18n: pre-load every supported locale so per-user translations
-// can resolve synchronously from the cache when handling Telegram updates.
 const { initI18n, t, preloadAllLocales, resolveLocaleFromTelegramCtx } = await import('../lib/i18n/i18n.mjs');
 await initI18n();
 await preloadAllLocales();
@@ -275,16 +252,37 @@ const launchingUrls = createKeyClaims(); // /solve URLs between the duplicate ch
 // on the bot client (for background sends) and on each per-update context.
 installTelegramContextSafety(bot, { verbose: VERBOSE });
 // Track bot startup time (Unix seconds to match Telegram's message.date format)
-const BOT_START_TIME = Math.floor(Date.now() / 1000);
-const startIntake = config.dryRun ? null : await (await import('../lib/telegram/state/intake.mjs')).installIntake(bot, { dir: resolveBotStateDir(), startedAt: BOT_START_TIME, allowed: isTopicAuthorized, logReceipt: (bot, update) => botLogger.event('intake_received', { bot, update }) });
-installTelegramCommandRouting(bot, { stateDir: resolveBotStateDir(), configuredPeers: telegramPeerBots, verbose: VERBOSE, identity: { getVersion, startedAt: BOT_START_TIME }, onError: handleUpdateError });
+const supervised = process.connected && process.env.HIVE_CONTROLLER_PROTOCOL === '1';
+const launchedAtMs = Date.now();
+const BOT_START_TIME = Math.floor(launchedAtMs / 1000);
+let lastPoll = null;
+const startIntake = config.dryRun
+  ? null
+  : await (
+      await import('../lib/telegram/state/intake.mjs')
+    ).installIntake(bot, {
+      onPoll: (at = Date.now()) => {
+        lastPoll = at;
+      },
+      buffered: process.env.HIVE_MIND_TELEGRAM_BUFFERED_INTAKE === '1',
+      dir: resolveBotStateDir(),
+      startedAt: BOT_START_TIME,
+      allowed: isTopicAuthorized,
+      logReceipt: (bot, update) => botLogger.event('intake_received', { bot, update }),
+    });
+const discoverTelegramPeers = installTelegramCommandRouting(bot, { stateDir: resolveBotStateDir(), configuredPeers: telegramPeerBots, verbose: VERBOSE, identity: { getVersion, startedAt: BOT_START_TIME }, onError: handleUpdateError });
 
 // Issue #1927: durable, timestamped bot log + durable session store. The logger
 // preserves the previous run's log under a timestamped backup (never overwriting
 // it) so the moment of a total failure stays discoverable, and every line is
 // timestamped. The session store mirrors the in-memory session registry to disk
 // so a restart can resume monitoring detached sessions that were still running.
-const botLogger = createBotLogger({ verbose: VERBOSE });
+const bootId = globalThis.crypto.randomUUID();
+const botLogger = createBotLogger({ verbose: VERBOSE, bootId });
+if (!config.dryRun) {
+  rootLogger = createBotLogger({ baseName: 'root', mirrorConsole: false, bootId });
+  rootLogger.event('bot_starting', { pid: process.pid });
+}
 const sessionStore = createSessionStore({ verbose: VERBOSE, logger: botLogger });
 setSessionLogger(botLogger);
 setSessionStore(sessionStore);
@@ -346,7 +344,7 @@ const executeWorkSession = buildExecuteAndUpdateMessage({ signal: launchAbortCon
 let otherDirectLaunches = 0;
 async function executeAndUpdateMessage(ctx, startingMessage, command, ...args) {
   if (instanceState?.isIntakePaused()) {
-    await safeEditMessageText(ctx.telegram, startingMessage.chat.id, startingMessage.message_id, undefined, getStoppedChatRejectMessage(ctx.chat.id, `/${command}`));
+    await updateProgress(ctx, startingMessage, getStoppedChatRejectMessage(ctx.chat.id, `/${command}`));
     return;
   }
   otherDirectLaunches++;
@@ -405,71 +403,49 @@ bot.command('help', async ctx => {
   await safeReply(ctx, message, { fallbackLocale: helpLocale });
 });
 
+const { beginProgress, updateProgress, runLookup } = await import('../lib/telegram/progress.mjs');
 // Issue #3206: /limits and /version wait on usage APIs and CLI --version calls, so they run outside the update loop.
 bot.command(
   'limits',
   detach(async function handleLimitsCommand(ctx) {
     VERBOSE && console.log('[VERBOSE] /limits command received');
     // Add breadcrumb for error tracking
-    await addBreadcrumb({ category: 'telegram.command', message: '/limits command received', level: 'info', data: { chatId: ctx.chat?.id, chatType: ctx.chat?.type, userId: ctx.from?.id, username: ctx.from?.username } });
+    await addBreadcrumb({ category: 'telegram.command', message: '/limits command received', level: 'info', data: { chatType: ctx.chat?.type } });
 
-    // Ignore messages sent before bot started
-    if (isOldMessage(ctx)) {
-      VERBOSE && console.log('[VERBOSE] /limits ignored: old message');
-      return;
-    }
-    // Ignore forwarded or reply messages
-    if (isForwardedOrReply(ctx)) {
-      VERBOSE && console.log('[VERBOSE] /limits ignored: forwarded or reply');
-      return;
-    }
-
+    if (isOldMessage(ctx) || isForwardedOrReply(ctx)) return;
     const userLocale = resolveLocaleFromTelegramCtx(ctx);
-    if (!_isGroupChat(ctx)) {
-      if (VERBOSE) {
-        console.log('[VERBOSE] /limits ignored: not a group chat');
-      }
-      await ctx.reply(t('telegram.limits_only_in_groups', {}, { locale: userLocale }), { reply_to_message_id: ctx.message.message_id });
-      return;
-    }
-    if (!isTopicAuthorized(ctx)) {
-      if (VERBOSE) {
-        console.log('[VERBOSE] /limits ignored: not authorized');
-      }
-      await ctx.reply(buildAuthErrorMessage(ctx), { reply_to_message_id: ctx.message.message_id });
-      return;
-    }
-
-    // Send "fetching" message to indicate work is in progress
-    const fetchingMessage = await ctx.reply(t('telegram.fetching_limits', {}, { locale: userLocale }), {
-      reply_to_message_id: ctx.message.message_id,
-    });
-
-    // Get all limits using shared cache (3min for API, 2min for system)
-    const message = delegation.remoteOnly ? await delegation.limits(userLocale) : await formatTelegramLimitsMessage(await getAllCachedLimits(VERBOSE), await delegation.view(getSolveQueue({ verbose: VERBOSE })), { locale: userLocale });
-    await safeEditMessageText(ctx.telegram, fetchingMessage.chat.id, fetchingMessage.message_id, undefined, message, { parse_mode: 'Markdown', fallbackLocale: userLocale, verbose: VERBOSE });
+    if (!_isGroupChat(ctx)) return ctx.reply(t('telegram.limits_only_in_groups', {}, { locale: userLocale }), { reply_to_message_id: ctx.message.message_id });
+    if (!isTopicAuthorized(ctx)) return ctx.reply(buildAuthErrorMessage(ctx), { reply_to_message_id: ctx.message.message_id });
+    return runLookup(
+      ctx,
+      'limits',
+      async () => {
+        if (delegation.remoteOnly) return delegation.limits(userLocale);
+        return formatTelegramLimitsMessage(await getAllCachedLimits(VERBOSE), await delegation.view(getSolveQueue({ verbose: VERBOSE })), { locale: userLocale });
+      },
+      { locale: userLocale, verbose: VERBOSE, signal: launchAbortController.signal }
+    );
   })
 );
 bot.command(
   'version',
   detach(async function handleVersionCommand(ctx) {
     VERBOSE && console.log('[VERBOSE] /version command received');
-    await addBreadcrumb({
-      category: 'telegram.command',
-      message: '/version command received',
-      level: 'info',
-      data: { chatId: ctx.chat?.id, chatType: ctx.chat?.type, userId: ctx.from?.id, username: ctx.from?.username },
-    });
+    await addBreadcrumb({ category: 'telegram.command', message: '/version command received', level: 'info', data: { chatType: ctx.chat?.type } });
     if (isOldMessage(ctx) || isForwardedOrReply(ctx)) return;
     const versionLocale = resolveLocaleFromTelegramCtx(ctx);
     if (!_isGroupChat(ctx)) return await ctx.reply(t('telegram.version_only_in_groups', {}, { locale: versionLocale }), { reply_to_message_id: ctx.message.message_id });
     if (!isTopicAuthorized(ctx)) return await ctx.reply(buildAuthErrorMessage(ctx), { reply_to_message_id: ctx.message.message_id });
-    const fetchingMessage = await ctx.reply(t('telegram.gathering_version', {}, { locale: versionLocale }), {
-      reply_to_message_id: ctx.message.message_id,
-    });
-    const result = await getVersionInfo(VERBOSE);
-    if (!result.success) return await safeEditMessageText(ctx.telegram, fetchingMessage.chat.id, fetchingMessage.message_id, undefined, `❌ ${escapeMarkdownV2(result.error, { preserveCodeBlocks: true })}`, { parse_mode: 'MarkdownV2', fallbackLocale: versionLocale, verbose: VERBOSE });
-    await safeEditMessageText(ctx.telegram, fetchingMessage.chat.id, fetchingMessage.message_id, undefined, t('telegram.version_information_title', {}, { locale: versionLocale }) + '\n\n' + formatVersionMessage(result.versions, { locale: versionLocale }), { parse_mode: 'Markdown', fallbackLocale: versionLocale, verbose: VERBOSE });
+    return runLookup(
+      ctx,
+      'version',
+      async () => {
+        const result = await getVersionInfo(VERBOSE);
+        if (!result.success) throw new Error('Version lookup failed');
+        return t('telegram.version_information_title', {}, { locale: versionLocale }) + '\n\n' + formatVersionMessage(result.versions, { locale: versionLocale });
+      },
+      { locale: versionLocale, verbose: VERBOSE, signal: launchAbortController.signal }
+    );
   })
 );
 
@@ -483,7 +459,7 @@ registerAcceptInvitesCommand(bot, { ...sharedCommandOpts, detachHandler: handler
 const { registerMergeCommand } = await import('../lib/telegram/merge/command.mjs');
 const { handleMergeCommand } = registerMergeCommand(bot, { ...sharedCommandOpts, delegation, detachHandler: handler => detach(handler, { lane: mergeLane }) });
 const { registerSolveQueueCommand } = await import('../lib/telegram/solve/queue-command.mjs');
-const { handleSolveQueueCommand } = registerSolveQueueCommand(bot, { ...sharedCommandOpts, getSolveQueue, delegation, safeReply, resolveLocale: resolveLocaleFromTelegramCtx });
+const { handleSolveQueueCommand } = registerSolveQueueCommand(bot, { ...sharedCommandOpts, controllerStats: () => ({ deliveries: bot.telegram.deliverySummary?.(), sessions: getActiveSessionCount(), handlers: handlerWatchdog.getStats().running, background: getBackgroundTaskStats().running }), getSolveQueue, delegation, safeReply, resolveLocale: resolveLocaleFromTelegramCtx });
 // Issue #2202 (R5): /models lists the merged model catalogue per tool.
 const { registerModelsCommand } = await import('../lib/telegram/commands/telegram-models-command.mjs');
 const { handleModelsCommand } = registerModelsCommand(bot, { ...sharedCommandOpts, safeReply, detachHandler: handler => detach(handler, { lane: modelsLane }) });
@@ -507,6 +483,7 @@ const { handleAuthCommand } = registerAuthCommand(bot, { ...sharedCommandOpts, a
 function ensureQueueExecuteCallback(queue) {
   if (queue.executeCallback) return queue;
   const _t = (s, i) => trackSession(s, i, VERBOSE);
+  queue.audit = (event, item, executionUuid) => botLogger.event(event, { queueId: item.id, sessionName: item.sessionName, executionUuid, url: item.url });
   queue.publishRetry = () => instanceState?.tick({ force: true });
   queue.executeCallback = createIsolationAwareQueueCallback(ISOLATION_BACKEND, isolationRunner, _t, createQueueExecuteCallback(executeStartScreen, _t), VERBOSE, CONTAINER_RESOURCE_LIMITS, untrackSession, {
     signal: launchAbortController.signal,
@@ -528,18 +505,21 @@ async function submitWork(ctx, message, command, args, infoBlock, perCommandIsol
   const queue = ensureQueueExecuteCallback(getSolveQueue({ verbose: VERBOSE }));
   const url = urlContext.normalized;
   const locale = resolveLocaleFromTelegramCtx(ctx);
-  const edit = text => safeEditMessageText(ctx.telegram, message.chat.id, message.message_id, undefined, text);
-  const release = launchingUrls.claim(url);
-  if (!release) return edit(`Already starting ${escapeMarkdown(url)}`);
+  const edit = text => updateProgress(ctx, message, text);
+  const operation = taskOperation({ command, args });
+  const release = launchingUrls.claim(taskKey(url, operation));
+  if (!release) return edit(`Already starting ${escapeMarkdown(operation)} for ${escapeMarkdown(url)}`);
   try {
-    if (queue.findByUrl(url) || (await hasActiveSessionForUrlAsync(url, VERBOSE)).isActive) return edit(`Already queued or running ${escapeMarkdown(url)}`);
+    const conflict = queue.findLaunchConflict(url, [], operation);
+    const match = conflict?.id ?? (await hasActiveSessionForUrlAsync(url, VERBOSE, { operation })).sessionName;
+    if (match) return edit(`Already queued or running ${escapeMarkdown(operation)} (${escapeMarkdown(match)}) for ${escapeMarkdown(url)}`);
     const check = await queue.canStartCommand({ tool, args, url, locale });
     if (instanceState?.isIntakePaused()) return edit(getStoppedChatRejectMessage(ctx.chat.id, command));
     if (check.rejected) return edit(escapeMarkdown(check.rejectReason || 'Rejected'));
     const position = (queue.getStats().queuedByTool[tool] || 0) + 1;
     await edit(buildSolveQueuedMessage({ locale, tool, position, infoBlock, reason: escapeMarkdown(check.reason || '') }));
     if (instanceState?.isIntakePaused()) return edit(getStoppedChatRejectMessage(ctx.chat.id, command));
-    const item = queue.enqueue({ command, args, url, tool, perCommandIsolation, ctx, infoBlock, locale, urlContext, requester: buildUserMention({ user: ctx.from, parseMode: 'Markdown' }) });
+    const item = queue.enqueue({ command, operation, args, url, tool, perCommandIsolation, ctx, infoBlock, locale, urlContext, requester: buildUserMention({ user: ctx.from, parseMode: 'Markdown' }) });
     item.messageInfo = { chatId: message.chat.id, messageId: message.message_id, messageThreadId: message.message_thread_id ?? ctx.message?.message_thread_id ?? null };
     await instanceState?.tick();
   } finally {
@@ -791,17 +771,17 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
   const existingItem = lookup.findLaunchConflict(normalizedUrl, waitTargets);
   if (existingItem) {
     const statusText = existingItem.status === 'starting' || existingItem.status === 'started' ? 'being processed' : 'already in the queue';
-    return fail(t('telegram.url_status_active', { statusText, url: escapeMarkdown(normalizedUrl), status: existingItem.status }, { locale: solveLocale })); // telegram-markdown-ok: status is a QueueItemStatus value (queued, waiting, starting, ...)
+    return fail(t('telegram.url_status_active', { statusText, url: escapeMarkdown(normalizedUrl), status: escapeMarkdown('solve ' + existingItem.id + ' ' + existingItem.status) }, { locale: solveLocale })); // telegram-markdown-ok: status is a QueueItemStatus value (queued, waiting, starting, ...)
   }
   // The launch below runs in the background, so a second command for the same
   // URL can arrive before the session is tracked; the claim covers that window.
-  const releaseLaunchClaim = launchingUrls.claim(normalizedUrl);
+  const releaseLaunchClaim = launchingUrls.claim(taskKey(normalizedUrl));
   if (!releaseLaunchClaim) {
     return fail(t('telegram.url_status_active', { statusText: 'being processed', url: escapeMarkdown(normalizedUrl), status: 'starting' }, { locale: solveLocale }));
   }
   try {
     // Issue #1567: Prevent concurrent sessions on the same PR/issue
-    const activeSession = await hasActiveSessionForUrlAsync(normalizedUrl, VERBOSE);
+    const activeSession = await hasActiveSessionForUrlAsync(normalizedUrl, VERBOSE, { operation: 'solve' });
     if (activeSession.isActive && !isAwaitedTaskUrl(waitTargets, normalizedUrl)) {
       const messageKey = activeSession.status === 'paused' ? 'telegram.url_session_paused' : 'telegram.url_session_running';
       return fail(t(messageKey, { url: escapeMarkdown(normalizedUrl), session: activeSession.sessionName }, { locale: solveLocale })); // telegram-markdown-ok: telegram.url_session_running shows the session name in a code span
@@ -830,7 +810,7 @@ async function launchSolveTarget(ctx, userArgs, { solveToolAlias, solveLocale, s
     const itemOptions = { url: normalizedUrl, args: argsWithLocale, ctx, requester, infoBlock, commandAlias: solveCommandName, tool: solveTool, perCommandIsolation: effectiveSolveIsolation, urlContext: solveUrlContext, showLimits: solveShowLimits, limitsAtStart: solveLimitsAtStart, locale: solveLocale };
     const waits = waitTargets.length > 0; // #4069: kept out of the tool queue until the awaited tasks are done
     const queueMessage = waits ? buildSolveWaitingForTasksMessage({ locale: solveLocale, infoBlock, waitingText: waitPlan.waitingText }) : buildSolveQueuedMessage({ locale: solveLocale, tool: solveTool, position: toolQueuedCount + 1, infoBlock, reason: check.reason ? escapeMarkdown(check.reason) : '' }); // tool-specific position (#1551)
-    const queuedMessage = await safeReply(ctx, queueMessage, { reply_to_message_id: ctx.message.message_id });
+    const queuedMessage = await beginProgress(ctx, queueMessage, { reply_to_message_id: ctx.message.message_id });
     if (instanceState?.isIntakePaused()) return fail(getStoppedChatRejectMessage(ctx.chat.id, 'Solve'));
     const queueItem = waits ? solveQueue.enqueueAfter({ ...itemOptions, waitingReason: waitPlan.waitingText }, { targets: waitTargets, mode: waitPlan.mode }) : solveQueue.enqueue(itemOptions);
     queueItem.messageInfo = {
@@ -995,7 +975,7 @@ async function handleHiveCommand(ctx) {
   if (hiveShowLimits) ({ infoBlock, limitsAtStart: hiveLimitsAtStart } = await captureStartSnapshotAndAppend({ infoBlock, tool: hiveTool, verbose: VERBOSE, limitsLib, commandLabel: '/hive', locale: hiveLocale }));
 
   if (await delegation.delegate('hive', injectLanguageIfMissing(args, hiveLocale), text => safeReply(ctx, text, { reply_to_message_id: ctx.message.message_id }))) return;
-  const startingMessage = await safeReply(ctx, formatStartingWorkSessionMessage({ infoBlock, locale: hiveLocale }), { reply_to_message_id: ctx.message.message_id });
+  const startingMessage = await beginProgress(ctx, formatStartingWorkSessionMessage({ infoBlock, locale: hiveLocale }), { reply_to_message_id: ctx.message.message_id });
   // Issue #378: propagate user's effective Telegram locale to the spawned hive session.
   const hiveArgsWithLocale = injectLanguageIfMissing(args, hiveLocale);
   await executeAndUpdateMessage(ctx, startingMessage, 'hive', hiveArgsWithLocale, infoBlock, effectiveHiveIsolation, hiveTool, null, { showLimits: hiveShowLimits, limitsAtStart: hiveLimitsAtStart, locale: hiveLocale });
@@ -1009,7 +989,7 @@ const { registerPauseResumeCommands } = await import('../lib/telegram/commands/t
 const { registerLogCommand } = await import('../lib/telegram/commands/telegram-log-command.mjs');
 registerTopCommand(bot, sharedCommandOpts);
 const { handleStopCommand } = registerStartStopCommands(bot, { ...sharedCommandOpts, signal: launchAbortController.signal, getSolveQueue, getActiveSessions, stopTrackedDockerSession, findRunningSessionByUrl: (url, verbose) => findStoppableSessionByUrl(url, verbose) });
-const taskControlHandlers = registerPauseResumeCommands(bot, { ...sharedCommandOpts, getSolveQueue, isIntakePaused: instanceState?.isIntakePaused, claimUrl: url => launchingUrls.claim(url.replace(/#.*$/, '').replace(/\/+$/, '').toLowerCase()) });
+const taskControlHandlers = registerPauseResumeCommands(bot, { ...sharedCommandOpts, getSolveQueue, isIntakePaused: instanceState?.isIntakePaused, claimUrl: (url, operation) => launchingUrls.claim(taskKey(url, operation)) });
 await registerLogCommand(bot, sharedCommandOpts);
 await registerTerminalWatchCommand(bot, sharedCommandOpts);
 // Issue #1745: hidden /tokens command for chat owners (private DMs only,
@@ -1058,36 +1038,7 @@ registerLeakNotifier(async ({ owner, repo, prNumber, tokenHits = [] }) => {
 if (VERBOSE) {
   bot.on('message', (ctx, next) => {
     const msg = ctx.message;
-    console.log('[VERBOSE] Message:', {
-      chatId: ctx.chat?.id,
-      chatType: ctx.chat?.type,
-      isForum: ctx.chat?.is_forum,
-      isTopicMsg: msg?.is_topic_message,
-      threadId: msg?.message_thread_id,
-      date: msg?.date,
-      text: msg?.text?.substring(0, 100),
-      user: ctx.from?.username || ctx.from?.id,
-      botStartTime: BOT_START_TIME,
-      isOld: isOldMessage(ctx),
-      isForwarded: isForwardedOrReply(ctx),
-      isAuthorized: isChatAuthorized(ctx.chat?.id),
-    });
-    if (msg) {
-      console.log('[VERBOSE] Msg fields:', Object.keys(msg));
-      // Log entities for command matching diagnostics (issue #1207)
-      if (msg.entities) {
-        console.log('[VERBOSE] Entities:', JSON.stringify(msg.entities));
-      }
-      console.log('[VERBOSE] Forward/reply:', {
-        forward_origin: msg.forward_origin,
-        forward_from: msg.forward_from,
-        forward_from_chat: msg.forward_from_chat,
-        forward_date: msg.forward_date,
-        reply_to_message: msg.reply_to_message,
-        reply_id: msg.reply_to_message?.message_id,
-        forum_topic_created: msg.reply_to_message?.forum_topic_created,
-      });
-    }
+    console.log('[VERBOSE] Message:', { chatType: ctx.chat?.type, topic: Boolean(msg?.is_topic_message), entityCount: msg?.entities?.length ?? 0, isOld: isOldMessage(ctx), isForwarded: isForwardedOrReply(ctx), isAuthorized: isChatAuthorized(ctx.chat?.id) });
     return next();
   });
 }
@@ -1133,9 +1084,12 @@ bot.on('message', async (ctx, next) => {
     }
   }
   const handler = fallbackHandlers[extracted.command];
-  if (!handler) return next();
+  if (!handler) {
+    ctx.noReply?.();
+    return next();
+  }
   // Log that fallback was triggered - this indicates bot.command() entity matching failed
-  console.warn(`[WARNING] Command /${extracted.command} matched by text fallback, not by entity-based bot.command(). ` + `Entities: ${JSON.stringify(ctx.message.entities || [])}. ` + `User: ${ctx.from?.username || ctx.from?.id}. ` + `This may indicate a Telegram client entity issue (issue #1207).`);
+  console.warn(`[WARNING] Command /${extracted.command} matched by text fallback, not by entity-based bot.command(). ` + `Entity count: ${ctx.message.entities?.length ?? 0}. ` + `This may indicate a Telegram client entity issue (issue #1207).`);
 
   await handler(ctx);
 });
@@ -1219,26 +1173,20 @@ const heartbeat = createHeartbeat({ logger: botLogger, getActiveSessionCount, ge
 async function onBotLaunched() {
   if (isShuttingDown || launchAnnouncementShown) return;
   launchAnnouncementShown = true;
+  void discoverTelegramPeers().catch(error => console.warn('Telegram startup discovery failed', error.code || error.name));
 
   console.log('✅ SwarmMindBot is now running!');
   console.log('Press Ctrl+C to stop');
   botLogger.event('bot_launched', { pid: process.pid, botStartTime: BOT_START_TIME });
-  // Issue #1927 (requirements #2/#4): after a restart, reload sessions that were
-  // still being tracked when the previous process died and re-register them so
-  // the monitor resumes watching — and finally reports any that were killed while
-  // the bot was down. Done before starting the monitor so the first tick already
-  // sees the resumed sessions.
-  // Issue #2189: before replaying the durable store, let `$ --resume-all`
-  // settle the isolation backend's own record — a restart orphans the detached
-  // completion watchers, so an execution that ended while the bot was down has
-  // nobody left to write its exit.
-  await resumeSessionsOnLaunch({
-    resumeTrackedSessions,
+  // Reconcile detached workers before the first tick so crashes during downtime are reported (#1927, #2189).
+  const replay = await resumeSessionsOnLaunch({
+    resumeTrackedSessions: supervised ? options => resumeTrackedSessions({ ...options, strict: true }) : resumeTrackedSessions,
     reconcileIsolationSessions: typeof isolationRunner?.resumeAllIsolationSessions === 'function' ? ({ verbose }) => isolationRunner.resumeAllIsolationSessions({ verbose }) : null,
-    botStartTime: BOT_START_TIME,
+    botStartTime: supervised ? launchedAtMs / 1000 : BOT_START_TIME,
     verbose: VERBOSE,
     logger: botLogger,
   });
+  if (supervised && (replay.error || replay.reconciliation.error || replay.skipped.length)) throw new Error('Controller could not restore session state');
   if (isShuttingDown) return;
 
   // Issue #4143: restore subscribers and the queued tasks of the previous instance, then publish the state.
@@ -1247,32 +1195,40 @@ async function onBotLaunched() {
   if (isShuttingDown) return;
   const queue = getSolveQueue({ verbose: VERBOSE });
   await queue.hydrateRecentFailures({ isQueued: id => Boolean(bot.telegram.restoreReceipt?.(id)) }).catch(error => console.warn('[solve_queue] Failed history unavailable', error.code || error.name));
-  const restore = tasks => stateLib.restoreQueuedTasks({ tasks, queue: ensureQueueExecuteCallback(queue), telegram: bot.telegram, isUrlActive: url => hasActiveSessionForUrlAsync(url, VERBOSE), log: message => console.log(`[bot-state] ${message}`) });
+  const restore = tasks => stateLib.restoreQueuedTasks({ strict: supervised, tasks, queue: ensureQueueExecuteCallback(queue), telegram: bot.telegram, isUrlActive: (url, operation) => hasActiveSessionForUrlAsync(url, VERBOSE, { operation }), log: message => console.log(`[bot-state] ${message}`) });
   await instanceState?.start({ queue: delegation.remoteOnly ? null : queue, getActiveSessions, getSubscribers: subscribersLib.getSubscribers, restoreSubscribers: subscribersLib.restoreSubscribers, onSubscribersChanged: subscribersLib.onSubscribersChanged, getStoppedChats: chatStopModule.getStoppedChats, restoreStoppedChats: chatStopModule.restoreStoppedChats, onStoppedChatsChanged: chatStopModule.onStoppedChatsChanged, getLaunchingCount: () => launchingUrls.size + otherDirectLaunches, restore: delegation.remoteOnly ? null : restore });
   if (isShuttingDown) return;
+  if (supervised && instanceState.isIntakePaused() && !instanceState.isDraining()) throw new Error('Controller could not publish restored state');
   startIntake?.(launchAbortController.signal);
   startSessionMonitoringOnce();
   startFormalAiMaintenanceOnce();
   startRouterMaintenanceOnce();
   if (!config.dryRun) mergedPullRequestSweeper ||= startMergedPullRequestSweeper({ scopes: [sweepScope({ author: '@me' })], logger: async message => console.log(message) });
   heartbeat.start();
+  if (supervised) {
+    const { superviseController } = await import('../lib/telegram/state/handover.mjs');
+    const getHealth = () => ({ lastPoll, dispatch: (instanceState.isDraining() || !instanceState.isIntakePaused()) && (delegation.remoteOnly ? 'remote' : queue.isRunning && Boolean(queue.executeCallback)), monitoring: Boolean(sessionMonitoringTimer), active: getActiveSessionCount(false) });
+    const busy = () => isShuttingDown || monitoringBusy() || queue.processing.size || launchingUrls.size || otherDirectLaunches || handlerWatchdog.getStats().running || getBackgroundTaskStats().running;
+    superviseController({ version: await getVersion(), getHealth, busy, instanceState, sessionStore, getActiveSessions, stopBot, shuttingDown: () => isShuttingDown });
+  }
   if (VERBOSE) await logPollingStartupDiagnostics(bot);
 }
 
 // Start completion polling before entering Telegraf long polling. The active
 // session map is empty until commands are received, but bot.launch() may stay
 // pending while polling is active.
-startSessionMonitoringOnce();
+if (!supervised) startSessionMonitoringOnce();
 launchBotWithRetry(
   bot,
   {
+    bufferedIntake: !config.dryRun && process.env.HIVE_MIND_TELEGRAM_BUFFERED_INTAKE === '1',
     allowedUpdates: TELEGRAM_ROUTING_UPDATES,
     dropPendingUpdates: false, // Checkpoint and revalidate retained updates on reconnect.
   },
   {
     verbose: VERBOSE,
     signal: launchAbortController.signal,
-    onLaunch: onBotLaunched,
+    ...(supervised ? { beforePolling: onBotLaunched } : { onLaunch: onBotLaunched }),
   }
 )
   .then(() => {
@@ -1341,5 +1297,6 @@ process.once('SIGTERM', () => {
 // the process exits (shutdown event, a crash report) is written synchronously.
 process.once('exit', () => {
   sessionStore.flushSync(); // hive-sync-ok: exit handler, the event loop is gone
+  rootLogger?.flushSync(); // hive-sync-ok: exit handler
   botLogger.flushSync(); // hive-sync-ok: exit handler, the event loop is gone
 });

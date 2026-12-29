@@ -1,4 +1,7 @@
+import { latestWorker, WORKER_MARKER, formatWorker, workerStatus } from './worker-progress.mjs';
+import { normalizeLauncherEvidence } from '../runtime/child-exit.mjs';
 /** Recovery lifecycle shared by the monitor and in-process retries (#2498). */
+import { reconcileToolMemory, publishMemoryReports } from './memory-report.mjs';
 import { sessionLogStartBytes } from './recovery-footer.mjs';
 import fs from 'node:fs/promises';
 import { readLogTailText } from '../logging/bounded-read.mjs';
@@ -31,10 +34,11 @@ export function parseRecoveryLogEvent(text) {
 }
 
 /** @telegram-markdown Telegram legacy-Markdown text (issue #3505). */
-export function formatRecoveryLifecycle({ phase, attempt = null, sessionName = null, previousSession = null, executionUuid = null, at, startedAt = null, lastOutputAt = null, logAvailable = false, delayMs = null, exitCode = null, reason = null, nextSession = null, kind = 'container', outerTerminal = false } = {}) {
+export function formatRecoveryLifecycle({ worker = null, phase, attempt = null, sessionName = null, previousSession = null, executionUuid = null, at, startedAt = null, lastOutputAt = null, logAvailable = false, delayMs = null, exitCode = null, reason = null, nextSession = null, kind = 'container', outerTerminal = false } = {}) {
   const titles = { superseded: '⚠️ Recovery attempt superseded', waiting: '⏳ Recovery scheduled', launching: '🔄 Recovery attempt launching — outcome pending', running: '🔄 Recovery attempt under monitoring — outcome pending', completed: '✅ Recovery attempt completed successfully', failed: '❌ Recovery attempt failed', stopped: '🛑 Recovery stopped by user', cancelled: '✅ Recovery cancelled — work already complete', unknown: '⚠️ Recovery session stopped — outcome unknown' };
   const title = phase === 'launching' && nextSession ? '🔄 Recovery launch accepted — outcome pending' : titles[phase] || titles.running;
-  const lines = [`${title}${attempt ? ` (attempt ${attempt})` : ''}`, `Updated: ${escapeMarkdown(at)}`];
+  const lines = [`${title}${attempt && (!worker || kind === 'tool') ? ` (attempt ${attempt})` : ''}`, `Updated: ${escapeMarkdown(at)}`];
+  if (worker && kind === 'container') lines.push('Attempt ' + (attempt + 1) + ' · recovery ' + attempt);
   if (startedAt) lines.push(`Attempt started: ${escapeMarkdown(startedAt)}`);
   if (['waiting', 'launching'].includes(phase)) {
     previousSession = sessionName;
@@ -45,7 +49,8 @@ export function formatRecoveryLifecycle({ phase, attempt = null, sessionName = n
   if (previousSession) lines.push(`Previous session: ${escapeMarkdown(previousSession)}`);
   if (executionUuid) lines.push(`Execution / log: ${escapeMarkdown(executionUuid)}`);
   if (delayMs !== null) lines.push(`Waiting ${Math.round(delayMs / 1000)} seconds before launch.`);
-  if (phase === 'running') {
+  if (worker) lines.push(formatWorker(worker, Date.parse(at), phase === 'running'));
+  if (phase === 'running' && !worker) {
     lines.push(lastOutputAt ? `Execution log output observed at ${escapeMarkdown(lastOutputAt)}. Output alone does not establish commits or task progress.` : logAvailable ? 'No new execution output has been observed since monitoring this attempt began.' : 'The execution log is unavailable; activity cannot be confirmed.');
     lines.push('No terminal outcome is confirmed. A quiet run may still be working or stalled.');
   }
@@ -68,7 +73,20 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
     if (phase && attempt && (state?.kind !== 'container' || state?.attempt !== attempt)) state = { kind: 'container', attempt, startedAt: at, lastReportedMs: 0 };
     // Nested tool retries have their own PR comments. Keep the enclosing
     // container's identity for its heartbeats and final result.
-    const event = phase || sessionInfo.killRecoveryResumed ? null : parseRecoveryLogEvent(await readLogTailText(logPath, { maxBytes: 32768, minByteOffset: sessionLogStartBytes(sessionInfo) }));
+    const tail = await readLogTailText(logPath, { maxBytes: 32768, minByteOffset: sessionLogStartBytes(sessionInfo) });
+    if (tail?.includes('Development log evidence pending retrieval.') && !sessionInfo.evidencePending) {
+      sessionInfo.evidencePending = true;
+      persist();
+    }
+    const sample = latestWorker(tail, sessionInfo, now);
+    if (sample && sample.at !== sessionInfo.worker?.at) {
+      sessionInfo.worker = sample;
+      if (sample.ahead > 0) sessionInfo.retainedHead = sample.local;
+      else if (sample.local && sample.local === sample.pushed) delete sessionInfo.retainedHead;
+      if (!state) persist();
+    }
+    const worker = phase || nextSession ? null : sample;
+    const event = phase || sessionInfo.killRecoveryResumed ? null : parseRecoveryLogEvent(tail);
     if (event && (!state || state.kind !== 'tool' || event.attempt !== state.attempt)) state = { kind: 'tool', attempt: event.attempt, startedAt: event.startedAt || event.at, commentUrl: event.commentUrl, lastReportedMs: 0 };
     if (!state && (sessionInfo.killRecoveryResumed || phase)) state = { kind: 'container', attempt: sessionInfo.killRecoveryAttempts || 1, startedAt: sessionInfo.killRecoveryStartedAt || new Date(sessionInfo.startTime).toISOString(), lastReportedMs: 0, lastBytes: sessionInfo.killRecoveryLogStartBytes ?? null };
     if (!state) return null;
@@ -79,12 +97,13 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
     if (stat && Number.isFinite(state.lastBytes) && stat.size > state.lastBytes) {
       const added = await readLogTailText(logPath, { maxBytes: 32768, minByteOffset: state.lastBytes });
       // Our own heartbeats prove the retry is pending, not agent activity.
-      if (added.split('\n').some(line => line.trim() && !line.includes(RECOVERY_LOG_MARKER))) state.lastOutputAt = new Date(stat.mtimeMs).toISOString();
+      if (added.split('\n').some(line => line.trim() && !line.includes(RECOVERY_LOG_MARKER) && !line.includes(WORKER_MARKER))) state.lastOutputAt = new Date(stat.mtimeMs).toISOString();
     }
     if (stat) state.lastBytes = stat.size;
     const eventPhase = toolEvent?.phase === 'launching' ? 'running' : toolEvent?.phase;
     const nextPhase = phase || (nextSession ? 'launching' : !running ? (sessionInfo.stopRequestedByUser ? 'stopped' : toolEvent?.phase === 'cancelled' ? 'cancelled' : exitCode === null ? 'unknown' : exitCode === 0 ? 'completed' : 'failed') : eventPhase || 'running');
-    const changed = Boolean(nextSession) || state.phase !== nextPhase || state.outerTerminal !== !running || (reason && state.reason !== reason);
+    const signature = worker ? JSON.stringify([worker.id, worker.local, worker.pushed, worker.ci, worker.run, worker.wake, workerStatus(worker, now)]) : undefined;
+    const changed = signature !== state.workerSignature || Boolean(nextSession) || state.phase !== nextPhase || state.outerTerminal !== !running || (reason && state.reason !== reason);
     const due = !state.lastReportedMs || now - state.lastReportedMs >= RECOVERY_HEARTBEAT_MS;
     const terminal = ['completed', 'failed', 'stopped', 'unknown', 'cancelled', 'superseded'].includes(nextPhase);
     sessionInfo.recoveryLifecycle = state;
@@ -92,7 +111,8 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
       persist();
       return null;
     }
-    const report = { ...state, phase: nextPhase, ...(stage ? { stage } : {}), outerTerminal: !running, at, sessionName, previousSession: sessionInfo.killRecoveryOfSession || null, executionUuid: nextSession ? executionUuid : sessionInfo.executionUuid || statusResult?.uuid || null, logAvailable: Boolean(stat), delayMs, exitCode: !running ? exitCode : (toolEvent?.exitCode ?? null), reason: reason || toolEvent?.reason || statusResult?.exitReason || null, nextSession };
+    const launcher = normalizeLauncherEvidence({ ...statusResult, exitCode: exitCode ?? statusResult?.exitCode });
+    const report = { ...state, ...(worker && { worker }), ...(launcher.launcherMemoryHint && { launcherMemoryHint: launcher.launcherMemoryHint }), phase: nextPhase, ...(stage ? { stage } : {}), outerTerminal: !running, at, sessionName, previousSession: sessionInfo.killRecoveryOfSession || null, executionUuid: nextSession ? executionUuid : sessionInfo.executionUuid || statusResult?.uuid || null, logAvailable: Boolean(stat), delayMs, exitCode: !running ? exitCode : (toolEvent?.exitCode ?? null), reason: reason || toolEvent?.reason || launcher.exitReason || null, nextSession };
     const restart = toolEvent?.restart || sessionInfo.recoveryContext?.restart;
     const text = [restart, formatRecoveryLifecycle(report), reason === sessionInfo.recoveryContext?.note ? null : sessionInfo.recoveryContext?.note, sessionInfo.recoveryContext?.diagnostics].filter(Boolean).join('\n\n');
     // A failed launch has no process exit. Never let a notification outage
@@ -112,7 +132,18 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
     const issueUrl = sessionInfo.urlContext?.type === 'issue' ? sessionInfo.urlContext.normalized || sessionInfo.url || null : getSessionIssueContext(sessionInfo)?.normalized || null;
     if (!pr && issueUrl && (reason || nextPhase === 'failed' || /\/issues\/\d+#issuecomment-\d+$/.test(state.commentUrl || ''))) pr = issueUrl;
     let githubDelivered = !pr;
-    if (pr) {
+    if (reconcileToolMemory(sessionInfo, event)) {
+      persist();
+      await publishMemoryReports(sessionInfo, { ...options, pullRequestUrl: pullRequestUrl || sessionInfo.resolvedPullRequestUrl, persist, verbose });
+    }
+    const memory = sessionInfo.memoryReports?.at(-1);
+    if (worker && memory?.startedAt && !memory.outcome) {
+      memory.worker = worker;
+      memory.workerUpdated = at;
+      memory.pending = true;
+    }
+    if (memory) githubDelivered = true;
+    if (pr && !sessionInfo.memoryReports?.length) {
       if (state.commentUrl && !state.commentUrl.startsWith(pr + '#')) state.commentUrl = null;
       const posted = await postKillRecoveryNotice({ pullRequestUrl: pr, commentUrl: state.commentUrl, body: `${RECOVERY_LIFECYCLE_MARKER}\n${text}`, fileSuffix: `lifecycle-${String(sessionName).replace(/[^A-Za-z0-9._-]/g, '-')}`, runCommand: options.runCommand, verbose });
       githubDelivered = posted.posted;
@@ -139,6 +170,7 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
     // A failed publication is retried next tick; a bot restart retains the
     // comment handle and throttle, so it does not create another heartbeat.
     if (githubDelivered && telegramDelivered) {
+      state.workerSignature = signature;
       state.lastReportedMs = now;
       state.phase = nextPhase;
       state.outerTerminal = !running;

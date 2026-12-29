@@ -267,7 +267,7 @@ export const imagePinRecord = reference => {
   // release is only adoptable once the official image publishes it, which can
   // lag the GitHub tag by hours (issue #2395: 1.99.0 was tagged before
   // `rust:1.99-*` existed, so the gate demanded a FROM line that cannot pull).
-  if (name === 'rust') return { kind: 'docker', name: 'library/rust', current: tag.match(/^\d+\.\d+/)?.[0] ?? tag, policy: 'minor' };
+  if (name === 'rust') return { kind: 'docker', name: 'library/rust', imageSuffix: containerTagSuffix(tag), current: tag.match(/^\d+\.\d+/)?.[0] ?? tag, policy: 'minor' };
   return { kind: 'container', name, current: tag };
 };
 
@@ -502,14 +502,28 @@ export const resolveNodeLatest = async (_name, _record = {}, options = {}) => {
 };
 
 /** Newest stable `X.Y.Z` tag of a Docker Hub repository such as `library/rust`. */
-export const resolveDockerHubLatest = async (repository, _record = {}, options = {}) => {
+export const resolveDockerHubLatest = async (repository, { imageSuffix } = {}, options = {}) => {
   const page = await fetchJson(`https://hub.docker.com/v2/repositories/${repository}/tags?page_size=100&ordering=last_updated`, options);
   const semanticTags = (page?.results ?? [])
     .map(tag => ({ tag: tag?.name, parsed: /^\d+\.\d+\.\d+$/.test(tag?.name ?? '') ? parseVersion(tag.name) : null }))
     .filter(candidate => candidate.parsed)
     .sort((left, right) => compareParsedVersions(right.parsed, left.parsed));
   if (semanticTags.length === 0) throw new Error(`Docker Hub returned no semantic tags for ${repository}`);
-  return semanticTags[0].tag;
+  if (imageSuffix === undefined) return semanticTags[0].tag;
+  // Docker Hub can publish the release and the specific builder in stages.
+  // Require both Linux architectures on the actual minor tag used by FROM.
+  // An incomplete registry response cannot certify an older pin as current.
+  for (const { tag } of semanticTags) {
+    const variant = tag.slice(0, tag.lastIndexOf('.')) + imageSuffix;
+    const candidate = page.results.find(row => row.name === variant);
+    if (!Array.isArray(candidate?.images) || !candidate.images.length) throw new Error('Missing platform evidence for ' + repository + ':' + variant);
+    const platforms = candidate.images.filter(image => image?.os === 'linux');
+    if (platforms.some(image => !image.architecture || !image.status || !/^sha256:[a-f0-9]{64}$/.test(image.digest))) throw new Error('Invalid platform evidence for ' + repository + ':' + variant);
+    const available = new Set(platforms.filter(image => image.status === 'active').map(image => image.architecture));
+    if (!available.size) throw new Error('Invalid platform evidence for ' + repository + ':' + variant);
+    if (available.has('amd64') && available.has('arm64')) return tag;
+  }
+  throw new Error('No supported Linux builder for ' + repository + imageSuffix);
 };
 
 const containerTagSuffix = current => String(current ?? '').replace(/^v?\d+(?:\.\d+){0,2}/, '');
@@ -615,7 +629,7 @@ export const checkDependencyRecords = async (records, { resolveNpmLatest: npmRes
           }
           throw new Error(record.error ?? `Unknown dependency kind ${record.kind}`);
         }
-        const key = `${record.kind}:${record.name}:${record.tagPrefix ?? ''}:${record.versionMajor ?? ''}:${record.minimumNode ?? ''}:${record.kind === 'container' ? containerTagSuffix(record.current) : ''}`;
+        const key = `${record.kind}:${record.name}:${record.tagPrefix ?? ''}:${record.versionMajor ?? ''}:${record.minimumNode ?? ''}:${record.kind === 'container' ? containerTagSuffix(record.current) : (record.imageSuffix ?? '')}`;
         if (!latestByDependency.has(key)) latestByDependency.set(key, resolvers[record.kind](record.name, record));
         const latest = await latestByDependency.get(key);
         const assessment = assessVersionPin({ current: record.current, latest, policy: record.policy });

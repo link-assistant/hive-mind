@@ -1,3 +1,4 @@
+import { providerOf } from './provider.mjs';
 /**
  * One classification of GitHub check runs, commit statuses and workflow runs,
  * shared by every CI wait loop (the auto-merge watch, the /merge queue, the
@@ -47,7 +48,8 @@ export const CHECK_STATES = Object.freeze({
 });
 
 /** `action_required` as a status (workflow runs) or as a conclusion (check and workflow runs). */
-export const isApprovalRequired = item => APPROVAL_STATUSES.includes(item?.status) || APPROVAL_CONCLUSIONS.includes(item?.conclusion);
+const needsAction = item => APPROVAL_STATUSES.includes(item?.status) || APPROVAL_CONCLUSIONS.includes(item?.conclusion);
+export const isApprovalRequired = item => needsAction(item) && item?.type !== 'status' && (item?.type === 'check_run' || item?.app || item?.provider !== undefined ? providerOf(item) === 'github-actions' : true);
 
 /**
  * Classify one check run, commit status (already mapped to status/conclusion)
@@ -58,6 +60,7 @@ export const isApprovalRequired = item => APPROVAL_STATUSES.includes(item?.statu
  */
 export const classifyCheckState = item => {
   if (isApprovalRequired(item)) return CHECK_STATES.APPROVAL;
+  if (needsAction(item)) return providerOf(item) ? CHECK_STATES.FAILED : CHECK_STATES.UNKNOWN;
   const conclusion = item?.conclusion ?? null;
   if (conclusion == null || conclusion === '') return QUEUED_STATUSES.includes(item?.status) ? CHECK_STATES.QUEUED : CHECK_STATES.PENDING;
   if (PASSED_CONCLUSIONS.includes(conclusion)) return CHECK_STATES.PASSED;

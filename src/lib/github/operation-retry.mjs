@@ -29,6 +29,7 @@
 
 import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
 import { routeRunner } from '../git-hosting/routing.mjs';
+import { networkFailure } from '../network/policy.mjs';
 import { createNetworkRetryWindow } from '../network/retry-window.mjs';
 import { setTimeout as sleepUntil } from 'node:timers/promises';
 import { execSync } from 'node:child_process';
@@ -380,7 +381,11 @@ const createRetryPolicy = options => {
     const diagnostics = formatTransientDiagnostics(description);
     // A write may have succeeded before the reply was lost. As for truncated
     // JSON, only a known read is safe to replay. Git has its own transport policy.
-    if (noun !== 'git' && !retryTruncatedReply && hasNetworkEof(description.text)) {
+    const fault = networkFailure(failure, { write: !retryTruncatedReply, cli: true });
+    const rejectedRef = noun === 'git' && /\[remote rejected\].*fatal error in commit_refs/i.test(description.text);
+    const write = options.write ?? (options.retryTruncatedReply === false || /\b(?:push|create|merge|comment|edit|delete|publish|upload)\b/i.test(label));
+    if (fault.code === 'certificate') return { action: 'settle', message: 'Certificate validation failed. Check the server trust chain.', meta: { level: 'error', kind: 'certificate', threw } };
+    if (!retryTruncatedReply && ((noun !== 'git' && hasNetworkEof(description.text)) || (write && !rejectedRef && fault.transient && !fault.retry))) {
       return { action: 'settle', message: `⚠️ ${label}: uncertain response, not repeating a possible write [${diagnostics}]`, meta: { level: 'warning', kind: 'uncertain-write', threw, diagnostics } };
     }
     const position = sharedBudget ? attempt : transientAttempts + 1;

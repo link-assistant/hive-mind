@@ -1,3 +1,4 @@
+import { agentLimit, applyAgentLimit } from './agent-limit.mjs';
 import { readIssueRequirementSegments } from '../../github/issues/requirements.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
@@ -742,7 +743,7 @@ const configureScopedPluginLoader = async ({ codexHome, plugins, discovery = fal
   await log(`   🧭 Scoped Codex loader: remote_plugin=false, plugins=${pluginsEnabled}, apps=${appsEnabled}; selected providers: ${plugins.join(', ') || 'none'}`, { verbose: true });
 };
 
-export const sanitizeCodexOperatorConfig = baseConfig => {
+const scopedConfig = (baseConfig, env) => {
   let config;
   try {
     config = parseToml(baseConfig || '', { integersAsBigInt: 'asNeeded' });
@@ -753,18 +754,27 @@ export const sanitizeCodexOperatorConfig = baseConfig => {
   }
   // Quoted keys, dotted assignments, inline and nested tables all represent
   // the same plugin authority. Headers embedded in strings are ordinary data.
+  const policy = agentLimit(config, env);
   for (const key of ['plugins', 'marketplaces', 'mcp_servers', 'skills', 'projects', 'profile', 'profiles', 'sqlite_home', 'log_dir', 'hooks', 'agents', 'notify', ...CODEX_GLOBAL_INSTRUCTION_KEYS]) delete config[key];
+  // A numeric ceiling is safe to project. Custom agent roles stay excluded.
+  if (env || policy.source === 'operator') applyAgentLimit(config, policy);
   config.cli_auth_credentials_store = 'file';
   config.features = { ...config.features, daemon_auto_start: false, remote_plugin: false, plugins: false, apps: false };
   for (const feature of CODEX_MEMORY_DISABLE_FEATURES) config.features[feature] = false;
-  return stringifyToml(config);
+  return { text: stringifyToml(config), policy };
 };
+
+// Defer defaults until worker preflight so its report can distinguish a
+// projected operator override from an absent setting.
+export const sanitizeCodexOperatorConfig = baseConfig => scopedConfig(baseConfig).text;
 
 // Runtime settings follow the operator config, but plugin declarations never
 // do: each task rebuilds its exact selected provider set from an empty scope.
-const syncScopedConfig = async ({ baseConfigPath, scopedConfigPath }) => {
+const syncScopedConfig = async ({ baseConfigPath, scopedConfigPath, env }) => {
   const baseConfig = await readIfPresent(baseConfigPath);
-  await fs.writeFile(scopedConfigPath, sanitizeCodexOperatorConfig(baseConfig));
+  const { text, policy } = scopedConfig(baseConfig, env);
+  await fs.writeFile(scopedConfigPath, text);
+  return policy;
 };
 
 const prepareScopedCodexHome = async ({ baseCodexHome, codexHome, sqliteHome, env, log = async () => {} }) => {
@@ -774,7 +784,7 @@ const prepareScopedCodexHome = async ({ baseCodexHome, codexHome, sqliteHome, en
   // These directories can contribute instructions independently of current
   // installation metadata. Remove them before copying any runtime state.
   await Promise.all([fs.rm(path.join(codexHome, 'plugins'), { recursive: true, force: true }), fs.rm(path.join(codexHome, 'skills'), { recursive: true, force: true }), fs.rm(path.join(codexHome, '.tmp', 'plugins'), { recursive: true, force: true }), fs.rm(path.join(codexHome, '.tmp', 'plugins.sha'), { force: true }), fs.rm(path.join(codexHome, '.tmp', 'plugins.sync.lock'), { force: true })]);
-  await syncScopedConfig({ baseConfigPath: path.join(baseCodexHome, 'config.toml'), scopedConfigPath: path.join(codexHome, 'config.toml') });
+  const limit = await syncScopedConfig({ env, baseConfigPath: path.join(baseCodexHome, 'config.toml'), scopedConfigPath: path.join(codexHome, 'config.toml') });
   // Docker, Router and the image wrapper mount these roots from HOME, so a
   // relocated CODEX_HOME must not move them (issue #4248).
   const { auth, audit } = codexStatePaths(env.HOME || path.dirname(baseCodexHome));
@@ -790,7 +800,7 @@ const prepareScopedCodexHome = async ({ baseCodexHome, codexHome, sqliteHome, en
   if (sessionsOutcome.status === 'failed') throw catalogBoundaryError('Cannot establish shared Codex sessions; task execution was refused to preserve recoverable history.');
   const sessionsShare = describeScopedCodexSessions(sessionsOutcome);
   if (sessionsShare) await log(sessionsShare, { verbose: !sessionsShare.includes('⚠️') });
-  return { sqliteHome, sharedAuth: !selectedAuth && !isRoutedCodex(env) ? auth : undefined };
+  return { agentLimit: limit, sqliteHome, sharedAuth: !selectedAuth && !isRoutedCodex(env) ? auth : undefined };
 };
 
 // --- issue #2088: repair the repository-scoped plugin payload ----------------

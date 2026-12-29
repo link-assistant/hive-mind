@@ -1,0 +1,125 @@
+// Use the caller's private SQLite database. enqueue and onChange participate
+// in its transactions, so command completion and the delivery obligation
+// cannot be committed separately. Nothing from intent or receipt is logged.
+import { diagnoseFailure } from '../runtime/errors/diagnosis.mjs';
+import { retryFloor } from './retry.mjs';
+import { boundedProbe } from '../runtime/probe-deadline.mjs';
+import { backoff, networkFailure, withNetworkSlot } from './policy.mjs';
+
+const encode = value => JSON.stringify(value ?? null);
+const lostLease = Symbol('lost lease');
+const terminal = new Set(['confirmed', 'cancelled', 'blocked']);
+
+export function createOperations({ db, transaction, now = Date.now, random = Math.random, onChange = () => {}, attemptMs = 30000 }) {
+  db.exec(`CREATE TABLE IF NOT EXISTS network_operations(
+ service TEXT,owner TEXT,operation TEXT,part INTEGER,intent TEXT,checkpoint TEXT,receipt TEXT,
+ status TEXT,reason TEXT,attempts INTEGER DEFAULT 0,ready INTEGER DEFAULT 0,
+ floor INTEGER DEFAULT 0,lease INTEGER DEFAULT 0,generation INTEGER DEFAULT 0,
+ PRIMARY KEY(service,owner,operation,part));
+ CREATE TABLE IF NOT EXISTS network_failures(
+ service TEXT,owner TEXT,operation TEXT,part INTEGER,original TEXT,latest TEXT,
+ PRIMARY KEY(service,owner,operation,part));
+ CREATE TRIGGER IF NOT EXISTS forget_network_failures AFTER DELETE ON network_operations BEGIN
+ DELETE FROM network_failures WHERE service=old.service AND owner=old.owner AND operation=old.operation AND part=old.part;
+ END;
+ CREATE INDEX IF NOT EXISTS network_due ON network_operations(service,owner,ready,lease);`);
+  const key = row => [row.service, String(row.owner), String(row.operation), row.part];
+  const where = 'service=? AND owner=? AND operation=? AND part=?';
+  const get = row => db.prepare('SELECT * FROM network_operations WHERE ' + where).get(...key(row));
+  // Only the private database reader can access excerpts. Do not include
+  // them in health reports, public notifications, trace logs or replay data.
+  function failures(row) {
+    const evidence = db.prepare('SELECT original,latest FROM network_failures WHERE ' + where).get(...key(row));
+    if (evidence) return { original: JSON.parse(evidence.original), latest: JSON.parse(evidence.latest) };
+  }
+  function enqueue(row) {
+    const body = encode(row.intent);
+    const inserted = db.prepare("INSERT OR IGNORE INTO network_operations(service,owner,operation,part,intent,status) VALUES(?,?,?,?,?,'ready')").run(...key(row), body);
+    if (!inserted.changes && get(row).intent !== body) throw new Error('Network operation identity conflict');
+  }
+  const ordered = `NOT EXISTS(SELECT 1 FROM network_operations p WHERE p.service=n.service AND p.owner=n.owner AND p.operation=n.operation AND p.part<n.part AND p.status!='confirmed')`;
+  function due(service, owner, operation) {
+    return db.prepare(`SELECT service,owner,operation,part FROM network_operations n WHERE service=? AND owner=? AND (? IS NULL OR operation=?) AND ready<=? AND lease<=? AND status IN ('ready','verify') AND ${ordered} ORDER BY ready,rowid LIMIT 8`).all(service, String(owner), operation ?? null, operation == null ? null : String(operation), now(), now());
+  }
+  function wake(service, owner) {
+    // A healthy poll is a hint, not proof of delivery. Never shorten a
+    // provider's Retry-After or wake an operation that needs human evidence.
+    return db.prepare("UPDATE network_operations SET ready=max(?,floor) WHERE service=? AND owner=? AND ready>? AND status IN ('ready','verify') AND reason='offline'").run(now(), service, String(owner), now()).changes;
+  }
+  function cancel(row) {
+    return transaction(() => {
+      const changed = db.prepare("UPDATE network_operations SET status='cancelled',reason='operator',generation=generation+1 WHERE " + where + " AND status IN ('ready','verify') AND lease<=?").run(...key(row), now()).changes;
+      if (changed) onChange(get(row));
+      return Boolean(changed);
+    });
+  }
+  async function run(row, adapter, parent) {
+    if (parent?.aborted) return;
+    // Persist the unknown outcome before the side effect. If the worker dies
+    // after remote success, the next owner must verify before doing anything.
+    const claim = transaction(() => {
+      const prior = get(row);
+      if (!prior || terminal.has(prior.status)) return;
+      const acquired = db.prepare("UPDATE network_operations AS n SET generation=generation+1,lease=?,status='verify' WHERE " + where + ' AND ready<=? AND lease<=? AND ' + ordered).run(now() + attemptMs + 5000, ...key(row), now(), now());
+      if (acquired.changes) return { ...prior, generation: prior.generation + 1 };
+    });
+    if (!claim) return;
+    const deadline = AbortSignal.timeout(attemptMs);
+    const signal = parent ? AbortSignal.any([parent, deadline]) : deadline;
+    const entry = { ...row, attempt: claim.attempts + 1, intent: JSON.parse(claim.intent), checkpoint: JSON.parse(claim.checkpoint), signal };
+    let verifying = claim.status === 'verify';
+    let dispatched = false;
+    let verdict;
+    let fault;
+    let evidence;
+    try {
+      verdict = await withNetworkSlot(row.service, signal, async () => {
+        const prior = verifying ? await boundedProbe('verify effect', () => adapter.verify(entry), signal) : { status: 'absent' };
+        // A failed probe or an indeterminate read can never authorize a write.
+        if (!['absent', 'replayable'].includes(prior?.status)) return prior;
+        signal.throwIfAborted();
+        // A slot or an absence check can outlive this owner. Fence the
+        // actual write, including replay after another replica took over.
+        const at = now();
+        const renewed = db.prepare('UPDATE network_operations SET lease=? WHERE ' + where + " AND generation=? AND lease>? AND status='verify'").run(at + attemptMs + 5000, ...key(row), claim.generation, at);
+        if (!renewed.changes) return lostLease;
+        verifying = false;
+        dispatched = true;
+        const reply = await boundedProbe('apply effect', () => adapter.apply(entry), signal);
+        verifying = true;
+        return boundedProbe('verify receipt', () => adapter.verify(entry, reply), signal);
+      });
+    } catch (error) {
+      fault = networkFailure(error, { write: !verifying, stage: verifying ? 'verify' : 'apply' });
+      evidence = encode({ ...fault, ...diagnoseFailure('Network ' + fault.stage, error, { attempt: entry.attempt, at: new Date(now()).toISOString() }) });
+      const retryAfter = retryFloor(error, now());
+      if (!verifying && fault.certainty === 'refused' && !fault.transient) verdict = { status: 'blocked', code: fault.code };
+      else if (fault.code === 'certificate') verdict = { status: 'blocked', code: 'certificate' };
+      else verdict = { status: !verifying && (!dispatched || fault.retry) ? 'absent' : 'unknown', offline: true, retryAfter };
+    }
+    if (verdict === lostLease) return;
+    const state = transaction(() => {
+      const current = get(row);
+      if (!current || current.generation !== claim.generation) return;
+      if (evidence) {
+        db.prepare('INSERT INTO network_failures VALUES(?,?,?,?,?,?) ON CONFLICT(service,owner,operation,part) DO UPDATE SET latest=excluded.latest').run(...key(row), evidence, evidence);
+      }
+      const confirmed = verdict?.status === 'confirmed' && verdict.receipt != null;
+      const partial = verdict?.status === 'partial' && verdict.checkpoint != null;
+      const status = confirmed ? 'confirmed' : verdict?.status === 'blocked' ? 'blocked' : partial || verdict?.status === 'absent' ? 'ready' : 'verify';
+      const floor = now() + Math.max(0, Number(verdict?.retryAfter) || 0);
+      const ready = terminal.has(status) ? 0 : Math.max(floor, now() + (partial ? 0 : backoff(claim.attempts + 1, { base: 3000, random })));
+      const reason = confirmed ? null : verdict?.offline ? 'offline' : status === 'verify' ? 'reconcile' : status === 'blocked' ? (verdict.code ?? 'refused') : partial ? 'partial' : 'absent';
+      db.prepare('UPDATE network_operations SET status=?,reason=?,lease=0,attempts=attempts+1,ready=?,floor=?,checkpoint=?,receipt=? WHERE ' + where).run(status, reason, ready, floor, partial ? encode(verdict.checkpoint) : claim.checkpoint, confirmed ? encode(verdict.receipt) : null, ...key(row));
+      const result = get(row);
+      onChange(result);
+      return status;
+    });
+    if (state && process.env.HIVE_MIND_NETWORK_DEBUG === '1' && (claim.reason !== get(row)?.reason || claim.status !== state)) {
+      const event = { service: row.service, stage: fault?.stage || 'receipt', code: fault?.code, certainty: fault?.certainty, attempt: claim.attempts + 1, status: state, at: new Date(now()).toISOString() };
+      console.info('[network]', JSON.stringify(event));
+    }
+    return state;
+  }
+  return { enqueue, get, due, wake, cancel, run, failures };
+}

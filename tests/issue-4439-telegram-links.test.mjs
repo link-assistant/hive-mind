@@ -16,9 +16,9 @@ const foreign = 'https://github.com/team/project/issues/42';
 const block = resolvedIssueUrl => buildTelegramInfoBlock({ urlKind: 'pullRequest', url: pr, requester: 'tester', resolvedIssueUrl, optionsRaw: '--verbose', locale: 'en' });
 
 test('PR-origin links require positive evidence and never guess from a branch', async () => {
-  assert.equal(await pullRequestIssueUrl(context, { body: 'Fixes #7' }), local);
-  assert.equal(await pullRequestIssueUrl(context, { body: 'Closes team/project#42' }), foreign);
-  assert.equal(await pullRequestIssueUrl(context, { body: 'Resolves ' + foreign }), foreign);
+  assert.equal(await pullRequestIssueUrl(context, { body: 'Fixes #7', closingIssuesReferences: [{ url: local }] }), local);
+  assert.equal(await pullRequestIssueUrl(context, { body: 'Closes team/project#42', closingIssuesReferences: [{ url: foreign }] }), foreign);
+  assert.equal(await pullRequestIssueUrl(context, { body: 'Resolves ' + foreign, closingIssuesReferences: [{ url: foreign }] }), foreign);
   assert.equal(await pullRequestIssueUrl(context, { body: 'See #7', headRefName: 'issue-7' }), null);
   assert.equal(await pullRequestIssueUrl(context, {}), undefined);
   assert.equal(await pullRequestIssueUrl(context, { body: '', closingIssuesReferences: [{ url: foreign }] }), foreign);
@@ -104,4 +104,9 @@ test('task list and status show both URLs to the requester', async () => {
     await handlers[command]({ chat: { type: 'private' }, from: { id: 1 }, message: { text: '/' + command + ' task' } });
     assert.deepEqual(replies.at(-1).split('\n').slice(-2), ['Issue: ' + local, 'Pull request: ' + pr]);
   }
+});
+
+test('multiple references do not establish the primary combined issue', async () => {
+  const refs = Array.from({ length: 14 }, (_, index) => ({ url: 'https://github.com/link-foundation/gh-manager/issues/' + (index + 42) }));
+  assert.equal(await pullRequestIssueUrl({ owner: 'link-foundation', repo: 'gh-manager' }, { body: '', closingIssuesReferences: refs }), undefined);
 });

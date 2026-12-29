@@ -7,6 +7,7 @@
  * handler only has to validate the request and start the session.
  */
 
+import { beginProgress } from '../progress.mjs';
 import { buildUserMention } from '../buildUserMention.mjs';
 import { calculateLevenshteinDistance } from '../../cli/option-suggestions.mjs';
 import { getLinoYargsFactory } from '../../cli/arguments.mjs';
@@ -189,7 +190,7 @@ export function registerFixCommand(bot, options) {
     const fixLocale = resolveLocale ? resolveLocale(ctx) : null;
     const argsForExec = injectLanguageIfMissing(mergedArgs, fixLocale);
     if (await options.delegation?.delegate('fix', argsForExec, text => safeReply(ctx, text, { reply_to_message_id: ctx.message.message_id }))) return;
-    const startingMessage = await safeReply(ctx, formatStartingWorkSessionMessage({ infoBlock }), { reply_to_message_id: ctx.message.message_id });
+    const startingMessage = await beginProgress(ctx, formatStartingWorkSessionMessage({ infoBlock }), {}, safeReply);
     await submitWork(ctx, startingMessage, 'fix', argsForExec, infoBlock, effectiveIsolation || null, getFixToolFromArgs(argsForExec), fixUrlContext);
   }
 

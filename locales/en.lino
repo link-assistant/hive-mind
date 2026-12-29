@@ -422,6 +422,11 @@ en
         alert "Task {{session}} has been paused for at least an hour. Use /unpause to continue it or /stop to release RAM."
     fetching
       limits "🔄 Fetching usage limits..."
+    failure
+      request "❌ An error occurred while processing your request."
+      delivery "❌ The command ran, but Telegram rejected the result."
+      limits "❌ Could not retrieve usage limits."
+      version "❌ Could not retrieve version information."
     gathering
       version "🔄 Gathering version information..."
     usage

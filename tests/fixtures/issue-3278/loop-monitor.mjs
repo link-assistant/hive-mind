@@ -35,18 +35,24 @@ const runQueueNs = () => {
   }
 };
 
+// Diagnostic only. Compare actual main-thread work with elapsed time
+// without discounting synchronous I/O or changing the watchdog budget.
+let previousCpu = process.threadCpuUsage?.();
 let last = performance.now();
 let lastRunQueueNs = runQueueNs();
 const timer = setInterval(() => {
   const now = performance.now();
   const queued = runQueueNs();
+  const cpu = process.threadCpuUsage?.();
+  const cpuMs = cpu && Math.round((cpu.user + cpu.system - previousCpu.user - previousCpu.system) / 1000);
+  previousCpu = cpu;
   const blockedMs = Math.round(now - last - INTERVAL_MS);
   const runQueueMs = Math.round((queued - lastRunQueueNs) / 1e6);
   last = now;
   lastRunQueueNs = queued;
   if (blockedMs < REPORT_OVER_MS || typeof process.send !== 'function') return;
   try {
-    process.send({ type: 'stall', blockedMs, runQueueMs, histogramMaxMs: Math.round(histogram.max / 1e6) });
+    process.send({ type: 'stall', blockedMs, runQueueMs, cpuMs, histogramMaxMs: Math.round(histogram.max / 1e6) });
   } catch {
     // The parent went away; nothing to report to.
   }

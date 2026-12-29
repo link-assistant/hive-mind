@@ -64,6 +64,7 @@ export const { buildClaudeResumeCommand, buildClaudeAutonomousResumeCommand, bui
 
 // Issue #942: buildSolveResumeCommand lives in its own module so it can be safely
 // imported from tool libraries (claude/codex/gemini) without circular imports.
+import { showResumeCommand } from '../../agents/claude/runtime/resume-output.mjs';
 import { buildSolveResumeCommand } from '../../cli/solve/resume-command.mjs';
 import { isCommentByCurrentIdentity, isIntegrationForbidden } from '../auth/identity.mjs';
 export { buildSolveResumeCommand };
@@ -523,23 +524,7 @@ export const showSessionSummary = async (sessionId, limitReached, argv, issueUrl
     // Always use absolute path for log file display
     const absoluteLogPath = path.resolve(getLogFile());
     await log(`✅ Complete log file: ${absoluteLogPath}`);
-    // Show three resume options:
-    //   1. Interactive claude  - opens Claude Code interactively (claude only)
-    //   2. Autonomous claude   - one-shot claude --resume w/ --dangerously-skip-permissions -p (claude only)
-    //   3. Solve resume        - re-enters solve.mjs with --resume so the full flow continues
-    //                            (works for every supported tool, including codex/gemini/etc.)
-    const tool = argv.tool || 'claude';
-    await log('');
-    await log('💡 To continue this session:');
-    if (tool === 'claude') {
-      await log(`   Interactive mode:    ${buildClaudeResumeCommand({ tempDir, sessionId, model: argv.model })}`);
-      await log(`   Autonomous mode:     ${buildClaudeAutonomousResumeCommand({ tempDir, sessionId, model: argv.model })}`);
-    }
-    if (issueUrl) {
-      const solveResumeCmd = buildSolveResumeCommand({ issueUrl, sessionId, tool, model: argv.model, fallbackModel: argv.fallbackModel, tempDir });
-      await log(`   Solve resume mode:   ${solveResumeCmd}`);
-    }
-    await log('');
+    await showResumeCommand(sessionId, tempDir, undefined, argv.model, log, argv._solveTarget ? argv : { ...argv, _solveTarget: issueUrl });
 
     if (limitReached && !shouldContinueOnReset) {
       await log('⏰ LIMIT REACHED DETECTED!');

@@ -64,7 +64,12 @@ export const buildIssueEditEvidence = (issueNumber, changes = []) =>
 export const buildCiEvidence = ciBlocker => {
   if (!ciBlocker) return [];
   const checks = Array.isArray(ciBlocker.checks) && ciBlocker.checks.length > 0 ? ciBlocker.checks : (ciBlocker.details || []).map(name => ({ name }));
-  const lines = checks.filter(check => check?.name).map(check => `Failing check: ${check.name}${check.html_url ? ` — ${check.html_url}` : ''}`);
+  const lines = checks
+    .filter(check => check?.name)
+    .map(check => {
+      const link = [check.html_url, check.detailsUrl, check.details_url].find(value => typeof value === 'string' && /^https?:\/\/[^\s@]+$/i.test(value));
+      return `Failing check: ${check.name}${link ? ` — ${link}` : ''}`;
+    });
   return lines.length > 0 ? lines : [ciBlocker.message || 'CI/CD checks are failing'];
 };
 

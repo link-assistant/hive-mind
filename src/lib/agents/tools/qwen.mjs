@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { resumeForTool } from '../../cli/solve/resume-command.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { runAutonomousTask } from '../../cli/tasks/autonomous-task.mjs';
@@ -669,7 +670,7 @@ const runTask = async (params, taskEnv) => {
           tool: 'Qwen Code',
           resetTime: limitInfo.resetTime,
           sessionId,
-          resumeCommand: sessionId ? `${process.argv[0]} ${process.argv[1]} ${argv.url} --tool qwen --resume ${sessionId}` : null,
+          resumeCommand: resumeForTool(argv, sessionId, tempDir, 'qwen'),
         });
         for (const line of messageLines) {
           await log(line, { level: 'warning' });

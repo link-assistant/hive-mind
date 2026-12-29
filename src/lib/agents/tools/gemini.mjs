@@ -26,8 +26,8 @@ import { log, buildToolErrorMessage } from '../../../lib.mjs';
 import { reportError } from '../../telemetry/sentry.mjs';
 import { timeouts, retryLimits } from '../../config/config.mjs';
 import { detectUsageLimit, formatUsageLimitMessage } from '../../limits/usage-limit.mjs';
-import { buildSolveResumeCommand } from '../../cli/solve/resume-command.mjs'; // Issue #942
-const __geminiBuildSolveResumeCmd = (argv, sessionId, tempDir) => (sessionId && argv?.url ? buildSolveResumeCommand({ issueUrl: argv.url, sessionId, tool: 'gemini', model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs }) : null);
+import { buildSolveResumeCommand, resumeTarget } from '../../cli/solve/resume-command.mjs'; // Issue #942
+const __geminiBuildSolveResumeCmd = (argv, sessionId, tempDir) => (sessionId && resumeTarget(argv) ? buildSolveResumeCommand({ issueUrl: resumeTarget(argv), sessionId, tool: 'gemini', model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs }) : null);
 import { sanitizeObjectStrings } from '../../logging/sanitize/unicode-sanitization.mjs';
 import { stringifyErrorValue } from '../../runtime/errors/error-text.mjs'; // Issue #2141
 import { defaultModels, geminiModels } from '../../../models/index.mjs';

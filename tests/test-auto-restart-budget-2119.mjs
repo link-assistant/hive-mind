@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 import { beginAutoRestartBudget, consumeAutoRestartIteration, formatAutoRestartLabel, formatAutoRestartLimit, getAutoRestartIterationsUsed, getAutoRestartLimit, getRemainingAutoRestartIterations, hasExhaustedAutoRestartBudget, resetAutoRestartBudget } from '../src/lib/automation/auto-restart-budget.mjs';
-import { AUTO_RESTART_LIMIT_REACHED_REASON, failOnAutoRestartBudgetExhausted, getAutoRestartLimitFailure, hasAutoRestartLimitFailure, resetAutoRestartLimitFailure } from '../src/lib/automation/auto-restart-exhaustion.mjs';
+import { watchStopped, AUTO_RESTART_LIMIT_REACHED_REASON, failOnAutoRestartBudgetExhausted, getAutoRestartLimitFailure, hasAutoRestartLimitFailure, resetAutoRestartLimitFailure } from '../src/lib/automation/auto-restart-exhaustion.mjs';
 import { DEFAULT_AUTO_ITERATION_LIMIT } from '../src/lib/automation/auto-iteration-limits.mjs';
 
 const srcDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
@@ -103,7 +103,7 @@ beginAutoRestartBudget({ maxIterations: 5, reset: true });
 for (let i = 0; i < 5; i++) consumeAutoRestartIteration();
 
 const dirty$ = makeFake$(' M examples/hello.scala\n?? .formal-ai/');
-const failure = await failOnAutoRestartBudgetExhausted({
+const first = failOnAutoRestartBudgetExhausted({
   owner: 'konard',
   repo: 'test-hello-world',
   prNumber: 2,
@@ -116,6 +116,10 @@ const failure = await failOnAutoRestartBudgetExhausted({
   subsystem: 'auto-restart on uncommitted changes',
 });
 
+assert.equal(watchStopped({}), true);
+const failure = await first;
+assert.equal(await failOnAutoRestartBudgetExhausted({}), failure);
+assert.equal(watchStopped({ success: true }), true);
 assert.equal(failure.reason, AUTO_RESTART_LIMIT_REACHED_REASON, 'the run reports the limit as its failure reason');
 assert.equal(failure.iterationsUsed, 5, 'the failure reports the run-wide iteration count');
 assert.equal(failure.committed, true, 'fail recovery auto-commits the uncommitted work');
@@ -138,6 +142,9 @@ assert.equal(hasAutoRestartLimitFailure(), true, 'the failure is visible to fina
 assert.equal(getAutoRestartLimitFailure().iterationsUsed, 5, 'the recorded failure carries the iteration count');
 
 resetAutoRestartLimitFailure();
+assert.equal(watchStopped({ success: true }), false);
+assert.equal(watchStopped({ autoRestartLimitReached: true }), true);
+assert.equal(watchStopped({ success: false }), true);
 assert.equal(hasAutoRestartLimitFailure(), false, 'a fresh run starts without a recorded failure');
 
 // A clean tree still fails, it just has nothing to preserve.

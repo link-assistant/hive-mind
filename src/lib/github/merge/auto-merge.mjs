@@ -57,7 +57,7 @@ const { formatAutoIterationLimit, hasReachedAutoIterationLimit, normalizeAutoIte
 const autoRestartBudget = await import('../../automation/auto-restart-budget.mjs');
 const { beginAutoRestartBudget, consumeAutoRestartIteration, formatAutoRestartLabel, formatAutoRestartLimit, getRemainingAutoRestartIterations, hasExhaustedAutoRestartBudget } = autoRestartBudget;
 const { buildAutoRestartComment, failOnAutoRestartBudgetExhausted } = await import('../../automation/auto-restart-exhaustion.mjs');
-const { collectRestartEvidence, createCiFailureRepeatTracker, formatReasonWithEvidence } = await import('../../sessions/restart-evidence.mjs'); // Issue #2293: evidence for every restart reason
+const { buildCiEvidence, collectRestartEvidence, createCiFailureRepeatTracker, formatReasonWithEvidence } = await import('../../sessions/restart-evidence.mjs'); // Issue #2293: evidence for every restart reason
 const { handleBillingLimitBlocker } = await import('../../automation/billing-limit-stop.mjs');
 const { failOnRepeatedCiFailure, stopWhenSessionRepeated } = await import('../../sessions/progress.mjs');
 const { buildCiFailureGuidance, buildPreExistingCiFeedback, detectPreExistingCiFailures } = await import('../ci/ci-pre-existing-failure.mjs');
@@ -681,7 +681,7 @@ const runWatchLoop = async (params, watch) => {
         if (ciBlocker.message && ciBlocker.message !== 'CI/CD checks are failing') {
           feedbackLines.push(`  ${ciBlocker.message}`);
         }
-        for (const check of ciBlocker.details) feedbackLines.push(`  - ${check}`);
+        for (const check of buildCiEvidence(ciBlocker)) feedbackLines.push(`  - ${check}`);
         feedbackLines.push('', promptText('prompt.templates.solve-auto-merge.watchUntilMergeable.text9'));
         feedbackLines.push(...buildCiFailureGuidance(), ...buildPreExistingCiFeedback(preExistingCi)); // Issue #2839: pre-existing failures block the merge too
       }

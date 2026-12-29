@@ -119,8 +119,9 @@ export const describePreservedWork = preserved => {
   }
   const why = preserved.fallbackReason === 'requested' ? ' as requested (`--auto-commit-to-recovery-branch`)' : preserved.fallbackReason ? ` because they could not be committed to the pull request branch (${preserved.fallbackReason})` : '';
   const where = preserved.pushed ? `pushed to the branch \`${preserved.recoveryBranch}\` (commit ${short})` : `committed locally as \`${preserved.recoveryBranch}\` (push failed - see the log)`;
+  const apply = preserved.pushed && /^[a-f\d]{7,64}$/i.test(preserved.commit) && /^[a-z\d_./-]+$/i.test(preserved.recoveryBranch) ? ` To apply it from the pull request branch, run \`git fetch origin refs/heads/${preserved.recoveryBranch} && git cherry-pick ${preserved.commit}\`.` : '';
   const drop = preserved.pushed ? ` To drop it: \`git push origin --delete ${preserved.recoveryBranch}\`.` : '';
-  return `The uncommitted changes were preserved outside this pull request${why}: ${where}; the pull request branch was not changed.${drop}${skippedNote(preserved)}`;
+  return `The uncommitted changes were preserved outside this pull request${why}: ${where}; the pull request branch was not changed.${apply}${drop}${skippedNote(preserved)}`;
 };
 
 export const preservationNote = preserved => (preserved?.unavailable || preserved?.committed || preserved?.unpushedCommits?.length || preserved?.unverifiedHead ? describePreservedWork(preserved) : null);
@@ -340,7 +341,7 @@ export const commitUncommittedChangesOnCriticalError = async ({ tempDir, branchN
 
     let recoveryBranch = recoveryBranchFor(branchName);
     // Never discard an earlier local recovery snapshot to save an existing commit.
-    if (count || history.unverifiedHead) {
+    {
       const previous = await git`git rev-parse --verify --quiet ${`refs/heads/${recoveryBranch}`}`;
       if (previous.code === 0 && previous.stdout.toString().trim() !== commit) recoveryBranch += `-${commit.slice(0, 12)}`;
     }
@@ -352,7 +353,7 @@ export const commitUncommittedChangesOnCriticalError = async ({ tempDir, branchN
     else await log(`⚠️ Could not record local recovery branch ${recoveryBranch}: ${output(recoveryRef)}`, { level: 'warning' });
     if (!push || !branchName || (!count && !committed)) return localOutcome;
     const refspec = `${commit}:refs/heads/${recoveryBranch}`;
-    const pushResult = await publish(commit, recoveryBranch, retry => (retry || count || history.unverifiedHead ? remoteGit`git push origin ${refspec}` : remoteGit`git push --force origin ${refspec}`), true);
+    const pushResult = await publish(commit, recoveryBranch, () => remoteGit`git push origin ${refspec}`, true);
     if (pushResult.unconfirmed) return { ...localOutcome, commit, pushUnconfirmed: true };
     if (pushResult.code === 0) {
       await log(`✅ Preserved work pushed to ${recoveryBranch}.`);

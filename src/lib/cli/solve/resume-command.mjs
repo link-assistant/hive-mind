@@ -33,3 +33,11 @@ export const buildSolveResumeCommand = ({ issueUrl, sessionId, tool = null, mode
   for (const arg of Array.isArray(extraArgs) ? extraArgs : []) args.push(/^[A-Za-z0-9_@%+=:,./-]+$/.test(arg) ? arg : shellQuote(arg));
   return `${shellQuote(nodePath)} ${args.join(' ')}`;
 };
+
+// Prefer the normalized target, including a PR selected in repository mode.
+export const resumeTarget = argv => argv?._solveTarget || argv?.['issue-url'] || argv?._?.[0] || argv?.url;
+
+export function resumeForTool(argv, sessionId, tempDir, tool) {
+  const issueUrl = resumeTarget(argv);
+  return issueUrl && sessionId ? buildSolveResumeCommand({ issueUrl, sessionId, tempDir, tool, model: argv.model, fallbackModel: argv.fallbackModel, extraArgs: argv._solveResumeExtraArgs }) : null;
+}

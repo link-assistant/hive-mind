@@ -33,7 +33,7 @@ const { processAutoContinueForIssue } = autoContinue;
 const repository = await import('../lib/github/repositories/repository.mjs');
 const { setupTempDirectory, cleanupTempDirectory } = repository;
 const results = await import('../lib/github/solve/results.mjs');
-const { cleanupClaudeFile, showSessionSummary, verifyResults, buildClaudeResumeCommand, buildClaudeAutonomousResumeCommand, buildSolveResumeCommand, maybeAttachWorkingSessionSummary, verifyPullRequestIssueLinkAfterAutoRestart } = results;
+const { cleanupClaudeFile, showSessionSummary, verifyResults, buildClaudeResumeCommand, buildSolveResumeCommand, maybeAttachWorkingSessionSummary, verifyPullRequestIssueLinkAfterAutoRestart } = results;
 const claudeLib = await import('../lib/agents/tools/claude.mjs');
 const { executeClaude } = claudeLib;
 const usageLimitLib = await import('../lib/limits/usage-limit.mjs');
@@ -201,6 +201,8 @@ if (!urlValidation.isValid) {
 }
 const { isIssueUrl, isPrUrl, normalizedUrl, owner, repo, number: urlNumber } = urlValidation;
 issueUrl = normalizedUrl || issueUrl;
+argv._solveTarget = issueUrl;
+const { showResumeCommand } = await import('../lib/agents/claude/runtime/resume-output.mjs');
 selectCliTarget({ valid: true, provider: hosting.name, owner, repo });
 global.owner = owner;
 global.repo = repo;
@@ -776,20 +778,7 @@ try {
           await log(`⏰ Limit resets at: ${formattedResetTime}`);
         }
         await log('');
-        // Show dual resume commands (interactive + autonomous) only for --tool claude
-        if ((argv.tool || 'claude') === 'claude') {
-          await log('💡 To continue this session:');
-          await log(`   Interactive mode: ${buildClaudeResumeCommand({ tempDir, sessionId, model: argv.model })}`);
-          await log(`   Autonomous mode:  ${buildClaudeAutonomousResumeCommand({ tempDir, sessionId, model: argv.model })}`);
-          await log('');
-        } else if (argv.url) {
-          const toolForResume = argv.tool || 'claude';
-          const solveResumeCmd = buildSolveResumeCommand({ issueUrl: argv.url, sessionId, tool: toolForResume, model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs });
-          await log(`💡 To continue this ${toolForResume} session with solve:`);
-          await log('');
-          await log(`   ${solveResumeCmd}`);
-          await log('');
-        }
+        await showResumeCommand(sessionId, tempDir, undefined, argv.model, log, argv);
       }
       // If --attach-logs is enabled and we have a PR, attach logs with usage limit details
       if (shouldAttachLogs && sessionId && prNumber) {
@@ -797,7 +786,7 @@ try {
         try {
           // Build Claude CLI resume command
           const tool = argv.tool || 'claude';
-          const resumeCommand = tool === 'claude' ? buildClaudeResumeCommand({ tempDir, sessionId, model: argv.model }) : sessionId ? buildSolveResumeCommand({ issueUrl: argv.url, sessionId, tool, model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs }) : null;
+          const resumeCommand = tool === 'claude' ? buildClaudeResumeCommand({ tempDir, sessionId, model: argv.model }) : sessionId ? buildSolveResumeCommand({ issueUrl, sessionId, tool, model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs }) : null;
           const logUploadSuccess = await attachLogToGitHub({
             logFile: getLogFile(),
             targetType: 'pr',
@@ -860,7 +849,7 @@ try {
           try {
             // Build Claude CLI resume command (only for logging, not shown to users when auto-resume is enabled)
             const tool = argv.tool || 'claude';
-            const resumeCommand = tool === 'claude' ? buildClaudeResumeCommand({ tempDir, sessionId, model: argv.model }) : sessionId ? buildSolveResumeCommand({ issueUrl: argv.url, sessionId, tool, model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs }) : null;
+            const resumeCommand = tool === 'claude' ? buildClaudeResumeCommand({ tempDir, sessionId, model: argv.model }) : sessionId ? buildSolveResumeCommand({ issueUrl, sessionId, tool, model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs }) : null;
             const logUploadSuccess = await attachLogToGitHub({
               logFile: getLogFile(),
               targetType: 'pr',
@@ -940,26 +929,14 @@ try {
     // diagnosis and classify the error text when the adapter supplies none.
     const subscriptionInfo = toolResult?.subscriptionError || detectSubscriptionError({ message: extractToolErrorCore({ toolResult }) || toolFailureMessage, tool: toolForFailure });
     const resumableAccessSessionId = subscriptionInfo ? toolResult.resumableSessionId : null;
-    const accessResumeCommand = resumableAccessSessionId && argv.url ? buildSolveResumeCommand({ issueUrl: argv.url, sessionId: resumableAccessSessionId, tool: toolForFailure, model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs }) : null;
+    const accessResumeCommand = resumableAccessSessionId && issueUrl ? buildSolveResumeCommand({ issueUrl, sessionId: resumableAccessSessionId, tool: toolForFailure, model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs }) : null;
     const failureActionSection = subscriptionInfo ? formatSubscriptionFailureActions(subscriptionInfo, { resumableSessionId: resumableAccessSessionId }) : null;
     // Issue #2263: record failure before recovery so later safety nets cannot mark the PR ready.
     if (prNumber) {
       const { ensurePullRequestStaysDraftAfterFailure } = await import('../lib/github/pulls/pr-draft-state.mjs');
       await ensurePullRequestStaysDraftAfterFailure({ owner, repo, prNumber, $, log, formatAligned, reason: toolFailureMessage, reportError });
     }
-    if (sessionId && !subscriptionInfo) {
-      await log('');
-      await log('💡 To continue this session:');
-      if (toolForFailure === 'claude') {
-        await log(`   Interactive mode:    ${buildClaudeResumeCommand({ tempDir, sessionId, model: argv.model })}`);
-        await log(`   Autonomous mode:     ${buildClaudeAutonomousResumeCommand({ tempDir, sessionId, model: argv.model })}`);
-      }
-      if (argv.url) {
-        const solveResumeCmd = buildSolveResumeCommand({ issueUrl: argv.url, sessionId, tool: toolForFailure, model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs });
-        await log(`   Solve resume mode:   ${solveResumeCmd}`);
-      }
-      await log('');
-    }
+    if (sessionId && !subscriptionInfo) await showResumeCommand(sessionId, tempDir, undefined, argv.model, log, argv);
     // Preserve work before remote diagnostics; issue #2101 ended during log upload.
     let preservedWork = null;
     try {
@@ -1001,7 +978,7 @@ try {
       try {
         // Build Claude CLI resume command
         const tool = argv.tool || 'claude';
-        const resumeCommand = subscriptionInfo ? accessResumeCommand : sessionId ? (tool === 'claude' ? buildClaudeResumeCommand({ tempDir, sessionId, model: argv.model }) : buildSolveResumeCommand({ issueUrl: argv.url, sessionId, tool, model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs })) : null;
+        const resumeCommand = subscriptionInfo ? accessResumeCommand : sessionId ? (tool === 'claude' ? buildClaudeResumeCommand({ tempDir, sessionId, model: argv.model }) : buildSolveResumeCommand({ issueUrl, sessionId, tool, model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs })) : null;
         const logUploadSuccess = await attachLogToGitHub({
           logFile: getLogFile(),
           targetType: logTargetType,
@@ -1193,37 +1170,48 @@ try {
   });
   if (watchResult?.latestSessionId) ({ sessionId, anthropicTotalCostUSD } = await results.getRestartSessionData(watchResult, 'watch mode', argv.verbose));
   refreshAntigravityUsage();
-  await enforceRequestedBaseBranch();
+  const { watchStopped } = await import('../lib/automation/auto-restart-exhaustion.mjs');
+  const stopped = watchStopped(watchResult);
+  if (stopped) {
+    verificationError ||= watchResult?.reason || 'watch_stopped';
+    autoMergeResult = { success: false, reason: verificationError };
+    if (prNumber) {
+      const { ensurePullRequestStaysDraftAfterFailure } = await import('../lib/github/pulls/pr-draft-state.mjs');
+      await ensurePullRequestStaysDraftAfterFailure({ owner, repo, prNumber, $, log, formatAligned, reason: verificationError, reportError });
+    }
+  } else await enforceRequestedBaseBranch();
   // Track whether logs were successfully attached (used by endWorkSession)
   let logsAttached = false;
   // After watch mode completes (either user watch or temporary) Push any committed changes if this was a temporary watch mode
-  if (temporaryWatchMode) {
-    await log('');
-    await log(`📤 Pushing committed changes to ${hosting.displayName}...`);
-    await log('');
-    try {
-      const pushResult = await $({ cwd: tempDir })`git push origin ${branchName} 2>&1`;
-      if (pushResult.code === 0) {
-        await log('✅ Changes pushed successfully to remote branch');
-        await log(`   Branch: ${branchName}`);
-        await log('');
-      } else {
-        const errorMsg = commandOutput(pushResult) || 'Unknown error';
+  if (temporaryWatchMode || stopped) {
+    if (!stopped) {
+      await log('');
+      await log(`📤 Pushing committed changes to ${hosting.displayName}...`);
+      await log('');
+      try {
+        const pushResult = await $({ cwd: tempDir })`git push origin ${branchName} 2>&1`;
+        if (pushResult.code === 0) {
+          await log('✅ Changes pushed successfully to remote branch');
+          await log(`   Branch: ${branchName}`);
+          await log('');
+        } else {
+          const errorMsg = commandOutput(pushResult) || 'Unknown error';
+          await log('⚠️  Push failed:', { level: 'error' });
+          await log(`   ${errorMsg.trim()}`, { level: 'error' });
+          await log('   Please push manually:', { level: 'error' });
+          await log(`   cd ${tempDir} && git push origin ${branchName}`, { level: 'error' });
+        }
+      } catch (error) {
         await log('⚠️  Push failed:', { level: 'error' });
-        await log(`   ${errorMsg.trim()}`, { level: 'error' });
+        await log(`   ${cleanErrorMessage(error)}`, { level: 'error' });
         await log('   Please push manually:', { level: 'error' });
         await log(`   cd ${tempDir} && git push origin ${branchName}`, { level: 'error' });
       }
-    } catch (error) {
-      await log('⚠️  Push failed:', { level: 'error' });
-      await log(`   ${cleanErrorMessage(error)}`, { level: 'error' });
-      await log('   Please push manually:', { level: 'error' });
-      await log(`   cd ${tempDir} && git push origin ${branchName}`, { level: 'error' });
+      await verifyPullRequestIssueLinkAfterAutoRestart({ prNumber, issueNumber, owner, repo, argv, cleanErrorMessage });
     }
-    await verifyPullRequestIssueLinkAfterAutoRestart({ prNumber, issueNumber, owner, repo, argv, cleanErrorMessage });
     // Attach updated logs to PR after auto-restart completes Issue #1154: Skip if logs were already uploaded by verifyResults() to prevent duplicates Issue #1290: Always upload if auto-restart ran but last iteration's logs weren't uploaded   This ensures final logs are uploaded even when the last iteration failed
     const autoRestartRanButNotUploaded = watchResult?.autoRestartIterationsRan && !watchResult?.lastIterationLogUploaded;
-    if (shouldAttachLogs && prNumber && (!logsAlreadyUploaded || autoRestartRanButNotUploaded)) {
+    if (shouldAttachLogs && prNumber && (stopped || !logsAlreadyUploaded || autoRestartRanButNotUploaded)) {
       await log('📎 Uploading working session logs to Pull Request...');
       try {
         const logUploadSuccess = await attachLogToGitHub({
@@ -1271,16 +1259,16 @@ try {
   // Reverting first also lets the loop see the pull request as it really is: with the
   // placeholder gone, a pull request that implemented nothing has an empty diff and the
   // loop restarts the AI instead of merging an empty change.
-  await cleanupClaudeFile(tempDir, branchName, claudeCommitHash, argv);
+  if (!stopped) await cleanupClaudeFile(tempDir, branchName, claudeCommitHash, argv);
   // Issue #2182: restore "ready for review" before the auto-merge watch starts.
   // A draft left by an auto-restart blocked every merge attempt until that watch stopped.
-  if (prNumber) {
+  if (prNumber && !stopped) {
     const { ensurePullRequestIsReady } = await import('../lib/github/pulls/pr-draft-state.mjs');
     await ensurePullRequestIsReady({ owner, repo, prNumber, $, log, formatAligned, reason: 'AI working session finished', reportError });
   }
 
   // Start auto-restart-until-mergeable mode if enabled This runs after the normal watch mode completes (if any) --auto-merge implies --auto-restart-until-mergeable
-  if (argv.autoMerge || argv.autoRestartUntilMergeable) {
+  if (!stopped && (argv.autoMerge || argv.autoRestartUntilMergeable)) {
     autoMergeResult = await startAutoRestartUntilMergeable({
       initialSessionId: sessionId,
       issueUrl,

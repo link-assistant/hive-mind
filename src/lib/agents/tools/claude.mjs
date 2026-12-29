@@ -23,7 +23,7 @@ import { sanitizeObjectStrings } from '../../logging/sanitize/unicode-sanitizati
 import { createSubAgentCallEntry, accumulateSubAgentUsage, displaySessionTokenUsage } from '../claude/runtime/budget-stats.mjs';
 import { buildClaudeResumeCommand, buildClaudeAutonomousResumeCommand, startClaudeNativeCommand } from '../claude/runtime/command-builder.mjs';
 import { beginAnthropicCostScope, seedCumulativeAnthropicCost, addAnthropicRunCost, captureAnthropicResultCost } from '../claude/pricing/cost-accumulator.mjs'; // Issues #1886, #2056, #2119
-import { buildSolveResumeCommand } from '../../cli/solve/resume-command.mjs'; // Issue #942
+import { buildSolveResumeCommand, resumeTarget } from '../../cli/solve/resume-command.mjs'; // Issue #942
 import { postTrackedComment } from '../../github/comments/tool-comments.mjs'; // Issue #1625
 import { buildSessionForceKilledComment } from '../../sessions/force-killed-comment.mjs'; // Issue #1510/#2492
 import { handleClaudeRuntimeSwitch } from '../claude/runtime/runtime-switch.mjs'; // see issue #1141
@@ -1167,7 +1167,7 @@ const runTask = async (params, taskEnv) => {
             sessionId,
             interactiveResumeCommand: hasSession ? buildClaudeResumeCommand({ tempDir, sessionId, model: argv.model }) : null,
             autonomousResumeCommand: hasSession ? buildClaudeAutonomousResumeCommand({ tempDir, sessionId, model: argv.model }) : null,
-            solveResumeCommand: hasSession && argv?.url ? buildSolveResumeCommand({ issueUrl: argv.url, sessionId, tool: argv.tool || 'claude', model: argv.model, fallbackModel: argv.fallbackModel, tempDir }) : null,
+            solveResumeCommand: hasSession && resumeTarget(argv) ? buildSolveResumeCommand({ issueUrl: resumeTarget(argv), sessionId, tool: argv.tool || 'claude', model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs }) : null,
           });
           for (const line of messageLines) await log(line, { level: 'warning' });
         } else if (lastMessage.includes('context_length_exceeded')) {

@@ -29,8 +29,8 @@ export { getCodexErrorEventSummary, getCodexCompletionHealth, getCodexPluginProv
 import { reportError } from '../../telemetry/sentry.mjs';
 import { timeouts } from '../../config/config.mjs';
 import { detectUsageLimit, formatUsageLimitMessage } from '../../limits/usage-limit.mjs';
-import { buildSolveResumeCommand } from '../../cli/solve/resume-command.mjs'; // Issue #942
-const __codexBuildSolveResumeCmd = (argv, sessionId, tempDir) => (sessionId && argv?.url ? buildSolveResumeCommand({ issueUrl: argv.url, sessionId, tool: 'codex', model: argv.model, fallbackModel: argv.fallbackModel, tempDir }) : null);
+import { buildSolveResumeCommand, resumeTarget } from '../../cli/solve/resume-command.mjs'; // Issue #942
+const __codexBuildSolveResumeCmd = (argv, sessionId, tempDir) => (sessionId && resumeTarget(argv) ? buildSolveResumeCommand({ issueUrl: resumeTarget(argv), sessionId, tool: 'codex', model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs }) : null);
 import { sanitizeObjectStrings } from '../../logging/sanitize/unicode-sanitization.mjs';
 import { firstErrorText } from '../../runtime/errors/error-text.mjs'; // Issue #2141
 import { createLineBuffer } from '../../runtime/json-stream.mjs'; // Issue #2119

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { resumeForTool } from '../../cli/solve/resume-command.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { formatCost } from '../../github/cost-info.mjs';
@@ -598,7 +599,7 @@ const runTask = async (params, taskEnv) => {
             tool: 'OpenCode',
             resetTime: limitInfo.resetTime,
             sessionId,
-            resumeCommand: sessionId ? `${process.argv[0]} ${process.argv[1]} ${argv.url} --resume ${sessionId}` : null,
+            resumeCommand: resumeForTool(argv, sessionId, tempDir, 'opencode'),
           });
 
           for (const line of messageLines) {

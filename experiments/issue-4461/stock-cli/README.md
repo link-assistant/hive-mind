@@ -1,0 +1,7 @@
+# Codex storage compatibility
+
+The supported Docker release and npm latest both reported 0.180.0 on 2026-12-29. The reviewed fresh profile created seven stores on Linux arm64. Each produced the same normalized object and SQLx migration fingerprints after a fork, two independent writes, settlement and resume. The model and credentials were synthetic. The checked-in inventory omits all SQL text, values, timestamps, profile paths and session identifiers.
+
+The release decision covers these definitions and exact migration sequences. Require successful integrity and foreign-key checks before accepting an upgrade. Allow the official CLI to migrate an old profile. Do not transform an older fork just because the new host schema is healthy. If the two differ, retain the older fork for reconciliation with its own baseline. The 0.164.0 fixture exercises this transition in Linux CI. A clean upgrade should contain every new store. Preserve any older stores which the vendor left behind.
+
+When changing versions, inspect the official release, lock the matching npm registry platform archive, compare the generated stock-schema artifact with the checked-in inventory and inspect changes in the corresponding vendor migrations. Add changed-schema regression cases in the storage suite and record the compatibility decision here before changing the expected inventory. An unavailable download gives no compatibility evidence. CI installs with lifecycle scripts disabled and verifies all files from the locked archive before running it.

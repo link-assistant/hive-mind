@@ -56,6 +56,34 @@ jobs:
           wait "$!"
           echo "CODEX_PROBE_BINARY=$GITHUB_WORKSPACE/experiments/issue-3785/native-codex/stock-cli/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex" >> "$GITHUB_ENV"
           echo "CODEX_PROBE_DIAGNOSTIC_FILE=$RUNNER_TEMP/native-history-process.log" >> "$GITHUB_ENV"
+      - name: Check installed agents against the locked registry archives
+        run: |
+          python3 experiments/issue-4461/verify-package.py
+          python3 scripts/verify-agent-package.py . agent-commander
+          python3 scripts/verify-agent-package.py experiments/issue-3785/native-codex/stock-cli @openai/codex-linux-x64
+      - name: Install the supported Codex release for SQLite compatibility
+        run: |
+          node scripts/npm-install-with-retry.mjs ci --prefix experiments/issue-4461/stock-cli --ignore-scripts --no-audit --no-fund > "$RUNNER_TEMP/supported-codex.log" 2>&1 &
+          wait "$!" || { echo "::error::Codex installation unavailable. No schema verdict."; exit 1; }
+          python3 scripts/verify-agent-package.py experiments/issue-4461/stock-cli @openai/codex-linux-x64
+      - name: Run fresh, mixed-version and retained-fork contracts
+        env:
+          SCHEMA_REPORT: ${{ runner.temp }}/stock-schema.json
+        run: |
+          release=$(node -p "require('./experiments/issue-4461/stock-cli/schema.json').version")
+          for image in Dockerfile Dockerfile.dind; do grep -Fx "ARG CODEX_CLI_VERSION=$release" "$image"; done
+          binary="$GITHUB_WORKSPACE/experiments/issue-4461/stock-cli/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex"
+          node experiments/issue-4461/stock-schema.mjs "$binary" "$release" "$CODEX_PROBE_BINARY"
+          latest=$(npm view @openai/codex version) || { echo "::error::Codex release metadata unavailable."; exit 1; }
+          test "$release" = "$latest" || { echo "::error::Review latest official Codex against the schema contract and refresh the locked fixture."; exit 1; }
+      - name: Publish synthetic schema differences
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: stock-schema
+          path: ${{ runner.temp }}/stock-schema.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Verify native cross-scope writer ownership and archive lifecycle
         run: node experiments/issue-3785/probe-codex-native-rollout-recovery.mjs --history-scopes > "$RUNNER_TEMP/native-history-scopes.log" 2>&1
       - name: Verify global instruction admission with actual native model requests
@@ -89,6 +117,7 @@ jobs:
         run: |
           node scripts/npm-install-with-retry.mjs ci --prefix experiments/issue-3785/native-gemini/stock-cli --ignore-scripts --omit=optional --no-audit --no-fund > "$RUNNER_TEMP/gemini-dependencies.log" 2>&1 &
           wait "$!"
+          python3 scripts/verify-agent-package.py experiments/issue-3785/native-gemini/stock-cli @google/gemini-cli
           echo "GEMINI_PROBE_MODULE=$GITHUB_WORKSPACE/experiments/issue-3785/native-gemini/stock-cli/node_modules/@google/gemini-cli/bundle/chunk-DKZARV6U.js" >> "$GITHUB_ENV"
       - name: Reproduce actual native factory and retained-client stale headers
         run: node --max-old-space-size=256 experiments/issue-3785/probe-gemini-native-reads.mjs --expect-native-gaps > "$RUNNER_TEMP/gemini-reads-before.log" 2>&1
@@ -124,6 +153,7 @@ jobs:
         run: |
           node scripts/npm-install-with-retry.mjs ci --prefix experiments/issue-3785/native-qwen/stock-cli --ignore-scripts --omit=optional --no-audit --no-fund > "$RUNNER_TEMP/qwen-dependencies.log" 2>&1 &
           wait "$!"
+          python3 scripts/verify-agent-package.py experiments/issue-3785/native-qwen/stock-cli @qwen-code/qwen-code
           echo "QWEN_PROBE_MODULE=$GITHUB_WORKSPACE/experiments/issue-3785/native-qwen/stock-cli/node_modules/@qwen-code/qwen-code/chunks/chunk-KZQDCUQR.js" >> "$GITHUB_ENV"
       - name: Reproduce actual native stale replacement and logout reads
         run: node --max-old-space-size=128 experiments/issue-3785/probe-qwen-native-reads.mjs --expect-native-gaps > "$RUNNER_TEMP/qwen-reads-before.log" 2>&1

@@ -17,7 +17,7 @@ function tokens(sql) {
   return (sql.match(/'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?\*\/|[\w$]+|[^\s]/gu) || []).filter(token => !token.startsWith('--') && !token.startsWith('/*')).map(token => (/^[a-z]/iu.test(token) ? token.toLowerCase() : token));
 }
 
-function definitions(db, schema) {
+export function definitions(db, schema) {
   const objects = db.prepare(`SELECT type,name,sql FROM ${schema}.sqlite_schema WHERE sql IS NOT NULL AND name NOT GLOB 'sqlite_*' ORDER BY type,name`).all();
   return objects.map(({ type, name, sql }) => [type, name, tokens(sql)]);
 }

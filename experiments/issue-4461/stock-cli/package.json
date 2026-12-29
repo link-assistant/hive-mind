@@ -1,0 +1,8 @@
+{
+  "name": "hive-issue-4461-stock-native-codex",
+  "version": "0.0.0",
+  "private": true,
+  "dependencies": {
+    "@openai/codex-linux-x64": "npm:@openai/codex@0.180.0-linux-x64"
+  }
+}

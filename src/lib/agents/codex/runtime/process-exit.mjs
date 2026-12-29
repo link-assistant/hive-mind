@@ -1,3 +1,4 @@
+import { describeProcesses } from '../../../cli/solve/process-memory.mjs';
 import { historyFailure, historyGuidance } from '../../../../codex-state/failure.mjs';
 import { promptText } from '../../../prompts/prompt-text.mjs';
 /** Process-level diagnostics when Codex cannot emit a protocol error. */
@@ -51,20 +52,23 @@ export function buildCodexMemoryBudgetPrompt(snapshot) {
   return promptText('prompt.templates.codex-process-exit.buildCodexMemoryBudgetPrompt.text2', { value1: String(gib(snapshot.limitBytes)), value2: String(snapshot.limitBytes), current: String(current) });
 }
 
-export function buildCodexProcessFailure({ exitCode, signal = null, stderrError = null, before = null, after = null }) {
+export function buildCodexProcessFailure({ exitCode, signal = null, stderrError = null, before = null, after = null, lastSample = null }) {
   const comparable = before?.path && after && before.version === after.version && before.path === after.path && Number.isFinite(before.oomKills) && Number.isFinite(after.oomKills);
   const oomKillDelta = comparable ? Math.max(0, after.oomKills - before.oomKills) : null;
   let message = `Codex exited with exit code ${exitCode}${signal ? ` (${signal})` : ''}.`;
   if (signal === 'SIGKILL') {
     if (oomKillDelta > 0) {
-      message += ` ${oomKillDelta} OOM kills were recorded in the cgroup during this attempt${finiteLimit(after) ? ` (memory limit ${gib(after.limitBytes)})` : ''}; memory exhaustion likely contributed. Reduce build/test memory or use a larger container. The counters do not identify the killed process.`;
+      message += ' Codex was likely killed by the OOM killer' + (finiteLimit(after) ? ' at the container memory limit (' + gib(after.limitBytes) + ')' : '') + '. The cgroup recorded ' + oomKillDelta + ' OOM kill' + (oomKillDelta === 1 ? '' : 's') + ' during this attempt. The counter alone cannot identify the victim.';
     } else {
-      message += ' The kill cause is unknown; no fresh cgroup OOM evidence is available. Check container/kernel logs and reduce build/test memory before retrying.';
+      message += ' The kill cause is unknown. No fresh cgroup OOM evidence is available. Check container and kernel logs.';
     }
+    const sample = lastSample || after;
+    if (sample) message += ' ' + (lastSample ? 'Last live sample' : 'After exit') + (sample.at ? ' at ' + sample.at : '') + ': memory.current=' + (sample.currentBytes ?? 'unavailable') + ', memory.peak=' + (sample.peakBytes ?? 'unavailable') + ' (bytes).';
+    if (sample?.topProcesses?.length) message += ' Top processes by RSS: ' + describeProcesses(sample.topProcesses) + '.';
   } else if (signal === 'SIGINT') {
     message += ' The process was interrupted (CTRL+C).';
   } else if (stderrError) {
     message += ` ${historyGuidance(historyFailure(stderrError)) || stderrError}`;
   }
-  return { hasError: true, message, exitCode, signal, oomKillDelta, cgroupMemory: { before, after }, events: [{ type: 'process_exit', message }], ignoredEvents: [], counts: { item: 0, turn: 0, stream: 0 } };
+  return { hasError: true, message, exitCode, signal, oomKillDelta, cgroupMemory: { before, after, ...(lastSample && { lastSample }) }, events: [{ type: 'process_exit', message }], ignoredEvents: [], counts: { item: 0, turn: 0, stream: 0 } };
 }

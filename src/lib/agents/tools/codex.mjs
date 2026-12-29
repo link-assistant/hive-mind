@@ -40,7 +40,8 @@ import { mapModelToId, resolveCodexReasoningEffort } from '../codex/runtime/opti
 import { resolveRuntimeCodexReasoningEffort } from '../codex/runtime/reasoning.mjs';
 import { buildCodexRunDiagnostics, codexRunAlreadyFailed, describeCodexLastMessageOutcome } from '../codex/runtime/run-diagnostics.mjs'; // Issue #2130
 import { abortCodexCommand, buildCodexMemoryBudgetPrompt, buildCodexProcessFailure, findCodexStderrError, normalizeCodexExit } from '../codex/runtime/process-exit.mjs';
-import { readCgroupMemory } from '../../cli/solve/resource-diagnostics.mjs';
+import { monitorProcessMemory } from '../../cli/solve/process-memory.mjs';
+import { readCgroupMemory, currentCgroupMemory, detectExecutionContext } from '../../cli/solve/resource-diagnostics.mjs';
 import { readCodexLastMessage } from '../codex/runtime/last-message.mjs';
 import { createInteractiveHandler } from '../../github/comments/interactive-mode.mjs';
 import { initProgressMonitoring } from '../../github/solve/progress-monitoring.mjs';
@@ -612,6 +613,7 @@ const runTask = async (params, taskEnv) => {
     let execCommand;
     let routerStream;
     let codexTurnGuard;
+    let stopSampling;
     const mappedModel = argv._codexProvider || argv.model === argv._configuredProviderModel ? argv.model : mapModelToId(argv.model);
     const codexEnv = applyCodexCapabilityEnv(capabilityPreflight?.codexBaseEnv || getCodexExecEnv(argv.verbose), {
       codexHome: capabilityPreflight?.codexHome,
@@ -863,6 +865,7 @@ const runTask = async (params, taskEnv) => {
       const codexStderrLines = createLineBuffer();
       const codexStderrLog = createCodexStderrLog({ tracePath: codexTracePathFor(getLogFile()) }); // Issue #2293
 
+      if (cgroupBefore && detectExecutionContext().inContainer) stopSampling = monitorProcessMemory({ read: currentCgroupMemory, log });
       for await (const chunk of routerStream) {
         if (chunk.type === 'stdout') {
           const output = filterDiagnostic(codexStdoutLines.write(chunk.data.toString()), 'stdout');
@@ -918,6 +921,7 @@ const runTask = async (params, taskEnv) => {
       if (argv.verbose) for (const line of codexStderrLog.end()) await log(line, { stream: 'stderr' });
       codexTurnGuard.end();
       const cgroupAfter = getCgroupMemory();
+      const lastSample = await stopSampling?.();
       await log(`📈 Codex cgroup memory after execution: ${JSON.stringify(cgroupAfter)}`, { verbose: true });
       // Release any line that was still being assembled when the stream ended.
       for (const [source, remaining] of [
@@ -1099,7 +1103,7 @@ const runTask = async (params, taskEnv) => {
           await log(`\n\n❌ Codex command failed with exit code ${exitCode}`, { level: 'error' });
         }
         await logCodexResourceSnapshot({ getResourceSnapshot, log });
-        const errorInfo = buildCodexProcessFailure({ exitCode, signal, stderrError, before: cgroupBefore, after: cgroupAfter });
+        const errorInfo = buildCodexProcessFailure({ exitCode, signal, stderrError, before: cgroupBefore, after: cgroupAfter, lastSample });
         await log(`❌ ${errorInfo.message}`, { level: 'error' });
         return buildRunResult({ success: false, errorInfo, result: errorInfo.message });
       }
@@ -1174,6 +1178,7 @@ const runTask = async (params, taskEnv) => {
         resultSummary: null, // Issue #1263: No result summary available on error
       };
     } finally {
+      await stopSampling?.();
       await log(`🧹 Removing temporary Codex prompt file: ${promptFile}`, { verbose: true });
       await fs.rm(promptFile, { force: true }).catch(() => {});
       await log(`🧹 Removing temporary Codex last-message file: ${lastMessageFile}`, { verbose: true });

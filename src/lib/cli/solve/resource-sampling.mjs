@@ -1,3 +1,4 @@
+import { topProcesses, describeProcesses } from './process-memory.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import v8 from 'node:v8';
@@ -282,7 +283,9 @@ export async function captureResourceSnapshot(options = {}) {
       }
     ),
   ]);
-  return assembleResourceSnapshot({ ...options, fsImpl: { readMetric, diskStats } });
+  const snapshot = assembleResourceSnapshot({ ...options, fsImpl: { readMetric, diskStats } });
+  if (snapshot.cgroupMemory && detectExecutionContext().inContainer) snapshot.topProcesses = await topProcesses();
+  return snapshot;
 }
 
 export function assembleResourceSnapshot(options = {}) {
@@ -619,6 +622,7 @@ export function formatResourceSnapshotForLog(snapshot, label = null) {
   if (s.agentState && Number(s.agentState.count) > 0) {
     lines.push(`   Agent snapshot stores (${s.agentState.path}): ${s.agentState.count} store(s), ${formatBytes(s.agentState.bytes)}${s.agentState.truncated ? '+ (measurement truncated)' : ''}`);
   }
+  if (s.topProcesses?.length) lines.push('   Top processes by RSS: ' + describeProcesses(s.topProcesses));
   const cgroup = s.cgroupMemory || null;
   if (cgroup) {
     const limit = Number.isFinite(cgroup.limitBytes) ? `${formatBytes(cgroup.limitBytes)} limit` : 'no limit of its own';

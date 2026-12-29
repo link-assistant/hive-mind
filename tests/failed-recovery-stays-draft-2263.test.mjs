@@ -8,8 +8,8 @@
  * and a later no-CI path treated the clean tree as successful and marked the PR
  * ready before reporting the terminal failure.
  *
- * Recovery commits remain intentional; since #2315 they never include untracked
- * binaries, and since #4252 they go directly to the PR branch again. The correctness boundary is that a
+ * Recovery commits remain intentional; since #3573 they exclude untracked
+ * files in build output directories, and since #4252 they go directly to the PR branch again. The correctness boundary is that a
  * failed verification remains failure, keeps the PR draft, and vetoes every
  * later ready/merge path even after recovery makes the worktree clean.
  *
@@ -19,7 +19,7 @@
 import assert from 'node:assert/strict';
 import { exec as execCallback } from 'node:child_process';
 import fsModule from 'node:fs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -218,18 +218,25 @@ try {
   await rm(remoteFixture, { recursive: true, force: true });
 }
 
-// Issue #2315: without a repository ignore rule, an untracked binary is still
-// build output - kotlinc's Main.jar ended up in the PR - and is not preserved.
+// Issue #2315: Even without an ignore rule, build output directories stay excluded.
+// Files outside them may be user assets. Binary content alone is inconclusive.
 const unignoredFixture = await mkdtemp(path.join(os.tmpdir(), 'hive-mind-2263-unignored-'));
 try {
   await configureRepository(unignoredFixture);
   await writeFile(path.join(unignoredFixture, 'README.md'), 'fixture\n');
   await run(unignoredFixture, 'git add README.md && git commit -qm "baseline"');
-  await writeFile(path.join(unignoredFixture, 'Main.class'), Buffer.from([0xca, 0xfe, 0xba, 0xbe, 0x00, 0x00, 0x00, 0x41]));
+  await mkdir(path.join(unignoredFixture, 'build'));
+  await writeFile(path.join(unignoredFixture, 'build/Main.class'), Buffer.from([0xca, 0xfe, 0xba, 0xbe, 0x00, 0x00, 0x00, 0x41]));
   const preserved = await commitUncommittedChangesOnCriticalError({ tempDir: unignoredFixture, $: command, log: silentLog, reason: 'unignored artifact fixture', push: false });
-  assert.equal(preserved.committed, false, 'nothing but a binary was uncommitted');
-  assert.deepEqual(preserved.skipped, ['Main.class']);
-  assert.equal(await run(unignoredFixture, 'git ls-tree -r --name-only HEAD'), 'README.md', 'the PR branch never receives the binary');
+  assert.equal(preserved.committed, false, 'only build output was uncommitted');
+  assert.deepEqual(preserved.skipped, ['build/Main.class']);
+  assert.equal(await run(unignoredFixture, 'git ls-tree -r --name-only HEAD'), 'README.md', 'the PR branch never receives build output');
+  const data = Buffer.from([0, 0xff, 0x82, 0x17]);
+  await writeFile(path.join(unignoredFixture, 'sample.bin'), data);
+  const recovered = await commitUncommittedChangesOnCriticalError({ tempDir: unignoredFixture, $: command, log: silentLog, reason: 'binary fixture', push: false });
+  assert.equal(recovered.committed, true);
+  assert.deepEqual(recovered.preserved, ['sample.bin']);
+  assert.deepEqual(recovered.skipped, ['build/Main.class']);
 } finally {
   await rm(unignoredFixture, { recursive: true, force: true });
 }

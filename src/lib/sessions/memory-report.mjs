@@ -71,8 +71,24 @@ export function observeMemory(session, status, { running = false, exitCode = nul
     item.exitCode = exitCode;
     item.interrupted = item.main;
   }
+  if (item.suppressed === 'ready' && (main || (!running && exitCode !== 0))) delete item.suppressed;
   if (newObservation) logEvent?.('session_oom_observed', { sessionId: session.sessionId, executionUuid: session.executionUuid || status?.uuid, memoryAttempt: number, oomKills: item.kills, newKills, main: item.main, running: item.running, exitCode: item.exitCode });
   return item;
+}
+
+// Do not create a new warning for a survived event after this exact solve
+// announced readiness. An already visible warning can still be finalized.
+// Never discard the history for a real interruption and replacement launch.
+export function reconcileReadyWarning(session, item) {
+  const decision = session.solveDecision;
+  if (!item || item.warningUrl || item.startedAt || item.interrupted || item.stopped || decision?.decision !== 'success' || decision.reason !== 'mergeable') return;
+  if (item.target && item.target !== decision.prUrl) return;
+  item.suppressed = 'ready';
+  delete item.pending;
+}
+
+export function memoryCount(session) {
+  return (session.memoryReports || []).reduce((sum, item) => sum + (item.delta ?? item.kills ?? 0), 0);
 }
 
 export async function publishMemoryReports(session, { pullRequestUrl, runCommand, verbose, persist = () => {}, publish = postKillRecoveryNotice } = {}) {

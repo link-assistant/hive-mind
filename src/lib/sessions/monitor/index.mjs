@@ -6,7 +6,7 @@ import { buildSessionNotificationOptions } from '../delivery.mjs';
 import { startMemoryTrace, finishMemoryTrace } from './memory-trace.mjs';
 import { remainingDelivery, reconcileDeliveries } from './delivery.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
-import { observeMemory, publishMemoryReports } from '../memory-report.mjs';
+import { observeMemory, publishMemoryReports, reconcileReadyWarning, memoryCount } from '../memory-report.mjs';
 import { shouldRefreshDockerFilesystemSize } from './filesystem.mjs';
 export { DOCKER_FILESYSTEM_REFRESH_INTERVAL_MS, shouldRefreshDockerFilesystemSize } from './filesystem.mjs';
 import { hasMainOom, infrastructureCause } from '../../../recovery/oom.mjs';
@@ -777,6 +777,13 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   const previousSample = sessionInfo.memoryReports?.at(-1);
   const sampleKey = JSON.stringify(previousSample);
   const observation = stillRunning && sessionInfo.isolationBackend && observeMemory(sessionInfo, statusResult, { logEvent, running: !launchUnobserved, attach: argsIncludeAttachLogs(sessionInfo.args) });
+  if (observation && !observation.warningUrl && !observation.suppressed) {
+    const decision = await (await import('../../../recovery/terminal.mjs')).readDecision({ ...sessionInfo, sessionName }, { home: options.homeDir });
+    if (decision) {
+      sessionInfo.solveDecision = decision;
+      reconcileReadyWarning(sessionInfo, observation);
+    }
+  }
   if (observation && sampleKey !== JSON.stringify(observation)) persistSessionSnapshot(sessionName, sessionInfo);
   if (stillRunning) await reportRecoveryLifecycle({ bot, sessionName, sessionInfo, statusResult, options, verbose, lookupPullRequest: () => resolvePullRequestUrlForSession(sessionInfo, { verbose, lookupLinkedPullRequest: options.lookupLinkedPullRequest, statusResult, readFile: options.readFile }), persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent });
   if (stillRunning && sessionInfo?.command === 'fix' && !sessionInfo.recoveryLifecycle) await (options.reportFixProgress || reportFixProgress)({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
@@ -1013,7 +1020,13 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       const memory = killReport.infrastructure ? null : observeMemory(sessionInfo, statusResult, { logEvent, exitCode: finalExitCode, attach: argsIncludeAttachLogs(sessionInfo.args) && finalExitCode !== 0 });
       const publicMemory = { ...options, pullRequestUrl: pullRequestUrl || startedPullRequestUrl(sessionInfo), persist: () => persistSessionSnapshot(sessionName, sessionInfo), verbose };
       if (memory) {
-        if (killReport.skippedReason && !memory.warningUrl) memory.suppressed = true;
+        if (killReport.skippedReason && !memory.warningUrl) {
+          memory.suppressed = true;
+          delete memory.pending;
+        }
+        if (finalExitCode === 0) reconcileReadyWarning(sessionInfo, memory);
+        const count = memoryCount(sessionInfo);
+        if (!killReport.skippedReason && count > 1) killReport.sections.push('Cgroup OOM kills: ' + count);
         if (killReport.stopped) {
           memory.stopReason = finalExitCode === 137 ? 'Work stopped by operator. Docker stop normally sends SIGTERM before SIGKILL.' : 'Work stopped by operator.';
           if (killReport.diagnosis?.evidence?.some(line => line.includes('Edits may exist only'))) memory.stopReason += ' Edits may exist only in the stopped container. Verify preservation before cleanup.';

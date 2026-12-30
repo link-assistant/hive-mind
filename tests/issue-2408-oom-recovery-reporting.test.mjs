@@ -483,3 +483,30 @@ test('the monitor keeps a resource wait on Telegram and only publishes a start a
   assert.equal(launches.length, 1);
   assert.equal(comments.filter(body => body.includes('AI Work Session Started')).length, 1);
 });
+
+test('a surviving kill first discovered after Ready to merge stays in Telegram with its count', async t => {
+  await initI18n('en');
+  resetSessionMonitorForTests();
+  const name = '2b185a46-0000-4000-8000-000000002809';
+  const logPath = await writeLog('late-kills', 'finished\n');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ready-receipt-'));
+  const previous = process.env.HIVE_MIND_SOLVE_LOCKS;
+  process.env.HIVE_MIND_SOLVE_LOCKS = root;
+  t.after(async () => {
+    resetSessionMonitorForTests();
+    if (previous === undefined) delete process.env.HIVE_MIND_SOLVE_LOCKS;
+    else process.env.HIVE_MIND_SOLVE_LOCKS = previous;
+    await fs.rm(logPath, { force: true });
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  const { beginDecision, persistDecision } = await import('../src/recovery/terminal.mjs');
+  const { bot, edits, comments, launches, options } = makeHarness(async () => ({ exists: true, status: 'executed', exitCode: 0, oomKilled: true, isolation: 'docker', cgroupMemory: { oomKills: 2 }, logPath }));
+  const info = makeSessionInfo(name, logPath);
+  beginDecision({ provider: 'github', session: name, owner: pullContext.owner, repo: pullContext.repo, prNumber: 196 });
+  await persistDecision({ success: true, reason: 'mergeable', checkedHeadSha: 'a'.repeat(40) });
+  trackSession(name, info);
+  await monitorSessions(bot, false, options);
+  assert.equal(launches.length, 0);
+  assert.deepEqual(comments, []);
+  assert.match(edits.at(-1).message, /Cgroup OOM kills: 2/);
+});

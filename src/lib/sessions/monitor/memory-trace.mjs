@@ -8,7 +8,7 @@ import { publishMemoryReports } from '../memory-report.mjs';
 // concurrently, but leave every comment edit to the serial monitor pass.
 const uploads = new WeakMap();
 export async function startMemoryTrace(session, item, { logPath, attachLog = defaultAttachLog, persist, verbose }) {
-  if (!item || item.attachment !== 'pending' || uploads.has(item)) return;
+  if (!item || item.suppressed || item.attachment !== 'pending' || uploads.has(item)) return;
   if (!item.range && logPath) {
     const range = await captureAttemptLog(logPath, sessionLogStartBytes(session));
     if (range) {

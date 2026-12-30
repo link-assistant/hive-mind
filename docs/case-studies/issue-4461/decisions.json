@@ -206,6 +206,11 @@
     "reason": "Only a successful launch consumes a recovery. Pending admission and cancellation yield the monitor and release the queue reservation on every path.",
     "test": "tests/issue-3530-recovery-admission.test.mjs"
   },
+  "src/lib/sessions/memory-report.mjs": {
+    "digest": "e016c3d3e4b3c0991374b012",
+    "reason": "Keep attempt deltas for Telegram. Suppress only a late surviving event on verified readiness and reopen on interruption.",
+    "test": "tests/issue-2408-oom-recovery-reporting.test.mjs"
+  },
   "src/lib/sessions/monitor/docker-work.mjs": {
     "digest": "8462aae218d559497a11738e",
     "reason": "Count untrusted orphans without using any label for a Telegram route. Ambiguous inventory prevents admission.",
@@ -217,9 +222,9 @@
     "test": "tests/issue-3533-host-interruption.test.mjs"
   },
   "src/lib/sessions/monitor/index.mjs": {
-    "digest": "9231222f76513eb4f41b961f",
-    "reason": "Persist the pending wait and log range before returning to polling without closing the interrupted session or spending its attempt.",
-    "test": "tests/issue-3530-recovery-admission.test.mjs"
+    "digest": "51e9d1f7d8e1e9fc029e9407",
+    "reason": "Preserve pending admission without charging attempts and skip new warnings for a survived event after a same-target mergeable decision.",
+    "test": "tests/issue-2408-oom-recovery-reporting.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
     "digest": "5258c2144ec2820ae28c3f5b",
@@ -230,6 +235,11 @@
     "digest": "e43fa49cb1ea5ae063f57226",
     "reason": "Known infrastructure exits use the last heartbeat or exit time and keep survived OOMs separate.",
     "test": "tests/issue-3533-host-interruption.test.mjs"
+  },
+  "src/lib/sessions/monitor/memory-trace.mjs": {
+    "digest": "8fb8a834d96881c7a66111ba",
+    "reason": "Avoid uploading a new warning log after readiness while retaining existing warning receipts.",
+    "test": "tests/issue-2408-oom-recovery-reporting.test.mjs"
   },
   "src/lib/sessions/store.mjs": {
     "digest": "60e1c17d262557b410872c6d",

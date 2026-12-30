@@ -1096,13 +1096,13 @@
     "test": "tests/recovery-4446.test.mjs"
   },
   "src/lib/docker/isolation/resume.mjs": {
-    "digest": "3fa370ea79355f3f93ee2076",
-    "reason": "Docker startup observations distinguish a current short shell failure from a later task exit or unavailable inspection. Verify failed replacement and original independently. Remove only by immutable IDs in order with explicit receipts and no destructive retries. Failed or missing receipts report the retained pair. A start-command launch response is distinct from successful task completion. Check the resume target and mode, then preserve uncertain acceptance across the launch boundary. Reject incomplete, malformed and duplicate resume-all records instead of treating them as zero unsupervised executions. Parser compatibility for raw display is separate from caller success. Validate the original identifier, UUID, derived name and image together. Treat unrelated argument errors as uncertain effects. Only an unsupported resume verb authorizes the compatibility fallback. Bound startup inspection and tie terminal 126/127 to one name, full ID, execution label and generation. An uncertain probe may only keep monitoring.",
+    "digest": "55304b7e41fc70de2d59d447",
+    "reason": "Docker startup observations distinguish a current short shell failure from a later task exit or unavailable inspection. Verify failed replacement and original independently. Remove only by immutable IDs in order with explicit receipts and no destructive retries. Failed or missing receipts report the retained pair. A start-command launch response is distinct from successful task completion. Check the resume target and mode, then preserve uncertain acceptance across the launch boundary. Reject incomplete, malformed and duplicate resume-all records instead of treating them as zero unsupervised executions. Parser compatibility for raw display is separate from caller success. Validate the original identifier, UUID, derived name and image together. Treat unrelated argument errors as uncertain effects. Only an unsupported resume verb authorizes the compatibility fallback. Bound startup inspection and tie terminal 126/127 to one name, full ID, execution label and generation. An uncertain probe may only keep monitoring. Abort cleanup on an incomplete removal acknowledgement or if the tag now identifies a different snapshot.",
     "test": "tests/issue-2630-resume-startup.test.mjs"
   },
   "src/lib/docker/isolation/snapshot-proof.mjs": {
-    "digest": "1c03d68bb1f421fb392e1317",
-    "reason": "Docker recovery checks previous immutable ID, launch UUID, names, states, chronology and image digest. Reinspect after an empty diff before returning any removal authority. A missing, dirty or racing object stays. Failed launches additionally require a bounded 126/127 startup exit. No mutation in the verifier.",
+    "digest": "d3d282f1a4d8b52dbb0ffa7c",
+    "reason": "Docker recovery checks previous immutable ID, launch UUID, names, states, chronology and image digest. Reinspect after an empty diff before returning any removal authority. A missing, dirty or racing object stays. Failed launches additionally require a bounded 126/127 startup exit. No mutation in the verifier. Both cleanup paths use bounded non-forced ID removals. Check owner and unique tag first and require the full ID on the deletion receipt.",
     "test": "tests/snapshot-cleanup-2889.test.mjs"
   },
   "src/lib/docker/isolation/start-gate.mjs": {
@@ -1669,8 +1669,8 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/kill-recovery-snapshot-cleanup.mjs": {
-    "digest": "66eb92744a423b1c627f49a9",
-    "reason": "Snapshot cache cleanup passes paths by argv, rejects newline paths, nested repositories, tracked files, unignored files and failed inventory reads. Count only successful deletions and never retry a failed destructive command blindly. Replaced originals require independent Docker pair evidence and a clean source layer before removal by ID. A missing receipt cannot authorize declaring the old workspace gone. Do not infer a closed gate from a marker substring. Bound Docker probes, start and stop only the verified source and preserve unknown stop outcomes.",
+    "digest": "ea29b1026878dbda9821bc36",
+    "reason": "Snapshot cache cleanup passes paths by argv, rejects newline paths, nested repositories, tracked files, unignored files and failed inventory reads. Count only successful deletions and never retry a failed destructive command blindly. Replaced originals require independent Docker pair evidence and a clean source layer before removal by ID. A missing receipt cannot authorize declaring the old workspace gone. Do not infer a closed gate from a marker substring. Bound Docker probes, start and stop only the verified source and preserve unknown stop outcomes. Snapshot conflicts, missing receipts or execution mismatches retain the image as unresolved. Avoid leaking daemon output.",
     "test": "tests/snapshot-cleanup-2889.test.mjs"
   },
   "src/lib/sessions/kill-recovery-snapshot-guard.mjs": {
@@ -1755,8 +1755,8 @@
   },
   "src/lib/sessions/monitor/docker-completion.mjs": {
     "digest": "308bfb7105b7c45c8f9c87a8",
-    "reason": "Require explicit terminal success and preservation, recheck the stopped generation after notification and remove only by full ID.",
-    "test": "tests/issue-4461-monitor.test.mjs"
+    "reason": "Require explicit terminal success and preservation, recheck the stopped generation after notification and remove only by full ID. Only forward the verified execution to snapshot cleanup following confirmed container removal.",
+    "test": "tests/snapshot-cleanup-2889.test.mjs"
   },
   "src/lib/sessions/monitor/docker-preservation.mjs": {
     "digest": "b935c553859af8917931183c",

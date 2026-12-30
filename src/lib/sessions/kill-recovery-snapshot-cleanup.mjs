@@ -29,7 +29,7 @@
  */
 
 import { beginPrune, legacyGate } from '../docker/isolation/prune-proof.mjs';
-import { verifySnapshotCleanup, snapshotImageName } from '../docker/isolation/snapshot-proof.mjs';
+import { removeStoppedContainer, removeOwnedSnapshot, verifySnapshotCleanup, snapshotImageName } from '../docker/isolation/snapshot-proof.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { shellQuote } from '../runtime/shell-command.mjs';
@@ -192,8 +192,7 @@ export async function removeReplacedResumeOriginal(result, { originalName, origi
   try {
     const proof = await verifySnapshotCleanup(result, { originalName, originalId, executionUuid, run });
     if (!proof) return { removed: false, error: `Kept ${originalName || '(unknown)'}: snapshot identity or preservation unverified.` };
-    const { stdout } = await run('docker', ['rm', '--', proof.id], { timeout: 10000 });
-    if (stdout.trim() !== proof.id) return { removed: false, error: `Removal of ${originalName} unconfirmed.` };
+    if (!(await removeStoppedContainer(proof.id, run))) return { removed: false, error: `Removal of ${originalName} unconfirmed.` };
     if (verbose) console.log(`[VERBOSE] Removed ${originalName}; its files continue in ${result.sessionName}`);
     return { removed: true, error: null };
   } catch (error) {
@@ -216,15 +215,15 @@ export function snapshotImagesForContainer(containerName) {
  * Remove snapshot images without force; images still in use are retained.
  * @returns {Promise<{removed: string[], retained: Array<{image: string, error: string}>}>}
  */
-export async function removeSnapshotImages(images, { run = execFileAsync, verbose = false } = {}) {
+export async function removeSnapshotImages(images, { executionUuid, run = execFileAsync, verbose = false } = {}) {
   const removed = [];
   const retained = [];
   for (const image of [...new Set(images || [])].filter(ref => SNAPSHOT_IMAGE_PATTERN.test(ref))) {
     try {
-      await run('docker', ['image', 'rm', image]);
-      removed.push(image);
+      if (await removeOwnedSnapshot(image, executionUuid, run)) removed.push(image);
+      else retained.push({ image, error: 'Image ownership or removal unconfirmed.' });
     } catch (error) {
-      retained.push({ image, error: String(error?.stderr || error?.message || error).trim() });
+      retained.push({ image, error: error?.code || error?.name || 'Docker image cleanup failed' });
     }
   }
   if (verbose && (removed.length || retained.length)) console.log(`[VERBOSE] Snapshot images removed: ${removed.join(', ') || 'none'}; retained: ${retained.map(item => `${item.image} (${item.error})`).join(', ') || 'none'}`);

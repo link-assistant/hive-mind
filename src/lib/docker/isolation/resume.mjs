@@ -25,7 +25,7 @@
  * @see https://github.com/link-foundation/start/issues/162
  */
 
-import { verifySnapshotCleanup, snapshotImageName } from './snapshot-proof.mjs';
+import { removeStoppedContainer, removeOwnedSnapshot, verifySnapshotCleanup, snapshotImageName } from './snapshot-proof.mjs';
 import { probeCommand } from '../../runtime/probe-deadline.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { describeChildExit } from '../../runtime/child-exit.mjs';
@@ -85,10 +85,8 @@ export async function cleanupFailedResumeSnapshot(result, { originalName, origin
   try {
     const proof = await verifySnapshotCleanup(result, { originalName, originalId, executionUuid, run, failed: true });
     if (!proof) return failure('snapshot identity, startup failure or preservation unverified');
-    const { stdout } = await run('docker', ['rm', '--', proof.id]);
-    if (stdout.trim() !== proof.id) return failure('missing container removal receipt');
-    const removal = await run('docker', ['image', 'rm', '--', proof.image]);
-    if (!removal.stdout.split(/\r?\n/).includes('Deleted: ' + proof.image)) return failure('missing image removal receipt');
+    if (!(await removeStoppedContainer(proof.id, run))) return failure('missing container removal receipt');
+    if (!(await removeOwnedSnapshot(result.snapshotImage, executionUuid, run, proof.image))) return failure('image ownership or removal unconfirmed');
     if (verbose) console.log('[VERBOSE] Removed failed resume', proof.id, proof.image);
     return { success: true, error: null };
   } catch (error) {

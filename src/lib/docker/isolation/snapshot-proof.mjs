@@ -6,6 +6,29 @@ const options = { timeout: 5000, maxBuffer: 65536 };
 const fullId = /^[a-f0-9]{64}$/u;
 const imageId = /^sha256:[a-f0-9]{64}$/u;
 
+// Docker refuses a non-forced removal by ID when other tags or containers
+// still reference it. Removing by the tag alone could affect a new owner.
+export async function removeOwnedSnapshot(image, executionUuid, run, expectedId) {
+  if (!executionUuid) return false;
+  const format = '[{{json .Id}},{{json .RepoTags}},{{json (index .Config.Labels "start-command.uuid")}}]';
+  const inspect = await run('docker', ['image', 'inspect', '--format', format, '--', image], options);
+  if (!confirmed(inspect)) return false;
+  const [id, tags, uuid] = JSON.parse(inspect.stdout);
+  if (uuid !== executionUuid || !imageId.test(id) || (expectedId && id !== expectedId) || !Array.isArray(tags) || tags.length !== 1 || tags[0] !== image) return false;
+  const removal = await run('docker', ['image', 'rm', '--', id], { timeout: 10000, maxBuffer: 65536 });
+  return confirmed(removal) && removal.stdout.split(/\r?\n/).includes('Deleted: ' + id);
+}
+
+function confirmed(receipt) {
+  return typeof receipt?.stdout === 'string' && !receipt.stderr && !receipt.signal && (receipt.code === undefined || receipt.code === 0);
+}
+
+export async function removeStoppedContainer(id, run) {
+  if (!fullId.test(id)) return false;
+  const removal = await run('docker', ['rm', '--', id], { timeout: 10000, maxBuffer: 65536 });
+  return confirmed(removal) && removal.stdout.trim() === id;
+}
+
 // A launch acknowledgement or a matching name does not prove that either
 // container is disposable. Check both generations around the layer walk.
 // Return immutable IDs only. Missing evidence leaves both objects in place.
@@ -17,8 +40,8 @@ export async function verifySnapshotCleanup(result, { originalName, originalId, 
 
   const inspect = async () => {
     const read = async (kind, template, name) => {
-      const { stdout, stderr } = await run('docker', [kind, 'inspect', '--format', template, '--', name], options);
-      return stderr ? null : JSON.parse(stdout);
+      const receipt = await run('docker', [kind, 'inspect', '--format', template, '--', name], options);
+      return confirmed(receipt) ? JSON.parse(receipt.stdout) : null;
     };
     const source = await read('container', format, originalId);
     if (!source || source[0] !== originalId || source[1] !== '/' + originalName || source[2] !== uuid || source[3] !== 'exited' || !(Date.parse(source[4]) <= Date.parse(source[5]))) return;

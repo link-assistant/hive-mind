@@ -807,7 +807,7 @@
   "src/lib/runtime/storage-directory.mjs": "20abae4a65d91932 dependency=3",
   "src/lib/sessions/current-progress.mjs": "11b486cb6365517d identity=1",
   "src/lib/sessions/delivery.mjs": "77862cec461807f7 bot=1 process=1",
-  "src/lib/sessions/kill-recovery-snapshot-cleanup.mjs": "06e421fe732ccd41 dependency=2 image=8 package=1 process=8",
+  "src/lib/sessions/kill-recovery-snapshot-cleanup.mjs": "d9cbad536807c40a dependency=2 image=9 package=1 process=8",
   "src/lib/sessions/kill-recovery-snapshot-guard.mjs": "5943239ea1f78539 http=1 image=7",
   "src/lib/sessions/kill/admission.mjs": "2ba378f0181cbeab identity=4 image=1",
   "src/lib/sessions/kill/attribution.mjs": "6e52cb0ee329387e identity=1",

@@ -5,7 +5,7 @@
  * @hive-mind-test-suite default
  */
 import { buildDockerStartGatedCommand } from '../src/lib/docker/isolation/start-gate.mjs';
-import { snapshotDocker, originalId } from './helpers/snapshot-docker.mjs';
+import { snapshotDocker, imageId, originalId } from './helpers/snapshot-docker.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -148,14 +148,38 @@ test('snapshot images of a finished task are derived from the container chain an
   assert.deepEqual(snapshotImagesForContainer('Abc-resume-1-resume-2'), ['start-command-resume/abc-resume-1:2', 'start-command-resume/abc:1']);
   assert.deepEqual(snapshotImagesForContainer('abc'), []);
   const calls = [];
-  const run = async (cmd, args) => {
+  const run = async (cmd, args, options) => {
+    assert.ok(options.timeout > 0 && options.timeout <= 10000);
+    if (args[1] === 'inspect') return { stdout: JSON.stringify([args.at(-1).endsWith(':1') ? 'sha256:' + originalId : imageId, [args.at(-1)], 'exec']) };
     calls.push(args.join(' '));
-    if (args[2] === 'start-command-resume/abc:1') throw Object.assign(new Error('conflict'), { stderr: 'image is being used by stopped container' });
+    if (args.at(-1) !== imageId) throw Object.assign(new Error('conflict'), { stderr: 'image is being used by stopped container' });
+    return { stdout: 'Deleted: ' + imageId };
   };
-  const removed = await removeSnapshotImages(['start-command-resume/abc-resume-1:2', 'start-command-resume/abc:1', 'konard/hive-mind:2.37.0', 'start-command-resume/abc:1'], { run });
-  assert.deepEqual(calls, ['image rm start-command-resume/abc-resume-1:2', 'image rm start-command-resume/abc:1']);
+  const removed = await removeSnapshotImages(['start-command-resume/abc-resume-1:2', 'start-command-resume/abc:1', 'konard/hive-mind:2.37.0', 'start-command-resume/abc:1'], { run, executionUuid: 'exec' });
+  assert.deepEqual(calls, ['image rm -- ' + imageId, 'image rm -- sha256:' + originalId]);
   assert.deepEqual(removed.removed, ['start-command-resume/abc-resume-1:2']);
   assert.equal(removed.retained[0].image, 'start-command-resume/abc:1');
+});
+
+test('image tag reuse, ambiguous ownership and lost deletion receipts leave cleanup unconfirmed', async () => {
+  const image = 'start-command-resume/abc:1';
+  for (const entry of [[imageId, [image], 'other'], [imageId, [image, 'keep:1'], 'exec'], [imageId, ['other'], 'exec'], ['sha256:abc', [image], 'exec'], null]) {
+    const removals = [];
+    const run = async (_, args) => {
+      if (args[1] !== 'inspect') removals.push(args);
+      return { stdout: JSON.stringify(entry) };
+    };
+    const result = await removeSnapshotImages([image], { run, executionUuid: 'exec' });
+    assert.deepEqual(removals, []);
+    assert.deepEqual(result.removed, []);
+    assert.equal(result.retained[0].image, image);
+  }
+  for (const receipt of [{ stdout: '' }, { stdout: 'Untagged: ' + image }, { stdout: 'Deleted: ' + imageId, stderr: 'failed' }]) {
+    const run = async (_, args) => (args[1] === 'inspect' ? { stdout: JSON.stringify([imageId, [image], 'exec']) } : receipt);
+    const result = await removeSnapshotImages([image], { run, executionUuid: 'exec' });
+    assert.deepEqual(result.removed, []);
+    assert.equal(result.retained[0].image, image);
+  }
 });
 
 test('the completion action lists the snapshot images to remove with the container', () => {
@@ -168,7 +192,10 @@ test('the container is removed before its snapshot images, and never while its d
   const action = buildDockerTaskContainerCompletionAction({ sessionName: 'abc', sessionInfo: { isolationBackend: 'docker', sessionId: 'abc-resume-1', command: 'solve', executionUuid: 'exec' }, exitCode: 0, status: 'executed', dockerState: 'exited', preservation: { name: 'abc-resume-1', id: 'a'.repeat(64), uuid: 'exec', exitCode: 0, current: async () => true }, env: {} });
   const calls = [];
   const removeDockerContainer = async name => (calls.push(`rm ${name}`), { success: true });
-  const removeImages = async images => calls.push(`rmi ${images.join(' ')}`);
+  const removeImages = async (images, options) => {
+    assert.equal(options.executionUuid, 'exec');
+    calls.push(`rmi ${images.join(' ')}`);
+  };
   await applyDockerTaskContainerCompletionAction(action, { removeDockerContainer, removeImages });
   assert.deepEqual(calls, ['rm ' + 'a'.repeat(64), 'rmi start-command-resume/abc:1']);
   calls.length = 0;

@@ -92,7 +92,7 @@ export async function applyDockerTaskContainerCompletionAction(action, { verbose
       else await action.deferCodexFork?.();
     }
     if (!action.shouldRemove || action.containerRemoved) return;
-    if (result?.success && action.snapshotImages?.length) await removeImages(action.snapshotImages, { verbose });
+    if (result?.success && action.snapshotImages?.length) await removeImages(action.snapshotImages, { executionUuid: action.preservation.uuid, verbose });
     if (verbose) {
       if (result?.success) {
         console.log(`[VERBOSE] Removed docker task container '${action.containerName}' after terminal session completion`);

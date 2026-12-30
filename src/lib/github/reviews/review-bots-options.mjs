@@ -14,6 +14,12 @@ export const DEFAULT_REVIEW_BOTS = Object.freeze(['chatgpt-codex-connector[bot]'
 /** How long the loop waits for a review app that is reviewing the head commit. */
 export const DEFAULT_REVIEW_BOTS_WAIT_MINUTES = 15;
 
+/** Non-negative whole minutes; anything else means "no window". */
+export const normalizeReviewWindowMinutes = value => {
+  const minutes = Number(value);
+  return Number.isFinite(minutes) && minutes > 0 ? Math.floor(minutes) : 0;
+};
+
 /**
  * How long the loop waits for a review app that reviewed an earlier commit of
  * this pull request but has shown no sign yet for the head commit. Not every

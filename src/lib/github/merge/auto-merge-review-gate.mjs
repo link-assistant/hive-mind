@@ -32,6 +32,7 @@
 
 import { buildUnresolvedReviewThreadLines, createReviewThreadTracker, fetchUnresolvedReviewThreads, formatThreadsForComment } from '../reviews/review-threads.mjs';
 import { checkMergePrerequisites, formatPrerequisitesForComment } from './merge-prerequisites.mjs';
+import { normalizeReviewWindowMinutes } from '../reviews/review-bots-options.mjs';
 import { READY_FOR_REVIEW_MARKER } from '../comments/tool-comments.mjs';
 import { REVIEW_BOTS_START_GRACE_MINUTES, buildReviewBotFindingLines, createReviewBotFindingsTracker, createReviewBotMatcher, evaluateReviewBotActivity, fetchReviewBotActivity, formatReviewBotFindingsForComment, parseReviewBotsOption } from '../reviews/review-bots.mjs';
 
@@ -40,11 +41,7 @@ export const READY_FOR_REVIEW_BLOCKED_SIGNATURE = `## 🟡 ${READY_FOR_REVIEW_MA
 
 const pick = (argv, camel, kebab) => argv?.[camel] ?? argv?.[kebab];
 
-/** Non-negative whole minutes; anything else means "no window". */
-export const normalizeReviewWindowMinutes = value => {
-  const minutes = Number(value);
-  return Number.isFinite(minutes) && minutes > 0 ? Math.floor(minutes) : 0;
-};
+export { normalizeReviewWindowMinutes };
 
 /**
  * Gate options from argv. Direct callers wait for review apps only when they

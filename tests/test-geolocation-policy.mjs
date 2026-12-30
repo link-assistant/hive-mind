@@ -14,6 +14,10 @@ import { buildAgentCommanderControllerOptions } from '../src/lib/agents/tools/ag
 import { parseTaskArguments } from '../src/lib/cli/tasks/config.mjs';
 import { buildStartAgentArgs } from '../src/lib/cli/tasks/agent-command.mjs';
 
+import { withTaskMemory } from '../src/lib/prompts/task-memory.mjs';
+
+// Each adapter reads a fresh cgroup sample. Only headroom may change between reads.
+const stablePrompt = text => text.replace(/Current headroom (?:[0-9]+\.[0-9]{2} GiB|unknown)\./, 'Current headroom <sample>.');
 const tools = ['claude', 'codex', 'agent', 'opencode', 'gemini', 'qwen'];
 const privateArgs = ['-c', 'tools.web_search.location={country="",region="",city="",timezone=""}'];
 
@@ -85,11 +89,11 @@ test('agent-commander and task planning preserve privacy and opt-in', () => {
     for (const shareGeolocation of [false, true]) {
       const argv = { shareGeolocation };
       const controller = buildAgentCommanderControllerOptions({ tool, tempDir: '/tmp/test', prompt: 'task', systemPrompt: 'custom instructions', argv });
-      assert.equal(controller.systemPrompt, withGeolocationPolicy('custom instructions', argv));
+      assert.equal(stablePrompt(controller.systemPrompt), stablePrompt(withTaskMemory(withGeolocationPolicy('custom instructions', argv))));
       assert.equal(controller.toolOptions.extraEnv?.TZ, shareGeolocation ? undefined : 'UTC');
       if (tool === 'codex') assert.equal(controller.toolOptions.extraArgs.includes(privateArgs[1]), !shareGeolocation);
       const args = buildStartAgentArgs({ tool, workingDirectory: '/tmp/test', prompt: 'task', systemPrompt: 'custom instructions', model: 'default', isolation: 'none', ...argv });
-      assert.equal(args[args.indexOf('--system-prompt') + 1], controller.systemPrompt);
+      assert.equal(stablePrompt(args[args.indexOf('--system-prompt') + 1]), stablePrompt(controller.systemPrompt));
       assert.equal(args.includes('TZ=UTC'), !shareGeolocation);
       assert.equal(args.includes(privateArgs[1]), tool === 'codex' && !shareGeolocation);
     }

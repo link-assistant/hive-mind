@@ -1132,6 +1132,11 @@
     "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup.",
     "test": "tests/bot-import-closure-3206.test.mjs"
   },
+  "src/lib/cli/solve/exit-codes.mjs": {
+    "digest": "438f8b0ce03e7a885f8824d3",
+    "reason": "Only unsigned decimal exit codes from zero through 255 override the no-progress default of five. An explicit zero changes the process code alone. Keep draft state and no-progress observations independent.",
+    "test": "tests/solve-no-changes-exit-code-3215.test.mjs"
+  },
   "src/lib/cli/solve/finalize.mjs": {
     "digest": "b07ac410f9d05c1769f506a2",
     "reason": "Do not mark a draft ready when the solve failed or the placeholder still lacks publication evidence.",
@@ -1797,8 +1802,8 @@
   },
   "src/lib/github/merge/auto-merge-review-gate.mjs": {
     "digest": "2a94a112ce6c81b84b5d192e",
-    "reason": "Disabled checks explicitly succeed. Incomplete checks keep their unknown result, preventing a readiness decision while allowing recovery on the next read.",
-    "test": "tests/issue-4461-review-reads.test.mjs"
+    "reason": "Disabled checks explicitly succeed. Incomplete checks keep their unknown result, preventing a readiness decision while allowing recovery on the next read. Shared minute parsing now covers both prompts and the gate. Direct programmatic callers still default to no wait.",
+    "test": "tests/issue-4082-review-gate.test.mjs"
   },
   "src/lib/github/merge/auto-merge-stuck-ci.mjs": {
     "digest": "71941540488cb1787e5979e7",
@@ -1891,6 +1896,11 @@
     "reason": "Evaluate only explicit user roles. Missing grants and installation tokens stay unknown until the provider checks the real write. Never disclose a token or infer a fork from its role flags.",
     "test": "tests/installation-token-access-2324.test.mjs"
   },
+  "src/lib/github/reviews/review-bots-options.mjs": {
+    "digest": "60a3fe8eed6a5ea81b3a28b5",
+    "reason": "Default reviewer logins can be disabled or extended explicitly. Match REST and GraphQL forms without duplicates. Normalize configured wait durations to whole nonnegative minutes for the gate and prompts.",
+    "test": "tests/issue-4081-review-bots.test.mjs"
+  },
   "src/lib/github/reviews/review-bots.mjs": {
     "digest": "3c661d66ee8a2501d3452b9d",
     "reason": "A missing or mismatched head, partial GraphQL response or unreadable reaction list leaves review status unknown. Keep configured exclusions and avoid exposing raw provider diagnostics in the gate.",
@@ -1965,6 +1975,11 @@
     "digest": "92b29b93f25c63a9429a8279",
     "reason": "The worker samples Git in the selected checkout with independent local and provider evidence. Recheck directory, branch, commit and origin after reads. An unavailable API, changed checkout, ambiguous run page or unknown conclusion cannot confirm CI. Create retained refs without replacing existing values or following symbolic refs and check them before reporting retention. A later tick retries missing observations.",
     "test": "tests/issue-4452-worker.test.mjs"
+  },
+  "src/lib/i18n/locale-catalogs.mjs": {
+    "digest": "9483e10c774fec3e0cca739f",
+    "reason": "Only descend into real subdirectories. Merge identical translations deterministically and reject conflicting keys or unreadable directories before publishing a partial catalogue.",
+    "test": "tests/prompt-catalogues-3837.test.mjs"
   },
   "src/lib/limits/antigravity.mjs": {
     "digest": "cf9ac9a26b27a08ebaa2dd55",
@@ -2101,15 +2116,75 @@
     "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports.",
     "test": "tests/bot-import-closure-3206.test.mjs"
   },
+  "src/lib/prompts/architecture-care.mjs": {
+    "digest": "e3a80df4ba5f93b6b03ee80d",
+    "reason": "Optional architecture instructions require the enabled flag. Omission is the normal default and missing enabled templates fail prompt construction.",
+    "test": "tests/issue-completion-prompts-2406.test.mjs"
+  },
+  "src/lib/prompts/context-fill.mjs": {
+    "digest": "6c51dc8e84b4e127f3728841",
+    "reason": "Prompt size estimates accept finite aliases and clamp missing or negative samples to zero. Cumulative counts omit replayed cache reads, individual restored requests include them and explicit fill overrides peak estimates.",
+    "test": "tests/test-issue-1741-haiku-context.mjs"
+  },
+  "src/lib/prompts/deep-analysis.mjs": {
+    "digest": "079a9cbc5c05a98e83ee67ed",
+    "reason": "Independent opt-ins select issue research and log collection. Deep analysis includes storage instructions only if requested and replaces the shorter prompt to avoid duplicate guidance.",
+    "test": "tests/issue-completion-prompts-2406.test.mjs"
+  },
+  "src/lib/prompts/experiments-examples.mjs": {
+    "digest": "4eecbf1cb105e5e61e00643b",
+    "reason": "Each path defaults independently when absent. Empty strings disable the corresponding instructions and disabling both produces no prompt.",
+    "test": "tests/issue-completion-prompts-2406.test.mjs"
+  },
+  "src/lib/prompts/geolocation-policy.mjs": {
+    "digest": "92d0791db8f4937ea5ba3ac3",
+    "reason": "Only a literal true opts in. Otherwise clear every supported Codex search location field and set UTC. Keep the directive idempotent for standard and custom prompts, including refreshed task memory.",
+    "test": "tests/test-geolocation-policy.mjs"
+  },
+  "src/lib/prompts/issue-completion.mjs": {
+    "digest": "4d2a8d6c4569e3aff2aa2fe2",
+    "reason": "The goal remains present without a requirements report. Explicit booleans override environment opt-in. Quote executable, snapshot and repository arguments. Use placeholders for missing or nonpositive or malformed issue and PR references.",
+    "test": "tests/issue-completion-prompts-2406.test.mjs"
+  },
   "src/lib/prompts/memory-instruction.mjs": {
     "digest": "e6f29c102a93f1aee948d2e5",
     "reason": "Use inherited capacity and sibling pressure in the refreshed instruction. Do not infer capacity from a percentage applied to another group.",
     "test": "tests/issue-2838-container-budget.test.mjs"
   },
+  "src/lib/prompts/prompt-text.mjs": {
+    "digest": "c1f8117c5046151c5203e3ac",
+    "reason": "Load all supported templates before synchronous rendering. Fall back to English or fail a missing key. Adapt provider commands before interpolating literal data, keeping GitHub-specific authentication and head repository selection.",
+    "test": "tests/prompt-catalogues-3837.test.mjs"
+  },
+  "src/lib/prompts/report-dependencies-issues.mjs": {
+    "digest": "bf12d35c4fe9a299ede72292",
+    "reason": "An explicit reporting choice takes precedence over dependency-update mode. Omit reporting on opt-out and localize the shared text on opt-in.",
+    "test": "tests/report-dependencies-issues.test.mjs"
+  },
+  "src/lib/prompts/review-bots.mjs": {
+    "digest": "5b680e59b5bd5dc71e3bada4",
+    "reason": "Omit the prompt only for an empty reviewer list. Missing wait uses the CLI default. Zero still instructs the solver to address findings without delaying the task.",
+    "test": "tests/issue-4081-review-bots.test.mjs"
+  },
+  "src/lib/prompts/solve-option-contract.mjs": {
+    "digest": "7e0e317777d8c02af501b303",
+    "reason": "Omit a missing or whitespace-only branch. Both exported names use the same trimmed requested base branch without substituting a repository default.",
+    "test": "tests/issue-completion-prompts-2406.test.mjs"
+  },
   "src/lib/prompts/task-memory.mjs": {
     "digest": "62322ec30502b96b41879011",
     "reason": "Propagate the finite cgroup limit even for standalone tasks in containers, retaining standalone host behavior.",
     "test": "tests/issue-2838-container-budget.test.mjs"
+  },
+  "src/lib/prompts/update-dependencies.mjs": {
+    "digest": "3bfd686ea0552bdb33884200",
+    "reason": "Only explicit dependency updates add the standard paragraphs. Existing solve flags suppress duplicate guidance when they cover every source option. Keep reporting independently selectable.",
+    "test": "tests/issue-completion-prompts-2406.test.mjs"
+  },
+  "src/lib/prompts/work-language.mjs": {
+    "digest": "7806fc6657068f4086830f03",
+    "reason": "English or no work locale needs no added directive. Resolve the three supported translations by name and preserve other supplied locale names.",
+    "test": "tests/issue-completion-prompts-2406.test.mjs"
   },
   "src/lib/queue/config.mjs": {
     "digest": "8905ac3c47ce69b0832c2419",

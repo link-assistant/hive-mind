@@ -343,3 +343,10 @@ for (const tool of tools) {
     assert.doesNotMatch(prompts.buildSystemPrompt({ ...params, argv: { reviewBots: 'none' } }), /review apps such as/, `${tool} with --review-bots none`);
   });
 }
+
+test('review app prompts and the merge gate agree on explicit zero and fractional windows', () => {
+  for (const argv of [{ reviewBotsWaitMinutes: 0 }, { 'review-bots-wait-minutes': '0' }, { reviewBotsWaitMinutes: 4.9 }, { reviewBotsWaitMinutes: -1 }]) {
+    const minutes = resolveReviewGateOptions(argv).reviewBotsWaitMinutes;
+    assert.ok(getReviewBotsSubPrompt({ ...params, argv }).includes('wait up to ' + minutes + ' minutes'));
+  }
+});

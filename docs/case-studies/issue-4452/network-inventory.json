@@ -768,7 +768,7 @@
   "src/lib/prompts/codex.mjs": "d6c6f37ebbe948d4 agent=1",
   "src/lib/prompts/context-fill.mjs": "f90094575514c5b7 identity=22",
   "src/lib/prompts/handoff-skill.mjs": "d65479669c15e260 package=1",
-  "src/lib/prompts/issue-completion.mjs": "7600bfdee508c8b1 dependency=1 http=1",
+  "src/lib/prompts/issue-completion.mjs": "0343e3857fe7cdb8 dependency=1 http=1",
   "src/lib/prompts/prompt-text.mjs": "f631d7ea640248fc attachment=1 hosting=2 identity=1 process=1",
   "src/lib/prompts/review-bots.mjs": "9ac6311d88daa73b http=1",
   "src/lib/prompts/useless-tools.mjs": "c7a5c16622609523 agent=7 dependency=3 manager=1",

@@ -88,3 +88,49 @@ test('empty, quoted and unrelated exceptions cannot hide unprotected commands', 
   assert.deepEqual(detectUnretried('gh auth status # github-retry-ok: probe\ngit fetch'), ['2:git fetch']);
   assert.equal(findUnretriedShellOperations(workflowRunLines('# github-retry-ok:  \n- run: git fetch')).length, 1);
 });
+
+test('failed GitHub reads cannot prepend a partial reply to the next attempt', async t => {
+  const { rmSync } = await import('node:fs');
+  const dir = mkdtempSync(join(tmpdir(), 'gh-partial-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cli = join(repoRoot, 'scripts', 'github-retry.mjs');
+  const env = { PATH: dir, HIVE_MIND_GITHUB_RETRY_DELAY_MS: '1' };
+  writeFileSync(
+    join(dir, 'gh'),
+    `#!/bin/sh
+if [ ! -e "$PATH/attempt" ]; then
+  : > "$PATH/attempt"
+  printf '{"partial":'
+  echo 'HTTP 502: Bad Gateway' >&2
+  exit 1
+fi
+echo '{"complete":true}'
+`,
+    { mode: 0o700 }
+  );
+  const result = spawnSync(process.execPath, [cli, 'gh', 'api', 'user'], { env, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, '{"complete":true}\n');
+  const missing = spawnSync(process.execPath, [cli, 'git', 'ls-remote', 'origin'], { env, encoding: 'utf8' });
+  assert.equal(missing.status, 127);
+  assert.match(missing.stderr, /ENOENT/u);
+});
+
+test('a large streamed reply is delivered once and its failing status survives', async t => {
+  const { rmSync } = await import('node:fs');
+  const dir = mkdtempSync(join(tmpdir(), 'gh-stream-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(
+    join(dir, 'gh'),
+    `#!${process.execPath}
+process.stdout.write('x'.repeat(1024*1024+1));
+console.error('HTTP 502: Bad Gateway');
+process.exitCode=7;
+`,
+    { mode: 0o700 }
+  );
+  const result = spawnSync(process.execPath, [join(repoRoot, 'scripts', 'github-retry.mjs'), 'gh', 'api', 'user'], { env: { PATH: dir, HIVE_MIND_GITHUB_RETRY_DELAY_MS: '1' }, maxBuffer: 2 * 1024 * 1024 });
+  assert.equal(result.status, 7);
+  assert.equal(result.stdout.length, 1024 * 1024 + 1);
+  assert.match(result.stderr.toString(), /partially delivered/u);
+});

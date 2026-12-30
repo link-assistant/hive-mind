@@ -2251,6 +2251,11 @@
     "reason": "Differentiate a provider capacity rejection from a scheduled job. A pending run with no job start is bounded separately.",
     "test": "tests/issue-4091-unstarted-ci-runs.test.mjs"
   },
+  "src/lib/github/cli/github-retry.mjs": {
+    "digest": "79db1c2fa38f5c60e1585302",
+    "reason": "Shell adapter preserves the final process exit, emits spawn and stream errors and keeps bounded stderr for transient classification. Delay small read responses until settlement so a failed attempt cannot contaminate the next. After streaming starts return the error for caller reconciliation without replay. The caller owns command deadlines and must discard incomplete output. A missing argv target during import is not a CLI invocation.",
+    "test": "tests/github/retry-shell-3552.test.mjs"
+  },
   "src/lib/github/comments/bidirectional-interactive.mjs": {
     "digest": "aa685a90473073be43374986",
     "reason": "Keep independent provider conversations and the last valid snapshot on incomplete reads. Bound comment, metadata and status probes, coalesce status polls and discard cancelled generations. Isolate failures in optional logging from the input channel.",

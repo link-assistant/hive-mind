@@ -11,9 +11,9 @@
  * workflow steps never grow their own retry loops or pattern lists. A command
  * that is not a GitHub operation runs exactly once.
  *
- * stdout is inherited untouched (so `$(...)` capture works); stderr is echoed
- * live and also kept, because the classifier can only recognise a fault it can
- * read. The exit code is the last attempt's.
+ * Hold small read replies until the last attempt so shell capture never
+ * concatenates attempts. Once a large reply streams, replay is unsafe.
+ * Echo stderr live and keep its tail for classification.
  *
  * `HIVE_MIND_GITHUB_RETRY_DELAY_MS` overrides the first retry delay (tests).
  *
@@ -27,16 +27,40 @@ import { fileURLToPath } from 'node:url';
 
 import { classifyGitHubCommand, retryGitHubOperation } from '../operation-retry.mjs';
 
-const runOnce = (command, args) =>
+const runOnce = (command, args, capture) =>
   new Promise(resolve => {
-    const child = spawn(command, args, { stdio: ['inherit', 'inherit', 'pipe'] });
+    const child = spawn(command, args, { stdio: ['inherit', capture ? 'pipe' : 'inherit', 'pipe'] });
+    const chunks = [];
+    let bytes = 0;
+    let streamed = false;
+    function collect(chunk) {
+      bytes += chunk.length;
+      if (bytes <= 1024 * 1024) {
+        chunks.push(chunk);
+        return;
+      }
+      streamed = true;
+      child.stdout.off('data', collect);
+      for (const part of chunks) process.stdout.write(part);
+      chunks.length = 0;
+      process.stdout.write(chunk);
+      child.stdout.pipe(process.stdout, { end: false });
+    }
+    child.stdout?.on('data', collect);
     let stderr = '';
     child.stderr.on('data', chunk => {
       process.stderr.write(chunk);
-      stderr += chunk;
+      stderr = (stderr + chunk).slice(-65536);
     });
-    child.on('error', error => resolve({ code: 127, stdout: '', stderr: `${stderr}${error.message}\n` }));
-    child.on('close', (code, signal) => resolve({ code: code ?? (signal ? 128 : 1), stdout: '', stderr }));
+    let failed = false;
+    function onError(error) {
+      failed = true;
+      process.stderr.write(`Command execution failed (${error.code ?? 'unknown error'})\n`);
+    }
+    child.on('error', onError);
+    child.stdout?.on('error', onError);
+    child.stderr.on('error', onError);
+    child.on('close', (code, signal) => resolve({ code: failed ? 127 : (code ?? (signal ? 128 : 1)), stdout: '', stderr, chunks, streamed }));
   });
 
 /**
@@ -47,8 +71,10 @@ const runOnce = (command, args) =>
  */
 export const runWithGitHubRetry = async (command, args, retryOptions = {}) => {
   const operation = classifyGitHubCommand(command, args);
-  const run = () => runOnce(command, args);
-  const result = operation ? await retryGitHubOperation(run, { label: operation.label, noun: operation.tool === 'git' ? 'git' : 'network', retryTruncatedReply: operation.readOnly, ...retryOptions }) : await run();
+  const run = () => runOnce(command, args, operation?.readOnly);
+  const result = operation ? await retryGitHubOperation(run, { label: operation.label, noun: operation.tool === 'git' ? 'git' : 'network', retryTruncatedReply: operation.readOnly, ...retryOptions, isFailedResult: outcome => !outcome.streamed && (retryOptions.isFailedResult?.(outcome) ?? outcome.code !== 0) }) : await run();
+  for (const chunk of result.chunks) process.stdout.write(chunk);
+  if (result.streamed && result.code !== 0) process.stderr.write('Output was partially delivered. Discard it before retrying.\n');
   return result.code;
 };
 

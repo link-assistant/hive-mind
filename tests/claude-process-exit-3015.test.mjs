@@ -20,7 +20,7 @@ test('describeExitCode names the signal for 128 + n codes', () => {
 });
 
 test('the solver killing the CLI after a successful result is ignored', () => {
-  const verdict = interpretClaudeExitCode({ code: 143, forceExitTriggered: true, resultCloseTimeoutFired: true, resultSuccessReceived: true });
+  const verdict = interpretClaudeExitCode({ code: 143, sentSignal: 'SIGTERM', forceExitTriggered: true, resultCloseTimeoutFired: true, resultSuccessReceived: true });
   assert.equal(verdict.exitCode, 0);
   assert.equal(verdict.failed, false);
   assert.equal(verdict.ignored, true);
@@ -113,4 +113,10 @@ test('structured stderr severity survives arbitrary line splits', async () => {
   observer.write('tal","message":"denied"}');
   observer.flush();
   assert.deepEqual(errors, ['{"level":"fatal","message":"denied"}']);
+});
+
+test('a post-result deadline cannot excuse a coincident CLI failure or unrequested kill', () => {
+  const options = { forceExitTriggered: true, resultCloseTimeoutFired: true, resultSuccessReceived: true };
+  for (const code of [1, 127, 137]) assert.equal(interpretClaudeExitCode({ ...options, code }).failed, true);
+  assert.equal(interpretClaudeExitCode({ ...options, code: 143, forceExitTriggered: false }).failed, true);
 });

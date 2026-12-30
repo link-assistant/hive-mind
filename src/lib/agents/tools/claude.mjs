@@ -52,7 +52,7 @@ import { resolveRouterAuthenticationError, streamWithRouterAuthenticationGuard }
 import { createThinkingBlockRecovery } from '../claude/runtime/thinking-block-recovery.mjs'; // Issue #1834 (PR #1835 feedback)
 import { buildMissingClaudeResultMessage, collectClaudeStreamEventFacts, describeBenignFinalToolResult, describeFinalToolResultFailure, formatFinalToolResultOutput, getClaudeApiErrorMetadata, getClaudeMessageContent, shouldFailClaudeStreamWithoutResult, updateTerminalToolResult } from '../claude/runtime/stream-events.mjs';
 import { assessClaudeTurnCompletion, buildIncompleteTurnContinuationPrompt, createClaudePrintTurnTracker } from '../claude/runtime/print-turn.mjs'; // Issue #2301
-import { interpretClaudeExitCode, isProcessGroupAlive, describeExitCode } from '../claude/runtime/process-exit.mjs'; // Issue #3015; #4077 names the signal in the fallback
+import { reconcileClaudeExit, interpretClaudeExitCode, isProcessGroupAlive, describeExitCode } from '../claude/runtime/process-exit.mjs'; // Issue #3015; #4077 names the signal in the fallback
 import { createClaudeResultCloseController } from '../claude/runtime/result-close.mjs'; // Issue #3015
 import { createRepeatedToolCallBreaker, explainFailureWithToolHistory, publishRepeatedToolCallVerdict, resolveRepeatedToolCallLimit } from '../repeated-tool-call-breaker.mjs'; // Issue #2247 (H4/H10), #2316, #2395
 import { formatNumber, mapModelToId, checkModelVisionCapability, resolveClaudeModelForExecution } from '../claude/runtime/model-utils.mjs';
@@ -443,20 +443,21 @@ const runTask = async (params, taskEnv) => {
       let postResultCancelledToolResultCount = 0;
       let subagentToolResultErrorCount = 0;
       let forceExitTriggered = false;
+      let sentSignal = null;
       let firstChunkReceived = false;
       let isStartupTimeout = false;
       let lastEventTime = null;
       let isActivityTimeout = false;
       // Issue #1516: Kill process group (-pid) so leaked /bin/sh children don't survive
       // prettier-ignore
-      const killProcessTree = signal => { try { const pid = execCommand.pid || execCommand._pid; if (pid) { process.kill(-pid, signal); return; } } catch { /* not group leader */ } execCommand.kill(signal); };
+      const killProcessTree = signal => { try { const pid = execCommand.pid || execCommand._pid; if (pid) { process.kill(-pid, signal); return; } } catch { /* not group leader */ } return execCommand.kill(signal); };
       const forceExitOnTimeout = async () => {
         if (forceExitTriggered) return;
         forceExitTriggered = true;
         await log(`⚠️ Stream timeout — sending SIGTERM for graceful shutdown (Issue #1280, #1510, #1516)`, { verbose: true });
         try {
           if (execCommand.kill) {
-            killProcessTree('SIGTERM');
+            if (killProcessTree('SIGTERM') !== false) sentSignal = 'SIGTERM';
             // Issue #1346/#1510: Follow up with SIGKILL after 5s if still alive
             const t = setTimeout(() => {
               try {
@@ -464,7 +465,7 @@ const runTask = async (params, taskEnv) => {
                 const pid = execCommand.pid || execCommand._pid;
                 if (pid ? isProcessGroupAlive(pid) : execCommand.result?.code == null) {
                   log(`⚠️ Process tree did not exit after SIGTERM, sending SIGKILL (Issue #1516)`, { verbose: true });
-                  killProcessTree('SIGKILL');
+                  if (killProcessTree('SIGKILL') !== false) sentSignal = 'SIGKILL';
                 }
               } catch {
                 /* exited */
@@ -843,7 +844,7 @@ const runTask = async (params, taskEnv) => {
         } else if (chunk.type === 'exit') {
           // command-stream v0.9.4 stream() did not yield exit chunks (Issue #1280); newer releases do.
           // Issue #3015: our own SIGTERM after a successful result (exit 143) is not a failure.
-          const exitVerdict = interpretClaudeExitCode({ code: chunk.code, forceExitTriggered, resultCloseTimeoutFired: resultClose.state().timeoutFired, resultSuccessReceived });
+          const exitVerdict = interpretClaudeExitCode({ code: chunk.code, sentSignal, forceExitTriggered, resultCloseTimeoutFired: resultClose.state().timeoutFired, resultSuccessReceived });
           exitCode = exitVerdict.exitCode;
           if (exitVerdict.failed) commandFailed = true;
           if (exitVerdict.ignored) await log(`ℹ️ ${exitVerdict.reason} (Issue #3015)`, { verbose: true });
@@ -909,27 +910,7 @@ const runTask = async (params, taskEnv) => {
       if (resultEventReceived) {
         await log(forceExitTriggered ? '⚠️ Stream exited via force-kill timeout' : 'Stream closed after result event', { verbose: true });
       }
-      if (execCommand.result && typeof execCommand.result.code === 'number') {
-        const resultExitCode = execCommand.result.code;
-        // Specifically detect "command not found" via exit code 127
-        if (resultExitCode === 127 && !commandFailed) {
-          commandFailed = true;
-          await log(`\n❌ Command not found (exit code 127) - "${claudePath}" is not installed or not in PATH\n   Please ensure Claude CLI is installed: npm install -g @anthropic-ai/claude-code`, { level: 'error' });
-        }
-        if (exitCode === null || (exitCode === 0 && resultExitCode !== 0)) {
-          // A real CLI failure takes precedence over an earlier in-session tool failure.
-          // A forced close is judged by the timeout/recovery logic (Issue #3015: same helper as the exit chunk).
-          const exitVerdict = interpretClaudeExitCode({ code: resultExitCode, forceExitTriggered, resultCloseTimeoutFired: resultClose.state().timeoutFired, resultSuccessReceived });
-          exitCode = exitVerdict.exitCode;
-          if (exitVerdict.failed) commandFailed = true;
-          await log(exitVerdict.ignored ? `ℹ️ ${exitVerdict.reason} (Issue #3015)` : `⚠️ Updated exit code from command result: ${resultExitCode}`, { verbose: true });
-        }
-      }
-      if (exitCode === null && !forceExitTriggered) {
-        commandFailed = true;
-        if (!lastMessage || resultSuccessReceived) lastMessage = 'Claude CLI stream closed without a verified exit status';
-        await log('⚠️ Claude CLI stream closed without a verified exit status', { level: 'warning' });
-      }
+      ({ exitCode, commandFailed, lastMessage } = await reconcileClaudeExit({ execCommand, exitCode, commandFailed, lastMessage, claudePath, sentSignal, forceExitTriggered, resultCloseTimeoutFired: resultClose.state().timeoutFired, resultSuccessReceived, log }));
       // Issue #1472: Flush remaining queued comments, log diagnostic summary, warn on zero events
       if (interactiveHandler) {
         if (!interactiveHandler._firstEventLogged) {

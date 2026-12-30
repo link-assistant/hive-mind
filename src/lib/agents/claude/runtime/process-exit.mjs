@@ -30,6 +30,7 @@ export const describeExitCode = code => (code == null ? 'unknown' : SIGNAL_NAMES
  *
  * @param {Object} options
  * @param {number|null|undefined} options.code - Exit code reported for the process
+ * @param {string|null} options.sentSignal - Last signal sent by the close timer
  * @param {boolean} options.forceExitTriggered - The solver killed the process itself
  * @param {boolean} options.resultCloseTimeoutFired - The kill came from the post-result close timeout
  * @param {boolean} options.resultSuccessReceived - The last result event was `success` with `is_error !== true`
@@ -37,10 +38,11 @@ export const describeExitCode = code => (code == null ? 'unknown' : SIGNAL_NAMES
  *   `exitCode` is the code to record, `failed` whether it fails the session on its own,
  *   `ignored` whether the code was discarded as a solver-initiated post-result kill.
  */
-export const interpretClaudeExitCode = ({ code, forceExitTriggered = false, resultCloseTimeoutFired = false, resultSuccessReceived = false } = {}) => {
+export const interpretClaudeExitCode = ({ code, sentSignal = null, forceExitTriggered = false, resultCloseTimeoutFired = false, resultSuccessReceived = false } = {}) => {
   if (!Number.isSafeInteger(code) || code < 0) return { exitCode: null, failed: false, ignored: false, reason: 'Missing or invalid Claude CLI exit status' };
   if (code === 0) return { exitCode: 0, failed: false, ignored: false, reason: null };
   if (resultCloseTimeoutFired && resultSuccessReceived) {
+    if (!forceExitTriggered || !((code === 143 && sentSignal === 'SIGTERM') || (code === 137 && sentSignal === 'SIGKILL'))) return { exitCode: code, failed: true, ignored: false, reason: null };
     return { exitCode: 0, failed: false, ignored: true, reason: `Claude CLI did not exit after its successful result; the solver stopped it (exit ${describeExitCode(code)}), which is not a session failure` };
   }
   // Any other solver-initiated kill (startup/activity timeout, loop breaker, base-branch stop) is
@@ -104,3 +106,29 @@ export const isProcessGroupAlive = (pid, kill = process.kill.bind(process)) => {
     return error?.code === 'EPERM';
   }
 };
+
+// Reconcile an exit event with the final command-stream receipt, including older versions without exit events.
+export async function reconcileClaudeExit({ execCommand, exitCode, commandFailed, lastMessage, claudePath, sentSignal, forceExitTriggered, resultCloseTimeoutFired, resultSuccessReceived, log }) {
+  if (execCommand.result && typeof execCommand.result.code === 'number') {
+    const resultExitCode = execCommand.result.code;
+    // Specifically detect "command not found" via exit code 127
+    if (resultExitCode === 127 && !commandFailed) {
+      commandFailed = true;
+      await log(`\n❌ Command not found (exit code 127) - "${claudePath}" is not installed or not in PATH\n   Please ensure Claude CLI is installed: npm install -g @anthropic-ai/claude-code`, { level: 'error' });
+    }
+    if (exitCode === null || (exitCode === 0 && resultExitCode !== 0)) {
+      // A real CLI failure takes precedence over an earlier in-session tool failure.
+      // A forced close is judged by the timeout/recovery logic (Issue #3015: same helper as the exit chunk).
+      const exitVerdict = interpretClaudeExitCode({ code: resultExitCode, sentSignal, forceExitTriggered, resultCloseTimeoutFired, resultSuccessReceived });
+      exitCode = exitVerdict.exitCode;
+      if (exitVerdict.failed) commandFailed = true;
+      if (resultExitCode !== 0) await log(exitVerdict.ignored ? `ℹ️ ${exitVerdict.reason} (Issue #3015)` : `⚠️ Updated exit code from command result: ${resultExitCode}`, { verbose: true });
+    }
+  }
+  if (exitCode === null && (!forceExitTriggered || resultCloseTimeoutFired)) {
+    commandFailed = true;
+    if (!lastMessage || resultSuccessReceived) lastMessage = 'Claude CLI stream closed without a verified exit status';
+    await log('⚠️ Claude CLI stream closed without a verified exit status', { level: 'warning' });
+  }
+  return { exitCode, commandFailed, lastMessage };
+}

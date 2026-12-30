@@ -1687,8 +1687,8 @@
     "test": "tests/issue-2301-print-bg-ceiling.test.mjs"
   },
   "src/lib/agents/claude/runtime/process-exit.mjs": {
-    "digest": "9cfba42f379534186bd6b060",
-    "reason": "Claude exit interpretation keeps missing status unknown for command receipt reconciliation. Preserve genuine signal failures and separate solver initiated stops after a successful result. EPERM still indicates a live process group.",
+    "digest": "052bb05d4cadefd2e7e1530a",
+    "reason": "Claude exit interpretation keeps missing status unknown for command receipt reconciliation. Preserve genuine signal failures and separate solver initiated stops after a successful result. EPERM still indicates a live process group. Reconcile the final receipt with exit events. Require matching signal evidence before disregarding a nonzero result after a deadline.",
     "test": "tests/claude-process-exit-3015.test.mjs"
   },
   "src/lib/agents/claude/runtime/result-close.mjs": {
@@ -2054,8 +2054,8 @@
     "test": "tests/issue-4461-agent-work.test.mjs"
   },
   "src/lib/agents/tools/claude.mjs": {
-    "digest": "db156ec9a4415d0116715c96",
-    "reason": "Respect the requested restart budget and keep provider targets and recovery commands coherent across retries. The runner retains the private MCP file for a prepared command. Other exits remove all attempt files in finally and warn on cleanup failure. Reuse plugin state within one retry loop, release it alongside temporary MCP inputs and probe guidance with the shared executable check. Both organization-hold exits expose unreadable resume state without raw storage diagnostics. Retire the shebang-changing helper exports and import. Stock Claude execution and configuration stay separate. Provider retry waits never exceed the delay approved by the shared outage and deadline checks. Adapter replay verifies the network cap and eventual completion in provider-transient-recovery-3831.test.mjs. Reconcile a missing exit event with the final command receipt and reject an unverified normal closure even after a success summary.",
+    "digest": "e5897e0d83bc66945a3998c1",
+    "reason": "Respect the requested restart budget and keep provider targets and recovery commands coherent across retries. The runner retains the private MCP file for a prepared command. Other exits remove all attempt files in finally and warn on cleanup failure. Reuse plugin state within one retry loop, release it alongside temporary MCP inputs and probe guidance with the shared executable check. Both organization-hold exits expose unreadable resume state without raw storage diagnostics. Retire the shebang-changing helper exports and import. Stock Claude execution and configuration stay separate. Provider retry waits never exceed the delay approved by the shared outage and deadline checks. Adapter replay verifies the network cap and eventual completion in provider-transient-recovery-3831.test.mjs. Reconcile a missing exit event with the final command receipt and reject an unverified normal closure even after a success summary. Pass the requested close signal to both exit paths so a coincident crash remains visible.",
     "test": "tests/claude-result-close-background-3015.test.mjs"
   },
   "src/lib/agents/tools/codex.mjs": {

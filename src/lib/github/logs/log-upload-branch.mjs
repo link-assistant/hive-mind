@@ -1,25 +1,33 @@
 import { remoteRepositoryPath } from '../../git-hosting/push-repository.mjs';
 import { parseIssueBranchName } from '../issue-branch.mjs';
-import { currentHost, repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
+import { currentHost, pullUrlFor, repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { collectAndCommitDevelopmentLogArtifacts } from './development-log.mjs';
 import { wrapDollarWithGhRetry } from '../rate-limit.mjs';
 
 /** Preserve an attachment on the existing PR branch when Gists are unavailable. */
 export async function publishLogToPullRequestBranch({ logFile, repositoryPath, owner, repo, prNumber, $, log, sessionId = null }) {
   const failed = reason => ({ success: false, failureReason: reason });
+  if (!/^[1-9]\d*$/.test(prNumber) || !Number.isSafeInteger(Number(prNumber))) return failed('Invalid pull request number');
   const safeDollar = wrapDollarWithGhRetry($);
   const command = safeDollar({ cwd: repositoryPath, mirror: false, capture: true });
-  const view = await command`gh pr view ${String(prNumber)} --repo ${`${owner}/${repo}`} --json headRefName,baseRefName,headRepository,headRepositoryOwner`;
+  const view = await command`gh pr view ${String(prNumber)} --repo ${`${owner}/${repo}`} --json number,url,headRefName,baseRefName,headRepository,headRepositoryOwner`;
   if (view.code !== 0) return failed('Could not verify the pull request branch');
-  const pr = JSON.parse(view.stdout.toString());
+  let pr;
+  try {
+    pr = JSON.parse(view.stdout.toString());
+  } catch {
+    return failed('Incomplete pull request metadata');
+  }
+  if (pr?.number !== Number(prNumber) || pr.error || pr.errors || typeof pr.url !== 'string' || pr.url.toLowerCase() !== pullUrlFor(owner, repo, prNumber).toLowerCase()) return failed('Could not verify the requested pull request');
   const headRepository = `${pr.headRepositoryOwner?.login}/${pr.headRepository?.name}`;
   const branch = pr.headRefName;
-  if (!branch || branch === pr.baseRefName || ['main', 'master'].includes(branch) || !pr.headRepositoryOwner?.login || !pr.headRepository?.name) return failed('Missing or unsafe pull request head');
+  if (typeof branch !== 'string' || !branch || typeof pr.baseRefName !== 'string' || !pr.baseRefName || branch === pr.baseRefName || ['main', 'master'].includes(branch) || !pr.headRepositoryOwner?.login || !pr.headRepository?.name) return failed('Missing or unsafe pull request head');
   const local = await command`git branch --show-current`;
   if (local.code !== 0 || local.stdout.toString().trim() !== branch) return failed('Checkout does not match the pull request head');
-  const origin = await command`git remote get-url --push origin`;
-  const remoteRepository = remoteRepositoryPath(origin.stdout.toString());
-  if (origin.code !== 0 || remoteRepository?.toLowerCase() !== headRepository.toLowerCase()) return failed('Origin does not match the pull request head repository');
+  // Git pushes to every push URL. The collector verifies the published ref
+  // through the fetch URL. Require both operations to address the PR source.
+  const matches = result => result.code === 0 && remoteRepositoryPath(result.stdout?.toString() || '')?.toLowerCase() === headRepository.toLowerCase();
+  if (!matches(await command`git remote get-url --push --all origin`) || !matches(await command`git remote get-url origin`)) return failed('Origin does not match the pull request head repository');
 
   await log?.('  🧾 Preserving the complete sanitized log on the pull request branch');
   const artifacts = await collectAndCommitDevelopmentLogArtifacts({
@@ -34,9 +42,9 @@ export async function publishLogToPullRequestBranch({ logFile, repositoryPath, o
     log,
   });
   if (!artifacts.pushed || !artifacts.copiedLogRelativePath) return failed('Could not push the log attachment to the pull request branch');
-  const commit = await command`git rev-parse HEAD`;
-  const sha = commit.stdout.toString().trim();
-  if (commit.code !== 0 || !/^[a-f\d]{40,64}$/i.test(sha)) return failed('Could not resolve the published log commit');
+  // The worktree may have advanced since remote verification.
+  const sha = artifacts.commitSha;
+  if (!/^(?:[a-f\d]{40}|[a-f\d]{64})$/i.test(sha)) return failed('Could not resolve the published log commit');
   const file = artifacts.copiedLogRelativePath.split('/').map(encodeURIComponent).join('/');
   const segment = { github: 'blob', gitlab: '-/blob', bitbucket: 'src' }[currentHost().name];
   const url = `${hostingRepositoryUrl(headRepository)}/${segment}/${sha}/${file}`;

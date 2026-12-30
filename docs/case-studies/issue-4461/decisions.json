@@ -1411,6 +1411,11 @@
     "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports.",
     "test": "tests/bot-import-closure-3206.test.mjs"
   },
+  "src/lib/github/issue-branch.mjs": {
+    "digest": "7fc07bb256d633ba4e38e227",
+    "reason": "Branch discovery accepts non-hash suffixes and exact issue tokens. Reject control characters and integers that could round to another issue on conversion. A parse failure returns null and cannot authorize a PR or issue mutation.",
+    "test": "tests/solve-auto-continue-detection-1895.test.mjs"
+  },
   "src/lib/github/issues/issue-link-verification.mjs": {
     "digest": "4e2de27a25801b2cac74a921",
     "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence.",
@@ -1425,6 +1430,11 @@
     "digest": "0b16a3def685cf0486680a15",
     "reason": "Check sanitized bytes and exact commit before a push. Keep local evidence and stop publication if a successful hook rewrote it. Verify the remote ref separately.",
     "test": "tests/development-log-publication-4238.test.mjs"
+  },
+  "src/lib/github/logs/log-upload-branch.mjs": {
+    "digest": "0d9a581783e29ab9c1e791bc",
+    "reason": "The attachment publisher verifies the PR identity, branch and both origin directions before staging sanitized artifacts. Reject multiple push destinations or malformed replies. Only link the immutable commit whose contents and remote ref the development log collector verified. On failure retain local work and report the missing receipt without another push.",
+    "test": "tests/issue-2613-regressions.test.mjs"
   },
   "src/lib/github/logs/log-upload-failure.mjs": {
     "digest": "9e34b684d0fe91c268b5486d",

@@ -163,20 +163,40 @@ test('branch fallback commits only its sanitized log and refuses other checkouts
     await fs.writeFile(logFile, 'complete diagnostics\n');
     const { $: realDollar } = await globalThis.use('command-stream');
     let remoteUrl = 'https://github.com/o/r.git';
+    let fetchUrl;
     let failPush = false;
+    let verified = false;
+    let detail = { number: 2614, url: 'https://github.com/o/r/pull/2614', headRefName: 'issue-2613-test', baseRefName: 'main', headRepositoryOwner: { login: 'o' }, headRepository: { name: 'r' } };
+    const valid = detail;
     const fakeDollar =
       options =>
       async (strings, ...values) => {
         const command = strings.join('?');
-        if (command.startsWith('gh pr view')) return { code: 0, stdout: JSON.stringify({ headRefName: 'issue-2613-test', baseRefName: 'main', headRepositoryOwner: { login: 'o' }, headRepository: { name: 'r' } }) };
-        if (command === 'git remote get-url --push origin') return { code: 0, stdout: remoteUrl };
+        if (command.startsWith('gh pr view')) return { code: 0, stdout: JSON.stringify(detail) };
+        if (verified && command === 'git rev-parse HEAD') return { code: 0, stdout: 'f'.repeat(40) };
+        if (command === 'git remote get-url origin') return { code: 0, stdout: fetchUrl ?? remoteUrl };
+        if (command === 'git remote get-url --push --all origin') return { code: 0, stdout: remoteUrl };
+        if (command === 'git remote get-url --push origin') return { code: 0, stdout: remoteUrl.split('\n')[0] };
         if (failPush && command.startsWith('git push origin')) return { code: 1, stdout: '', stderr: 'remote: permission denied' };
         return realDollar({ ...options, mirror: false })(strings, ...values);
       };
-    const options = { logFile, repositoryPath, owner: 'o', repo: 'r', prNumber: 2614, $: fakeDollar, log: async () => {} };
+    const options = {
+      logFile,
+      repositoryPath,
+      owner: 'o',
+      repo: 'r',
+      prNumber: 2614,
+      $: fakeDollar,
+      log: async line => {
+        if (line.includes('pushed and verified')) verified = true;
+      },
+    };
     const result = await publishLogToPullRequestBranch(options);
     assert.equal(result.success, true);
     assert.match(result.url, /\/blob\/[a-f\d]{40}\/dev\/log\//);
+    const published = (await git('rev-parse', 'HEAD')).stdout.trim();
+    assert.ok(result.url.includes('/blob/' + published + '/'), 'a later checkout cannot replace the verified remote SHA');
+    verified = false;
     const { stdout: staged } = await git('diff', '--cached', '--name-only');
     assert.equal(staged.trim(), 'unrelated.txt');
     const { stdout: committed } = await git('show', '--format=', '--name-only', 'HEAD');
@@ -192,6 +212,18 @@ test('branch fallback commits only its sanitized log and refuses other checkouts
     assert.equal(unpublished.success, false);
     assert.equal(unpublished.url, undefined, 'an unpushed log must not be reported as attached');
     failPush = false;
+    for (const candidate of [null, { ...valid, number: 2615 }, { ...valid, baseRefName: null }, { ...valid, errors: [{}] }, { ...valid, url: 'https://github.com/other/r/pull/2614' }]) {
+      detail = candidate;
+      const before = (await git('rev-parse', 'HEAD')).stdout;
+      assert.equal((await publishLogToPullRequestBranch(options)).success, false);
+      assert.equal((await git('rev-parse', 'HEAD')).stdout, before);
+    }
+    detail = valid;
+    fetchUrl = 'https://other.example/o/r.git';
+    assert.equal((await publishLogToPullRequestBranch(options)).success, false);
+    fetchUrl = remoteUrl;
+    remoteUrl = 'https://github.com/o/r.git\nhttps://github.com/other/r.git';
+    assert.equal((await publishLogToPullRequestBranch(options)).success, false);
     remoteUrl = 'https://github.com/other/repository.git';
     assert.equal((await publishLogToPullRequestBranch(options)).success, false);
     remoteUrl = 'https://github.com/o/r.git';

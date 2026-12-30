@@ -27,6 +27,8 @@ test('all supported heads and closing keywords on arbitrary heads, sorted determ
   assert.deepEqual(await openPullsForIssue(options([...rows].reverse())), rows);
   assert.equal(matchesIssuePattern('issue-223-test', 22), false);
   assert.equal(matchesIssuePattern('issue-22', 223), false);
+  assert.equal(matchesIssuePattern('issue-9007199254740993-a', '9007199254740993'), false);
+  assert.equal(matchesIssuePattern('issue-217-a\u0000b', 217), false);
 });
 test('failed or malformed discovery never permits creation', async () => {
   await assert.rejects(guardIssueCreation(options([{ ...draft, body: undefined, headRefName: 'custom' }])), /Incomplete PR lookup/);

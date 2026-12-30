@@ -612,7 +612,7 @@
   "src/lib/github/logs/development-log.finalize.mjs": "682ceb3672dbeaa1 attachment=2",
   "src/lib/github/logs/development-log.mjs": "fb4508ffa2f00ae6 agent=1 attachment=41 dependency=3 git=2 hosting=1 http=1 manager=3",
   "src/lib/github/logs/gh-upload-log-refusal.mjs": "8144553e410cbb0a attachment=7 hosting=1 process=1",
-  "src/lib/github/logs/log-upload-branch.mjs": "70868016654441cd attachment=5 git=2 hosting=1 http=6 identity=2 manager=4",
+  "src/lib/github/logs/log-upload-branch.mjs": "1a3e84d53a831de1 attachment=6 git=2 hosting=1 http=9 identity=2 manager=3",
   "src/lib/github/logs/log-upload-failure.mjs": "89ccc9e3ab16c8da attachment=29 bot=2 dependency=1 hosting=6 http=2 identity=1 image=2 package=1",
   "src/lib/github/logs/log-upload-snapshot.mjs": "1a20572f16afa509 attachment=17 dependency=1",
   "src/lib/github/logs/log-upload.mjs": "e051a567bbd46331 agent=3 attachment=87 dependency=4 hosting=17 http=5 identity=7 package=1 process=3 telemetry=1",

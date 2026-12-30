@@ -466,6 +466,11 @@
     "reason": "Start poll shutdown even on a failed checkpoint and observe both promises before returning the result to the supervisor.",
     "test": "tests/test-issue-4143-state-recovery.test.mjs"
   },
+  "src/lib/telegram/state/peer-ownership.mjs": {
+    "digest": "89090b4592cf9d1f6b521d28",
+    "reason": "Preserve only the retired route key of an owned command across receipt cleanup to prevent duplicate dispatch on late peer recovery.",
+    "test": "tests/issue-4452-membership.test.mjs"
+  },
   "src/recovery/evidence-file.mjs": {
     "digest": "bd6021ff01eb34071c189d44",
     "reason": "Bound private single-link record reads, propagate storage errors, sync both file and directory and best-effort remove the temporary after rename.",

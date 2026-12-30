@@ -361,3 +361,57 @@ test('a missing journal cannot silently defer unsaved authentication input', asy
   assert.match(state.writes.at(-1)[1].text, /input was not saved/);
   assert.doesNotMatch(JSON.stringify(state.writes), /private-input/);
 });
+
+test('retention cannot transfer a handled group command to a peer still awaiting routing', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'peer-retention-'));
+  let now = 100000;
+  const options = { now: () => now, retentionDays: 2 };
+  let store = await openIntake(dir, options);
+  t.after(async () => {
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const first = update(40);
+  const second = { ...first, update_id: 72 };
+  store.capture(10, [first]);
+  store.capture(20, [second]);
+  const owner = store.begin(10, first);
+  assert.equal(owner.elect([20]), 'owner');
+  assert.equal(owner.claim(), true);
+  assert.equal(owner.noReply().changes, 1);
+  now += 96 * 3600000;
+  store.close();
+  store = await openIntake(dir, options);
+  store.due(10);
+  const peer = store.begin(20, second);
+  assert.equal(peer.elect([]), 'other');
+  assert.equal(peer.reject('peer owns command').changes, 1);
+  store.due(10);
+  store.due(20);
+  assert.equal(store.health().recent.length, 0);
+});
+
+test('a group command first backfilled by a different bot after pruning still has an owner', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'peer-archive-'));
+  let now = 100000;
+  const store = await openIntake(dir, { now: () => now, retentionDays: 2 });
+  t.after(async () => {
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const input = update(73);
+  store.capture(10, [input]);
+  const first = store.begin(10, input);
+  assert.equal(first.elect([]), 'owner');
+  assert.ok(first.claim());
+  assert.equal(first.noReply().changes, 1);
+  now += 96 * 3600000;
+  store.due(10);
+  assert.equal(store.health().recent.length, 0);
+  const late = { ...input, update_id: 9500 };
+  store.capture(20, [late], undefined, true);
+  assert.equal(store.begin(20, late).elect([]), 'other');
+  const separate = { ...late, update_id: 9501, message: { ...late.message, business_connection_id: 'other-connection' } };
+  store.capture(20, [separate], undefined, true);
+  assert.equal(store.begin(20, separate).elect([]), 'owner');
+});

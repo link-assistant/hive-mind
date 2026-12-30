@@ -84,6 +84,21 @@ test('every decision references a selected default test or a launcher or stock-p
   const read = file => readFileSync(file, 'utf8');
   const reviews = JSON.parse(read('docs/case-studies/issue-4461/decisions.json'));
   const selected = new Set(execFileSync(process.execPath, ['scripts/run-tests.mjs', '--suite', 'default', '--list'], { encoding: 'utf8' }).trim().split(/\r?\n/));
+  const issues = [4193, 2747, 2917, 4267, 3689, 4219, 4031, 4032, 3434, 2843, 4035, 4331, 3723, 3533, 2892, 3530, 2809, 3573, 3433, 2845, 713, 2838, 3048, 3582, 3656, 3572, 4044];
+  const rows = read('dev/log/issues/4461/pulls/4462/sub-issues.md')
+    .split(/\r?\n/)
+    .filter(line => line.startsWith('| #'));
+  assert.deepEqual(rows.map(row => Number(row.split('|')[1].trim().slice(1))).sort(), issues.sort());
+  for (const row of rows) {
+    const references = row
+      .split('|')[3]
+      .split('·')[1]
+      ?.trim()
+      .split(', ')
+      .filter(item => !item.startsWith('['));
+    assert.ok(references?.length, row);
+    for (const name of references) assert.ok(selected.has('tests/' + name + '.mjs'), row);
+  }
   const script = 'scripts/test-docker-task-pause.sh';
   const fallbacks = 'experiments/issue-4461/start-compat.sh';
   assert.ok(read('.github/workflows/release.yml').includes('run: bash ' + script));

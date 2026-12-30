@@ -754,6 +754,16 @@
     "test": "experiments/issue-4461/start-compat.sh",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
   },
+  "src/hive-manager/task/check-browser.mjs": {
+    "digest": "52958cfb9af24345ce910b03",
+    "reason": "Signal only a reviewed headless browser after resampling PID start, ancestry and activity. Unknown or future times, duplicate tool IDs, partial transcripts and mismatched result directories cannot establish idleness. A successful signal is not proof of exit.",
+    "test": "tests/hive-manager-4095.test.mjs"
+  },
+  "src/hive-manager/task/check-uploads.mjs": {
+    "digest": "9ddb9d376edd0a8468dbc994",
+    "reason": "Classify only the same process generation over a positive sample interval. Unknown counters never prove a stall. Recheck command, start ticks and unchanged I/O before explicit SIGTERM. The terminated field records the signal target and cannot prove process exit.",
+    "test": "tests/hive-manager-4095.test.mjs"
+  },
   "src/hive-manager/task/control.mjs": {
     "digest": "44a8bfb9379231305ac55db7",
     "reason": "Reject ambiguous alias stops before dispatch. Require an exact action, target, UUID and status from start-command. Cancellation of a pending recovery is distinct from signal delivery. A missing or contradictory receipt requires status reconciliation without replay.",

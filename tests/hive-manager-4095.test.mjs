@@ -632,6 +632,9 @@ test('upload diagnostics distinguish CPU stalls from progress and guard terminat
   }
   assert.equal(classifyUpload(baseline, observation, { ...thresholds, uptime: 1000 }).stalled, false);
   assert.equal(classifyUpload(baseline, { ...observation, started: 10001 }, thresholds), null);
+  assert.equal(classifyUpload(baseline, { ...observation, pid: 101 }, thresholds), null);
+  assert.equal(classifyUpload(baseline, observation, { ...thresholds, seconds: 0 }), null);
+  assert.equal(classifyUpload({ ...baseline, io: {} }, { ...observation, io: {} }, thresholds).stalled, false);
   assert.match(run(['tasks', 'check-uploads', '--help']).stdout, /Inspect same-user Linux log upload processes/);
   if (process.platform === 'linux') {
     const unrelated = run(['tasks', 'check-uploads', '--terminate', String(process.pid)]);
@@ -901,6 +904,11 @@ test('browser activity authorizes only an evidenced idle Claude browser without 
   assert.equal(inspect(call(359, 'tool-2', 'mcp__playwright__browser_snapshot').replace(cwd, '/subagent/checkout')).idle, false);
   assert.equal(inspect(call(359, 'tool-2', 'mcp__playwright__browser_snapshot'), result(360, 'tool-2')).idle, false);
   assert.equal(inspect('malformed'), null);
+  const pending = call(359, 'tool-2', 'mcp__playwright__browser_snapshot');
+  for (const event of [pending.replace('tool-2', ''), pending.replace(/"timestamp":"[^"]+"/, '"timestamp":null'), call(361, 'tool-3', 'mcp__playwright__browser_snapshot'), lines[0], lines[1]]) {
+    assert.notEqual(inspect(event)?.idle, true);
+  }
+  assert.notEqual(inspect(pending, result(360, 'tool-2').replace(cwd, '/other'))?.pending, 0);
   assert.equal(claudeBrowserActivity(lines.join('\n'), start, start + 360 * 1000, '/unrelated/checkout').idle, false);
   if (process.platform === 'linux') assert.match(run(['tasks', 'check-browser', String(process.pid), '--detached']).stderr, /same-user Chrome or Chromium/);
 });

@@ -1,7 +1,7 @@
 /** @hive-mind-test-suite default,pr-essential */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addSessionCompletionListener, getTrackedSessionInfo, monitorSessions, resetSessionMonitorForTests, trackSession } from '../src/lib/sessions/monitor/index.mjs';
+import { addSessionCompletionListener, getTrackedSessionInfo, monitorSessions, resetSessionMonitorForTests, setSessionStore, trackSession } from '../src/lib/sessions/monitor/index.mjs';
 import { serializeSessionInfo, deserializeSessionInfo } from '../src/lib/sessions/store.mjs';
 
 const done = () => ({ isolationBackend: 'docker', tool: 'claude', sessionId: 'b', executionUuid: 'execution-1', launchAttempt: 1, completionNotifiedAt: '2026-12-27T00:00:00.000Z', completionExitCode: 137, completionStatus: 'failed' });
@@ -103,4 +103,46 @@ test('a waiting completion does not delay an unrelated completion until the next
     wait.resolve();
     await tick;
   }
+});
+
+test('retry a failed snapshot removal before notifying listeners and forgetting the session', async t => {
+  const deliveries = listen(t);
+  let attempts = 0;
+  setSessionStore({
+    persist() {},
+    async remove() {
+      return ++attempts > 1;
+    },
+  });
+  trackSession('worker', done());
+  await monitor({});
+  assert.deepEqual(deliveries, []);
+  assert.ok(getTrackedSessionInfo('worker'));
+  await monitor({});
+  await monitor({});
+  assert.deepEqual(deliveries, ['worker']);
+  assert.equal(attempts, 2);
+});
+
+test('a late removal receipt cannot complete a replacement launch', { timeout: 10000 }, async t => {
+  const deliveries = listen(t);
+  const entered = Promise.withResolvers();
+  const receipt = Promise.withResolvers();
+  setSessionStore({
+    persist() {},
+    remove() {
+      entered.resolve();
+      return receipt.promise;
+    },
+  });
+  trackSession('worker', done());
+  const finishing = monitor({});
+  await entered.promise;
+  trackSession('worker', { ...done(), launchAttempt: 2 });
+  receipt.resolve(true);
+  await finishing;
+  assert.deepEqual(deliveries, []);
+  assert.equal(getTrackedSessionInfo('worker').launchAttempt, 2);
+  await monitor({});
+  assert.deepEqual(deliveries, ['worker']);
 });

@@ -412,8 +412,8 @@
     "test": "tests/issue-3533-host-interruption.test.mjs"
   },
   "src/lib/sessions/monitor/index.mjs": {
-    "digest": "0b339422872aa98ae871fdfc",
-    "reason": "Poll up to three independent sessions per pass, release latches on failure and protect concurrent replacements. Preserve pending admission without charging attempts and skip duplicate warnings after a same-target mergeable decision.",
+    "digest": "0838d3db2219262c71296775",
+    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification.",
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
@@ -447,9 +447,9 @@
     "test": "tests/issue-4439-task-control.test.mjs"
   },
   "src/lib/sessions/store.mjs": {
-    "digest": "60e1c17d262557b410872c6d",
-    "reason": "An absent event journal provides no route. Propagate other read errors to inventory.",
-    "test": "tests/issue-2917-docker.test.mjs"
+    "digest": "5797597b18796fefb45242c6",
+    "reason": "Propagate event journal read errors except absence to inventory. Refuse to overwrite an unreadable or incompatible snapshot. Preserve malformed bytes before recovery. Confirm durable removal before completion.",
+    "test": "tests/session-store-async-3278.test.mjs"
   },
   "src/lib/telegram/messages/telegram-command-routing.mjs": {
     "digest": "cf592b70cadd5f3aa43a0f38",

@@ -401,25 +401,24 @@ async function completeSession(sessionName, expected, exitCode = 0, verbose = fa
       if (saved === false || activeSessions.get(sessionName) !== sessionInfo) return;
     }
   }
+  if (sessionStore && isPersistableSession(sessionInfo) && !sessionInfo.retainedForResume) {
+    const removed = await sessionStore.remove(sessionName, { status, exitCode, executionUuid: sessionInfo.executionUuid }, { confirm: true });
+    if (activeSessions.get(sessionName) !== sessionInfo) return;
+    if (removed === false) {
+      logEvent('session_cleanup_pending', { sessionName, reason: 'snapshot removal failed' });
+      return;
+    }
+  }
   const key = attemptKey(sessionName, sessionInfo);
   const legacy = [sessionInfo.executionUuid, sessionInfo.launchAttempt, sessionInfo.completionNotifiedAt].join('/');
   const duplicate = sessionInfo.completionRecordedFor === key || sessionInfo.completionRecordedFor === legacy;
   // A retained task already emitted its terminal event at the first
   // completion. Removing that container later is only a storage change.
   sessionInfo.completionRecordedFor = key;
+  if (sessionInfo.retainedForResume) persistSessionSnapshot(sessionName, sessionInfo);
   if (!sessionInfo?.retainedForResume) activeSessions.delete(sessionName);
   if (verbose && !sessionInfo?.retainedForResume) {
     console.log(`[VERBOSE] Session ${sessionName} removed from tracking (exit: ${exitCode}${status ? `, status: ${status}` : ''})`);
-  }
-  if (sessionStore && isPersistableSession(sessionInfo)) {
-    try {
-      if (sessionInfo.retainedForResume) persistSessionSnapshot(sessionName, sessionInfo);
-      else {
-        sessionStore.remove(sessionName, { status, exitCode });
-      }
-    } catch (error) {
-      console.error(`[session-monitor] Could not remove persisted session ${sessionName}: ${error.message}`);
-    }
   }
   void removeScreenExitMarker(sessionInfo?.exitMarkerPath);
   if (duplicate) return;

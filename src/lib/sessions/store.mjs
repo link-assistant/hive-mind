@@ -278,24 +278,29 @@ export function createSessionStore(options = {}) {
 
   function parseSnapshot(raw) {
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object' && parsed.sessions && typeof parsed.sessions === 'object') {
-      return parsed.sessions;
-    }
-    return {};
+    const sessions = parsed?.sessions;
+    if ((parsed?.version !== undefined && parsed.version !== 1) || !sessions || typeof sessions !== 'object' || Array.isArray(sessions) || Object.values(sessions).some(session => !session || typeof session !== 'object' || Array.isArray(session))) throw new Error('Invalid session snapshot.');
+    return sessions;
   }
 
-  async function readSnapshotMap(strict = false) {
+  const backupPath = snapshotPath + '.corrupt';
+  const backupOptions = { flag: 'wx', mode: 0o600 };
+  async function readSnapshotMap(strict = false, updatingSnapshot = false) {
+    let raw;
     try {
-      const raw = await fsp.readFile(snapshotPath, 'utf8');
-      if (strict) {
-        const { sessions } = JSON.parse(raw);
-        if (!sessions || typeof sessions !== 'object' || Array.isArray(sessions) || Object.values(sessions).some(session => !session || typeof session !== 'object' || Array.isArray(session))) throw new Error('Invalid session snapshot.');
-        return sessions;
-      }
+      raw = await fsp.readFile(snapshotPath);
       return parseSnapshot(raw);
     } catch (error) {
-      if (strict && error.code !== 'ENOENT') throw new Error('Could not read the bot session snapshot.', { cause: error });
-      // Missing or corrupt snapshot is non-fatal — start from empty.
+      if (raw === undefined && error.code === 'ENOENT') return {};
+      if (updatingSnapshot && raw !== undefined && error instanceof SyntaxError) {
+        // Preserve the exact bytes before recovering a truncated snapshot.
+        // Never overwrite an earlier backup or downgrade an unknown layout.
+        await fsp.writeFile(backupPath, raw, backupOptions);
+        log('error', 'Saved malformed session snapshot to sessions.json.corrupt');
+        return {};
+      }
+      if (strict || updatingSnapshot) throw new Error('Could not read the bot session snapshot.', { cause: error });
+      log('error', 'Could not load session snapshot', { cause: error.code || error.name });
       return {};
     }
   }
@@ -331,9 +336,15 @@ export function createSessionStore(options = {}) {
     try {
       while (pendingUpdates.length > 0 && !exiting) {
         const count = pendingUpdates.length;
-        const sessions = await readSnapshotMap();
-        const batch = pendingUpdates.slice(0, count);
-        const written = !applyUpdates(sessions, batch) || (await writeSnapshotMap(sessions));
+        let written = false;
+        try {
+          const sessions = await readSnapshotMap(true, true);
+          if (exiting) return;
+          const batch = pendingUpdates.slice(0, count);
+          written = !applyUpdates(sessions, batch) || (await writeSnapshotMap(sessions));
+        } catch (error) {
+          log('error', 'Session update was not saved', { cause: error.cause?.code || error.code || error.name });
+        }
         if (exiting) return;
         for (const { resolve } of pendingUpdates.splice(0, count)) resolve?.(written);
       }
@@ -353,13 +364,18 @@ export function createSessionStore(options = {}) {
       return;
     }
     let sessions = {};
-    try {
-      sessions = parseSnapshot(fsImpl.readFileSync(snapshotPath, 'utf8'));
-    } catch {
-      /* missing or corrupt: start from empty, as the asynchronous path does */
-    }
     let written = true;
     try {
+      let raw;
+      try {
+        raw = fsImpl.readFileSync(snapshotPath);
+        sessions = parseSnapshot(raw);
+      } catch (error) {
+        if (raw !== undefined && error instanceof SyntaxError) {
+          fsImpl.writeFileSync(backupPath, raw, backupOptions);
+          log('error', 'Saved malformed session snapshot to sessions.json.corrupt');
+        } else if (raw !== undefined || error.code !== 'ENOENT') throw error;
+      }
       if (applyUpdates(sessions, batch)) {
         fsImpl.mkdirSync(dir, { recursive: true });
         fsImpl.writeFileSync(tmpPath, snapshotPayload(sessions));
@@ -477,13 +493,21 @@ export function createSessionStore(options = {}) {
      * @param {string} sessionName
      * @param {object} [meta] - { status, exitCode }
      */
-    remove(sessionName, meta = {}) {
+    remove(sessionName, meta = {}, { confirm = false } = {}) {
       if (!sessionName) return;
-      updateSnapshot(sessions => sessionName in sessions && delete sessions[sessionName]);
+      const written = updateSnapshot(sessions => sessionName in sessions && delete sessions[sessionName], confirm);
       // Issue #2154: carry the reason (when the caller knows it) so the durable
       // event log says why a session ended, not just that it did.
-      appendEvent('complete', sessionName, { status: meta.status ?? null, exitCode: meta.exitCode ?? null, reason: meta.reason ?? null, ...(meta.executionUuid && { executionUuid: meta.executionUuid }), ...(meta.startup && { startup: startupEvidence(meta.startup) }) });
-      log('debug', `Removed session ${sessionName} from snapshot`, meta);
+      const record = () => {
+        appendEvent('complete', sessionName, { status: meta.status ?? null, exitCode: meta.exitCode ?? null, reason: meta.reason ?? null, ...(meta.executionUuid && { executionUuid: meta.executionUuid }), ...(meta.startup && { startup: startupEvidence(meta.startup) }) });
+        log('debug', `Removed session ${sessionName} from snapshot`, meta);
+      };
+      if (confirm)
+        return written.then(saved => {
+          if (saved) record();
+          return saved;
+        });
+      record();
     },
 
     /** Resolves once every snapshot update and audit event recorded so far is on disk. */

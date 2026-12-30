@@ -78,3 +78,47 @@ test('a second confirmed launch is persisted immediately after the first', { tim
     );
   });
 });
+
+for (const exit of [false, true]) {
+  test('preserve other sessions on a failed read, exit=' + exit, () =>
+    withDir(async dir => {
+      const original = JSON.stringify({ version: 1, sessions: { prior: { sessionId: 'prior' } } });
+      const fail = () => {
+        throw Object.assign(new Error('unavailable'), { code: 'EIO' });
+      };
+      const fsImpl = { ...fs, readFileSync: fail, promises: { ...fs.promises, readFile: async () => fail() } };
+      const store = createSessionStore({ dir, fsImpl });
+      fs.writeFileSync(store.snapshotPath, original);
+      const saved = store.persist('next', { sessionId: 'next' }, { confirm: true });
+      if (exit) store.flushSync();
+      await store.flush();
+      assert.equal(await saved, false);
+      assert.equal(fs.readFileSync(store.snapshotPath, 'utf8'), original);
+      const restored = createSessionStore({ dir });
+      assert.equal(await restored.persist('next', { sessionId: 'next' }, { confirm: true }), true);
+      await restored.flush();
+      assert.deepEqual(
+        (await restored.load()).map(row => row.sessionName),
+        ['prior', 'next']
+      );
+    })
+  );
+}
+
+test('recover malformed JSON only after retaining its exact bytes, refuse unknown layouts', () =>
+  withDir(async dir => {
+    const store = createSessionStore({ dir });
+    const broken = Buffer.from([123, 255, 10]);
+    fs.writeFileSync(store.snapshotPath, broken);
+    assert.equal(await store.persist('next', { sessionId: 'next' }, { confirm: true }), true);
+    await store.flush();
+    assert.deepEqual(fs.readFileSync(store.snapshotPath + '.corrupt'), broken);
+    for (const other of ['{', '{"version":2,"sessions":{}}', '{"sessions":[]}']) {
+      fs.writeFileSync(store.snapshotPath, other);
+      const saved = await store.persist('next', { sessionId: 'next' }, { confirm: true });
+      await store.flush();
+      assert.equal(saved, false);
+      assert.equal(fs.readFileSync(store.snapshotPath, 'utf8'), other);
+      assert.deepEqual(fs.readFileSync(store.snapshotPath + '.corrupt'), broken);
+    }
+  }));

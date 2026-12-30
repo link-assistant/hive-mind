@@ -6,7 +6,7 @@ import { fetchJsonWithRetry } from '../network/retry.mjs';
  */
 
 import { resolveClaudeCredentialDirectory } from '../agents/claude/paths.mjs';
-import { resolveClaudeAuthorityCredentialsPath } from '../agents/claude/auth/authority.mjs';
+import { readClaudeCredentialRecord, resolveClaudeAuthorityCredentialsPath, unavailableClaudeStorage } from '../agents/claude/auth/authority.mjs';
 import { assertAdmittedClaudeAuth, CLAUDE_AUTH_IDENTITY, selectedClaudeAuthHome } from '../agents/claude/canonical-auth.mjs';
 import { operatorAuthDirectory, readCanonicalCodexAuth, readOperatorCodexAuth, resolveCodexLimitsAuthPath, unavailableCodexStorage, selectedCodexAuthHome } from '../agents/codex/canonical-auth.mjs';
 import { selectedDisk, selectedMetric } from '../resources/resource-scope.mjs';
@@ -184,8 +184,8 @@ export async function readCredentials(credentialsPath = resolveLimitsCredentialP
   try {
     const admitted = process.env[CLAUDE_AUTH_IDENTITY] !== undefined;
     if (admitted && credentialsPath !== join(selectedClaudeAuthHome(), '.credentials.json')) throw new Error('Canonical Claude authentication storage is unavailable or unsafe.');
-    const credentials = admitted ? await assertAdmittedClaudeAuth() : JSON.parse(await readFile(credentialsPath, 'utf-8'));
-    if (verbose) {
+    const credentials = admitted ? await assertAdmittedClaudeAuth() : await readClaudeCredentialRecord(credentialsPath);
+    if (credentials && verbose) {
       console.log('[VERBOSE] /limits credentials loaded from:', credentialsPath);
     }
 
@@ -467,7 +467,11 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
   const routed = await getSelectedRouterLimits('claude', { verbose });
   if (routed) return routed;
   // Issue #3785: the default follows the shared credential authority once established.
-  credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
+  try {
+    credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
+  } catch (error) {
+    return unavailableClaudeStorage(error);
+  }
   let checkAuthentication;
   let authExpiresAt = null;
   let readingResponse = false;
@@ -1091,7 +1095,12 @@ export async function getCachedClaudeLimits(verbose = false, { credentialsPath, 
     selectAuthority(getLimitCache(), 'claude', null, null);
     return recordSample('claude', routed, { source: 'router' });
   }
-  credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
+  try {
+    credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
+  } catch (error) {
+    selectAuthority(getLimitCache(), 'claude', null, null);
+    return recordSample('claude', unavailableClaudeStorage(error), { source: 'unavailable' });
+  }
   fetchLimits ??= () => getClaudeUsageLimits(verbose, credentialsPath);
   return getCachedUsageLimits({ key: 'claude', fetchLimits, credentialsPath, verbose, cache: getLimitCache(), ttlMs: CACHE_TTL.USAGE_API, validateCredentials: claudeLimitsAuthAdmission(credentialsPath, verbose) });
 }

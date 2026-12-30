@@ -10,7 +10,7 @@
  */
 
 import { fetchJsonWithRetry } from '../network/retry.mjs';
-import { resolveClaudeAuthorityCredentialsPath } from '../agents/claude/auth/authority.mjs';
+import { resolveClaudeAuthorityCredentialsPath, unavailableClaudeStorage } from '../agents/claude/auth/authority.mjs';
 import { resolveCodexLimitsAuthPath, unavailableCodexStorage } from '../agents/codex/canonical-auth.mjs';
 import { CACHE_TTL, claudeLimitsAuthAdmission, codexLimitsAuthAdmission, decodeJwtPayload, getLimitCache, readCodexAuth, readCredentials, resolveLimitsCredentialPaths } from './index.mjs';
 import { formatLocalizedRelativeTime, formatLocalizedResetTime, formatSubscriptionEnds, formatSubscriptionStatus, formatTrialEnds, lt, resolveLimitLocale } from './i18n.mjs';
@@ -113,7 +113,11 @@ export function formatSubscriptionHeading(provider, subscription, options = {}) 
 export async function getClaudeSubscriptionInfo({ verbose = false, credentialsPath } = {}) {
   const routed = await getSelectedRouterLimits('claude', { verbose });
   if (routed) return routed;
-  credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
+  try {
+    credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
+  } catch (error) {
+    return unavailableClaudeStorage(error);
+  }
   try {
     const authenticationUnchanged = await captureLimitsAuthentication(credentialsPath, claudeLimitsAuthAdmission(credentialsPath, verbose));
     const credentials = await readCredentials(credentialsPath, verbose);
@@ -266,7 +270,11 @@ export async function getCodexSubscriptionInfo({ verbose = false, authPath = res
 export async function getCachedClaudeSubscription(verbose = false, { credentialsPath } = {}) {
   const routed = await getSelectedRouterLimits('claude', { verbose });
   if (routed) return routed;
-  credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
+  try {
+    credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
+  } catch (error) {
+    return unavailableClaudeStorage(error);
+  }
   return getCachedUsageLimits({ key: 'claude-subscription', credentialsPath, verbose, cache: getLimitCache(), ttlMs: CACHE_TTL.USAGE_API, validateCredentials: claudeLimitsAuthAdmission(credentialsPath, verbose), fetchLimits: () => getClaudeSubscriptionInfo({ verbose, credentialsPath }) });
 }
 

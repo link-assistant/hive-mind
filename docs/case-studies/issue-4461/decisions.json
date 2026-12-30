@@ -777,6 +777,11 @@
     "reason": "Keep supported headless event framing, provider settings and quota detection. Failed requests and missing usage cannot manufacture a successful assistant response.",
     "test": "tests/antigravity-4243.test.mjs"
   },
+  "src/lib/agents/claude/auth/authority.mjs": {
+    "digest": "70ffc6a04de4d655805b4cd6",
+    "reason": "Claude refresh respects the native lock deadline, checks directory generations and removes only empty locks. Bound reads to single-link regular files and verify moves by identity, content and source absence before accepting even a lost acknowledgement. Conflicts keep both copies, same-time backups are unique. Quota lookup may reuse an established authority on conflict or contention only. Other failures stop selection and require repair. Filesystem checks assume cooperating native writers.",
+    "test": "tests/issue-3785-claude-default-authority.test.mjs"
+  },
   "src/lib/agents/claude/auth/docker.mjs": {
     "digest": "3be55896dd0562204b06a137",
     "reason": "Before mounting Claude, validate each configuration root, selected parent and identity. Empty credentials permit a separate API key only before admission. Reject unsafe, replaced or unreadable sources without disclosing credentials.",
@@ -864,6 +869,11 @@
     "digest": "46b5003ad3cb2cf6fd26a5cc",
     "reason": "Resolve the stock command only when enabled and executable. Do not replace an unavailable binary with a patched distribution.",
     "test": "tests/codex-launch-4289.test.mjs"
+  },
+  "src/lib/agents/codex/operator-storage.mjs": {
+    "digest": "86043a4234cf6c2da50bc5c0",
+    "reason": "Read-only Codex operator link resolution retries at most three times with 25 and 50 ms delays for transient file changes. Confirm ENOENT by lstat and recheck link generation after readlink. Unexpected links stay untrusted and permission denial propagates.",
+    "test": "tests/issue-3785-codex-limits-authority.test.mjs"
   },
   "src/lib/agents/codex/runtime/last-message.mjs": {
     "digest": "c027158c5fe92b7719ca913a",
@@ -1972,8 +1982,8 @@
     "test": "tests/issue-2917-docker.test.mjs"
   },
   "src/lib/limits/index.mjs": {
-    "digest": "fc37edc4d33de22d1e04a132",
-    "reason": "Reject malformed and failed API payloads before caching quota. Keep zero remaining quota distinct from an unavailable account and omit response bodies from diagnostics. GitHub fixtures also cover missing core counters.",
+    "digest": "9f97cbe4bb58c801f250f4c3",
+    "reason": "Reject malformed and failed API payloads before caching quota. Keep zero remaining quota distinct from an unavailable account and omit response bodies from diagnostics. GitHub fixtures also cover missing core counters. Claude lookups use the bounded reader, invalidate cached authority on failed selection and report unknown storage without sending credentials. See issue-3785-claude-default-authority.",
     "test": "tests/issue-3785-limits.test.mjs"
   },
   "src/lib/limits/plan-size.mjs": {
@@ -1997,8 +2007,8 @@
     "test": "tests/claude-organization-hold-4286.test.mjs"
   },
   "src/lib/limits/subscription.mjs": {
-    "digest": "05686c5d2860b6047f231d3d",
-    "reason": "Trust a Claude profile only after verifying identity and a nonempty account or organization without an error envelope. Codex stored claims are metadata only and a storage failure must remain visible.",
+    "digest": "652d38499907e8889b78d2d4",
+    "reason": "Trust a Claude profile only after verifying identity and a nonempty account or organization without an error envelope. Codex stored claims are metadata only and a storage failure must remain visible. Direct and cached Claude subscription reads propagate unavailable authority as a sanitized storage result before any network lookup. Covered by issue-3785-claude-default-authority.",
     "test": "tests/issue-3785-limits.test.mjs"
   },
   "src/lib/limits/unavailable.mjs": {

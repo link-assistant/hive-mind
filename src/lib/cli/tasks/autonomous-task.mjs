@@ -1,24 +1,33 @@
 import { withWorkerCheckpoint } from './worker-checkpoint.mjs';
 import { randomUUID } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
-import { setTimeout as delay } from 'node:timers/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 
-// A private marker survives setsid and reparenting. Never match workers by
-// executable name, working directory or PPID alone on a shared solve host.
-async function signalWorkers(marker, signal) {
-  let found = 0;
-  for (const entry of await readdir('/proc')) {
-    if (!/^\d+$/.test(entry) || Number(entry) <= 1 || Number(entry) === process.pid) continue;
+const run = promisify(execFile);
+const helper = fileURLToPath(new URL('./cleanup-workers.py', import.meta.url));
+
+async function cleanupWorkers(id, tool, log) {
+  let message = 'Worker cleanup unavailable without Linux procfs.';
+  let verbose = false;
+  if (process.platform === 'linux') {
     try {
-      const env = await readFile('/proc/' + entry + '/environ', 'utf8');
-      if (!env.split('\0').includes(marker)) continue;
-      process.kill(Number(entry), signal);
-      found++;
+      const { stdout } = await run('python3', ['-I', helper], { env: { PATH: process.env.PATH, HIVE_CLEANUP_OWNER: id }, timeout: 5000, maxBuffer: 16384 });
+      const { term, forced, remaining, denied } = JSON.parse(stdout);
+      if (![term, forced, remaining, denied].every(n => Number.isSafeInteger(n) && n >= 0)) throw new Error('Invalid cleanup response');
+      if (!term && !remaining && !denied) return;
+      verbose = !remaining && !denied && !forced;
+      message = `${tool} cleanup: ${term} remaining workers, ${forced} forced exits requested, ${remaining} still visible, ${denied} inaccessible.${verbose ? '' : ' Check task processes before resuming.'}`;
     } catch (error) {
-      if (!['ENOENT', 'ESRCH', 'EACCES', 'EPERM'].includes(error.code)) throw error;
+      message = `${tool} worker cleanup unverified (${error.killed ? 'deadline' : error.code || 'invalid response'}). Check Python 3, Linux pidfd support and worker ownership.`;
     }
   }
-  return found;
+  try {
+    if (log) await log(message, { verbose });
+    else if (!verbose) console.warn(message);
+  } catch {
+    console.warn('Worker cleanup log failed.', message);
+  }
 }
 
 export async function runAutonomousTask(tool, params, execute) {
@@ -36,20 +45,6 @@ export async function runAutonomousTask(tool, params, execute) {
   try {
     return await withWorkerCheckpoint(params, () => execute(params, taskEnv));
   } finally {
-    if (process.platform !== 'linux') {
-      await params.log?.('Worker cleanup unavailable without Linux procfs.', { verbose: true });
-    } else {
-      try {
-        const marker = 'HIVE_MIND_TASK_OWNER=' + id;
-        const remaining = await signalWorkers(marker, 'SIGTERM');
-        if (remaining) {
-          await delay(250);
-          const forced = await signalWorkers(marker, 'SIGKILL');
-          await params.log?.(`${tool} cleanup: ${remaining} remaining workers, ${forced} forced exits`, { verbose: true });
-        }
-      } catch (error) {
-        await params.log?.(`${tool} worker cleanup unavailable (${error.code})`, { verbose: true });
-      }
-    }
+    await cleanupWorkers(id, tool, params.log);
   }
 }

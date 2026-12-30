@@ -1148,6 +1148,16 @@
     "reason": "The CLI resolves the bundled, local or PATH planner in order, requiring a regular executable and a clean lookup exit. Missing tools fail before launch. Read-only invocation passes arguments without a shell and retains tool-specific privacy options.",
     "test": "tests/issue-4461-task-controls.test.mjs"
   },
+  "src/lib/cli/tasks/autonomous-task.mjs": {
+    "digest": "3884147636aefd1069786a6e",
+    "reason": "Run Linux cleanup in a bounded isolated Python process after both success and failure. Warn on missing runtime, unsupported platform, malformed output, denial and remaining work. A failed notification must preserve the task outcome.",
+    "test": "tests/autonomous-task-4308.test.mjs"
+  },
+  "src/lib/cli/tasks/cleanup-workers.py": {
+    "digest": "b5bcf4944a6d223f4ead00a8",
+    "reason": "Linux Python 3.9+ procfs scan checks the task marker again after pidfd_open. Disappearance is benign, inaccessible live workers count as unverified and no PID-only fallback is safe. Recheck after TERM and bounded KILL escalation, reporting visible survivors. Requires procfs visibility and a retained marker.",
+    "test": "tests/autonomous-task-4308.test.mjs"
+  },
   "src/lib/cli/tasks/config.mjs": {
     "digest": "7dd1823710dfa9a2465fe73a",
     "reason": "Task argument validation rejects invalid modes, unsafe split counts and incompatible options before agent execution. Tool, isolation, language and output choices remain explicit. An invalid user argument needs correction before a new invocation.",

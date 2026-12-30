@@ -519,8 +519,8 @@
     "test": "tests/model-catalogue-freshness-4162.test.mjs"
   },
   "scripts/lib/mounted-native-runtime.mjs": {
-    "digest": "2538bddc97748cbf2b279af0",
-    "reason": "Package, copy, hash and loader errors abort the gate. The bounded memory probe permits only the recognized nested cgroup refusal with a data limit, after removal or exact absence. All three Claude gates must surface cleanup failure even if launch also failed.",
+    "digest": "4175597906ac2859d6d70d20",
+    "reason": "Package, copy, hash and loader errors abort the gate. The bounded memory probe permits only the recognized nested cgroup refusal with a data limit, after removal or exact absence. All three Claude gates must surface cleanup failure even if launch also failed. Use a unique fixture label and full IDs on the same daemon after a probe, including a failed launch. Reject interrupted or malformed listings and unknown names. Recheck absence before fallback or deleting files. An unacknowledged removal with verified absence warns.",
     "test": "tests/issue-4461-peer-memory.test.mjs"
   },
   "scripts/lib/npm-installable.mjs": {
@@ -713,11 +713,36 @@
     "reason": "Require both an invalid-URL refusal and successful tee before inspecting the emitted log for the command and version. Reject timeout, startup failure, absent output or incomplete capture without retry.",
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
+  "scripts/verify-mounted-claude-auth.mjs": {
+    "digest": "495cad61cc8f156f1cabc80d",
+    "reason": "The packaged Claude auth control uses a private synthetic identity and offline peers. Reject version, status and credential drift. Bound Docker calls and verify labelled peer removal even after partial setup before disposing of credentials.",
+    "test": "tests/issue-3785-packaged-mount-gate.test.mjs"
+  },
+  "scripts/verify-mounted-claude-history.mjs": {
+    "digest": "303759847c4b5460d95f15df",
+    "reason": "A successful process alone cannot prove a resume. Check the completed native response, session identity and synthetic model traffic. Verify each peer has gone before the next launch and close the provider even if removal fails.",
+    "test": "tests/issue-4461-peer-memory.test.mjs"
+  },
+  "scripts/verify-mounted-claude-refresh.mjs": {
+    "digest": "85ef1fa5cf431407b167317f",
+    "reason": "Rotating synthetic credentials expose stale generations, replay and lost writes. Keep shared peers while removing only the file controls. Abort on missing lock or exchange evidence, close the provider and keep fixture files on uncertain peer removal.",
+    "test": "tests/issue-3785-rotating-provider.test.mjs"
+  },
   "scripts/verify-mounted-codex-auth.mjs": {
     "digest": "532b865ba806001b2119ab8b",
     "removed": true,
     "reason": "Retire mounted authentication checks for the modified CLI. Exercise official CLI installations with disposable profiles.",
     "test": "tests/upstream-agents.mjs"
+  },
+  "scripts/verify-mounted-task-backing.mjs": {
+    "digest": "d0f054ffde90b6349220861b",
+    "reason": "Require the legacy bind control and both isolated task results, then reconcile backing snapshots and check the preserved credentials. Collect all exits and verify no labelled peers remain before removing synthetic host state.",
+    "test": "tests/issue-3785-packaged-mount-gate.test.mjs"
+  },
+  "scripts/verify-mounted-tool-data.mjs": {
+    "digest": "06f37e1ef9713392c543a3ee",
+    "reason": "Bound the disposable Docker payload, check independent writers, shared tool state and masked caches. Keep command details out of public errors and check labelled peer absence after either writer fails.",
+    "test": "tests/issue-3785-tool-data-payload.test.mjs"
   },
   "scripts/verify-native-codex-publish.mjs": {
     "digest": "f151997de117c99395390835",

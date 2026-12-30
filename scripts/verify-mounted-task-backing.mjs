@@ -1,5 +1,5 @@
 // Runs inside a packaged root image. Only disposable synthetic state is mounted.
-import { installedHiveSource } from './lib/mounted-native-runtime.mjs';
+import { installedHiveSource, mountedPeers } from './lib/mounted-native-runtime.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -68,6 +68,7 @@ const getMounts = async useRouter => {
 const names = [0, 1].map(() => `hive-mount-contract-${randomUUID()}`);
 const legacyName = `hive-mount-legacy-${randomUUID()}`;
 const docker = args => execute('docker', args, { env, maxBuffer: 128 * 1024, signal: AbortSignal.timeout(60_000) });
+const fixtures = mountedPeers(docker);
 const sandbox = ['--pull', 'never', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '32', '--user', `${process.getuid()}:${process.getgid()}`, '--env', 'NODE_OPTIONS='];
 try {
   const legacyPath = '/probe/legacy/auth.json';
@@ -75,6 +76,8 @@ try {
   await fs.mkdir(legacyDir, { recursive: true });
   await docker([
     'run',
+    '--label',
+    fixtures.label,
     '--detach',
     '--rm',
     '--name',
@@ -130,7 +133,7 @@ try {
   await fs.writeFile(path.join(legacyDir, 'rotated'), '');
   assert.deepEqual(JSON.parse(await waitFor('observed')), ['canonical', 'rotated']);
   const taskMounts = [await getMounts(false), await getMounts(true)];
-  const results = await Promise.allSettled(names.map((name, index) => docker(['run', '--rm', '--name', name, ...sandbox, '--entrypoint', 'node', ...taskMounts[index], image, '--max-old-space-size=64', '-e', `(${verifyMountedTask})()`, String(index), JSON.stringify(['sessions', 'archived_sessions', 'thread-writer-locks', 'rollout-migrations', '.hive-mind-sqlite', session(index)])])));
+  const results = await Promise.allSettled(names.map((name, index) => docker(['run', '--label', fixtures.label, '--rm', '--name', name, ...sandbox, '--entrypoint', 'node', ...taskMounts[index], image, '--max-old-space-size=64', '-e', `(${verifyMountedTask})()`, String(index), JSON.stringify(['sessions', 'archived_sessions', 'thread-writer-locks', 'rollout-migrations', '.hive-mind-sqlite', session(index)])])));
   for (const result of results) if (result.status === 'rejected') throw result.reason;
   for (const directory of directories) for (const index of [0, 1]) assert.equal(await fs.readFile(path.join(fixture, `home/.codex/${directory}/task-${index}`), 'utf8'), 'persisted');
   for (const index of [0, 1]) {
@@ -156,7 +159,7 @@ try {
   assert.equal(await fs.readFile(credential, 'utf8'), '{"synthetic":"rotated"}');
   console.log('Installed-package mount backing verified for direct and routed tasks. Legacy file bind returned EBUSY and retained the retired credential.');
 } finally {
-  await Promise.all([...names, legacyName].map(name => docker(['rm', '-f', name]).catch(() => {})));
+  await fixtures.cleanup([...names, legacyName]);
   await fs.rm(credential, { force: true });
   await Promise.all(['.hive-mind-auth', '.hive-mind-sqlite', '.hive-mind-sqlite-forks', '.hive-mind-audit'].map(name => fs.rm(path.join(homeDir, '.codex', name), { recursive: true, force: true })));
   await fs.rm(path.join(homeDir, '.hive-mind'), { recursive: true, force: true });

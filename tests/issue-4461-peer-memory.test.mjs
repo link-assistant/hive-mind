@@ -20,9 +20,10 @@ function probe(runError, cleanupError) {
         if (runError) throw runError;
         return;
       }
-      assert.deepEqual(args, ['rm', '--force', name]);
-      if (cleanupError === 'absent') throw Object.assign(new Error('missing'), { stderr: 'Error response from daemon: No such container: ' + name + '\n' });
+      assert.equal(args[0], 'ps');
+      if (cleanupError === 'absent') return { stdout: '' };
       if (cleanupError) throw cleanupError;
+      return { stdout: '' };
     },
   });
 }
@@ -42,4 +43,46 @@ test('peer probe retains the launch error and any failed cleanup', async () => {
     assert.deepEqual(error.errors, [lost, denied]);
     return true;
   });
+});
+
+test('mount fixture cleanup requires an owned immutable ID and verified absence', async () => {
+  const { mountedPeers } = await import('../scripts/lib/mounted-native-runtime.mjs');
+  const id = 'a'.repeat(64);
+  for (const scenario of ['removed', 'lost', 'retained', 'malformed', 'foreign', 'denied']) {
+    const writes = [];
+    let reads = 0;
+    const peers = mountedPeers(async args => {
+      if (args[0] === 'ps') {
+        assert.ok(args.includes('--no-trunc'));
+        assert.ok(args.includes('label=' + peers.label));
+        if (scenario === 'denied') throw denied;
+        if (scenario === 'malformed') return { stdout: 'bad' };
+        return { stdout: reads++ && scenario !== 'retained' ? '' : id + ' ' + (scenario === 'foreign' ? 'replacement' : 'test') };
+      }
+      writes.push(args);
+      if (scenario === 'lost' || scenario === 'retained') throw lost;
+    });
+    if (['removed', 'lost'].includes(scenario)) await peers.cleanup(['test']);
+    else await assert.rejects(peers.cleanup(['test']));
+    assert.deepEqual(writes, ['removed', 'lost', 'retained'].includes(scenario) ? [['rm', '--force', id]] : []);
+  }
+});
+
+test('removing file controls keeps the shared refresh peers running', async () => {
+  const { mountedPeers } = await import('../scripts/lib/mounted-native-runtime.mjs');
+  const shared = 'a'.repeat(64);
+  const control = 'b'.repeat(64);
+  const running = new Map([
+    [shared, 'shared'],
+    [control, 'file'],
+  ]);
+  const peers = mountedPeers(async args => {
+    if (args[0] === 'ps') return { stdout: Array.from(running, entry => entry.join(' ')).join('\n') };
+    assert.equal(args[0], 'rm');
+    running.delete(args.at(-1));
+  });
+  await peers.cleanup(['shared', 'file'], ['file']);
+  assert.deepEqual([...running.keys()], [shared]);
+  await peers.cleanup(['shared', 'file']);
+  assert.equal(running.size, 0);
 });

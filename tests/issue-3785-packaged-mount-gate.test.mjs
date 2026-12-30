@@ -196,7 +196,9 @@ if(args[0]==='run'){
       .map(args => args[args.indexOf('--name') + 1])
       .filter(name => name.startsWith('hive-mount-contract-'));
     assert.equal(children.length, 2);
-    for (const name of children) assert.ok(commands.some(args => args[0] === 'rm' && args.at(-1) === name));
+    for (const name of children) assert.ok(commands.some(args => args[0] === 'run' && args.includes(name) && args.includes('--label')));
+    assert.ok(commands.some(args => args[0] === 'ps' && args.includes('--no-trunc')));
+    assert.ok(!commands.some(args => args[0] === 'rm' && children.includes(args.at(-1))));
     await assert.rejects(fs.lstat(path.join(home, '.codex/auth.json')), { code: 'ENOENT' });
   });
 }

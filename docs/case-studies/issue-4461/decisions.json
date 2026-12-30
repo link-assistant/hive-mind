@@ -412,8 +412,8 @@
     "test": "tests/issue-2838-container-budget.test.mjs"
   },
   "src/cli/solve.mjs": {
-    "digest": "aa229c7008833b2655b3449f",
-    "reason": "Report an unavailable preflight target without asserting that it was deleted. Keep drafts blocked on solve failure or missing publication evidence (also tests/issue-3434-readiness.test.mjs).",
+    "digest": "9194ce1b1631b6ee00972883",
+    "reason": "Report an unavailable preflight target without asserting that it was deleted. Keep drafts blocked on solve failure or missing publication evidence (also tests/issue-3434-readiness.test.mjs). Record and surface the recovery note for forced limit and failure snapshots, including unconfirmed pushes and unavailable workspaces.",
     "test": "tests/issue-4461-entities.test.mjs"
   },
   "src/cli/start-screen.mjs": {
@@ -1564,8 +1564,8 @@
     "test": "tests/issue-4461-checkout-recovery.test.mjs"
   },
   "src/lib/git/critical-error-commit.mjs": {
-    "digest": "6eb897867082a736234eae92",
-    "reason": "Exclude agent scratch paths while preserving intended files. Reject unverified publication and keep the checkout on push failure.",
+    "digest": "6804ed4b6a8667b02d331473",
+    "reason": "Exclude agent scratch paths while preserving intended files. Reject unverified publication and keep the checkout on push failure. Isolate each recovery index and use a conditional local ref update. Reject missing or truncated inventories and malformed object IDs. A successful push needs matching remote readback. Uncertainty retains local work without another write. Report failed logging separately.",
     "test": "tests/failure-auto-commit-direct-to-pr-branch-4252.test.mjs"
   },
   "src/lib/git/hooks-preflight.mjs": {
@@ -1577,6 +1577,11 @@
     "digest": "7fc649029f1ce3a890cf41d8",
     "reason": "Inspect nested workspaces before accepting parent changes. A rejected child push must preserve the pending work.",
     "test": "tests/issue-3433-submodules.test.mjs"
+  },
+  "src/lib/git/verified-output.mjs": {
+    "digest": "1e5f6d5fe34e1631ddee17d2",
+    "reason": "Require a completed process and captured stdout, reject partial capture of either descriptor and accept only whole SHA-1 or SHA-256 object IDs for local Git evidence.",
+    "test": "tests/failure-auto-commit-direct-to-pr-branch-4252.test.mjs"
   },
   "src/lib/github/auth/identity.mjs": {
     "digest": "3c6447d153dacb751819c6af",

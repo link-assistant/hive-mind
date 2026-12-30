@@ -424,3 +424,80 @@ test('auto-commit removes new undeclared gitlinks and scratch worktrees only', a
   assert.equal(git(work, 'diff', '--cached', '--name-only'), '.gitmodules\ndeclared');
   assert.equal(filterAiToolScratchFromStatus(' M .claude/worktrees/agent-x\n?? .claude/worktrees/agent-y\n M real'), ' M real');
 });
+
+test('recovery refuses incomplete work inventories without moving either branch', async () => {
+  const { work, remote, head } = await prBranch();
+  await leaveWork(work);
+  for (const command of ['git status', 'git ls-files', 'git diff --cached', 'git write-tree']) {
+    const result = await preserve(work, {
+      $: options => {
+        const run = quiet$(options);
+        return (strings, ...values) => (strings.join('').includes(command) ? { code: 0, stdout: '', captureStatus: { stdout: 'truncated' } } : run(strings, ...values));
+      },
+    });
+    assert.equal(result.unavailable, true, command);
+    assert.equal(result.pushed, false, command);
+    assert.match(preservationNote(result), /incomplete/, command);
+    assert.equal(git(work, 'rev-parse', 'HEAD'), head);
+    assert.equal(git(remote, 'rev-parse', BRANCH), head);
+  }
+});
+
+test('a zero push exit with stale readback keeps the local commit and flags uncertainty', async () => {
+  const { work, remote, head } = await prBranch();
+  await leaveWork(work);
+  let sends = 0;
+  const result = await preserve(work, {
+    $: options => {
+      const run = quiet$(options);
+      return (strings, ...values) => {
+        if (strings[0].startsWith('git push')) {
+          sends++;
+          return { code: 0, stdout: '' };
+        }
+        return run(strings, ...values);
+      };
+    },
+  });
+  assert.equal(sends, 1);
+  assert.equal(result.pushUnconfirmed, true);
+  assert.equal(result.pushed, false);
+  assert.equal(git(work, 'rev-parse', 'HEAD'), result.commit);
+  assert.equal(git(remote, 'rev-parse', BRANCH), head);
+  assert.match(preservationNote(result), /Verify the remote ref/);
+});
+
+test('recovery keeps a pre-existing private index and survives a failed log sink', async () => {
+  const { work, remote } = await prBranch();
+  const previous = join(work, '.git', 'hive-mind-recovery.index');
+  await writeFile(previous, 'other attempt');
+  await leaveWork(work);
+  const result = await preserve(work, {
+    log: async () => {
+      throw new Error('log failed');
+    },
+  });
+  assert.equal(result.pushed, true);
+  assert.equal(result.logFailed, true);
+  assert.equal(git(remote, 'rev-parse', BRANCH), result.commit);
+  assert.equal(await readFile(previous, 'utf8'), 'other attempt');
+});
+
+test('a concurrently created recovery ref is never overwritten', async () => {
+  const { work, head } = await prBranch();
+  await leaveWork(work);
+  const result = await preserve(work, {
+    useRecoveryBranch: true,
+    push: false,
+    $: options => {
+      const run = quiet$(options);
+      return (strings, ...values) => {
+        if (strings[0].startsWith('git update-ref')) git(work, 'branch', 'recovery/' + BRANCH, head);
+        return run(strings, ...values);
+      };
+    },
+  });
+  assert.equal(git(work, 'rev-parse', 'recovery/' + BRANCH), head);
+  assert.equal(result.committed, false);
+  assert.match(preservationNote(result), /incomplete/);
+});

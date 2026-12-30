@@ -1053,7 +1053,15 @@ try {
   const shouldAutoCommit = argv['auto-commit-uncommitted-changes'] || limitReached || (criticalError && criticalErrorRecovery.autoCommitUncommittedChanges);
   const autoRestartEnabled = argv['autoRestartOnUncommittedChanges'] !== false;
   const useSharedAutoCommit = shouldAutoCommit && !argv['auto-commit-uncommitted-changes']; // Issue #4252: limit/failure auto-commits use the shared filtered helper (PR branch first), not the tool's unfiltered `git add -A`
-  if (useSharedAutoCommit) await (await import('../lib/git/critical-error-commit.mjs')).commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: limitReached ? 'usage limit reached' : 'AI session failed' });
+  if (useSharedAutoCommit) {
+    const { commitUncommittedChangesOnCriticalError, preservationNote } = await import('../lib/git/critical-error-commit.mjs');
+    const saved = await commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: limitReached ? 'usage limit reached' : 'AI session failed' });
+    const note = preservationNote(saved);
+    if (note) {
+      global.failurePreservationNote = note;
+      await log(note, { level: saved.pushed ? 'info' : 'warning' });
+    }
+  }
   const shouldRestart = useSharedAutoCommit ? false : await checkForUncommittedChanges(tempDir, owner, repo, branchName, $, log, shouldAutoCommit, autoRestartEnabled);
   // Issue #1516: cleanupClaudeFile() moved to after completion signals (before endWorkSession) Show summary of session and log file
   await showSessionSummary(sessionId, limitReached, argv, issueUrl, tempDir, shouldAttachLogs, claudePath);

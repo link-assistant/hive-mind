@@ -86,3 +86,59 @@ test('a full queue defers an item until space becomes available', async t => {
   await handler._internal.checkForNewComments();
   assert.equal(new Set([delivered, ...handler.getAllQueuedFeedback()].map(item => item.id)).size, 51);
 });
+
+test('live feedback uses distinct bounded probes and aborts outstanding reads when stopped', async t => {
+  const reads = [];
+  const handler = monitor(t, () => {}, {
+    streamStatusToInput: true,
+    $: options => strings => {
+      reads.push(options);
+      return strings.join('').includes('--jq') ? { code: 0, stdout: '{"title":"one","body":null}' } : ok([]);
+    },
+  });
+  await handler.startMonitoring();
+  assert.ok(reads.length >= 3);
+  for (const options of reads) {
+    assert.equal(options.mirror, false);
+    assert.equal(options.signal?.aborted, false);
+  }
+  assert.equal(new Set(reads.map(item => item.signal)).size, reads.length);
+  await handler.stopMonitoring();
+  assert.ok(reads.every(item => item.signal.aborted));
+  await handler.startMonitoring();
+  assert.equal(reads.at(-1).signal.aborted, false);
+});
+
+test('overlapping status ticks share a read and discard late metadata on stop', async t => {
+  const pending = Promise.withResolvers();
+  let metadata = 0;
+  const handler = monitor(t, () => {}, {
+    streamStatusToInput: true,
+    $: () => strings => {
+      if (!strings.join('').includes('--jq')) return ok([]);
+      if (++metadata === 1) return { code: 0, stdout: '{"title":"one","body":null}' };
+      return pending.promise;
+    },
+  });
+  await handler.startMonitoring();
+  const frames = [];
+  handler.attachToolStdin({ write: frame => frames.push(frame) });
+  const checks = [handler.checkForStatusChanges(), handler.checkForStatusChanges()];
+  await handler.stopMonitoring();
+  pending.resolve({ code: 0, stdout: '{"title":"two","body":null}' });
+  await Promise.all(checks);
+  assert.equal(metadata, 2);
+  assert.deepEqual(frames, []);
+});
+
+test('same-number GitLab issue and merge request have independent conversation reads', async t => {
+  const { withTarget } = await import('../src/lib/git-hosting/context.mjs');
+  await withTarget({ provider: 'gitlab' }, async () => {
+    const handler = monitor(t, path => ok(path.includes('/issues/') ? [comment(1)] : []), { issueNumber: 3 });
+    await handler.startMonitoring();
+    assert.deepEqual(
+      handler.getAllQueuedFeedback().map(row => row.id),
+      [1]
+    );
+  });
+});

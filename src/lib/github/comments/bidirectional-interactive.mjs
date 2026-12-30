@@ -189,6 +189,9 @@ export const createBidirectionalHandler = options => {
   const { owner, repo, prNumber, issueNumber, tempDir, $, log, verbose = false, pollInterval = CONFIG.DEFAULT_POLL_INTERVAL, excludeOwnComments = false, deliveryMode = 'stream', streamStatusToInput = false, statusPollInterval = 60000, toolLabel = 'AI tool' } = options;
   let ownLogins;
   let generation = 0;
+  let lifecycle = new AbortController();
+  const readSignal = () => AbortSignal.any([lifecycle.signal, AbortSignal.timeout(60_000)]);
+  let statusPoll;
   let polling;
   const unreadable = new Set();
   const missingBaseline = new Map();
@@ -245,7 +248,7 @@ export const createBidirectionalHandler = options => {
       // Issue #2135: `mirror: false`. This is every comment body on the issue
       // or pull request, re-read on a poll interval; mirroring it copied the
       // whole conversation into the log once per poll.
-      const result = await quietProbe($)`gh api ${apiPath} --paginate --slurp`;
+      const result = await quietProbe($, { signal: readSignal() })`gh api ${apiPath} --paginate --slurp`;
       if (result.code != null && result.code !== 0) throw Object.assign(new Error('Comment read failed'), { cause: result });
       const parsed = JSON.parse(result.stdout.toString());
       const comments = Array.isArray(parsed) && parsed.every(Array.isArray) ? parsed.flat() : parsed;
@@ -280,9 +283,13 @@ export const createBidirectionalHandler = options => {
       return [];
     }
 
-    const comments = [...(await fetchCommentsFromEndpoint(`${conversationPath(owner, repo, prNumber)}`, 'pull request conversation')), ...(await fetchCommentsFromEndpoint(`repos/${owner}/${repo}/pulls/${prNumber}/comments`, 'pull request review'))];
+    const epoch = generation;
+    const comments = await fetchCommentsFromEndpoint(conversationPath(owner, repo, prNumber), 'pull request conversation');
+    if (epoch !== generation) return [];
+    comments.push(...(await fetchCommentsFromEndpoint(`repos/${owner}/${repo}/pulls/${prNumber}/comments`, 'pull request review')));
+    if (epoch !== generation) return [];
 
-    if (issueNumber && String(issueNumber) !== String(prNumber)) {
+    if (issueNumber && (currentHost().name !== 'github' || String(issueNumber) !== String(prNumber))) {
       comments.push(...(await fetchCommentsFromEndpoint(`repos/${owner}/${repo}/issues/${issueNumber}/comments`, 'issue')));
     }
 
@@ -518,10 +525,11 @@ export const createBidirectionalHandler = options => {
     try {
       const endpoint = kind === 'pr' ? `repos/${owner}/${repo}/pulls/${number}` : `repos/${owner}/${repo}/issues/${number}`;
       // Issue #2135: `mirror: false` - the snapshot is compared, not shown.
-      const result = await quietProbe($)`gh api ${endpoint} --jq '{title, body}'`;
+      const result = await quietProbe($, { signal: readSignal() })`gh api ${endpoint} --jq '{title, body}'`;
       if (!result || result.code !== 0) return null;
-      const parsed = JSON.parse(result.stdout.toString() || '{}');
-      return { title: parsed.title || '', body: parsed.body || '' };
+      const parsed = JSON.parse(result.stdout.toString());
+      if (typeof parsed?.title !== 'string' || (parsed.body !== null && typeof parsed.body !== 'string')) throw new SyntaxError('Invalid metadata');
+      return { title: parsed.title, body: parsed.body ?? '' };
     } catch (error) {
       if (verbose) {
         await log(`⚠️ Bidirectional mode: Metadata fetch failed for ${kind} #${number}: ${error.message}`, { verbose: true });
@@ -568,12 +576,20 @@ export const createBidirectionalHandler = options => {
    *
    * @private
    */
-  const checkForStatusChanges = async () => {
+  const checkForStatusChanges = () => {
+    const epoch = generation;
+    statusPoll ??= pollStatus(epoch).finally(() => {
+      if (epoch === generation) statusPoll = null;
+    });
+    return statusPoll;
+  };
+  const pollStatus = async epoch => {
     if (!state.isMonitoring) return;
     if (!state.claudeStdin) return;
     // PR metadata
     if (prNumber) {
       const next = await fetchMetadataSnapshot('pr', prNumber);
+      if (epoch !== generation) return;
       if (next) {
         if (state.lastPrSnapshot === null) {
           state.lastPrSnapshot = next;
@@ -591,6 +607,7 @@ export const createBidirectionalHandler = options => {
     // Issue metadata (only when issueNumber differs from prNumber to avoid double-fetch)
     if (issueNumber && (currentHost().name !== 'github' || issueNumber !== prNumber)) {
       const next = await fetchMetadataSnapshot('issue', issueNumber);
+      if (epoch !== generation) return;
       if (next) {
         if (state.lastIssueSnapshot === null) {
           state.lastIssueSnapshot = next;
@@ -608,7 +625,8 @@ export const createBidirectionalHandler = options => {
     // Uncommitted changes
     if (tempDir) {
       try {
-        const result = await $({ cwd: tempDir })`git status --porcelain 2>&1`;
+        const result = await $({ cwd: tempDir, signal: readSignal() })`git status --porcelain 2>&1`;
+        if (epoch !== generation) return;
         if (result && result.code === 0) {
           const out = (result.stdout?.toString() || '').trim();
           const sig = `uncommitted::${out}`;
@@ -632,6 +650,7 @@ export const createBidirectionalHandler = options => {
         if (helpers && typeof helpers.getMergeBlockers === 'function') {
           state.ciNoRunsChecks++;
           const { blockers, ciStatus, noWorkflowRunsForCommit } = await helpers.getMergeBlockers(owner, repo, prNumber, false, state.ciNoRunsChecks, null);
+          if (epoch !== generation) return;
           if (ciStatus?.sha && ciStatus.sha !== state.ciHeadSha) {
             if (state.ciHeadSha !== null) state.ciNoRunsChecks = 0;
             state.ciHeadSha = ciStatus.sha;
@@ -681,6 +700,8 @@ export const createBidirectionalHandler = options => {
       return;
     }
 
+    if (lifecycle.signal.aborted) lifecycle = new AbortController();
+    statusPoll = null;
     state.isMonitoring = true;
     const epoch = ++generation;
     polling = null;
@@ -705,9 +726,12 @@ export const createBidirectionalHandler = options => {
     // requiring an auto-restart.
     if (streamStatusToInput) {
       // Take an initial snapshot so the first real diff is meaningful.
-      if (prNumber) state.lastPrSnapshot = await fetchMetadataSnapshot('pr', prNumber);
-      if (issueNumber && (currentHost().name !== 'github' || issueNumber !== prNumber)) state.lastIssueSnapshot = await fetchMetadataSnapshot('issue', issueNumber);
+      const initialPr = prNumber ? await fetchMetadataSnapshot('pr', prNumber) : null;
       if (epoch !== generation) return;
+      state.lastPrSnapshot = initialPr;
+      const initialIssue = issueNumber && (currentHost().name !== 'github' || issueNumber !== prNumber) ? await fetchMetadataSnapshot('issue', issueNumber) : null;
+      if (epoch !== generation) return;
+      state.lastIssueSnapshot = initialIssue;
       const statusInterval = Math.max(statusPollInterval, CONFIG.MIN_POLL_INTERVAL);
       state.statusPollIntervalId = setInterval(async () => {
         try {
@@ -736,6 +760,7 @@ export const createBidirectionalHandler = options => {
 
     state.isMonitoring = false;
     generation++;
+    lifecycle.abort();
 
     if (state.pollIntervalId) {
       clearInterval(state.pollIntervalId);

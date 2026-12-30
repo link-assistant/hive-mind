@@ -51,6 +51,7 @@ ruleTester.run('require-exec-timeout ($)', requireExecTimeout, {
     { code: ['// hive-exec-timeout-ok: lasts as long as the solve session', 'const probe = quietProbe($);', 'await probe`git fetch`;'].join('\n'), filename },
     // A local that is not bound to `$` is not command-stream.
     { code: 'const render = makeTemplate();\nrender`git ${ref}`;', filename },
+    { code: 'await quietProbe($, { signal: AbortSignal.timeout(1000) })`gh api user`;', filename },
     { code: 'const probe = quietProbe(other);\nawait probe`git status`;', filename },
     { code: "const { $: raw } = await use('command-stream');\nawait raw({ signal: AbortSignal.timeout(1_000) })`gh api user`;", filename },
     { code: 'const { tag: raw } = templates;\nawait raw`git status`;', filename },
@@ -70,6 +71,7 @@ ruleTester.run('require-exec-timeout ($)', requireExecTimeout, {
     { code: ['const $ = wrapDollarWithGhRetry(rawDollar);', 'await $`gh pr view 1`;'].join('\n'), filename, errors: [violation] },
     // A `$` under another name is followed: quietProbe($) binds no signal.
     { code: 'const probe = quietProbe($);\nawait probe`gh api user`;', filename, errors: [violation] },
+    { code: 'await quietProbe($, { timeout: 1000 })`gh api user`;', filename, errors: [violation] },
     { code: 'await quietProbe($)`gh api user`;', filename, errors: [violation] },
     // Issue #4221: QUIET_PROBE holds no signal, although it is passed as a variable.
     { code: "import { QUIET_PROBE } from './lib/runtime/quiet-probe.mjs';\nawait $(QUIET_PROBE)`gh api repos/${owner}/${repo}`;", filename, errors: [violation] },

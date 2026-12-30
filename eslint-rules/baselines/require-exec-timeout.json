@@ -11,10 +11,6 @@
     "count": 5,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
-  "src/lib/github/comments/bidirectional-interactive.mjs": {
-    "count": 4,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
   "src/lib/agents/claude/runtime/uncommitted-changes.mjs": {
     "count": 3,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."

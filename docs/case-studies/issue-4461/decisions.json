@@ -97,6 +97,11 @@
     "reason": "Reject references to blocking operations in the polling closure, including aliased primitives. Only the restricted exit flush may synchronously drain pending writes.",
     "test": "tests/lint-enforcement-3278.test.mjs"
   },
+  "eslint-rules/require-exec-timeout.mjs": {
+    "digest": "e176519da4f71a72dd9a9e56",
+    "reason": "Inspect the per-call quiet probe signal. Missing options and numeric timeouts do not bound a command-stream child. RuleTester covers positive and negative calls and the repository baseline test checks the remaining exceptions.",
+    "test": "tests/lint-enforcement-3278.test.mjs"
+  },
   "eslint.config.mjs": {
     "digest": "a148f22c732974f6350b34c5",
     "reason": "Reject references to blocking operations in the polling closure, including aliased primitives. Only the restricted exit flush may synchronously drain pending writes.",
@@ -965,8 +970,8 @@
     "test": "tests/issue-4091-unstarted-ci-runs.test.mjs"
   },
   "src/lib/github/comments/bidirectional-interactive.mjs": {
-    "digest": "7ed1e7c735b5565e742ff938",
-    "reason": "Discard partial pages, retry uncertain identity and source reads and keep independent inline feedback. Stop invalidates delayed polls. Ignore failures to log already accepted input so a logger cannot force duplicate delivery.",
+    "digest": "aa685a90473073be43374986",
+    "reason": "Keep independent provider conversations and the last valid snapshot on incomplete reads. Bound comment, metadata and status probes, coalesce status polls and discard cancelled generations. Isolate failures in optional logging from the input channel.",
     "test": "tests/issue-4461-live-comments.test.mjs"
   },
   "src/lib/github/comments/session-changes.mjs": {
@@ -1316,6 +1321,11 @@
     "digest": "eda6a3e81e08b17971b96a89",
     "reason": "Bound module loading and abort stalled responses. Propagate failed installs and preserve an already usable module.",
     "test": "tests/issue-4461-use-m.test.mjs"
+  },
+  "src/lib/runtime/quiet-probe.mjs": {
+    "digest": "fbf0f1f15a2c87bd401fe35e",
+    "reason": "Use a fresh binding for each cancellation signal. Reuse only unbounded quiet options. A plain template tag used as a test double cannot accept options, so keep the original tag and handle the rejected probe promise.",
+    "test": "tests/issue-4461-live-comments.test.mjs"
   },
   "src/lib/runtime/state-lock.mjs": {
     "digest": "65d9781e95a938fcc30e1e6b",

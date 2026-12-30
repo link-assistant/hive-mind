@@ -1017,7 +1017,7 @@ const runTask = async (params, taskEnv) => {
               maxDelayMs: isRequestTimeoutRetry ? retryLimits.maxRequestTimeoutDelayMs : retryLimits.maxTransientErrorDelayMs,
               minDelayMs: retryLimits.minTransientErrorDelayMs,
             });
-            const delay = retryPlan.delay;
+            const delay = Math.min(retryPlan.delay, retryDecision.delayMs);
             const delayLabel = delay >= 60000 ? `${Math.round(delay / 60000)} min` : `${Math.round(delay / 1000)}s`;
             await log(`\n⚠️ ${retryableError.label} detected. Retry ${retryCount + 1} in ${delayLabel}${argv.resume ? ' (resume requested)' : ''} (${transientRetryBudget.describeProgress()})...`, { level: 'warning' });
             await finalizeAgentBidirectionalHandler();

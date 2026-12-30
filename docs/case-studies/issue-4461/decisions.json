@@ -1875,7 +1875,7 @@
   },
   "src/lib/agents/tools/agent.mjs": {
     "digest": "e6032d162a05d890f6371c93",
-    "reason": "Disable unused output capture and observe completion errors separately from child exit evidence. Preserve cancellation semantics. Route agent workspace checks through the shared verified Git status, staging and push path. Incomplete evidence raises WORKSPACE_UNVERIFIED.",
+    "reason": "Disable unused output capture and observe completion errors separately from child exit evidence. Preserve cancellation semantics. Route agent workspace checks through the shared verified Git status, staging and push path. Incomplete evidence raises WORKSPACE_UNVERIFIED. Provider retry waits never exceed the delay approved by the shared outage and deadline checks. Adapter replay verifies the network cap and eventual completion in provider-transient-recovery-3831.test.mjs.",
     "test": "tests/issue-4461-agent-work.test.mjs"
   },
   "src/lib/agents/tools/antigravity-quota.mjs": {
@@ -1889,8 +1889,8 @@
     "test": "tests/issue-4461-agent-work.test.mjs"
   },
   "src/lib/agents/tools/claude.mjs": {
-    "digest": "e25e89227c451806ee088e90",
-    "reason": "Respect the requested restart budget and keep provider targets and recovery commands coherent across retries. The runner retains the private MCP file for a prepared command. Other exits remove all attempt files in finally and warn on cleanup failure. Reuse plugin state within one retry loop, release it alongside temporary MCP inputs and probe guidance with the shared executable check. Both organization-hold exits expose unreadable resume state without raw storage diagnostics. Retire the shebang-changing helper exports and import. Stock Claude execution and configuration stay separate.",
+    "digest": "87e603f112dd718005c4eefb",
+    "reason": "Respect the requested restart budget and keep provider targets and recovery commands coherent across retries. The runner retains the private MCP file for a prepared command. Other exits remove all attempt files in finally and warn on cleanup failure. Reuse plugin state within one retry loop, release it alongside temporary MCP inputs and probe guidance with the shared executable check. Both organization-hold exits expose unreadable resume state without raw storage diagnostics. Retire the shebang-changing helper exports and import. Stock Claude execution and configuration stay separate. Provider retry waits never exceed the delay approved by the shared outage and deadline checks. Adapter replay verifies the network cap and eventual completion in provider-transient-recovery-3831.test.mjs.",
     "test": "tests/issue-4461-resume.test.mjs"
   },
   "src/lib/agents/tools/codex.mjs": {
@@ -1900,17 +1900,17 @@
   },
   "src/lib/agents/tools/gemini.mjs": {
     "digest": "0a476718a8e149bfdcd5b199",
-    "reason": "Disable unused output capture and observe completion errors separately from child exit evidence. Preserve cancellation semantics. Route gemini workspace checks through the shared verified Git status, staging and push path. Incomplete evidence raises WORKSPACE_UNVERIFIED.",
+    "reason": "Disable unused output capture and observe completion errors separately from child exit evidence. Preserve cancellation semantics. Route gemini workspace checks through the shared verified Git status, staging and push path. Incomplete evidence raises WORKSPACE_UNVERIFIED. Provider retry waits never exceed the delay approved by the shared outage and deadline checks. Adapter replay verifies the network cap and eventual completion in provider-transient-recovery-3831.test.mjs.",
     "test": "tests/issue-4461-agent-work.test.mjs"
   },
   "src/lib/agents/tools/opencode.mjs": {
     "digest": "71b1db144e919dd2c8fee05a",
-    "reason": "Use owned worker cleanup on standalone runs even when a worker clears its environment. Keep task prompts on stdin and task configuration out of the checkout. Route opencode workspace checks through the shared verified Git status, staging and push path. Incomplete evidence raises WORKSPACE_UNVERIFIED.",
+    "reason": "Use owned worker cleanup on standalone runs even when a worker clears its environment. Keep task prompts on stdin and task configuration out of the checkout. Route opencode workspace checks through the shared verified Git status, staging and push path. Incomplete evidence raises WORKSPACE_UNVERIFIED. Provider retry waits never exceed the delay approved by the shared outage and deadline checks. Adapter replay verifies the network cap and eventual completion in provider-transient-recovery-3831.test.mjs.",
     "test": "tests/issue-4461-agent-work.test.mjs"
   },
   "src/lib/agents/tools/qwen.mjs": {
     "digest": "71c8cdbefd70347a57363069",
-    "reason": "Disable unused output capture and observe completion errors separately from child exit evidence. Preserve cancellation semantics. Route qwen workspace checks through the shared verified Git status, staging and push path. Incomplete evidence raises WORKSPACE_UNVERIFIED.",
+    "reason": "Disable unused output capture and observe completion errors separately from child exit evidence. Preserve cancellation semantics. Route qwen workspace checks through the shared verified Git status, staging and push path. Incomplete evidence raises WORKSPACE_UNVERIFIED. Provider retry waits never exceed the delay approved by the shared outage and deadline checks. Adapter replay verifies the network cap and eventual completion in provider-transient-recovery-3831.test.mjs.",
     "test": "tests/issue-4461-agent-work.test.mjs"
   },
   "src/lib/agents/tools/runtime/chain-inventory.mjs": {
@@ -1926,6 +1926,11 @@
   "src/lib/agents/tools/runtime/retry-progress.mjs": {
     "digest": "8817e2d0346c81388568e7b5",
     "reason": "Provider stream observation is local to the tool attempt. Reject failed, cancelled, synthetic and malformed work before replenishing the outage allowance or signaling worker progress. Only a real recovery resets consecutive counts. The caller awaits verbose recovery logging and owns cancellation.",
+    "test": "tests/issue-4461-retry-evidence.test.mjs"
+  },
+  "src/lib/agents/tools/runtime/retry.mjs": {
+    "digest": "4a15321eb97114eec97b107b",
+    "reason": "Classify only recognizable outage evidence, sanitize diagnostic excerpts before slicing and fail closed on unreadable errors. The session owner admits backoff within finite attempt, monotone elapsed time and run limits, applying the network cap to actual waits. Only capacity can switch models. Await each countdown and propagate shutdown or logger failure to prevent a detached retry.",
     "test": "tests/issue-4461-retry-evidence.test.mjs"
   },
   "src/lib/agents/tools/runtime/run-health.mjs": {
@@ -3662,6 +3667,11 @@
     "digest": "24580c355a4eef1d5cad53cc",
     "reason": "Clone and fetch filter progress and sanitize both operation and first/last diagnostic lines. The transient classifier stops checkout on interrupted transfers, leaving retry and checkout verification to repository setup. Permanent missing-ref and fork failures retain the existing fallback.",
     "test": "tests/repository-network-4419.test.mjs"
+  },
+  "src/lib/runtime/errors/retry-config.mjs": {
+    "digest": "c879872b0d49fc66a52490d9",
+    "reason": "Hive parses operator retry limits once. Unsafe integers, negative values, overflowing timer delays and shrinking backoff multipliers warn without exposing arbitrary input and fall back to defaults. Explicit zero counts stop retries and zero API budget preserves the count cap. An invalid Git override cannot shorten network recovery.",
+    "test": "tests/issue-4461-retry-evidence.test.mjs"
   },
   "src/lib/runtime/errors/transient-errors.mjs": {
     "digest": "bbf9cdda5c5d0ef1dda54952",

@@ -257,3 +257,18 @@ for (const tool of Object.keys(adapters)) {
 for (const message of ['Invalid API key', 'model not found', 'Quota exceeded. Check your plan and billing details.', 'API Error: 429 insufficient_quota: You exceeded your current quota, please check your plan and billing details.', 'HTTP 429 billing_hard_limit_reached', 'API Error: 429 credit balance is too low', 'This content was flagged for possible cybersecurity risk.', 'See issue #529 and PR #503.']) {
   test(`permanent errors and prose stay terminal: ${message}`, () => assert.equal(classifyRetryableError(message).isRetryable, false));
 }
+
+for (const [tool, { start, failure, success }] of Object.entries(adapters)) {
+  test(`${tool} honors the evaluated network delay when replaying the provider`, { timeout: 10000 }, async t => {
+    const previous = process.env.HIVE_MIND_NETWORK_RETRY_MAX_DELAY_MS;
+    t.after(() => {
+      if (previous === undefined) delete process.env.HIVE_MIND_NETWORK_RETRY_MAX_DELAY_MS;
+      else process.env.HIVE_MIND_NETWORK_RETRY_MAX_DELAY_MS = previous;
+    });
+    process.env.HIVE_MIND_NETWORK_RETRY_MAX_DELAY_MS = '1';
+    const outage = { events: [...start, ...failure('ECONNRESET')] };
+    const { result, waits } = await replay(t, tool, [outage, outage, { events: [...start, ...success], code: 0 }]);
+    assert.deepEqual(waits, [1, 1]);
+    assert.equal(result.success, true);
+  });
+}

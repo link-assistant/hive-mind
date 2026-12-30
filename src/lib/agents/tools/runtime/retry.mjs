@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 
+import { performance } from 'node:perf_hooks';
+import { sanitizeTerminalText } from '../../../logging/sanitize/credential-sanitization-core.mjs';
 import { interruptibleDelay } from '../../../runtime/interruptible-sleep.mjs';
 import { networkFailure } from '../../../network/policy.mjs';
 import { networkRetryBudgetMs, networkMaxDelayMs } from '../../../network/retry-window.mjs';
@@ -15,7 +17,7 @@ const normalizeMessage = value => {
   if (typeof value?.error?.message === 'string') return value.error.message;
   if (typeof value?.message === 'string') return value.message;
   try {
-    return JSON.stringify(value);
+    return JSON.stringify(value) ?? String(value);
   } catch {
     return String(value);
   }
@@ -36,19 +38,25 @@ const normalizeModelKey = value => {
 //   "API Error: 502", "error code: 522", "status 504", "HTTP/1.1 520", "code=524"
 //   "502 Bad Gateway", "524 A Timeout Occurred" (status followed by its canonical phrase)
 const GATEWAY_STATUS_PHRASES = ['bad gateway', 'gateway timeout', 'gateway time-out', 'unknown error', 'web server is down', 'connection timed out', 'origin is unreachable', 'a timeout occurred'];
-const HTTP_STATUS_PREFIX = String.raw`(?:http(?:s|/\d(?:\.\d)?)?\s*)?(?:api\s+)?(?:error|status(?:\s*code)?|code|response|returned|got)\s*(?:code\s*)?[:=#]?\s*`;
+const HTTP_STATUS_PREFIX = String.raw`\b(?:http(?:s|/\d(?:\.\d)?)?\s*)?(?:api\s+)?(?:error|status(?:\s*code)?|code|response|returned|got)\s*(?:code\s*)?[:=#]?\s*`;
 export const matchesHttpStatus = (lowerText, codePattern, phrases = []) => {
   if (!lowerText) return false;
   if (new RegExp(`${HTTP_STATUS_PREFIX}(?:${codePattern})\\b`).test(lowerText)) return true;
-  if (new RegExp(`\\bhttp\\s*(?:status\\s*)?(?:${codePattern})\\b`).test(lowerText)) return true;
+  if (new RegExp(`\\bhttp(?:/\\d(?:\\.\\d)?)?\\s*(?:status\\s*)?(?:${codePattern})\\b`).test(lowerText)) return true;
   if (phrases.length > 0 && new RegExp(`\\b(?:${codePattern})\\b[\\s,:;-]*(?:${phrases.join('|')})`).test(lowerText)) return true;
   return false;
 };
 
 export const classifyRetryableError = value => {
-  const message = normalizeMessage(value);
+  let message, fault;
+  try {
+    message = normalizeMessage(value);
+    fault = networkFailure(value);
+  } catch {
+    // A lazy SDK getter can throw. Never infer a safe replay from a partial error.
+    return { message: 'Unreadable provider error', isRetryable: false, isCapacity: false, label: 'Invalid provider diagnostic' };
+  }
   const lower = message.toLowerCase();
-  const fault = networkFailure(value);
   if (['certificate', 'cancelled', 'proxy-authentication'].includes(fault.code)) return { message, isRetryable: false, isCapacity: false, label: fault.code };
 
   // Issue #2161: account/subscription-level blocks ("Your organization has
@@ -238,7 +246,7 @@ export const classifyRetryableError = value => {
   // transient, self-clearing condition, safe to retry with the same request.
   // Issue #2169: `matchesHttpStatus` accepts the status only next to an error-ish prefix
   // ("api error: 503", "status code: 503"), never a bare number in prose.
-  if (lower.includes('api error: 503') || lower.includes('503 service unavailable') || lower.includes('service unavailable') || matchesHttpStatus(lower, '503') || (lower.includes('503') && (lower.includes('upstream connect error') || lower.includes('remote connection failure')))) {
+  if (lower.includes('503 service unavailable') || lower.includes('service unavailable') || matchesHttpStatus(lower, '503') || (lower.includes('503') && (lower.includes('upstream connect error') || lower.includes('remote connection failure')))) {
     return { message, isRetryable: true, isCapacity: false, label: '503 network error' };
   }
 
@@ -264,8 +272,8 @@ export const getRetryDelayMs = ({ retryCount, initialDelayMs = retryLimits.initi
 // classification: how long the message was and the ±40-character context around every HTTP-status
 // -looking token in it, so the next false positive is diagnosable from a single verbose log line.
 export const describeClassificationEvidence = (message, label = null, { maxMatches = 3, contextChars = 40 } = {}) => {
-  const text = String(message ?? '');
-  const parts = [`label=${JSON.stringify(label)}`, `messageChars=${text.length}`];
+  const text = sanitizeTerminalText(String(message ?? ''));
+  const parts = [`label=${JSON.stringify(label === null ? null : sanitizeTerminalText(String(label)))}`, `messageChars=${text.length}`];
   const matches = [];
   for (const match of text.matchAll(/\b(?:4\d{2}|5\d{2})\b/g)) {
     const start = Math.max(0, match.index - contextChars);
@@ -304,11 +312,18 @@ export const formatRetryDuration = ms => {
 export const createTransientRetryBudget = ({ budgetMs: explicitBudget, deadlineAtMs = parseIntegerEnv('HIVE_MIND_DEADLINE_AT_MS', null), now = () => Date.now() } = {}) => {
   const apiBudget = explicitBudget ?? retryLimits.transientErrorRetryBudgetMs;
   let budgetMs = apiBudget;
+  let latest = 0;
+  const clock = () => {
+    const time = now();
+    if (!Number.isSafeInteger(time) || time < 0) return NaN;
+    latest = Math.max(latest, time);
+    return latest;
+  };
   let startedAt = null;
   let retriesGranted = 0;
   let recoveries = 0;
-  const elapsedMs = (time = now()) => (startedAt === null ? 0 : Math.max(0, time - startedAt));
-  const remainingMs = (time = now()) => (budgetMs > 0 ? Math.max(0, budgetMs - elapsedMs(time)) : Infinity);
+  const elapsedMs = (time = clock()) => (startedAt === null ? 0 : Math.max(0, time - startedAt));
+  const remainingMs = (time = clock()) => (budgetMs > 0 ? Math.max(0, budgetMs - elapsedMs(time)) : Infinity);
   return {
     get budgetMs() {
       return budgetMs;
@@ -332,14 +347,19 @@ export const createTransientRetryBudget = ({ budgetMs: explicitBudget, deadlineA
     },
     // Starts the clock on the first granted retry and counts it.
     grant() {
-      if (startedAt === null) startedAt = now();
+      if (startedAt === null) startedAt = clock();
       retriesGranted += 1;
     },
     evaluate({ network = false, retryCount = 0, maxRetries = retryLimits.maxTransientErrorRetries, initialDelayMs, maxDelayMs, minDelayMs = 0 } = {}) {
       budgetMs = network ? (explicitBudget ?? networkRetryBudgetMs()) : apiBudget;
+      const time = clock();
+      const valid = value => Number.isSafeInteger(value) && value >= 0;
+      if (![time, budgetMs, retryCount, maxRetries, minDelayMs].every(valid) || (deadlineAtMs !== null && !valid(deadlineAtMs)) || [initialDelayMs, maxDelayMs].some(delay => delay !== undefined && !valid(delay))) {
+        return { allowed: false, reason: 'invalid' };
+      }
       const backoff = getRetryDelayMs({ retryCount, initialDelayMs, maxDelayMs, minDelayMs });
-      const delayMs = network && process.env.HIVE_MIND_NETWORK_RETRY_MAX_DELAY_MS ? Math.min(backoff, networkMaxDelayMs()) : backoff;
-      const time = now();
+      const delayMs = network ? Math.min(backoff, networkMaxDelayMs()) : backoff;
+      if (!Number.isFinite(delayMs)) return { allowed: false, reason: 'invalid' };
       const base = { delayMs, elapsedMs: elapsedMs(time), remainingMs: remainingMs(time), budgetMs, retryCount, maxRetries };
       if (retryCount >= maxRetries) return { ...base, allowed: false, reason: 'count' };
       // A wait ending at the deadline also leaves no time for the next attempt.
@@ -351,6 +371,7 @@ export const createTransientRetryBudget = ({ budgetMs: explicitBudget, deadlineA
     // One-line explanation for the "giving up" log, e.g.
     // "retry budget of 12h exhausted after 26 retries over 11h 45m".
     describeExhaustion(decision) {
+      if (decision?.reason === 'invalid') return 'invalid retry limits, clock or attempt count';
       if (decision?.reason === 'deadline') return `${formatRetryDuration(decision.delayMs)} retry delay would reach or pass the run deadline (${formatRetryDuration(decision.deadlineRemainingMs)} left)`;
       const spent = formatRetryDuration(decision?.elapsedMs ?? elapsedMs());
       if (decision?.reason === 'count') return `retry limit of ${decision.maxRetries} attempts reached after ${spent} (budget ${formatRetryDuration(budgetMs)})`;
@@ -364,19 +385,17 @@ export const createTransientRetryBudget = ({ budgetMs: explicitBudget, deadlineA
 };
 
 export const waitWithCountdown = async (delayMs, log) => {
-  if (delayMs <= 60000) {
-    await interruptibleDelay(delayMs);
-    return;
-  }
-
+  // One interruptible timer at a time. Await logging so shutdown and logger
+  // failures cannot leave a detached interval or an unhandled rejection.
+  const end = performance.now() + delayMs;
   let remaining = delayMs;
-  const timer = setInterval(async () => {
-    remaining -= 60000;
-    if (remaining > 0) await log(`⏳ ${Math.round(remaining / 60000)} min remaining...`);
-  }, 60000);
-
-  await interruptibleDelay(delayMs);
-  clearInterval(timer);
+  while (remaining > 60000) {
+    await interruptibleDelay(60000);
+    remaining = end - performance.now();
+    if (remaining > 0) await log(`⏳ ${Math.ceil(remaining / 60000)} min remaining...`);
+    remaining = end - performance.now();
+  }
+  if (remaining >= 0) await interruptibleDelay(remaining);
 };
 
 // Issue #2037 (review): Support a *multi-level* fallback chain (e.g.
@@ -558,7 +577,8 @@ export const retryTransientFailure = async ({ tool, retryableError, sessionId, a
   }
   budget.grant();
   if (sessionId && !argv.resume) argv.resume = sessionId;
-  const { delay } = await prepareRetryAfterError({ tool, argv, log, errorMessage: retryableError.message, ...options });
+  const plan = await prepareRetryAfterError({ tool, argv, log, errorMessage: retryableError.message, ...options });
+  const delay = Math.min(plan.delay, decision.delayMs);
   const delayLabel = delay >= 60000 ? `${Math.round(delay / 60000)} min` : `${Math.round(delay / 1000)}s`;
   await log(`\n⚠️ ${retryableError.label} detected. Retry ${retryCount + 1} in ${delayLabel}${argv.resume ? ' (resume requested)' : ''} (${budget.describeProgress()})...`, { level: 'warning' });
   await waitForRetryDelay(delay, log);

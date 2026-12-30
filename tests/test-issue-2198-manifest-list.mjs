@@ -54,6 +54,8 @@ function run({ digests, metadata, imageName = 'konard/hive-mind' }) {
 
     try {
       const stdout = execFileSync('bash', [script], {
+        // Capture expected Actions annotations for assertions without emitting them into this job.
+        stdio: 'pipe',
         encoding: 'utf8',
         env: {
           ...process.env,

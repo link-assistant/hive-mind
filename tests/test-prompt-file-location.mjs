@@ -58,22 +58,11 @@ try {
   // Check that prompt file has unique name (timestamp + pid)
   assert(codexLibContent.includes('Date.now()') && codexLibContent.includes('process.pid'), 'lib/agents/tools/codex.mjs creates unique prompt filename');
 
-  // Test 2: Verify lib/agents/tools/opencode.mjs uses os.tmpdir()
-  log('\n2️⃣  Testing lib/agents/tools/opencode.mjs...', 'yellow');
-  const opencodeLibPath = join(__dirname, '../src/lib/agents/tools/opencode.mjs');
-  const opencodeLibContent = readFileSync(opencodeLibPath, 'utf-8');
-
-  // Check that os module is imported
-  assert(opencodeLibContent.includes("await use('os')"), 'lib/agents/tools/opencode.mjs imports os module');
-
-  // Check that os.tmpdir() is used for prompt file
-  assert(opencodeLibContent.includes('os.tmpdir()') && opencodeLibContent.includes('opencode_prompt_'), 'lib/agents/tools/opencode.mjs uses os.tmpdir() for prompt file');
-
-  // Check that old pattern (tempDir, 'opencode_prompt.txt') is NOT present
-  assert(!opencodeLibContent.includes("tempDir, 'opencode_prompt.txt'"), 'lib/agents/tools/opencode.mjs does NOT use repository workspace for prompt file');
-
-  // Check that prompt file has unique name (timestamp + pid)
-  assert(opencodeLibContent.includes('Date.now()') && opencodeLibContent.includes('process.pid'), 'lib/agents/tools/opencode.mjs creates unique prompt filename');
+  // OpenCode streams the prompt directly, including strings that happen
+  // to be command-stream mode names.
+  const opencodeLibContent = readFileSync(join(__dirname, '../src/lib/agents/tools/opencode.mjs'), 'utf-8');
+  assert(opencodeLibContent.includes('stdin: Buffer.from(combinedPrompt)'), 'OpenCode uses literal stdin');
+  assert(!opencodeLibContent.includes('opencode_prompt'), 'OpenCode leaves no prompt file');
 
   // Test 3: Verify lib/agents/tools/claude.mjs does NOT create prompt files
   log('\n3️⃣  Testing lib/agents/tools/claude.mjs...', 'yellow');

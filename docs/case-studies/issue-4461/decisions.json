@@ -164,6 +164,11 @@
     "reason": "Forward every stderr chunk, publish only nonzero exits and remove private trace files in finally. The CLI replay includes a clean exit.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
   },
+  "src/lib/agents/tools/opencode.mjs": {
+    "digest": "fff414f31f9894b3799d0a64",
+    "reason": "Use owned worker cleanup on standalone runs even when a worker clears its environment. Keep task prompts on stdin and task configuration out of the checkout.",
+    "test": "tests/issue-4461-commands.test.mjs"
+  },
   "src/lib/cli/solve/linux-budget.mjs": {
     "digest": "0748b6779fdf4c6d6cacbef4",
     "reason": "Preflight uses the tighter Linux headroom and only credits verified swap. Unknown usage fails the check instead of reporting host RAM.",

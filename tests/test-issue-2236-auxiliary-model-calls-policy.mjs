@@ -309,7 +309,7 @@ check('the OpenCode title and summary agents are disabled and compaction is not'
 await checkAsync('opencode.lib writes the agent block into the per-task config', async () => {
   const source = await readSource('src/lib/agents/tools/opencode.mjs');
   assert.ok(source.includes('buildOpencodeAuxiliaryAgentConfig(isAuxiliaryModelCallsDisabled(argv))'), 'opencode.lib must build the agent block from argv, not unconditionally');
-  assert.ok(source.includes('opencodeConfig.agent = disabledAgents'), 'the block must reach the opencode.json hive-mind writes');
+  assert.ok(source.includes('opencodeConfig.agent = disabledAgents'), 'the block must reach the task configuration');
   assert.ok(!source.includes("'compaction'"), 'opencode.lib must not name the compaction agent — it is left alone');
 });
 

@@ -2786,8 +2786,8 @@
     "test": "tests/issue-3433-submodules.test.mjs"
   },
   "src/lib/github/comments/tool-comments.mjs": {
-    "digest": "932ae56ea4faa04056d3c7b5",
-    "reason": "Compare only actionable feedback against the attempt boundary and ignore historical termination notices. Check every page and resolve the author before accepting one recent matching ID after a lost POST. Reject invalid bodies and ambiguous results. Reconcile a truncated PATCH against its exact target without creating a replacement. The issue-2571 suite covers that separate path. Readiness and merge callers request the same content and identity verification used for summaries. Inconclusive readback stops without a second write. If readback cannot verify the receipt after EOF, retain that diagnosis without reflecting the submitted body or CLI error in a preflight notice. See issue-4317-auto-merge-eof. Propagate receipt checks through file posting and explicitly flag unverified writes. Reject API error envelopes even with a matching comment body.",
+    "digest": "2d60f4d196ed2cc6021e621c",
+    "reason": "Compare only actionable feedback against the attempt boundary and ignore historical termination notices. Check every page and resolve the author before accepting one recent matching ID after a lost POST. Reject invalid bodies and ambiguous results. Reconcile a truncated PATCH against its exact target without creating a replacement. The issue-2571 suite covers that separate path. Readiness and merge callers request the same content and identity verification used for summaries. Inconclusive readback stops without a second write. If readback cannot verify the receipt after EOF, retain that diagnosis without reflecting the submitted body or CLI error in a preflight notice. See issue-4317-auto-merge-eof. Propagate receipt checks through file posting and explicitly flag unverified writes. Reject API error envelopes even with a matching comment body. Allow recovery of a progress comment ID only by a read matching the published body, author and time window. No mutation follows a missing or ambiguous receipt.",
     "test": "tests/issue-4461-attachment-coverage.test.mjs"
   },
   "src/lib/github/entity-validation.mjs": {
@@ -3161,6 +3161,11 @@
     "digest": "129397abec6aa9ac3c6f1bbd",
     "reason": "Compare only actionable feedback against the attempt boundary and ignore historical termination notices.",
     "test": "tests/issue-4031-feedback.test.mjs"
+  },
+  "src/lib/github/solve/progress-monitoring.mjs": {
+    "digest": "9a4da8d91fa0fbcc20149964",
+    "reason": "Serialize monitor writes, require a verified creation or edit receipt, and recheck lost comment receipts before another update. Opt-in description edits require a valid marker pair or none, an unchanged second read and a matching final read. Keep the previous PR text on read failures and emit a bounded sanitized diagnostic in verbose mode.",
+    "test": "tests/issue-4461-progress.test.mjs"
   },
   "src/lib/github/solve/restart-shared.mjs": {
     "digest": "0f5ea570f750e6729eefb1ef",

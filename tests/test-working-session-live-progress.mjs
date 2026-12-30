@@ -459,6 +459,20 @@ test('createProgressMonitor exposes commentId (initially null)', () => {
 section('\nTesting processStreamEvent Behavioral Tests');
 
 // Helper: create a mock progress monitor for behavioral testing
+function progressHost() {
+  let body = '';
+  return ({ stdin }) =>
+    async parts => {
+      const cmd = parts.join(' ');
+      if (cmd.includes('gh pr view')) return { code: 0, stdout: JSON.stringify({ body }) };
+      if (cmd.includes('gh pr edit')) {
+        body = stdin;
+        return { code: 0, stdout: '' };
+      }
+      if (cmd.includes('gh api')) return { code: 0, stdout: JSON.stringify({ id: 12345, body: JSON.parse(stdin).body }) };
+      throw new Error('Unexpected command');
+    };
+}
 const createMockMonitor = (displayMode = 'pr') => {
   const calls = [];
   const mockLog = async () => {};
@@ -466,23 +480,7 @@ const createMockMonitor = (displayMode = 'pr') => {
     owner: 'test-owner',
     repo: 'test-repo',
     prNumber: 1,
-    $: async (...args) => {
-      // Mock $ that returns empty PR body for gh pr view
-      const cmd = args[0]?.join?.(' ') || String(args[0]);
-      if (cmd.includes('gh pr view')) {
-        return { stdout: JSON.stringify({ body: '' }) };
-      }
-      if (cmd.includes('gh pr edit')) {
-        return { stdout: '' };
-      }
-      if (cmd.includes('gh pr comment')) {
-        return { stdout: 'https://github.com/test-owner/test-repo/pull/1#issuecomment-12345\n' };
-      }
-      if (cmd.includes('gh api')) {
-        return { stdout: '' };
-      }
-      return { stdout: '' };
-    },
+    $: progressHost(),
     log: mockLog,
     verbose: false,
     sessionId: 'test-session',
@@ -807,7 +805,7 @@ await asyncTest('processStreamEvent detects Codex todo_list updates', async () =
     owner: 'o',
     repo: 'r',
     prNumber: 1,
-    $: async () => ({ stdout: '{"body":""}' }),
+    $: progressHost(),
     log: async () => {},
     displayMode: 'comment',
   });

@@ -714,7 +714,7 @@
   "src/lib/github/solve/keep-working.detect.mjs": "448c6eab4a9ec17a http=4 process=1",
   "src/lib/github/solve/keep-working.mjs": "982cbfa91639e8b0 agent=1 git=3 hosting=3 http=4 identity=3 manager=1 package=1 telemetry=1",
   "src/lib/github/solve/preparation.mjs": "0ec81bf851e2f55f automation=1 hosting=6 http=1 telemetry=2",
-  "src/lib/github/solve/progress-monitoring.mjs": "29eabc672cb1f9f5 dependency=3 hosting=5 process=1",
+  "src/lib/github/solve/progress-monitoring.mjs": "e2c865018dc03b75 hosting=3",
   "src/lib/github/solve/restart-shared.mjs": "29674d58abd4ebaa agent=27 attachment=1 hosting=3 identity=3 package=1 telemetry=1",
   "src/lib/github/solve/results.mjs": "07f4627a15a0dc4a agent=1 attachment=26 dependency=1 git=6 hosting=10 http=20 identity=29 manager=2 package=1 process=1 telemetry=1",
   "src/lib/github/solve/session-comments.mjs": "53dd7e35280a1de6 hosting=4 http=1 identity=8 telemetry=1",

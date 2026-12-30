@@ -22,7 +22,13 @@ function fixture(body) {
   const calls = [];
   const ready = [];
   const $ = (strings, ...values) => {
-    if (!Array.isArray(strings)) return $;
+    if (!Array.isArray(strings)) {
+      if (typeof strings.stdin !== 'string' || !strings.stdin.startsWith('{')) return $;
+      return async (parts, ...args) => {
+        await $(parts, ...args);
+        return { code: 0, stdout: JSON.stringify({ id: 900, body: JSON.parse(strings.stdin).body }) };
+      };
+    }
     const command = strings.reduce((text, part, i) => text + part + (i < values.length ? String(values[i]) : ''), '');
     calls.push(command);
     if (command.startsWith('gh pr diff')) return Promise.resolve({ code: 0, stdout: 'diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1 +1 @@\n-before\n+after\n' });

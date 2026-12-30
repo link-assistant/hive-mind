@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { conversationPath } from '../../git-hosting/context.mjs';
 /**
  * Progress Monitoring Library
  *
@@ -27,8 +26,9 @@ import { conversationPath } from '../../git-hosting/context.mjs';
 
 // Issue #1625: centralized markers + tracking helpers so the live-progress
 // comment is excluded from --auto-attach-solution-summary's AI-comment check.
-import { LIVE_PROGRESS_SECTION_START_MARKER, LIVE_PROGRESS_SECTION_END_MARKER, postTrackedCommentFromFile, trackToolCommentId } from '../comments/tool-comments.mjs';
-import { writeSanitizedPublicationFile } from '../../logging/sanitize/token-sanitization.mjs';
+import { LIVE_PROGRESS_SECTION_START_MARKER, LIVE_PROGRESS_SECTION_END_MARKER, postTrackedComment, recoverTrackedComment } from '../comments/tool-comments.mjs';
+import { sanitizeTerminalText } from '../../logging/sanitize/credential-sanitization-core.mjs';
+import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs';
 
 import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry } from '../rate-limit.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller
 import { quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #2135: keep large read-only probe payloads out of the attached log
@@ -212,121 +212,52 @@ export const createProgressMonitor = ({ owner, repo, prNumber, $, log, verbose =
     displayMode: displayMode || CONFIG.DEFAULT_DISPLAY_MODE,
   };
 
-  /**
-   * Update progress via PR comment (comment mode)
-   * Creates a new comment on first call, then edits it on subsequent calls.
-   *
-   * @param {Array<Object>} todos - Array of TODO items
-   * @returns {Promise<boolean>} True if update was successful
-   */
-  const updateProgressComment = async todos => {
-    try {
-      state.currentTodos = todos;
-      const progressSection = generateProgressSection(todos, state.sessionId);
-
-      if (state.commentId) {
-        // Edit existing comment
-        const fs = (await import('fs')).promises;
-        const tempFile = `/tmp/pr-progress-comment-${prNumber}-${Date.now()}.md`;
-        await writeSanitizedPublicationFile(tempFile, progressSection);
-        try {
-          await quietProbe($)`gh api ${conversationPath(owner, repo, prNumber, 'pull', state.commentId)} --method PATCH --field body=@${tempFile}`;
-        } finally {
-          await fs.unlink(tempFile).catch(() => {});
-        }
-      } else {
-        // Create new comment. Issue #1625: post via postTrackedCommentFromFile
-        // so the comment ID is captured directly from the GitHub API response
-        // (and registered in the in-memory tracking set that excludes tool-
-        // posted comments from the "did the AI post anything?" check).
-        const fs = (await import('fs')).promises;
-        const tempFile = `/tmp/pr-progress-comment-${prNumber}-${Date.now()}.md`;
-        await writeSanitizedPublicationFile(tempFile, progressSection);
-        let posted;
-        try {
-          posted = await postTrackedCommentFromFile({ $, owner, repo, targetNumber: prNumber, bodyFile: tempFile });
-        } finally {
-          await fs.unlink(tempFile).catch(() => {});
-        }
-
-        if (posted.ok && posted.commentId) {
-          state.commentId = posted.commentId;
-        } else {
-          // Fallback: find the comment we just created by looking for our marker
-          const commentsResult = await quietProbe($)`gh api ${conversationPath(owner, repo, prNumber)} --paginate --jq ${`[.[] | select(.body | contains("${CONFIG.PROGRESS_SECTION_START}")) | .id] | last`}`;
-          const commentId = commentsResult.stdout?.toString?.().trim();
-          if (commentId && commentId !== 'null') {
-            state.commentId = commentId;
-            trackToolCommentId(commentId);
-          }
-        }
-      }
-
-      const stats = calculateProgress(todos);
-      await log(`📊 Updated progress comment: ${stats.percentage}% (${stats.completed}/${stats.total} tasks completed)`);
-      return true;
-    } catch (error) {
-      await log(`⚠️  Failed to update progress comment: ${error.message}`);
+  let pendingCreation = null;
+  let inFlight = false;
+  const updateProgressComment = async body => {
+    const target = { $, owner, repo, targetNumber: prNumber };
+    if (pendingCreation) {
+      state.commentId = await recoverTrackedComment({ ...target, ...pendingCreation });
+      if (!state.commentId) return false;
+      pendingCreation = null;
+    }
+    const since = Date.now();
+    const posted = await postTrackedComment({ ...target, body, commentId: state.commentId, verifyReceipt: true });
+    if (!posted.ok || !posted.commentId) {
+      if (!state.commentId && posted.uncertain) pendingCreation = { body, since };
       return false;
     }
+    state.commentId = posted.commentId;
+    return true;
   };
 
-  /**
-   * Update progress via PR description (pr mode)
-   *
-   * @param {Array<Object>} todos - Array of TODO items
-   * @returns {Promise<boolean>} True if update was successful
-   */
-  const updateProgressPrDescription = async todos => {
+  const readBody = async () => {
+    const result = await quietProbe($, { signal: AbortSignal.timeout(120_000) })`gh pr view ${prNumber} --repo ${owner}/${repo} --json body`;
+    if (result.code !== 0) throw new Error('PR description unavailable');
+    const row = JSON.parse(result.stdout.toString());
+    if (typeof row?.body !== 'string' || row.errors || row.error || row.message) throw new Error('Invalid PR description');
+    return row.body;
+  };
+
+  const updateProgressPrDescription = async section => {
+    const current = await readBody();
+    const start = CONFIG.PROGRESS_SECTION_START;
+    const end = CONFIG.PROGRESS_SECTION_END;
+    const left = current.indexOf(start);
+    const right = current.indexOf(end);
+    if (left !== current.lastIndexOf(start) || right !== current.lastIndexOf(end) || (left === -1 ? right !== -1 : right <= left)) throw new Error('Invalid progress markers');
+    const prefix = left < 0 ? current + '\n\n' : current.slice(0, left);
+    const suffix = right < 0 ? '' : current.slice(right + end.length);
+    const sanitizedBody = await sanitizeForPublication(prefix + section + suffix);
+    // Never silently rewrite surrounding prose or overwrite an observed edit.
+    if (!sanitizedBody.startsWith(prefix) || !sanitizedBody.endsWith(suffix) || (await readBody()) !== current) return false;
     try {
-      state.currentTodos = todos;
-
-      // Fetch current PR description
-      // Issue #2135: `mirror: false`. This runs on every progress update and
-      // the answer is the whole pull-request description, which by then holds
-      // the progress section itself.
-      const prData = await quietProbe($)`gh pr view ${prNumber} --repo ${owner}/${repo} --json body`;
-      const prInfo = JSON.parse(prData.stdout);
-      let currentBody = prInfo.body || '';
-
-      // Generate new progress section
-      const progressSection = generateProgressSection(todos, state.sessionId);
-
-      // Check if progress section already exists
-      const hasProgressSection = currentBody.includes(CONFIG.PROGRESS_SECTION_START);
-
-      let updatedBody;
-      if (hasProgressSection) {
-        // Replace existing progress section
-        const startIdx = currentBody.indexOf(CONFIG.PROGRESS_SECTION_START);
-        const endIdx = currentBody.indexOf(CONFIG.PROGRESS_SECTION_END);
-
-        if (startIdx !== -1 && endIdx !== -1) {
-          updatedBody = currentBody.substring(0, startIdx) + progressSection + currentBody.substring(endIdx + CONFIG.PROGRESS_SECTION_END.length);
-        } else {
-          updatedBody = currentBody + '\n\n' + progressSection;
-        }
-      } else {
-        updatedBody = currentBody + '\n\n' + progressSection;
-      }
-
-      // Write to temp file and update PR
-      const fs = (await import('fs')).promises;
-      const tempBodyFile = `/tmp/pr-progress-${prNumber}-${Date.now()}.md`;
-      await writeSanitizedPublicationFile(tempBodyFile, updatedBody);
-      try {
-        await $`gh pr edit ${prNumber} --repo ${owner}/${repo} --body-file ${tempBodyFile}`;
-      } finally {
-        await fs.unlink(tempBodyFile).catch(() => {});
-      }
-
-      const stats = calculateProgress(todos);
-      await log(`📊 Updated PR progress: ${stats.percentage}% (${stats.completed}/${stats.total} tasks completed)`);
-      return true;
-    } catch (error) {
-      await log(`⚠️  Failed to update PR progress: ${error.message}`);
-      return false;
+      await $({ stdin: sanitizedBody, mirror: false, signal: AbortSignal.timeout(120_000) })`gh pr edit ${prNumber} --repo ${owner}/${repo} --body-file -`;
+    } catch {
+      // A disconnected client can still have committed the edit. Verify once.
+      if (verbose) await log('Progress edit interrupted. Checking the PR description.', { verbose: true });
     }
+    return (await readBody()) === sanitizedBody;
   };
 
   /**
@@ -347,17 +278,27 @@ export const createProgressMonitor = ({ owner, repo, prNumber, $, log, verbose =
       return false;
     }
 
-    let result;
-    if (state.displayMode === 'pr') {
-      result = await updateProgressPrDescription(todos);
-    } else {
-      result = await updateProgressComment(todos);
+    if (inFlight || !Array.isArray(todos) || todos.some(todo => typeof todo?.content !== 'string')) return false;
+    inFlight = true;
+    state.currentTodos = todos;
+    const pr = state.displayMode === 'pr';
+    const label = pr ? 'PR progress' : 'progress comment';
+    try {
+      const section = generateProgressSection(todos, state.sessionId);
+      if (section.split(CONFIG.PROGRESS_SECTION_START).length !== 2 || section.split(CONFIG.PROGRESS_SECTION_END).length !== 2) throw new Error('Conflicting progress markers');
+      const updated = pr ? await updateProgressPrDescription(section) : await updateProgressComment(section);
+      if (!updated) throw new Error('Unverified update');
+      state.lastUpdate = Date.now();
+      const stats = calculateProgress(todos);
+      await log(`📊 Updated ${label}: ${stats.percentage}% (${stats.completed}/${stats.total} tasks completed)`);
+      return true;
+    } catch (error) {
+      if (verbose) await log(error instanceof SyntaxError ? 'Invalid progress response JSON' : sanitizeTerminalText(String(error?.message || error)).slice(0, 500), { verbose: true });
+      await log(`⚠️ Could not verify ${label} on PR #${prNumber}. Check the current content before retrying.`);
+      return false;
+    } finally {
+      inFlight = false;
     }
-
-    if (result) {
-      state.lastUpdate = now;
-    }
-    return result;
   };
 
   /**
@@ -394,7 +335,7 @@ export const createProgressMonitor = ({ owner, repo, prNumber, $, log, verbose =
     if (data.type === 'assistant' && data.message?.content) {
       const contentItems = Array.isArray(data.message.content) ? data.message.content : [data.message.content];
       for (const item of contentItems) {
-        if (item.type === 'tool_use' && item.name === 'TodoWrite' && item.input?.todos) {
+        if (item?.type === 'tool_use' && item.name === 'TodoWrite' && item.input?.todos) {
           updated = await updateProgress(item.input.todos, force);
         }
       }

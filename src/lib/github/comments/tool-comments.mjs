@@ -469,6 +469,18 @@ const findPostedComment = async ({ $, apiPath, body, since, existingCommentId })
   }
 };
 
+// A subsequent progress event can reconcile a lost creation receipt without
+// replaying the mutation or selecting an unrelated comment by marker.
+export async function recoverTrackedComment({ $, owner, repo, targetNumber, body, since }) {
+  const { sanitizeForPublication } = await import('../../logging/sanitize/token-sanitization.mjs');
+  const sanitizedBody = await sanitizeForPublication(body);
+  const commentId = await findPostedComment({ $, apiPath: conversationPath(owner, repo, targetNumber), body: sanitizedBody, since });
+  if (!commentId) return null;
+  trackToolCommentId(commentId);
+  recordToolCommentPosted({ owner, repo, targetNumber, body: sanitizedBody, commentId });
+  return commentId;
+}
+
 /**
  * Post a GitHub comment on a PR or issue via `gh api` and return the
  * numeric comment ID (as string). The ID is also automatically tracked in

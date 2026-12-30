@@ -24,7 +24,7 @@ function registry(visibleAfterMs) {
     views.push({ args, options });
     const spec = args[1];
     if (!(spec in visibleAfterMs) || now < visibleAfterMs[spec]) return { code: 1, stdout: '', stderr: 'npm error code E404' };
-    return { code: 0, stdout: `https://registry.npmjs.org/${spec}.tgz\n` };
+    return { code: 0, stdout: JSON.stringify({ version: spec.split('@').at(-1), 'dist.tarball': `https://registry.npmjs.org/${spec}.tgz` }) };
   };
   const fetcher = async () => ({ ok: true, status: 200 });
   const sleeper = async ms => {
@@ -64,7 +64,7 @@ test('waitUntilInstallable backs off exponentially and reports what is still mis
 });
 
 test('a visible version whose tarball is not served yet is not installable (issue #2404)', async () => {
-  const runner = async () => ({ code: 0, stdout: 'https://registry.npmjs.org/x.tgz' });
+  const runner = async () => ({ code: 0, stdout: JSON.stringify({ version: ARM64.split('@').at(-1), 'dist.tarball': 'https://registry.npmjs.org/x.tgz' }) });
   assert.deepEqual(await checkInstallable(ARM64, { runner, fetcher: async () => ({ ok: false, status: 404 }) }), { installable: false, detail: 'tarball https://registry.npmjs.org/x.tgz → HTTP 404' });
   assert.equal((await checkInstallable(ARM64, { runner, fetcher: async () => Promise.reject(new Error('ECONNRESET')) })).installable, false);
 });
@@ -84,4 +84,48 @@ test('wait-for-npm checks the pinned variants', () => {
   const script = readFileSync(new URL('../scripts/wait-for-npm.mjs', import.meta.url), 'utf8');
   assert.match(script, /pinnedVariantSpecs\(PACKAGE_NAME, optionalDependencies\)/);
   assert.match(script, /waitUntilInstallable\(variants, options\)/);
+});
+
+test('variant discovery requires a matching registry response even for a package without optional dependencies', async () => {
+  const { readOptionalDependencies } = await import('../scripts/lib/npm-installable.mjs');
+  for (const result of [
+    { code: 1, stdout: '{}' },
+    { code: 0, stdout: '' },
+    { code: 0, stdout: '{}' },
+    { code: 0, stdout: '"9.9.9"' },
+    { code: 0, stdout: JSON.stringify({ version: VERSION, optionalDependencies: [] }) },
+  ]) {
+    assert.throws(() => readOptionalDependencies(result, VERSION), /metadata/u);
+  }
+  assert.deepEqual(readOptionalDependencies({ code: 0, stdout: JSON.stringify(VERSION) }, VERSION), {});
+  const pinned = { arm: 'npm:' + ARM64 };
+  assert.deepEqual(readOptionalDependencies({ code: 0, stdout: JSON.stringify({ version: VERSION, optionalDependencies: pinned }) }, VERSION), pinned);
+});
+
+test('a HEAD for an unrelated version cannot satisfy the tarball check', async () => {
+  let gets = 0;
+  const result = await checkInstallable(ARM64, {
+    runner: async () => ({ code: 0, stdout: JSON.stringify({ version: VERSION, 'dist.tarball': 'https://registry.npmjs.org/x.tgz' }) }),
+    fetcher: async () => {
+      gets++;
+      return { ok: true, status: 200 };
+    },
+  });
+  assert.equal(result.installable, false);
+  assert.equal(gets, 0);
+});
+
+test('a registry denial stops the native variant wait before any backoff', async () => {
+  let views = 0;
+  const run = () =>
+    waitUntilInstallable([ARM64], {
+      runner: async () => {
+        views++;
+        return { code: 1, stderr: 'npm error code E403' };
+      },
+      sleeper: async () => {},
+      logger: quiet,
+    });
+  await assert.rejects(run, /denied/u);
+  assert.equal(views, 1);
 });

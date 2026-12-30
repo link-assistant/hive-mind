@@ -428,6 +428,11 @@
     "reason": "Package, copy, hash and loader errors abort the gate. The bounded memory probe permits only the recognized nested cgroup refusal with a data limit, after removal or exact absence. All three Claude gates must surface cleanup failure even if launch also failed.",
     "test": "tests/issue-4461-peer-memory.test.mjs"
   },
+  "scripts/lib/npm-installable.mjs": {
+    "digest": "2d2bd84cfcf998e78ebd94da",
+    "reason": "The Docker publication gate checks the exact version, HTTPS tarball HEAD and optional pins. A denied query aborts, failed HEAD and incomplete metadata stay unavailable under a validated finite retry budget. Diagnostics omit URL query strings. A successful HEAD proves availability only.",
+    "test": "tests/native-codex-variant-installable-4055.test.mjs"
+  },
   "scripts/lib/preflight-credentials.mjs": {
     "digest": "47afea69a50f7672945d1fbf",
     "reason": "Report mode exposes findings for PRs. Only explicit denial or missing credentials in release mode block publication. Keep unverified targets visible in the summary and omit push secrets from all result rows.",
@@ -531,6 +536,11 @@
     "digest": "383c092c6f1a15bec9db29e9",
     "reason": "Changeset enumeration failures terminate the job before publication. An empty directory requires independent version evidence. Output append failure propagates and HIVE_MIND_CI_VERBOSE traces the command sequence on demand.",
     "test": "tests/issue-4461-release.test.mjs"
+  },
+  "scripts/wait-for-npm.mjs": {
+    "digest": "cb250afea35907d1568611bc",
+    "reason": "Registry metadata failure cannot imply zero pinned variants. Accept npm's single version response or verified optional map, then wait for each pinned release. Fail the image job for unresolved versions.",
+    "test": "tests/native-codex-variant-installable-4055.test.mjs"
   },
   "src/ci-state/index.mjs": {
     "digest": "acc62d1d815e07db306422c0",

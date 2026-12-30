@@ -39,6 +39,7 @@ test('single-owner activation, failed staging, crash rollback and journal recove
         if (v === '5.0.0') throw new Error('download');
         return v;
       },
+      preflight: async () => {},
       check: async root => {
         if (root === '6.0.0' && ++probes === 2) throw Object.assign(new Error('health check refused', { cause: new Error('unknown reply') }), { stderr: 'access failed API_TOKEN=SYNTHETIC_SECRET_123456789' });
         if (root === '4.0.0') throw new Error('schema');
@@ -125,6 +126,7 @@ test('host, SSH and container clients use one supervisor even after a caller exi
       if (version === '2.0.0') await stage;
       return version;
     },
+    preflight: async () => {},
     check: async () => {},
     launch: file => fork(new URL('../experiments/issue-4452-controller.mjs', import.meta.url), [dir, file.startsWith(dir) ? '1.0.0' : file.split('/')[0]], { execArgv: [] }),
   });
@@ -312,6 +314,7 @@ test('a controller that exits unsuccessfully while draining cannot authorize a c
     base: dir,
     deadline: 4000,
     install: async (_, version) => version,
+    preflight: async () => {},
     check: async () => {},
     launch: file => fork(new URL('../experiments/issue-4452-controller.mjs', import.meta.url), [dir, file.startsWith(dir) ? '1.0.0' : file.split('/')[0]], { execArgv: [] }),
   });

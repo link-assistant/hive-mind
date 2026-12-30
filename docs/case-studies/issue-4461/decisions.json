@@ -612,9 +612,9 @@
     "test": "tests/hive-manager-archive-4108.test.mjs"
   },
   "src/hive-manager/maintenance/controller.mjs": {
-    "digest": "0d6f188f771b801d2a2343ab",
-    "reason": "Treat a crash during drain as a failed transfer and restore the selected release after the old poller exits.",
-    "test": "tests/issue-4452-controller.test.mjs"
+    "digest": "cb07f0c2c69550f75b110522",
+    "reason": "Treat a crash during drain as a failed transfer and restore the selected release after the old poller exits. Validate the selected configuration before boot, restoration and owner handover. Keep a healthy owner through invalid updates and delay offline recovery probes after a failed boot. Keep probe status and signal while omitting the absolute command path from diagnostics.",
+    "test": "tests/issue-4461-preflight.test.mjs"
   },
   "src/hive-manager/task/apply-start-command-fixes.sh": {
     "digest": "36eb94220b673e5cf1c3bdf4",
@@ -835,6 +835,16 @@
     "reason": "Read the versioned upstream skill inventory asynchronously. Preserve local edits on migration.",
     "test": "tests/issue-3785-stock-skills.test.mjs"
   },
+  "src/lib/agents/config/audit-inputs.mjs": {
+    "digest": "1ebb42df9d783fb99bb2ab56",
+    "reason": "Report a conventional path or the selector key without its value. Require a selected file, retain optional absence and reject unsafe or malformed input before any mutation.",
+    "test": "tests/issue-4461-preflight.test.mjs"
+  },
+  "src/lib/agents/config/audit-managed.mjs": {
+    "digest": "a84bdc130b2c397730ffdd5d",
+    "reason": "Diagnose empty, malformed or unsafe managed files using fixed relative names, withholding fragment names, parser details and administrator values.",
+    "test": "tests/issue-4461-preflight.test.mjs"
+  },
   "src/lib/agents/config/audit-paths.mjs": {
     "digest": "3a467d79f0a18db4fe2d23b9",
     "reason": "Separate audit path selection from startup effects. Preserve operator data on invalid input or a concurrent edit.",
@@ -851,8 +861,8 @@
     "test": "tests/issue-4461-preflight.test.mjs"
   },
   "src/lib/agents/config/startup.mjs": {
-    "digest": "adbcc65ea21e3e068741475e",
-    "reason": "Separate audit path selection from startup effects. Preserve operator data on invalid input or a concurrent edit.",
+    "digest": "e34e5c62c8c0354a44c24ce1",
+    "reason": "Separate audit path selection from startup effects. Preserve operator data on invalid input or a concurrent edit. Publish the audit diagnostic independently from raw failure messages. Use the candidate audit without repair before handover and preserve normal startup policy without a running owner.",
     "test": "tests/issue-4461-preflight.test.mjs"
   },
   "src/lib/agents/gemini/storage-admission.mjs": {

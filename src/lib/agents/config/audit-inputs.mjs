@@ -141,6 +141,7 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
     // A linked tool root or ancestor must never redirect recursive cleanup.
     await inspect(homeDir, 'dir');
     for (const { tool: name, configDir, additional } of scopes) {
+      diagnostic = '';
       category = name + ' directory';
       const inputs = TOOL_INPUTS[name];
       if (!inputs) continue;
@@ -163,19 +164,29 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
       const jsonTargets = new Set(inputs.json.map(targetPath));
       const selected = additional ? {} : selectedXdgToolConfig(name, env);
       if (selected.file) {
+        diagnostic = ' Tool ' + name + ', ' + selected.inlineKey.replace(/_CONTENT$/, '');
+        reason = 'UNSAFE_TYPE';
         await inspectAncestors(selected.file);
         jsonTargets.add(selected.file);
       }
       if (selected.inline) {
+        diagnostic = ' Tool ' + name + ', ' + selected.inlineKey;
+        reason = 'TOO_LARGE';
         if (Buffer.byteLength(selected.inline) > CONFIG_MAX_BYTES) throw unsafe();
+        reason = 'INVALID_FORMAT';
         validateJsonConfig(selected.inline, true);
       }
       const configTargets = [...jsonTargets, ...(inputs.text || []).map(targetPath), ...(name === 'codex' ? codexProfileConfigPaths({ configDir, fsImpl }) : [])];
       for (const target of configTargets) {
-        const relative = inputs.json.find(input => targetPath(input) === target);
-        diagnostic = relative ? ' Tool ' + name + ', ~/' + relative + ' (invalid, unsafe or unreadable)' : '';
+        const relative = [...inputs.json, ...(inputs.text || [])].find(input => targetPath(input) === target);
+        const location = target === selected.file ? selected.inlineKey.replace(/_CONTENT$/, '') : relative ? (additional ? 'override/' + path.basename(relative) : '~/' + relative) : 'profile.config.toml';
+        diagnostic = ' Tool ' + name + ', ' + location;
         category = name + (jsonTargets.has(target) ? ' JSON' : ' TOML');
         const info = await inspect(target, 'file');
+        if (!info && target === selected.file) {
+          reason = 'MISSING';
+          throw unsafe();
+        }
         if (!info) continue;
         reason = 'TOO_LARGE';
         if (info.size > BigInt(CONFIG_MAX_BYTES)) throw unsafe();
@@ -186,7 +197,7 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
           const content = await readBoundedConfig(handle);
           reason = 'INVALID_FORMAT';
           if (jsonTargets.has(target)) {
-            if (relative && !content.trim()) diagnostic = ' Tool ' + name + ', ~/' + relative + ' (empty JSON)';
+            if (!content.trim()) diagnostic += ' (empty JSON)';
             validateJsonConfig(content, target === selected.file || target.endsWith('.jsonc'));
           } else {
             // Validate the full document before building a repair plan.
@@ -231,6 +242,7 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
     if (error instanceof CodexStockBaselineError) throw error;
     const failure = unsafe();
     failure.code = reason;
+    failure.configDiagnostic = (diagnostic + ' [' + category + ' ' + reason + ']').trim();
     failure.message += diagnostic + ' [' + category + ' ' + reason + ']';
     throw failure;
   }

@@ -57,3 +57,83 @@ test('supervisor preflight uses the candidate audit without repairing or logging
   await assert.rejects(promisify(execFile)(process.execPath, [script('startup'), '--preflight', script('audit')], { env: { HOME: homeDir, PATH: process.env.PATH } }), error => /preflight failed.*antigravity.*INVALID_FORMAT/.test(error.stderr) && !error.stderr.includes('synthetic-secret'));
   assert.equal(await readFile(path, 'utf8'), '{"synthetic-secret":');
 });
+
+test('missing selected config is distinct from optional absence and never exposes the selector value', async t => {
+  const { homeDir } = await fixture(t);
+  const env = { LINK_ASSISTANT_AGENT_CONFIG: join(homeDir, 'secret-selector') };
+  await assert.rejects(runAgentConfigAudit({ tool: 'agent', homeDir, env, requireClean: true }), err => /LINK_ASSISTANT_AGENT_CONFIG.*MISSING/.test(err.message) && !err.message.includes('secret-selector'));
+  await runAgentConfigAudit({ tool: 'agent', homeDir, requireClean: true });
+});
+
+test('invalid standard TOML identifies its relative path without values', async t => {
+  const { homeDir } = await fixture(t);
+  await mkdir(join(homeDir, '.codex'));
+  await writeFile(join(homeDir, '.codex/config.toml'), '[secret-selector');
+  await assert.rejects(runAgentConfigAudit({ tool: 'codex', homeDir, requireClean: true }), err => /~\/.codex\/config.toml.*INVALID_FORMAT/.test(err.message) && !err.message.includes('secret-selector'));
+});
+
+test('invalid inputs prevent boot and handover without looping or dropping the old owner', { timeout: 15000 }, async t => {
+  const { homeDir: dir, path } = await fixture(t);
+  const { fork } = await import('node:child_process');
+  const { createController } = await import('../src/hive-manager/maintenance/controller.mjs');
+  await writeFile(join(dir, 'package.json'), '{"version":"1.0.0"}');
+  await writeFile(join(dir, 'state'), JSON.stringify({ active: ['worker'], queue: ['pending'] }));
+  let starts = 0,
+    checks = 0,
+    now = 1;
+  const controller = createController({
+    dir,
+    base: dir,
+    now: () => now,
+    install: async () => dir,
+    check: async () => {},
+    preflight: async () => {
+      checks++;
+      await runAgentConfigAudit({ tool: 'antigravity', homeDir: dir, autoRepair: false, requireClean: true });
+    },
+    launch: () => {
+      starts++;
+      return fork(new URL('../experiments/issue-4452-controller.mjs', import.meta.url), [dir, '1.0.0'], { execArgv: [] });
+    },
+  });
+  t.after(() => controller.shutdown());
+  await writeFile(path, '');
+  await controller.boot();
+  assert.equal(controller.status().phase, 'offline');
+  assert.match(controller.status().error, /mcp_config.json.*empty JSON/);
+  await controller.watch();
+  assert.equal(starts, 0);
+  assert.equal(checks, 1);
+  assert.equal(await readFile(path, 'utf8'), '');
+  await writeFile(path, '{}');
+  now += 60000;
+  await controller.watch();
+  const owner = controller.status();
+  assert.ok(owner.healthy);
+  assert.equal(starts, 1);
+  assert.equal(owner.running.active, 1);
+  await writeFile(path, '{"secret-selector":');
+  await assert.rejects(controller.operate('apply', '2.0.0'), /mcp_config.json.*INVALID_FORMAT/);
+  assert.equal(starts, 1);
+  assert.equal(controller.status().controller, owner.controller);
+  assert.equal(controller.status().healthy, true);
+  assert.doesNotMatch(JSON.stringify(controller.status()), /secret-selector/);
+  await controller.shutdown();
+});
+
+test('managed JSON reports file and failure category without administrator content', async t => {
+  const { homeDir, dir } = await fixture(t);
+  const path = join(dir, 'managed-settings.json');
+  const audit = () => runAgentConfigAudit({ tool: 'claude', homeDir, systemRoots: { claude: dir }, requireClean: true });
+  for (const [input, reason] of [
+    ['', 'EMPTY'],
+    ['{"manager-secret":', 'INVALID_FORMAT'],
+  ]) {
+    await writeFile(path, input);
+    await assert.rejects(audit(), err => err.configDiagnostic?.includes('managed-settings.json ' + reason) && !err.message.includes('manager-secret'));
+    assert.equal(await readFile(path, 'utf8'), input);
+  }
+  await rm(path);
+  await symlink(join(homeDir, 'manager-secret'), path);
+  await assert.rejects(audit(), err => /managed-settings.json UNSAFE_LINK/.test(err.configDiagnostic) && !err.message.includes('manager-secret'));
+});

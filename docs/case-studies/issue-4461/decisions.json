@@ -921,9 +921,9 @@
     "test": "tests/issue-4461-entrypoints.test.mjs"
   },
   "src/cli/hive.mjs": {
-    "digest": "5ba854cdab5c56061b181fa9",
-    "reason": "Warn when the finite cgroup budget per configured worker is below 2 GiB without overriding operator concurrency. Use the runtime main-module signal before processing help or version flags to prevent imports terminating a caller. Entry and symlink controls in issue-4461-entrypoints. Validate each issue against the selected host before archive and PR discovery. Unknown evidence records a discovery error, and a worker defers stale or unverified tasks without consuming an attempt.",
-    "test": "tests/issue-4461-hive-evidence.test.mjs"
+    "digest": "40a25bee50ceb175cb6aef12",
+    "reason": "Warn when the finite cgroup budget per configured worker is below 2 GiB without overriding operator concurrency. Use the runtime main-module signal before processing help or version flags to prevent imports terminating a caller. Entry and symlink controls in issue-4461-entrypoints. Validate each issue against the selected host before archive and PR discovery. Unknown evidence records a discovery error, and a worker defers stale or unverified tasks without consuming an attempt. Honor returned preflight stop reasons before entering monitoring, including if the exit handler returns.",
+    "test": "tests/issue-4461-cli-evidence.test.mjs"
   },
   "src/cli/solve.mjs": {
     "digest": "9194ce1b1631b6ee00972883",
@@ -2248,6 +2248,16 @@
     "reason": "Only explicit public visibility uses capped backoff. Unknown visibility stops and warns. A single tracked write requires a verified comment ID and failed reporting preserves the stop without publishing raw stderr. billing-limit-stop-2247 covers both visibility policies.",
     "test": "tests/issue-4461-automation.test.mjs"
   },
+  "src/lib/ci/local-ci-checks.mjs": {
+    "digest": "3f591b0cfbd2735a0f693206",
+    "reason": "Local discovery treats ENOENT alone as optional, surfaces denied or invalid manifests alongside available tool results and requires at least one passing check. Use fixed argv with cwd, keep tests and project hooks opt-in, and leave failed checks to the caller for repair.",
+    "test": "tests/issue-4461-cli-evidence.test.mjs"
+  },
+  "src/lib/ci/run-command.mjs": {
+    "digest": "31935248025340bdf08afe2a",
+    "reason": "CI command owner settles once for synchronous and asynchronous spawn failure and close. Preserve signal and buffered diagnostics, reject missing or conflicting exit receipts in strict jobs and never automatically replay possible writes.",
+    "test": "tests/issue-4461-cli-evidence.test.mjs"
+  },
   "src/lib/cli/args-overrides.mjs": {
     "digest": "1f112d2c23bbbcd264363aae",
     "reason": "Override merging preserves option priority and leaves positional data after the terminator unchanged. The merge is pure, absent overrides are an identity operation and caller validation owns invalid flags.",
@@ -2302,6 +2312,16 @@
     "digest": "ad24339a2dd0d0fa7b0d38b3",
     "reason": "Compare the actual module path for runtimes lacking the main signal. Bound dependency startup, propagate rejection and clear the timer on either outcome. This deadline stops the caller waiting and makes no claim to cancel installation.",
     "test": "tests/issue-4461-entrypoints.test.mjs"
+  },
+  "src/lib/cli/hive/screens.mjs": {
+    "digest": "fd935bb7f9ab2a4c75d871b3",
+    "reason": "GNU screen listing accepts an explicit no-sockets receipt. Abort the scan before acting on partial captures, report cleanup errors except already absent temporary files and return failure on any refused attach or exit request. A sent command cannot establish shell termination.",
+    "test": "tests/issue-4461-cli-evidence.test.mjs"
+  },
+  "src/lib/cli/hive/startup-checks.mjs": {
+    "digest": "1c6d4a97d2596267684dc005",
+    "reason": "System and connection refusal explicitly stop startup even if the exit callback returns. Preserve disk and router-specific exit decisions and intentionally requested skips.",
+    "test": "tests/issue-4461-cli-evidence.test.mjs"
   },
   "src/lib/cli/option-forwarding.mjs": {
     "digest": "7d52bf60ee1476e6c8df5ac6",

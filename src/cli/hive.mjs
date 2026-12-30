@@ -1261,31 +1261,33 @@ if (isRunningDirectly) {
       const { isAgentConfigAutoRepairEnabled, runAgentConfigAudit } = await import('../lib/agents/config/audit.mjs');
       await runAgentConfigAudit({ tool: argv.tool, env: process.env, autoRepair: !argv.dryRun && isAgentConfigAutoRepairEnabled({ argv }), requireClean: !argv.dryRun, log, verbose: argv.verbose });
     }
-    if (!dispatch) await startupChecksLib.runStartupChecks({ argv, log, safeExit, ensureDiskSpaceForWorker, checkSystem, validateToolConnection, validateClaudeConnection, EXIT_CODE_INSUFFICIENT_DISK_SPACE });
-    // Wrap monitor function with Sentry error tracking
-    const monitorWithSentry = !argv.sentry ? monitor : withSentry(monitor, 'hive.monitor', 'command');
-    // Start monitoring
-    try {
-      await monitorWithSentry();
-    } catch (error) {
-      reportError(error, {
-        context: 'hive_main',
-        operation: 'monitor_with_sentry',
-      });
-      await log(`\n❌ Fatal error: ${cleanErrorMessage(error)}`, { level: 'error' });
-      await log(`   📁 Full log file: ${absoluteLogPath}`, { level: 'error' });
-      await safeExit(1, 'Error occurred');
+    const stopped = !dispatch && (await startupChecksLib.runStartupChecks({ argv, log, safeExit, ensureDiskSpaceForWorker, checkSystem, validateToolConnection, validateClaudeConnection, EXIT_CODE_INSUFFICIENT_DISK_SPACE })).stopped;
+    if (!stopped) {
+      // Wrap monitor function with Sentry error tracking
+      const monitorWithSentry = !argv.sentry ? monitor : withSentry(monitor, 'hive.monitor', 'command');
+      // Start monitoring
+      try {
+        await monitorWithSentry();
+      } catch (error) {
+        reportError(error, {
+          context: 'hive_main',
+          operation: 'monitor_with_sentry',
+        });
+        await log(`\n❌ Fatal error: ${cleanErrorMessage(error)}`, { level: 'error' });
+        await log(`   📁 Full log file: ${absoluteLogPath}`, { level: 'error' });
+        await safeExit(1, 'Error occurred');
+      }
+      const finalStats = issueQueue.getStats(); // Issue #1718: surface worker failures via exit code
+      if (finalStats.failed > 0) await safeExit(1, `${finalStats.failed} task(s) failed (completed: ${finalStats.completed})`);
+      // Issue #2160: report an exhausted host disk as the environment problem it is, with its own
+      // exit code, instead of letting it be counted as "N task(s) failed". Genuine task failures are
+      // reported first above, because they say more about the run than the environment condition.
+      if (diskSpaceHalt) {
+        await safeExit(EXIT_CODE_INSUFFICIENT_DISK_SPACE, `${diskSpaceHalt} — ${finalStats.completed} task(s) completed, ${finalStats.queued} left queued (no task failures)`);
+      }
+      const outcome = runReport.getOutcome(issueQueue, { waitingIssues: relationsGate.getWaitingIssues(), dryRun: argv.dryRun });
+      if (outcome.exitCode) await safeExit(outcome.exitCode, outcome.message);
     }
-    const finalStats = issueQueue.getStats(); // Issue #1718: surface worker failures via exit code
-    if (finalStats.failed > 0) await safeExit(1, `${finalStats.failed} task(s) failed (completed: ${finalStats.completed})`);
-    // Issue #2160: report an exhausted host disk as the environment problem it is, with its own
-    // exit code, instead of letting it be counted as "N task(s) failed". Genuine task failures are
-    // reported first above, because they say more about the run than the environment condition.
-    if (diskSpaceHalt) {
-      await safeExit(EXIT_CODE_INSUFFICIENT_DISK_SPACE, `${diskSpaceHalt} — ${finalStats.completed} task(s) completed, ${finalStats.queued} left queued (no task failures)`);
-    }
-    const outcome = runReport.getOutcome(issueQueue, { waitingIssues: relationsGate.getWaitingIssues(), dryRun: argv.dryRun });
-    if (outcome.exitCode) await safeExit(outcome.exitCode, outcome.message);
   } catch (fatalError) {
     // Handle fatal errors during initialization or execution
     console.error('\n❌ Fatal error occurred during hive initialization or execution');

@@ -25,7 +25,7 @@ import { EXIT_CODE_ROUTER_AUTH_VIOLATION, formatRouterAuthViolation } from '../.
  * @param {Function} deps.validateClaudeConnection
  * @param {number} deps.EXIT_CODE_INSUFFICIENT_DISK_SPACE
  * @param {Function} [deps.formatReclaimable] renders the guard's reclaimable-space summary (#2187)
- * @returns {Promise<{skipped: boolean}>}
+ * @returns {Promise<{skipped: boolean,stopped?:string}>}
  */
 export async function runStartupChecks({ argv, log, safeExit, ensureDiskSpaceForWorker, checkSystem, validateToolConnection, validateClaudeConnection, EXIT_CODE_INSUFFICIENT_DISK_SPACE, formatReclaimable = formatReclaimableSpaceLines }) {
   if (argv.dryRun || argv.skipToolConnectionCheck || argv.toolConnectionCheck === false) {
@@ -56,6 +56,7 @@ export async function runStartupChecks({ argv, log, safeExit, ensureDiskSpaceFor
   const systemCheck = await checkSystem({ minDiskSpaceMB: startupRequiredDiskSpaceMB, minMemoryMB: 256 }, { log });
   if (!systemCheck.success) {
     await safeExit(1, 'System resource check failed');
+    return { skipped: false, stopped: 'system_check_failed' };
   }
 
   // Validate the selected AI tool connection before starting monitoring with the same model that will be used
@@ -71,6 +72,7 @@ export async function runStartupChecks({ argv, log, safeExit, ensureDiskSpaceFor
   if (!isToolConnected) {
     await log(`❌ Cannot start monitoring without ${argv.tool || 'claude'} connection`, { level: 'error' });
     await safeExit(1, 'Error occurred');
+    return { skipped: false, stopped: 'connection_failed' };
   }
 
   return { skipped: false };

@@ -1283,10 +1283,35 @@
     "reason": "Validate native link metadata before filtering a pull list by closing reference or returning a requested PR body. Keep issue and PR mutations separate even for identical local numbers. Reject wrong types before merge or ready. The hosting command suites also check native route selection, field mapping, credential isolation, forks, label writes and pagination. Unsupported commands surface as errors.",
     "test": "tests/issue-4461-hosting-methods.test.mjs"
   },
+  "src/lib/git-hosting/context.mjs": {
+    "digest": "1f83c4e842eaa83f20850dd0",
+    "reason": "Async context isolates concurrent providers and repository URL builders. CLI target validation rejects malformed cloud targets. Unconfigured requests retain GitHub as the default. Conversation URLs distinguish issue and PR identifiers on other providers.",
+    "test": "tests/test-git-hosting-workflows.mjs"
+  },
   "src/lib/git-hosting/hierarchy.mjs": {
     "digest": "bd4078fafdf182db8cc72725",
     "reason": "GitLab hierarchy reads require stable work item IDs, complete page information and progress without cycles. Verify attachment by rereading the same parent and child after a successful or lost mutation. An existing link prevents a duplicate write. Bitbucket parent markers must be reciprocal. The hosting workflow tests also exercise reopen events separately from blockers.",
     "test": "tests/issue-4461-hierarchy.test.mjs"
+  },
+  "src/lib/git-hosting/hosts.mjs": {
+    "digest": "fa886bbb88afe7b9ae506ed8",
+    "reason": "Cloud host and token allowlists keep credentials and fork configuration scoped. Invalid paths, namespaces and numbers cannot become valid cloud links. Unrecognized input returns null for the separate GitHub parser. Comment handles require the original URL prefix.",
+    "test": "tests/test-git-hosting-workflows.mjs"
+  },
+  "src/lib/git-hosting/index.mjs": {
+    "digest": "d4a8fa8d45140533b54b57af",
+    "reason": "The provider registry selects by recognized host or a valid repository shorthand. Unknown registry entries return null and URL support requires a matching parser. Provider construction alone performs no network operation.",
+    "test": "tests/test-git-hosting-workflows.mjs"
+  },
+  "src/lib/git-hosting/merge.mjs": {
+    "digest": "7fac1a6b9f5f3a419dec2a3d",
+    "reason": "Hosting merge requires native identity, open state and a complete head. Supply the observed head to GitHub and GitLab, issue one write and check state, SHA and both branch names on independent readback for every host. Bitbucket can race the request. An observed effect without a matching response carries acknowledged=false.",
+    "test": "tests/issue-4461-hosting-receipts.test.mjs"
+  },
+  "src/lib/git-hosting/provider.mjs": {
+    "digest": "2940ffc5cad5d421168f4e1d",
+    "reason": "Hosting provider validates numeric routes, user or installation identity, project cursors, comment edit receipts and merge outcomes. Missing CLI availability is distinct from failed authentication. Local archive reads and fresh clones propagate failure. Explicit 404 handles absent files and group fallback. Assignment failure after PR creation reports the PR without replay. The hosting workflow, forks and review state tests cover provider-specific options and permission reads.",
+    "test": "tests/issue-4461-hosting-receipts.test.mjs"
   },
   "src/lib/git-hosting/records.mjs": {
     "digest": "902dedb1ecdebc5d6cad89eb",
@@ -1302,6 +1327,11 @@
     "digest": "cece14591bc9daab1900517a",
     "reason": "Keep native gh fallback detection and validate provider project paths before direct Git transfers. Stream stderr for counters and empty remotes.",
     "test": "tests/issue-4461-checkout.test.mjs"
+  },
+  "src/lib/git-hosting/transport.mjs": {
+    "digest": "270877c3599bdbcf2be6e500",
+    "reason": "Provider transport bounds CLI execution and HTTP reads, only falls back for missing features or auth before dispatch, rejects partial API errors without replay and scopes pagination to the selected endpoint. Preserve API status and retry hints without response bodies. Signed job logs omit credentials and Bitbucket redirects recheck origin.",
+    "test": "tests/issue-4461-hosting-receipts.test.mjs"
   },
   "src/lib/git-hosting/urls.mjs": {
     "digest": "fd8f078b4b20d5b0eb6f98ec",

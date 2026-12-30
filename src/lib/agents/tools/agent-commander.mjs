@@ -7,7 +7,6 @@ import { observeWorker, withWorkerCheckpoint } from '../../cli/tasks/worker-chec
 import { isRetryProgressEvent } from './runtime/retry-progress.mjs';
 import { nativeCodexFlags, reasoningFlags, tierFlags } from '../codex/cli-flags.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
-import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { buildGeolocationEnv, buildCodexGeolocationConfigArgs, withGeolocationPolicy } from '../../prompts/geolocation-policy.mjs';
 import { formatCost } from '../../github/cost-info.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
@@ -32,7 +31,7 @@ import { detectUsageLimit } from '../../limits/usage-limit.mjs';
 import { isRecoverableAgentToolError } from '../error-events.mjs';
 import { applyServedModelPricing } from '../../formal-ai/pricing.mjs'; // Issue #2119, #3279
 import { getCacheReadTokenCount, getCumulativeContextInputTokens, getOutputTokenCount } from '../../prompts/context-fill.mjs';
-import { stageAgentChanges, ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from '../ai-tool-scratch.mjs';
+import { createUncommittedChangesCheck } from './runtime/uncommitted-changes.mjs';
 import { CLAUDE_MEMORY_DISABLE_ENV, buildCodexMemoryDisableConfigArgs, isAgentMemoryDisabled } from '../memory-policy.mjs'; // Issue #2178
 import { buildCodexAuxiliaryDisableConfigArgs, buildCodexEssentialFeatureConfigArgs, isAuxiliaryModelCallsDisabled } from '../auxiliary-model-calls-policy.mjs'; // Issue #2236, #2406
 import { logFinalPrompts } from '../../logging/prompt-log.mjs';
@@ -523,43 +522,4 @@ export const executeWithAgentCommander = async params => {
   return dryRun ? run() : withWorkerCheckpoint(params, run);
 };
 
-export const checkForUncommittedChanges = async (tempDir, owner, repo, branchName, $, log = defaultLog, autoCommit = false, autoRestartEnabled = true) => {
-  await log('\n🔍 Checking for uncommitted changes...');
-  // Issue #2119: AI tools leave scratch state (.formal-ai/, .playwright-mcp/) in
-  // the workspace. Ignoring it here keeps it out of both this check and 'git add -A'.
-  await ensureAiToolScratchIgnored(tempDir, log);
-  const gitStatusResult = await $({ cwd: tempDir })`git status --porcelain 2>&1`;
-  const statusOutput = filterAiToolScratchFromStatus(gitStatusResult.stdout?.toString().trim() || '');
-
-  if (!statusOutput) {
-    await log('✅ No uncommitted changes found');
-    return false;
-  }
-
-  await log('📝 Found uncommitted changes');
-  await log('Changes:');
-  for (const line of statusOutput.split('\n')) await log(`   ${line}`);
-
-  if (autoCommit) {
-    await log('💾 Auto-committing changes (--auto-commit-uncommitted-changes is enabled)...');
-    const addResult = await stageAgentChanges({ $, tempDir, log });
-    if (addResult.code === 0) {
-      const commitResult = await $({ cwd: tempDir })`git commit -m ${'Auto-commit: Changes made through agent-commander during problem-solving session'}`;
-      if (commitResult.code === 0) {
-        const pushResult = await $({ cwd: tempDir })`git push origin ${branchName} 2>&1`;
-        await log(pushResult.code === 0 ? '✅ Changes pushed successfully' : `⚠️ Warning: Could not push changes: ${commandOutput(pushResult)}`, { level: pushResult.code === 0 ? 'info' : 'warning' });
-      }
-    }
-    return false;
-  }
-
-  if (autoRestartEnabled) {
-    await log('\n⚠️  IMPORTANT: Uncommitted changes detected!');
-    await log('   The agent-commander controlled tool made changes that were not committed.');
-    await log('\n🔄 AUTO-RESTART: Restarting the tool to handle uncommitted changes...\n');
-    return true;
-  }
-
-  await log('\n⚠️  Uncommitted changes detected but auto-restart is disabled.');
-  return false;
-};
+export const checkForUncommittedChanges = createUncommittedChangesCheck('agent-commander', defaultLog);

@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
-import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { runAutonomousTask } from '../../cli/tasks/autonomous-task.mjs';
 import { buildGeolocationEnv, withGeolocationPolicy } from '../../prompts/geolocation-policy.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
@@ -37,7 +36,7 @@ import { checkPlaywrightMcpPackageAvailability } from '../../playwright/mcp.mjs'
 import { classifyRetryableError, createTransientRetryBudget, prepareRetryAfterError, retryTransientFailure, waitWithCountdown } from './runtime/retry.mjs';
 import { createRetryProgressObserver } from './runtime/retry-progress.mjs';
 import { getCumulativeContextInputTokens, toTokenCount } from '../../prompts/context-fill.mjs';
-import { stageAgentChanges, ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from '../ai-tool-scratch.mjs';
+import { createUncommittedChangesCheck } from './runtime/uncommitted-changes.mjs';
 import { getTerminalEventCompletionHealth } from './runtime/run-health.mjs'; // Issue #1990
 import { takeJsonRecords } from '../../runtime/json-stream.mjs'; // Issue #2119
 import { createToolCallLoopGuard, resolveRepeatedToolCallLimit } from './runtime/call-loop-guard.mjs'; // Issue #2316, #2395
@@ -774,93 +773,7 @@ const runTask = async (params, taskEnv) => {
   return await executeWithRetry();
 };
 
-export const checkForUncommittedChanges = async (tempDir, owner, repo, branchName, $, log, autoCommit = false, autoRestartEnabled = true) => {
-  await log('\n🔍 Checking for uncommitted changes...');
-  // Issue #2119: AI tools leave scratch state (.formal-ai/, .playwright-mcp/) in
-  // the workspace. Ignoring it here keeps it out of both this check and 'git add -A'.
-  await ensureAiToolScratchIgnored(tempDir, log);
-  try {
-    const gitStatusResult = await $({ cwd: tempDir })`git status --porcelain 2>&1`;
-
-    if (gitStatusResult.code === 0) {
-      const statusOutput = filterAiToolScratchFromStatus(gitStatusResult.stdout.toString().trim());
-
-      if (statusOutput) {
-        await log('📝 Found uncommitted changes');
-        await log('Changes:');
-        for (const line of statusOutput.split('\n')) {
-          await log(`   ${line}`);
-        }
-
-        if (autoCommit) {
-          await log('💾 Auto-committing changes (--auto-commit-uncommitted-changes is enabled)...');
-
-          const addResult = await stageAgentChanges({ $, tempDir, log });
-          if (addResult.code === 0) {
-            const commitMessage = 'Auto-commit: Changes made by Gemini during problem-solving session';
-            const commitResult = await $({ cwd: tempDir })`git commit -m ${commitMessage}`;
-
-            if (commitResult.code === 0) {
-              await log('✅ Changes committed successfully');
-
-              const pushResult = await $({ cwd: tempDir })`git push origin ${branchName} 2>&1`;
-
-              if (pushResult.code === 0) {
-                await log('✅ Changes pushed successfully');
-              } else {
-                await log(`⚠️ Warning: Could not push changes: ${commandOutput(pushResult)}`, {
-                  level: 'warning',
-                });
-              }
-            } else {
-              await log(`⚠️ Warning: Could not commit changes: ${commitResult.stderr?.toString().trim()}`, {
-                level: 'warning',
-              });
-            }
-          } else {
-            await log(`⚠️ Warning: Could not stage changes: ${addResult.stderr?.toString().trim()}`, {
-              level: 'warning',
-            });
-          }
-          return false;
-        }
-
-        if (autoRestartEnabled) {
-          await log('');
-          await log('⚠️  IMPORTANT: Uncommitted changes detected!');
-          await log('   Gemini made changes that were not committed.');
-          await log('');
-          await log('🔄 AUTO-RESTART: Restarting Gemini to handle uncommitted changes...');
-          await log('   Gemini will review the changes and decide what to commit.');
-          await log('');
-          return true;
-        }
-
-        await log('');
-        await log('⚠️  Uncommitted changes detected but auto-restart is disabled.');
-        await log('   Use --auto-restart-on-uncommitted-changes to enable or commit manually.');
-        await log('');
-        return false;
-      }
-
-      await log('✅ No uncommitted changes found');
-      return false;
-    }
-
-    await log(`⚠️ Warning: Could not check git status: ${gitStatusResult.stderr?.toString().trim()}`, {
-      level: 'warning',
-    });
-    return false;
-  } catch (gitError) {
-    reportError(gitError, {
-      context: 'check_uncommitted_changes_gemini',
-      tempDir,
-      operation: 'git_status_check',
-    });
-    await log(`⚠️ Warning: Error checking for uncommitted changes: ${gitError.message}`, { level: 'warning' });
-    return false;
-  }
-};
+export const checkForUncommittedChanges = createUncommittedChangesCheck('Gemini');
 
 export default {
   validateGeminiConnection,

@@ -446,7 +446,7 @@ export default { BUILD_OUTPUT_DIR_PATTERN, RECOVERY_BRANCH_ENV, classifyUntracke
 export async function verifyPreservationPush({ commit, ref, read, send, canCreate = false, expected }) {
   let result = await send();
   for (let attempt = 0; attempt < 2; attempt++) {
-    if (result.code !== 0 && !networkFailure(result, { write: true, cli: true }).transient) return result;
+    if (result.code !== 0 && !result.unconfirmed && !networkFailure(result, { write: true, cli: true }).transient) return result;
     const probe = await read();
     if (!completeGitOutput(probe)) break;
     const actual = probe.stdout?.toString().trim();

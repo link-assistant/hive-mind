@@ -4,7 +4,6 @@ import { captureFailureTrace } from '../codex/failure-trace.mjs';
 import { describeAgentLimit } from '../codex/agent-limit-log.mjs';
 import { codexCliVersion, supportsCodexFlags, nativeCodexFlags, reasoningFlags, tierFlags } from '../codex/cli-flags.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
-import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { recordThinking } from '../effective-thinking.mjs';
 import { formatCost } from '../../github/cost-info.mjs';
 import { runAutonomousTask } from '../../cli/tasks/autonomous-task.mjs';
@@ -73,7 +72,7 @@ import { createCodexResumeRolloutCheck } from '../codex/sessions.mjs'; // Issue 
 import { resolveCodexExitUsageLimit } from '../codex/rollout-usage-limit.mjs'; // Issue #3570
 import { createPullRequestBaseBranchCommandIntervention } from '../../github/pulls/pr-base-command-intervention.mjs';
 import Decimal from 'decimal.js-light';
-import { stageAgentChanges, ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from '../ai-tool-scratch.mjs';
+import { createUncommittedChangesCheck } from './runtime/uncommitted-changes.mjs';
 import { CODEX_CACHE_READ_USAGE_PATHS, CODEX_CACHE_WRITE_USAGE_PATHS, CODEX_MODEL_DIAGNOSTIC_PATHS, CODEX_REASONING_USAGE_PATHS, CODEX_USAGE_FIELD_NAMES, createCodexTokenFieldAvailability, getFirstObservedNumber, hasAnyObservedPath, hasOwnPath } from '../codex/runtime/usage-fields.mjs';
 const CODEX_LONG_CONTEXT_PRICE_THRESHOLD = 272000;
 const getCodexExecEnv = (verbose = false) => (verbose ? { ...process.env, RUST_LOG: 'debug' } : { ...process.env });
@@ -1193,85 +1192,7 @@ const runTask = async (params, taskEnv) => {
   // Start the execution with retry logic; attribution is finalized on every path (issue #3279)
   return await executeWithRetry().finally(() => codexAttribution.finalize({ branchName }));
 };
-export const checkForUncommittedChanges = async (tempDir, owner, repo, branchName, $, log, autoCommit = false, autoRestartEnabled = true) => {
-  // Similar to Claude and OpenCode version, check for uncommitted changes
-  await log('\n🔍 Checking for uncommitted changes...');
-  // Issue #2119: keep AI tool scratch state out of this check and of `git add -A`.
-  await ensureAiToolScratchIgnored(tempDir, log);
-  try {
-    const gitStatusResult = await $({ cwd: tempDir })`git status --porcelain 2>&1`;
-    if (gitStatusResult.code === 0) {
-      const statusOutput = filterAiToolScratchFromStatus(gitStatusResult.stdout.toString().trim());
-      if (statusOutput) {
-        await log('📝 Found uncommitted changes');
-        await log('Changes:');
-        for (const line of statusOutput.split('\n')) {
-          await log(`   ${line}`);
-        }
-        if (autoCommit) {
-          await log('💾 Auto-committing changes (--auto-commit-uncommitted-changes is enabled)...');
-
-          const addResult = await stageAgentChanges({ $, tempDir, log });
-          if (addResult.code === 0) {
-            const commitMessage = 'Auto-commit: Changes made by Codex during problem-solving session';
-            const commitResult = await $({ cwd: tempDir })`git commit -m ${commitMessage}`;
-            if (commitResult.code === 0) {
-              await log('✅ Changes committed successfully');
-              const pushResult = await $({ cwd: tempDir })`git push origin ${branchName} 2>&1`;
-              if (pushResult.code === 0) {
-                await log('✅ Changes pushed successfully');
-              } else {
-                await log(`⚠️ Warning: Could not push changes: ${commandOutput(pushResult)}`, {
-                  level: 'warning',
-                });
-              }
-            } else {
-              await log(`⚠️ Warning: Could not commit changes: ${commitResult.stderr?.toString().trim()}`, {
-                level: 'warning',
-              });
-            }
-          } else {
-            await log(`⚠️ Warning: Could not stage changes: ${addResult.stderr?.toString().trim()}`, {
-              level: 'warning',
-            });
-          }
-          return false;
-        } else if (autoRestartEnabled) {
-          await log('');
-          await log('⚠️  IMPORTANT: Uncommitted changes detected!');
-          await log('   Codex made changes that were not committed.');
-          await log('');
-          await log('🔄 AUTO-RESTART: Restarting Codex to handle uncommitted changes...');
-          await log('   Codex will review the changes and decide what to commit.');
-          await log('');
-          return true;
-        } else {
-          await log('');
-          await log('⚠️  Uncommitted changes detected but auto-restart is disabled.');
-          await log('   Use --auto-restart-on-uncommitted-changes to enable or commit manually.');
-          await log('');
-          return false;
-        }
-      } else {
-        await log('✅ No uncommitted changes found');
-        return false;
-      }
-    } else {
-      await log(`⚠️ Warning: Could not check git status: ${gitStatusResult.stderr?.toString().trim()}`, {
-        level: 'warning',
-      });
-      return false;
-    }
-  } catch (gitError) {
-    reportError(gitError, {
-      context: 'check_uncommitted_changes_codex',
-      tempDir,
-      operation: 'git_status_check',
-    });
-    await log(`⚠️ Warning: Error checking for uncommitted changes: ${gitError.message}`, { level: 'warning' });
-    return false;
-  }
-};
+export const checkForUncommittedChanges = createUncommittedChangesCheck('Codex');
 // Export all functions as default object too
 export default {
   validateCodexConnection,

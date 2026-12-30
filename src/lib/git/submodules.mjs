@@ -3,11 +3,12 @@
 // the upstream named by the parent.
 import { lstat, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
+import { completeGitOutput } from './verified-output.mjs';
 
-const text = result => (result.code === 0 ? result.stdout.toString().trim() : '');
+const text = result => (completeGitOutput(result) ? result.stdout.toString().trim() : '');
 const records = result => result.stdout.toString().split('\0').filter(Boolean);
 const checked = result => {
-  if (result.code !== 0) throw new Error('Submodule inspection failed');
+  if (!completeGitOutput(result)) throw new Error('Submodule inspection failed');
   return records(result);
 };
 const runner = ($, cwd) => $({ cwd, mirror: false, signal: AbortSignal.timeout(60000) });
@@ -57,12 +58,12 @@ export async function inspectSubmodules({ tempDir, $, depth = 0, verify = false 
     const trusted = Boolean(registered && declared === registered && fetch === registered && push === registered && !push.includes('\n'));
     const changes = checked(await child`git status --porcelain --untracked-files=all --no-renames -z`);
     const local = await child`git rev-list HEAD --branches --not --remotes`;
-    if (local.code !== 0) throw new Error('Cannot inspect submodule history');
+    if (!completeGitOutput(local)) throw new Error('Cannot inspect submodule history');
     const commits = text(local).split('\n').filter(Boolean);
     let published = false;
     if (verify && trusted) {
       const remote = await child`git ls-remote --refs origin`;
-      if (remote.code === 0) {
+      if (completeGitOutput(remote)) {
         const advertised = new Set(
           remote.stdout
             .toString()

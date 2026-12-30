@@ -1,3 +1,4 @@
+import { createUncommittedChangesCheck } from './runtime/uncommitted-changes.mjs';
 import { fillQuotaReset } from './antigravity-quota.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { playwrightMcpOptions } from '../../playwright/mcp-options.mjs';
@@ -582,3 +583,5 @@ const runTask = async (params, taskEnv) => {
     if (toolWorkspace) await rm(toolWorkspace, { recursive: true, force: true }).catch(error => log(`⚠️ Could not remove Antigravity's temporary tool workspace: ${error.message}`));
   }
 };
+
+export const checkForUncommittedChanges = createUncommittedChangesCheck('Antigravity');

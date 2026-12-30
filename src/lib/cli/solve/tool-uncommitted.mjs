@@ -1,4 +1,5 @@
 const TOOL_MODULES = {
+  antigravity: '../../agents/tools/antigravity.mjs',
   agent: '../../agents/tools/agent.mjs',
   codex: '../../agents/tools/codex.mjs',
   gemini: '../../agents/tools/gemini.mjs',

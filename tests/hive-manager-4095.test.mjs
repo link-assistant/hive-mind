@@ -659,11 +659,11 @@ if [[ "$1" == api ]]; then
     echo 'API rate limit exceeded. Retry-After: 3600' >&2
     exit 1
   fi
-  if [[ "$6" == search/issues ]]; then echo '[{"items":[]}]'; else echo '[]'; fi
+  if [[ "$6" == repos/example/project/issues/43 ]]; then cat receipt; elif [[ "$6" == search/issues ]]; then echo '[{"incomplete_results":false,"total_count":0,"items":[]}]'; else echo '[]'; fi
 else
   [[ "$1" == issue ]] || exit 1
   echo created >> called
-  if [[ -n "\${ACCEPT:-}" ]]; then echo https://github.com/example/project/issues/43; else exit 1; fi
+  if [[ -n "\${ACCEPT:-}" ]]; then node -e 'console.log(JSON.stringify({html_url:"https://github.com/example/project/issues/43",title:process.argv[1],body:process.argv[2]}))' -- "$4" "\${@: -1}" > receipt; echo https://github.com/example/project/issues/43; else exit 1; fi
 fi`
   );
   const state = join(cwd, 'state');
@@ -696,7 +696,7 @@ test('a lost issue response is recovered before search indexing without a second
 case "$1" in
   api)
     case "$6" in
-      search/issues) echo '[{"items":[]}]' ;;
+      search/issues) echo '[{"incomplete_results":false,"total_count":0,"items":[]}]' ;;
       repos/example/project/issues) echo '[{"number":42,"body":"<!-- hive-manager-task: ${uuid}/1 -->"}]' ;;
       *) exit 1 ;;
     esac ;;
@@ -732,13 +732,14 @@ test('task incidents publish reviewed historical evidence and keep retries idemp
 case "$1 $2" in
   'api --hostname')
     case "$6" in
-      search/issues) printf '[{"incomplete_results":false,"items":[]}]\\n' ;;
+      search/issues) printf '[{"incomplete_results":false,"total_count":0,"items":[]}]\\n' ;;
+      repos/example/project/issues/17|repos/example/project/issues/comments/19) cat receipt ;;
       repos/example/project/issues/18|repos/example/project/issues/19) printf '{"number":%s,"state":"%s"}\\n' "\${6##*/}" "\${ISSUE_STATE:-open}" ;;
       repos/example/project/issues/18/comments*) printf '[[]]\\n' ;;
       *) exit 1 ;;
     esac ;;
-  'issue create') printf 'created\\n' >> called; printf 'https://github.com/example/project/issues/17\\n' ;;
-  'issue comment') [[ $3 == 18 ]]; printf 'commented\\n' >> called; printf 'https://github.com/example/project/issues/18#issuecomment-19\\n' ;;
+  'issue create') printf 'created\\n' >> called; node -e 'console.log(JSON.stringify({html_url:"https://github.com/example/project/issues/17",title:process.argv[1],body:process.argv[2]}))' -- "$4" "\${@: -1}" > receipt; printf 'https://github.com/example/project/issues/17\\n' ;;
+  'issue comment') [[ $3 == 18 ]]; printf 'commented\\n' >> called; node -e 'console.log(JSON.stringify({html_url:"https://github.com/example/project/issues/18#issuecomment-19",title:process.argv[1],body:process.argv[2]}))' -- "$4" "\${@: -1}" > receipt; printf 'https://github.com/example/project/issues/18#issuecomment-19\\n' ;;
   *) exit 1 ;;
 esac`
   );

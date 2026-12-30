@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { incidentGitHub, withIncidentDeadline } from './incident.mjs';
 import { resolveBotStateDir } from '../../sessions/store.mjs';
 import { withStateLock } from '../../runtime/state-lock.mjs';
-import { reportUrl } from './issue-history.mjs';
+import { githubIssueJson, reportUrl } from './issue-history.mjs';
 
 export function withIncidentLock(name, operation) {
   const trace = process.env.HIVE_MIND_VERBOSE === '1' ? message => console.warn(message) : null;
@@ -29,6 +29,9 @@ export async function postIncident({ destination, followUp, title, body }) {
   const stdout = await incidentGitHub(['issue', ...action, '--repo', `github.com/${destination}`, '--body', body]);
   const url = publicationUrl(destination, followUp, stdout);
   if (!url) throw new Error('GitHub returned no confirmed incident URL.');
+  const target = followUp === undefined ? url.split('/').at(-1) : 'comments/' + url.split('#issuecomment-').at(-1);
+  const receipt = await githubIssueJson([`repos/${destination}/issues/${target}`]);
+  if (receipt?.html_url !== url || receipt.body !== body || (followUp === undefined && (receipt.pull_request || receipt.title !== title))) throw new Error('GitHub could not confirm incident contents.');
   return url;
 }
 

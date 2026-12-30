@@ -256,7 +256,7 @@ esac`
   write('comments', [[{ body: `<!-- hive-manager-task: ${id(1)}/2 -->`, html_url: routedUrl }]]);
   assert.equal(preview(related).reconciliation.url, routedUrl);
   write('comments', [[]]);
-  write('results', [{ items: [{ number: 7, comments: 1, body: `<!-- auto-fix-key: ${id(1)}#20 -->` }] }]);
+  write('results', [{ total_count: 1, incomplete_results: false, items: [{ number: 7, comments: 1, body: `<!-- auto-fix-key: ${id(1)}#20 -->` }] }]);
   assert.equal(preview([...base, '--reconcile']).reconciliation.state, 'unreported');
   const commentUrl = `${legacyUrl}#issuecomment-111`;
   write('comments', [[{ html_url: commentUrl, body: `<!-- auto-fix-key: ${id(1)}#2 -->` }]]);

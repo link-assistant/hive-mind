@@ -3571,6 +3571,21 @@
     "reason": "Select literal argv for interactive login, status or a single smoke request. Reject unknown operations before dispatch. Return provider status to the operator without repeating a login.",
     "test": "tests/hive-manager-auth-4095.test.mjs"
   },
+  "src/lib/github/manager/incident-publication.mjs": {
+    "digest": "b1706f28d0548e65b932ccd8",
+    "reason": "A pending intent survives failed or ambiguous publication. Only a destination-scoped URL and a separate matching issue or comment readback confirm the reviewed content. Corrupt local receipts fail closed, and the owner lock serializes reconciliation.",
+    "test": "tests/incident-recovery-4358.test.mjs"
+  },
+  "src/lib/github/manager/incident.mjs": {
+    "digest": "e9056fb866c4f5b9d18a15f6",
+    "reason": "Incident requests share a bounded deadline and abort by killing timed-out gh processes. Backoff for reads and proven connection failures respects that deadline. Writes with an unknown outcome require marker reconciliation, and diagnostics exclude arguments.",
+    "test": "tests/incident-recovery-4358.test.mjs"
+  },
+  "src/lib/github/manager/issue-history.mjs": {
+    "digest": "3e678ba86a798dab8fc0692b",
+    "reason": "Reconciliation distinguishes malformed search results, duplicate or missing items and mismatched comment targets from a confirmed empty result. Legacy evidence stays scoped to the destination and attempt. A release 404 leaves release time unknown and other errors propagate.",
+    "test": "tests/incident-recovery-4358.test.mjs"
+  },
   "src/lib/github/merge/auto-merge-attempt.mjs": {
     "digest": "bf81159f4d6ebe381050ee43",
     "reason": "A CI stop or unverified revision blocks the attempt. Restore a rejected draft once only after a definite refusal. Check the same revision again, stop on uncertain results and warn if the merge notice fails. Merge notice verification is shared with the watch loop. Use post-CI issue state and propagate the prerequisite option through draft recovery. Check all pages before attaching a new held notice. A prior matching status is reconciled by ID. On ambiguity log a warning and stop without another write. A one-shot closure may only permit manual merge after checking for simultaneous prerequisites. Respect the explicit opt-out and propagate any unverifiable reads.",

@@ -70,7 +70,8 @@ if (args[0] === 'api') {
   else {
     const path = endpoint.split('/');
     const number = Number(path[4]);
-    if (path[5]?.startsWith('comments?')) emit([read('comments-' + number, [])]);
+    if(path[4]==='comments') emit(read('last-comment',{}));
+    else if (path[5]?.startsWith('comments?')) emit([read('comments-' + number, [])]);
     else emit(read('issue-' + number, { number, state: 'open', comments: 0 }));
   }
 } else if (args[0] === 'issue') {
@@ -81,6 +82,7 @@ if (args[0] === 'api') {
   posts.push({ action: args[1], body, url });
   fs.writeFileSync('posts', JSON.stringify(posts));
   const isComment = args[1] === 'comment';
+  fs.writeFileSync(isComment?'last-comment':'issue-'+number,JSON.stringify({number,state:'open',title:args[3],html_url:url,body}));
   const evidenceFile = isComment ? 'comments-' + number : 'recent';
   fs.writeFileSync(evidenceFile, JSON.stringify([...read(evidenceFile, []), { number, html_url: url, body }]));
   if ((process.env.LOSE_COMMENT_RESPONSE && isComment) || (process.env.LOSE_CREATE_RESPONSE && !isComment)) process.exit(1);

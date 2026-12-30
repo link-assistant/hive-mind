@@ -811,8 +811,8 @@
     "test": "tests/issue-4461-workflow-evidence.test.mjs"
   },
   "src/ci-state/lib/provider.mjs": {
-    "digest": "734f7159e8e5707c53078d36",
-    "reason": "Differentiate a provider capacity rejection from a scheduled job. A pending run with no job start is bounded separately. Reject error pages, duplicate IDs, incomplete totals and mismatched workflow commit or branch before evaluating a queue gate. Actions list responses require complete unique identities, known states and paths before consumers may treat a repository as having no active workflows.",
+    "digest": "bf26ea1d7a39217e028ddb26",
+    "reason": "Differentiate a provider capacity rejection from a scheduled job. A pending run with no job start is bounded separately. Reject error pages, duplicate IDs, incomplete totals and mismatched workflow commit or branch before evaluating a queue gate. Actions list responses require complete unique identities, known states and paths before consumers may treat a repository as having no active workflows. Apply the same count, identity and API error checks to a repository-wide Actions query as to a head or branch query. Exercise empty and truncated pages in issue-4461-repo-actions.",
     "test": "tests/issue-4091-unstarted-ci-runs.test.mjs"
   },
   "src/ci-state/lib/pull-request-ci.mjs": {
@@ -2950,6 +2950,11 @@
     "digest": "e7fc3a1ac63b76450601928e",
     "reason": "Merge reporting owns the scoped paginated read, identity check and bounded reread. Unknown authors, moved targets, changed bodies or lost edit receipts stop the write path. Keep the attached log and never fall back to a second send after an uncertain update. A restart only updates an existing notice for a matching merged PR with a valid head, without claiming automatic merge or issue closure.",
     "test": "tests/issue-4461-merge-notice.test.mjs"
+  },
+  "src/lib/github/merge/repo-actions.mjs": {
+    "digest": "9c2bc9ebdc55c438e5aee3b8",
+    "reason": "Merge monitoring reads complete status inventories, compares GitHub PR base and head with the expected total beyond the 250-commit connection, and validates routed histories. Missing heads, duplicate or partial pages and failed workflow lookups cannot grant consensus. Shared read retries handle interruptions, denials stop the wait, cancellation stops further status probes, and a failed progress callback warns without changing the evidence.",
+    "test": "tests/issue-4461-repo-actions.test.mjs"
   },
   "src/lib/github/merge/unsafe-merge.mjs": {
     "digest": "c345bf2edd3e637f163d5a63",

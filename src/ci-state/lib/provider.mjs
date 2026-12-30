@@ -31,8 +31,8 @@ export function workflowInventory(pages, repository) {
   return workflows;
 }
 
-export function workflowRunsForRef(pages, { sha, branch }) {
-  const runs = inventory(pages, 'workflow_runs', sha || branch);
+export function workflowRunsForRef(pages, { sha, branch, repository }) {
+  const runs = inventory(pages, 'workflow_runs', sha || branch || repository);
   if (runs.some(run => !run.name?.trim() || !run.status || run.error || run.errors?.length || (sha && run.head_sha !== sha) || (branch && run.head_branch !== branch))) throw new Error('Missing workflow identity or mismatched revision');
   return runs;
 }

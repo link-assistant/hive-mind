@@ -1143,20 +1143,40 @@
     "reason": "Wait for exit marker preparation before handing control to Screen. Unreadable or stale markers cannot prove a successful exit. Screen prints its generated marker path. Direct and queued callers compare one exact path with the named session before monitoring or removing the file. Unreadable markers stay pending until the next poll or expiration. Values outside shell exit status range cannot establish completion. Tests also cover real screen in start-screen-exit-marker-3215.",
     "test": "tests/issue-4461-queue-evidence.test.mjs"
   },
+  "src/lib/cli/tasks/agent-command.mjs": {
+    "digest": "750204ad42eefb2177dd21c3",
+    "reason": "The CLI resolves the bundled, local or PATH planner in order, requiring a regular executable and a clean lookup exit. Missing tools fail before launch. Read-only invocation passes arguments without a shell and retains tool-specific privacy options.",
+    "test": "tests/issue-4461-task-controls.test.mjs"
+  },
   "src/lib/cli/tasks/config.mjs": {
     "digest": "7dd1823710dfa9a2465fe73a",
     "reason": "Task argument validation rejects invalid modes, unsafe split counts and incompatible options before agent execution. Tool, isolation, language and output choices remain explicit. An invalid user argument needs correction before a new invocation.",
     "test": "tests/issue-4461-split.test.mjs"
+  },
+  "src/lib/cli/tasks/confirmation.mjs": {
+    "digest": "a5ba13e9e0a0e288769341cc",
+    "reason": "The cleanup CLI treats EOF, interruption and stream errors as cancellation. Require a single affirmative answer, preserving supported terminal editing and releasing listeners. No input is retried or recorded.",
+    "test": "tests/issue-4461-task-controls.test.mjs"
   },
   "src/lib/cli/tasks/failure-signature.mjs": {
     "digest": "abdb34abf9be4635f86cbfe1",
     "reason": "Prefer independent host and daemon evidence over sticky memory flags in task failure groups. Task attribution requires positive integer counters for sampled OOM evidence.",
     "test": "tests/issue-4461-memory-evidence.test.mjs"
   },
+  "src/lib/cli/tasks/image-languages.mjs": {
+    "digest": "3fc8677a4d7ac5f758b5bf1a",
+    "reason": "The task fixture generator clamps invalid draws to its supported pool. The pinned base matches Dockerfile. tests/task-image-languages-2247.test.mjs checks the list and experiments/verify-task-image-hello-world.sh provides a live image probe. The local pool check cannot certify a deployed toolchain.",
+    "test": "tests/issue-4461-task-controls.test.mjs"
+  },
   "src/lib/cli/tasks/launch-failure.mjs": {
     "digest": "4844fc20d4c5d2e9e32ef0dc",
     "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Allow the historical copy stage through the same bounded evidence projection as current preparation stages. Do not surface unrecognized stage text from persisted launch history. Reconstruct only allowlisted Codex wait diagnostics and safe nonnegative timings from manager records and legacy reasons.",
     "test": "tests/issue-4461-history-queue.test.mjs"
+  },
+  "src/lib/cli/tasks/sub-session-size.mjs": {
+    "digest": "3c3e7bbc748a30b019438cf8",
+    "reason": "The model controller rejects token overflow, prevents tiny values rounding to zero, and warns on invalid or unavailable context metadata. Percentage mode preserves the requested value for configured context limits. Registry retry belongs to the model reader.",
+    "test": "tests/issue-4461-task-controls.test.mjs"
   },
   "src/lib/cli/tasks/worker-checkpoint.mjs": {
     "digest": "021f203ce9aa9816ac2a5f83",

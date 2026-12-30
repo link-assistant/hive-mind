@@ -1,0 +1,79 @@
+/** @hive-mind-test-suite default,pr-essential */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { PassThrough } from 'node:stream';
+import { readConfirmationLine, isConfirmationYes } from '../src/lib/cli/tasks/confirmation.mjs';
+import { parseSubSessionSize, resolveSubSessionSize } from '../src/lib/cli/tasks/sub-session-size.mjs';
+import { pickTaskImageLanguage, isLanguageSupportedByTaskImage, listTaskImageLanguages } from '../src/lib/cli/tasks/image-languages.mjs';
+import { buildStartAgentArgs, resolveStartAgentCommand } from '../src/lib/cli/tasks/agent-command.mjs';
+import { TASK_TOOL_CHOICES } from '../src/lib/cli/tasks/config.mjs';
+
+test('confirmation never joins separate lines into permission or accepts a non-string', () => {
+  for (const value of ['y\nes', 'ye\rs', ['yes'], 'yes\u0003']) assert.equal(isConfirmationYes(value), false);
+  assert.equal(isConfirmationYes(' YES\r\n'), true);
+});
+test('an empty confirmation stream settles without approval and releases its listeners', { timeout: 3000 }, async () => {
+  const input = new PassThrough();
+  const result = readConfirmationLine({ input, output: new PassThrough() });
+  input.end();
+  assert.equal(isConfirmationYes(await result), false);
+  assert.equal(input.listenerCount('data'), 0);
+});
+test('explicit session sizes cannot overflow or round down to an unintended default', () => {
+  for (const raw of ['0.1', '9007199254740992', '9'.repeat(305) + 'm']) assert.throws(() => parseSubSessionSize(raw), /sub-session-size/);
+  assert.equal(parseSubSessionSize('0').kind, 'default');
+  assert.equal(parseSubSessionSize('0.5k').tokens, 500);
+});
+test('unknown context capacity stays unknown and warns without leaking the underlying exception', async () => {
+  for (const fetchModelInfo of [
+    async () => ({ limit: { context: -5 } }),
+    async () => {
+      throw new Error('private-canary');
+    },
+  ]) {
+    const warnings = [];
+    const result = await resolveSubSessionSize({ rawValue: '25%', tool: 'claude', modelId: 'model[1m]', fetchModelInfo, log: line => warnings.push(line) });
+    assert.equal(result.contextWindowTokens, null);
+    assert.equal(result.parsed.percent, 25);
+    assert.match(warnings.join(' '), /context/i);
+    assert.doesNotMatch(warnings.join(' '), /private-canary/);
+  }
+});
+test('invalid draws cannot select a missing task image toolchain', () => {
+  for (const n of [NaN, -1, 0, 0.5, 1, Infinity]) assert.ok(isLanguageSupportedByTaskImage(pickTaskImageLanguage({ random: () => n })));
+  assert.equal(isLanguageSupportedByTaskImage('scala'), false);
+  assert.equal(new Set(listTaskImageLanguages()).size, listTaskImageLanguages().length);
+});
+test('the bundled planner takes precedence and each start-agent invocation is read-only', async () => {
+  const path = await resolveStartAgentCommand({ runCommand: () => assert.fail('unexpected fallback') });
+  assert.match(path, /start-agent\.mjs$/);
+  for (const tool of TASK_TOOL_CHOICES.filter(t => t !== 'antigravity')) {
+    const args = buildStartAgentArgs({ tool, workingDirectory: '.', prompt: 'do it', systemPrompt: 'plan', model: 'default', isolation: 'none' });
+    assert.equal(args[1], tool);
+    assert.ok(args.includes('--read-only'));
+    assert.ok(!args.includes('--screen-name'));
+  }
+});
+
+test('confirmation accepts a complete answer and rejects a broken input', async () => {
+  for (const expected of [true, false]) {
+    const input = new PassThrough();
+    const result = readConfirmationLine({ input, output: new PassThrough() });
+    if (expected) input.end('yes\n');
+    else input.destroy(new Error('lost input'));
+    assert.equal(isConfirmationYes(await result), expected);
+  }
+});
+
+test('planner lookup rejects directories and interrupted probes before execution', async t => {
+  const { promises: fs } = await import('node:fs');
+  const access = fs.access;
+  t.mock.method(fs, 'access', async path => {
+    if (path === process.execPath || path === process.cwd()) return access(path);
+    throw new Error('no bundled binary');
+  });
+  const lookup = (stdout, signal) => resolveStartAgentCommand({ runCommand: async () => ({ code: 0, signal, stdout }) });
+  assert.equal(await lookup(process.cwd()), null);
+  assert.equal(await lookup(process.execPath, 'SIGTERM'), null);
+  assert.equal(await lookup(process.execPath), process.execPath);
+});

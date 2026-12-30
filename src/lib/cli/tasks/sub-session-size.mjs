@@ -43,7 +43,8 @@ const parseTokenCount = value => {
   if (!Number.isFinite(number) || number < 0) return null;
   const suffix = match[2].toLowerCase();
   const multiplier = suffix === 'k' ? 1_000 : suffix === 'm' ? 1_000_000 : 1;
-  return Math.round(number * multiplier);
+  const tokens = Math.round(number * multiplier);
+  return Number.isSafeInteger(tokens) && tokens > 0 ? tokens : null;
 };
 
 /**
@@ -222,10 +223,12 @@ export const resolveSubSessionSize = async ({ rawValue, tool, modelId, fetchMode
       const baseModelId = String(modelId || '').replace(/\[1m\]$/i, '');
       const preferredProviderIds = tool === 'codex' ? ['openai'] : ['anthropic'];
       const meta = await fetchModelInfo(baseModelId, { preferredProviderIds });
-      contextWindowTokens = meta?.limit?.context || null;
+      const tokens = meta?.limit?.context;
+      if (Number.isSafeInteger(tokens) && tokens > 0) contextWindowTokens = tokens;
     } catch {
-      contextWindowTokens = null;
+      // Do not copy credential-bearing provider diagnostics to the task log.
     }
+    if (contextWindowTokens === null) await log?.('Could not verify model context capacity. Using the configured context window for percentage compaction.', { level: 'warn' });
   }
 
   return { parsed, contextWindowTokens };

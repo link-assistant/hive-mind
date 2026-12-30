@@ -41,3 +41,13 @@ with tempfile.TemporaryDirectory() as tmp:
             target.unlink()
         else:
             target.write_bytes(original)
+
+    for key, value in (("name", "fork"), ("name", "@openai/codex")):
+        fake = dict(lock, **{key: value})
+        (root / "package-lock.json").write_text(json.dumps({"packages": {"node_modules/synthetic": fake}}))
+        try:
+            verify(root, root, "synthetic")
+        except ValueError as error:
+            assert "alias" in str(error)
+        else:
+            raise AssertionError("unapproved alias accepted")

@@ -18,6 +18,9 @@ def verify(root, cache, package):
     lock = json.loads((root / "package-lock.json").read_text())["packages"][key]
     name = lock.get("name", package)
     version = lock["version"]
+    if name != package and not (package == "@openai/codex-linux-x64" and
+                                name == "@openai/codex" and version.endswith("-linux-x64")):
+        raise ValueError("Unapproved package alias")
     url = f"https://registry.npmjs.org/{name}/-/{name.split('/')[-1]}-{version}.tgz"
     if lock["resolved"] != url or not lock["integrity"].startswith("sha512-"):
         raise ValueError("Expected a locked registry.npmjs.org package")
@@ -43,7 +46,8 @@ def verify(root, cache, package):
                 if len(parts) < 2 or parts[0] != "package" or ".." in parts or not entry.isfile():
                     raise ValueError("Unexpected archive member")
                 target = installed.joinpath(*parts[1:])
-                if target.resolve() != target.absolute() or target in files:
+                if (target.resolve() != target.absolute() or target in files or
+                        not target.is_file() or target.stat().st_nlink != 1):
                     raise ValueError("Redirected or repeated package entry")
                 with target.open("rb") as actual, tar.extractfile(entry) as original:
                     if digest(actual) != digest(original):

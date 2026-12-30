@@ -1,0 +1,26 @@
+{
+  "@link-assistant/conversation@0.11.30": {
+    "integrity": "sha512-H0sKiSb+BljOke7tFV/qdSNibbkF6/M3RqMWceUgySyev/H4j1kQkx8bg0jLsQ/Ai5w/fNHFUE6YH1dTzhjY8g==",
+    "source": "https://codeload.github.com/link-assistant/conversation/tar.gz/506ea9d4c02b5aed78fa7176a54ec36b206fbc3c"
+  },
+  "@sentry/node-cpu-profiler@2.5.0": {
+    "integrity": "sha512-meePImElzf1YOde/zItq4DrJonj8ewUJv2Ixof9pwoG9dCz9/jxYQTEy8tAjF6aaOwx8DRtzfA6xsecdCzJPtg==",
+    "script": true
+  },
+  "node-pty@1.1.0": {
+    "integrity": "sha512-20JqtutY6JPXTUnL0ij1uad7Qe1baT46lyolh2sSENDd4sTzKZ4nmAFkeAARDKwmlLjPx6XKRlwRUxwjOy+lUg==",
+    "script": true
+  },
+  "@qwen-code/audio-capture@0.26.1": {
+    "integrity": "sha512-MRI/JW31UMUjwJJO4Vd7zNQvGpUklBre5lEuNIAbVtq/60FNr8NDIlwB//VMT04WgYrXru9ndDHsEaZAE7bMlA==",
+    "script": true
+  },
+  "@github/keytar@7.10.6": {
+    "integrity": "sha512-mRW6cUsSG+nj4jp5gp8e91zPySaT73r+2JM6VyMZfrEgksjPmjSMr+tPGNOK3HUHV+GUU9B1LAiiYy/wmAnIxA==",
+    "script": true
+  },
+  "node-pty@1.0.0": {
+    "integrity": "sha512-wtBMWWS7dFZm/VgqElrTvtfMq4GzJ6+edFI0Y0zyzygUSZMgZdraDUMUhCIvkjhJjme15qWmbyJbtAx4ot4uZA==",
+    "script": true
+  }
+}

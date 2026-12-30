@@ -13,3 +13,15 @@ For upstream workarounds, link the issue, identify the affected versions or envi
 Run `experiments/issue-4461/stock-schema.mjs` with the pinned current executable, its version and the previous executable, in that order. The synthetic Responses provider runs on loopback, requires no credentials and waits for SQLite initialization during the first response. The post-exit checks require complete inventories. Each child has a 512 MiB data limit, 8 MiB stack and no core dump. A smaller allocation limit interrupted native startup before all stores were initialized in local trials.
 
 The 0.164.0 fixture has six stores. Upgrading through the stock CLI to 0.180.0 adds the turn metadata store. The state database changes threads, adds session model IDs and four indexes. History changes two tables and adds three indexes. Only the upstream application performs those migrations. A resumed upgraded host must match the fresh profile exactly. An old task with incompatible history must retain its original fork for later reconciliation. Do not copy its rows into the migrated host by position. The workflow records both inventories and changed object names without row content. Compare both profiles, update fixtures and exercise resume before approving a future version.
+
+## npm installation review
+
+The release check inspects each tracked npm lock, including optional and nested entries. It accepts registry archives with SHA-512 integrity and a single native alias used by both Codex profiles. A changed install hook package, alias or non-registry source requires review. The package archive verifier separately compares installed files against the cached archive before running the CLI fixtures.
+
+The exceptions in installation-review.json refer to exact content. Review the source and update the evidence when a package changes.
+
+- The pinned conversation commit uses a prepare script for Git hooks.
+- The CPU profiler checks or builds its native binding. node-pty 1.1.0 uses a prebuilt terminal module or node-gyp and runs a post-install helper.
+- The stock Gemini lock contains keytar and node-pty 1.0.0. The Qwen lock contains audio-capture. These are native bindings. Both fixture installs omit optional packages and disable lifecycle scripts.
+
+Run the upstream-agents test and the scanner before accepting a dependency change. A registry download with npm pack and a package spec retrieves an existing release. Packing the installed directory would create a new archive. The source scan checks tracked paths and common modification commands. It cannot prove arbitrary runtime-generated commands safe or attest the contents of a live mounted image.

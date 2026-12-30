@@ -8,8 +8,8 @@
     "removeWhen": "Verify the pinned base restarts a committed snapshot unaided and preserves live owners."
   },
   "scripts/check-upstream-agents.mjs": {
-    "digest": "ce78085318ab5b505d9fd371",
-    "reason": "Prohibits patch installers. The pattern is detector input.",
+    "digest": "e822c8e35fef5a3b1acc117e",
+    "reason": "Prohibit source builds and replacements. Lock inspection rejects unreviewed installation scripts, changes to pinned lifecycle packages, aliases and untrusted sources. The patch installer patterns are detector input.",
     "localPolicy": true,
     "test": "tests/upstream-agents.mjs"
   },
@@ -26,6 +26,11 @@
     "reason": "The inventory recognizes patch tool names with hyphens or underscores and never applies a patch. Both spellings are tested with the independent distribution guard unchanged.",
     "localPolicy": true,
     "test": "tests/issue-4461-inventory.test.mjs"
+  },
+  "scripts/verify-agent-package.py": {
+    "digest": "009f17b3e3952406819db4dd",
+    "reason": "Check the expected agent identity independently of the lock. Only a reviewed Codex platform alias can differ. Reject installed changes before running probes.",
+    "test": "experiments/issue-4461/verify-package.py"
   },
   "src/cli/hive.mjs": {
     "digest": "d210586b71ecf358ba55aa69",

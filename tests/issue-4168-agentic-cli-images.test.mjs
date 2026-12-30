@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { AGENTIC_CLI_TARGETS, isAgenticCliAutoUpdateEnabled, listAgenticCliUpdateTargets, rememberInstalledCodexStock, updateAgenticClisWhenIdle } from '../src/lib/agents/cli/agentic-cli-updater.mjs';
 import { agentCliPrunesOrphanSnapshots } from '../src/lib/agents/version-gates.mjs';
+import { getInstalledCodexStockManifest } from '../src/lib/agents/codex/installed-stock.mjs';
 import { readCodexStockManifest } from '../src/lib/agents/codex/runtime-probe.mjs';
 import { publishBunCliUpdate, updateNativeClaude } from '../src/lib/agents/cli/agentic-cli-install.mjs';
 import { promises as io } from 'node:fs';
@@ -105,6 +106,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 const { version, content } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 if (process.argv.includes('--version')) {
+  if(content==='switch') await writeFile(new URL('../package.json',import.meta.url),JSON.stringify({version, content:'replaced',type:'module'}));
   console.log('codex-cli ' + version);
 } else {
   const directory = path.join(process.env.CODEX_HOME, 'skills', '.system', 'new-skill');
@@ -130,6 +132,8 @@ if (process.argv.includes('--version')) {
     await install('0.171.0', invalid);
     await assert.rejects(readCodexStockManifest({ entrypoint: launcher, version: '0.171.0' }), /invalid response/);
   }
+  await install('0.171.0', 'switch');
+  await assert.rejects(getInstalledCodexStockManifest(env), /changed during discovery/);
   await install('0.171.0', 'previous upstream content');
   await writeFile(skill, 'previous upstream content');
   await check();

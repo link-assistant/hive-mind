@@ -1171,6 +1171,11 @@
     "reason": "Capture only when logs were requested, default missing visibility to private, withhold incomplete copies and report upload failures independently of the solver result.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
   },
+  "src/lib/agents/codex/installed-stock.mjs": {
+    "digest": "e021089a914bb73e36f35bf0",
+    "reason": "Key stock discovery by the actual launcher, package revisions and search path. Recheck after probing before caching, reject replacement and discard the same failed promise so the next admission can retry.",
+    "test": "tests/issue-4168-agentic-cli-images.test.mjs"
+  },
   "src/lib/agents/codex/launch-model.mjs": {
     "digest": "46b5003ad3cb2cf6fd26a5cc",
     "reason": "Resolve the stock command only when enabled and executable. Do not replace an unavailable binary with a patched distribution.",

@@ -74,3 +74,14 @@ helper.once('message', () => {
     assert.equal((await stat(auth)).ino, before.ino);
   });
 }
+
+test('version probes reject malformed bytes and finite output overflow after successful exit', { timeout: 10000 }, async t => {
+  const { executeVersionProbe, withRuntimeProbe } = await import('../src/lib/agents/runtime-probe.mjs');
+  const root = await mkdtemp(path.join(os.tmpdir(), 'hive-probe-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const tool = path.join(root, 'probe.mjs');
+  await writeFile(tool, `#!${process.execPath}\nprocess.stdout.write(Buffer.from([49,46,48,46,48,255]));\n`, { mode: 0o700 });
+  const probe = maxBuffer => withRuntimeProbe(context => executeVersionProbe(tool, { ...context, maxBuffer }));
+  await assert.rejects(probe(128), { code: 'ERR_ENCODING_INVALID_ENCODED_DATA' });
+  await assert.rejects(probe(4), /failed|fixed bound/);
+});

@@ -804,6 +804,11 @@
     "reason": "Only promote an observed success after a matching decision receipt. Unreadable or mismatched evidence stays incomplete. Refuse contradictory current and historical attempt identities before selecting log offsets, grouping or publishing. Missing attempt numbers require repair of the input evidence.",
     "test": "tests/hive-manager-4132.test.mjs"
   },
+  "src/hive-manager/task/lib/launch-failures.mjs": {
+    "digest": "0b454d0e0ec3cb4e85d662ba",
+    "reason": "Execution identity outranks a reused session name. Retain independent unmatched failures. Missing timing for a resume leaves attribution unconfirmed and never stops the new attempt. Publication only includes reviewed persistence fields.",
+    "test": "tests/hive-manager-launch-4433.test.mjs"
+  },
   "src/hive-manager/task/lib/probe-health.mjs": {
     "digest": "a6e28ad6b3d08f4decf0ddba",
     "reason": "Manager inspection re-ages pending observations, rejects malformed documents and marks impossible sample clocks degraded. Keep only known operation, resource, outcome and provider fields. A missing snapshot remains unknown until the next heartbeat.",
@@ -823,6 +828,11 @@
     "digest": "adf4594688a54a850cdad139",
     "reason": "Parse supported issue and pull targets without URL repair. Only known Telegram aliases can enter recovery. Parse literal words without evaluating the stored shell input and re-quote the replacement argv. Missing usable session evidence keeps the original solve arguments.",
     "test": "tests/hive-manager-4110.test.mjs"
+  },
+  "src/hive-manager/task/lib/session-evidence.mjs": {
+    "digest": "cc558887488bbfe428c602ea",
+    "reason": "Restrict the evidence join to scalar execution IDs. A different delivery session cannot replace the completion receipt. Preserve typed counters, reviewed outcomes and links on their own target. Label contradictory zero-exit memory hints separately.",
+    "test": "tests/hive-manager-launch-4433.test.mjs"
   },
   "src/hive-manager/task/lib/snapshot-space.mjs": {
     "digest": "f3b65cc51d9912616d8a087c",

@@ -42,6 +42,21 @@
     "reason": "Acknowledge all solve aliases before slow preflight and preserve the Docker inventory selection tested in issue-2917-docker. Only confirmed queue receipts move to queue handling.",
     "test": "tests/issue-4193-admission.test.mjs"
   },
+  "src/codex-state/maintenance/worker.mjs": {
+    "digest": "8ea5f4bc10a17fc876e15a7d",
+    "reason": "Retry integrity failures after verified index repair once per copy. Continue independent databases on a schema mismatch and retain the unresolved fork.",
+    "test": "tests/issue-4461-index.test.mjs"
+  },
+  "src/codex-state/merge.mjs": {
+    "digest": "d74a2db3e84004f388e9e7d2",
+    "reason": "Validate each changed input before publication or merge. Roll back before repair, and never commit an incomplete migration or advance its baseline.",
+    "test": "tests/issue-4461-index.test.mjs"
+  },
+  "src/codex-state/schema.mjs": {
+    "digest": "69ffefccaaee25c4d6cbee95",
+    "reason": "Allow host-only secondary lookup indexes. Refuse missing or modified constraints, unknown ledger fields and unfinished SQLx migrations.",
+    "test": "tests/issue-4461-index.test.mjs"
+  },
   "src/hive-manager/task/apply-start-command-fixes.sh": {
     "digest": "36eb94220b673e5cf1c3bdf4",
     "upstream": "https://github.com/link-foundation/start/issues/313",

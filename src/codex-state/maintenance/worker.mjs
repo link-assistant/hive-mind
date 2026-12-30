@@ -16,6 +16,28 @@ async function databases(directory) {
   return [...files].filter(name => databaseName.test(name)).sort();
 }
 
+// A failed validation cannot be retried in the same staging directory.
+// Reopen all inputs after repair and allow at most one repair per copy.
+async function settle(request, name, warn) {
+  const { sqlite, root, baseline, work } = request;
+  const copies = new Map(Object.entries({ sqlite, baseline, work }));
+  for (;;) {
+    const staging = await fs.mkdtemp(path.join(root, 'merge-'));
+    let directory;
+    try {
+      return await mergeDatabase({ name, sqlite, work, baseline, staging });
+    } catch (error) {
+      if (error.code !== 'SQLITE_INVALID_INPUT' || !copies.has(error.copy)) throw error;
+      directory = copies.get(error.copy);
+      copies.delete(error.copy);
+      warn('[codex-sqlite] ' + error.message);
+    } finally {
+      await fs.rm(staging, { recursive: true, force: true });
+    }
+    await auditDatabase({ sqlite, directory, name, checkOnly: false }, warn);
+  }
+}
+
 async function perform(request) {
   const { operation, sqlite, root, baseline, work, sessionId, verbose, checkOnly } = request;
   const warn = warning => process.send({ warning });
@@ -52,16 +74,18 @@ async function perform(request) {
     await repairHistory(work, { warn, verbose, checkOnly: true });
     const names = await databases(work);
     if ((await databases(baseline)).some(name => !names.includes(name))) throw new Error('Missing Codex SQLite work database. Restore it before merging.');
-    const staging = await fs.mkdtemp(path.join(root, 'merge-'));
-    try {
-      for (const name of names) {
-        const started = performance.now();
-        const changed = await mergeDatabase({ name, sqlite, work, baseline, staging });
+    const differences = [];
+    for (const name of names) {
+      const started = performance.now();
+      try {
+        const changed = await settle(request, name, warn);
         if (verbose) warn(`[codex-sqlite] ${sessionId} ${changed ? 'merged' : 'unchanged'} ${name} durationMs=${Math.round(performance.now() - started)}`);
+      } catch (error) {
+        if (error.code !== 'SCHEMA_MISMATCH') throw error;
+        differences.push(error.message);
       }
-    } finally {
-      await fs.rm(staging, { recursive: true, force: true });
     }
+    if (differences.length) throw Object.assign(new Error(differences.join(' ')), { code: 'SCHEMA_MISMATCH' });
   } else throw new Error('Unknown SQLite operation.');
 }
 

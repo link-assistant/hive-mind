@@ -5,7 +5,7 @@ import { recordCheckpoint, recoverCheckpoint, recoverCreation } from './checkpoi
 import path from 'node:path';
 import { checkDatabase, inspectSet, openDatabase, sameSnapshot, snapshot } from './sqlite.mjs';
 
-import { baselineAdditions, checkSchemas, describeSchema, isIntegerColumn, match, qualified, quote, tables } from './schema.mjs';
+import { baselineAdditions, checkMigrations, checkSchemas, describeSchema, isIntegerColumn, match, qualified, quote, tables } from './schema.mjs';
 import { mapLocalIds } from './local-ids.mjs';
 
 const tempRef = table => qualified('temp', table);
@@ -211,6 +211,16 @@ function applyChanges(db, name, hasBase) {
   for (const table of remaining) mergeTable(db, shapes[table]);
 }
 
+// quick_check does not compare index keys to table rows. Check each
+// changed input before its indexes can influence the delta or be published.
+// The worker must close all connections before attempting an offline repair.
+function validateInput(db, name, copy, schema = 'main') {
+  if (db.prepare('PRAGMA ' + schema + '.integrity_check(1)').get().integrity_check !== 'ok') {
+    throw Object.assign(new Error('Integrity check failed in ' + copy + ' copy of ' + name), { code: 'SQLITE_INVALID_INPUT', copy });
+  }
+  checkMigrations(db, name, schema);
+}
+
 export async function mergeDatabase({ name, sqlite, work, baseline, staging, afterCommit }) {
   const target = path.join(sqlite, name);
   const file = path.join(staging, name);
@@ -226,7 +236,7 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging, aft
   await snapshot(incomingFile, file);
   const incoming = openDatabase(file);
   try {
-    checkDatabase(incoming);
+    validateInput(incoming, name, 'work');
     if (!tables(incoming, 'main').length) throw new Error('Incomplete Codex database. No application tables found.');
     if (incoming.prepare('PRAGMA foreign_key_check').get()) throw new Error('Invalid Codex database. A foreign key references a missing row.');
   } finally {
@@ -249,6 +259,7 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging, aft
       db.prepare('ATTACH DATABASE ? AS original').run(previous.length ? original : ':memory:');
 
       if (previous.length) {
+        validateInput(db, name, 'baseline', 'original');
         checkSchemas(db, name, false);
         const additions = baselineAdditions(db);
         if (additions.length) {
@@ -260,7 +271,7 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging, aft
             try {
               db.exec('ALTER TABLE ' + qualified('original', change.table) + ' ADD COLUMN ' + change.name + ' ' + change.type);
             } catch (error) {
-              throw new Error('Incompatible Codex schemas in ' + name + ' at table ' + change.table + ' column ' + change.name, { cause: error });
+              throw Object.assign(new Error('Incompatible Codex schemas in ' + name + ' at table ' + change.table + ' column ' + change.name, { cause: error }), { code: 'SCHEMA_MISMATCH' });
             }
           }
         }
@@ -270,6 +281,7 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging, aft
       // explicit task deltas only, then validate the entire graph at commit.
       db.exec('PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE');
       try {
+        validateInput(db, name, 'sqlite');
         applyChanges(db, name, previous.length > 0);
         if (db.prepare('PRAGMA main.foreign_key_check').get()) throw new Error('Codex SQLite merge would break a foreign key.');
         checkDatabase(db);

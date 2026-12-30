@@ -76,3 +76,93 @@ test('all retained copies are validated independently and unsafe inputs remain i
   assert.equal(await fs.readFile(path.join(sqlite, 'other_3.sqlite'), 'utf8'), 'damaged');
   assert.match(warnings.join(' '), /host other_3.sqlite/);
 });
+
+import { forkPaths, prepareTaskDatabases, mergeTaskDatabases } from '../src/codex-state/forks.mjs';
+
+async function fixture(t) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'codex-settlement-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const sqlite = path.join(root, 'db');
+  await fs.mkdir(sqlite);
+  return { sqlite, sessionId: 'case', env: {} };
+}
+const name = 'state_5.sqlite';
+function execute(directory, sql, file = name) {
+  const db = new DatabaseSync(path.join(directory, file));
+  try {
+    db.enableDefensive?.(false);
+    db.exec(sql);
+  } finally {
+    db.close();
+  }
+}
+const stale = `CREATE TABLE threads(id INTEGER PRIMARY KEY,stamp INTEGER,old INTEGER);
+ INSERT INTO threads VALUES(5456,21,10),(5460,42,20);
+ CREATE INDEX visible ON threads(old);
+ PRAGMA writable_schema=ON;
+ UPDATE sqlite_schema SET sql='CREATE INDEX visible ON threads(stamp)' WHERE name='visible';
+ PRAGMA writable_schema=OFF;
+ PRAGMA schema_version=123;`;
+for (const first of [true, false]) {
+  test('settlement repairs stale indexes before ' + (first ? 'first publication' : 'using any copy in the merge'), async t => {
+    const options = await fixture(t);
+    if (!first) execute(options.sqlite, stale);
+    const work = await prepareTaskDatabases(options);
+    if (first) execute(work, stale);
+    execute(work, 'INSERT INTO threads VALUES(5461,55,55)');
+    const messages = [];
+    await mergeTaskDatabases({ ...options, warn: line => messages.push(line) });
+    const db = new DatabaseSync(path.join(options.sqlite, name), { readOnly: true });
+    t.after(() => db.close());
+    assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+    assert.deepEqual(
+      db
+        .prepare('SELECT stamp FROM threads INDEXED BY visible ORDER BY stamp')
+        .all()
+        .map(r => r.stamp),
+      [21, 42, 55]
+    );
+    assert.equal(messages.filter(line => line.includes('rebuilt and verified')).length, first ? 1 : 3);
+  });
+}
+
+test('a changed constraint retains its baseline while an independent store with a new lookup index settles', async t => {
+  const options = await fixture(t);
+  const other = 'turn_metadata_1.sqlite';
+  for (const file of [name, other]) execute(options.sqlite, 'CREATE TABLE items(id INTEGER PRIMARY KEY,n INTEGER)', file);
+  const work = await prepareTaskDatabases(options);
+  execute(work, 'CREATE UNIQUE INDEX enforce_unique ON items(n); INSERT INTO items VALUES(1,8)');
+  execute(work, 'INSERT INTO items VALUES(2,9)', other);
+  execute(options.sqlite, 'CREATE INDEX by_value ON items(n)', other);
+  await assert.rejects(mergeTaskDatabases(options), /enforce_unique/);
+  const baseline = forkPaths(options.sqlite, options.sessionId).baseline;
+  const count = (dir, file) => {
+    const db = new DatabaseSync(path.join(dir, file), { readOnly: true });
+    try {
+      return db.prepare('SELECT count(*) n FROM items').get().n;
+    } finally {
+      db.close();
+    }
+  };
+  assert.equal(count(options.sqlite, other), 1);
+  assert.equal(count(baseline, name), 0);
+  assert.equal(count(work, name), 1);
+  execute(work, 'DROP INDEX enforce_unique');
+  await mergeTaskDatabases(options);
+  assert.equal(count(options.sqlite, name), 1);
+  assert.equal(count(options.sqlite, other), 1);
+});
+
+for (const [cause, ledger] of [
+  ['incomplete migration', "CREATE TABLE _sqlx_migrations(version INTEGER PRIMARY KEY, success BOOLEAN, checksum BLOB); INSERT INTO _sqlx_migrations VALUES(1,0,x'ff')"],
+  ['missing migration field checksum', 'CREATE TABLE _sqlx_migrations(version INTEGER PRIMARY KEY, success BOOLEAN, fingerprint BLOB)'],
+]) {
+  test('a first database with ' + cause + ' remains isolated', async t => {
+    const options = await fixture(t);
+    const work = await prepareTaskDatabases(options);
+    execute(work, 'CREATE TABLE future(id INTEGER PRIMARY KEY); ' + ledger);
+    await assert.rejects(mergeTaskDatabases(options), error => error.code === 'SCHEMA_MISMATCH' && error.message.includes(cause));
+    await assert.rejects(fs.stat(path.join(options.sqlite, name)), { code: 'ENOENT' });
+    await fs.stat(path.join(work, name));
+  });
+}

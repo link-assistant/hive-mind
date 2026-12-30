@@ -88,7 +88,7 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
       await item.ctx?.intake?.identify?.(sid);
       const info = {
         chatId: item.ctx?.chat?.id,
-        ...(!item.messageInfo?.messageId && item.ctx?.message?.message_id && { replyToMessageId: item.ctx.message.message_id }),
+        ...(item.ctx?.message?.message_id && { replyToMessageId: item.ctx.message.message_id }),
         messageId: item.messageInfo?.messageId,
         ...(item.ctx?.message?.business_connection_id && { businessConnectionId: item.ctx.message.business_connection_id }),
         messageThreadId: item.messageInfo?.messageThreadId ?? item.ctx?.message?.message_thread_id ?? null,

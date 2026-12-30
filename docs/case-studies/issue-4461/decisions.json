@@ -2100,8 +2100,8 @@
   },
   "src/lib/telegram/isolation.mjs": {
     "digest": "ef33ce8780fa1e1d1865069d",
-    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup.",
-    "test": "tests/issue-4461-gate.test.mjs"
+    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup. Track both the original command ID and its status edit target through pending and completed queue launch snapshots on every isolation backend. Neither identity authorizes sending a replacement status.",
+    "test": "tests/issue-4461-queue-evidence.test.mjs"
   },
   "src/lib/telegram/limits-section.mjs": {
     "digest": "93bd25a1fae084d7a6e3405b",
@@ -2204,9 +2204,9 @@
     "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/lib/telegram/state/instance-state.mjs": {
-    "digest": "3de98822b13dd210c6764374",
-    "reason": "Require the final queue write to succeed on a supervised transfer and retain best-effort shutdown for standalone bots.",
-    "test": "tests/test-issue-4143-state-recovery.test.mjs"
+    "digest": "c769d44b5ae11277db88b1ca",
+    "reason": "Require the final queue write to succeed on a supervised transfer and retain best-effort shutdown for standalone bots. Restore a missing original command ID from the matched intake route and retain that ID independently of the status message in session snapshots. Test current and legacy records across solve, fix and task.",
+    "test": "tests/issue-4461-queue-evidence.test.mjs"
   },
   "src/lib/telegram/state/instance-status.mjs": {
     "digest": "b015bc85a82c1a8f2f6a79b8",

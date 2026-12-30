@@ -923,7 +923,7 @@
   "src/lib/telegram/state/archive.mjs": "738920d1c2398ba9 bot=1 dependency=3 http=1 identity=7",
   "src/lib/telegram/state/events.mjs": "d5ca8a6f132d50c1 attachment=8 bot=17 dependency=3 identity=2 image=21 process=1",
   "src/lib/telegram/state/history.mjs": "7fe3e01772e7e941 bot=1 identity=2 image=16 process=4",
-  "src/lib/telegram/state/instance-state.mjs": "c559fd1e247b26f3 bot=7 checks=1 dependency=1 http=1 identity=7",
+  "src/lib/telegram/state/instance-state.mjs": "261e5651fc507e54 bot=7 checks=1 dependency=1 http=1 identity=7",
   "src/lib/telegram/state/intake-background.mjs": "495da79adb39ea82 bot=4 dependency=2 hosting=1 http=9 identity=2 manager=4",
   "src/lib/telegram/state/intake-client.mjs": "febb657435350891 bot=36 checks=1 dependency=1 hosting=2 http=1 identity=4 social=1",
   "src/lib/telegram/state/intake-health.mjs": "aaa48f1f4842515a dependency=1",

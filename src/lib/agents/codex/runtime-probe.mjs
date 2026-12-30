@@ -40,16 +40,25 @@ async function materializeStock(command, { home, cwd, env }, { cliVersion, expec
     }
   });
   const lines = createInterface({ input: child.stdout });
+  const invalid = () => rejectFatal(new Error('Stock CLI returned an invalid response.'));
+  lines.on('error', invalid);
+  child.stderr.on('error', invalid);
   lines.on('line', line => {
     try {
       const response = JSON.parse(line);
       const waiter = pending.get(response.id);
-      if (!waiter) return;
+      // Method-only notifications can interleave with responses. A second
+      // response to a completed request cannot authorize the next one.
+      if (!Object.hasOwn(response, 'id') && typeof response.method === 'string' && !('result' in response || 'error' in response)) return;
+      if (!waiter || 'method' in response || 'error' in response === 'result' in response) {
+        invalid();
+        return;
+      }
       pending.delete(response.id);
-      if (response.error) waiter.reject(new Error('Stock CLI request failed.'));
+      if ('error' in response) waiter.reject(new Error('Stock CLI request failed.'));
       else waiter.resolve(response.result);
     } catch {
-      rejectFatal(new Error('Stock CLI returned an invalid response.'));
+      invalid();
     }
   });
   child.once('error', () => rejectFatal(new Error('Stock CLI could not start.')));

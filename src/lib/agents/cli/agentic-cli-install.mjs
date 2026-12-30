@@ -10,7 +10,7 @@ import { readCodexStockManifest } from '../codex/runtime-probe.mjs';
 import { agentCliPrunesOrphanSnapshots } from '../version-gates.mjs';
 
 const nextLink = command => path.join(path.dirname(command), `.hive-cli-${randomUUID()}`);
-const versionNumber = text => String(text ?? '').match(/\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?/u)?.[0];
+const versionNumber = text => text.trim().match(/^(?:(?:@link-assistant\/agent|agent|claude|qwen(?:-code)?|gemini(?:-cli)?|opencode|GitHub Copilot CLI)\s+)?v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?: \(Claude Code\)|\.)?$/iu)?.[1];
 const execFileAsync = promisify(execFile);
 
 async function stageBunCli({ target, version, env, run, io, stage, timeout }) {
@@ -20,7 +20,8 @@ async function stageBunCli({ target, version, env, run, io, stage, timeout }) {
   await run('bun', ['install', '--backend=copyfile', ...trust, '-g', `${target.package}@${version}`], {
     encoding: 'utf8',
     timeout,
-    env: { ...env, BUN_INSTALL: stage, BUN_INSTALL_BIN: binDir, BUN_INSTALL_GLOBAL_DIR: path.join(stage, 'install/global') },
+    cwd: stage,
+    env: { ...probeEnvironment(stage, env.PATH), BUN_INSTALL: stage, BUN_INSTALL_BIN: binDir, BUN_INSTALL_GLOBAL_DIR: path.join(stage, 'install/global') },
   });
   const staged = await io.realpath(path.join(binDir, target.binary));
   if (!staged.startsWith(`${stage}${path.sep}`)) throw new Error('The update resolved outside its staging directory.');
@@ -44,8 +45,7 @@ export async function publishBunCliUpdate({ target, version, env, run, io, comma
   const versions = path.join(path.dirname(path.dirname(command)), 'hive-mind-cli-versions');
   await io.mkdir(versions, { recursive: true, mode: 0o700 });
   const stage = await io.mkdtemp(path.join(versions, `${target.id}-`));
-  const temporary = nextLink(command);
-  let published = false;
+  let keepRelease = false;
   try {
     const staged = await stageBunCli({ target, version, env, run, io, stage, timeout });
     if (target.id === 'codex') await readCodexStockManifest({ entrypoint: staged, version, searchPath: env.PATH });
@@ -54,15 +54,38 @@ export async function publishBunCliUpdate({ target, version, env, run, io, comma
       if (versionNumber(stdout) !== version) throw new Error('The staged CLI did not report the expected version.');
       if (target.id === 'agent' && !agentCliPrunesOrphanSnapshots(version)) throw new Error('The staged Agent release lacks the required snapshot cleanup support.');
     }
-    if ((await io.readlink(command)) !== previous) throw new Error('The active CLI changed during the update.');
-    await io.symlink(staged, temporary);
-    await io.rename(temporary, command);
-    published = true;
+    await switchLauncher({
+      io,
+      command,
+      previous,
+      destination: staged,
+      retain: () => {
+        keepRelease = true;
+      },
+    });
   } finally {
-    if (!published) {
-      await io.unlink(temporary).catch(() => {});
-      await io.rm(stage, { recursive: true, force: true });
+    if (!keepRelease) await io.rm(stage, { recursive: true, force: true });
+  }
+}
+
+async function switchLauncher({ io, command, previous, destination, retain }) {
+  const temporary = nextLink(command);
+  await io.symlink(destination, temporary);
+  try {
+    if ((await io.readlink(command)) !== previous) throw new Error('The active CLI changed during the update.');
+    await io.rename(temporary, command);
+    if ((await io.readlink(command)) !== destination) throw new Error('The active CLI switch was not confirmed.');
+    retain?.();
+  } catch (error) {
+    // The rename may have succeeded even if its reply was lost. Retain the
+    // release unless the original, unconsumed temporary link is accounted for.
+    try {
+      await io.unlink(temporary);
+    } catch (cleanup) {
+      retain?.();
+      if (cleanup.code !== 'ENOENT') throw new AggregateError([error, cleanup], 'Could not reconcile the CLI switch.', { cause: cleanup });
     }
+    throw error;
   }
 }
 
@@ -73,7 +96,6 @@ export async function updateNativeClaude({ command, version, env, run, io, timeo
   const installer = await io.realpath(command);
   if (path.dirname(installer) !== versionDirectory) throw new Error('Claude Code is not a supported native installation for live updates.');
   const stage = await io.mkdtemp(path.join(versionDirectory, '.hive-install-'));
-  const temporary = nextLink(command);
   const destination = path.join(versionDirectory, version);
   const verify = async candidate => {
     if (!(await io.lstat(candidate)).isFile()) throw new Error('The Claude Code installer did not produce a native executable at the expected path.');
@@ -90,11 +112,8 @@ export async function updateNativeClaude({ command, version, env, run, io, timeo
       if (error.code !== 'EEXIST') throw error;
       await verify(destination);
     }
-    await io.symlink(destination, temporary);
-    if ((await io.readlink(command)) !== previous) throw new Error('The active Claude Code launcher changed during the update.');
-    await io.rename(temporary, command);
+    await switchLauncher({ io, command, previous, destination });
   } finally {
-    await io.unlink(temporary).catch(() => {});
     await io.rm(stage, { recursive: true, force: true });
   }
 }

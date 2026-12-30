@@ -7,7 +7,9 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { AGENTIC_CLI_TARGETS, isAgenticCliAutoUpdateEnabled, listAgenticCliUpdateTargets, rememberInstalledCodexStock, updateAgenticClisWhenIdle } from '../src/lib/agents/cli/agentic-cli-updater.mjs';
-import { updateNativeClaude } from '../src/lib/agents/cli/agentic-cli-install.mjs';
+import { agentCliPrunesOrphanSnapshots } from '../src/lib/agents/version-gates.mjs';
+import { readCodexStockManifest } from '../src/lib/agents/codex/runtime-probe.mjs';
+import { publishBunCliUpdate, updateNativeClaude } from '../src/lib/agents/cli/agentic-cli-install.mjs';
 import { promises as io } from 'node:fs';
 import { buildStartCommandArgs } from '../src/lib/docker/isolation/index.mjs';
 import { runAgentConfigAudit } from '../src/lib/agents/config/audit.mjs';
@@ -112,7 +114,8 @@ if (process.argv.includes('--version')) {
   for await (const line of readline.createInterface({ input: process.stdin })) {
     const { id, method } = JSON.parse(line);
     const result = method === 'skills/list' ? { data: [{ cwd: process.cwd(), errors: [], skills: [{ path: file, name: 'new-skill', scope: 'system', enabled: true }] }] } : {};
-    if (id) console.log(JSON.stringify({ id, result }));
+    if (id && content === 'duplicate') console.log(JSON.stringify({ id, result }));
+    if (id) console.log(JSON.stringify(content === 'conflict' ? { id, result, error: null } : { id, result }));
   }
 }
 `,
@@ -123,6 +126,10 @@ if (process.argv.includes('--version')) {
   const env = { HIVE_MIND_IMAGE_NATIVE_BIN: path.join(root, 'native'), BUN_INSTALL: path.dirname(bin), HIVE_MIND_STATE_DIR: path.join(root, 'state') };
   const check = () => runAgentConfigAudit({ tool: 'codex', homeDir: home, env, systemRoots: { codex: path.join(root, 'managed') }, autoRepair: false, requireClean: true });
   const skill = path.join(stock, 'new-skill', 'SKILL.md');
+  for (const invalid of ['duplicate', 'conflict']) {
+    await install('0.171.0', invalid);
+    await assert.rejects(readCodexStockManifest({ entrypoint: launcher, version: '0.171.0' }), /invalid response/);
+  }
   await install('0.171.0', 'previous upstream content');
   await writeFile(skill, 'previous upstream content');
   await check();
@@ -201,6 +208,7 @@ test('a Claude update is isolated until the staged executable passes its version
 
   await assert.rejects(refresh('1.0.0'), /did not report the expected version/);
   assert.equal(await readlink(command), previous);
+  await assert.rejects(refresh('error expected 2.0.0, current 1.0.0'), /did not report the expected version/);
   await refresh('2.0.0');
   assert.equal(await readlink(command), path.join(versions, '2.0.0'));
   assert.match((await execFileAsync(previous, ['--version'])).stdout, /1\.0\.0/);
@@ -258,4 +266,43 @@ test('Antigravity validates its manifest and uses its own updater during a mixed
   assert.deepEqual(second.failed, []);
   assert.deepEqual(nativeUpdates, [['update']]);
   assert.deepEqual(managedUpdates, [['claude', '2.1.0']]);
+});
+
+test('Agent version floors reject ambiguous output and preserve prereleases', () => {
+  assert.equal(agentCliPrunesOrphanSnapshots('@link-assistant/agent 0.26.1-rc.1'), false);
+  assert.equal(agentCliPrunesOrphanSnapshots('expected 0.26.1, actual 0.25.1'), false);
+  assert.equal(agentCliPrunesOrphanSnapshots('@link-assistant/agent 0.26.1'), true);
+});
+
+test('losing the rename reply cannot leave an active Bun command pointing to a deleted release', async t => {
+  const home = await mkdtemp(path.join(tmpdir(), 'hive-cli-link-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const command = path.join(home, 'bin/qwen');
+  await mkdir(path.dirname(command));
+  await symlink('old', command);
+  let inherited;
+  const options = {
+    command,
+    target: { id: 'qwen', binary: 'qwen', package: '@qwen-code/qwen-code' },
+    env: { PATH: process.env.PATH, OPENAI_API_KEY: 'synthetic' },
+    version: '2.0.0',
+    run: async (_, args, { env }) => {
+      inherited = env.OPENAI_API_KEY;
+      await mkdir(env.BUN_INSTALL_BIN);
+      await writeFile(path.join(env.BUN_INSTALL_BIN, 'qwen'), '#!/bin/sh\necho 2.0.0\n', { mode: 0o700 });
+    },
+    io: {
+      ...io,
+      rename: async (...args) => {
+        await io.rename(...args);
+        throw new Error('lost reply');
+      },
+    },
+  };
+  await assert.rejects(publishBunCliUpdate(options), /lost reply/);
+  assert.equal((await execFileAsync(command, ['--version'])).stdout.trim(), '2.0.0');
+  assert.equal(inherited, undefined);
+  const installed = await readlink(command);
+  await assert.rejects(publishBunCliUpdate({ ...options, io: { ...io, rename: async () => {} } }), /not confirmed/);
+  assert.equal(await readlink(command), installed);
 });

@@ -1126,6 +1126,11 @@
     "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup.",
     "test": "tests/bot-import-closure-3206.test.mjs"
   },
+  "src/lib/agents/cli/agentic-cli-install.mjs": {
+    "digest": "26899b35ad1bde15edc66680",
+    "reason": "Stage stock packages in an isolated home. Reject unsupported launchers, wrong runtime labels, unexpected catalogs and changes before rename. Read back the selected link once, retain a possibly active release after reply loss and surface non-absence cleanup errors. The locked updater owns reconciliation.",
+    "test": "tests/issue-4168-agentic-cli-images.test.mjs"
+  },
   "src/lib/agents/cli/agentic-cli-updater.mjs": {
     "digest": "6ed24cc3a1f76a58579cc6c9",
     "reason": "Use package metadata and the Bun inventory without invoking unknown Codex or Gemini executables.",
@@ -1170,6 +1175,11 @@
     "digest": "86043a4234cf6c2da50bc5c0",
     "reason": "Read-only Codex operator link resolution retries at most three times with 25 and 50 ms delays for transient file changes. Confirm ENOENT by lstat and recheck link generation after readlink. Unexpected links stay untrusted and permission denial propagates.",
     "test": "tests/issue-3785-codex-limits-authority.test.mjs"
+  },
+  "src/lib/agents/codex/runtime-probe.mjs": {
+    "digest": "180bb6e9e51855429f55bb79",
+    "reason": "Require an exact stock version, one correlated result per request and matching discovered files. Allow interleaved notifications. Reject duplicate, conflicting or unreadable responses, server exit and expiry without printing native inputs. Always stop the probe before returning.",
+    "test": "tests/issue-4168-agentic-cli-images.test.mjs"
   },
   "src/lib/agents/codex/runtime/last-message.mjs": {
     "digest": "c027158c5fe92b7719ca913a",
@@ -1278,6 +1288,11 @@
     "reason": "Reject unverified image launchers before probing or executing and tell operators how to reinstall.",
     "test": "tests/issue-4461-image-command.test.mjs"
   },
+  "src/lib/agents/runtime-probe.mjs": {
+    "digest": "b2834eb29fc1d7c59c55139c",
+    "reason": "Hive probes run once in a private home, reject failed starts, pipe loss, invalid UTF-8, output overflow or deadline expiry. Terminate the owned group and check closure and Linux members before deleting the fixture. Uncertain cleanup retains it.",
+    "test": "tests/issue-3785-runtime-process-cleanup.test.mjs"
+  },
   "src/lib/agents/snapshot-store.mjs": {
     "digest": "22e6b8aad3c5675844ed4d8e",
     "reason": "Only absent records or absent worktrees on idle stores qualify for removal. Recheck identity and ownership before removal and require observed absence afterward. Malformed records and permissions keep the store. Report partial measurements.",
@@ -1342,6 +1357,11 @@
     "digest": "9d63a537caa09a3e6ba9f095",
     "reason": "Bound each Git attempt and reject failed or truncated reads. Only commit on the named branch after checking both workspace and nested changes. Validate parent, remote ref and remaining work. If a push response is lost, check its effect once before reporting the outcome.",
     "test": "tests/issue-4461-agent-work.test.mjs"
+  },
+  "src/lib/agents/version-gates.mjs": {
+    "digest": "56abec2f922a646fed5ebfb1",
+    "reason": "Admission uses complete Agent semver including prerelease precedence. Absent, malformed or diagnostic output cannot satisfy the live input, model or snapshot floor. Minimum 0.26.1 contains the upstream snapshot fix in agent#300.",
+    "test": "tests/issue-4168-agentic-cli-images.test.mjs"
   },
   "src/lib/auth/canonical-auth-file.mjs": {
     "digest": "f7339daaa23c82dc9b65a11b",

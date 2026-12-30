@@ -220,6 +220,7 @@ const TELEGRAM_HANDLER_TIMEOUT_MS = 60_000;
 const { installTelegramContextSafety } = await import('../lib/telegram/messages/telegram-context-safety.mjs');
 const { installTelegramCommandRouting, TELEGRAM_ROUTING_UPDATES } = await import('../lib/telegram/messages/telegram-command-routing.mjs');
 const { registerTerminalWatchCommand, startAutoTerminalWatchForSession } = await import('../lib/telegram/commands/telegram-terminal-watch-command.mjs');
+const { deliveryCode } = await import('../lib/telegram/delivery.mjs');
 const { launchBotWithRetry, logPollingStartupDiagnostics } = await import('../lib/telegram/bot-launcher.mjs');
 const { monitorDockerWork, monitoringBusy, addSessionCompletionListener, trackSession, untrackSession, startSessionMonitoring, hasActiveSessionForUrlAsync, findStoppableSessionByUrl, findTrackedSessionByIdentifier, stopTrackedDockerSession, setSessionStore, setSessionLogger, resumeTrackedSessions, getActiveSessionCount, getActiveSessions } = await import('../lib/sessions/monitor/index.mjs');
 const { createBotLogger } = await import('../lib/telegram/state/logger.mjs');
@@ -266,7 +267,12 @@ const startIntake = config.dryRun
       await import('../lib/telegram/state/intake-client.mjs')
     ).installIntake(bot, {
       onPoll: (at = Date.now()) => {
-        lastPoll = at;
+        if (isShuttingDown) return;
+        if (at != null && lastPoll == null && at >= launchedAtMs) {
+          console.log('✅ Telegram polling confirmed');
+          botLogger.event('bot_launched', { pid: process.pid, botStartTime: BOT_START_TIME });
+        }
+        lastPoll = at != null && at >= launchedAtMs ? at : null;
       },
       buffered: process.env.HIVE_MIND_TELEGRAM_BUFFERED_INTAKE === '1',
       dir: resolveBotStateDir(),
@@ -1050,11 +1056,11 @@ registerLeakNotifier(async ({ owner, repo, prNumber, tokenHits = [] }) => {
       if (ownerUserId) {
         // eslint-disable-next-line no-await-in-loop -- startup validation and owner DMs run one chat at a time; neither is on the update path
         await safeSendMessage(bot.telegram, ownerUserId, text, { verbose: VERBOSE }).catch(err => {
-          console.warn(`[telegram-leak-notifier] DM to user ${ownerUserId} (chat ${chatId}) failed: ${err.message}`);
+          console.warn(`[telegram-leak-notifier] DM to user ${ownerUserId} (chat ${chatId}) failed: ${deliveryCode(err)}`);
         });
       }
     } catch (err) {
-      console.warn(`[telegram-leak-notifier] could not notify owner of chat ${chatId}: ${err.message}`);
+      console.warn(`[telegram-leak-notifier] could not notify owner of chat ${chatId}: ${deliveryCode(err)}`);
     }
   }
 });
@@ -1200,11 +1206,10 @@ const heartbeat = createHeartbeat({ logger: botLogger, traceLag: VERBOSE, getAct
 async function onBotLaunched() {
   if (isShuttingDown || launchAnnouncementShown) return;
   launchAnnouncementShown = true;
-  void discoverTelegramPeers().catch(error => console.warn('Telegram startup discovery failed', error.code || error.name));
+  void discoverTelegramPeers().catch(error => console.warn('Telegram startup discovery failed', deliveryCode(error)));
 
-  console.log('✅ SwarmMindBot is now running!');
+  console.log('SwarmMindBot controller starting');
   console.log('Press Ctrl+C to stop');
-  botLogger.event('bot_launched', { pid: process.pid, botStartTime: BOT_START_TIME });
   // Reconcile detached workers before the first tick so crashes during downtime are reported (#1927, #2189).
   const replay = await resumeSessionsOnLaunch({
     resumeTrackedSessions: supervised ? options => resumeTrackedSessions({ ...options, strict: true }) : resumeTrackedSessions,
@@ -1263,15 +1268,7 @@ launchBotWithRetry(
   })
   .catch(error => {
     if (isShuttingDown) return;
-    console.error('❌ Failed to start bot:', error);
-    console.error('Error details:', {
-      message: error.message,
-      code: error.code,
-      stack: error.stack?.split('\n').slice(0, 5).join('\n'),
-    });
-    if (VERBOSE) {
-      console.error('[VERBOSE] Full error:', error);
-    }
+    console.error('❌ Failed to start bot:', deliveryCode(error));
     process.exit(1);
   });
 

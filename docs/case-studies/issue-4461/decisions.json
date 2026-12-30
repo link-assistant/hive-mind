@@ -941,9 +941,9 @@
     "test": "tests/issue-4461-gate.test.mjs"
   },
   "src/cli/telegram-bot.mjs": {
-    "digest": "608e75a22e1a98bac8db3232",
-    "reason": "Acknowledge aliases before slow admission and retain Docker selection. On supervised shutdown report a failed final queue checkpoint to the controller. The checkpoint is exercised by test-issue-4143-state-recovery.test.mjs. Direct hive admission and queue conflicts must update the initial card without a continuation send. The organizer adapter forwards the business connection and topic options selected by progress delivery. The bound helper removes thread IDs only for Telegram edits.",
-    "test": "tests/issue-4461-command-routing.test.mjs"
+    "digest": "a8bc8d1dd19a0d9b27fe36ea",
+    "reason": "Acknowledge aliases before slow admission and retain Docker selection. On supervised shutdown report a failed final queue checkpoint to the controller. The checkpoint is exercised by test-issue-4143-state-recovery.test.mjs. Direct hive admission and queue conflicts must update the initial card without a continuation send. The organizer adapter forwards the business connection and topic options selected by progress delivery. The bound helper removes thread IDs only for Telegram edits. Only a current successful intake poll announces readiness. Unresolved launch credentials, discovery failures and Telegram endpoint errors are logged by category.",
+    "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/cli/telegram-intake.mjs": {
     "digest": "c28e61de104b9cf7157cf04c",
@@ -4773,6 +4773,21 @@
     "reason": "Count signal handlers invoked, never infer child exit. Report thrown and rejected forwarding calls through the opt-in trace and continue to other handlers. Diagnostic logger failures cannot block shutdown.",
     "test": "tests/issue-4461-working-session.test.mjs"
   },
+  "src/lib/telegram/background-task.mjs": {
+    "digest": "3ead8305459bcbd56db382f5",
+    "reason": "Detached handlers await rejection reporting inside the failure boundary. Release running counts even when the reporter rejects, log delivery codes only and never replay a command here.",
+    "test": "tests/issue-4452-traffic.test.mjs"
+  },
+  "src/lib/telegram/bot-launcher.mjs": {
+    "digest": "d8363d50cb0119e5f4d2b078",
+    "reason": "The launcher backs off conflicts and network errors but exits on authentication or restoration failure. Launch callbacks start controller work only. Promise resolution ends polling and cannot assert readiness. Diagnostics omit Bot API paths.",
+    "test": "tests/issue-4452-traffic.test.mjs"
+  },
+  "src/lib/telegram/buildUserMention.mjs": {
+    "digest": "a79dfdccada88505c717b292",
+    "reason": "Mention formatting uses Telegram identity fields and strips delimiters in legacy link labels. HTML encodes display names. No API response, retry or retained state.",
+    "test": "tests/issue-4452-traffic.test.mjs"
+  },
   "src/lib/telegram/ci-stop-telegram.mjs": {
     "digest": "d084811aca550feb0c325e58",
     "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression. Only a stop recorded within the current log range may schedule reconciliation. Unreadable logs cannot establish a stop.",
@@ -4888,6 +4903,11 @@
     "reason": "For progress MarkdownV2, compare the rendered text and UTF-16 spans for the subset emitted by merge and invitation handlers. Incomplete delimiters do not certify a result.",
     "test": "tests/issue-4452-recovery.test.mjs"
   },
+  "src/lib/telegram/messages/telegram-markdown.mjs": {
+    "digest": "4e474af372e680724fa4e0ea",
+    "reason": "Legacy Markdown escaping protects dynamic fields. Formatting helpers return display text only and cannot confirm Telegram delivery. The formatting fallback belongs to the sender.",
+    "test": "tests/telegram-markdown-formatters-fuzz-3505.test.mjs"
+  },
   "src/lib/telegram/messages/telegram-message-filters.mjs": {
     "digest": "15e35a76e65303b431a0d75f",
     "reason": "The Telegram ingress filters separate old or forwarded updates, ordinary replies and forum roots. Authorization remains with the caller. Verbose filtering records decisions without sender metadata or replied content. Ambiguous URL lists produce a diagnostic before mutation.",
@@ -4902,6 +4922,11 @@
     "digest": "4bf735d4f0bde0884c69259a",
     "reason": "Invalid startup overrides, branch selectors and isolation choices return a diagnostic to the operator. Reuse command parsing so no process-wide stderr mutation can survive overlapping failures.",
     "test": "tests/issue-4461-command-routing.test.mjs"
+  },
+  "src/lib/telegram/peer-discovery.mjs": {
+    "digest": "5a6669f663051bc9de533c72",
+    "reason": "Discovery probes are low-priority bounded hints. A failed send deletes the pending probe and leaves ownership unknown until another probe. Use only delivery codes in logs.",
+    "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/lib/telegram/progress.mjs": {
     "digest": "34b3aba2a05714078a682130",
@@ -5014,9 +5039,9 @@
     "test": "tests/issue-4461-intake.test.mjs"
   },
   "src/lib/telegram/state/intake-client.mjs": {
-    "digest": "5e8514710a3a0be0026733e9",
-    "reason": "Keep business reply routing independent. Finish prior notices after peer discovery and report withheld authentication input even on silent deferral.",
-    "test": "tests/issue-4452-membership.test.mjs"
+    "digest": "fcc8ef57010089adb61d2f2a",
+    "reason": "Keep business reply routing independent. Finish prior notices after peer discovery and report withheld authentication input even on silent deferral. Exclude the undispatched final acknowledgement read from controller readiness. Real polls wake stored results at the committed cursor.",
+    "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/lib/telegram/state/intake-log.mjs": {
     "digest": "00fb51ce5cafeb179d0ba5c6",
@@ -5054,9 +5079,9 @@
     "test": "tests/issue-4452-membership.test.mjs"
   },
   "src/lib/telegram/state/polling.mjs": {
-    "digest": "223cb9f1ec5e6a9f3dfbe636",
-    "reason": "Persist before polling advances. Preserve distinct request identities, surface worker failure and keep queued recovery independent of membership stalls.",
-    "test": "tests/issue-4461-intake.test.mjs"
+    "digest": "91be925431cd230bd0a5becb",
+    "reason": "Persist before polling advances. Preserve distinct request identities, surface worker failure and keep queued recovery independent of membership stalls. Identify a conflicting receiver while retaining the last committed offset under the same fenced lease.",
+    "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/lib/telegram/state/receipt-proof.mjs": {
     "digest": "12b96c014c77f0fec155724c",
@@ -5107,6 +5132,11 @@
     "digest": "3df383011aa0356e3a69ff71",
     "reason": "Pause state edits use the same single task card. Preserve separate timed pause alerts. Validate the topic before advancing the pause state.",
     "test": "tests/issue-4452-recovery.test.mjs"
+  },
+  "src/lib/telegram/update-error.mjs": {
+    "digest": "57e28b8ec355603125117420",
+    "reason": "Timeout leaves the handler active and ambiguous writes suppress a second reply. Report only sanitized categories and allow a plain fallback after a proven refusal.",
+    "test": "tests/issue-4452-progress.test.mjs"
   },
   "src/lib/telegram/url-validation.mjs": {
     "digest": "a47689af4480b2364c6a4246",

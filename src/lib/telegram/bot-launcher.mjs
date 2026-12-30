@@ -114,7 +114,7 @@ export function formatDelay(delayMs) {
  * @param {Function} [retryOptions.beforePolling] - Await once with a verified bot identity before allowing updates
  * @param {Function} [retryOptions.onLaunch] - Callback when Telegraf reports that launch has started
  * @param {AbortSignal} [retryOptions.signal] - AbortSignal to cancel retry loop
- * @returns {Promise<void>} Resolves when bot is successfully launched
+ * @returns {Promise<void>} In direct mode resolves when polling ends
  * @throws {Error} If a non-retryable error occurs or signal is aborted
  */
 export async function launchBotWithRetry(bot, launchOptions, retryOptions = {}) {
@@ -127,7 +127,7 @@ export async function launchBotWithRetry(bot, launchOptions, retryOptions = {}) 
   const notifyLaunched = () => {
     // Successful polling can last days. A later outage gets its own window.
     window = null;
-    if (launchNotified || typeof onLaunch !== 'function') return;
+    if (signal?.aborted || launchNotified || typeof onLaunch !== 'function') return;
     launchNotified = true;
     try {
       const result = onLaunch();
@@ -180,11 +180,8 @@ export async function launchBotWithRetry(bot, launchOptions, retryOptions = {}) 
       // launch callback for startup side effects such as session monitoring.
       await bot.launch(launchOptions, notifyLaunched);
 
-      // Success -- bot is running
-      notifyLaunched();
-      if (attempt > 1) {
-        console.log(`✅ Bot launched successfully after ${attempt} attempts`);
-      }
+      // A resolved Telegraf promise marks the end of the polling loop.
+      // Only its callback may trigger startup, never shutdown or retry exit.
       return;
     } catch (error) {
       // A partially restored controller must exit for supervisor rollback.
@@ -247,8 +244,7 @@ export async function launchBotWithRetry(bot, launchOptions, retryOptions = {}) 
 
 /** Log Telegram identity and delivery settings after polling starts. */
 export async function logPollingStartupDiagnostics(bot) {
-  console.log('[VERBOSE] Bot launched successfully');
-  console.log('[VERBOSE] Polling is active, waiting for messages...');
+  console.log('[VERBOSE] Telegram controller initialized');
 
   // Get bot info and webhook status for diagnostics
   try {
@@ -258,11 +254,10 @@ export async function logPollingStartupDiagnostics(bot) {
     console.log('[VERBOSE]   Username: @' + botInfo.username);
     console.log('[VERBOSE]   Bot ID:', botInfo.id);
     console.log('[VERBOSE] Webhook info:');
-    console.log('[VERBOSE]   URL:', webhookInfo.url || 'none (polling mode)');
+    console.log('[VERBOSE]   URL:', webhookInfo.url ? 'configured' : 'none (polling mode)');
     console.log('[VERBOSE]   Pending updates:', webhookInfo.pending_update_count);
     if (webhookInfo.last_error_date) {
       console.log('[VERBOSE]   Last error:', new Date(webhookInfo.last_error_date * 1000).toISOString());
-      console.log('[VERBOSE]   Error message:', webhookInfo.last_error_message);
     }
 
     console.log('[VERBOSE]');
@@ -276,7 +271,7 @@ export async function logPollingStartupDiagnostics(bot) {
     console.log('[VERBOSE]   3. Run diagnostic: node experiments/test-telegram-bot-privacy-mode.mjs');
     console.log('[VERBOSE]');
   } catch (err) {
-    console.log('[VERBOSE] Could not fetch bot info:', err.message);
+    console.log('[VERBOSE] Could not fetch bot info:', deliveryCode(err));
   }
   console.log('[VERBOSE] Send a message to the bot to test message reception');
 }

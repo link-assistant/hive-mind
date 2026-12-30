@@ -109,7 +109,7 @@ export async function installIntakeWithStore(bot, { dir, startedAt, allowed, log
           }
         },
         async reconnected => {
-          onPoll?.();
+          if (args[0]?.limit !== 1) onPoll?.();
           if (reconnected) nextScan = 0;
           const woken = await store.events.wake(bot.botInfo.id);
           if ((await store.results.wake(bot.botInfo.id)) || woken || reconnected) recover?.();

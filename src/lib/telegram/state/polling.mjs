@@ -77,7 +77,7 @@ export function pollingState(db, now, transaction) {
       const fault = networkFailure(error, { received: error instanceof SyntaxError });
       const delay = fault.retry ? retryFloor(error, now()) : 0;
       if (rest[0]?.signal?.aborted && !delay) throw error;
-      const code = error.name === 'AbortError' ? 'unexpected abort' : fault.code;
+      const code = (error.response?.error_code ?? error.code) === 409 ? 'polling conflict, check for a second receiver using this token' : error.name === 'AbortError' ? 'unexpected abort' : fault.code;
       transaction(() => {
         assertOwner();
         if (delay) db.prepare('INSERT OR REPLACE INTO poll_backoff VALUES(?,?)').run(bot, now() + delay);

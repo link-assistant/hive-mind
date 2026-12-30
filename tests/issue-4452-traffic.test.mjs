@@ -1157,3 +1157,80 @@ for (const contradiction of [{ title: 'Wrong task' }, { body: 'Restore connectio
     assert.ok(replies[0].includes(accepted.url));
   });
 }
+
+test('a 409 preserves the durable cursor for the next poll and launch resolution during shutdown cannot announce readiness', async t => {
+  const { launchBotWithRetry } = await import('../src/lib/telegram/bot-launcher.mjs');
+  const { store } = await fixture(t);
+  await poll(store, async () => [update(4)]);
+  const conflict = Object.assign(new Error('Conflict'), { code: 409, response: { error_code: 409 } });
+  await assert.rejects(
+    poll(store, async () => {
+      throw conflict;
+    })
+  );
+  assert.equal(store.health().polls[0].offset, 5);
+  await poll(store, async (_, params) => {
+    assert.equal(params.offset, 5);
+    return [update(5)];
+  });
+  assert.equal(store.health().polls[0].offset, 6);
+  assert.deepEqual(store.events.due(10), [update(4), update(5)]);
+  const output = [];
+  t.mock.method(console, 'log', (...args) => output.push(args.join(' ')));
+  let attempts = 0;
+  const abort = new AbortController();
+  await launchBotWithRetry(
+    {
+      telegram: { deleteWebhook: async options => assert.equal(options.drop_pending_updates, false) },
+      launch: async () => {
+        if (++attempts === 1) throw conflict;
+        abort.abort();
+      },
+    },
+    { dropPendingUpdates: false },
+    { signal: abort.signal, baseDelayMs: 1, onLaunch: () => output.push('started') }
+  );
+  assert.equal(attempts, 2);
+  assert.doesNotMatch(output.join(' '), /launched successfully|started/);
+});
+
+test('detached reporting waits for an asynchronous failure and logs only its delivery code', async () => {
+  const { runInBackground } = await import('../src/lib/telegram/background-task.mjs');
+  const logs = [];
+  const error = Object.assign(new Error('/botPRIVATE/sendMessage'), { code: 'ECONNRESET' });
+  await runInBackground(
+    async () => {
+      throw error;
+    },
+    {
+      onError: async () => {
+        throw error;
+      },
+      logger: { error: (...args) => logs.push(args.join(' ')) },
+    }
+  );
+  assert.match(logs.join(' '), /ECONNRESET/);
+  assert.doesNotMatch(logs.join(' '), /PRIVATE/);
+});
+
+test('a failed discovery probe leaves ownership unknown and redacts the Bot API path', async () => {
+  const { createTelegramPeerDiscovery } = await import('../src/lib/telegram/peer-discovery.mjs');
+  const logs = [];
+  const peers = createTelegramPeerDiscovery(
+    {
+      callApi: async () => {
+        throw Object.assign(new Error('abort'), { code: '/botPRIVATE/sendMessage' });
+      },
+    },
+    { startedAt: 0, jitterMs: 0, log: line => logs.push(line) }
+  );
+  const ctx = { chat: { id: 1 }, message: { date: Math.floor(Date.now() / 1000) } };
+  assert.equal(await peers.waitForDiscovery(ctx, () => false, true), false);
+  assert.doesNotMatch(logs.join(' '), /PRIVATE/);
+});
+
+test('legacy mention labels drop delimiters and HTML names escape markup', async () => {
+  const { buildUserMention } = await import('../src/lib/telegram/buildUserMention.mjs');
+  assert.equal(buildUserMention({ id: 7, first_name: 'A[B]_C', parseMode: 'Markdown' }), '[AB_C](tg://user?id=7)');
+  assert.equal(buildUserMention({ id: 7, first_name: '<A&B>' }), '<a href="tg://user?id=7">&lt;A&amp;B&gt;</a>');
+});

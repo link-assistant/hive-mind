@@ -987,6 +987,11 @@
     "reason": "Keep both errors when the final checkpoint or final repair fails after partial updates. Mask credentials in the checkpoint, summary and progress logs.",
     "test": "tests/fix-all-4458.test.mjs"
   },
+  "src/lib/cli/fix/args.mjs": {
+    "digest": "706212b9492c77b884fcf623",
+    "reason": "Maintenance accepts a single positional repository, rejects ambiguous or malformed targets, separates mode and wait flags and preserves forwarded solve options. Invalid waits and conflicting modes are diagnosed by callers before preparation. CLI and Telegram use identical option definitions to avoid routing to a branch or model. The fix-all suite also checks dry run and no-solve.",
+    "test": "tests/issue-4461-fix-target.test.mjs"
+  },
   "src/lib/cli/fix/checkpoint.mjs": {
     "digest": "ad246b09f51013f151ea759a",
     "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace.",
@@ -1001,6 +1006,11 @@
     "digest": "3e835de3fb4a1efd2e30640a",
     "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace.",
     "test": "tests/issue-4461-fix-checkpoint.test.mjs"
+  },
+  "src/lib/cli/option-forwarding.mjs": {
+    "digest": "7d52bf60ee1476e6c8df5ac6",
+    "reason": "Pure grouping retains unknown options and consumes values by declared type, retaining original positional indexes even for duplicate strings. Callers own validation and relaunch exclusions. Resume and issue 3190 tests cover aliases, negation, array values and the delimiter.",
+    "test": "tests/issue-4461-fix-target.test.mjs"
   },
   "src/lib/cli/solve/bootstrap.mjs": {
     "digest": "ea937e076353570c1965883c",
@@ -1036,6 +1046,11 @@
     "digest": "ad1952fd1da63ce8ee71a689",
     "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace.",
     "test": "tests/issue-4461-fix-checkpoint.test.mjs"
+  },
+  "src/lib/cli/solve/forwarded-args.mjs": {
+    "digest": "525d13b2185fc752ff683d37",
+    "reason": "The relaunch builder shares solve definitions, including the inline model options. It drops only the selectors reset by the caller and old positionals. No execution occurs here. Resume tests check explicit merge, branch and think options and replacement of stale IDs.",
+    "test": "tests/issue-4461-fix-target.test.mjs"
   },
   "src/lib/cli/solve/linux-budget.mjs": {
     "digest": "9febe90f369ea7b6522a7f25",
@@ -2372,6 +2387,11 @@
     "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression. Only a stop recorded within the current log range may schedule reconciliation. Unreadable logs cannot establish a stop.",
     "test": "tests/issue-4461-monitor.test.mjs"
   },
+  "src/lib/telegram/commands/telegram-fix-args.mjs": {
+    "digest": "90027eba760023cd2b060d3e",
+    "reason": "Intake and the command handler use one pure parser for implicit CI mode, explicit modes and repository position. Missing and ambiguous targets return null. Tests move one positional while leaving matching option values intact.",
+    "test": "tests/issue-4461-fix-target.test.mjs"
+  },
   "src/lib/telegram/commands/telegram-fix-command.mjs": {
     "digest": "135924eb39c335cc455ab9c3",
     "reason": "Parser rejection, option suggestions and model validation precede launch. Preserve argument order for admitted work and bound the initial status including the possible Markdown warning. Locale injection now shares the option boundary with command selection. Authorization, solve overrides and validation precede the delegate or local work submission.",
@@ -2398,9 +2418,9 @@
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/commands/telegram-task-command.mjs": {
-    "digest": "47cf4126a9f183c101302b15",
-    "reason": "Repository issue creation errors update the creation notice. Invalid task options or models must return before admission. A task with a session gets a bounded initial card with its original route, separate from the repository issue result. The shared locale helper keeps option-like positional data separate from worker flags on both submission paths.",
-    "test": "tests/issue-4461-command-routing.test.mjs"
+    "digest": "15446a4bacd3b9758faef0a5",
+    "reason": "Repository issue creation errors update the creation notice. Invalid task options or models must return before admission. A task with a session gets a bounded initial card with its original route, separate from the repository issue result. The shared locale helper keeps option-like positional data separate from worker flags on both submission paths. Generated issue modes validate the same positional repository as fix before any Dependabot or issue write.",
+    "test": "tests/issue-4461-fix-target.test.mjs"
   },
   "src/lib/telegram/delivery.mjs": {
     "digest": "ae04d3bbcf03f6257caec1ad",

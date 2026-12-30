@@ -1,3 +1,4 @@
+import { findFixRepositoryArg } from './telegram-fix-args.mjs';
 import { beginProgress, beginTaskProgress, updateProgress } from '../progress.mjs';
 import { withTarget } from '../../git-hosting/context.mjs';
 import { buildUserMention } from '../buildUserMention.mjs';
@@ -105,7 +106,7 @@ export function buildTaskCommandArgs(text) {
  */
 export function buildTaskRepositoryCommandArgs(text) {
   const args = parseCommandArgs(text);
-  const repositoryRaw = args.find(arg => !arg.startsWith('-') && parseFixRepository(arg)) || null;
+  const repositoryRaw = findFixRepositoryArg(args);
   return {
     args,
     repositoryRaw,

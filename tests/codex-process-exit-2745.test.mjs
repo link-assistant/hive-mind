@@ -142,7 +142,7 @@ test('nonverbose failure publishes the original Codex stderr once before reporti
   const stderr = ['INFO codex_otel message\n'.repeat(2), 'DEBUG Resumed rollout'];
   const { logs } = await replay({ stderr, uploadTrace });
   assert.deepEqual(traces, [stderr.join('')]);
-  assert.equal(logs.filter(line => line.message.includes('https://example.org/trace')).length, 1);
+  assert.equal(logs.filter(line => line.message === 'Codex failure trace (1/1): https://example.org/trace').length, 1);
   await replay({ code: 0, stderr, uploadTrace });
   assert.equal(traces.length, 1);
 });

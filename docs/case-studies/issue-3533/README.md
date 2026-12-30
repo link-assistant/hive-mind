@@ -6,12 +6,12 @@ On October 9 at 12:11:39 UTC host memory pressure killed dockerd. Docker restart
 
 On October 18 the [archived controller and host records](https://gist.github.com/konard/0fbe16f870b715d6145809ee0dd95665) show a separate failure. The following extracts omit identifiers and unrelated host traffic.
 
-| UTC | Evidence |
-| --- | --- |
-| 13:16:23 | Kernel cgroup log, lines 34–35, names blender in docker-bc55b838. |
-| 13:16:43 | Bot first observed the earlier OOM. The task continued. |
-| 14:50:29 | End of the boot transition journal without a shutdown record. |
-| 15:01:03.759 | Both launcher records show the same end time, exit 255. |
+| UTC          | Evidence                                                          |
+| ------------ | ----------------------------------------------------------------- |
+| 13:16:23     | Kernel cgroup log, lines 34–35, names blender in docker-bc55b838. |
+| 13:16:43     | Bot first observed the earlier OOM. The task continued.           |
+| 14:50:29     | End of the boot transition journal without a shutdown record.     |
+| 15:01:03.759 | Both launcher records show the same end time, exit 255.           |
 
 The controller saves a running heartbeat and kernel boot ID. On restore it compares each outstanding Docker task with the current boot, falling back to uptime. It reads the previous boot journal once if available. Only a matching boot ending without shutdown markers is reported as a hard reset. Otherwise the notice says the host rebooted. It identifies how many tasks returned to monitoring. Each recovery still has to succeed individually. Evidence of an earlier victim requires the same verified container ID, boot and time interval. Old resource samples and an unrelated first OOM time no longer describe the interruption.
 

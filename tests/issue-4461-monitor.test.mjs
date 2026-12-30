@@ -265,11 +265,11 @@ test('a Docker failure survives a restart as provisional until the footer arrive
   let saved;
   let session = { isolationBackend: 'docker', logPath: 'worker.log', startTime: new Date(now - 300000).toISOString() };
   const persistSnapshot = () => {
-    saved = structuredClone(session);
+    saved = globalThis.structuredClone(session);
   };
   const defer = () => shouldDeferUnverifiedDockerTerminal('worker', session, { exitCode: 1, persistSnapshot });
   assert.equal(defer(), true);
-  session = structuredClone(saved);
+  session = globalThis.structuredClone(saved);
   now += DOCKER_TERMINAL_FOOTER_GRACE_MS - 1;
   assert.equal(defer(), true);
   now++;

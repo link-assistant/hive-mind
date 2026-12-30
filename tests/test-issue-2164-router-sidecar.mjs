@@ -165,7 +165,7 @@ const makeDocker = ({ tokenSubject = 'aaaaaaaa-0000-4000-8000-00000000000a', liv
     }
     if (verb === 'inspect') {
       if (args[1] === ROUTER_SIDECAR_CONTAINER_NAME) {
-        if (!containerRunning) throw new Error('No such object');
+        if (!containerRunning) throw Object.assign(new Error('No such object'), { code: 1, stderr: 'Error: No such object: ' + args[1] });
         // The primary-network read (issue #2190) asks for NetworkMode alone; a
         // fake that answered the running|image|digest triple there would look
         // like a legacy 0.0.0.0 container and be replaced on every acquire.
@@ -180,11 +180,11 @@ const makeDocker = ({ tokenSubject = 'aaaaaaaa-0000-4000-8000-00000000000a', liv
       // Anything else inspected is a task container; only the ones the test
       // declares alive exist, so a lease can be made stale on purpose.
       if (liveContainers.includes(args[1])) return { stdout: 'true|task-image|sha256:task\n' };
-      throw new Error('No such object');
+      throw Object.assign(new Error('No such object'), { code: 1, stderr: 'Error: No such object: ' + args[1] });
     }
     if (verb === 'image') return { stdout: 'sha256:abc\n' };
     if (verb === 'network' && second === 'inspect') return { stdout: 'true|1\n' };
-    if (verb === 'volume' && second === 'inspect') return { stdout: 'ok\n' };
+    if (verb === 'volume' && second === 'inspect') return { stdout: args.at(-1) };
     if (verb === 'exec' && args.includes('bun')) return { stdout: '' };
     if (verb === 'exec' && args.includes('issue')) {
       const payload = Buffer.from(JSON.stringify({ sub: tokenSubject })).toString('base64url');

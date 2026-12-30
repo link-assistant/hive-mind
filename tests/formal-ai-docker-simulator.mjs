@@ -32,6 +32,7 @@ const DEFAULT_HEALTH = { version: '0.339.1', memory: { compatible: true, schema_
 
 const fail = (message, stdout = '') => {
   const error = new Error(message);
+  error.code = 1;
   error.stderr = message;
   error.stdout = stdout;
   throw error;
@@ -237,6 +238,7 @@ export const createDockerSimulator = ({ images = {}, pull = {}, health = DEFAULT
     const name = args[args.length - 1];
     if (subcommand === 'inspect') {
       if (!simulator.volumes.has(name)) fail(`Error: No such volume: ${name}`);
+      if (args.includes('{{.Name}}')) return name;
       return `[{"Name":"${name}"}]`;
     }
     if (subcommand === 'create') {

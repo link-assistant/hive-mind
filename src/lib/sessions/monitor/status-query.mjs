@@ -1,3 +1,4 @@
+import { dockerContainerAbsent } from '../../docker/receipt.mjs';
 /**
  * Issue #2303 (RC4): a failed `$ --status` query is not an outcome.
  *
@@ -72,9 +73,8 @@ export async function inspectDockerContainerState(containerName, verbose = false
   try {
     const $ = await getCommandStreamDollar();
     // Issue #3278: the session monitor runs in the bot process; a hung docker daemon must not stall it.
-    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_INSPECT_TIMEOUT_MS) })`docker inspect -f ${'{{json .State}}'} ${containerName}`;
-    const stderr = result.stderr?.toString() || '';
-    if (result.code !== 0) return /No such (object|container)/i.test(stderr) ? { exists: false } : null;
+    const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_INSPECT_TIMEOUT_MS) })`docker inspect --type container -f ${'{{json .State}}'} -- ${containerName}`;
+    if (result.code !== 0 || result.signal) return dockerContainerAbsent(containerName, result) ? { exists: false } : null;
     return parseDockerContainerState(result.stdout?.toString());
   } catch (error) {
     if (verbose) console.log(`[VERBOSE] docker inspect for '${containerName}' failed: ${error?.message || error}`);
@@ -125,7 +125,7 @@ export async function resolveStatusQueryFailure(sessionName, sessionInfo, error,
   const count = (Number(sessionInfo[STATUS_QUERY_ERROR_COUNT_FIELD]) || 0) + 1;
   sessionInfo[STATUS_QUERY_ERROR_COUNT_FIELD] = count;
   persistSnapshot();
-  const sessionId = sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName;
+  const sessionId = sessionInfo.observedContainerId || sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName;
   const backend = sessionInfo.isolationBackend || statusResult?.isolation || null;
   const docker = isDockerIsolation(sessionInfo, statusResult);
   const logPath = statusResult?.logPath || sessionInfo.logPath || null;

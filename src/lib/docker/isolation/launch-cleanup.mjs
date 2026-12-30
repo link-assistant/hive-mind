@@ -1,3 +1,4 @@
+import { confirmedDockerResult } from '../receipt.mjs';
 import { releaseFormalAiSidecarForTask } from '../../formal-ai/isolation.mjs';
 import { releaseRouterForTask } from '../../router/task-isolation.mjs';
 import { cleanupPreparedDockerHostPaths } from './mounts.mjs';
@@ -15,8 +16,7 @@ export async function cleanupFailedLaunch({ prepared, router, sidecar, sessionId
   // Both wrappers catch release errors. Attempt both even when disposal failed.
   const grant = await releaseRouterForTask({ router, sessionId, env, verbose, release: releaseRouter });
   const lease = await releaseFormalAiSidecarForTask({ sidecar, sessionId, env, verbose, release: releaseFormal });
-  const confirmed = result => result != null && !result.error && (result.ok === undefined || result.ok === true) && (result.success === undefined || result.success === true);
-  const revoked = !router || router.external === true || Boolean(router.tokenId && confirmed(grant) && grant.revoked === true);
-  const released = !sidecar || (confirmed(lease) && Number.isSafeInteger(lease.leaseCount) && lease.leaseCount >= 0);
+  const revoked = !router || router.external === true || Boolean(router.tokenId && confirmedDockerResult(grant) && grant.revoked === true);
+  const released = !sidecar || (confirmedDockerResult(lease) && Number.isSafeInteger(lease.leaseCount) && lease.leaseCount >= 0);
   return clean && paths && revoked && released;
 }

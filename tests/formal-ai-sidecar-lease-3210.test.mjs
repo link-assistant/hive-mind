@@ -26,6 +26,7 @@ const stubDocker = containers => {
     const container = containers[args[1]];
     if (!container) {
       const error = new Error(`Command failed: docker inspect ${args[1]}`);
+      error.code = 1;
       error.stderr = `Error: No such object: ${args[1]}`;
       throw error;
     }

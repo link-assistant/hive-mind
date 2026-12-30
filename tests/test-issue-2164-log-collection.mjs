@@ -72,7 +72,7 @@ const makeDocker = ({ running, cpWorks = true, exportWorks = true }) => {
   const run = async (binary, args) => {
     calls.push(args.join(' '));
     if (args[0] === 'inspect') {
-      if (!running) throw new Error('No such object');
+      if (!running) throw Object.assign(new Error('No such object'), { code: 1, stderr: 'Error: No such object: ' + args[1] });
       return { stdout: 'true|ghcr.io/link-assistant/router:latest|sha256:abc\n' };
     }
     if (args[0] === 'cp' && !cpWorks) throw new Error('cannot copy');

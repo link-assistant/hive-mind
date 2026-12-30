@@ -519,9 +519,10 @@ test('acquireRouterSidecar resolves credential mounts and reaps Created containe
   let resolveCallCount = 0;
   const run = async (cmd, args) => {
     dockerCalls.push([cmd, ...args]);
-    if (args[0] === 'network' && args[1] === 'inspect') return { stdout: '[]', stderr: '' };
-    if (args[0] === 'volume' && args[1] === 'inspect') return { stdout: '[]', stderr: '' };
-    if (args[0] === 'inspect') return { stdout: '[{"State":{"Running":false,"Status":"exited"}}]', stderr: '' };
+    if (args[0] === 'image' && args[1] === 'inspect') return { stdout: 'sha256:abc' };
+    if (args[0] === 'network' && args[1] === 'inspect') return { stdout: 'true|0', stderr: '' };
+    if (args[0] === 'volume' && args[1] === 'inspect') return { stdout: args.at(-1), stderr: '' };
+    if (args[0] === 'inspect') return { stdout: 'false|router:old|sha256:abc|exited', stderr: '' };
     if (args[0] === 'container' && args[1] === 'rm') return { stdout: '', stderr: '' };
     if (args[0] === 'rm') return { stdout: '', stderr: '' };
     if (args[0] === 'run') throw new Error('simulated docker run failure after create');

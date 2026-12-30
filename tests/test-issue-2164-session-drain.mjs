@@ -55,7 +55,7 @@ const makeDocker = ({ taskExists = true, present = [], routerUp = true } = {}) =
     const [verb] = args;
     if (verb === 'inspect') {
       if (args[1] === SESSION && taskExists) return { stdout: 'false|task-image|sha256:task\n' };
-      throw new Error('No such object');
+      throw Object.assign(new Error('No such object'), { code: 1, stderr: 'Error: No such object: ' + args[1] });
     }
     if (verb === 'cp') {
       const [, source, destination] = args;

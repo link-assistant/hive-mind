@@ -1001,8 +1001,8 @@
     "test": "tests/startup-4446.test.mjs"
   },
   "src/lib/docker/container-control.mjs": {
-    "digest": "4710b82fb887fbb9a1347136",
-    "reason": "Pause and unpause require a consistent action, identity, status and Docker state. A negative or ambiguous receipt returns failure for the session controller to re-inspect. Stop markers are staged separately, kill commands have a bounded observation and failures do not permit deletion.",
+    "digest": "cd9c3be28691379b9cb1bba5",
+    "reason": "Pause and unpause require a consistent action, identity, status and Docker state. A negative or ambiguous receipt returns failure for the session controller to re-inspect. Stop markers are staged separately, kill commands have a bounded observation and failures do not permit deletion. Control accepts only a single known state and pause flag or a matching absence. A kill must return the exact target. Unconfirmed outcomes remain available for monitor reconciliation.",
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/container-resource-limits.mjs": {
@@ -1056,8 +1056,8 @@
     "test": "tests/snapshot-serial-2889.test.mjs"
   },
   "src/lib/docker/isolation/launch-cleanup.mjs": {
-    "digest": "74b1deb7f397c8472a288361",
-    "reason": "The failed launcher checks revocation and nonnegative lease counts, rejects contradictory receipts and never claims an external router lease. Unconfirmed cleanup inhibits retry.",
+    "digest": "2120d7d7158b47f336c79a83",
+    "reason": "The failed launcher checks revocation and nonnegative lease counts, rejects contradictory receipts and never claims an external router lease. Unconfirmed cleanup inhibits retry. Launch cleanup uses the same contradiction checks as acquisition and watcher completion.",
     "test": "tests/startup-4446.test.mjs"
   },
   "src/lib/docker/isolation/mounts.mjs": {
@@ -1095,15 +1095,30 @@
     "reason": "Await detached image preparation outside the polling loop and distinguish a pending pull from a failed launch.",
     "test": "tests/docker-pull-detached-3207.test.mjs"
   },
+  "src/lib/docker/receipt.mjs": {
+    "digest": "f0695c595ac938f8eabf8575",
+    "reason": "Shared Docker adapters require direct absence for the exact object with no partial output or signal. Conflicting ok, success or error fields veto state changes.",
+    "test": "tests/issue-4461-docker.test.mjs"
+  },
   "src/lib/docker/recovery-volumes.mjs": {
     "digest": "3be03641ec255cea8d419398",
     "reason": "Recovery admission rejects inconsistent block and inode counters. An abort or pending stop wins even while filesystem probes finish, and unknown measurements stay blocked until bounded remeasurement.",
     "test": "tests/task-memory-4446.test.mjs"
   },
+  "src/lib/docker/sidecar.mjs": {
+    "digest": "d1599f99da35000d4c3c588f",
+    "reason": "Router and Formal AI lease owners propagate uncertain container and image reads, preserve existing grants on failed state reads, and require network isolation readback and matching volume names. Optional IP lookup may defer to service DNS. Docker effect helpers return false on failure. Periodic reconciliation serializes ticks, logs failures and retries on the next interval.",
+    "test": "tests/issue-4461-docker.test.mjs"
+  },
   "src/lib/docker/task-memory.mjs": {
     "digest": "9676b1223849daba96a73832",
     "reason": "Calculate capacity asynchronously and verify the applied Docker limit. Keep recovery within operator policy on failure.",
     "test": "tests/task-memory-4446.test.mjs"
+  },
+  "src/lib/formal-ai/isolation.mjs": {
+    "digest": "3f20a1c441208f1a9173d5f5",
+    "reason": "Formal AI launch requires a positive endpoint and network receipt. Acquisition failures refuse launch, and release errors return null to the cleanup owner for reconciliation.",
+    "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/formal-ai/runtime.mjs": {
     "digest": "0e88ae06b7f32f065a0fac4a",
@@ -1563,6 +1578,11 @@
     "reason": "Validate shared history under the storage lock and retain unverified data on failure.",
     "test": "tests/issue-4461-index.test.mjs"
   },
+  "src/lib/router/task-isolation.mjs": {
+    "digest": "f5723d11a167e25f0a491ae6",
+    "reason": "Router launch checks grants, registration, wiring and attachment. Only a validated wait or exact absence starts revocation, authenticated to the token ID. Daemon errors, cancellation and unconfirmed revocation leave maintenance responsible and never report a verified release.",
+    "test": "tests/issue-4461-docker.test.mjs"
+  },
   "src/lib/runtime/exit-handler.mjs": {
     "digest": "ca61669552870da35f534e6d",
     "reason": "Persist terminal evidence separately from stream output. Flush pending records before exit and retain uncertain state after interruption.",
@@ -1794,9 +1814,9 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/status-query.mjs": {
-    "digest": "6b41ea90a02a749275444726",
-    "reason": "On a failed status query the monitor retains the streak and retries. Verify a stopped Docker exit with a finish time and integer code before reporting it. Preserve OOM evidence separately and keep tracking on uncertain Docker liveness.",
-    "test": "tests/status-query-failure-2303.test.mjs"
+    "digest": "e2dc42d78b93d40aebf48c7a",
+    "reason": "On a failed status query the monitor retains the streak and retries. Verify a stopped Docker exit with a finish time and integer code before reporting it. Preserve OOM evidence separately and keep tracking on uncertain Docker liveness. Monitor fallback probes the observed ID when available. An inspection error only proves absence with a matching diagnostic, isolated exit failure and no partial output. Unknown results use the bounded status failure policy.",
+    "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/sessions/monitor/stop-watch.mjs": {
     "digest": "5c9fb61baec513b80d0f09dc",

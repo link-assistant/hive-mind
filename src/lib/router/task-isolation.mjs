@@ -1,3 +1,4 @@
+import { dockerContainerAbsent, confirmedDockerResult } from '../docker/receipt.mjs';
 /**
  * Launch-time policy for router isolation (issue #2164, EXPERIMENTAL).
  *
@@ -55,7 +56,7 @@ export const acquireRouterForTask = async ({ backend, useRouter = false, model =
   } catch (error) {
     acquired = { error: error?.message || String(error) };
   }
-  if (acquired?.error || !acquired?.token) {
+  if (!confirmedDockerResult(acquired) || typeof acquired.token !== 'string' || !acquired.token.trim()) {
     const message = `Router isolation was requested but the router is unavailable, so the task was not launched rather than being given direct access to the subscription (issue #2164): ${acquired?.error || 'no token was issued'}`;
     console.error(`[router-isolation] Session ${sessionId}: ${message}`);
     return { router: null, error: message };
@@ -95,10 +96,10 @@ export const acquireRouterForTask = async ({ backend, useRouter = false, model =
 export const registerFormalAiWithRouter = async ({ router, sidecar, verbose = false, log = logToConsole, attach = attachRouterToNetwork, register = registerRouterProvider } = {}) => {
   if (!router || router.external || !sidecar) return null;
   const attached = await attach({ network: FORMAL_AI_SIDECAR_NETWORK_NAME, verbose, log });
-  if (!attached?.attached) return `Router isolation was requested for a Formal AI task, but the router could not join the '${FORMAL_AI_SIDECAR_NETWORK_NAME}' network, so it could not reach Formal AI (issue #2164): ${attached?.error || 'unknown error'}`;
+  if (!confirmedDockerResult(attached) || attached.attached !== true) return `Router isolation was requested for a Formal AI task, but the router could not join the '${FORMAL_AI_SIDECAR_NETWORK_NAME}' network, so it could not reach Formal AI (issue #2164): ${attached?.error || 'unknown error'}`;
   const providerArgs = buildRouterFormalAiProviderArgs({ baseUrl: sidecar.dnsBaseUrl || sidecar.baseUrl || resolveFormalAiSidecarBaseUrl() });
   const registered = await register({ providerArgs, verbose, log });
-  if (!registered?.registered) return `Router isolation was requested for a Formal AI task, but the router refused to store it as a provider (issue #2164): ${registered?.error || 'unknown error'}`;
+  if (!confirmedDockerResult(registered) || registered.registered !== true) return `Router isolation was requested for a Formal AI task, but the router refused to store it as a provider (issue #2164): ${registered?.error || 'unknown error'}`;
   if (log) await log(`🧮 [EXPERIMENTAL] Formal AI is registered on the router as '${ROUTER_FORMAL_AI_PROVIDER_NAME}', so '--model formal-ai' is mediated and logged like every other model (issue #2164)`);
   return null;
 };
@@ -119,9 +120,9 @@ export const registerFormalAiWithRouter = async ({ router, sidecar, verbose = fa
 export const attachRouterTaskContainer = async ({ router, sessionId, env = process.env, verbose = false, log = logToConsole, attach = attachTaskToRouterNetwork, wire = wireRouterTaskContainer } = {}) => {
   if (!router || router.external) return null;
   const result = await attach({ sessionId, verbose, log });
-  if (!result?.attached) return result?.error || 'unknown error';
+  if (!confirmedDockerResult(result) || result.attached !== true) return result?.error || 'unknown error';
   const wired = await wire({ sessionId, tool: router.tool ?? 'claude', baseUrl: router.baseUrl || resolveRouterBaseUrl({ env }).baseUrl, githubMode: router.githubMode ?? 'transparent', dialect: router.dialect, verbose, log });
-  return wired?.wired ? null : wired?.error || 'unknown error';
+  return confirmedDockerResult(wired) && wired.wired === true ? null : wired?.error || 'unknown error';
 };
 
 /** Revoke the task's token and release its lease. Never throws: a failed release must not mask a launch error. */
@@ -166,30 +167,32 @@ export const watchRouterTaskContainer = ({ router, sessionId, env = process.env,
   let stderr = '';
   let cancelled = false;
   child.stdout?.on('data', chunk => {
-    stdout += chunk;
+    if (stdout.length < 1024) stdout += chunk.toString().slice(0, 1024);
   });
   child.stderr?.on('data', chunk => {
-    stderr += chunk;
+    if (stderr.length < 1024) stderr += chunk.toString().slice(0, 1024);
   });
   const done = new Promise(resolve => {
     let settled = false;
-    const finish = async ({ released, reason }) => {
+    const finish = async (ended, reason) => {
       if (settled) return;
       settled = true;
-      if (released) {
-        if (verbose) await log(`[VERBOSE] router-isolation: ${reason}; revoking the token of session ${sessionId} now (issue #2190)`);
-        await release({ router, sessionId, env, verbose, log });
+      if (!ended) return resolve({ released: false, reason });
+      try {
+        const receipt = await release({ router, sessionId, env, verbose, log });
+        const released = confirmedDockerResult(receipt) && receipt.revoked === true;
+        resolve({ released, reason: released ? reason : reason + ' (revocation unconfirmed)' });
+      } catch {
+        resolve({ released: false, reason: reason + ' (revocation failed)' });
       }
-      resolve({ released, reason });
     };
-    child.on('error', error => finish({ released: false, reason: `docker wait could not run: ${error?.message || error}` }));
-    child.on('close', code => {
-      if (cancelled) return finish({ released: false, reason: 'watcher stopped' });
+    child.on('error', () => finish(false, 'docker wait could not run'));
+    child.on('close', (code, signal) => {
+      if (cancelled) return finish(false, 'watcher stopped');
       const exitStatus = stdout.trim();
-      // A non-zero `docker wait` means the container could not be waited on —
-      // typically because it no longer exists. Either way it is not running,
-      // so the token has nothing left to serve.
-      finish({ released: true, reason: code === 0 ? `container ${sessionId} exited with status ${exitStatus || '?'}` : `docker wait ended (${stderr.trim() || `code ${code}`})` });
+      if (dockerContainerAbsent(sessionId, { code, signal, stdout, stderr })) return finish(true, stderr.trim());
+      if (signal || code !== 0 || !/^\d{1,3}$/.test(exitStatus) || Number(exitStatus) > 255 || stderr.trim()) return finish(false, 'docker wait did not confirm exit, maintenance will recheck');
+      return finish(true, `container ${sessionId} exited with status ${exitStatus}`);
     });
   });
   // Never keep the bot alive for a task: the token is also revoked by the

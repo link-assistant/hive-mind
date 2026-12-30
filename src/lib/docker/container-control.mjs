@@ -1,3 +1,4 @@
+import { dockerContainerAbsent } from './receipt.mjs';
 /**
  * Small Docker container-control helpers shared by task startup and monitoring.
  * Kept separate from the isolation runner so a resource-limit stop does not
@@ -19,11 +20,14 @@ export async function inspectDockerContainerState(containerName, verbose = false
   if (!containerName) return null;
   try {
     const { stdout } = await run('docker', ['inspect', '--type', 'container', '--format', '{{.State.Status}} {{.State.Paused}}', '--', containerName], { timeout: CONTROL_TIMEOUT_MS });
-    const [state, paused] = stdout.trim().split(/\s+/);
-    return paused === 'true' ? 'paused' : state || null;
+    const match = /^(created|running|paused|restarting|removing|exited|dead) (true|false)$/.exec(stdout.trim());
+    if (!match) return null;
+    const [, state, paused] = match;
+    if (paused === 'true') return ['paused', 'running'].includes(state) ? 'paused' : null;
+    return state === 'paused' ? null : state;
   } catch (error) {
     const diagnostic = error.stderr?.trim() || error.message;
-    if (/no such (?:object|container)/i.test(diagnostic)) return 'removed';
+    if (dockerContainerAbsent(containerName, error)) return 'removed';
     if (verbose) console.log(`[VERBOSE] Docker state unavailable for ${containerName}: ${diagnostic}`);
     return null;
   }
@@ -81,7 +85,7 @@ export async function killDockerContainer(containerName, verbose = false) {
   try {
     const $ = await getCommandStreamDollar();
     const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_KILL_TIMEOUT_MS) })`docker kill ${containerName}`;
-    if (result.code !== 0) return { success: false, error: result.stderr?.toString() || 'Docker kill failed' };
+    if (result.code !== 0 || result.signal || result.stdout?.toString().trim() !== containerName) return { success: false, error: result.stderr?.toString() || 'Docker kill unconfirmed' };
     if (verbose) console.log(`[VERBOSE] docker-container-control: docker kill '${containerName}' succeeded`);
     return { success: true, output: result.stdout?.toString() || result.stderr?.toString() || '', error: null };
   } catch (error) {

@@ -217,6 +217,8 @@ for (const valid of [false, true]) {
           if (args.at(-1) === '{{.HostConfig.NetworkMode}}') return { stdout: ROUTER_SIDECAR_NETWORK_NAME };
           return { stdout: 'true|synthetic/router:1|sha256:synthetic|running' };
         }
+        if (args[0] === 'image' && args[1] === 'inspect') return { stdout: 'sha256:synthetic' };
+        if (args[0] === 'volume' && args[1] === 'inspect') return { stdout: args.at(-1) };
         if (args[0] === 'network' && args[1] === 'inspect') return { stdout: 'true|1' };
         if (args.includes('issue')) {
           assert.equal(inspected, 2);

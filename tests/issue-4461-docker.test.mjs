@@ -99,3 +99,219 @@ test('resume-all distinguishes an empty inventory from partial or duplicate reco
   reply = { code: 0, stdout: '{"count":0,"executions":[]}' };
   assert.equal((await resumeAllIsolationSessions()).success, true);
 });
+
+import { EventEmitter } from 'node:events';
+import { watchRouterTaskContainer } from '../src/lib/router/task-isolation.mjs';
+import { reconcileSidecarLeases, readSidecarState } from '../src/lib/docker/sidecar.mjs';
+import { inspectDockerContainerState as inspectStatus } from '../src/lib/sessions/monitor/status-query.mjs';
+import { inspectDockerContainerState as inspectControl, killDockerContainer } from '../src/lib/docker/container-control.mjs';
+
+test('container absence needs a single matching Docker diagnostic from both inspection APIs', async t => {
+  const dir = await fixture(t);
+  const originalPath = process.env.PATH;
+  t.after(() => {
+    process.env.PATH = originalPath;
+  });
+  process.env.PATH = dir;
+  const absent = 'Error response from daemon: No such container: worker';
+  for (const [stderr, code, stdout, removed] of [
+    ['access denied: No such object: worker', 1, '', false],
+    ['Error: No such object: different', 1, '', false],
+    [absent, 137, '', false],
+    [absent, 1, 'partial', false],
+    [absent, 1, '', true],
+    ['Error: No such object: worker', 1, '', true],
+  ]) {
+    reply = { stderr, code, stdout };
+    await writeFile(join(dir, 'docker'), "#!/bin/sh\necho '" + stdout + "'\necho '" + stderr + "' >&2\nexit " + code + '\n', { mode: 0o700 });
+    assert.equal(await inspectControl('worker'), removed ? 'removed' : null, stderr);
+    assert.deepEqual(await inspectStatus('worker'), removed ? { exists: false } : null, stderr);
+  }
+  for (const [stdout, state] of [
+    ['exited', null],
+    ['exited true', null],
+    ['running false stale', null],
+    ['paused true', 'paused'],
+    ['running false', 'running'],
+  ]) {
+    await writeFile(join(dir, 'docker'), "#!/bin/sh\necho '" + stdout + "'\n");
+    assert.equal(await inspectControl('worker'), state);
+  }
+});
+
+test('a Docker kill receipt must belong to the intended target', async () => {
+  for (const change of [{ signal: 'SIGTERM' }, { stdout: '' }, { stdout: 'other' }, null]) {
+    reply = { code: 0, stdout: 'worker\n', ...change };
+    assert.equal((await killDockerContainer('worker')).success, !change);
+  }
+});
+
+test('uncertain Docker waits retain live task tokens and unconfirmed revocation is visible', async () => {
+  for (const [code, stdout, stderr, calls, revoked] of [
+    [1, '', 'permission denied', 0, false],
+    [null, '', '', 0, false],
+    [1, '', 'Error: No such object: different', 0, false],
+    [0, '', '', 0, false],
+    [0, '1\n0', '', 0, false],
+    [0, '137', '', 1, false],
+    [0, '0', '', 1, true],
+    [1, '', 'Error response from daemon: No such container: worker', 1, true],
+  ]) {
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), unref() {} });
+    let attempts = 0;
+    const watch = watchRouterTaskContainer({
+      router: { tokenId: 'id' },
+      sessionId: 'worker',
+      spawn: () => child,
+      release: async () => {
+        attempts++;
+        return { revoked };
+      },
+    });
+    child.stdout.emit('data', stdout);
+    child.stderr.emit('data', stderr);
+    child.emit('close', code);
+    assert.equal((await watch.done).released, revoked);
+    assert.equal(attempts, calls);
+  }
+});
+
+test('maintenance cannot drop leases on an inspection error or partial liveness reply', async () => {
+  const leases = [{ sessionId: 'worker', containerSeen: true }];
+  for (const result of [{ stderr: 'denied' }, { stderr: 'Error: No such object: different' }, { stdout: 'false' }, { stdout: 'false|img|digest|unknown' }, { code: 1, stdout: 'false|img|digest|exited' }]) {
+    let dropped = 0;
+    const run = async () => {
+      if (result.stderr) throw Object.assign(new Error('private'), result);
+      return result;
+    };
+    await assert.rejects(reconcileSidecarLeases(leases, { run, onDropped: () => dropped++ }), /inspect/i);
+    assert.equal(dropped, 0);
+  }
+});
+
+test('missing lease state can initialize, damaged or unreadable state blocks replacement', async () => {
+  const read = contents =>
+    readSidecarState({
+      fileName: 'sidecar.json',
+      emptyState: { version: 1, leases: [] },
+      fsImpl: {
+        promises: {
+          readFile: async () => {
+            if (typeof contents === 'string') return contents;
+            throw contents;
+          },
+        },
+      },
+    });
+  assert.deepEqual(await read({ code: 'ENOENT' }), { version: 1, leases: [] });
+  for (const value of [{ code: 'EIO' }, '{"secret":"private"', '{}', '{"leases":[null]}', '{"version":2,"leases":[]}', '{"leases":[{"sessionId":"task"},{"sessionId":"task"}]}']) {
+    await assert.rejects(read(value), error => !error.message.includes('private'));
+  }
+});
+
+import { ensureInternalDockerNetwork, ensureDockerVolume, attachDockerNetwork, writeSidecarState } from '../src/lib/docker/sidecar.mjs';
+import { attachRouterTaskContainer, registerFormalAiWithRouter } from '../src/lib/router/task-isolation.mjs';
+import { acquireFormalAiSidecarForTask, attachFormalAiTaskContainer } from '../src/lib/formal-ai/isolation.mjs';
+
+test('internal sidecar network must be verifiable and unused before replacement', async () => {
+  for (const stdout of ['false|1', 'false|', 'true|oops', 'false|0|extra', 'malformed', null]) {
+    let mutations = 0;
+    await assert.rejects(
+      ensureInternalDockerNetwork({
+        name: 'private',
+        run: async (_, args) => {
+          if (args[1] !== 'inspect') mutations++;
+          if (stdout === null) throw new Error('daemon unavailable');
+          return { stdout };
+        },
+      })
+    );
+    assert.equal(mutations, 0);
+  }
+  let calls = 0;
+  await assert.rejects(ensureInternalDockerNetwork({ name: 'private', run: async () => ({ stdout: ++calls === 1 ? 'false|0' : calls === 2 ? 'private' : calls === 3 ? 'network-id' : 'false|0' }) }));
+  assert.equal(calls, 4);
+});
+
+test('sidecar volume creation needs verified absence and a matching receipt', async () => {
+  for (const stderr of ['permission denied', 'Error: No such volume: other', 'Error: No such volume: data']) {
+    let created = 0;
+    await assert.rejects(
+      ensureDockerVolume({
+        name: 'data',
+        run: async (_, args) => {
+          if (args[1] === 'inspect') throw Object.assign(new Error('missing'), { code: 1, stderr });
+          created++;
+          return { stdout: 'other' };
+        },
+      })
+    );
+    assert.equal(created, stderr.endsWith(': data') ? 1 : 0);
+  }
+});
+
+test('sidecar adapters reject contradictory grants, attachments, wiring and registration', async () => {
+  const run = async () => {
+    throw new Error('endpoint with name other already exists in network bridge');
+  };
+  assert.equal((await attachDockerNetwork({ network: 'bridge', container: 'worker', run })).attached, false);
+  const options = { sidecar: {}, router: {}, attach: async () => ({ attached: true, error: 'denied' }), wire: async () => ({ wired: true }), register: async () => ({ registered: true }) };
+  assert.ok(await attachFormalAiTaskContainer(options));
+  assert.ok(await attachRouterTaskContainer(options));
+  assert.ok(await registerFormalAiWithRouter(options));
+  const attach = async () => ({ attached: true });
+  assert.ok(await attachRouterTaskContainer({ ...options, attach, wire: async () => ({ wired: true, ok: false }) }));
+  assert.ok(await registerFormalAiWithRouter({ ...options, attach, register: async () => ({ registered: true, success: false }) }));
+  const result = await acquireFormalAiSidecarForTask({ backend: 'docker', model: 'formal-ai', env: {}, acquire: async () => ({ baseUrl: 'http://router', success: false }) });
+  assert.equal(result.sidecar, null);
+  assert.ok(result.error);
+});
+
+test('metadata-only sidecar writes preserve current leases and the private file mode', async t => {
+  const options = { env: { HIVE_MIND_STATE_DIR: await fixture(t) }, fileName: 'leases.json', emptyState: { version: 1, leases: [] } };
+  const leases = [{ sessionId: 'worker' }];
+  await writeSidecarState({ leases }, options);
+  await writeSidecarState({ image: 'updated' }, options);
+  assert.deepEqual((await readSidecarState(options)).leases, leases);
+  const { stat } = await import('node:fs/promises');
+  assert.equal((await stat(join(options.env.HIVE_MIND_STATE_DIR, options.fileName))).mode & 0o777, 0o600);
+});
+
+import { startSidecarMaintenance, readDockerImageDigest } from '../src/lib/docker/sidecar.mjs';
+
+test('unavailable image inventory cannot authorize pulling over a local image', async () => {
+  const read = result => readDockerImageDigest('worker', { run: async () => result });
+  for (const result of [{ code: 1, stderr: 'access denied' }, { stdout: 'partial' }, { stdout: '' }]) await assert.rejects(read(result));
+  assert.equal(await read({ code: 1, stderr: 'Error: No such image: worker' }), null);
+  assert.equal(await read({ stdout: 'sha256:abc' }), 'sha256:abc');
+});
+
+test('maintenance ticks cannot overlap and a synchronous adapter failure does not kill the timer', async () => {
+  let tick,
+    complete,
+    calls = 0;
+  const timer = startSidecarMaintenance({
+    runTick: () => {
+      calls++;
+      if (calls === 1) throw new Error('failed');
+      return new Promise(resolve => {
+        complete = resolve;
+      });
+    },
+    setIntervalImpl: callback => {
+      tick = callback;
+      return {};
+    },
+    clearIntervalImpl: () => {},
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  tick();
+  tick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls, 2);
+  timer.stop();
+  complete();
+  await new Promise(resolve => setImmediate(resolve));
+  tick();
+  assert.equal(calls, 2);
+});

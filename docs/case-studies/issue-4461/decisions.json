@@ -631,6 +631,41 @@
     "reason": "Export leaves missing roots and unattributed sessions out, checks origin metadata and inactivity, detects changed snapshots and counts budget omissions. Conversion or visibility failures prevent publication and trigger staging cleanup. Automatic publication requires private visibility.",
     "test": "tests/hive-manager-archive-4108.test.mjs"
   },
+  "src/hive-manager/auto-fix/index.mjs": {
+    "digest": "c4b705f9ff89adcc49a34c0a",
+    "reason": "Reject invalid approvals, stale or interrupted work and concurrent applies before mutation. After flock startup require a durable receipt. Recheck boot, daemon, storage, memory and deployment before each action. Poll startup and cleanup within finite budgets. Keep unverified post-dispatch failures uncertain and require reconciliation before another apply. A completed step confirms the requested transition only.",
+    "test": "tests/hive-manager-auto-fix-4131.test.mjs"
+  },
+  "src/hive-manager/auto-fix/lib/host.mjs": {
+    "digest": "089a8fc8690458c44c59e96f",
+    "reason": "Journal counts are optional diagnostics and unavailable on denial. Refuse invalid daemon, deployment, inventory or task action identities and missing memory measurements. Docker exec has separate preview, repair and recovery deadlines. The caller blocks planning or preserves an uncertain effect after dispatch.",
+    "test": "tests/hive-manager-auto-fix-4131.test.mjs"
+  },
+  "src/hive-manager/auto-fix/lib/plan.mjs": {
+    "digest": "57c6fe6c704572fa5c7a217d",
+    "reason": "A missing probe defers dependent phases. Inspect inventory under pressure but require measured headroom before proposing mutations. Only propose local Docker startup on verified inactive service state. Keep non-actionable blockers visible and digest the ordered eligible actions with policy, boot and instance identity.",
+    "test": "tests/hive-manager-auto-fix-4131.test.mjs"
+  },
+  "src/hive-manager/auto-fix/lib/policy.mjs": {
+    "digest": "f24a11c466c2367770df7847",
+    "reason": "Require an absolute state directory, local socket, explicit booleans, complete UUIDs and bounded storage, memory and recovery selection. Deduplicate repairs and refuse mutually exclusive recovery limits before any command.",
+    "test": "tests/hive-manager-auto-fix-4131.test.mjs"
+  },
+  "src/hive-manager/auto-fix/lib/receipts.mjs": {
+    "digest": "d47a6efd4b7a6f3bb72f8e79",
+    "reason": "Publish run before latest reference with exclusive temporary creation, atomic rename and fsync. A missing selected historical run may be absent. A broken latest reference, foreign target, malformed state or incomplete success cannot authorize repeat work. Probe the worker lock and read again before reporting interruption. Retain JSON parser errors as causes for internal diagnosis.",
+    "test": "tests/hive-manager-auto-fix-4131.test.mjs"
+  },
+  "src/hive-manager/auto-fix/lib/resources.mjs": {
+    "digest": "c5364bda7e8a55a0013e164c",
+    "reason": "Read host and ancestor limits, refuse malformed counters or missing cgroup scope evidence, and use the lowest observed headroom. Reject invalid disk statistics or insufficient memory before mutation. Filesystems without inode accounting report unknown inodes.",
+    "test": "tests/hive-manager-auto-fix-4131.test.mjs"
+  },
+  "src/hive-manager/auto-fix/main.mjs": {
+    "digest": "a19b6c4446417532a355fa16",
+    "reason": "Parse integer limits strictly and keep status, apply and preview arguments separate. Worker invocation stays internal to the detached lock holder. A receipt or preview is JSON. Blocked, interrupted and uncertain status exits nonzero without retry.",
+    "test": "tests/hive-manager-auto-fix-4131.test.mjs"
+  },
   "src/hive-manager/cli.sh": {
     "digest": "1ca4785f9da7ce0c094ca86c",
     "reason": "Read the bundled command as a literal heredoc for macOS Bash 3.2, tolerating EOF with no NUL. Keep host snapshots distinct from Docker storage and local fallbacks. Missing samples cannot establish admission on another filesystem. Allow preservation of stopped exit-zero tasks. Retain generation, archive, checkpoint and execution checks before explicit removal.",
@@ -640,6 +675,16 @@
     "digest": "309248992dd3bd456cc35a47",
     "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics.",
     "test": "tests/issue-4461-event-index.test.mjs"
+  },
+  "src/hive-manager/index.mjs": {
+    "digest": "816cfab6cc18f950dacffa74",
+    "reason": "Re-export the manager APIs with no eager action. CLI and library callers see the same typed inspection errors, repair selection and evidence.",
+    "test": "tests/hive-manager-library-4116.test.mjs"
+  },
+  "src/hive-manager/lib/error.mjs": {
+    "digest": "0b9e36eed2f3daa51da3d9c1",
+    "reason": "Keep manager codes and human descriptions separate. Invalid selection, missing attempts and unsupported launcher versions propagate to the CLI without raw records.",
+    "test": "tests/hive-manager-library-4116.test.mjs"
   },
   "src/hive-manager/lib/files.mjs": {
     "digest": "0c885bcbe2daac0055399f75",
@@ -759,10 +804,30 @@
     "reason": "Keep launcher record repairs limited to known releases. A new package needs separate version review. Load the execution UUID validator from its dependency-free definition so the image preflight can inspect repair versions before package installation. The 1.2.2 store passed the same observed repair, identity and timestamp probes as the retained fallbacks.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
+  "src/hive-manager/task/lib/recovery-command.mjs": {
+    "digest": "adf4594688a54a850cdad139",
+    "reason": "Parse supported issue and pull targets without URL repair. Only known Telegram aliases can enter recovery. Parse literal words without evaluating the stored shell input and re-quote the replacement argv. Missing usable session evidence keeps the original solve arguments.",
+    "test": "tests/hive-manager-4110.test.mjs"
+  },
+  "src/hive-manager/task/lib/snapshot-space.mjs": {
+    "digest": "f3b65cc51d9912616d8a087c",
+    "reason": "Require a matching stopped name, exit, full ID and any supplied owner or family before sizing. Bound each local Docker and df probe. Check both snapshotter and Docker roots and require two writable layers plus reserve. Unavailable size or storage yields a non-actionable state.",
+    "test": "tests/hive-manager-4110.test.mjs"
+  },
+  "src/hive-manager/task/lib/watchers.mjs": {
+    "digest": "0949cc445ac789adb778eb99",
+    "reason": "Only observed docker wait names or IDs and detached launcher wait shell evidence protect a candidate here. A process listing failure blocks recovery. Missing matches alone never establish termination. Recovery checks inventory separately and scans again after snapshot sizing.",
+    "test": "tests/hive-manager-auto-fix-4131.test.mjs"
+  },
   "src/hive-manager/task/lib/worker-observations.mjs": {
     "digest": "cec7756282fc2c8d5dd70b9f",
     "reason": "Separate turns, drops, quota recovery and command results by private thread key. Use independent scopes for unnamed threads and report only segment offsets, counts and fixed labels.",
     "test": "tests/issue-4461-actions.test.mjs"
+  },
+  "src/hive-manager/task/lifecycle.mjs": {
+    "digest": "e4e7cdb8c6636253c7eacf4a",
+    "reason": "Reject ambiguous Docker and launcher identity, remote daemons, invalid memory policy and unreviewed repair targets. Keep running and paused families in inventory, defer on pressure and recheck memory and watcher evidence at apply. An unconfirmed resume is never automatically repeated.",
+    "test": "tests/hive-manager-auto-fix-4131.test.mjs"
   },
   "src/hive-manager/task/recover-failed.mjs": {
     "digest": "6b9160087e3c173aecc5d8a0",

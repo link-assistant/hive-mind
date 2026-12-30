@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 import { previewAutoFix } from '../src/hive-manager/index.mjs';
 import { launchAutoFix } from '../src/hive-manager/auto-fix/index.mjs';
 import { autoFixPolicy } from '../src/hive-manager/auto-fix/lib/policy.mjs';
+import { daemonFacts, instanceFacts, instanceTasks } from '../src/hive-manager/auto-fix/lib/host.mjs';
+import { memoryAvailable, verifyMemory } from '../src/hive-manager/auto-fix/lib/resources.mjs';
 import { receiptStatus } from '../src/hive-manager/auto-fix/lib/receipts.mjs';
 import { test } from 'node:test';
 import { installMemoryFixture } from '../experiments/issue-4461/auto-fix-memory.mjs';
@@ -370,4 +372,102 @@ test('one apply holds the profile lock, preserves completed steps after interrup
   assert.equal((await launchAutoFix(policy, fresh.approval, undefined, root)).id, next.id);
   assert.equal((await receiptStatus(receipts, first.id)).status, 'interrupted');
   assert.deepEqual(readFileSync(join(directory, 'resumed'), 'utf8').trim().split('\n'), [ids[2], ids[3]]);
+});
+
+test('cgroup evidence cannot inflate memory headroom on malformed or missing readings', () => {
+  const read =
+    (max, current, scope = '0::/') =>
+    path => {
+      if (path === '/proc/meminfo') return 'MemAvailable: 1048576 kB\n';
+      if (path === '/proc/self/cgroup') return scope;
+      if (path.endsWith('/memory.max')) return max;
+      if (path.endsWith('/memory.current')) return current;
+      throw new Error('unexpected resource path');
+    };
+  for (const values of [
+    ['536870912', ''],
+    ['536870912', '-1'],
+    ['536870912', '1e4'],
+    ['invalid', '1'],
+    ['max', '1', '0::/../x'],
+    ['max', '1', '0::/a\n0::/b'],
+  ])
+    assert.throws(() => memoryAvailable(read(...values)), /cgroup/);
+  assert.equal(memoryAvailable(read('536870912', '268435456')), 256);
+  assert.throws(() => verifyMemory(undefined), /minimum/i);
+});
+
+test('missing, mismatched and malformed latest receipts cannot be treated as idle or completed', async t => {
+  const { receipts } = fixture(t);
+  mkdirSync(receipts, { recursive: true, mode: 0o700 });
+  const latest = join(receipts, 'latest.json');
+  const file = join(receipts, ids[0] + '.json');
+  assert.equal(await receiptStatus(receipts), null);
+  writeFileSync(latest, JSON.stringify(ids[0]));
+  await assert.rejects(receiptStatus(receipts), /missing/i);
+  for (const state of [null, { id: ids[1], status: 'completed' }, { id: ids[0], status: 'unknown' }, { id: ids[0], status: 'completed', actions: [] }]) {
+    writeFileSync(file, JSON.stringify(state), { mode: 0o600 });
+    await assert.rejects(receiptStatus(receipts), /receipt/i);
+  }
+  writeFileSync(latest, 'null');
+  await assert.rejects(receiptStatus(receipts), /receipt/i);
+});
+
+test('auto-fix rejects stale or partial deployment replies before presenting or accepting an action', async () => {
+  const instance = { id: layers[0] };
+  const candidate = { id: ids[0], attempt: 1, nextAttempt: 2 };
+  const reply = value => async () => JSON.stringify(value);
+  const policy = { repairRecords: [], recovery: { execution: ids[0], attempt: 1, limit: 1 } };
+  const preview = { inventory: { protectedTasks: [], unrecordedContainers: [] }, availableMemoryMiB: 256, repairs: [], recovery: [] };
+  for (const value of [
+    { ...preview, availableMemoryMiB: null },
+    { ...preview, recovery: [candidate, candidate] },
+    { ...preview, recovery: [{ ...candidate, id: ids[1] }] },
+    { ...preview, repairs: [{ uuid: ids[1] }] },
+  ]) {
+    await assert.rejects(instanceTasks(reply(value), instance, 'preview', policy), /receipt/i);
+  }
+  const result = { ...candidate, state: 'resumed' };
+  for (const value of [
+    { ...result, id: ids[1] },
+    { ...result, nextAttempt: 3 },
+    { ...result, attempt: null },
+    { ...result, error: 'failure' },
+  ]) {
+    await assert.rejects(instanceTasks(reply(value), instance, 'recover', policy, candidate), /receipt/i);
+  }
+  assert.deepEqual(await instanceTasks(reply(result), instance, 'recover', policy, candidate), result);
+  await assert.rejects(instanceTasks(reply({ uuid: ids[0], container: 'other', state: 'repaired' }), instance, 'repair', policy, { uuid: ids[0], target: { name: 'task' } }), /receipt/i);
+});
+
+test('partial or repeated Docker records block the task inventory before approval', { timeout: 10000 }, async t => {
+  const { options, directory } = fixture(t);
+  const path = join(directory, 'executions.lino');
+  const records = JSON.parse(readFileSync(path, 'utf8'));
+  for (const invalid of [
+    [...records, { ...records[0], options: { ...records[0].options, containerId: '8'.repeat(64) } }],
+    [...records, { ...records[0], uuid: '8'.repeat(8) + ids[0].slice(8) }],
+  ]) {
+    writeFileSync(path, JSON.stringify(invalid));
+    const plan = await previewAutoFix(options);
+    assert.equal(plan.approval, null);
+    assert.ok(plan.blockers.some(b => b.phase === 'task-inventory'));
+  }
+});
+
+test('profile approval cannot ignore malformed Docker inspection and host diagnostics', async () => {
+  const deployed = { id: layers[0], name: '/instance', pid: 42, status: 'running', startedAt: '2026-12-30T04:05:06Z', health: 'healthy', task: null };
+  for (const change of [{ status: 'unknown' }, { startedAt: 'invalid' }, { pid: -1 }, { health: false }, { task: 'owned' }, { error: 'denied' }]) {
+    await assert.rejects(
+      instanceFacts(async () => JSON.stringify({ ...deployed, ...change }), 'instance'),
+      /deployment/
+    );
+  }
+  const daemon = { id: 'daemon', root: '/var/lib/docker', version: '1', liveRestore: false };
+  for (const change of [{ id: ' ' }, { version: '' }, { root: '/' }, { liveRestore: 'yes' }, { error: 'failed' }]) {
+    await assert.rejects(
+      daemonFacts(async () => JSON.stringify({ ...daemon, ...change })),
+      /daemon/
+    );
+  }
 });

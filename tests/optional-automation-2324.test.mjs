@@ -183,8 +183,26 @@ test('cleanup tries every resource even after one API error', async () => {
 const generatedRun = { id: 12, name: 'Hello', path: '.github/workflows/run.yml', event: 'pull_request', head_sha: 'sha', html_url: 'https://github.com/o/r/actions/runs/12', status: 'completed', conclusion: 'success' };
 const verificationArgs = { repository: 'o/r', pullRequest: { headRefOid: 'sha' }, workflows: ['.github/workflows/run.yml'], timeoutMs: 10, discoveryMs: 0, now: () => 20, runGh: async () => 'Hello, World!\n' };
 
+test('an incomplete workflow inventory cannot authorize approval or fallback', async () => {
+  for (const page of [{ workflow_runs: [] }, { total_count: 2, workflow_runs: [generatedRun] }, { total_count: 2, workflow_runs: [generatedRun, generatedRun] }]) {
+    const calls = [];
+    await assert.rejects(
+      verifyGeneratedWorkflow({
+        ...verificationArgs,
+        api: async (_, options) => {
+          calls.push(options);
+          return [page];
+        },
+        runAct: () => assert.fail('Cannot infer missing runs from incomplete pages'),
+      }),
+      /Incomplete GitHub workflow_runs inventory/
+    );
+    assert.deepEqual(calls, [{ paginate: true }]);
+  }
+});
+
 test('real Actions conclusions and logs are verified without act', async () => {
-  const result = await verifyGeneratedWorkflow({ ...verificationArgs, layer: 'app', api: async () => [{ workflow_runs: [generatedRun] }], runAct: () => assert.fail('Unexpected act') });
+  const result = await verifyGeneratedWorkflow({ ...verificationArgs, layer: 'app', api: async () => [{ total_count: 1, workflow_runs: [generatedRun] }], runAct: () => assert.fail('Unexpected act') });
   assert.equal(result.mode, 'actions');
   assert.equal(result.checks[0].conclusion, 'SUCCESS');
   assert.equal(result.workflowLog, 'Hello, World!\n');
@@ -197,7 +215,7 @@ test('default-token approval refusal is recorded before act fallback', async () 
     api: async (endpoint, options) => {
       requests.push({ endpoint, options });
       if (options?.method === 'POST') throw new Error('HTTP 403: approval refused');
-      return [{ workflow_runs: [{ ...generatedRun, status: 'waiting', conclusion: null }] }];
+      return [{ total_count: 1, workflow_runs: [{ ...generatedRun, status: 'waiting', conclusion: null }] }];
     },
     runAct: async () => ({ code: 0, stdout: 'Hello, World!\n' }),
   });
@@ -209,19 +227,19 @@ test('default-token approval refusal is recorded before act fallback', async () 
 
 test('an approved run is awaited and its real result is retained', async () => {
   let calls = 0;
-  const result = await verifyGeneratedWorkflow({ ...verificationArgs, api: async (_, options) => (options?.method === 'POST' ? null : [{ workflow_runs: [{ ...generatedRun, status: calls++ ? 'completed' : 'waiting' }] }]), sleepImpl: async () => {} });
+  const result = await verifyGeneratedWorkflow({ ...verificationArgs, api: async (_, options) => (options?.method === 'POST' ? null : [{ total_count: 1, workflow_runs: [{ ...generatedRun, status: calls++ ? 'completed' : 'waiting' }] }]), sleepImpl: async () => {} });
   assert.equal(result.mode, 'approved-actions');
   assert.equal(result.approval[0].outcome, 'approved');
 });
 
 test('no generated run records the platform limitation and uses act only for default credentials', async () => {
-  const result = await verifyGeneratedWorkflow({ ...verificationArgs, api: async () => [{ workflow_runs: [] }], runAct: async () => ({ code: 1, stdout: 'compiler failed' }) });
+  const result = await verifyGeneratedWorkflow({ ...verificationArgs, api: async () => [{ total_count: 0, workflow_runs: [] }], runAct: async () => ({ code: 1, stdout: 'compiler failed' }) });
   assert.equal(result.mode, 'act');
   assert.deepEqual(result.approval, []);
   assert.match(result.fallbackReason, /No generated/);
   assert.equal(result.checks[0].conclusion, 'FAILURE');
   let time = 0;
-  const app = await verifyGeneratedWorkflow({ ...verificationArgs, layer: 'app', now: () => time++, api: async () => [{ workflow_runs: [] }], sleepImpl: async () => {}, runAct: () => assert.fail('App must verify real Actions') });
+  const app = await verifyGeneratedWorkflow({ ...verificationArgs, layer: 'app', now: () => time++, api: async () => [{ total_count: 0, workflow_runs: [] }], sleepImpl: async () => {}, runAct: () => assert.fail('App must verify real Actions') });
   assert.equal(app.checks[0].conclusion, 'FAILURE');
   assert.equal(app.mode, 'actions');
 });

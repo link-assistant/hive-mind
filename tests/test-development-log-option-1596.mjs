@@ -3,6 +3,7 @@
  * @hive-mind-test-suite default
  */
 
+import { publicationGit } from './helpers/publication-git.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -204,6 +205,7 @@ try {
   assert.equal(fallbackResult.sessionRelativeDirectory, 'dev/log/issues/1596/pulls/1996/sessions/run-2026-06-28T12-00-00-000Z');
 
   const calls = [];
+  const verification = publicationGit(repositoryPath);
   const fakeGit =
     ({ cwd }) =>
     async (strings, ...values) => {
@@ -211,6 +213,8 @@ try {
       calls.push({ cwd, command });
       const ref = 'refs/heads/issue-1596-17953fa6e3af';
       const sha = 'c'.repeat(40);
+      const check = verification(command, values);
+      if (check) return check;
       if (command.startsWith('git symbolic-ref')) return { code: 0, stdout: ref };
       if (command.startsWith('git rev-parse')) return { code: 0, stdout: sha };
       if (command.startsWith('git ls-remote')) return { code: 0, stdout: sha + '\t' + ref };
@@ -234,9 +238,9 @@ try {
   assert.equal(commitResult.committed, true);
   assert.equal(commitResult.pushed, true);
   const sessionPaths = [commitResult.metadataRelativePath, commitResult.copiedLogRelativePath, ...commitResult.sessionFiles.map(file => file.slice(2))].join(' ');
-  assert.equal(calls.at(-8).command, `git add -- ${sessionPaths}`);
-  assert.equal(calls.at(-7).command, `git diff --cached --quiet -- ${sessionPaths}`);
-  assert.equal(calls.at(-5).command, `git commit -m Add development log for issue #1596 PR #1996 -- ${sessionPaths}`);
+  assert.equal(calls.find(call => call.command.startsWith('git add ')).command, `git add -- ${sessionPaths}`);
+  assert.equal(calls.find(call => call.command.startsWith('git diff --cached --quiet ')).command, `git diff --cached --quiet -- ${sessionPaths}`);
+  assert.equal(calls.find(call => call.command.startsWith('git commit ')).command, `git commit -m Add development log for issue #1596 PR #1996 -- ${sessionPaths}`);
 } finally {
   await rm(tempRoot, { recursive: true, force: true });
 }

@@ -119,3 +119,18 @@ export async function preparePublication(root, run, tree, artifacts) {
   if (status.code !== 0 || status.stdout?.toString().trim()) throw new Error('Cannot safely replace locally modified development-log paths');
   return paths;
 }
+
+// Filters and hooks run after sanitization. Inspect the exact object we are
+// about to push, even if the worktree is clean and every hook exited zero.
+export async function verifyPublicationCommit(git, sha, paths, hashes) {
+  const ids = String(hashes.stdout).trim().split(/\r?\n/);
+  const expected = new Set(paths.map((file, index) => '100644 blob ' + ids[index] + '\t' + file));
+  const tree = await git`git ls-tree -rz --full-tree ${sha} -- ${paths}`;
+  const changes = await git`git diff-tree --no-commit-id --no-renames --root -r -z --name-only ${sha}`;
+  const records = result => (result.code === 0 && String(result.stdout).endsWith('\0') ? String(result.stdout).slice(0, -1).split('\0') : []);
+  const blobs = records(tree);
+  const files = records(changes);
+  if (ids.length !== paths.length || blobs.length !== paths.length || !blobs.every(blob => expected.delete(blob)) || !files.length || !files.every(file => paths.includes(file))) {
+    throw new Error('Committed evidence differs from sanitized publication or could not be verified. Push skipped. Inspect local commit ' + sha);
+  }
+}

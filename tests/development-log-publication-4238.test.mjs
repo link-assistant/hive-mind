@@ -115,7 +115,7 @@ test('publication only commits its own session files and preserves evidence afte
   git('remote', 'add', 'origin', remote);
   const current = git('branch', '--show-current').trim();
   const pushed = await publish('verified', current);
-  assert.equal(pushed.pushed, true);
+  assert.equal(pushed.pushed, true, pushed.diagnosis?.message);
   assert.equal(git('--git-dir=' + remote, 'rev-parse', 'refs/heads/' + current).trim(), pushed.commitSha);
   const other = await publish('unexpected', 'wrong-branch');
   assert.equal(other.committed, true);
@@ -157,6 +157,7 @@ test('publication only commits its own session files and preserves evidence afte
 
 test('automatic container deletion is blocked for retained evidence and incomplete inventories', async () => {
   assert.equal(await containerEvidencePending('task', async () => ({ stdout: 'A /tmp/repo/.git/hive-mind-pending-evidence\n' })), true);
+  assert.equal(await containerEvidencePending('task', async () => ({ stdout: 'A /tmp/repo/.git/hive-mind-publication-check\n' })), true);
   assert.equal(
     await containerEvidencePending('task', async () => {
       throw new Error('closed');
@@ -164,4 +165,62 @@ test('automatic container deletion is blocked for retained evidence and incomple
     true
   );
   assert.equal(await containerEvidencePending('task', async () => ({ stdout: 'C /tmp/repo/.git/config\n' })), false);
+});
+
+test('verify the committed bytes before pushing even after a successful hook', async t => {
+  const { $ } = await import('command-stream');
+  const root = await mkdtemp(join(tmpdir(), 'publication hook '));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const repositoryPath = join(root, 'repo');
+  await mkdir(repositoryPath);
+  const git = (...args) => execFileSync('git', args, { cwd: repositoryPath, encoding: 'utf8' });
+  git('init', '-q');
+  git('config', 'user.name', 'Publication Test');
+  git('config', 'user.email', 'publication@example.test');
+  git('config', 'commit.gpgsign', 'false');
+  const logFile = join(root, 'session.log');
+  const relativeDirectory = 'dev/log/issues/4238/pulls/4239';
+  const remote = join(root, 'repo.git');
+  git('init', '--bare', '-q', remote);
+  git('remote', 'add', 'origin', remote);
+  const hooks = join(root, 'hooks');
+  await mkdir(hooks);
+  git('config', 'core.hooksPath', hooks);
+  const current = git('branch', '--show-current').trim();
+  const source = 'synthetic log\n';
+  await writeFile(logFile, source);
+  const publish = (sessionId, branchName) =>
+    collectAndCommitDevelopmentLogArtifacts({
+      enabled: true,
+      repositoryPath,
+      logFile,
+      issueNumber: 4238,
+      prNumber: 4239,
+      tool: 'test',
+      sessionId,
+      branchName,
+      $: options => $({ ...options, mirror: false }),
+    });
+  const pushed = await publish('first', current);
+  assert.equal(pushed.pushed, true, pushed.diagnosis?.message);
+  // A successful hook may still have replaced the sanitized bytes.
+  const transformed = relativeDirectory + '/sessions/transformed/solve.log';
+  await writeFile(
+    join(hooks, 'pre-commit'),
+    `#!/bin/sh
+echo substituted > "${transformed}"
+git add -- "${transformed}"
+`,
+    { mode: 0o755 }
+  );
+  const altered = await publish('transformed', current);
+  assert.equal(altered.committed, true);
+  assert.equal(altered.pushed, false);
+  assert.match(altered.diagnosis.message, /committed evidence/i);
+  assert.ok(await evidencePending(repositoryPath));
+  await rm(join(hooks, 'pre-commit'));
+  const later = await publish('retry', current);
+  assert.equal(later.pushed, undefined);
+  assert.match(later.diagnosis.message, /verification pending/i);
+  assert.equal(git('--git-dir=' + remote, 'rev-parse', 'refs/heads/' + current).trim(), pushed.commitSha);
 });

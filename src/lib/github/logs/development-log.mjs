@@ -1,4 +1,5 @@
-import { preparePublication } from './publication-policy.mjs';
+import { reservePublication } from './retention.mjs';
+import { preparePublication, verifyPublicationCommit } from './publication-policy.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { isRecoveryWorkspaceBlocked } from '../../../recovery/workspace.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
@@ -8,7 +9,7 @@ import path from 'node:path';
 import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs';
 import { findResidualCredentialBlock } from '../../logging/sanitize-stream.mjs';
 import { sanitizeLogFileToFileBounded } from '../../logging/sanitize-worker.mjs';
-import { quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #4221: keep read-only probe answers out of the attached log
+import { QUIET_PROBE, quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 
 const sanitizePathSegment = (value, fallback) => {
   const raw = value === null || value === undefined || value === '' ? fallback : String(value);
@@ -355,6 +356,9 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
   let artifacts = null;
   let artifactRoot;
   let publicationPaths = [];
+  let hashes;
+  let reservation;
+  let verifying = false;
   const installedFiles = [];
   let sessionPrepared = false;
   let stagingAttempted = false;
@@ -415,7 +419,7 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
     }
     sessionPrepared = true;
     if ($) {
-      publicationPaths = await preparePublication(repositoryPath, $({ cwd: repositoryPath, signal: AbortSignal.timeout(30000) }), artifactRoot, artifacts);
+      publicationPaths = await preparePublication(repositoryPath, $({ ...QUIET_PROBE, cwd: repositoryPath, signal: AbortSignal.timeout(30000) }), artifactRoot, artifacts);
       if (!publicationPaths.length) {
         await log?.('Development log skipped by target ignore policy');
         await discardArtifacts();
@@ -423,6 +427,10 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
       }
       for (const warning of artifacts.hookWarnings || []) await log?.(warning.message, { level: 'warning' });
       await verifyDevelopmentLogFile(path.join(artifactRoot, artifacts.metadataRelativePath), artifacts.metadataRelativePath);
+      reservation = await reservePublication($({ ...QUIET_PROBE, cwd: repositoryPath, signal: AbortSignal.timeout(30000) }));
+      const files = publicationPaths.map(file => path.join(artifactRoot, file));
+      hashes = await $({ ...QUIET_PROBE, cwd: repositoryPath, signal: AbortSignal.timeout(30000) })`git hash-object --no-filters -- ${files}`;
+      if (hashes.code !== 0) return await rejected('Development log fingerprinting', hashes);
       if (artifacts.omitted.length) await log?.('Development log evidence pending retrieval. Keep the workspace and verify the manifest objects before cleanup.', { level: 'warning' });
     }
 
@@ -460,30 +468,36 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
     }
     if (diffResult.code !== 1) return await rejected('Development log staged comparison', diffResult);
 
-    const checked = await $({ cwd: repositoryPath, signal: AbortSignal.timeout(30000) })`git diff --cached --check -- ${publicationPaths}`;
+    const checked = await $({ ...QUIET_PROBE, cwd: repositoryPath, signal: AbortSignal.timeout(30000) })`git diff --cached --check -- ${publicationPaths}`;
     if (checked.code !== 0) return await rejected('Development log staged whitespace validation', checked);
     const commitMessage = prNumber ? `Add development log for issue #${issueNumber} PR #${prNumber}` : `Add development log for issue #${issueNumber}`;
+    verifying = true;
     const commitResult = await $({ cwd: repositoryPath })`git commit -m ${commitMessage} -- ${publicationPaths}`;
-    if (commitResult.code !== 0) return await rejected('Development log commit', commitResult);
+    if (commitResult.code !== 0) {
+      verifying = false;
+      return await rejected('Development log commit', commitResult);
+    }
 
     // Preserve the files if later logging or pushing fails after the commit.
     installedFiles.length = 0;
     sessionPrepared = false;
     stagingAttempted = false;
     committed = true;
+    const git = $({ ...QUIET_PROBE, cwd: repositoryPath, signal: AbortSignal.timeout(30000) });
+    const head = await git`git rev-parse HEAD`;
+    const sha = head.stdout?.toString().trim() || '';
+    if (head.code !== 0 || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha)) throw new Error('Cannot verify the development log commit. Push skipped.');
+    await verifyPublicationCommit(git, sha, publicationPaths, hashes);
+    verifying = false;
     await log?.('✅ Development log committed');
 
     if (!branchName) {
       await log?.('ℹ️  Development log committed locally; no branch name available for push');
       return { ...artifacts, committed: true, pushed: false };
     }
-
-    const git = $({ cwd: repositoryPath, signal: AbortSignal.timeout(30000) });
     const ref = 'refs/heads/' + branchName;
     const branch = await git`git symbolic-ref HEAD`;
-    const head = await git`git rev-parse HEAD`;
-    const sha = head.stdout?.toString().trim() || '';
-    if (branch.code !== 0 || String(branch.stdout).trim() !== ref || head.code !== 0 || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha)) {
+    if (branch.code !== 0 || String(branch.stdout).trim() !== ref) {
       await log?.('Development log committed locally. Could not verify the checked-out branch. Push skipped.', { level: 'warning' });
       return { ...artifacts, committed, pushed: false };
     }
@@ -506,6 +520,7 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
     diagnosis.secondary.push(...(cleanup.secondary || []));
     return { skipped: 'error', error, diagnosis, discarded: cleanup.discarded };
   } finally {
+    if (reservation && !verifying) await fs.rmdir(reservation).catch(error => log?.(diagnoseFailure('Development log verification cleanup', error).message, { level: 'warning' }));
     if (artifactRoot && !keepPreparation) await fs.rm(artifactRoot, { recursive: true, force: true }).catch(error => log?.(diagnoseFailure('Temporary artifact cleanup', error).message, { level: 'warning' }));
   }
 };

@@ -13,7 +13,9 @@ async function fixture(t) {
   await fs.mkdir(store, { recursive: true });
   await fs.mkdir(join(dataHome, 'storage', 'project'), { recursive: true });
   const record = join(dataHome, 'storage', 'project', 'example.json');
-  return { store, record, dataHome, minIdleMs: 0 };
+  // Freeze the classifier clock relative to the filesystem's fractional mtime.
+  const { mtimeMs } = await fs.stat(store);
+  return { store, record, dataHome, minIdleMs: 0, now: () => Math.ceil(mtimeMs) };
 }
 
 test('unreadable or malformed snapshot ownership cannot establish an orphan', async t => {
@@ -49,6 +51,14 @@ test('a worktree reappearing after planning preserves its snapshot', async t => 
     },
   });
   assert.deepEqual(result.removed, []);
+  assert.equal((await fs.stat(f.store)).isDirectory(), true);
+});
+
+test('a snapshot newer than the classifier clock stays protected even at zero minimum age', async t => {
+  const f = await fixture(t);
+  const { mtimeMs } = await fs.stat(f.store);
+  const result = await reclaimAgentSnapshotStores({ ...f, now: () => mtimeMs - 0.5 });
+  assert.equal(result.skipped[0].reason, 'recently_modified');
   assert.equal((await fs.stat(f.store)).isDirectory(), true);
 });
 

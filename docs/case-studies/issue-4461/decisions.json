@@ -328,8 +328,8 @@
     "test": "tests/issue-4356-codex-failure.test.mjs"
   },
   "src/codex-state/forks.mjs": {
-    "digest": "a6121ac871e000a5631434b0",
-    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes.",
+    "digest": "245dfc2d2f56bdd9bf2f478f",
+    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Revalidate the last writer and directory under the history lock before a legacy merge. Refusal retains work.",
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/limit-recovery.mjs": {
@@ -388,8 +388,8 @@
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/settlement.mjs": {
-    "digest": "01323c33ce056a8d2d1f7e65",
-    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes.",
+    "digest": "972e35b5f37d2564ddc46268",
+    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Unknown owners degrade health. Preserve immutable legacy ownership on locked retries independent of task success.",
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/shared.mjs": {
@@ -432,8 +432,8 @@
   },
   "src/hive-manager/task/health.mjs": {
     "digest": "c168b085a421ccb7134e897f",
-    "reason": "Cross-check the worker phase, execution ownership, heartbeat, Docker state and pending claim before requesting a fresh check. A manager never claims a resume.",
-    "test": "tests/issue-4446-recheck.test.mjs"
+    "reason": "Cross-check the worker phase, execution ownership, heartbeat, Docker state and pending claim before requesting a fresh check. A manager never claims a resume. Only a tracked execution with live Docker evidence can exempt a markerless fork from the backlog.",
+    "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/hive-manager/task/lib/action-evidence.mjs": {
     "digest": "496f9b0fd7487e07fdded5e6",
@@ -905,9 +905,9 @@
     "test": "tests/resource-scope-4313.test.mjs"
   },
   "src/lib/docker/isolation/failed-launch-cleanup.mjs": {
-    "digest": "c331f241797b90111ce1e2ac",
-    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry.",
-    "test": "tests/startup-4446.test.mjs"
+    "digest": "fd25ed2b110be1041a83dbe3",
+    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Reconcile untracked legacy forks only after confirming Docker ownership, both removal probes and no live resume. Bind retries to the execution and full container ID.",
+    "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/lib/docker/isolation/gate-control.mjs": {
     "digest": "994986145ff7ba8fdff78511",
@@ -936,8 +936,8 @@
   },
   "src/lib/docker/isolation/parsers.mjs": {
     "digest": "9c4a4136c1112fc78a4bfdb3",
-    "reason": "Keep missing and ambiguous isolation records separate from confirmed live workers. Report both queued and processing tasks.",
-    "test": "tests/issue-2917-docker.test.mjs"
+    "reason": "Keep missing and ambiguous isolation records separate from confirmed live workers. Report both queued and processing tasks. Recover a full stored container ID from launcher options when process IDs omit it. Never replace a reported process identity.",
+    "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/lib/docker/isolation/start-gate.mjs": {
     "digest": "8387fcae6d842f906e323646",
@@ -1504,8 +1504,8 @@
   },
   "src/lib/sessions/monitor/index.mjs": {
     "digest": "e7b9078e3a8b6ba027037d63",
-    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch.",
-    "test": "tests/issue-4452-recovery.test.mjs"
+    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation.",
+    "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
     "digest": "5258c2144ec2820ae28c3f5b",

@@ -558,7 +558,7 @@ async function deliverPending(bot, options, verbose) {
 export async function monitorSessions(bot, verbose = false, options = {}) {
   if (!options.onlySession) {
     await options.dockerInventory?.();
-    const settlement = settleRemovedForks({ homeDir: options.homeDir, verbose, runnerProvider: () => options.isolationRunner || getIsolationRunner() });
+    const settlement = settleRemovedForks({ tracked: activeSessions, homeDir: options.homeDir, verbose, runnerProvider: () => options.isolationRunner || getIsolationRunner() });
     if (!options.backgroundSettlement) await settlement;
   }
   const sessions = getActiveSessions(verbose).filter(entry => !options.onlySession || entry.sessionName === options.onlySession);

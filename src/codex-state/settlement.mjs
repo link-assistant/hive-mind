@@ -35,11 +35,11 @@ async function write(root, record) {
 
 // Written only after disposal or the monitor's last-writer check. Neither
 // a directory's age nor a missing task record proves it is safe to merge.
-export async function settle(root, owner, kind, operation) {
+export async function settle(root, owner, kind, operation, legacyIdentity) {
   if ((await fs.realpath(root)) !== root) throw new Error('Unsafe settlement directory');
   const previous = await readSettlement(root);
   const attempt = (previous?.status === 'retained' ? 0 : (previous?.attempt ?? 0)) + 1;
-  const record = { kind, owner, attempt, startedAt: Date.now(), status: 'pending', retryAt: Date.now() + 60000 };
+  const record = { kind, owner, attempt, legacyIdentity, startedAt: Date.now(), status: 'pending', retryAt: Date.now() + 60000 };
   await write(root, record);
   try {
     const result = await operation();
@@ -56,7 +56,7 @@ export async function settle(root, owner, kind, operation) {
   }
 }
 
-export async function settlementHealth(homeDir = os.homedir()) {
+export async function settlementHealth(homeDir = os.homedir(), active = new Set()) {
   const directory = codexStatePaths(homeDir).sqlite + '-forks';
   const forks = [];
   try {
@@ -75,7 +75,7 @@ export async function settlementHealth(homeDir = os.homedir()) {
             if (file.isFile()) bytes += (await fs.lstat(path.join(folder, file.name))).size;
           }
         }
-        forks.push({ owner: record?.owner ?? entry.name, ageMs: Math.max(0, Date.now() - started), bytes, status: record?.status ?? 'unconfirmed', attempt: record?.attempt, cause: record?.cause, retryAt: record?.retryAt });
+        forks.push({ owner: record?.owner ?? entry.name, ageMs: Math.max(0, Date.now() - started), bytes, status: record?.status ?? (active.has(entry.name) ? 'active' : 'unconfirmed'), attempt: record?.attempt, cause: record?.cause, retryAt: record?.retryAt });
       } catch (error) {
         if (error.code !== 'ENOENT') forks.push({ owner: entry.name, status: 'unreadable' });
       }
@@ -83,6 +83,6 @@ export async function settlementHealth(homeDir = os.homedir()) {
   } catch (error) {
     if (error.code !== 'ENOENT') return { degraded: true, unavailable: true, forks };
   }
-  const backlog = forks.filter(fork => ['failed', 'exhausted', 'unreadable'].includes(fork.status) || (fork.status === 'pending' && fork.ageMs > 600000));
+  const backlog = forks.filter(fork => ['failed', 'exhausted', 'unreadable', 'unconfirmed'].includes(fork.status) || (fork.status === 'pending' && fork.ageMs > 600000));
   return { forks, backlog: backlog.length, degraded: backlog.length > 0 };
 }

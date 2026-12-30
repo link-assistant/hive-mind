@@ -143,6 +143,7 @@ export function parseSessionStatusOutput(output) {
     const history = data?.sessionNameHistory ?? data?.options?.sessionNameHistory;
     const topPid = Number(data?.pid);
     const processIds = normalizeProcessIds(data?.processIds);
+    if (!processIds.containerId && /^[a-f0-9]{64}$/u.test(data?.options?.containerId)) processIds.containerId = data.options.containerId;
     if (Number.isInteger(topPid) && topPid > 0 && processIds.pid == null) processIds.pid = topPid;
     return {
       exists: true,

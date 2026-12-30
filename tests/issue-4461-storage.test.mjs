@@ -294,3 +294,60 @@ for (const conflict of ['dropped column', 'ordered page', 'trigger', 'user versi
     await fs.stat(path.join(work, name));
   });
 }
+
+test('markerless upgrade checks launcher and last writer, survives lock refusal and settles a failed attempt once', { timeout: 15000 }, async t => {
+  const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'legacy-settlement-'));
+  t.after(() => fs.rm(homeDir, { recursive: true, force: true }));
+  const { sqlite } = codexStatePaths(homeDir);
+  const sessionId = 'anygram';
+  const work = await prepareTaskDatabases({ sqlite, sessionId });
+  const db = new DatabaseSync(path.join(work, 'notes_1.sqlite'));
+  db.exec("CREATE TABLE notes(id INTEGER PRIMARY KEY,body TEXT); INSERT INTO notes VALUES(1,'retained')");
+  db.close();
+  const health = () => settlementHealth(homeDir);
+  assert.equal((await health()).degraded, true);
+  assert.equal((await settlementHealth(homeDir, new Set([sessionId]))).degraded, false);
+  assert.equal((await health()).backlog, 1);
+  const id = 'a'.repeat(64);
+  const status = { exists: true, uuid: 'a83aba53-21a9-430c-91c7-82aa5e5448af', status: 'failed', exitCode: 137, isolation: 'docker', sessionName: sessionId, processIds: { containerId: id } };
+  let active = [sessionId + '-resume-1'];
+  let removed = false;
+  let queries = 0;
+  const runnerProvider = async () => ({
+    querySessionStatus: async () => {
+      queries++;
+      return status;
+    },
+    inspectDockerContainerState: async name => (name === id && !removed ? 'exited' : 'removed'),
+    listRunningDockerNames: async () => active,
+  });
+  const poll = () => settleRemovedForks({ homeDir, runnerProvider, now: () => Number.MAX_SAFE_INTEGER });
+  await poll();
+  assert.ok(queries);
+  removed = true;
+  await poll();
+  assert.equal((await health()).forks[0].status, 'unconfirmed');
+  active = [];
+  const lock = path.join(sqlite, '.maintenance', 'history.lock');
+  await fs.chmod(lock, 0o644);
+  await poll();
+  assert.equal((await health()).forks[0].status, 'failed');
+  await fs.chmod(lock, 0o600);
+  status.processIds.containerId = 'b'.repeat(64);
+  await poll();
+  assert.equal((await health()).forks[0].attempt, 1);
+  status.processIds.containerId = id;
+  await poll();
+  await poll();
+  assert.deepEqual(await health(), { degraded: false, backlog: 0, forks: [] });
+  const shared = new DatabaseSync(path.join(sqlite, 'notes_1.sqlite'), { readOnly: true });
+  t.after(() => shared.close());
+  assert.deepEqual(
+    shared
+      .prepare('SELECT body FROM notes')
+      .all()
+      .map(row => row.body),
+    ['retained']
+  );
+  assert.equal(status.status, 'failed');
+});

@@ -33,7 +33,7 @@ export async function prepareTaskDatabases({ sqlite, sessionId, env = process.en
   return work;
 }
 
-export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, deferCleanup, warn = console.warn, verbose = process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' }) {
+export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, deferCleanup, verifyWriter, warn = console.warn, verbose = process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' }) {
   const { root, baseline, work } = forkPaths(sqlite, sessionId);
   const exists = () =>
     fs.lstat(root).catch(error => {
@@ -46,6 +46,9 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
     for (const directory of [baseline, work]) {
       if ((await fs.realpath(directory)) !== directory || !(await fs.lstat(directory)).isDirectory()) throw new Error('Unsafe Codex SQLite fork.');
     }
+    // A poll may have waited for a different maintenance operation. Recheck
+    // ownership under the lock before opening either database for a merge.
+    if (verifyWriter && !(await verifyWriter(fork))) throw new Error('Codex fork ownership changed while waiting for the history lock.');
     await runMaintenance({ operation: 'merge', sqlite, root, baseline, work, sessionId, verbose }, lockFd, warn);
     await assertCurrent();
     if ((await fs.readdir(work)).some(name => name.startsWith('.quarantine-'))) warn(`Retaining ${root} for recovery of quarantined history.`);

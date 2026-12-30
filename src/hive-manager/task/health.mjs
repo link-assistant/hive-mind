@@ -131,7 +131,7 @@ export async function taskHealth({ identifier, recheck, audit } = {}) {
     return { requested: await requestQuotaRecheck(recheck) };
   }
   const queued = rows.filter(row => row.preview);
-  const settlement = await settlementHealth();
+  const settlement = await settlementHealth(undefined, new Set(rows.filter(row => row.execution && !row.stale && ['running', 'paused', 'restarting'].includes(row.container)).map(row => row.session)));
   const volumes = await recoveryVolumes();
   const receipts = intakeHealth(resolveBotStateDir());
   const report = audit && (await auditAttempts(records, undefined, executionStore, history));

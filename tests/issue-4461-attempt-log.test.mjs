@@ -63,8 +63,11 @@ test('an upload targets a complete, supported pull request URL', () => {
 
 test('only affirmative receipts or complete trace links count as uploaded', async () => {
   const attach = attachLog => attachIntermediateSessionLog({ attachLogs: true, pullRequestUrl, attachLog, logPath: 'worker', attachOptions: { memoryAttachment: true } });
+  const privateUrl = new URL('https://example.org/a');
+  privateUrl.username = 'user';
+  privateUrl.password = 'pass';
   const links = '- [View sanitized partial trace](https://example.org/a)';
-  for (const result of [null, undefined, false, 0, {}, { links: ' ' }, { links: 'invalid' }, { links: links + '\nmalformed' }, { links, success: false }, { links, error: 'denied' }, { links: '[trace](https://user:pass@example.org/a)' }]) assert.equal((await attach(() => result)).uploaded, false);
+  for (const result of [null, undefined, false, 0, {}, { links: ' ' }, { links: 'invalid' }, { links: links + '\nmalformed' }, { links, success: false }, { links, error: 'denied' }, { links: `[trace](${privateUrl})` }]) assert.equal((await attach(() => result)).uploaded, false);
   assert.equal((await attach(() => true)).uploaded, true);
   assert.equal((await attach(() => ({ links }))).links, links);
   const failed = await attach(() => {

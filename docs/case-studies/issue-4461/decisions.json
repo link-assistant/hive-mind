@@ -1186,6 +1186,11 @@
     "reason": "Require an exact stock version, one correlated result per request and matching discovered files. Allow interleaved notifications. Reject duplicate, conflicting or unreadable responses, server exit and expiry without printing native inputs. Always stop the probe before returning.",
     "test": "tests/issue-4168-agentic-cli-images.test.mjs"
   },
+  "src/lib/agents/codex/runtime/formal-ai.mjs": {
+    "digest": "dcf72378f21b26aefa15c9d2",
+    "reason": "For each locally prepared iteration, publish the private config atomically, parse TOML with Codex key scope and require the selected HTTP origin. Malformed config and origin mismatch block execution without echoing inputs. Unregistered metadata remains a warning and cannot override a failed turn.",
+    "test": "tests/codex-formal-ai-restart-3212.test.mjs"
+  },
   "src/lib/agents/codex/runtime/last-message.mjs": {
     "digest": "c027158c5fe92b7719ca913a",
     "reason": "One private directory per attempt. Verify the descriptor, identity, single link and bounded length before accepting final output. Missing, changed and failed reads return a separate error. Keep prepared inputs runnable. Remove only owned scratch paths and surface cleanup failures without replacing the result.",

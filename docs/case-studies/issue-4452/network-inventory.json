@@ -320,7 +320,7 @@
   "src/lib/agents/codex/rollout-usage-limit.mjs": "2bc4682e6fcd3d77 dependency=3 identity=25",
   "src/lib/agents/codex/runtime-probe.mjs": "5445c617d4e92829 dependency=3 http=4 identity=1 manager=1 process=2",
   "src/lib/agents/codex/runtime/diagnostics.mjs": "c10a9228c3748468 http=1 identity=31",
-  "src/lib/agents/codex/runtime/formal-ai.mjs": "53a51b0e15ca9833 attachment=3 dependency=2 http=2 manager=2",
+  "src/lib/agents/codex/runtime/formal-ai.mjs": "a264996246135d3d attachment=3 dependency=3 http=2 manager=2",
   "src/lib/agents/codex/runtime/last-message.mjs": "b88aad561b42fe39 dependency=3",
   "src/lib/agents/codex/runtime/process-exit.mjs": "9efa580c8db4108a agent=1 dependency=1 process=1 telemetry=1",
   "src/lib/agents/codex/runtime/reasoning.mjs": "ec0a66a4f07f34d6 http=3",

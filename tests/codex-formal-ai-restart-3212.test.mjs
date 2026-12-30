@@ -337,3 +337,24 @@ test('Issue #3212: the pre-exec check refuses configs that would reach a vendor 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('only real TOML provider settings and verified HTTP origins count for Formal AI', async t => {
+  const { assertFormalAiCodexConfig } = await import('../src/lib/agents/codex/runtime/formal-ai.mjs');
+  const root = await mkdtemp(path.join(os.tmpdir(), 'hive-formal-check-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const origin = 'https://formal.invalid';
+  const provider = 'model_provider="formalai"\n[model_providers.formalai]\nbase_url="' + origin + '/v1"\n';
+  const logs = [];
+  const check = async (text, baseUrl = origin) => {
+    await writeFile(path.join(root, 'config.toml'), text);
+    return assertFormalAiCodexConfig({ toolInvocation: { formalAi: true, env: { CODEX_HOME: root }, baseUrl }, log: line => logs.push(line) });
+  };
+  await assert.rejects(check('notes="""\n' + provider + '"""\n'), /not configured/);
+  await assert.rejects(check(provider, 'not a URL'), /not configured/);
+  await assert.rejects(check(provider + 'base_url="synthetic-sensitive"'), error => /not configured/.test(error.message) && !error.message.includes('synthetic-sensitive'));
+  await assert.rejects(check(provider.replace(origin, 'https://wrong.invalid').replace('/v1', '/v1?value=synthetic-sensitive')), error => /wrong.invalid/.test(error.message) && !error.message.includes('synthetic-sensitive'));
+  const checked = await check('model_provider="formalai"\nmodel_providers.formalai.base_url="' + origin + '/v1"\n');
+  assert.equal(checked.providerId, 'formalai');
+  assert.equal(checked.modelMetadata.registered, false);
+  assert.match(logs.join(' '), /fallback metadata/);
+});

@@ -38,7 +38,7 @@ test('the decision survives a lost stdout tail, includes only acknowledged uploa
   const { target, task, evidence } = await fixture(t);
   await writeFile(task.logPath, '[STDOUT] PR URL: ' + prUrl + '\n[HIVE-MIND SOLVE] {"phase":"executing"}\n{"type":"item.completed","item":[STDERR] teardown\nDocker exited 0');
   const lib = { isConsoleTimestampsEnabled: () => false, setConsoleTimestamps: () => {} };
-  notePublishedLog({ ...target, targetType: 'pr', targetNumber: 2 }, { ok: false, commentId: 55 });
+  await notePublishedLog({ ...target, targetType: 'pr', targetNumber: 2 }, { ok: false, commentId: 55 });
   await assert.rejects(
     runWatchWithProgress({
       lib,
@@ -52,8 +52,8 @@ test('the decision survives a lost stdout tail, includes only acknowledged uploa
     }),
     /follower disconnected/
   );
-  notePublishedLog({ ...target, targetType: 'pr', targetNumber: 2 }, { ok: true, commentId: 23 });
-  await persistDecision();
+  await notePublishedLog({ ...target, targetType: 'pr', targetNumber: 2 }, { ok: true, commentId: 23 });
+  // Simulate teardown before solve's final cleanup can flush anything.
   const after = await evidence();
   assert.equal(after.solveDecision.logCommentId, '23');
   assert.equal(after.solveDecision.reason, 'mergeable');
@@ -98,4 +98,40 @@ test('a blocked writable cannot hold cleanup and a flush only confirms local han
   assert.equal((await readDecision(task)).output, 'flushed');
   await flushDecision({ writable: false });
   assert.equal((await readDecision(task)).output, 'closed');
+});
+
+test('a failing completion handler still records the stream handoff', async t => {
+  const { task } = await fixture(t);
+  const lib = { isConsoleTimestampsEnabled: () => false, setConsoleTimestamps() {} };
+  await assert.rejects(
+    runWatchWithProgress({
+      lib,
+      run: () => result,
+      finish: () => {
+        throw new Error('follower disconnected');
+      },
+    }),
+    /follower disconnected/
+  );
+  assert.equal((await readDecision(task)).output, 'flushed');
+});
+
+test('a delayed output callback belongs to the original run after a new decision starts', async t => {
+  const { task, target } = await fixture(t);
+  const { flushDecision } = await import('../src/recovery/terminal.mjs');
+  await persistDecision(result);
+  let release;
+  const pending = flushDecision({
+    writable: true,
+    write(_, callback) {
+      release = callback;
+    },
+  });
+  const session = randomUUID();
+  beginDecision({ ...target, session });
+  await persistDecision(result);
+  release();
+  await pending;
+  assert.equal((await readDecision(task)).output, 'flushed');
+  assert.equal((await readDecision({ ...task, sessionName: session })).output, undefined);
 });

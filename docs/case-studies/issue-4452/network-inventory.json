@@ -966,7 +966,7 @@
   "src/recovery/ownership.mjs": "f6d424ac5c42c028 dependency=6 http=1 image=2 process=2",
   "src/recovery/quarantine.py": "dad18c61b3179d4b dependency=3",
   "src/recovery/run-changes.mjs": "847fdc0bdc3f8520 agent=1 dependency=2",
-  "src/recovery/terminal.mjs": "691b3b480b2dfb38 agent=2 dependency=3",
+  "src/recovery/terminal.mjs": "fc587c0f1bc8ad16 agent=2 dependency=3",
   "src/recovery/tool-start.mjs": "b1872b9e5c81e64f dependency=1",
   "src/recovery/workspace.mjs": "16a6e2cfd25ccac9 dependency=7 git=1 process=3",
   "src/telegram-bot.mjs": "10d6dc2143a4776d bot=1",

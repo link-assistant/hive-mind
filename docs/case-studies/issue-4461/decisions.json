@@ -1673,9 +1673,9 @@
     "test": "tests/issue-4439-run-evidence.test.mjs"
   },
   "src/recovery/terminal.mjs": {
-    "digest": "2af081fec98bb96c359ed2b5",
-    "reason": "Use shared bounded storage. Absent or invalid terminal receipts leave evidence unknown and failed writes warn.",
-    "test": "tests/issue-4439-run-evidence.test.mjs"
+    "digest": "d4cddc65ec0d91b1459f4637",
+    "reason": "Missing or ambiguous evidence stays unknown. Serialize writes per run, save acknowledged uploads after a decision without waiting for final cleanup, and record handoff even when the follower fails. Failed persistence warns and cannot confirm success.",
+    "test": "tests/issue-4461-terminal.test.mjs"
   },
   "src/verify-agent-runtime.mjs": {
     "digest": "e0e45e4b4ae7c34f84ed9025",

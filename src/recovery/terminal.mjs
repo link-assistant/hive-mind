@@ -32,20 +32,25 @@ export function beginDecision({ provider, owner, repo, prNumber, issueNumber, se
   return session;
 }
 
-export function notePublishedLog({ owner, repo, targetType, targetNumber }, posted) {
+export async function notePublishedLog({ owner, repo, targetType, targetNumber }, posted) {
   const item = current?.data;
-  if (item && targetType === 'pr' && item.owner === owner && item.repo === repo && item.prNumber === Number(targetNumber) && posted?.ok && comment(posted.commentId)) item.logCommentId = String(posted.commentId);
+  if (item && targetType === 'pr' && item.owner === owner && item.repo === repo && item.prNumber === Number(targetNumber) && posted?.ok && comment(posted.commentId)) {
+    item.logCommentId = String(posted.commentId);
+    // A later cleanup is not guaranteed after publication.
+    if (item.at) return persistDecision();
+  }
 }
 
 export async function flushDecision(stream = process.stdout) {
-  if (!current?.data.at) return;
-  current.data.output = await flushOutput(stream);
-  await persistDecision();
+  const run = current;
+  if (!run?.data.at) return;
+  run.data.output = await flushOutput(stream);
+  await saveDecision(run);
 }
 
 export async function persistDecision(result, now = Date.now()) {
   if (!current) return;
-  const { data, root } = current;
+  const { data } = current;
   if (result) {
     delete data.output;
     data.at = now;
@@ -53,14 +58,24 @@ export async function persistDecision(result, now = Date.now()) {
     data.success = result.success === true;
     data.head = sha(result.checkedHeadSha) ? result.checkedHeadSha : null;
   }
-  if (!data.at) return;
-  try {
-    await writeEvidence(directory(root, data.session), data.run + '.json', data);
-    return true;
-  } catch (error) {
-    console.warn('[solve] Cannot persist decision', error.code || 'unknown');
-    return false;
-  }
+  if (data.at) return saveDecision(current);
+}
+
+function saveDecision(run) {
+  // Serialize replacement of a single run's evidence. A slow earlier write
+  // must never replace an acknowledged upload or a later handoff.
+  const { root, data } = run;
+  const snapshot = { ...data };
+  run.pending = (run.pending ?? Promise.resolve()).then(async () => {
+    try {
+      await writeEvidence(directory(root, data.session), data.run + '.json', snapshot);
+      return true;
+    } catch (error) {
+      console.warn('[solve] Cannot persist decision', error.code || 'unknown');
+      return false;
+    }
+  });
+  return run.pending;
 }
 
 // Match the attempt window and original target. Never apply a previous

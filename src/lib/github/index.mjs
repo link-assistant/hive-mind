@@ -876,7 +876,7 @@ ${sessionEndFooter}`;
             await fs.unlink(tempCommentFile).catch(() => {});
           }
           if (posted.ok) {
-            notePublishedLog(options, posted);
+            await notePublishedLog(options, posted);
             const status = getLogUploadTerminalStatus({ errorMessage, errorDuringExecution, isUsageLimit });
             await log(`  ${status.emoji} ${status.label} uploaded to ${targetName} as ${isPublicRepo ? 'public' : 'private'} ${uploadTypeLabel}${chunkInfo}${posted.commentId ? ` (comment id=${posted.commentId})` : ''}`);
             await log(`  🔗 Log URL: ${logUrl}`);
@@ -955,7 +955,7 @@ async function attachRegularComment(options, logComment) {
     await fs.unlink(tempFile).catch(() => {});
   }
   if (posted.ok) {
-    notePublishedLog(options, posted);
+    await notePublishedLog(options, posted);
     const status = getLogUploadTerminalStatus({ errorMessage, errorDuringExecution, isUsageLimit });
     await log(`  ${status.emoji} ${status.label} uploaded to ${targetName} as comment${posted.commentId ? ` (id=${posted.commentId})` : ''}`);
     await log(`  📊 Log size: ${Math.round(logStats.size / 1024)}KB`);

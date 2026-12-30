@@ -585,6 +585,19 @@
     "reason": "Check installed launcher compatibility during the Docker pause exercise and propagate probe failure. Run the published watcher plan and negative receipt controls against the installed pin and each supported backport before Docker scenarios.",
     "test": "experiments/issue-4461/start-compat.sh"
   },
+  "scripts/test-global-commands.sh": {
+    "digest": "db45ad75d62680d1681949fd",
+    "reason": "Link into a disposable prefix before invoking any command, verify each real bin target and require the validated Telegram configuration. Scope cleanup to the new prefix even after an interrupted link. npm/cli#9951 remains open. Keep --ignore-scripts until the stock link probes pass without a spurious policy warning or an unreviewed prepare run.",
+    "test": "tests/issue-4461-ci-gates.test.mjs",
+    "upstream": "https://github.com/npm/cli/issues/9951",
+    "affected": "npm 11.17 and later warning or refusal on npm link",
+    "removeWhen": "Stock npm passes test-issue-2198-npm-link-scripts without false install script warnings and with the configured prepare policy."
+  },
+  "scripts/test-telegram-bot-execution.sh": {
+    "digest": "ed25cf6c35f2cbd257a083ef",
+    "reason": "Require bounded help, validation, hive-disabled and parsed multiline override markers. A silent zero, argument failure or timeout is terminal for this CI smoke test. Uses a dummy token and never starts polling.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
+  },
   "scripts/upload-sourcemaps.mjs": {
     "digest": "b884d8c675db0b7c5921b94b",
     "reason": "A mismatched checkout or missing CI token stops the Sentry upload. Each strict command must succeed before finalizing or associating commits. Keep partial upload failures visible without retrying release creation blindly.",

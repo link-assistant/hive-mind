@@ -28,7 +28,21 @@ echo "Testing npm global command installation from local folder..."
 # Nothing is lost: husky installs Git hooks, the install step of this job has
 # already run it, and hooks have no bearing on whether the global bin commands
 # below resolve and run.
+# Keep any pre-existing installation intact, even on an early assertion failure.
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+export npm_config_prefix="$work/global"
+export PATH="$npm_config_prefix/bin:$PATH"
 npm link --ignore-scripts
+# A command elsewhere on PATH cannot establish that this link succeeded.
+node --input-type=module <<'JS'
+import { realpathSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+for (const [name, path] of Object.entries(JSON.parse(readFileSync('package.json', 'utf8')).bin)) {
+  assert.equal(realpathSync(join(process.env.npm_config_prefix, 'bin', name)), realpathSync(path), name);
+}
+JS
 echo "npm link completed successfully"
 orchestrator --help
 orchestrator --version
@@ -48,8 +62,7 @@ echo "'solve' global command works"
 echo ""
 echo "Testing 'configure-claude' global command..."
 timeout 10s configure-claude --help
-CONFIGURE_CLAUDE_TEST_DIR="$(mktemp -d)"
-trap 'rm -rf "$CONFIGURE_CLAUDE_TEST_DIR"; npm unlink -g @link-assistant/hive-mind || true' EXIT
+CONFIGURE_CLAUDE_TEST_DIR="$work"
 timeout 10s configure-claude --settings-path "$CONFIGURE_CLAUDE_TEST_DIR/settings.json"
 timeout 10s configure-claude --settings-path "$CONFIGURE_CLAUDE_TEST_DIR/settings.json" --verify
 echo "'configure-claude' global command works"
@@ -61,14 +74,13 @@ echo "'hive-telegram-bot' global command works"
 
 echo ""
 echo "Testing hive-telegram-bot --dry-run (issue #487)..."
-timeout 30s hive-telegram-bot \
+output=$(timeout 30s hive-telegram-bot \
   --token "test_token" \
   --allowed-chats "(-1 -2)" \
   --no-hive \
   --solve-overrides "(--auto-continue --verbose)" \
-  --dry-run
+  --dry-run)
+printf '%s\n' "$output"
+grep -Fq 'Dry-run mode: All validations passed successfully!' <<< "$output"
+grep -Fq 'Solve overrides: (--auto-continue --verbose)' <<< "$output"
 echo "'hive-telegram-bot --dry-run' works"
-
-echo ""
-echo "Cleaning up global link..."
-npm unlink -g @link-assistant/hive-mind || true

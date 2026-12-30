@@ -294,3 +294,13 @@ test('CI rejects a failed log capture even after the expected terminal error', a
   await writeFile(join(cwd, 'tee'), '#!/bin/sh\ncat > "$1"\nexit 1\n', { mode: 0o755 });
   await assert.rejects(execute('bash', [resolve('scripts/verify-log-file-contents.sh')], { cwd, env: { ...process.env, PATH: cwd + ':' + process.env.PATH } }), /log capture failed/);
 });
+
+test('a silent zero cannot prove Telegram dry-run configuration or a global link', async t => {
+  const cwd = await fixture(t);
+  await writeFile(join(cwd, 'package.json'), JSON.stringify({ bin: { hive: 'hive.mjs' } }));
+  for (const command of ['timeout', 'npm', 'orchestrator']) await writeFile(join(cwd, command), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const env = { ...process.env, PATH: cwd + ':' + process.env.PATH };
+  for (const script of ['test-telegram-bot-execution', 'test-global-commands']) {
+    await assert.rejects(execute('bash', [resolve('scripts/' + script + '.sh')], { cwd, env }), error => error.code === 1);
+  }
+});

@@ -1,12 +1,34 @@
 import { execFile } from 'node:child_process';
 import { parseArgs, promisify } from 'node:util';
 import { sanitizeCredentialText } from '../../lib/logging/sanitize/credential-sanitization-core.mjs';
+import { taskUuidPattern } from '../../lib/cli/tasks/launch-failure.mjs';
 import { taskLink } from '../../lib/sessions/task-target.mjs';
 import { requestLaunchStop, stopGraceSeconds } from '../../lib/sessions/stop-request.mjs';
 import { outputTasks, selectTargets, trackedRecords } from './lib/targets.mjs';
 
 const run = promisify(execFile);
 const usage = 'Usage: hive-manager tasks status|stop SESSION_OR_EXECUTION_UUID_OR_TASK_URL [--output-format json|text|links-notation] [--force | --stop-timeout SECONDS]\nA repository, issue or PR URL selects all matching tasks. Stop affects live tasks only.';
+
+// start-command reports a cancelled pending recovery as successful without
+// delivering a signal. Accept one receipt for the requested execution only.
+function controlReceipt(stdout, action, target, expectedUuid) {
+  const fields = new Map();
+  const lines = stdout.trimEnd().split(/\r?\n/);
+  const uncertain = new Error('Stop unconfirmed. Check task status before retrying.');
+  if (lines.shift() !== 'executionControl') throw uncertain;
+  for (const line of lines) {
+    const match = /^ {2}(action|identifier|uuid|status) (.*)$/.exec(line);
+    if (!match) continue;
+    if (fields.has(match[1])) throw uncertain;
+    fields.set(match[1], match[2]);
+  }
+  const uuid = fields.get('uuid');
+  if (fields.get('action') !== action || fields.get('identifier') !== target || !taskUuidPattern.test(uuid ?? '') || (expectedUuid && uuid !== expectedUuid)) throw uncertain;
+  const state = fields.get('status');
+  if (state === 'recovery-cancelled') return { recoveryCancelled: true, delivered: false };
+  if (state !== (action === 'terminate' ? 'terminated' : 'signal-sent')) throw uncertain;
+  return { delivered: true };
+}
 
 async function main() {
   const {
@@ -22,9 +44,11 @@ async function main() {
   const args = action === 'stop' ? ['--stop-timeout', String(grace)] : ['--output-format', format];
   const options = { timeout: (grace + 5) * 1000, killSignal: 'SIGKILL', maxBuffer: 8 * 1024 * 1024 };
   const matches = selectTargets(await trackedRecords(), target);
+  if (!url && matches.length > 1) throw new Error('Multiple executions match. Specify an unambiguous execution UUID.');
   if (!matches.length && !url) {
     // Preserve start-command aliases and records outside the current list.
     const { stdout } = await run('$', ['--' + action, target, ...args], options);
+    if (action === 'stop') controlReceipt(stdout, action, target, taskUuidPattern.test(target) ? target : undefined);
     return process.stdout.write(stdout);
   }
   const selected = matches.filter(task => action === 'status' || ['executing', 'running', 'paused', 'launching', 'starting'].includes(task.status));
@@ -38,7 +62,9 @@ async function main() {
         if (action === 'status') {
           if (status === 'launching') return result;
           const { stdout } = await run('$', ['--status', uuid, '--output-format', 'json'], options);
-          return { ...result, ...JSON.parse(stdout) };
+          const observed = JSON.parse(stdout);
+          if (observed?.uuid !== uuid || typeof observed.status !== 'string' || !observed.status) throw new Error('Task status unconfirmed for this execution.');
+          return { ...result, ...observed };
         }
         if (status === 'launching' || launchPending) {
           await requestLaunchStop(sessionId || sessionName || uuid, grace === 0, grace);
@@ -46,8 +72,8 @@ async function main() {
         }
         const backend = task.options?.isolated;
         const stopArgs = backend && backend !== 'docker' ? [values.force ? '--terminate' : '--stop', uuid] : ['--stop', uuid, ...args];
-        await run('$', stopArgs, options);
-        return { ...result, stopPending: true, delivered: true };
+        const { stdout } = await run('$', stopArgs, options);
+        return { ...result, stopPending: true, ...controlReceipt(stdout, stopArgs[0].slice(2), uuid, uuid) };
       } catch (error) {
         process.exitCode = 1;
         return { ...result, error: sanitizeCredentialText(error.stderr?.trim() || error.message) };

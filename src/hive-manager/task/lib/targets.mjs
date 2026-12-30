@@ -21,17 +21,25 @@ export async function trackedRecords({ report = false } = {}) {
   const onTracked = (info, sessionName) => {
     if (info.executionUuid) routes.set(info.executionUuid, { sessionName, chatId: info.chatId, threadId: info.messageThreadId, queueId: info.queueItemId, containerName: info.dockerContainerName });
   };
-  const [tasks, sessions] = await Promise.all([listTrackedTasks(8000, report ? { onTracked } : undefined), createSessionStore().load()]);
+  const [tasks, sessions] = await Promise.all([listTrackedTasks(8000, report ? { onTracked } : undefined), createSessionStore().load({ strict: true })]);
   const byId = new Map(tasks.map(task => [task.uuid, task]));
-  const byName = new Map(tasks.map(task => [task.sessionName || task.options?.sessionName || task.session, task]));
+  const byName = new Map();
+  const claimed = new Set();
+  for (const task of tasks) {
+    const name = task.sessionName || task.options?.sessionName || task.session;
+    if (name) byName.set(name, byName.has(name) ? null : task);
+  }
   for (const { sessionName, sessionInfo: info } of sessions) {
     const id = info.sessionId || sessionName;
+    if (!info.executionUuid && (byName.get(id) === null || (byName.has(id) && byId.has(id) && byName.get(id) !== byId.get(id)))) throw new Error('Multiple executions match a saved session.');
     let task = info.executionUuid ? byId.get(info.executionUuid) : byName.get(id) || byId.get(id);
     if (!task && info.launchPending) {
       task = { uuid: id, status: 'launching', startTime: info.startTime };
       tasks.push(task);
     }
     if (!task) continue;
+    if (claimed.has(task.uuid) || (byId.has(task.uuid) && byId.get(task.uuid) !== task)) throw new Error('Multiple sessions match one execution.');
+    claimed.add(task.uuid);
     task.sessionId = id;
     // For matching only. Keep private routing data out of serialized reports.
     if (report) onTracked({ ...info, executionUuid: task.uuid }, sessionName);

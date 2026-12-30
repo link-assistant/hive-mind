@@ -50,8 +50,14 @@ async function launchFailedTasks(records, { sessionStoreDir, fsImpl, onTracked }
 
 function appendJsonFailures(output, failures, records) {
   const data = JSON.parse(output);
-  if (!Array.isArray(data.executions)) throw new Error('Invalid start-command task list');
-  const existing = new Map(data.executions.filter(row => row.uuid).map(row => [row.uuid, row]));
+  if (!Array.isArray(data?.executions) || (data.count !== undefined && data.count !== data.executions.length)) throw new Error('Incomplete start-command task list');
+  const existing = new Map();
+  const ids = new Set();
+  for (const row of data.executions) {
+    if (typeof row?.uuid !== 'string' || !/^[\w][\w.-]*$/.test(row.uuid) || ids.has(row.uuid.toLowerCase())) throw new Error('Invalid or duplicate start-command task identity');
+    ids.add(row.uuid.toLowerCase());
+    existing.set(row.uuid, row);
+  }
   for (const record of failures) {
     const match = existing.get(record.uuid);
     if (record.status === 'launch-failed') data.executions.push(record);
@@ -142,8 +148,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const history = await launchFailedTasks(records);
     const failures = args.includes('--running') ? [] : history;
     let result = output;
-    if (failures.length > 0 || limit !== undefined || records.size || output.includes('memory-exhaustion')) {
-      if (output.startsWith('{')) {
+    const json = args.includes('--output-format=json') || args.some((arg, i) => arg === '--output-format' && args[i + 1] === 'json');
+    if (json || failures.length > 0 || limit !== undefined || records.size || output.includes('memory-exhaustion')) {
+      if (json || output.trimStart().startsWith('{')) {
         const data = appendJsonFailures(output, failures, records);
         if (limit !== undefined) {
           data.executions.sort((a, b) => compareStartTimes(a.startTime, b.startTime));

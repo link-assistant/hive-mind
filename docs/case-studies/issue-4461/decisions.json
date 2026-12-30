@@ -754,6 +754,11 @@
     "test": "experiments/issue-4461/start-compat.sh",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
   },
+  "src/hive-manager/task/control.mjs": {
+    "digest": "44a8bfb9379231305ac55db7",
+    "reason": "Reject ambiguous alias stops before dispatch. Require an exact action, target, UUID and status from start-command. Cancellation of a pending recovery is distinct from signal delivery. A missing or contradictory receipt requires status reconciliation without replay.",
+    "test": "tests/issue-4439-task-control.test.mjs"
+  },
   "src/hive-manager/task/health.mjs": {
     "digest": "c168b085a421ccb7134e897f",
     "reason": "Cross-check the worker phase, execution ownership, heartbeat, Docker state and pending claim before requesting a fresh check. A manager never claims a resume. Only a tracked execution with live Docker evidence can exempt a markerless fork from the backlog.",
@@ -814,6 +819,11 @@
     "reason": "Require a matching stopped name, exit, full ID and any supplied owner or family before sizing. Bound each local Docker and df probe. Check both snapshotter and Docker roots and require two writable layers plus reserve. Unavailable size or storage yields a non-actionable state.",
     "test": "tests/hive-manager-4110.test.mjs"
   },
+  "src/hive-manager/task/lib/targets.mjs": {
+    "digest": "c6a24121ffdf9dc87c718c54",
+    "reason": "Read the bot snapshot strictly before target resolution. Only join live sessions by unique identity and keep routing fields private. Duplicate execution claims and conflicting name bindings block action.",
+    "test": "tests/issue-4439-task-control.test.mjs"
+  },
   "src/hive-manager/task/lib/watchers.mjs": {
     "digest": "0949cc445ac789adb778eb99",
     "reason": "Only observed docker wait names or IDs and detached launcher wait shell evidence protect a candidate here. A process listing failure blocks recovery. Missing matches alone never establish termination. Recovery checks inventory separately and scans again after snapshot sizing.",
@@ -828,6 +838,11 @@
     "digest": "e4e7cdb8c6636253c7eacf4a",
     "reason": "Reject ambiguous Docker and launcher identity, remote daemons, invalid memory policy and unreviewed repair targets. Keep running and paused families in inventory, defer on pressure and recheck memory and watcher evidence at apply. An unconfirmed resume is never automatically repeated.",
     "test": "tests/hive-manager-auto-fix-4131.test.mjs"
+  },
+  "src/hive-manager/task/list.mjs": {
+    "digest": "a2a8e9822161c3922a0e9df8",
+    "reason": "Subprocess timeouts and invalid JSON fail selection. Validate the optional launcher total and reject duplicate or unsafe identifiers before joining historical records. Running-only lists suppress launch failures. The history join cannot turn a deferred delivery into a new execution.",
+    "test": "tests/issue-4439-task-control.test.mjs"
   },
   "src/hive-manager/task/recover-failed.mjs": {
     "digest": "6b9160087e3c173aecc5d8a0",

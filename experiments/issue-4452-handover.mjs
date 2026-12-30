@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline';
 import { serveController } from '../src/hive-manager/maintenance/controller-server.mjs';
 import { promisify } from 'node:util';
 import { execFile, fork } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, writeFile, appendFile, unlink, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, appendFile, unlink, rm, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { watch, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,6 +18,9 @@ import { superviseController } from '../src/lib/telegram/state/handover.mjs';
 import { createBotInstanceState, restoreQueuedTasks } from '../src/lib/telegram/state/instance-state.mjs';
 import { createBotStateStore } from '../src/lib/telegram/state/state-store.mjs';
 import { openIntake } from '../src/lib/telegram/state/intake.mjs';
+import { parseTelegramLegacyMarkdown, renderProgressMarkdownV2 } from '../src/lib/telegram/messages/telegram-markdown-validator.mjs';
+import { escapeMarkdown } from '../src/lib/telegram/messages/telegram-markdown.mjs';
+import { launchRetryReason } from '../src/lib/queue/launch-retry.mjs';
 import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
 import { observeMemory, reconcileToolMemory } from '../src/lib/sessions/memory-report.mjs';
 import { createSessionPauseControls } from '../src/lib/sessions/pause.mjs';
@@ -153,7 +156,8 @@ async function restoreQueue(dir, telegram, initial) {
       item.messageInfo = { chatId: 10, messageId: 30 + index, messageThreadId: 4 };
       if (!index) {
         item.nextAttemptAt = Date.now() + 60000;
-        item.setWaiting('preparation retry');
+        item.launchHistory = ['sqlite-fork (SQLITE_BUSY)'];
+        item.setWaiting(escapeMarkdown(launchRetryReason(item)));
       }
     }
   }
@@ -161,7 +165,8 @@ async function restoreQueue(dir, telegram, initial) {
     queue.queue.map(item => item.id),
     pending
   );
-  assert.equal(queue.queue[0].waitingReason, 'preparation retry');
+  assert.deepEqual(queue.queue[0].launchHistory, ['sqlite-fork (SQLITE_BUSY)']);
+  assert.equal(queue.queue[0].waitingReason, escapeMarkdown(launchRetryReason(queue.queue[0])));
   for (const [index, item] of queue.queue.entries()) {
     assert.ok(item.ctx.intake);
     assert.equal(item.ctx.message.message_id, index + 1);
@@ -202,9 +207,10 @@ async function owner(dir, version) {
   const { skipped } = await resumeTrackedSessions({ strict: true, botStartTime: Date.now() / 1000 });
   assert.deepEqual(skipped, []);
   const telegram = {
-    editMessageText: async (chat, msg) => {
+    editMessageText: async (chat, msg, _, text, options) => {
+      const rendered = options?.parse_mode === 'Markdown' ? parseTelegramLegacyMarkdown(text) : options?.parse_mode === 'MarkdownV2' ? renderProgressMarkdownV2(text) : { text, entities: options?.entities };
       await appendFile(join(dir, 'edits'), [chat, msg].join('/') + '\n');
-      return { message_id: msg, chat: { id: chat }, message_thread_id: 4, reply_to_message: { message_id: msg - 29 } };
+      return { text: rendered.text, entities: rendered.entities, message_id: msg, chat: { id: chat }, message_thread_id: 4, reply_to_message: { message_id: msg === 20 ? 19 : msg - 29 } };
     },
   };
   const info = getActiveSessions()[0].sessionInfo;
@@ -218,12 +224,14 @@ async function owner(dir, version) {
     observeMemory(info, { cgroupMemory: { oomKills: 1 } }, { running: true });
   } else if (version === '2.0.0') {
     assert.ok(info.memoryReports[0].warningUrl);
-    assert.ok(reconcileToolMemory(info, { attempt: 1, memory: { kills: 1, delta: 1, confirmedAt: new Date().toISOString() } }));
+    const at = new Date().toISOString();
+    assert.ok(reconcileToolMemory(info, { attempt: 1, at, memory: { kills: 1, delta: 1, observedAt: info.memoryReports[0].observedAt, confirmedAt: at } }));
     info.memoryToolAttempts = 1;
   } else assert.ok(info.memoryReports[0].startUrl);
   sessionStore.persist(session, info);
   const publish = async ({ body, commentUrl, receipt }) => {
-    const url = commentUrl || target + '#issuecomment-' + receipt;
+    assert.ok(receipt);
+    const url = commentUrl || target + '#issuecomment-' + (initial ? 1 : 2);
     await appendFile(join(dir, 'posts'), JSON.stringify({ url, body, edit: Boolean(commentUrl) }) + '\n');
     return { posted: true, url };
   };
@@ -283,7 +291,16 @@ async function run(backend) {
   }
   await mkdir(join(dir, 'sock'), { mode: 0o700 });
   Object.assign(process.env, { HIVE_MIND_CLINK: 'off', HOME: dir, SCREENDIR: join(dir, 'sock'), TMUX_TMPDIR: dir, HIVE_MIND_STATE_DIR: dir });
-  const controller = createController({ dir, base: dir, deadline: 15000, install: async (_, v) => v, check: async () => {}, launch: file => fork(import.meta.filename, ['owner', dir, file.startsWith(dir) ? '1.0.0' : file.split('/')[0], session], { execArgv: [] }) });
+  // Only package staging is simulated. Both releases must pass the
+  // supervisor's real configuration preflight before taking ownership.
+  const stage = async (parent, version) => {
+    const root = join(parent, version);
+    await mkdir(root);
+    await writeFile(join(root, 'package.json'), JSON.stringify({ version }));
+    await symlink(join(import.meta.dirname, '../src'), join(root, 'src'));
+    return root;
+  };
+  const controller = createController({ dir, base: join(dir, '1.0.0'), deadline: 15000, install: stage, check: async () => {}, launch: file => fork(import.meta.filename, ['owner', dir, file.slice(dir.length + 1).split('/')[0], session], { execArgv: [] }) });
   let workerHome,
     server,
     input,
@@ -295,7 +312,7 @@ async function run(backend) {
     return controller.status();
   };
   try {
-    await writeFile(join(dir, 'package.json'), '{"version":"1.0.0"}');
+    await stage(dir, '1.0.0');
     if (containerized) {
       assert.ok(external && process.env.HIVE_HANDOVER_PARENT);
       workerHome = await mkdtemp(join(process.env.HIVE_HANDOVER_PARENT, 'hive-worker-'));
@@ -312,7 +329,7 @@ async function run(backend) {
     const row = await waitFor('executing');
     assert.ok(row.uuid);
     const store = createSessionStore({ dir });
-    store.persist(session, { sessionId: session, executionUuid: row.uuid, logPath: row.logPath, isolationBackend: backend, chatId: 10, messageId: 20, startTime: row.startTime });
+    store.persist(session, { sessionId: session, executionUuid: row.uuid, logPath: row.logPath, isolationBackend: backend, chatId: 10, messageId: 20, replyToMessageId: 19, startTime: row.startTime });
     await store.flush();
     await controller.boot();
     if (external) {
@@ -321,6 +338,7 @@ async function run(backend) {
       input = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
     }
     const before = controller.status();
+    assert.equal(before.healthy, true, before.error);
     assert.equal(before.running.active, 1);
     const workerIdentity = containerized && (await identity());
     const progress = async () => (containerized ? await docker('exec', session, 'cat', '/tmp/progress') : await readFile(join(dir, 'progress'), 'utf8')).trim().split('\n').at(-1).split(' ').map(Number);

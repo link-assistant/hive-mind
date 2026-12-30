@@ -135,11 +135,11 @@ function integrationProbe(scenario) {
   return JSON.parse(execFileSync(process.execPath, ['--experimental-vm-modules', 'experiments/issue-2324/feedback-git-identity-probe.mjs', scenario], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
 }
 
-test('missing close evidence and an inaccessible branch cannot count as verified cleanup', async () => {
+test('an inaccessible branch after an unverified delete cannot count as verified cleanup', async () => {
   for (const refRead of [null, [[{ ref: 'refs/heads/issue-1-solver' }]], [{ message: 'denied' }]]) {
     let reads = 0;
     const report = await cleanupBranchFixture(
-      { ...fixture, branches: ['issue-1-solver'] },
+      { ...fixture, pullRequestNumber: null, branches: ['issue-1-solver'] },
       {
         api: async (_, options) => {
           if (options.method === 'DELETE') throw new Error('HTTP 404: Not Found');
@@ -149,7 +149,7 @@ test('missing close evidence and an inaccessible branch cannot count as verified
       }
     );
     assert.equal(reads, 2);
-    assert.equal(report.errors.length, 3);
+    assert.equal(report.errors.length, 2);
   }
 });
 
@@ -165,5 +165,17 @@ test('cleanup never removes a replacement branch that reuses the assigned name',
     }
   );
   assert.equal(deletes, 0);
+  assert.equal(report.errors.length, 1);
+});
+
+test('an unconfirmed pull request closure retains its branches and still attempts issue cleanup', async () => {
+  const calls = [];
+  const report = await cleanupBranchFixture(fixture, {
+    api: withReceipts(async (endpoint, options) => {
+      calls.push(options.method);
+      if (endpoint.includes('/pulls/')) throw new Error('HTTP 403');
+    }),
+  });
+  assert.deepEqual(calls, ['PATCH', 'PATCH']);
   assert.equal(report.errors.length, 1);
 });

@@ -2449,8 +2449,8 @@
     "test": "tests/issue-4461-release.test.mjs"
   },
   "src/lib/github/automation/commands/cleanup-task-fixtures.mjs": {
-    "digest": "3613cc49fdc50d9b5c30f59f",
-    "reason": "Inspect paginated references before deletion and preserve protected branches when a safety check is incomplete.",
+    "digest": "faa3106398a0d5d958a8e472",
+    "reason": "Inspect paginated references before deletion and preserve protected branches when a safety check is incomplete. Reject invalid repository names, time limits and misspelled mutation controls before any request.",
     "test": "tests/issue-4441-preview.test.mjs"
   },
   "src/lib/github/automation/commands/dependabot-health.mjs": {
@@ -2514,19 +2514,24 @@
     "reason": "Reject ambiguous issue identifiers, malformed inventories, foreign heads and changing checkouts. Missing PR, wrong diff, draft state, placeholder, workflow or model failure remains a negative result with separate harness evidence.",
     "test": "tests/e2e-hello-world-matrix-2319.test.mjs"
   },
+  "src/lib/github/automation/fixtures/cleanup-task-fixtures.mjs": {
+    "digest": "dcf769c4e426ae667a31312d",
+    "reason": "Scheduled cleanup falls back from partial GraphQL to REST with fresh identities. Check the time budget while scanning. Failed or mismatched closure blocks both refs. Before deleting unprotected branches require a matching commit, then verify absence without replay. Keep the blanket ruleset optimization. Unreadable rule summaries defer to per-branch policy and GitHub enforcement. Required deletion makes retained or incomplete work fatal. The ruleset, budget and pagination suites exercise both paths.",
+    "test": "tests/cleanup-task-fixtures-ruleset-2625.test.mjs"
+  },
   "src/lib/github/automation/fixtures/e2e-matrix-harness.mjs": {
     "digest": "ac70fa6b9c029cd30ecbba65",
     "reason": "Reject absent, duplicate or contradictory image version declarations. Report upstream release disagreement without overriding the shipped version. Staged execution and workflow rejection feed harness results separately from generated output.",
     "test": "tests/e2e-matrix-harness-3332.test.mjs"
   },
   "src/lib/github/automation/fixtures/pages.mjs": {
-    "digest": "0bfcb2eb85d4248d46d7e1bd",
-    "reason": "Reduce each list page inside gh before buffering. Invalid pages, missing identifiers and incomplete ownership data must stop cleanup.",
+    "digest": "253b9f1d98689f7813bc5e93",
+    "reason": "Reduce each list page inside gh before buffering. Invalid pages, missing identifiers and incomplete ownership data must stop cleanup. Reject duplicate page identities. Immediate and scheduled cleanup both require matching SHA and a paged absence check after deletion. Tests also cover lost receipts and replaced branches in task-fixture-cleanup-2324.",
     "test": "tests/issue-4441-preview.test.mjs"
   },
   "src/lib/github/automation/fixtures/task-fixture.mjs": {
-    "digest": "0b86a13ce4e59c8901de1ad4",
-    "reason": "Require disposable repository authorization and matching object, branch and issue receipts. Persist partial ownership before dependent writes. Validate closures and read matching refs before and after deletion. An inaccessible list or changed tip is uncertain. Report rule retention separately and keep trying independent resources.",
+    "digest": "aad7aa0ff30953ff59daa790",
+    "reason": "Require disposable repository authorization and matching object, branch and issue receipts. Persist partial ownership before dependent writes. Validate closures and read matching refs before and after deletion. An inaccessible list or changed tip is uncertain. Report rule retention separately and keep trying independent resources. Unverified pull request closure blocks dependent branch deletion while independent issue cleanup still runs.",
     "test": "tests/task-fixture-cleanup-2324.test.mjs"
   },
   "src/lib/github/automation/formal-ai-draft-checks.mjs": {

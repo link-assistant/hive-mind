@@ -162,7 +162,7 @@ test('an orphan fixture contains only the README and persists partial resources'
   assert.ok(calls.find(call => call.endpoint.endsWith('/issues')).body.labels.includes('e2e-task'));
 });
 
-test('cleanup tries every resource even after one API error', async () => {
+test('cleanup attempts independent branch removal after a failed issue close', async () => {
   const calls = [];
   const { errors } = await cleanupBranchFixture(
     { repository: 'o/r', pullRequestNumber: 2, issueNumber: 1, branches: ['base', 'head'], tips: { base: 'a'.repeat(40), head: 'a'.repeat(40) } },
@@ -170,8 +170,8 @@ test('cleanup tries every resource even after one API error', async () => {
       api: async (endpoint, options) => {
         if (options.method === 'GET') return calls.some(([path]) => path.endsWith(endpoint.split('/matching-refs/')[1])) ? [[]] : [[{ ref: 'refs/' + endpoint.split('/matching-refs/')[1], object: { sha: 'a'.repeat(40) } }]];
         calls.push([endpoint, options.method]);
-        if (endpoint.includes('/pulls/')) throw new Error('403');
-        if (options.method === 'PATCH') return { number: 1, state: 'closed' };
+        if (endpoint.includes('/issues/')) throw new Error('403');
+        if (options.method === 'PATCH') return { number: 2, state: 'closed' };
       },
     }
   );

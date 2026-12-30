@@ -1,6 +1,7 @@
 /** Token-free fixture isolation. Git trees are created without the host repo. */
 import { appendFileSync } from 'node:fs';
-import { ghApi, gh, listRecords } from '../actions.mjs';
+import { ghApi, gh } from '../actions.mjs';
+import { removeFixtureRef } from './pages.mjs';
 import { isBranchDeletionRuleViolation } from './cleanup-task-fixtures.mjs';
 
 // Credentials and a checkout alone never authorize a live fixture.
@@ -48,33 +49,7 @@ export async function createBranchFixture({ repository, baseBranch, readme, titl
   return resource;
 }
 
-// A 404 on a delete can also mean missing access. A successful paged read
-// of matching refs distinguishes absence from an unreadable repository.
-async function fixtureTip(api, root, branch) {
-  const pages = await api(root + '/git/matching-refs/heads/' + branch, { method: 'GET', paginate: true });
-  const prefix = 'refs/heads/' + branch;
-  const refs = listRecords(pages);
-  if (refs.some(row => !row.ref?.startsWith(prefix) || !/^[a-f0-9]{40}$/.test(row.object?.sha))) throw new Error('Invalid fixture reference inventory');
-  const matches = refs.filter(row => row.ref === prefix);
-  if (matches.length > 1) throw new Error('Duplicate fixture reference');
-  return matches[0]?.object.sha;
-}
-
-async function removeFixtureRef(api, root, branch, expected) {
-  if (!/^[a-f0-9]{40}$/.test(expected) || !/^[a-zA-Z0-9_+./-]+$/.test(branch) || branch.includes('..')) throw new Error('Unverified fixture branch');
-  const current = await fixtureTip(api, root, branch);
-  if (!current) return;
-  if (current !== expected) throw new Error('Fixture branch changed before cleanup');
-  let failure;
-  try {
-    await api(root + '/git/refs/heads/' + branch, { method: 'DELETE' });
-  } catch (error) {
-    failure = error;
-  }
-  if (await fixtureTip(api, root, branch)) throw failure ?? new Error('Fixture branch still exists after cleanup');
-}
-
-/** Every operation is attempted; deletion-rule retention is reported separately. */
+/** Attempt independent closures and retain branches when PR closure is uncertain. */
 export async function cleanupBranchFixture(resource, { api = ghApi, log = console.warn, summaryFile = process.env.GITHUB_STEP_SUMMARY } = {}) {
   const errors = [];
   const retainedBranches = [];
@@ -83,7 +58,9 @@ export async function cleanupBranchFixture(resource, { api = ghApi, log = consol
   if (resource.pullRequestNumber) operations.push([`${root}/pulls/${resource.pullRequestNumber}`, { method: 'PATCH', body: { state: 'closed' } }]);
   if (resource.issueNumber) operations.push([`${root}/issues/${resource.issueNumber}`, { method: 'PATCH', body: { state: 'closed' } }]);
   for (const branch of [...new Set(resource.branches || [])].reverse()) operations.push([`${root}/git/refs/heads/${branch}`, { method: 'DELETE' }]);
+  let blocked = false;
   for (const [endpoint, options] of operations) {
+    if (blocked && options.method === 'DELETE') break;
     try {
       if (options.method === 'DELETE') {
         const branch = endpoint.slice((root + '/git/refs/heads/').length);
@@ -101,6 +78,7 @@ export async function cleanupBranchFixture(resource, { api = ghApi, log = consol
         if (summaryFile) appendFileSync(summaryFile, `${message}\n\n`);
         continue;
       }
+      if (endpoint.startsWith(root + '/pulls/')) blocked = true;
       errors.push(`${endpoint}: ${error.message}`);
     }
   }

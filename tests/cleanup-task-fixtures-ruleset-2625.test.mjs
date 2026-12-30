@@ -21,6 +21,8 @@ const ruleError = 'gh: Repository rule violations found\n\nCannot delete this br
 const deletionRule = { type: 'deletion', ruleset_source_type: 'Repository', ruleset_source: repository, ruleset_id: 21204104 };
 
 const scenario = ({ rules, bypass = 'never', deleteError = null, rulesError = null, requireBranchDeletion, dryRun }) => {
+  const removed = new Set();
+  const sha = 'a'.repeat(40);
   const calls = [];
   const warnings = [];
   const summary = [];
@@ -32,8 +34,8 @@ const scenario = ({ rules, bypass = 'never', deleteError = null, rulesError = nu
     warn: message => warnings.push(message),
     appendSummary: text => summary.push(text),
     list: async endpoint => {
-      if (endpoint.includes('/branches?')) return ['e2e/hello-world/1/agent-formal-ai', 'e2e/integration/2/claude-sonnet', 'main'].map(name => ({ name, commit: { sha: name } }));
-      if (endpoint.includes('/pulls?')) return [{ number: 7, state: 'open', base: { ref: 'e2e/hello-world/1/agent-formal-ai' }, head: { ref: 'issue-1-solver', repo: { full_name: repository } } }];
+      if (endpoint.includes('/branches?')) return ['e2e/hello-world/1/agent-formal-ai', 'e2e/integration/2/claude-sonnet', 'main'].map(name => ({ name, commit: { sha } }));
+      if (endpoint.includes('/pulls?')) return [{ number: 7, state: 'open', base: { ref: 'e2e/hello-world/1/agent-formal-ai' }, head: { ref: 'issue-1-solver', sha, repo: { full_name: repository } } }];
       return [{ number: 1, created_at: '2000-01-01T00:00:00Z' }];
     },
     api: async (endpoint, options = {}) => {
@@ -45,6 +47,12 @@ const scenario = ({ rules, bypass = 'never', deleteError = null, rulesError = nu
       }
       if (endpoint.endsWith('/rulesets/21204104')) return { current_user_can_bypass: bypass };
       if (options.method === 'DELETE' && deleteError) throw new Error(deleteError);
+      if (options.method === 'PATCH') return { number: Number(endpoint.split('/').at(-1)), state: 'closed' };
+      if (endpoint.includes('/matching-refs/')) {
+        const ref = 'refs/' + endpoint.split('/matching-refs/')[1];
+        return removed.has(ref) ? [[]] : [[{ ref, object: { sha } }]];
+      }
+      if (options.method === 'DELETE') removed.add('refs/' + endpoint.split('/refs/')[1]);
       return {};
     },
   });
@@ -123,7 +131,8 @@ test('the warning stays short when hundreds of branches are retained', () => {
 
 test('fixture ownership does not spread through PR chains, reused branches or matching fork names', async () => {
   const fixture = 'e2e/hello-world/1/agent';
-  const pull = (number, base, ref, repo = repository, state = 'open') => ({ number, state, base: { ref: base }, head: { ref, sha: ref, repo: { full_name: repo } } });
+  const sha = 'a'.repeat(40);
+  const pull = (number, base, ref, repo = repository, state = 'open') => ({ number, state, base: { ref: base }, head: { ref, sha, repo: { full_name: repo } } });
   const pulls = [
     // Neither a chain through a solver branch nor a matching fork ref makes a PR a fixture.
     pull(1, fixture, 'issue-1-shared'),
@@ -139,22 +148,63 @@ test('fixture ownership does not spread through PR chains, reused branches or ma
     pull(9, fixture, 'main', repository, 'closed'),
   ];
   for (const order of [pulls, pulls.slice().reverse()]) {
+    const removed = new Set();
     const changes = [];
     const result = await cleanupStaleFixtures({
       repository,
       log() {},
       list: async endpoint => {
-        if (endpoint.includes('/branches?')) return [fixture, 'issue-1-shared', 'issue-1-active', 'issue-1-solver', 'issue-1-reused'].map(name => ({ name, commit: { sha: name === 'issue-1-reused' ? 'new' : name } }));
+        if (endpoint.includes('/branches?')) return [fixture, 'issue-1-shared', 'issue-1-active', 'issue-1-solver', 'issue-1-reused'].map(name => ({ name, commit: { sha: name === 'issue-1-reused' ? 'b'.repeat(40) : sha } }));
         if (endpoint.includes('/pulls?')) return order;
         return [];
       },
       api: async (endpoint, options) => {
         if (endpoint.includes('/commits/')) return { commit: { committer: { date: '2000-01-01T00:00:00Z' } } };
-        if (options?.method === 'PATCH') changes.push(endpoint);
+        if (options?.method === 'PATCH') {
+          changes.push(endpoint);
+          return { number: Number(endpoint.split('/').at(-1)), state: 'closed' };
+        }
+        if (endpoint.includes('/matching-refs/')) {
+          const ref = 'refs/' + endpoint.split('/matching-refs/')[1];
+          return removed.has(ref) ? [[]] : [[{ ref, object: { sha } }]];
+        }
+        if (options?.method === 'DELETE') removed.add('refs/' + endpoint.split('/refs/')[1]);
         return [];
       },
     });
+    assert.deepEqual(result.errors, []);
     assert.deepEqual(changes.sort(), ['repos/o/r/pulls/1', 'repos/o/r/pulls/7']);
     assert.deepEqual(result.owned, [fixture, 'issue-1-solver']);
+  }
+});
+
+test('stale cleanup retains both PR refs after a failed or unverified closure and refuses moved tips', async () => {
+  const fixture = 'e2e/integration/run/test';
+  const head = 'issue-1-agent';
+  const sha = 'a'.repeat(40);
+  for (const mode of ['denied', 'wrong receipt', 'moved', 'unchanged after delete']) {
+    const deletes = [];
+    const result = await cleanupStaleFixtures({
+      repository,
+      log() {},
+      warn() {},
+      list: async endpoint => {
+        if (endpoint.includes('/branches?')) return [fixture, head].map(name => ({ name, commit: { sha } }));
+        if (endpoint.includes('/pulls?')) return [{ number: 7, state: 'open', base: { ref: fixture }, head: { ref: head, sha, repo: { full_name: repository } } }];
+        return [];
+      },
+      api: async (endpoint, options = {}) => {
+        if (endpoint.includes('/commits/')) return { commit: { committer: { date: '2000-01-01T00:00:00Z' } } };
+        if (options.method === 'PATCH') {
+          if (mode === 'denied') throw new Error('HTTP 403');
+          return { number: mode === 'wrong receipt' ? 8 : 7, state: 'closed' };
+        }
+        if (endpoint.includes('/matching-refs/')) return [[{ ref: 'refs/' + endpoint.split('/matching-refs/')[1], object: { sha: mode === 'moved' ? 'b'.repeat(40) : sha } }]];
+        if (options.method === 'DELETE') deletes.push(endpoint);
+        return [];
+      },
+    });
+    assert.equal(deletes.length, mode === 'unchanged after delete' ? 2 : 0, mode);
+    assert.ok(result.errors.length, mode);
   }
 });

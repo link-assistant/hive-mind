@@ -19,3 +19,11 @@ test('reject truncated, missing or malformed fixture pages before authorizing cl
   for (const output of ['', 'null', '[{"number":1}]', '[]\n{}', '[]\n[']) await assert.rejects(fixtureList(url, async () => output));
   assert.deepEqual(await fixtureList(url, async () => '[]'), []);
 });
+
+test('invalid cleanup controls stop before contacting GitHub', async () => {
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  for (const config of [{ CLEANUP_DRY_RUN: 'tru' }, { CLEANUP_REQUIRE_BRANCH_DELETION: 'yes' }, { CLEANUP_TIME_BUDGET_MINUTES: '-1' }, { CLEANUP_MAX_AGE_HOURS: ' ' }, { GITHUB_REPOSITORY: 'o/r?other' }]) {
+    await assert.rejects(promisify(execFile)(process.execPath, ['scripts/cleanup-task-fixtures.mjs'], { env: { PATH: '/no-executables', GITHUB_REPOSITORY: 'o/r', ...config } }), error => error.code === 1 && /Invalid cleanup|Valid GITHUB_REPOSITORY/.test(error.stderr));
+  }
+});

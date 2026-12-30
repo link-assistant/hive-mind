@@ -13,15 +13,58 @@ function visit(node, fn) {
   }
 }
 
+// Keep the module graph and the blocking-module rule on the same set of loaders.
+// Propagate aliases after collecting bindings, including assignments in callbacks.
+export function moduleLoaderPredicate(tree) {
+  const factories = new Set(['createRequire']);
+  const loaders = new Set(['require']);
+  const edges = new Map();
+  const property = node => (node.computed ? node.property.value : node.property.name);
+  function bind(target, source) {
+    if (!source) return;
+    if (target.type === 'ObjectPattern') {
+      for (const item of target.properties) {
+        if (item.key?.name === 'createRequire' && item.value.name) factories.add(item.value.name);
+        if (item.key?.name === 'require' && item.value.name && source.name === 'module') loaders.add(item.value.name);
+      }
+      return;
+    }
+    if (target.type !== 'Identifier') return;
+    if (source.type === 'ConditionalExpression') {
+      bind(target, source.consequent);
+      bind(target, source.alternate);
+      return;
+    }
+    if (source.type === 'CallExpression' && source.callee.type === 'MemberExpression' && property(source.callee) === 'createRequire') loaders.add(target.name);
+    if (source.type === 'MemberExpression') {
+      if (property(source) === 'createRequire') factories.add(target.name);
+      if (property(source) === 'require' && source.object.name === 'module') loaders.add(target.name);
+    }
+    const called = source.type === 'CallExpression';
+    const name = called ? source.callee.name : source.name;
+    if (!name) return;
+    if (!edges.has(name)) edges.set(name, []);
+    edges.get(name).push({ name: target.name, called });
+  }
+  visit(tree, node => {
+    if (node.type === 'ImportSpecifier' && node.imported.name === 'createRequire') factories.add(node.local.name);
+    if (node.type === 'VariableDeclarator') bind(node.id, node.init);
+    if (node.type === 'AssignmentExpression') bind(node.left, node.right);
+  });
+  // Set iteration also visits newly added names and terminates on cycles.
+  for (const factory of factories) for (const edge of edges.get(factory) || []) (edge.called ? loaders : factories).add(edge.name);
+  for (const loader of loaders) for (const edge of edges.get(loader) || []) if (!edge.called) loaders.add(edge.name);
+  return callee => loaders.has(callee.name) || (callee.type === 'MemberExpression' && callee.object.name === 'module' && property(callee) === 'require') || (callee.type === 'CallExpression' && (factories.has(callee.callee.name) || (callee.callee.type === 'MemberExpression' && property(callee.callee) === 'createRequire')));
+}
+
 export function findRelativeSpecifiers(source, { filename = '', strict = false } = {}) {
   const tree = parse(source, { ecmaVersion: 'latest', sourceType: filename.endsWith('.cjs') ? 'commonjs' : 'module' });
   const bindings = new Map();
-  const requires = new Set(['require']);
+  const isLoader = moduleLoaderPredicate(tree);
   visit(tree, node => {
     if (node.type === 'VariableDeclarator' && node.id.type === 'Identifier' && node.init) {
       const name = node.id.name;
       bindings.set(name, bindings.has(name) ? null : node.init);
-      if (requires.has(node.init.name) || node.init.callee?.name === 'createRequire') requires.add(name);
     }
   });
   function value(node, depth = 0) {
@@ -63,7 +106,7 @@ export function findRelativeSpecifiers(source, { filename = '', strict = false }
   }
   visit(tree, node => {
     if (['ImportDeclaration', 'ExportAllDeclaration', 'ExportNamedDeclaration', 'ImportExpression'].includes(node.type) && node.source) record(node.source);
-    if (node.type === 'CallExpression' && requires.has(node.callee.name) && node.arguments.length) record(node.arguments[0]);
+    if (node.type === 'CallExpression' && isLoader(node.callee) && node.arguments.length) record(node.arguments[0]);
   });
   return [...found];
 }

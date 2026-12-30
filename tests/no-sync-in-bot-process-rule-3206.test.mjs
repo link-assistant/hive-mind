@@ -18,7 +18,35 @@ RuleTester.it = it;
 const ruleTester = new RuleTester({ languageOptions: { ecmaVersion: 2022, sourceType: 'module' } });
 const filename = join(process.cwd(), 'src/example.lib.mjs');
 
-const invalid = ["fs.readFileSync('a')", "async function wrap(){return fs['read'+'FileSync']('x')}", "const key = 'spawnSync'; const run = child[key]; run('git')", "import {execSync as shell} from 'node:child_process'; export const run=async()=>shell('git')", "const {readFileSync: read} = require('fs'); read('x')", "const {readFileSync: read} = await import('node:fs'); read('x')", "export {statSync as size} from 'node:fs'", "import * as sqlite from 'node:sqlite'", "new DatabaseSync('file')", "require('better-sqlite3')", 'const wait=Atomics.wait;wait(a,0,0)', 'const a=Atomics;const {wait:pause}=a;pause(v,0,1)', "const lock=fs.flockSync;lock(fd,'ex')", 'Bun.sleepSync(100)', 'crypto.scryptSync(secret,salt,16)', 'new WebAssembly.Module(bytes)', 'while(Date.now()<deadline){}', 'for(;;){work()}', 'while(!ready){}', 'for(let i=0;i<100000000;i++){f(i)}', 'const busy=async()=>{while(performance.now()-start<100) work()}', 'sessionStore.flushSync()'];
+const invalid = [
+  "import {createRequire as make} from 'node:module';const load=make(import.meta.url);load('node:sqlite')",
+  "const load=require; load('better-sqlite3')",
+  "module.require('deasync')",
+  'while(true){register(async()=>{await fn()})}',
+  "for(;;){log('break')}",
+  "fs.readFileSync('a')",
+  "async function wrap(){return fs['read'+'FileSync']('x')}",
+  "const key = 'spawnSync'; const run = child[key]; run('git')",
+  "import {execSync as shell} from 'node:child_process'; export const run=async()=>shell('git')",
+  "const {readFileSync: read} = require('fs'); read('x')",
+  "const {readFileSync: read} = await import('node:fs'); read('x')",
+  "export {statSync as size} from 'node:fs'",
+  "import * as sqlite from 'node:sqlite'",
+  "new DatabaseSync('file')",
+  "require('better-sqlite3')",
+  'const wait=Atomics.wait;wait(a,0,0)',
+  'const a=Atomics;const {wait:pause}=a;pause(v,0,1)',
+  "const lock=fs.flockSync;lock(fd,'ex')",
+  'Bun.sleepSync(100)',
+  'crypto.scryptSync(secret,salt,16)',
+  'new WebAssembly.Module(bytes)',
+  'while(Date.now()<deadline){}',
+  'for(;;){work()}',
+  'while(!ready){}',
+  'for(let i=0;i<100000000;i++){f(i)}',
+  'const busy=async()=>{while(performance.now()-start<100) work()}',
+  'sessionStore.flushSync()',
+];
 
 ruleTester.run('no-sync-in-bot-process', noSyncInBotProcess, {
   valid: ["await fs.promises.readFile('x')", "import {spawn} from 'node:child_process';spawn('git')", 'await Atomics.waitAsync(v,0,1).value', 'while(!ready){await delay(100)}', "process.once('exit',()=>logger.flushSync())", "const worker=new Worker(new URL('./worker.mjs',import.meta.url))", 'await WebAssembly.compile(bytes)', 'for (const job of jobs) await processJob(job)'],

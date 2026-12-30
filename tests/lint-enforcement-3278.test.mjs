@@ -35,6 +35,7 @@ test('an added sync call or unbounded command in a bot handler fails lint', asyn
   assert.deepEqual(await hiveMessages(eslint, original), [], 'the handler module is clean as committed');
 
   const cases = [
+    { snippet: "import { createRequire as loader } from 'node:module';\nexport const probe3278 = () => loader(import.meta.url)(native ? 'node:sqlite' : 'fs');\n", rule: 'hive/no-sync-in-bot-process' },
     { snippet: "import { execSync } from 'node:child_process';\nexport const probe3278 = () => execSync('docker ps');\n", rule: 'hive/no-sync-in-bot-process' },
     { snippet: "import { readFileSync } from 'node:fs';\nexport const probe3278 = () => readFileSync('/tmp/state.json', 'utf8');\n", rule: 'hive/no-sync-in-bot-process' },
     { snippet: 'export const probe3278 = async $ => await $`gh api user`;\n', rule: 'hive/require-exec-timeout' },

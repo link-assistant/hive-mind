@@ -88,13 +88,13 @@
     "test": "tests/upstream-agents.mjs"
   },
   "eslint-rules/bot-import-closure.mjs": {
-    "digest": "76e704a12c9357c253977643",
-    "reason": "Resolve indirect and dynamic local imports. Unresolved executable imports and a failed traversal must block the scan.",
+    "digest": "472173348a9d17d991891517",
+    "reason": "Resolve indirect and dynamic local imports through aliased loaders and factories. Unresolved executable imports and a failed traversal must block the scan.",
     "test": "tests/bot-import-closure-3206.test.mjs"
   },
   "eslint-rules/no-sync-in-bot-process.mjs": {
-    "digest": "82c3c8bc7e84bbb40d008e43",
-    "reason": "Reject references to blocking operations in the polling closure, including aliased primitives. Only the restricted exit flush may synchronously drain pending writes.",
+    "digest": "412f8021947b18fbab5d700f",
+    "reason": "Reject synchronous polling primitives and blocking imports through loader aliases. Nested callback waits cannot release a busy loop. Only the restricted exit flush can drain pending writes synchronously.",
     "test": "tests/lint-enforcement-3278.test.mjs"
   },
   "eslint-rules/require-exec-timeout.mjs": {

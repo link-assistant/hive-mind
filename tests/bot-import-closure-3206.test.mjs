@@ -68,3 +68,18 @@ test('dynamic imports, CommonJS aliases and re-exported helpers enter the closur
   assert.deepEqual(closureOf(files), ['src/barrel.mjs', 'src/bot.mjs', 'src/helper.mjs', 'src/io.cjs']);
   assert.throws(() => findRelativeSpecifiers('import(path)', { strict: true }), /Unresolved/);
 });
+
+test('tracks module loaders through createRequire aliases, factories and assignment', () => {
+  const source = `
+    import { createRequire as make } from 'node:module';
+    import * as modules from 'node:module';
+    const load = make(import.meta.url);
+    let alias;
+    alias = load;
+    alias('./worker.cjs');
+    modules.createRequire(import.meta.url)('./helper.cjs');
+    module.require('./nested.cjs');
+  `;
+  assert.deepEqual(findRelativeSpecifiers(source, { strict: true }), ['./worker.cjs', './helper.cjs', './nested.cjs']);
+  assert.throws(() => findRelativeSpecifiers("const {createRequire: make}=require('module'); make(__filename)(input)", { strict: true }), /Unresolved/);
+});

@@ -1,6 +1,8 @@
 /** Reject blocking primitives at the reference, before a wrapper can alias them. */
 import { getPropertyName, getStaticValue, ReferenceTracker } from '@eslint-community/eslint-utils';
 
+import { moduleLoaderPredicate } from './bot-import-closure.mjs';
+
 const isBlocking = name => typeof name === 'string' && (/Sync$/.test(name) || ['execSyncWithRetry', 'loadEnvFile', 'syncSleep', 'busyWait', 'spinWait', 'readFileBlocking', 'blockUntil'].includes(name));
 const blockingModule = /^(?:(?:node|bun):sqlite|better-sqlite3|sync-request|sync-fetch|sync-rpc|deasync|sleep|sync-mysql|sqlite-sync)(?:\/|$)/;
 const flush = /^flush(?:Snapshot|Events)?Sync$/;
@@ -30,7 +32,13 @@ export default {
     function check(node, name) {
       if (isBlocking(name) && !finalDrain(context, node, name)) report(node, name);
     }
+    let isLoader;
     function checkModule(node) {
+      if (node?.type === 'ConditionalExpression') {
+        checkModule(node.consequent);
+        checkModule(node.alternate);
+        return;
+      }
       if (node && blockingModule.test(getStaticValue(node, code.getScope(node))?.value)) report(node, code.getText(node));
     }
     function loop(node) {
@@ -41,11 +49,16 @@ export default {
       const unbounded = /^(?:true|1)$/.test(condition);
       const huge = /[<>]=?\s*(?:\d[\d_]{7,}|\d+e[789]\b|Infinity)/i.test(condition);
       if (!empty && !spin && !unbounded && !huge) return;
-      const tokens = code.getTokens(body);
-      if (!tokens.some(token => ['await', 'yield', 'return', 'break', 'throw'].includes(token.value))) report(node, 'busy loop');
+      if (!hasExit(body)) report(node, 'busy loop');
+    }
+    function hasExit(node) {
+      if (!node || /Function/.test(node.type)) return false;
+      if (['AwaitExpression', 'YieldExpression', 'ReturnStatement', 'BreakStatement', 'ThrowStatement'].includes(node.type)) return true;
+      return code.visitorKeys[node.type].some(key => (Array.isArray(node[key]) ? node[key].some(hasExit) : hasExit(node[key])));
     }
     return {
       Program(node) {
+        isLoader = moduleLoaderPredicate(node);
         const tracker = new ReferenceTracker(code.getScope(node));
         const read = ReferenceTracker.READ;
         for (const reference of tracker.iterateGlobalReferences({
@@ -82,9 +95,9 @@ export default {
         check(node, name);
       },
       'CallExpression, NewExpression'(node) {
+        if (node.type === 'CallExpression' && isLoader(node.callee)) checkModule(node.arguments[0]);
         if (node.callee.type !== 'Identifier') return;
         const name = node.callee.name;
-        if (name === 'require') checkModule(node.arguments[0]);
         check(node, name);
       },
       WhileStatement: loop,

@@ -26,7 +26,7 @@
  *     one line at a time, so peak residency is one line instead of the file plus
  *     the array of its lines.
  *
- * All readers are non-throwing: a missing or unreadable log yields the caller's
+ * By default readers are non-throwing: a missing or unreadable log yields the caller's
  * empty value, exactly like the `readFile`-based code they replace.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/2189
@@ -68,8 +68,13 @@ async function readRangeText(fsImpl, logPath, position, length) {
   const handle = await fsImpl.open(logPath, 'r');
   try {
     const buffer = Buffer.alloc(length);
-    const { bytesRead } = await handle.read(buffer, 0, length, position);
-    return buffer.subarray(0, bytesRead).toString('utf8');
+    let offset = 0;
+    while (offset < length) {
+      const { bytesRead } = await handle.read(buffer, offset, length - offset, position + offset);
+      if (!Number.isSafeInteger(bytesRead) || bytesRead <= 0 || bytesRead > length - offset) throw Object.assign(new Error('Log range incomplete'), { code: 'EIO' });
+      offset += bytesRead;
+    }
+    return buffer.toString('utf8');
   } finally {
     await handle.close();
   }
@@ -96,7 +101,8 @@ export async function readLogHeadText(logPath, { fsImpl = fsPromises, maxBytes =
 
 /**
  * Read at most `maxBytes` from the END of a log file. The excerpt is aligned to
- * the first newline inside the window so a caller never sees half a line.
+ * the first newline inside the window when available. Use strict mode to
+ * distinguish unavailable evidence from an empty log.
  *
  * @param {string} logPath
  * @param {object} [options]
@@ -104,7 +110,7 @@ export async function readLogHeadText(logPath, { fsImpl = fsPromises, maxBytes =
  * @param {number} [options.maxBytes=DEFAULT_BOUNDED_LOG_BYTES]
  * @returns {Promise<string>} Text (empty when the log cannot be read)
  */
-export async function readLogTailText(logPath, { fsImpl = fsPromises, maxBytes = DEFAULT_BOUNDED_LOG_BYTES, minByteOffset = 0 } = {}) {
+export async function readLogTailText(logPath, { fsImpl = fsPromises, maxBytes = DEFAULT_BOUNDED_LOG_BYTES, minByteOffset = 0, strict = false } = {}) {
   if (!logPath) return '';
   try {
     const { size } = await fsImpl.stat(logPath);
@@ -114,7 +120,8 @@ export async function readLogTailText(logPath, { fsImpl = fsPromises, maxBytes =
     if (start === 0 || start === minByteOffset) return text;
     const firstNewline = text.indexOf('\n');
     return firstNewline >= 0 ? text.slice(firstNewline + 1) : text;
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return '';
   }
 }

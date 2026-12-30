@@ -1193,7 +1193,7 @@ const runTask = async (params, taskEnv) => {
         await log(`   Memory: ${resourcesAfter.memory.split('\n')[1]}`, { verbose: true });
         await log(`   Load: ${resourcesAfter.load}`, { verbose: true });
         if (!subscriptionError) await showAdapterResume(sessionId, tempDir, claudePath, argv.model, log, argv);
-        const resumableSessionId = subscriptionError && (await hasClaudeResumeState({ tempDir, sessionId, env: routerGuardEnv })) ? sessionId : null;
+        const resumableSessionId = subscriptionError && (await hasClaudeResumeState({ tempDir, sessionId, env: routerGuardEnv, log })) ? sessionId : null;
         // Issue #1886: on failure (usually a usage-limit hit → auto-resume) fold
         // the captured cost into the cumulative total so autoContinueWhenLimitResets
         // carries it forward. A limit hit ends as is_error → fall back to the
@@ -1328,7 +1328,7 @@ const runTask = async (params, taskEnv) => {
         // Issue #1845: surface the actual exception message so callers can show it to users
         errorInfo: { message: organizationHold?.message || errorStr },
         subscriptionError: organizationHold,
-        resumableSessionId: organizationHold && (await hasClaudeResumeState({ tempDir, sessionId, env: routerGuardEnv })) ? sessionId : null,
+        resumableSessionId: organizationHold && (await hasClaudeResumeState({ tempDir, sessionId, env: routerGuardEnv, log })) ? sessionId : null,
         queuedFeedback, // Issue #817: Bidirectional mode feedback
       };
     } finally {

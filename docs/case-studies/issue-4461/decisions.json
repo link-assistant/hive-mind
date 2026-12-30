@@ -1116,6 +1116,11 @@
     "test": "tests/issue-4461-agent-work.test.mjs",
     "removed": true
   },
+  "src/lib/agents/claude/runtime/usage-limit-sources.mjs": {
+    "digest": "1638c05b756307ac89fd155e",
+    "reason": "Claude combines explicit errors, bounded transcripts, SDK refusals and real reset windows. A recovered turn supersedes earlier refusals. Reject invalid IDs, malformed times and nonnumeric utilization, distinguish denied reads from absent paths and withhold unverifiable resume.",
+    "test": "tests/claude-usage-limit-sources-3570.test.mjs"
+  },
   "src/lib/agents/claude/settings-file.mjs": {
     "digest": "715608a39578ebfa762895b4",
     "reason": "Hive writers wait at most 40 intervals of 25 ms for contention. Stop on invalid shapes, changed lock identity or failed file operations. Verify bytes before and after atomic publication. Inspect stale locks manually. External writers can race the final rename.",
@@ -1200,6 +1205,11 @@
     "digest": "e48b02ce523518fa84a29ff3",
     "reason": "Codex recovery compares stable regular-file identity, version and copied size, flushes evidence and verifies the hard link by inode even on lost replies. Never replace a competing writer. Retain container conflicts separately and surface storage failures.",
     "test": "tests/issue-3785-codex-rollout-preservation.test.mjs"
+  },
+  "src/lib/agents/codex/rollout-usage-limit.mjs": {
+    "digest": "6430bbcd5d923b157dd73d2f",
+    "reason": "On an unsignalled exit use only current-turn typed errors, recognized text and valid reset windows. Report unavailable history separately and log source and parsed reset without the message body. A quoted code alone cannot authorize quota retry.",
+    "test": "tests/codex-rollout-usage-limit-3570.test.mjs"
   },
   "src/lib/agents/codex/runtime-probe.mjs": {
     "digest": "180bb6e9e51855429f55bb79",
@@ -1374,13 +1384,13 @@
     "test": "tests/issue-4461-agent-work.test.mjs"
   },
   "src/lib/agents/tools/claude.mjs": {
-    "digest": "c68d86cefd521bba0e9237f3",
-    "reason": "Respect the requested restart budget and keep provider targets and recovery commands coherent across retries. The runner retains the private MCP file for a prepared command. Other exits remove all attempt files in finally and warn on cleanup failure. Reuse plugin state within one retry loop, release it alongside temporary MCP inputs and probe guidance with the shared executable check.",
+    "digest": "e25e89227c451806ee088e90",
+    "reason": "Respect the requested restart budget and keep provider targets and recovery commands coherent across retries. The runner retains the private MCP file for a prepared command. Other exits remove all attempt files in finally and warn on cleanup failure. Reuse plugin state within one retry loop, release it alongside temporary MCP inputs and probe guidance with the shared executable check. Both organization-hold exits expose unreadable resume state without raw storage diagnostics.",
     "test": "tests/issue-4461-resume.test.mjs"
   },
   "src/lib/agents/tools/codex.mjs": {
-    "digest": "ba0da7f8a21d2832a38c5534",
-    "reason": "Forward every stderr chunk, publish only nonzero exits and remove private trace files in finally. The CLI replay includes a clean exit. Every retry allocates private prompt and response paths. Exclusive creation fails on collision, setup exceptions reach cleanup and linked or partial response artifacts carry read errors. Use CODEX_PATH consistently for connection validation and version detection. Invalid probe output falls back to legacy arguments without logging arbitrary wrapper content. Route codex workspace checks through the shared verified Git status, staging and push path. Incomplete evidence raises WORKSPACE_UNVERIFIED. MCP discovery uses the same executable, working directory and task environment before creating overrides. Failed listing warns and consults the selected home. Optional Agent Commander guidance checks the executable before advertising availability. Keep malformed usage out of the input and output availability flags. The telemetry and worker controls isolate stdout and preserve incomplete command evidence.",
+    "digest": "51ca63204d28657384b59184",
+    "reason": "Forward every stderr chunk, publish only nonzero exits and remove private trace files in finally. The CLI replay includes a clean exit. Every retry allocates private prompt and response paths. Exclusive creation fails on collision, setup exceptions reach cleanup and linked or partial response artifacts carry read errors. Use CODEX_PATH consistently for connection validation and version detection. Invalid probe output falls back to legacy arguments without logging arbitrary wrapper content. Route codex workspace checks through the shared verified Git status, staging and push path. Incomplete evidence raises WORKSPACE_UNVERIFIED. MCP discovery uses the same executable, working directory and task environment before creating overrides. Failed listing warns and consults the selected home. Optional Agent Commander guidance checks the executable before advertising availability. Keep malformed usage out of the input and output availability flags. The telemetry and worker controls isolate stdout and preserve incomplete command evidence. Retain the parsed stream reset without repeating raw provider error text in verbose logs.",
     "test": "tests/issue-4461-agent-work.test.mjs"
   },
   "src/lib/agents/tools/gemini.mjs": {
@@ -2463,9 +2473,9 @@
     "test": "tests/issue-4461-limits.test.mjs"
   },
   "src/lib/logging/bounded-read.mjs": {
-    "digest": "e5af9832a9f1b1d776769f4a",
-    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Marker scans start at the byte boundary of the current run, decode split code points and drop an oversized line including its suffix.",
-    "test": "tests/issue-4461-monitor.test.mjs"
+    "digest": "06b4566904096d9a328a5112",
+    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Marker scans start at the byte boundary of the current run, decode split code points and drop an oversized line including its suffix. Bounded range reads finish short transfers without exceeding the initial range. Zero progress is EIO. Strict tail callers receive the original failure and best-effort log displays retain empty fallbacks.",
+    "test": "tests/claude-usage-limit-sources-3570.test.mjs"
   },
   "src/lib/logging/sanitize-stream.mjs": {
     "digest": "e88837f52145e67f995149ff",

@@ -1056,10 +1056,8 @@ const runTask = async (params, taskEnv) => {
         const limitInfo = detectUsageLimit(limitSource);
         const retryableError = classifyRetryableError(limitSource);
         if (limitInfo.isUsageLimit) {
-          // Issue #1869: Trace the raw limit text and what we parsed out of it so
-          // a mis-parsed reset (e.g. a weekly reset read as a 5-hour reset) can be
-          // diagnosed from the log without guessing at the original message.
-          await log(`🔍 Codex usage limit detected. Raw message: ${JSON.stringify(limitSource)}`, { verbose: true });
+          // Keep reset diagnostics without copying private provider error payloads.
+          await log('🔍 Codex usage limit detected in stream events.', { verbose: true });
           await log(`🔍 Parsed reset time: ${JSON.stringify(limitInfo.resetTime)}, timezone: ${JSON.stringify(limitInfo.timezone)}`, { verbose: true });
           limitReached = true;
           [limitResetTime, limitTimezone] = [limitInfo.resetTime, limitInfo.timezone];

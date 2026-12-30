@@ -136,3 +136,22 @@ test('rollout reader reports a missing thread id and a missing rollout', async (
   assert.equal(missing.found, false);
   assert.match(missing.reason, /no rollout under/);
 });
+
+test('malformed windows and quoted error codes cannot schedule a retry', async () => {
+  for (const primary of [
+    { used_percent: [100], resets_at: RESETS_AT },
+    { used_percent: 100, resets_at: true },
+    { used_percent: 100, resets_at: 1e99 },
+  ]) {
+    assert.equal(classifyCodexRateLimitSnapshot({ primary }).isUsageLimit, false);
+  }
+  const error = line('event_msg', { type: 'error', message: 'failed', codex_error_info: { detail: 'previous usage_limit_exceeded' } });
+  assert.equal((await replay({ rollout: [turnStarted, error] })).result.limitReached, false);
+});
+
+test('typed usage limits do not echo private payloads in verbose diagnostics', async () => {
+  const error = line('event_msg', { type: 'error', message: 'private-canary', codex_error_info: { type: 'usage_limit_exceeded', detail: 'private-canary' } });
+  const { result, text } = await replay({ rollout: [turnStarted, error] });
+  assert.equal(result.limitReached, true);
+  assert.doesNotMatch(text, /private-canary/u);
+});

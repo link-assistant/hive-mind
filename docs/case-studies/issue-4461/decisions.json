@@ -819,6 +819,11 @@
     "reason": "Execution identity outranks a reused session name. Retain independent unmatched failures. Missing timing for a resume leaves attribution unconfirmed and never stops the new attempt. Publication only includes reviewed persistence fields.",
     "test": "tests/hive-manager-launch-4433.test.mjs"
   },
+  "src/hive-manager/task/lib/pending-launch.mjs": {
+    "digest": "954029ad330c7a43ff182518",
+    "reason": "Legacy Start status reconciliation binds Docker labels and timestamps to an abandoned reservation. A stop receipt needs a bounded regular file and matching Docker absence. Denials, malformed replies, duplicate rows and busy stores leave work pending. Debug diagnostics omit command data. Retire on removal of the old launchers in favor of Start 1.2.2 journal replay.",
+    "test": "tests/issue-4461-launch-backports.test.mjs"
+  },
   "src/hive-manager/task/lib/probe-health.mjs": {
     "digest": "a6e28ad6b3d08f4decf0ddba",
     "reason": "Manager inspection re-ages pending observations, rejects malformed documents and marks impossible sample clocks degraded. Keep only known operation, resource, outcome and provider fields. A missing snapshot remains unknown until the next heartbeat.",
@@ -848,6 +853,11 @@
     "digest": "f3b65cc51d9912616d8a087c",
     "reason": "Require a matching stopped name, exit, full ID and any supplied owner or family before sizing. Bound each local Docker and df probe. Check both snapshotter and Docker roots and require two writable layers plus reserve. Unavailable size or storage yields a non-actionable state.",
     "test": "tests/hive-manager-4110.test.mjs"
+  },
+  "src/hive-manager/task/lib/store-observations.mjs": {
+    "digest": "b5edd8e072690dadf5a953c3",
+    "reason": "Legacy Start observation saves run once under lock against unique, unchanged rows. Conflicts wait for a fresh query. Mirror errors including lock release and worker initialization remain diagnostic only because .lino is authoritative and syncToLinks can rebuild the projection. Retire when no supported launcher needs this compatibility script.",
+    "test": "tests/issue-4461-launch-backports.test.mjs"
   },
   "src/hive-manager/task/lib/targets.mjs": {
     "digest": "c6a24121ffdf9dc87c718c54",

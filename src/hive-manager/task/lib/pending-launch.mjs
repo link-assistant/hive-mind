@@ -1,6 +1,6 @@
 // Also installed beside start-command's status formatter. Keep this module
 // independent of Hive Mind so direct $ queries use the same guarded repair.
-import { readFileSync, rmSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { deferMirror } from './store-observations.mjs';
 import { execFileSync } from 'node:child_process';
@@ -40,13 +40,33 @@ export function recordStoppedLaunch(store, record, atomicWrite) {
   }
 }
 
-function stoppedReceipt(file) {
+function stoppedReceipt(file, record) {
+  let fd;
   try {
-    const finishedAt = readFileSync(file, 'utf8');
-    if (Number.isFinite(Date.parse(finishedAt))) return { finishedAt, exitCode: -1 };
-  } catch {
-    // No confirmed stop. Require live Docker evidence.
+    fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
+    const before = fstatSync(fd);
+    // The launcher writes exactly new Date().toISOString(). Never follow a
+    // link or read a stream, even if the receipt directory was replaced.
+    if (!before.isFile() || before.size !== 24 || before.nlink !== 1) return;
+    const bytes = Buffer.alloc(25);
+    if (readSync(fd, bytes, 0, bytes.length, 0) !== 24) return;
+    const after = fstatSync(fd);
+    if (after.size !== before.size || after.ctimeMs !== before.ctimeMs) return;
+    const finishedAt = bytes.toString('utf8', 0, 24);
+    const finished = Date.parse(finishedAt);
+    const reserved = Date.parse(record.attempt?.startedAt ?? record.options.resumedAt ?? record.startTime);
+    if (finished >= reserved && new Date(finished).toISOString() === finishedAt) return { finishedAt, exitCode: -1 };
+  } catch (error) {
+    if (error.code !== 'ENOENT' && process.env.START_DEBUG === '1') console.error('[DEBUG] Unreadable Docker launch receipt');
+  } finally {
+    if (fd !== undefined) closeSync(fd);
   }
+}
+
+function absent(error, session) {
+  if (error.status !== 1 || error.signal || error.code || error.stdout?.trim()) return false;
+  const match = /^Error(?: response from daemon)?: No such (?:container|object)(?:: (.+))?$/.exec(error.stderr?.trim());
+  return match && (!match[1] || match[1] === session);
 }
 
 export function reconcilePendingLaunch(store, record, { LockManager, hasActiveLaunch }) {
@@ -55,12 +75,12 @@ export function reconcilePendingLaunch(store, record, { LockManager, hasActiveLa
     // Inspect outside the database lock. Never block a status query for a
     // full launcher lock timeout, or replace a competing resume or stop.
     const file = receipt(store, record);
-    const stopped = stoppedReceipt(file);
+    const stopped = stoppedReceipt(file, record);
     let container;
     try {
       container = stoppedContainer(record);
     } catch (error) {
-      if (!stopped) throw error;
+      if (!stopped || !absent(error, record.options.sessionName)) throw error;
       container = stopped;
     }
     if (!container) return record;
@@ -68,7 +88,9 @@ export function reconcilePendingLaunch(store, record, { LockManager, hasActiveLa
     if (!lock.acquire(500)) throw new Error('Busy execution store');
     try {
       const records = store.readLinoRecords();
-      const current = records.find(item => item.uuid === record.uuid);
+      const matches = records.filter(item => item.uuid === record.uuid);
+      if (matches.length !== 1) return record;
+      const [current] = matches;
       if (!isDeepStrictEqual(current, record) || !pending(current, hasActiveLaunch)) return record;
       if (current.status === 'executed' && current.exitCode >= 0 && current.exitCode != null && current.exitCode !== container.exitCode) return record;
       current.status = 'executed';
@@ -78,7 +100,13 @@ export function reconcilePendingLaunch(store, record, { LockManager, hasActiveLa
       current.endTimeSource = container.id ? 'docker-finished-at' : 'observed-at';
       current.options = { ...current.options, ...(container.id && { containerId: container.id }), launchPending: false };
       store.writeLinoRecords(records);
-      if (stopped) rmSync(file, { force: true });
+      if (stopped) {
+        try {
+          rmSync(file, { force: true });
+        } catch {
+          if (process.env.START_DEBUG === '1') console.error('[DEBUG] Could not remove consumed launch receipt');
+        }
+      }
       deferMirror(store, [current.uuid]);
       return current;
     } finally {

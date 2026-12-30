@@ -3266,6 +3266,11 @@
     "reason": "Git comparison resolves both full object IDs before counting, rejects interrupted captures, malformed counts and contradictory history, and distinguishes a missing ref from an unreadable one. A rejected push can recover only when both verified tips match. An attempted fast-forward is checked against the same remote commit after merging. Incomplete fork ownership or inspection cannot authorize publication. Read failures retain sanitized guidance without changing the worktree.",
     "test": "tests/issue-4461-divergence.test.mjs"
   },
+  "src/lib/github/repositories/branch-errors.mjs": {
+    "digest": "6b35e53ee6753ee5fe5d37fe",
+    "reason": "After Git failure keep diagnostics bounded and redact remote credentials. PR and fork reads share a 15 second deadline. A partial response, denied access, mismatched parent or bad ref cannot prove absence or authorize initialization. Confirm the exact fork and branch before reporting it. Verification failure keeps its original outcome even if listing local branches fails.",
+    "test": "tests/issue-4461-branch-proof.test.mjs"
+  },
   "src/lib/github/repositories/branch.mjs": {
     "digest": "ae83dab0b5591324973b145d",
     "reason": "Branch creation and verification use bounded quiet Git commands and reject partial results. Copy an absent fork base by full commit ID with a create-only lease and verify the exact ref after any push outcome. A stale local tracking ref, missing source or unreadable acknowledgement cannot justify resetting local work or a second write. The real repository fixture in test-issue-1772-fork-custom-base-branch also checks an unpublished same-name commit.",

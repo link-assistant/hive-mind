@@ -65,3 +65,29 @@ test('a lost push reply is reconciled once without resetting local work or repla
     assert.doesNotMatch(logs.join(' '), /private/);
   }
 });
+
+test('checkout diagnostics separate unverified forks from confirmed refs and redact failed Git output', async () => {
+  const { handleBranchCheckoutError, handleBranchCreationError, handleBranchVerificationError } = await import('../src/lib/github/repositories/branch-errors.mjs');
+  const remote = new URL('https://github.com/me/project');
+  remote.username = 'tester';
+  remote.password = 'private-fixture';
+  const errorOutput = 'fatal: permission denied ' + remote.href;
+  const ref = ok(JSON.stringify({ ref: 'refs/heads/work', object: { sha } }));
+  for (const result of [ref, { ...ref, ...partial }, ok('{}'), { code: 1, stderr: 'HTTP 403' }]) {
+    const { args, logs, calls } = setup(command => {
+      if (command.includes('pr view')) return ok(JSON.stringify({ headRepositoryOwner: { login: 'alice' }, headRepository: { name: 'project' }, headRefName: 'work' }));
+      if (command.includes('git/ref')) return result;
+      if (command.includes('git branch')) return { ...ok(remote.href), ...partial };
+      return { code: 1 };
+    });
+    const input = { ...args, prNumber: 12, branchName: 'work', errorOutput };
+    await handleBranchCheckoutError(input);
+    const text = logs.join('\n');
+    assert.doesNotMatch(text, /private-fixture|doesn't exist|does NOT exist|may have been deleted/);
+    assert.match(text, result === ref ? /exists in the fork/ : /could not verify/i);
+    await handleBranchCreationError(input);
+    await handleBranchVerificationError(input);
+    assert.doesNotMatch(logs.join('\n'), /private-fixture/);
+    assert.ok(calls.every(({ options }) => options.mirror === false && options.signal instanceof AbortSignal));
+  }
+});

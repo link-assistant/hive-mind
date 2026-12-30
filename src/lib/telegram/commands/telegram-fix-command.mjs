@@ -15,7 +15,7 @@ import { createYargsConfig as createSolveYargsConfig, detectMalformedFlags } fro
 import { normalizeRouting } from '../../../orchestrator/lib/options.mjs';
 import { parseArgsWithYargs } from '../solve/command.mjs';
 import { FIX_OWNED_BOOLEAN_FLAGS, FIX_OWNED_VALUE_FLAGS, partitionFixArgs } from '../../cli/fix/args.mjs';
-import { getCommandTool, validateRuntimeModelInArgs } from '../messages/telegram-command-args.mjs';
+import { getCommandTool, injectLanguageIfMissing, validateRuntimeModelInArgs } from '../messages/telegram-command-args.mjs';
 import { escapeMarkdown, escapeMarkdownKeepingCodeSpans } from '../messages/telegram-markdown.mjs';
 import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
 import { extractIsolationFromArgs, isValidPerCommandIsolation } from '../isolation.mjs';
@@ -84,18 +84,6 @@ export async function validateFixCommandOptions(args) {
     return error?.message || String(error);
   }
   return null;
-}
-
-// Issue #378: inject --language LOCALE into spawn args if no language flag is
-// already present, so spawned fix sessions inherit the user's effective locale.
-function injectLanguageIfMissing(args, locale) {
-  if (!locale || !args || !Array.isArray(args)) return args;
-  const langFlags = new Set(['--language', '--ui-language', '--work-language']);
-  for (const arg of args) {
-    const flag = arg.startsWith('--') ? arg.split('=')[0] : null;
-    if (flag && langFlags.has(flag)) return args;
-  }
-  return [...args, '--language', locale];
 }
 
 export function registerFixCommand(bot, options) {

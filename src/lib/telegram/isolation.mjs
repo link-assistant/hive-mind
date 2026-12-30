@@ -1,3 +1,4 @@
+import { optionEnd } from '../cli/argument-normalization.mjs';
 import { observeLaunch, matchesIsolationLaunch } from './launch-receipt.mjs';
 import { taskOperation } from '../sessions/task-operation.mjs';
 import { failedLaunchDetails, startupEvidence } from '../cli/tasks/launch-failure.mjs';
@@ -25,8 +26,9 @@ const VALID_ISOLATION_BACKENDS = ['screen', 'tmux', 'docker'];
 export function extractIsolationFromArgs(args) {
   const filteredArgs = [];
   let backend = null;
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--isolation' && i + 1 < args.length) {
+  const end = optionEnd(args);
+  for (let i = 0; i < end; i++) {
+    if (args[i] === '--isolation' && i + 1 < end) {
       backend = args[i + 1].trim().toLowerCase();
       i++; // Skip the value
     } else if (args[i].startsWith('--isolation=')) {
@@ -35,7 +37,7 @@ export function extractIsolationFromArgs(args) {
       filteredArgs.push(args[i]);
     }
   }
-  return { backend, filteredArgs };
+  return { backend, filteredArgs: filteredArgs.concat(args.slice(end)) };
 }
 
 /**

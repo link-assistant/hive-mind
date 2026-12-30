@@ -15,7 +15,7 @@
  * exit code, which keeps this module testable in-process.
  */
 
-import { enhanceUnknownArgumentError } from '../cli/option-suggestions.mjs';
+import { parseArgsWithYargs } from './solve/command.mjs';
 import { validateBranchInArgs } from '../github/repositories/branch.mjs';
 import { extractIsolationFromArgs, isValidPerCommandIsolation } from './isolation.mjs';
 
@@ -38,36 +38,11 @@ export const validateCommandOverrides = async ({ overrides, createYargsConfig, y
       throw new Error(`Invalid --isolation value '${overrideIsolation}'. Must be: screen, tmux, or docker`);
     }
 
-    const testArgs = [dummyUrl, ...filteredArgs];
-
-    // yargs writes its own diagnostics to stderr before the .fail() handler
-    // runs; suppress them so the caller's single message is what the operator
-    // sees.
-    const originalStderrWrite = process.stderr.write;
-    process.stderr.write = () => true;
-
-    try {
-      // .parse() rather than parseSync() so .strict() mode is honoured.
-      const testYargs = createYargsConfig(yargs());
-      testYargs
-        .exitProcess(false)
-        .showHelpOnFail(false)
-        .fail((msg, err) => {
-          if (err) throw err;
-          throw new Error(msg);
-        });
-      await testYargs.parse(testArgs);
-
-      // Issue #1482: --base-branch inside the overrides is validated too.
-      const overrideBranchError = validateBranchInArgs(filteredArgs);
-      if (overrideBranchError) throw new Error(overrideBranchError);
-    } finally {
-      process.stderr.write = originalStderrWrite;
-    }
-
+    await parseArgsWithYargs([dummyUrl, ...filteredArgs], yargs, createYargsConfig);
+    const overrideBranchError = validateBranchInArgs(filteredArgs);
+    if (overrideBranchError) throw new Error(overrideBranchError);
     return { ok: true };
   } catch (error) {
-    const enhancedError = enhanceUnknownArgumentError(error, createYargsConfig(yargs()));
-    return { ok: false, message: enhancedError.message || String(enhancedError) };
+    return { ok: false, message: error?.message || String(error) };
   }
 };

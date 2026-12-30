@@ -8,7 +8,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1618
  */
 
-import { normalizeCliArgs } from '../../cli/argument-normalization.mjs';
+import { normalizeCliArgs, optionEnd } from '../../cli/argument-normalization.mjs';
 import { enhanceUnknownArgumentError } from '../../cli/option-suggestions.mjs';
 import { enhanceArgumentError } from '../../runtime/errors/input-diagnostics.mjs';
 import { getTelegramCommandArgumentsText, isTelegramCommandArgumentSeparator, parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
@@ -84,12 +84,8 @@ export function getYargsPositionalArg(argv, positionalNames = []) {
 }
 
 export async function parseArgsWithYargs(args, yargsFactory, createYargsConfig) {
-  const originalStderrWrite = process.stderr.write;
-  process.stderr.write = (_chunk, encoding, callback) => {
-    if (typeof encoding === 'function') encoding();
-    else if (typeof callback === 'function') callback();
-    return true;
-  };
+  // The parser's fail hook owns diagnostics. Muting process.stderr across
+  // await can suppress unrelated workers and leave stderr muted after overlap.
   let parser = null;
   try {
     parser = createYargsConfig(yargsFactory());
@@ -102,8 +98,6 @@ export async function parseArgsWithYargs(args, yargsFactory, createYargsConfig) 
     return await parser.parse(args);
   } catch (error) {
     throw enhanceArgumentError(enhanceUnknownArgumentError(error, parser), args);
-  } finally {
-    process.stderr.write = originalStderrWrite;
   }
 }
 
@@ -143,12 +137,13 @@ export function applySolveToolAlias(args, toolAlias) {
   }
 
   const filteredArgs = [];
+  const end = optionEnd(args);
 
-  for (let i = 0; i < args.length; i++) {
+  for (let i = 0; i < end; i++) {
     const arg = args[i];
 
     if (arg === '--tool') {
-      if (i + 1 < args.length && !args[i + 1].startsWith('--')) {
+      if (i + 1 < end && !args[i + 1].startsWith('--')) {
         i++;
       }
       continue;
@@ -161,5 +156,5 @@ export function applySolveToolAlias(args, toolAlias) {
     filteredArgs.push(arg);
   }
 
-  return [...filteredArgs, '--tool', toolAlias];
+  return [...filteredArgs, '--tool', toolAlias, ...args.slice(end)];
 }

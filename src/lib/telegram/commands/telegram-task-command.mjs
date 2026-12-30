@@ -2,7 +2,7 @@ import { beginProgress, beginTaskProgress, updateProgress } from '../progress.mj
 import { withTarget } from '../../git-hosting/context.mjs';
 import { buildUserMention } from '../buildUserMention.mjs';
 import { getLinoYargsFactory } from '../../cli/arguments.mjs';
-import { getCommandTool, validateRuntimeModelInArgs } from '../messages/telegram-command-args.mjs';
+import { getCommandTool, injectLanguageIfMissing, validateRuntimeModelInArgs } from '../messages/telegram-command-args.mjs';
 import { createYargsConfig as createTaskYargsConfig } from '../../cli/tasks/config.mjs';
 import { createCiCdIssue } from '../../cli/fix/ci-cd-issue.mjs';
 import { createUpdateDependenciesIssue } from '../../cli/fix/update-dependencies-issue.mjs';
@@ -150,18 +150,6 @@ function buildTaskIssueCreationUsage(commandDisplay) {
 
 function editTelegramMessage(ctx, message, text) {
   return updateProgress(ctx, message, text, { parse_mode: undefined, disable_web_page_preview: true });
-}
-
-// Issue #378: inject --language LOCALE into spawn args if no language flag is
-// already present, so spawned task sessions inherit the user's effective locale.
-function injectLanguageIfMissing(args, locale) {
-  if (!locale || !args || !Array.isArray(args)) return args;
-  const langFlags = new Set(['--language', '--ui-language', '--work-language']);
-  for (const arg of args) {
-    const flag = arg.startsWith('--') ? arg.split('=')[0] : null;
-    if (flag && langFlags.has(flag)) return args;
-  }
-  return [...args, '--language', locale];
 }
 
 export function registerTaskCommands(bot, options) {

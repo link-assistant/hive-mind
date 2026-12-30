@@ -428,8 +428,8 @@
   },
   "src/cli/telegram-bot.mjs": {
     "digest": "16ae7e633314d9a3de232892",
-    "reason": "Acknowledge aliases before slow admission and retain Docker selection. On supervised shutdown report a failed final queue checkpoint to the controller. The checkpoint is exercised by test-issue-4143-state-recovery.test.mjs. Direct hive admission and queue conflicts must update the initial card without a continuation send.",
-    "test": "tests/issue-4452-controller.test.mjs"
+    "reason": "Acknowledge aliases before slow admission and retain Docker selection. On supervised shutdown report a failed final queue checkpoint to the controller. The checkpoint is exercised by test-issue-4143-state-recovery.test.mjs. Direct hive admission and queue conflicts must update the initial card without a continuation send. The organizer adapter forwards the business connection and topic options selected by progress delivery. The bound helper removes thread IDs only for Telegram edits.",
+    "test": "tests/issue-4461-command-routing.test.mjs"
   },
   "src/cli/telegram-intake.mjs": {
     "digest": "160d3bbbc0c897bb971666af",
@@ -956,6 +956,16 @@
     "digest": "48b3507cda7eb075b6a50fcb",
     "reason": "Bound restart attempts after unstarted checks and avoid suggesting a code repair for runner capacity failures.",
     "test": "tests/issue-4258-ci-waiters.test.mjs"
+  },
+  "src/lib/cli/args-overrides.mjs": {
+    "digest": "1f112d2c23bbbcd264363aae",
+    "reason": "Override merging preserves option priority and leaves positional data after the terminator unchanged. The merge is pure, absent overrides are an identity operation and caller validation owns invalid flags.",
+    "test": "tests/issue-4461-command-routing.test.mjs"
+  },
+  "src/lib/cli/argument-normalization.mjs": {
+    "digest": "936ae6a4c23111d9151e7f92",
+    "reason": "Spelling recovery splits typographic dashes and joined GitHub flags only before the option terminator. Pure token conversion returns an empty list for non-arrays. The shared parser validates the resulting options.",
+    "test": "tests/issue-4461-command-routing.test.mjs"
   },
   "src/lib/cli/cleanup/active-tasks.mjs": {
     "digest": "f0d9eabe116da5c4d4814c0a",
@@ -1836,6 +1846,11 @@
     "reason": "Keep distinct current launcher handles for legacy logs while hiding redundant IDs and superseded aliases in Telegram.",
     "test": "tests/issue-3530-identity.test.mjs"
   },
+  "src/lib/models/args.mjs": {
+    "digest": "6b136cdefb76ef9b8bd3f4a8",
+    "reason": "Model extraction cannot start a sidecar based on positional data. No model returns null. Only an explicitly configured Codex default mutates a missing or default selection before the terminator. The launch validator checks availability.",
+    "test": "tests/issue-4461-command-routing.test.mjs"
+  },
   "src/lib/models/catalogue-fetch.mjs": {
     "digest": "bafcf66ecfea8d8d725afbea",
     "reason": "Use the resolved upstream executable for catalogue probes, preserving unavailable status on failed lookup.",
@@ -2358,9 +2373,9 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/telegram/commands/telegram-fix-command.mjs": {
-    "digest": "1d10ea40910810b89f8bd6fa",
-    "reason": "Parser rejection, option suggestions and model validation precede launch. Preserve argument order for admitted work and bound the initial status including the possible Markdown warning.",
-    "test": "tests/issue-4452-recovery.test.mjs"
+    "digest": "135924eb39c335cc455ab9c3",
+    "reason": "Parser rejection, option suggestions and model validation precede launch. Preserve argument order for admitted work and bound the initial status including the possible Markdown warning. Locale injection now shares the option boundary with command selection. Authorization, solve overrides and validation precede the delegate or local work submission.",
+    "test": "tests/issue-4461-command-routing.test.mjs"
   },
   "src/lib/telegram/commands/telegram-limits-command.mjs": {
     "digest": "6e05cc513191958f4cc36864",
@@ -2372,15 +2387,20 @@
     "reason": "Match the returned session before sending any document, reject invalid path components and require a readable regular log. A missing path cannot justify sending another log.",
     "test": "tests/issue-4461-session-files.test.mjs"
   },
+  "src/lib/telegram/commands/telegram-organize-command.mjs": {
+    "digest": "6897acde6d09254f931e1da4",
+    "reason": "The handler rejects missing or ambiguous repositories, empty selections and unauthorized commands. It releases the in-process repository reservation in finally and escapes sanitized failures. Both edit and overflow use the progress route. Delivery failures are recorded by updateProgress and do not repeat repository mutations.",
+    "test": "tests/issue-4461-command-routing.test.mjs"
+  },
   "src/lib/telegram/commands/telegram-start-stop-command.mjs": {
     "digest": "fcbd4a9093a73ee00ed7099b",
     "reason": "Cancellation must be authorized before mutation. Confirm the rendered Telegram card with its topic and business connection before dropping its address. A failed edit does not reverse a cancellation or send a second card. Session lookup errors keep availability unknown. Recheck the queue identity after authorization and collect every stop result even if acknowledgement fails.",
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/commands/telegram-task-command.mjs": {
-    "digest": "dc190734cc335f81cfc106c5",
-    "reason": "Repository issue creation errors update the creation notice. Invalid task options or models must return before admission. A task with a session gets a bounded initial card with its original route, separate from the repository issue result.",
-    "test": "tests/issue-4452-recovery.test.mjs"
+    "digest": "47cf4126a9f183c101302b15",
+    "reason": "Repository issue creation errors update the creation notice. Invalid task options or models must return before admission. A task with a session gets a bounded initial card with its original route, separate from the repository issue result. The shared locale helper keeps option-like positional data separate from worker flags on both submission paths.",
+    "test": "tests/issue-4461-command-routing.test.mjs"
   },
   "src/lib/telegram/delivery.mjs": {
     "digest": "ae04d3bbcf03f6257caec1ad",
@@ -2389,8 +2409,8 @@
   },
   "src/lib/telegram/isolation.mjs": {
     "digest": "5ecc14a6491ba1a9fa0f93db",
-    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup. Track both the original command ID and its status edit target through pending and completed queue launch snapshots on every isolation backend. Neither identity authorizes sending a replacement status. A requested backend cannot fall through to an unisolated launch on import failure. Keep the pending monitor entry when the runner throws or returns a contradictory identity. Only a matching explicit refusal ends tracking.",
-    "test": "tests/issue-4461-queue-evidence.test.mjs"
+    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup. Track both the original command ID and its status edit target through pending and completed queue launch snapshots on every isolation backend. Neither identity authorizes sending a replacement status. A requested backend cannot fall through to an unisolated launch on import failure. Keep the pending monitor entry when the runner throws or returns a contradictory identity. Only a matching explicit refusal ends tracking. Only option tokens select the execution backend. Tokens after the delimiter are preserved for the worker.",
+    "test": "tests/issue-4461-command-routing.test.mjs"
   },
   "src/lib/telegram/launch-receipt.mjs": {
     "digest": "187fb33b263508d56492f65b",
@@ -2412,6 +2432,11 @@
     "reason": "Cap the sanitized task card before dispatch and retry a parse refusal once as a plain edit. No continuation or send fallback. Direct progress, pause and recovery edits verify the bounded rendered card and immutable target before latching. A stale, boolean or partial response cannot advance delivery. Require the saved topic on returned edits, without forwarding the send-only topic option to the API. Oversized task edits prioritize exit and observation facts within the single card.",
     "test": "tests/issue-4461-monitor.test.mjs"
   },
+  "src/lib/telegram/messages/telegram-command-args.mjs": {
+    "digest": "e4906f7048a2499cd7a04393",
+    "reason": "The parser keeps tool and locale selection and model validation before the option terminator. Provider resolution failures propagate, known invalid models return diagnostics before submission and mapped defaults are inserted only after validation. Codex provider and Antigravity suites verify mapping.",
+    "test": "tests/issue-4461-command-routing.test.mjs"
+  },
   "src/lib/telegram/messages/telegram-command-execution.mjs": {
     "digest": "3b93877ce529cdc542d314cf",
     "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup. Keep the command and business IDs for recovery even if the starting message exists. Rejected edits cannot create extra task messages. Do not announce an unknown worker after a tentative screen message or a rejected isolation call. Edit the status and leave the intake reservation for the monitor on missing evidence. Bind exit status files to the confirmed session.",
@@ -2421,6 +2446,11 @@
     "digest": "01ecd2e59b611866f4ae6028",
     "reason": "Defer bare commands on unreadable peer snapshots or incomplete membership, even with a prior failure. Retry pending writes and preserve the server retry floor (also tests/issue-4452-membership.test.mjs). Serialize the optional mirror with one pending snapshot.",
     "test": "tests/issue-4461-peer-state.test.mjs"
+  },
+  "src/lib/telegram/messages/telegram-command-text.mjs": {
+    "digest": "4e087dabf07980c6ab1283c2",
+    "reason": "One UTF-16 prefix parser recognizes commands and mentions or returns null. First-line argument parsing preserves embedded URL format characters for dedicated cleanup. The Unicode separator and command routing tests exercise aliases without I/O.",
+    "test": "tests/issue-4461-command-routing.test.mjs"
   },
   "src/lib/telegram/messages/telegram-context-safety.mjs": {
     "digest": "334e4c5e5b411aa5bb1553f4",
@@ -2432,10 +2462,20 @@
     "reason": "For progress MarkdownV2, compare the rendered text and UTF-16 spans for the subset emitted by merge and invitation handlers. Incomplete delimiters do not certify a result.",
     "test": "tests/issue-4452-recovery.test.mjs"
   },
+  "src/lib/telegram/messages/telegram-message-filters.mjs": {
+    "digest": "15e35a76e65303b431a0d75f",
+    "reason": "The Telegram ingress filters separate old or forwarded updates, ordinary replies and forum roots. Authorization remains with the caller. Verbose filtering records decisions without sender metadata or replied content. Ambiguous URL lists produce a diagnostic before mutation.",
+    "test": "tests/issue-4461-command-routing.test.mjs"
+  },
   "src/lib/telegram/messages/telegram-safe-reply.mjs": {
     "digest": "f27fd7e72dbb307a23159fc6",
     "reason": "The formatting adapter handles preflight, bounded text and caption fallback and sequential delivery. Explicit non-400 responses take precedence. A later refusal, network failure or missing inline destination surfaces partial delivery and cannot reapply the original edit. The direct caller owns receipt matching and recovery. Keep the per-part guard until Telegram offers atomic multipart sends.",
     "test": "tests/issue-4461-multipart.test.mjs"
+  },
+  "src/lib/telegram/overrides-validation.mjs": {
+    "digest": "4bf735d4f0bde0884c69259a",
+    "reason": "Invalid startup overrides, branch selectors and isolation choices return a diagnostic to the operator. Reuse command parsing so no process-wide stderr mutation can survive overlapping failures.",
+    "test": "tests/issue-4461-command-routing.test.mjs"
   },
   "src/lib/telegram/progress.mjs": {
     "digest": "34b3aba2a05714078a682130",
@@ -2451,6 +2491,11 @@
     "digest": "f7cdb48260d2a252a1b5cccc",
     "reason": "Bound interim edits and keep them separate from the terminal reply. A batch transfers ownership to each queued target before issuing the next card. Transfer a single preflight card into the queue. A missing acknowledgement cannot authorize a duplicate send.",
     "test": "tests/issue-4452-recovery.test.mjs"
+  },
+  "src/lib/telegram/solve/command.mjs": {
+    "digest": "4e8c2e75feb24f8eec37351f",
+    "reason": "Per-parser fail handlers retain enhanced errors while concurrent probes leave process stderr untouched. Optional positional probes return null for unsuccessful parses. Solve aliases select only from command names and replace tools before the option boundary.",
+    "test": "tests/issue-4461-command-routing.test.mjs"
   },
   "src/lib/telegram/solve/dependencies.mjs": {
     "digest": "07abae90eaaf1a78879a5ff2",
@@ -2656,6 +2701,11 @@
     "digest": "ad18f2073182ab249e6ca1c5",
     "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails.",
     "test": "tests/issue-4461-limits.test.mjs"
+  },
+  "src/orchestrator/lib/options.mjs": {
+    "digest": "ec34068f944a2f004912f90d",
+    "reason": "Configured endpoints take precedence, an empty explicit endpoint or unknown mode throws and positional flags cannot redirect a job. Normalization inserts the selected route before the terminator. Tests exercise configured and delegated options without a live provider.",
+    "test": "tests/issue-4461-command-routing.test.mjs"
   },
   "src/orchestrator/lib/server.mjs": {
     "digest": "57b05ec67f1fe4eaf5d86798",

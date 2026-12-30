@@ -4,6 +4,7 @@
  * Kept outside the entry point so the validation and locale propagation can be
  * exercised without booting Telegraf (issue #2198).
  */
+import { optionEnd } from '../../cli/argument-normalization.mjs';
 import { applyCodexDeploymentDefault } from '../../models/args.mjs';
 import { DEFAULT_TOOL } from '../../agents/default-tool.mjs';
 import { isFormalAiModel, resolveConfiguredCodexFallbackModel, validateClaudeSubAgentModelName, validateModelName, validateRuntimeModelName } from '../../../models/index.mjs';
@@ -20,9 +21,10 @@ import { normalizeThinkLevel } from '../../agents/think-level.mjs';
  * @returns {string|null} Validation error, or null when the flags are valid
  */
 export function validateModelInArgs(args, tool = DEFAULT_TOOL) {
-  for (let i = 0; i < args.length; i++) {
+  const end = optionEnd(args);
+  for (let i = 0; i < end; i++) {
     if (args[i] === '--model' || args[i] === '-m') {
-      if (i + 1 < args.length) {
+      if (i + 1 < end) {
         const validation = validateModelName(args[i + 1], tool);
         if (!validation.valid) return validation.message;
       }
@@ -30,7 +32,7 @@ export function validateModelInArgs(args, tool = DEFAULT_TOOL) {
       const validation = validateModelName(args[i].substring('--model='.length), tool);
       if (!validation.valid) return validation.message;
     } else if (args[i] === '--sub-agent-model' || args[i].startsWith('--sub-agent-model=')) {
-      const modelName = args[i] === '--sub-agent-model' ? args[i + 1] : args[i].substring('--sub-agent-model='.length);
+      const modelName = args[i] === '--sub-agent-model' ? (i + 1 < end ? args[i + 1] : undefined) : args[i].substring('--sub-agent-model='.length);
       if (!modelName) continue;
       if (tool !== 'claude') return `--sub-agent-model is only supported with --tool claude (current tool: ${tool})`;
       const validation = validateClaudeSubAgentModelName(modelName);
@@ -43,7 +45,7 @@ export function validateModelInArgs(args, tool = DEFAULT_TOOL) {
 /** Runtime-aware counterpart used before Telegram queues a work session. */
 export async function validateRuntimeModelInArgs(args, tool = DEFAULT_TOOL, { includeFallback = true, ...options } = {}) {
   applyCodexDeploymentDefault(args, tool, options.env);
-  const end = args.includes('--') ? args.indexOf('--') : args.length;
+  const end = optionEnd(args);
   const useRouter = hasUseRouterFlag(args.slice(0, end));
   const antigravity = tool === 'antigravity';
   let thinkOption;
@@ -125,17 +127,19 @@ export async function validateRuntimeModelInArgs(args, tool = DEFAULT_TOOL, { in
 export function injectLanguageIfMissing(args, locale) {
   if (!locale || !Array.isArray(args)) return args;
   const langFlags = new Set(['--language', '--ui-language', '--work-language']);
-  for (const arg of args) {
+  const end = optionEnd(args);
+  for (const arg of args.slice(0, end)) {
     const flag = arg.startsWith('--') ? arg.split('=')[0] : null;
     if (flag && langFlags.has(flag)) return args;
   }
-  return [...args, '--language', locale];
+  return [...args.slice(0, end), '--language', locale, ...args.slice(end)];
 }
 
 export function getCommandTool(args) {
   let tool = DEFAULT_TOOL;
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--tool' && i + 1 < args.length) tool = args[i + 1];
+  const end = optionEnd(args);
+  for (let i = 0; i < end; i++) {
+    if (args[i] === '--tool' && i + 1 < end) tool = args[i + 1];
     else if (args[i].startsWith('--tool=')) tool = args[i].slice('--tool='.length);
   }
   return tool;

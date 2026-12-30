@@ -490,7 +490,7 @@ const { handleOrganizeCommand, ORGANIZE_COMMAND_NAMES } = registerOrganizeComman
   ...sharedCommandOpts,
   organizeEnabled,
   safeReply,
-  safeEditMessageText: (ctx, message, text) => safeEditMessageText(ctx.telegram, message.chat.id, message.message_id, undefined, text, { verbose: VERBOSE }),
+  safeEditMessageText: (ctx, message, text, extra) => safeEditMessageText(ctx.telegram, message.chat.id, message.message_id, undefined, text, { verbose: VERBOSE, ...extra }),
 });
 const { registerAuthCommand } = await import('../lib/telegram/commands/telegram-auth-command.mjs');
 const { handleAuthCommand } = registerAuthCommand(bot, { ...sharedCommandOpts, allowedChats, authEnabled, safeReply, detachHandler: handler => detach(handler, { lane: authLane }) });

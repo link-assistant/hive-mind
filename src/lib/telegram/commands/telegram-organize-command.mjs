@@ -12,9 +12,8 @@ export const ORGANIZE_COMMAND_NAMES = Object.freeze(['organize']);
 const GITHUB_URL_PATTERN = /https?:\/\/(?:www\.)?(?:github\.com|gitlab\.com|bitbucket\.org)\/[^\s<>()]+/gi;
 const activeOrganizationRuns = new Set();
 
-function optionValue(args, index, name) {
-  const value = args[index + 1];
-  if (!value || value.startsWith('-')) throw new Error(`Option ${name} requires a value`);
+function optionValue(value, name) {
+  if (!value?.trim() || value.startsWith('-')) throw new Error(`Option ${name} requires a value`);
   return value;
 }
 
@@ -32,12 +31,12 @@ export function parseOrganizeRequest({ commandText = '', replyText = '' } = {}) 
     for (let index = 0; index < args.length; index++) {
       const arg = args[index];
       if (arg === '--dry-run') dryRun = true;
-      else if (arg === '--tool') tool = optionValue(args, index++, '--tool');
-      else if (arg.startsWith('--tool=')) tool = arg.slice('--tool='.length);
-      else if (arg === '--model') model = optionValue(args, index++, '--model');
-      else if (arg.startsWith('--model=')) model = arg.slice('--model='.length);
-      else if (arg === '--think') think = normalizeThinkLevel(optionValue(args, index++, '--think'));
-      else if (arg.startsWith('--think=')) think = normalizeThinkLevel(arg.slice('--think='.length));
+      else if (arg === '--tool') tool = optionValue(args[++index], '--tool');
+      else if (arg.startsWith('--tool=')) tool = optionValue(arg.slice('--tool='.length), '--tool');
+      else if (arg === '--model') model = optionValue(args[++index], '--model');
+      else if (arg.startsWith('--model=')) model = optionValue(arg.slice('--model='.length), '--model');
+      else if (arg === '--think') think = normalizeThinkLevel(optionValue(args[++index], '--think'));
+      else if (arg.startsWith('--think=')) think = normalizeThinkLevel(optionValue(arg.slice('--think='.length), '--think'));
       else if (GITHUB_URL_PATTERN.test(arg)) candidates.push(arg);
       else if (arg.startsWith('-')) throw new Error(`Unknown option "${arg}"`);
       else throw new Error(`Unexpected argument "${arg}". Put operator instructions on a new line.`);
@@ -60,7 +59,7 @@ export function parseOrganizeRequest({ commandText = '', replyText = '' } = {}) 
 }
 
 export function registerOrganizeCommand(bot, options) {
-  const { VERBOSE = false, organizeEnabled = true, addBreadcrumb = async () => {}, isOldMessage, isForwarded, isGroupChat, isTopicAuthorized, buildAuthErrorMessage, isChatStopped, getStoppedChatRejectMessage, safeReply = defaultSafeReply, safeEditMessageText = async (ctx, message, text) => defaultSafeEditMessageText(ctx.telegram, message.chat.id, message.message_id, undefined, text, { verbose: VERBOSE }), organizeRepository = defaultOrganizeRepository, detachHandler = handler => handler } = options;
+  const { VERBOSE = false, organizeEnabled = true, addBreadcrumb = async () => {}, isOldMessage, isForwarded, isGroupChat, isTopicAuthorized, buildAuthErrorMessage, isChatStopped, getStoppedChatRejectMessage, safeReply = defaultSafeReply, safeEditMessageText = async (ctx, message, text, extra) => defaultSafeEditMessageText(ctx.telegram, message.chat.id, message.message_id, undefined, text, { verbose: VERBOSE, ...extra }), organizeRepository = defaultOrganizeRepository, detachHandler = handler => handler } = options;
 
   async function handleOrganizeCommand(ctx) {
     await addBreadcrumb({
@@ -102,7 +101,7 @@ export function registerOrganizeCommand(bot, options) {
 
     activeOrganizationRuns.add(repositoryKey);
     let status;
-    const deliver = text => updateProgress(ctx, status, text, {}, { reply: safeReply, edit: () => safeEditMessageText(ctx, status, text) });
+    const deliver = text => updateProgress(ctx, status, text, {}, { reply: safeReply, edit: (_client, _chat, _id, _inline, body, extra) => safeEditMessageText(ctx, status, body, extra) });
     try {
       status = await beginProgress(ctx, `${parsed.dryRun ? '🔎 Planning organization' : '🗂 Organizing'} ${escapeMarkdown(parsed.repository.fullName)}…`, {}, safeReply);
       const result = await organizeRepository({
@@ -123,8 +122,8 @@ export function registerOrganizeCommand(bot, options) {
       await deliver(summary);
     } catch (error) {
       const safeError = await sanitizeForPublication(error?.message || String(error));
-      if (status) await deliver(`❌ Organization failed: ${safeError}`);
-      else await safeReply(ctx, `❌ Organization failed: ${safeError}`, { reply_to_message_id: ctx.message.message_id });
+      if (status) await deliver(`❌ Organization failed: ${escapeMarkdown(safeError)}`);
+      else await safeReply(ctx, `❌ Organization failed: ${escapeMarkdown(safeError)}`, { reply_to_message_id: ctx.message.message_id });
     } finally {
       activeOrganizationRuns.delete(repositoryKey);
     }

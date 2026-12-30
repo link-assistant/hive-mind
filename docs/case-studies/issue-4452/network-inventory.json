@@ -128,7 +128,7 @@
   "scripts/verify-chart-yaml.sh": "7937b0811b949973 image=2",
   "scripts/verify-controller-handover.sh": "4f688a4ab9383e7a image=7 process=2",
   "scripts/verify-dind-exec-defaults.sh": "fa34c2b6db8f4ccc identity=1 image=30 process=18",
-  "scripts/verify-docker-image.sh": "5f62b5c3d711ca47 agent=18 attachment=8 checks=3 hosting=1 identity=2 image=3 manager=6 package=6 process=5",
+  "scripts/verify-docker-image.sh": "0bc174cea5463965 agent=18 attachment=8 checks=3 hosting=1 identity=2 image=3 manager=6 package=6 process=5",
   "scripts/verify-log-file-contents.sh": "49cf8c64d3fd9d60 checks=4",
   "scripts/verify-mounted-claude-auth.mjs": "ec1df6ebfeed6567 dependency=7 identity=21 image=13 process=9 telemetry=1",
   "scripts/verify-mounted-claude-history.mjs": "3dbab952902dce38 agent=2 dependency=8 http=10 identity=12 image=14 manager=3 process=7 telemetry=1",

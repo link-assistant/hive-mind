@@ -78,8 +78,11 @@ jobs:
           if python3 experiments/issue-3785/probe-claude-native-refresh.py "$NATIVE_CLAUDE" --owner-death --diagnostics "$RUNNER_TEMP/claude-owner-death-strict-native.log" > "$RUNNER_TEMP/claude-owner-death-strict.log" 2>&1; then
             echo 'The unresolved native owner-death regression unexpectedly passed.'
             exit 1
+          else
+            probe_status=$?
+            test "$probe_status" -eq 1
           fi
-          grep -F 'A peer must refuse the consumed predecessor after owner death.' "$RUNNER_TEMP/claude-owner-death-strict.log"
+          tail -n 1 "$RUNNER_TEMP/claude-owner-death-strict.log" | grep -Fxq 'AssertionError: A peer must refuse the consumed predecessor after owner death.'
       - name: Verify actual completed history and native peer resume
         env:
           PYTHONDONTWRITEBYTECODE: '1'
@@ -88,8 +91,11 @@ jobs:
           if python3 experiments/issue-3785/probe-claude-native-refresh.py "$NATIVE_CLAUDE" --history --private-history --diagnostics "$RUNNER_TEMP/claude-history-strict-native.log" > "$RUNNER_TEMP/claude-history-strict.log" 2>&1; then
             echo 'The private-history disposal regression unexpectedly passed.'
             exit 1
+          else
+            probe_status=$?
+            test "$probe_status" -eq 1
           fi
-          grep -F 'A fresh native peer must resume persisted history.' "$RUNNER_TEMP/claude-history-strict.log"
+          tail -n 1 "$RUNNER_TEMP/claude-history-strict.log" | grep -Fxq 'AssertionError: A fresh native peer must resume persisted history.'
           python3 experiments/issue-3785/probe-claude-native-refresh.py "$NATIVE_CLAUDE" --history --diagnostics "$RUNNER_TEMP/claude-history-after-native.log" > "$RUNNER_TEMP/claude-history-after.log" 2>&1
       - name: Preserve synthetic native diagnostics
         if: ${{ !cancelled() }}

@@ -75,6 +75,11 @@
     "reason": "Links CI deletes stale outputs, requires one positive Total and numeric Errors matching exit status, retains diagnostics and fails incomplete or cancelled jobs. Only a successful checker step can diagnose broken links. A recovered list needs complete evidence and an archive never overrides a broken live URL.",
     "test": "tests/links-workflow-lychee-4025.test.mjs"
   },
+  ".github/workflows/native-claude-auth-experiment.yml": {
+    "digest": "d0eb06e44f260d340e891d50",
+    "reason": "Check stock version and digest with a private HOME and run the native credential, refresh and history controls on GitHub. Both known negative cases must exit one with the specific final assertion. Reject unrelated errors, teardown failures and unexpected passes. Missing diagnostic artifacts fail the job.",
+    "test": "tests/issue-4238-docker-tool-versions.test.mjs"
+  },
   ".github/workflows/native-codex-auth-experiment.yml": {
     "digest": "23bb8274ec995de3fa9ef51d",
     "removed": true,
@@ -717,6 +722,11 @@
     "digest": "89752a6726d2513bba0c3aee",
     "reason": "A privileged CI rehearsal checks exec identity, home, daemon, tools, restart and snapshot recovery with a reused PID. Poll a finite number of times and require a cleanup record. Release only confirmed full IDs. Propagate cleanup failures without preemptively deleting named containers.",
     "test": "tests/dind-stale-pid-cleanup-3214.test.mjs"
+  },
+  "scripts/verify-docker-image.sh": {
+    "digest": "d981783f45ba9012d98c7057",
+    "reason": "Runtime probes require real version output, successful shell setup, matching Hive commands and available MCP registration. The browser cache probes check installation only. Extra browsers, non-nvm layout and global bun listings are informational. Alternative PHP and Rocq commands still have to run successfully.",
+    "test": "tests/issue-4238-docker-tool-versions.test.mjs"
   },
   "scripts/verify-log-file-contents.sh": {
     "digest": "bb9667fd35b8fda59a1d4f19",

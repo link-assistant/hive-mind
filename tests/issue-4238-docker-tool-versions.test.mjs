@@ -120,3 +120,42 @@ for (const failingTool of ['Claude', 'Codex']) {
     assert.doesNotMatch(result.stdout, new RegExp(`${failingTool} Playwright MCP registration: OK`));
   });
 }
+
+test('empty version reports and two failed hive version probes cannot confirm an installation', () => {
+  const versions = verifier.slice(verifier.indexOf('echo "Checking Hive Mind deployment'), verifier.indexOf('hive-manager --help'));
+  assert.notEqual(runCheck('silent() { :; }\ncheck_tool silent silent').status, 0);
+  for (const body of ['return 7', 'return 0']) {
+    assert.notEqual(runCheck(`hive() { ${body}; }\nhive-manager() { ${body}; }\n${versions}`).status, 0);
+  }
+});
+
+test('failed environment producers cannot feed partial commands to eval', () => {
+  const pyenv = verifier.slice(verifier.indexOf('if command -v pyenv'), verifier.indexOf('export SDKMAN_DIR'));
+  const opam = verifier.slice(verifier.indexOf('set +u  # opam'), verifier.indexOf('# Verify Rocq installation'));
+  for (const [name, block] of [
+    ['opam', opam],
+    ['pyenv', pyenv],
+  ]) {
+    const result = runCheck(`HOME=/dev/null\n${name}() { echo "echo partial"; return 6; }\n${block}`);
+    assert.notEqual(result.status, 0);
+    assert.doesNotMatch(result.stdout, /partial/);
+  }
+});
+
+test('the native auth workflow requires exact assertion failures in both negative controls', () => {
+  const workflow = readFileSync('.github/workflows/native-claude-auth-experiment.yml', 'utf8');
+  const checks = workflow.split('\n').filter(line => line.includes('grep') && line.includes('-strict.log'));
+  assert.equal(checks.length, 2);
+  for (const line of checks) {
+    const message = line.match(/'(?:AssertionError: )?([^']+)'/u)[1];
+    const check = line.replace(/"\$RUNNER_TEMP[^"]+"/u, '-');
+    for (const [output, success] of [
+      [`AssertionError: ${message}`, true],
+      [`assert test, '${message}'\nRuntimeError: failed`, false],
+      [`AssertionError: ${message}\nOSError: teardown`, false],
+    ]) {
+      const result = spawnSync('bash', ['-euo', 'pipefail', '-c', check], { input: output + '\n' });
+      assert.equal(result.status === 0, success);
+    }
+  }
+});

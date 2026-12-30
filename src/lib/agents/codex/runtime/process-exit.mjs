@@ -1,3 +1,4 @@
+import { killDelta } from '../../../../recovery/oom.mjs';
 import { cgroupBudget } from '../../../cli/solve/cgroup-budget.mjs';
 import { describeProcesses } from '../../../cli/solve/process-memory.mjs';
 import { historyFailure, historyGuidance } from '../../../../codex-state/failure.mjs';
@@ -55,8 +56,7 @@ export function buildCodexMemoryBudgetPrompt(snapshot) {
 }
 
 export function buildCodexProcessFailure({ exitCode, signal = null, stderrError = null, before = null, after = null, lastSample = null }) {
-  const comparable = before?.path && after && before.version === after.version && before.path === after.path && Number.isFinite(before.oomKills) && Number.isFinite(after.oomKills);
-  const oomKillDelta = comparable ? Math.max(0, after.oomKills - before.oomKills) : null;
+  const oomKillDelta = before?.path ? killDelta(before, after) : null;
   let message = `Codex exited with exit code ${exitCode}${signal ? ` (${signal})` : ''}.`;
   if (signal === 'SIGKILL') {
     if (oomKillDelta > 0) {

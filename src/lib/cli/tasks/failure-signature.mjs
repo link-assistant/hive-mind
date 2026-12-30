@@ -1,5 +1,5 @@
 import { launchSignature } from './launch-failure.mjs';
-import { hasMainOom, infrastructureCause } from '../../../recovery/oom.mjs';
+import { hasKills, hasMainOom, infrastructureCause } from '../../../recovery/oom.mjs';
 import { historyFailure } from '../../../codex-state/failure.mjs';
 import { isQuotedMemoryReason, readExitMarkers } from '../../runtime/child-exit.mjs';
 
@@ -15,7 +15,7 @@ export function stoppedAttempt(attempt) {
 export function memoryFailure(attempt) {
   if (infrastructureCause(attempt)) return false;
   if (stoppedAttempt(attempt)) return false;
-  if (attempt?.oomKilled === true || attempt?.exitEvidence?.mainOom === true || attempt?.options?.exitEvidence?.mainOom === true || attempt?.cgroupMemory?.oomKills > 0) return true;
+  if (attempt?.oomKilled === true || attempt?.exitEvidence?.mainOom === true || attempt?.options?.exitEvidence?.mainOom === true || hasKills(attempt?.cgroupMemory)) return true;
   return attempt?.exitCode !== 0 && !isQuotedMemoryReason(attempt?.memoryExhaustedReason) && (attempt?.memoryExhausted === true || /^memory-exhaustion\b/.test(attempt?.exitReason || ''));
 }
 

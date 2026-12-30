@@ -22,6 +22,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2134
  */
 
+import { hasKills } from '../../../recovery/oom.mjs';
 import fsPromises from 'fs/promises';
 import { exec as execCallback } from 'child_process';
 import { promisify } from 'util';
@@ -399,12 +400,12 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   // processes the OOM killer took there — one OOM event can take several.
   const cgroupMarker = selectLastCgroupResourceMarker(parsed);
   const cgroupLine = describeCgroupMemory(cgroupMarker?.cgroupMemory);
-  if (cgroupLine && !(reportedCgroupMemory?.oomKills > 0 && !cgroupMarker.cgroupMemory.oomKills)) evidence.push(`last session container cgroup reading — ${cgroupLine}${cgroupMarker.timestamp ? ` at ${cgroupMarker.timestamp}` : ''} (phase \`${cgroupMarker.phase}\`)`);
+  if (cgroupLine && !(hasKills(reportedCgroupMemory) && !cgroupMarker.cgroupMemory.oomKills)) evidence.push(`last session container cgroup reading — ${cgroupLine}${cgroupMarker.timestamp ? ` at ${cgroupMarker.timestamp}` : ''} (phase \`${cgroupMarker.phase}\`)`);
   const reportedCgroupLine = describeCgroupMemory(reportedCgroupMemory);
   if (reportedCgroupLine) evidence.push(`start-command watcher container cgroup reading — ${reportedCgroupLine}`);
   // Either source can miss the final increment when the cgroup disappears.
   // A zero in one sample must not erase a positive task observation in another.
-  const taskCgroupOomObserved = reportedCgroupMemory?.oomKills > 0 || cgroupMarker?.cgroupMemory?.oomKills > 0;
+  const taskCgroupOomObserved = hasKills(reportedCgroupMemory) || hasKills(cgroupMarker?.cgroupMemory);
   if (oomKilled) evidence.push('container reports `State.OOMKilled = true` (an OOM event hit the container cgroup)');
   if (monitorOomKills !== null && monitorOomKills > 0) evidence.push(`${system?.sessionScoped === true ? 'session' : 'monitor'} cgroup \`memory.events\` reports ${monitorOomKills} OOM kill(s)${system?.sessionScoped === true ? '' : ' (not attributed to this task)'}`);
   const systemMemoryLine = describeMemory(system?.memory, null);

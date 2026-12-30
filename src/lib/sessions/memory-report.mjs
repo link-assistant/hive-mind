@@ -112,6 +112,18 @@ async function publishInOrder(session, { pullRequestUrl, runCommand, verbose, pe
     for (const item of session.memoryReports || []) if (!item.suppressed && (!item.warningUrl || (item.startedAt && !item.startUrl))) item.pending = true;
     return false;
   }
+  const handles = new Set();
+  for (const item of session.memoryReports || []) {
+    for (const url of [item.warningUrl, item.startUrl]) {
+      if (!url) continue;
+      if (handles.has(url) || !/^[1-9]\d*$/.test(commentIdFor(target, url))) {
+        item.pending = true;
+        await persist();
+        return false;
+      }
+      handles.add(url);
+    }
+  }
   // Each confirmed handle is durable before the dependent post is attempted.
   for (const item of session.memoryReports || []) {
     if (item.suppressed) continue;
@@ -123,11 +135,11 @@ async function publishInOrder(session, { pullRequestUrl, runCommand, verbose, pe
         item.runtimeLine = formatSessionRuntimeLine({ tool: session.tool });
       }
       const body = kind === 'warning' ? warningBody(item) : restartBody(item);
-      if (item[kind + 'Body'] === body) {
-        if (item.pending && (await persist()) === false) return false;
+      const commentUrl = item[kind + 'Url'];
+      if (commentUrl && item[kind + 'Body'] === body) {
+        if (kind === 'warning' && item.pending && item.startedAt && !item.startUrl && (await persist()) === false) return false;
         continue;
       }
-      const commentUrl = item[kind + 'Url'];
       const reconcile = Boolean(item[kind + 'Receipt']);
       const receipt = (item[kind + 'Receipt'] ??= globalThis.crypto.randomUUID());
       if (!commentUrl && !reconcile) {
@@ -140,8 +152,7 @@ async function publishInOrder(session, { pullRequestUrl, runCommand, verbose, pe
       }
       const posted = await publish({ receipt, reconcile, pullRequestUrl: target, commentUrl, body, runCommand, verbose, fileSuffix: 'memory-' + globalThis.crypto.randomUUID() }).catch(error => ({ posted: false, error }));
       const url = posted?.url;
-      const other = kind === 'warning' ? item.startUrl : item.warningUrl;
-      if (posted?.posted !== true || posted.error || !/^[1-9]\d*$/.test(commentIdFor(target, url)) || (commentUrl && url !== commentUrl) || url === other) {
+      if (posted?.posted !== true || posted.error || !/^[1-9]\d*$/.test(commentIdFor(target, url)) || (commentUrl ? url !== commentUrl : handles.has(url))) {
         item.pending = true;
         item.target = target;
         if (verbose) console.warn(diagnoseFailure('Memory ' + kind + ' publication', posted?.error, { attempt: item.number }).message);
@@ -149,12 +160,22 @@ async function publishInOrder(session, { pullRequestUrl, runCommand, verbose, pe
         return false;
       }
       item.target = target;
+      handles.add(url);
       item[kind + 'Url'] = url;
       item[kind + 'Body'] = body;
+      item.pending = true;
+      if ((await persist()) === false) return false;
+    }
+    if (item.pending) {
       delete item.pending;
-      if ((await persist()) === false) {
+      try {
+        if ((await persist()) === false) {
+          item.pending = true;
+          return false;
+        }
+      } catch (error) {
         item.pending = true;
-        return false;
+        throw error;
       }
     }
   }
@@ -166,7 +187,11 @@ async function publishInOrder(session, { pullRequestUrl, runCommand, verbose, pe
 export function reconcileToolMemory(session, event) {
   const memory = event?.memory;
   const item = session.memoryReports?.at(-1);
-  if (!item || !Number.isSafeInteger(memory?.kills) || memory.kills <= 0 || memory.kills !== item.kills || !(memory.delta > 0) || (item.toolAttempt && event.attempt !== item.toolAttempt)) return false;
+  if (!item || !Number.isSafeInteger(memory?.kills) || memory.kills <= 0 || memory.kills !== item.kills || !Number.isSafeInteger(memory.delta) || memory.delta <= 0 || memory.delta > (item.delta ?? item.kills) || (item.toolAttempt && event.attempt !== item.toolAttempt)) return false;
+  if (memory.confirmedAt != null) {
+    const confirmed = Date.parse(memory.confirmedAt);
+    if (!(Date.parse(memory.observedAt) <= confirmed && confirmed <= Date.parse(event.at))) return false;
+  }
   item.toolAttempt = event.attempt;
   item.interrupted = true;
   if (!item.startedAt && Number.isFinite(Date.parse(memory.confirmedAt))) item.startedAt = new Date(memory.confirmedAt).toISOString();

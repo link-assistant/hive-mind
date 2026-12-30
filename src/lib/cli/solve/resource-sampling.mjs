@@ -1,3 +1,4 @@
+import { hasKills } from '../../../recovery/oom.mjs';
 import { topProcesses, describeProcesses } from './process-memory.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -635,7 +636,7 @@ export function formatResourceSnapshotForLog(snapshot, label = null) {
     const peak = Number.isFinite(cgroup.peakBytes) ? `, peak ${formatBytes(cgroup.peakBytes)}` : '';
     const kills = Number.isFinite(cgroup.oomKills) ? `; processes killed by the OOM killer so far: ${cgroup.oomKills}` : '';
     lines.push(`   Container memory (cgroup v${cgroup.version}): ${formatBytes(cgroup.currentBytes)} used of ${limit}${peak}${kills}`);
-    if (cgroup.oomKills > 0) lines.push(`   ⚠️  The kernel OOM killer has killed ${cgroup.oomKills} process(es) in this container's cgroup${Number.isFinite(cgroup.oomEvents) ? `; memory.events oom=${cgroup.oomEvents}` : ''}`);
+    if (hasKills(cgroup)) lines.push(`   ⚠️  The kernel OOM killer has killed ${cgroup.oomKills} process(es) in this container's cgroup${Number.isFinite(cgroup.oomEvents) ? `; memory.events oom=${cgroup.oomEvents}` : ''}`);
   }
   if (isHeapUnderPressure(memory)) lines.push(`   ⚠️  V8 heap is at ${memory.processHeapUsedPercent.toFixed(1)}% of its limit — a further allocation can abort the process with "JavaScript heap out of memory"`);
   if (disk.error) lines.push(`   Disk probe error: ${disk.error}`);

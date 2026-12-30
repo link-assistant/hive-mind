@@ -10,7 +10,7 @@ import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { observeMemory, publishMemoryReports, reconcileReadyWarning, memoryCount } from '../memory-report.mjs';
 import { shouldRefreshDockerFilesystemSize, refreshDockerContainerFilesystemSizeForSession, getLastKnownDockerContainerFilesystemSize } from './filesystem.mjs';
 export { DOCKER_FILESYSTEM_REFRESH_INTERVAL_MS, shouldRefreshDockerFilesystemSize } from './filesystem.mjs';
-import { hasMainOom, infrastructureCause } from '../../../recovery/oom.mjs';
+import { hasKills, hasMainOom, infrastructureCause } from '../../../recovery/oom.mjs';
 import { observeWork } from '../../runtime/probe-deadline.mjs';
 import { cloudItems } from '../../git-hosting/hosts.mjs';
 /**
@@ -1039,7 +1039,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         if (!killReport.skippedReason || memory.warningUrl) await publishMemoryReports(sessionInfo, publicMemory);
       }
       const limits = sessionInfo.containerResourceLimits;
-      if (!killReport.infrastructure && shouldAttemptKillRecovery && !sessionInfo.killRecoverySessionId && limits?.requested?.memoryPolicy && (killReport.oomEventOnly || hasMainOom(statusResult) || statusResult?.cgroupMemory?.oomKills > 0)) {
+      if (!killReport.infrastructure && shouldAttemptKillRecovery && !sessionInfo.killRecoverySessionId && limits?.requested?.memoryPolicy && (killReport.oomEventOnly || hasMainOom(statusResult) || hasKills(statusResult?.cgroupMemory))) {
         const next = afterOom(limits.requested, {
           execution: statusResult?.uuid || sessionInfo.executionUuid,
           run: statusResult?.attemptNumber ?? (statusResult?.resumeCount || 0) + 1,

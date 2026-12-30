@@ -1,9 +1,11 @@
+import { killDelta } from '../../../recovery/oom.mjs';
 import { commentUrlFor, commentIdFor } from '../../git-hosting/hosts.mjs';
 import { observeMemory, publishMemoryReports } from '../../sessions/memory-report.mjs';
 
 export function freshInterruption(result) {
   const error = result?.errorInfo;
-  return !result?.success && !result?.limitReached && (Number(result?.exitCode ?? error?.exitCode) === 137 || (result?.signal ?? error?.signal) === 'SIGKILL') && error?.oomKillDelta > 0 && error?.cgroupMemory?.after?.oomKills > 0;
+  const delta = killDelta(error?.cgroupMemory?.before, error?.cgroupMemory?.after);
+  return !result?.success && !result?.limitReached && (Number(result?.exitCode ?? error?.exitCode) === 137 || (result?.signal ?? error?.signal) === 'SIGKILL') && delta > 0 && error?.oomKillDelta === delta;
 }
 
 export function monitorOwnsInterruption(result, env = process.env) {
@@ -24,9 +26,11 @@ export function toolMemoryReport({ result, used, maxAttempts, at, target, post, 
         pullRequestUrl: target,
         publish: !post
           ? undefined
-          : async ({ body, commentUrl, receipt }) => {
+          : async ({ body, commentUrl, receipt, reconcile }) => {
+              // A custom write-only transport cannot search for a lost receipt.
+              if (reconcile && !commentUrl) return { posted: false };
               const posted = await post(body + '\n\n<!-- hive-receipt ' + receipt + ' -->', commentIdFor(target, commentUrl));
-              return { posted: !!posted?.ok, url: posted?.commentId ? commentUrlFor(target, posted.commentId) : commentUrl };
+              return { posted: posted?.ok === true && !posted.error, url: posted?.commentId ? commentUrlFor(target, posted.commentId) : null };
             },
       });
   };

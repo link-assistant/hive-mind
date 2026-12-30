@@ -207,12 +207,15 @@ await test('commentCiWaitResult posts through gh issue comment --body-file and i
 });
 
 await test('fix progress markers round-trip and the latest valid one wins', () => {
-  const line = fixProgressLogLine({ phase: 'waiting-for-ci', branch: 'main', pending: [{ name: 'CI', status: 'queued' }], waitedMs: 0 });
+  const created = fixProgressLogLine({ phase: 'issue-created', issueUrl: 'https://github.com/owner/repo/issues/3', at: '2026-10-14T23:59:59.999Z' });
+  const line = fixProgressLogLine({ phase: 'waiting-for-ci', branch: 'main', pending: [{ name: 'CI', status: 'queued' }], waitedMs: 0, at: '2026-10-15T00:00:00Z' });
   assert.ok(line.startsWith(`${FIX_PROGRESS_MARKER} {`));
-  const log = ['noise', fixProgressLogLine({ phase: 'issue-created', issueUrl: 'https://github.com/owner/repo/issues/3' }), `[2026-10-15T00:00:00Z] [INFO] ${line}`, `${FIX_PROGRESS_MARKER} {broken`, `echo "${FIX_PROGRESS_MARKER} {\\"phase\\":\\"solving\\"}"`, `${FIX_PROGRESS_MARKER} {"phase":"other"}`].join('\n');
+  const log = ['noise', created, `[2026-10-15T00:00:00Z] [INFO] ${line}`, `${FIX_PROGRESS_MARKER} {broken`, `echo "${FIX_PROGRESS_MARKER} {\\"phase\\":\\"solving\\"}"`, `${FIX_PROGRESS_MARKER} {"phase":"other"}`].join('\n');
   const event = parseFixProgressEvent(log);
   assert.equal(event.phase, 'waiting-for-ci');
   assert.equal(event.pending[0].status, 'queued');
+  assert.equal(parseFixProgressEvent(log + '\n' + created).phase, 'waiting-for-ci');
+  assert.equal(parseFixProgressEvent(created + '\n' + created.replace('issue-created', 'solving')).phase, 'solving');
   assert.equal(parseFixProgressEvent('nothing here'), null);
 });
 

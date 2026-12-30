@@ -107,13 +107,16 @@ test('solve rechecks closure after CI, posts actionable holds, and merges only w
 cd "${dir}" || exit 1
 echo "$*" >> calls
 case "$*" in
-  *" -X POST "*) cat >> posts; echo '{"id":341}' ;;
+  *" -X POST "*) tee -a posts | sed 's@^{@{"id":341,@' ;;
   "pr diff "*) printf 'diff --git a/file b/file\n--- a/file\n+++ b/file\n@@ -0,0 +1 @@\n+test\n' ;;
-  *"actions/runs"*) echo '[{"workflow_runs":[{"event":"pull_request","name":"CI","id":1,"status":"completed","conclusion":"success","head_sha":"${sha}"}]}]' ;;
+  *"actions/runs"*) echo '[{"total_count":1,"workflow_runs":[{"event":"pull_request","name":"CI","id":1,"status":"completed","conclusion":"success","head_sha":"${sha}"}]}]' ;;
   "api repos/o/ui --jq {full_name:"*)
     if test -f probed; then echo 'HTTP 404' >&2; exit 1; fi
     touch probed; echo '{"full_name":"o/ui","default_branch":"main"}' ;;
   "pr merge "*) touch merged; echo merged ;;
+  "pr view 341 --repo o/ui --json number,state,headRefOid,baseRefName,mergeCommit")
+    test -f merged || exit 1
+    echo '{"number":341,"state":"MERGED","headRefOid":"${sha}","baseRefName":"main","mergeCommit":{"oid":"${'b'.repeat(40)}"}}' ;;
   "pr view "*) echo '{"headRefOid":"${sha}","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","body":"Fixes #337","state":"OPEN","changedFiles":1,"additions":1}' ;;
   "api repos/o/ui --jq .permissions") echo '{"push":true}' ;;
   "api repos/o/ui/pulls/341")

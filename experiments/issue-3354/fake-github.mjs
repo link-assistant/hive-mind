@@ -114,10 +114,23 @@ export function createFakeGitHub(state) {
       if (args[1] === 'close') close(key, option(args, '--reason') === 'not planned' ? 'not_planned' : 'completed');
       return json({});
     }
+    if (args[0] === 'pr' && args[1] === 'view') {
+      const pr = state.prs[`${option(args, '--repo')}#${args[2]}`.toLowerCase()];
+      if (!pr) return fail('HTTP 404');
+      const fields = { number: Number(args[2]), state: pr.merged ? 'MERGED' : 'OPEN', headRefOid: pr.head_sha || 'a'.repeat(40), baseRefName: pr.base || 'main', mergeCommit: pr.merged ? { oid: pr.merge_commit_sha || 'b'.repeat(40) } : null };
+      return json(
+        Object.fromEntries(
+          option(args, '--json')
+            .split(',')
+            .map(name => [name, fields[name]])
+        )
+      );
+    }
     if (args[0] === 'pr' && args[1] === 'merge') {
       const key = `${option(args, '--repo') || state.defaultRepo}#${args[2]}`.toLowerCase();
       const pr = state.prs[key];
       if (!pr) return fail('HTTP 404');
+      if (args.includes('--match-head-commit') && option(args, '--match-head-commit') !== (pr.head_sha || 'a'.repeat(40))) return fail('Head changed');
       pr.merged = true;
       if ((pr.base || 'main') === state.repos[key.split('#')[0]]?.default_branch) for (const linked of pr.linked || []) if (!issue(linked)?.closesAfterSleeps) close(linked);
       return { code: 0, stdout: 'merged', stderr: '' };

@@ -928,7 +928,7 @@
   "src/lib/agents/gemini/auth-docker.mjs": {
     "digest": "46cd405b18cfb2b8b1684c04",
     "reason": "Only Gemini projects these parents. Reject ambiguous mount delimiters, propagate each selected identity and recheck the original selection after planning before any mount.",
-    "test": "tests/issue-3785-gemini-docker-projection.test.mjs"
+    "test": "experiments/issue-3785/probe-gemini-docker-projection.mjs"
   },
   "src/lib/agents/gemini/canonical-storage.mjs": {
     "digest": "ffb23175987fdaa160179cab",

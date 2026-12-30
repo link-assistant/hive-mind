@@ -491,6 +491,7 @@ if (isRunningDirectly) {
     if (argv.skipIssuesWithPrs) {
       await log('   🚫 Skipping: Issues with open PRs');
     }
+    await (await import('../lib/cli/solve/linux-budget.mjs')).warnWorkerMemory(argv.concurrency, log);
     await log(`   🔄 Concurrency: ${argv.concurrency} parallel workers`);
     await log(`   📊 Pull Requests per Issue: ${argv.pullRequestsPerIssue}`);
     await log(`   🤖 Model: ${argv.model}`);

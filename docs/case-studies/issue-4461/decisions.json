@@ -27,6 +27,11 @@
     "localPolicy": true,
     "test": "tests/issue-4461-inventory.test.mjs"
   },
+  "src/cli/hive.mjs": {
+    "digest": "d210586b71ecf358ba55aa69",
+    "reason": "Warn when the finite cgroup budget per configured worker is below 2 GiB without overriding operator concurrency.",
+    "test": "tests/issue-2838-container-budget.test.mjs"
+  },
   "src/cli/telegram-bot.mjs": {
     "digest": "815d74a7664b5f2b45b88f8f",
     "reason": "Acknowledge all solve aliases before slow preflight and preserve the Docker inventory selection tested in issue-2917-docker. Only confirmed queue receipts move to queue handling.",
@@ -119,6 +124,11 @@
     "reason": "Forward every stderr chunk, publish only nonzero exits and remove private trace files in finally. The CLI replay includes a clean exit.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
   },
+  "src/lib/cli/solve/linux-budget.mjs": {
+    "digest": "0748b6779fdf4c6d6cacbef4",
+    "reason": "Preflight uses the tighter Linux headroom and only credits verified swap. Unknown usage fails the check instead of reporting host RAM.",
+    "test": "tests/issue-2838-container-budget.test.mjs"
+  },
   "src/lib/cli/solve/process-memory.mjs": {
     "digest": "6ca3370bfba2749b6513bcc2",
     "reason": "Ignore disappearing proc entries and stop overlapping optional samples. Record RSS and process names without arguments.",
@@ -149,6 +159,11 @@
     "digest": "1422ba9c3a8b04c1dda8a98c",
     "reason": "Only a requested Codex trace preserves telemetry account fields. Existing credential masking and residual checks remain mandatory, ordinary logs still redact identifiers.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
+  },
+  "src/lib/prompts/task-memory.mjs": {
+    "digest": "62322ec30502b96b41879011",
+    "reason": "Propagate the finite cgroup limit even for standalone tasks in containers, retaining standalone host behavior.",
+    "test": "tests/issue-2838-container-budget.test.mjs"
   },
   "src/lib/queue/work.mjs": {
     "digest": "37587c8569da79cfd91911d6",

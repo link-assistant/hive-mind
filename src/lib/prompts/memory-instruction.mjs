@@ -10,7 +10,7 @@ export function formatTaskMemory(prompt, snapshot, managed = Boolean(process.env
   const percent = Number(process.env.HIVE_TASK_PERCENT);
   const capacity = Number(process.env.HIVE_TASK_CAPACITY) || (known && percent > 0 ? Math.round((limitBytes * 100) / percent) : null);
   const ratio = known && capacity >= limitBytes ? ' (' + ((100 * limitBytes) / capacity).toFixed(1) + '% of ' + gib(capacity) + ')' : '';
-  const instruction = `${prefix}${gib(known ? limitBytes : null)}${ratio}, shared with all subprocesses. Current headroom ${gib(remaining)}. Run builds serially and tests in small batches.`;
+  const instruction = `${prefix}${gib(known ? limitBytes : null)}${ratio}, shared with all subprocesses. Current headroom ${gib(remaining)}. free and top may show host memory. Run builds serially with -j 1, apart from subagents, and tests in small batches.`;
   return [
     instruction,
     ...String(prompt || '')

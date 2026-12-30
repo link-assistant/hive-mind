@@ -42,6 +42,52 @@ with tempfile.TemporaryDirectory() as tmp:
         else:
             target.write_bytes(original)
 
+    nested = folder / "node_modules"
+    nested.mkdir()
+    verify(root, root, "synthetic")
+    for candidate in (nested / "injected.js", nested / "unlocked", nested / ".bin"):
+        candidate.symlink_to(manifest)
+        try:
+            verify(root, root, "synthetic")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("nested substitution accepted")
+        candidate.unlink()
+    nested.rmdir()
+    nested.symlink_to(root, target_is_directory=True)
+    try:
+        verify(root, root, "synthetic")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("redirected dependencies accepted")
+    nested.unlink()
+
+    # A second locked copy must be checked against its own archive even if
+    # the parent package is intact.
+    child = nested / "synthetic"
+    child.mkdir(parents=True)
+    copy = child / "package.json"
+    copy.write_bytes(manifest.read_bytes())
+    (root / "package-lock.json").write_text(json.dumps({"packages": {
+        "node_modules/synthetic": lock,
+        "node_modules/synthetic/node_modules/synthetic": lock,
+    }}))
+    verify(root, root, "synthetic")
+    for replacement in (manifest.read_bytes() + b" ", None):
+        if replacement is None:
+            copy.unlink()
+            child.rmdir()
+        else:
+            copy.write_bytes(replacement)
+        try:
+            verify(root, root, "synthetic")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("modified or missing nested dependency accepted")
+
     for key, value in (("name", "fork"), ("name", "@openai/codex")):
         fake = dict(lock, **{key: value})
         (root / "package-lock.json").write_text(json.dumps({"packages": {"node_modules/synthetic": fake}}))

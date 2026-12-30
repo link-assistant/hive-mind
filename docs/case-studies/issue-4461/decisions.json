@@ -231,8 +231,8 @@
     "test": "tests/validate-changeset-stacked-pr-4248.test.mjs"
   },
   "scripts/verify-agent-package.py": {
-    "digest": "009f17b3e3952406819db4dd",
-    "reason": "Check the expected agent identity independently of the lock. Only a reviewed Codex platform alias can differ. Reject installed changes before running probes.",
+    "digest": "0e63491707332d563108ca8c",
+    "reason": "Reject unapproved aliases, unverified archives, redirected or changed installs, hidden nested packages and missing lock entries. Enumeration failures abort admission. Only absent optional dependencies are allowed.",
     "test": "experiments/issue-4461/verify-package.py"
   },
   "scripts/verify-mounted-codex-auth.mjs": {

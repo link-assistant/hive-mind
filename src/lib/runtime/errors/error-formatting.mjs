@@ -43,6 +43,7 @@ export const formatFatalError = (error, options = {}) => {
 
 // SDK error fields (including stack) can be lazy getters. A broken field
 // must not hide the rest of the diagnostic or trigger another fatal error.
+export { read as readErrorField };
 function read(value, key) {
   try {
     return value?.[key];

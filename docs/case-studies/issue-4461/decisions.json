@@ -2229,6 +2229,11 @@
     "reason": "Reject a noncallable parser and prefer the independent factory over the shared default wrapper. The parser compatibility fixture fails before any command is dispatched.",
     "test": "tests/issue-4461-entrypoints.test.mjs"
   },
+  "src/lib/config/env-config.mjs": {
+    "digest": "fc5676fc73d43239da7bc339",
+    "reason": "Reject malformed, unsafe or nonfinite numeric overrides with one warning naming the setting and default. Preserve short numeric typos for correction, withholding arbitrary text in dependency-free bootstrap and CI.",
+    "test": "tests/issue-4461-diagnostic-inputs.test.mjs"
+  },
   "src/lib/config/json-config.mjs": {
     "digest": "ec4d03d2509385e6e3a6a548",
     "reason": "Model, MCP and tool configuration consumers require an object before merging. Preserve JSONC comments and trailing commas without joining tokens, reject unterminated comments, invalid shapes or nesting beyond 64 with sanitized errors. Only absent optional content allows an empty override. Correct the input before retry, no write or external effect during parsing.",
@@ -3618,15 +3623,25 @@
     "reason": "Hive keeps the workspace until close for a live PID. Missing status, signals and failed spawn are failures, with a single outcome across error and close. SIGKILL and launcher memory hints require corroborating runtime or kernel evidence. No automatic replay.",
     "test": "tests/issue-4461-child-exit.test.mjs"
   },
+  "src/lib/runtime/errors/diagnosis.mjs": {
+    "digest": "6fd9173d04f8c5ac86cbc4e4",
+    "reason": "A throwing getter cannot hide other fields or nested failures. Bound cyclic chains, sanitize each value and validate public timestamps and attempt counts. Keep response details out of public messages.",
+    "test": "tests/issue-4461-diagnostic-inputs.test.mjs"
+  },
   "src/lib/runtime/errors/error-formatting.mjs": {
     "digest": "778a0c7818a003f34096d3ad",
-    "reason": "CLI fatal output uses explicit boolean verbosity, reads lazy fields independently and sanitizes cause and stack text together. The terminal withholds a failed scan. No execution retries or completion decisions.",
-    "test": "tests/issue-4461-diagnostics.test.mjs"
+    "reason": "CLI fatal output uses explicit boolean verbosity, reads lazy fields independently and sanitizes cause and stack text together. The terminal withholds a failed scan. No execution retries or completion decisions. Share the guarded SDK field reader with structured diagnostics.",
+    "test": "tests/issue-4461-diagnostic-inputs.test.mjs"
   },
   "src/lib/runtime/errors/error-text.mjs": {
     "digest": "e42cde404aa012455f79e88a",
     "reason": "Adapter rendering rejects placeholder, source and SDK debug fragments. Cycles and BigInt use safe JSON rendering. Unreadable objects yield the caller fallback so the next error candidate can supply the reason. Callers sanitize before publishing.",
     "test": "tests/issue-4461-diagnostics.test.mjs"
+  },
+  "src/lib/runtime/errors/input-diagnostics.mjs": {
+    "digest": "65cb2d4294459d8ba999606b",
+    "reason": "Keep caret positions for Telegram and CLI validation, including malformed choices. Unknown flags identify the option alone, excluding inline assignments and unrelated arguments.",
+    "test": "tests/issue-4461-diagnostic-inputs.test.mjs"
   },
   "src/lib/runtime/errors/repository-setup-failure.mjs": {
     "digest": "24580c355a4eef1d5cad53cc",

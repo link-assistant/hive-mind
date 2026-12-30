@@ -94,11 +94,13 @@ export function enhanceArgumentError(error, args) {
   const locations = [];
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
-    const name = arg.replace(/^-+/, '').split('=')[0];
+    if (typeof arg !== 'string') continue;
+    const flag = arg.split('=', 1)[0];
+    const name = flag.replace(/^-+/, '');
     if (!arg.startsWith('-') || !names.has(name)) continue;
     // Show only the offending option, never unrelated argument values.
-    const hasValue = !unknown.length && !arg.includes('=') && args[index + 1] && !args[index + 1].startsWith('-');
-    locations.push({ index, input: hasValue ? `${arg} ${args[index + 1]}` : arg });
+    const hasValue = !unknown.length && !arg.includes('=') && typeof args[index + 1] === 'string' && args[index + 1] && !args[index + 1].startsWith('-');
+    locations.push({ index, input: unknown.length ? flag : hasValue ? `${arg} ${args[index + 1]}` : arg });
   }
   if (!locations.length) return error;
   const enhanced = new Error(`${message}\n\n${locations.map(({ index, input }) => `Check argument ${index + 1}: ${JSON.stringify(input)}`).join('\n')}`, { cause: error });

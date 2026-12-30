@@ -30,7 +30,10 @@ export function warnExplicitEnv(envVar, warningKey, message) {
 }
 
 function warnInvalid(envVar, rawValue, type, defaultValue, scope) {
-  warnOnce(`invalid:${envVar}`, `[${scope}] ${envVar}=${JSON.stringify(rawValue)} is not a valid ${type}; using default ${defaultValue}.`);
+  // Keep short numeric typos actionable without echoing arbitrary contents.
+  // This parser must also work in standalone CI scripts without dependencies.
+  const display = /^[+-]?[\d.]{1,20}[a-z%]{0,5}$/i.test(rawValue) ? JSON.stringify(rawValue) : '[withheld]';
+  warnOnce(`invalid:${envVar}`, `[${scope}] ${envVar}=${display} is not a valid ${type}; using default ${defaultValue}.`);
 }
 
 /**

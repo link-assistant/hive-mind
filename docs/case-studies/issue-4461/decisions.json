@@ -47,6 +47,11 @@
     "reason": "Build and verify the chosen Docker variant without a replacement CLI argument. A failed verification fails the job.",
     "test": "tests/upstream-agents.mjs"
   },
+  ".github/workflows/formal-ai-draft.yml": {
+    "digest": "a9fd999b8e2074cccf8336b0",
+    "reason": "Formal AI separates health, credential resolution, draft launch and evidence. Preserve original SHA and workflow dispatch receipts across jobs and require the reporter to reject uncertain checks. The attempt deadline reserves evidence time and cancelled work is not relaunched.",
+    "test": "tests/formal-ai-draft-checks-3248.test.mjs"
+  },
   ".github/workflows/native-codex-auth-experiment.yml": {
     "digest": "23bb8274ec995de3fa9ef51d",
     "removed": true,
@@ -1210,6 +1215,11 @@
     "reason": "Inspect nested workspaces before accepting parent changes. A rejected child push must preserve the pending work.",
     "test": "tests/issue-3433-submodules.test.mjs"
   },
+  "src/lib/github/automation/actions.mjs": {
+    "digest": "346bb6e235594d845c4fa3b9",
+    "reason": "GitHub automation checks each slurped page, run and job identity and advertised total after bounded reads, rejecting partial and overlapping inventories before decisions. Writes use a private input file and leave effect confirmation to the caller.",
+    "test": "tests/ci-pagination-4430.test.mjs"
+  },
   "src/lib/github/automation/automation-token.mjs": {
     "digest": "5c07bf48e71f22520ecdcf33",
     "reason": "Only the selected app with an explicit administration grant and confirmed organization identity or an owner-matched scoped token may advertise repository capabilities. Unavailable, denied and mismatched reads retain branch isolation.",
@@ -1219,6 +1229,16 @@
     "digest": "208bdfb41f02d0c6ef5100dd",
     "reason": "Inspect paginated references before deletion and preserve protected branches when a safety check is incomplete.",
     "test": "tests/issue-4441-preview.test.mjs"
+  },
+  "src/lib/github/automation/commands/dispatch-checks.mjs": {
+    "digest": "c2ac6e1b14734b2b4eca290c",
+    "reason": "The dispatch command captures the original branch revision and only allowlisted workflows. On uncertain POST it looks for the effect on that revision before returning a receipt, without blind redispatch. Explicit denials terminate. Keep rejected status causes available for diagnosis.",
+    "test": "tests/formal-ai-draft-checks-3248.test.mjs"
+  },
+  "src/lib/github/automation/commands/formal-ai-draft-checks.mjs": {
+    "digest": "b26aa72e378d8e111e173c04",
+    "reason": "Draft reporting requires the original dispatch receipt in Actions. Collect all run pages with a bounded poll and post error states on missing, inaccessible or unfinished runs. A moving branch cannot change the measured revision.",
+    "test": "tests/formal-ai-draft-checks-3248.test.mjs"
   },
   "src/lib/github/automation/commands/formal-ai-draft.mjs": {
     "digest": "2520f1f1110521b64e7234fc",
@@ -1230,10 +1250,20 @@
     "reason": "Compare deployment tool versions with the resolved inventory. Reject unreviewed changes even when a tool is installed outside the main lock.",
     "test": "tests/issue-4461-dependencies.test.mjs"
   },
+  "src/lib/github/automation/dispatch-checks.mjs": {
+    "digest": "1b7c86ff74e127ff0afe239c",
+    "reason": "GitHub dispatch links must agree with repository and positive run ID. Fallback listings require a unique branch, revision, event, workflow and time match. Reject ambiguous or mismatched runs.",
+    "test": "tests/formal-ai-draft-checks-3248.test.mjs"
+  },
   "src/lib/github/automation/fixtures/pages.mjs": {
     "digest": "0bfcb2eb85d4248d46d7e1bd",
     "reason": "Reduce each list page inside gh before buffering. Invalid pages, missing identifiers and incomplete ownership data must stop cleanup.",
     "test": "tests/issue-4441-preview.test.mjs"
+  },
+  "src/lib/github/automation/formal-ai-draft-checks.mjs": {
+    "digest": "8b7721e7dd75a056ebf65cde",
+    "reason": "The reporter verifies status writes by response or newest matching context on the measured commit and rejects uncertain writes without replay. Match dispatch receipts before mapping conclusions to status.",
+    "test": "tests/formal-ai-draft-checks-3248.test.mjs"
   },
   "src/lib/github/automation/formal-ai-draft-health.mjs": {
     "digest": "541a1849de235ca3314ece24",

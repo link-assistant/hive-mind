@@ -38,11 +38,16 @@ export async function ghApi(endpoint, { method = 'GET', body, paginate = false }
 // Missing pages or error objects cannot establish that nothing needs attention.
 export function listRecords(pages, field) {
   if (!Array.isArray(pages) || !pages.length) throw new Error('Missing GitHub API pages');
-  return pages.flatMap(page => {
+  const rows = pages.flatMap(page => {
     const records = field ? page?.[field] : page;
-    if (!Array.isArray(records) || records.some(record => !record || typeof record !== 'object' || Array.isArray(record))) throw new Error(`Invalid GitHub ${field ?? 'list'} page`);
+    if (page?.message || page?.error || !Array.isArray(records) || records.some(record => !record || typeof record !== 'object' || Array.isArray(record))) throw new Error(`Invalid GitHub ${field ?? 'list'} page`);
     return records;
   });
+  if (field === 'jobs' || field === 'workflow_runs') {
+    const ids = new Set(rows.map(row => row.id));
+    if (pages.some(page => page.total_count !== rows.length) || ids.size !== rows.length || rows.some(row => !Number.isSafeInteger(row.id) || row.id < 1)) throw new Error('Incomplete GitHub ' + field + ' inventory');
+  }
+  return rows;
 }
 
 export async function ghList(endpoint, field) {

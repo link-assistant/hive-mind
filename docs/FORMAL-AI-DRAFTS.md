@@ -58,6 +58,8 @@ Four flags are chosen rather than inherited:
 
 A pull request opened with the default token starts no `pull_request` runs, and the checks dispatched on its head are attached to no pull request. The `report-checks` job therefore posts each dispatched run as a commit status (`dispatched / release.yml`, …) on the draft head and keeps it current until the run finishes, so the draft shows its checks.
 
+The dispatch step passes the original revision, branch and run URLs to the reporter. When GitHub returns no run details, the reporter requires a unique matching dispatch within the observation window. A missing or ambiguous match cannot turn green. If a status write loses its acknowledgement, the reporter checks the latest status for that context on the original revision before reporting an uncertain write.
+
 `--auto-merge` and `--auto-close-pull-request-on-fail` are never passed. Both default to off; `tests/formal-ai-draft-2233.test.mjs` asserts they stay absent, because turning either on would break the failure policy silently.
 
 ## The failure policy

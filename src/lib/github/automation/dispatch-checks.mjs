@@ -30,14 +30,28 @@ export const dispatchRequestBody = ref => ({ ref, inputs: { mode: 'checks' }, re
  * GHES, or the details were not returned).
  * @param {object|null} response parsed dispatch response
  */
-export const dispatchedRunUrl = response => (typeof response?.html_url === 'string' ? response.html_url : '');
+export function dispatchedRunUrl(response, repository) {
+  const id = response?.workflow_run_id ?? response?.id;
+  const url = response?.html_url;
+  if (!Number.isSafeInteger(id) || id <= 0 || typeof url !== 'string' || response.error || response.message) return '';
+  if (repository && url !== 'https://github.com/' + repository + '/actions/runs/' + id) return '';
+  return /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/[1-9]\d*$/u.test(url) && url.endsWith('/' + id) ? url : '';
+}
 
 /**
  * Find the dispatched run in a `GET /repos/{o}/{r}/actions/runs?head_sha=` page.
  * @param {Array<object>} runs workflow_runs of the REST response
  * @param {{workflow: string, sha: string, started: number}} match
  */
-export const findDispatchedRun = (runs, { workflow, sha, started }) => (runs || []).find(run => run?.head_sha === sha && run?.event === 'workflow_dispatch' && typeof run?.path === 'string' && run.path.replace(/@.*$/, '') === `.github/workflows/${workflow}` && Date.parse(run.created_at) >= started) || null;
+export function findDispatchedRun(runs, { workflow, sha, started, ref, repository, url }) {
+  const matches = (runs || []).filter(run => {
+    if (!run || run.head_sha !== sha || run.event !== 'workflow_dispatch' || typeof run.path !== 'string' || run.path.split('@')[0] !== '.github/workflows/' + workflow || (ref && run.head_branch !== ref)) return false;
+    if (!Number.isSafeInteger(run.id) || (run.workflow_run_id !== undefined && run.workflow_run_id !== run.id)) return false;
+    const candidate = dispatchedRunUrl(run, repository);
+    return candidate && (url ? candidate === url : Date.parse(run.created_at) >= started);
+  });
+  return matches.length === 1 ? matches[0] : null;
+}
 
 /**
  * Annotation for a dispatch whose run could not be found.

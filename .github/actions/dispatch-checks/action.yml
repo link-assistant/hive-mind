@@ -14,10 +14,15 @@ inputs:
   triggers-workflows:
     description: True when native pull_request runs start
     default: 'false'
+outputs:
+  receipt:
+    description: Original branch, commit and dispatched workflow runs
+    value: ${{ steps.dispatch.outputs.receipt }}
 runs:
   using: composite
   steps:
-    - shell: bash
+    - id: dispatch
+      shell: bash
       env:
         CHECKS_REF: ${{ inputs.ref }}
         CHECKS_WORKFLOWS: ${{ inputs.workflows }}

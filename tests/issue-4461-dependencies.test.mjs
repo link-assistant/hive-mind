@@ -72,3 +72,39 @@ test('release and popular issue changes are comparable without disclosing raw co
   assert.deepEqual(Object.keys(compare({ [repo]: base }, output)), ['org/other']);
   assert.deepEqual(Object.keys(compare(output, { [repo]: { issues: [], releases: [] } })), ['org/other', repo]);
 });
+test('equal popularity rank can reorder the same issue evidence without a review change', () => {
+  const previous = {
+    owner: {
+      issues: [
+        [3, 'x'],
+        [8, 'y'],
+      ],
+      releases: [['v1', 'notes']],
+    },
+  };
+  const after = issues => ({ owner: { issues, releases: previous.owner.releases } });
+  assert.deepEqual(
+    compare(
+      previous,
+      after([
+        [8, 'y'],
+        [3, 'x'],
+      ])
+    ),
+    {}
+  );
+  for (const issues of [
+    [
+      [8, 'z'],
+      [3, 'x'],
+    ],
+    [
+      [8, 'y'],
+      [4, 'x'],
+    ],
+    [[3, 'x']],
+  ]) {
+    assert.deepEqual(Object.keys(compare(previous, after(issues))), ['owner']);
+  }
+  assert.equal(previous.owner.issues[0][0], 3);
+});

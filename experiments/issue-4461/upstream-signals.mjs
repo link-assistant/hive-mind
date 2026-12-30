@@ -63,12 +63,17 @@ export async function signals(index, fetchPage = fetchGroup) {
   }
   return result;
 }
+// GitHub does not guarantee stable ordering among issues tied on reactions.
+// Keep the original rankings in the report but compare by identity.
+function comparable(row) {
+  return JSON.stringify(row?.issues ? { ...row, issues: [...row.issues].sort(([a], [b]) => a - b) } : row);
+}
 export function compare(previous, current) {
   const delta = {};
   for (const repo of new Set([...Object.keys(previous), ...Object.keys(current)])) {
     const before = previous[repo],
       after = current[repo];
-    if (JSON.stringify(before) !== JSON.stringify(after) || after?.unavailable) delta[repo] = { before, after };
+    if (comparable(before) !== comparable(after) || after?.unavailable) delta[repo] = { before, after };
   }
   return delta;
 }

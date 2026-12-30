@@ -246,3 +246,61 @@ test('impossible disk readings cannot diagnose an out-of-space kill or replace a
   assert.equal(describeObservedHostDisk({ ...info, hostDiskMinAvailableBytes: 2049 }), null);
   assert.equal((await sample(0)).availableBytes, 0);
 });
+
+test('a Docker quota requires fresh readings even inside the diagnostic sampling interval', async () => {
+  const { shouldRefreshDockerFilesystemSize } = await import('../src/lib/sessions/monitor/filesystem.mjs');
+  const now = Date.now();
+  const session = { isolationBackend: 'docker', containerFilesystemLastObservedAt: new Date(now).toISOString() };
+  assert.equal(shouldRefreshDockerFilesystemSize(session, { now }), false);
+  session.containerResourceLimits = { diskBytes: 1024 };
+  assert.equal(shouldRefreshDockerFilesystemSize(session, { now }), true);
+  assert.equal(shouldRefreshDockerFilesystemSize(session, { now, stillRunning: false }), false);
+});
+
+test('a Docker failure survives a restart as provisional until the footer arrives or grace expires', async t => {
+  const { shouldDeferUnverifiedDockerTerminal, clearUnverifiedDockerTerminalMarker, DOCKER_TERMINAL_FOOTER_GRACE_MS } = await import('../src/lib/sessions/monitor/docker-terminal.mjs');
+  const { resolveStaleExecutingState } = await import('../src/lib/sessions/monitor/stale-executing.mjs');
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  let saved;
+  let session = { isolationBackend: 'docker', logPath: 'worker.log', startTime: new Date(now - 300000).toISOString() };
+  const persistSnapshot = () => {
+    saved = structuredClone(session);
+  };
+  const defer = () => shouldDeferUnverifiedDockerTerminal('worker', session, { exitCode: 1, persistSnapshot });
+  assert.equal(defer(), true);
+  session = structuredClone(saved);
+  now += DOCKER_TERMINAL_FOOTER_GRACE_MS - 1;
+  assert.equal(defer(), true);
+  now++;
+  assert.equal(defer(), false);
+  const poll = (alive, footer) => resolveStaleExecutingState('worker', session, {}, { persistSnapshot, exitFromLog: async () => footer, backendAlive: async () => alive });
+  assert.equal(await poll(null), null);
+  assert.equal(await poll(false), null);
+  assert.ok(saved.dockerBackendGoneFirstSeenAt);
+  assert.equal(await poll(true), null);
+  assert.equal(saved.dockerBackendGoneFirstSeenAt, undefined);
+  assert.equal((await poll(false, { finished: true, exitCode: 0 })).exitCode, 0);
+  clearUnverifiedDockerTerminalMarker(session, persistSnapshot);
+  assert.equal(saved.dockerTerminalUnverifiedFirstSeenAt, undefined);
+});
+
+test('launch acknowledgement is isolated per stream and absent on refused launches', async () => {
+  const { confirmToolStart, withLaunchConfirmation } = await import('../src/recovery/tool-start.mjs');
+  const seen = [];
+  await Promise.all(
+    ['a', 'b', 'refused'].map(name =>
+      withLaunchConfirmation(
+        () => seen.push(name),
+        async () => {
+          await Promise.resolve();
+          if (name === 'refused') return;
+          await confirmToolStart();
+          await confirmToolStart();
+        }
+      )
+    )
+  );
+  confirmToolStart();
+  assert.deepEqual(seen.sort(), ['a', 'b']);
+});

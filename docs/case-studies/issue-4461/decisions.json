@@ -999,6 +999,11 @@
     "reason": "Keep native gh fallback detection and validate provider project paths before direct Git transfers. Stream stderr for counters and empty remotes.",
     "test": "tests/issue-4461-checkout.test.mjs"
   },
+  "src/lib/git-hosting/urls.mjs": {
+    "digest": "fd8f078b4b20d5b0eb6f98ec",
+    "reason": "Provider parsers distinguish project and numbered resource URLs. An unsupported or ambiguous URL cannot by itself authorize a PR update.",
+    "test": "tests/issue-4452-live-links.test.mjs"
+  },
   "src/lib/git/checkout-normalization.mjs": {
     "digest": "3782ab1809f3eb2080187b29",
     "reason": "Treat Git status and hashing errors as uncertain changes. Optional attribute and config diagnostics record failed probes separately from absence. Exclusive lock and rename prevent partial attributes. Restore only our unchanged replacement on failed validation and preserve concurrent edits.",
@@ -1522,10 +1527,20 @@
     "reason": "Only a matching, exited, unchanged Docker writable layer can be discarded automatically. Truncated diff, name reuse and unavailable history require backup. At most one layer scan may run in this monitor process. Keep competing containers and release the guard on daemon error.",
     "test": "tests/issue-4461-monitor.test.mjs"
   },
+  "src/lib/sessions/monitor/docker-terminal.mjs": {
+    "digest": "174324f716ab7c1536bdbc25",
+    "reason": "Keep a fresh uncorroborated exit provisional for bounded footer publication. Persist first sighting through restart and clear it on resolution.",
+    "test": "tests/issue-4461-monitor.test.mjs"
+  },
   "src/lib/sessions/monitor/docker-work.mjs": {
     "digest": "8462aae218d559497a11738e",
     "reason": "Count untrusted orphans without using any label for a Telegram route. Ambiguous inventory prevents admission.",
     "test": "tests/issue-2917-docker.test.mjs"
+  },
+  "src/lib/sessions/monitor/filesystem.mjs": {
+    "digest": "e41f1d3eac2f278dc91cc4ee",
+    "reason": "The monitor may reuse diagnostic samples only while no Docker quota is enforced. Measure on each running tick for a quota.",
+    "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/host-boot.mjs": {
     "digest": "902a4e43369d28fc472f437c",
@@ -1562,6 +1577,11 @@
     "reason": "Avoid uploading a new warning log after readiness while retaining existing warning receipts.",
     "test": "tests/issue-2408-oom-recovery-reporting.test.mjs"
   },
+  "src/lib/sessions/monitor/oom.mjs": {
+    "digest": "56d2ed7b9ce8d2d35b68f2a5",
+    "reason": "The monitor distinguishes an observed memory event from termination. Recheck footers, ordinary exit and backend liveness before requesting recovery.",
+    "test": "tests/issue-2408-restart-paths.test.mjs"
+  },
   "src/lib/sessions/monitor/pull-request.mjs": {
     "digest": "c00fb05bb60e89a4aad00258",
     "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery.",
@@ -1576,6 +1596,11 @@
     "digest": "20a67e8b948d3520dce2c9cb",
     "reason": "Correlate restart evidence with the worker lifetime. Do not infer a reboot or an OOM from stale data.",
     "test": "tests/issue-3533-host-interruption.test.mjs"
+  },
+  "src/lib/sessions/monitor/stale-executing.mjs": {
+    "digest": "bffbdada4674a4d2753134cc",
+    "reason": "Poll for a footer before inferring loss. An indeterminate backend proves nothing and a live probe clears the recorded disappearance before another grace interval.",
+    "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/status-query.mjs": {
     "digest": "6b41ea90a02a749275444726",
@@ -1595,6 +1620,11 @@
   "src/lib/sessions/pause.mjs": {
     "digest": "f293c2742a95a924e11d7303",
     "reason": "Surface persistence failure during launch as a sanitized restart warning. Keep pending intent distinct from stop delivery.",
+    "test": "tests/issue-2530-pause-resume.test.mjs"
+  },
+  "src/lib/sessions/recovery-footer.mjs": {
+    "digest": "8cfa5235d277f9a08e645813",
+    "reason": "Restrict exit evidence to the current attempt by log offset or launch time so a paused or resumed worker cannot inherit the last exit.",
     "test": "tests/issue-2530-pause-resume.test.mjs"
   },
   "src/lib/sessions/recovery-lifecycle.mjs": {
@@ -1631,6 +1661,26 @@
     "digest": "439315325e2247b2662772ac",
     "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278).",
     "test": "tests/recovery-4446.test.mjs"
+  },
+  "src/lib/sessions/task-links.mjs": {
+    "digest": "2e317b53640a77d011c65041",
+    "reason": "Session link extraction ignores malformed records. Require a producer and provider, owner and repository match before accepting a worker link.",
+    "test": "tests/issue-4452-capabilities.test.mjs"
+  },
+  "src/lib/sessions/task-operation.mjs": {
+    "digest": "02eb7e6956a65d58160d7455",
+    "reason": "Resolve known command aliases before grouping attempts. Different operations on one target cannot share a result by URL alone.",
+    "test": "tests/issue-4452-operations.test.mjs"
+  },
+  "src/lib/sessions/task-target.mjs": {
+    "digest": "0a49c1185607ac7ff920a677",
+    "reason": "Task correlation compares parsed provider, owner, repository and target kind before linking a child PR. Reject a mismatched project even with the same number.",
+    "test": "tests/issue-4452-live-links.test.mjs"
+  },
+  "src/lib/sessions/worker-progress.mjs": {
+    "digest": "a4a53563bbf867f012963dc3",
+    "reason": "Only current worker output can advance progress. Ignore malformed records, quotations and evidence outside this run. Keep CI unknown without a matching push.",
+    "test": "tests/issue-4452-worker.test.mjs"
   },
   "src/lib/sessions/working-session.mjs": {
     "digest": "d4d37fd0b61ff4f209306590",
@@ -1852,6 +1902,11 @@
     "reason": "Gate main process OOM handling on absence of a correlated infrastructure interruption.",
     "test": "tests/issue-3533-host-interruption.test.mjs"
   },
+  "src/recovery/ownership.mjs": {
+    "digest": "f7336fcd06bbde35f5d9ac61",
+    "reason": "Recovery must acquire the matching writer lock before replay. Linux no-follow and flock failures refuse ownership, child exit releases the lock and live tasks are compared by normalized target and resume family.",
+    "test": "tests/oom-recovery-4347.test.mjs"
+  },
   "src/recovery/run-changes.mjs": {
     "digest": "57e41350dabee5a8ba931a89",
     "reason": "Preserve productive runs across processes, accept old atomic records and mark invalid or interrupted state unmeasured.",
@@ -1861,6 +1916,11 @@
     "digest": "d4cddc65ec0d91b1459f4637",
     "reason": "Missing or ambiguous evidence stays unknown. Serialize writes per run, save acknowledged uploads after a decision without waiting for final cleanup, and record handoff even when the follower fails. Failed persistence warns and cannot confirm success.",
     "test": "tests/issue-4461-terminal.test.mjs"
+  },
+  "src/recovery/tool-start.mjs": {
+    "digest": "672913076001099dd9ab50be",
+    "reason": "The recovery stream consumes its launch callback once per async context. Refusal before stream start cannot announce a launch.",
+    "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/verify-agent-runtime.mjs": {
     "digest": "8ee462eb91cff705552b9388",

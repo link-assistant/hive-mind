@@ -2478,6 +2478,11 @@
     "reason": "Only the selected app with an explicit administration grant and confirmed organization identity or an owner-matched scoped token may advertise repository capabilities. Unavailable, denied and mismatched reads retain branch isolation.",
     "test": "tests/optional-automation-2324.test.mjs"
   },
+  "src/lib/github/automation/changes.mjs": {
+    "digest": "14e8a4f09655bb22be520795",
+    "reason": "The detector treats timeouts, absent context, API errors and missing or mismatched successes as untested. Only same-branch completed pushes or the exact PR head with a successful base-specific detection step may narrow the range. The fallback scans at most the latest 30 push runs then keeps the push range. See also detect-code-changes-untested-head-2198.",
+    "test": "tests/ci-false-positives-4221.test.mjs"
+  },
   "src/lib/github/automation/check-release-needed.mjs": {
     "digest": "fae30df3602714089e29c608",
     "reason": "Release discovery distinguishes ENOENT from unreadable directories. Treat invalid npm replies, CLI faults, malformed release IDs and incomplete asset records as unknown. Only recognized absence permits repair and output failure stops the job.",
@@ -2554,10 +2559,20 @@
     "reason": "Scheduled cleanup falls back from partial GraphQL to REST with fresh identities. Check the time budget while scanning. Failed or mismatched closure blocks both refs. Before deleting unprotected branches require a matching commit, then verify absence without replay. Keep the blanket ruleset optimization. Unreadable rule summaries defer to per-branch policy and GitHub enforcement. Required deletion makes retained or incomplete work fatal. The ruleset, budget and pagination suites exercise both paths.",
     "test": "tests/cleanup-task-fixtures-ruleset-2625.test.mjs"
   },
+  "src/lib/github/automation/fixtures/e2e-generated-evidence.mjs": {
+    "digest": "a54afd05bd343ae67052f872",
+    "reason": "The matrix admits only a matching session, version, regular blob identity, bounded metadata and attribution marker at the requested tree. Missing, ambiguous, malformed, truncated or unreadable evidence returns no exemption. The caller judges every changed file normally. No authenticity claim about log contents or retry of a task.",
+    "test": "tests/e2e-hello-world-matrix-2319.test.mjs"
+  },
   "src/lib/github/automation/fixtures/e2e-matrix-harness.mjs": {
     "digest": "ac70fa6b9c029cd30ecbba65",
     "reason": "Reject absent, duplicate or contradictory image version declarations. Report upstream release disagreement without overriding the shipped version. Staged execution and workflow rejection feed harness results separately from generated output.",
     "test": "tests/e2e-matrix-harness-3332.test.mjs"
+  },
+  "src/lib/github/automation/fixtures/e2e-workflow.mjs": {
+    "digest": "bbf39422b9fdac35f9f6b1b2",
+    "reason": "Validate workflow inventory and deadline before approval. Read failures propagate. Approval can happen once per run and requires observed completion for confirmation. A lost response cannot authorize a parallel act run. Default-token fallback on absent runs or explicit denial is reported separately. A timeout, missing run or nonzero local status cannot prove hosted success.",
+    "test": "tests/optional-automation-2324.test.mjs"
   },
   "src/lib/github/automation/fixtures/pages.mjs": {
     "digest": "253b9f1d98689f7813bc5e93",

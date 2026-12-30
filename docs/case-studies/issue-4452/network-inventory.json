@@ -556,7 +556,7 @@
   "src/lib/github/automation/fixtures/cleanup-task-fixtures.mjs": "60f9c0e7e4705205 http=3",
   "src/lib/github/automation/fixtures/e2e-generated-evidence.mjs": "51f25e31e09d0eb7 attachment=1 dependency=2 hosting=1",
   "src/lib/github/automation/fixtures/e2e-matrix-harness.mjs": "79252d299745d72d checks=1 dependency=1 http=4 image=1",
-  "src/lib/github/automation/fixtures/e2e-workflow.mjs": "93c5891d250e9a53 automation=1 checks=4 dependency=1 hosting=3",
+  "src/lib/github/automation/fixtures/e2e-workflow.mjs": "849f196588125a2b automation=1 checks=4 dependency=1 hosting=3",
   "src/lib/github/automation/fixtures/hello-world-task.mjs": "28bf061ab21e74a3 http=1",
   "src/lib/github/automation/fixtures/pages.mjs": "0549efca132e21c2 automation=1 hosting=2",
   "src/lib/github/automation/fixtures/task-fixture.mjs": "4dd5803179578ad5 automation=1 dependency=1 hosting=4 identity=2",

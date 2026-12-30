@@ -339,3 +339,29 @@ test('an issue receipt from another repository never becomes a fixture cleanup t
   await assert.rejects(createBranchFixture({ repository, env: { ENABLE_REAL_GITHUB_E2E: 'true', HIVE_MIND_FIXTURE_REPOSITORY: repository }, baseBranch: 'e2e/hello-world/1/agent', api, runGh: async () => {}, onResource: r => (saved = r) }), /issue receipt/);
   assert.equal(saved.issueNumber, undefined);
 });
+
+test('lost approval response cannot start a second local run or leak credentials', async () => {
+  let approvals = 0;
+  let clock = 0;
+  const result = await verifyGeneratedWorkflow({
+    ...verificationArgs,
+    now: () => clock++,
+    sleepImpl: async () => {},
+    api: async (_, options) => {
+      if (options.method === 'POST') {
+        approvals++;
+        assert.equal(options.singleAttempt, true);
+        throw new Error('private-canary');
+      }
+      return [{ total_count: 1, workflow_runs: [{ ...generatedRun, status: 'waiting', conclusion: null }] }];
+    },
+    runAct: () => assert.fail('unconfirmed approval'),
+  });
+  assert.equal(approvals, 1);
+  assert.equal(result.approval[0].outcome, 'unconfirmed');
+  assert.doesNotMatch(JSON.stringify(result), /private-canary/);
+  assert.ok(result.checks.some(check => check.conclusion === 'FAILURE'));
+});
+test('an invalid workflow deadline cannot disable termination', async () => {
+  await assert.rejects(verifyGeneratedWorkflow({ ...verificationArgs, timeoutMs: NaN, api: async () => [{ total_count: 1, workflow_runs: [generatedRun] }] }), /deadline/);
+});

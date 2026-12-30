@@ -91,7 +91,7 @@ const mainFixture = () => {
  * A stand-in for `GET /repos/{repo}/actions/workflows/{file}/runs`: no run of
  * the failed head succeeded, and `greenHeads` are main's successful push runs.
  */
-const stubApi = async ({ testedHeads = [], greenHeads = [] }) => {
+const stubApi = async ({ testedHeads = [], greenHeads = [], event = 'push' }) => {
   const requests = [];
   const server = createServer((req, res) => {
     requests.push(req.url);
@@ -99,7 +99,7 @@ const stubApi = async ({ testedHeads = [], greenHeads = [] }) => {
     const headSha = url.searchParams.get('head_sha');
     const runs = headSha ? testedHeads.filter(sha => sha === headSha) : greenHeads;
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ total_count: runs.length, workflow_runs: runs.map(sha => ({ head_sha: sha })) }));
+    res.end(JSON.stringify({ total_count: runs.length, workflow_runs: runs.map((sha, i) => ({ id: i + 1, head_sha: sha, head_branch: 'main', event: headSha ? event : 'push', status: 'completed', conclusion: 'success' })) }));
   });
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   return { requests, url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise(done => server.close(done)) };
@@ -141,6 +141,19 @@ test('F2: a push after a failed head compares from the last green head', async (
       api.requests.some(url => url.includes('branch=main') && url.includes('event=push')),
       `asked for main's green push runs: ${api.requests.join(', ')}`
     );
+  } finally {
+    await api.close();
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
+test('a manual checks-only run cannot stand in for a green push on main', async () => {
+  const { repoDir, green, failed, merge } = mainFixture();
+  const api = await stubApi({ testedHeads: [failed], greenHeads: [green], event: 'workflow_dispatch' });
+  try {
+    const stdout = await detect(repoDir, pushEnv(api, failed, merge));
+    assert.equal(output(stdout, 'compare-base'), green);
+    assert.equal(output(stdout, 'docs'), 'true');
   } finally {
     await api.close();
     rmSync(repoDir, { recursive: true, force: true });

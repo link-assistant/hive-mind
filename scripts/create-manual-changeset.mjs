@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { runStrict } from '../src/lib/ci/run-command.mjs';
 import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 /**
@@ -7,11 +8,11 @@ import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
  *
  * Uses link-foundation libraries:
  * - use-m: Dynamic package loading without package.json dependencies
- * - command-stream: Modern shell command execution with streaming support
  * - lino-arguments: Unified configuration from CLI args, env vars, and .lenv files
  */
 
-import { writeFileSync } from 'fs';
+import { lstatSync, unlinkSync, writeFileSync } from 'node:fs';
+import { readChangeset } from './lib/changeset-file.mjs';
 import { randomBytes } from 'crypto';
 
 const PACKAGE_NAME = '@link-assistant/hive-mind';
@@ -20,7 +21,6 @@ const PACKAGE_NAME = '@link-assistant/hive-mind';
 const use = await ensureUseM();
 
 // Import link-foundation libraries
-const { $ } = await use('command-stream');
 const { makeConfig } = await use('lino-arguments');
 
 // Parse CLI arguments using lino-arguments
@@ -63,16 +63,16 @@ try {
 ${description}
 `;
 
-  writeFileSync(changesetFile, content, 'utf-8');
-
+  if (!lstatSync('.changeset').isDirectory()) throw new Error('Expected a changeset directory');
+  writeFileSync(changesetFile, content, { encoding: 'utf8', flag: 'wx' });
+  try {
+    await runStrict('npx', ['prettier', '--write', changesetFile]);
+    if (readChangeset(changesetFile).type !== bumpType) throw new Error('Formatted changeset has a different bump type');
+  } catch (error) {
+    unlinkSync(changesetFile);
+    throw error;
+  }
   console.log(`Created changeset: ${changesetFile}`);
-  console.log('Content:');
-  console.log(content);
-
-  // Format with Prettier
-  console.log('\nFormatting with Prettier...');
-  await $`npx prettier --write ${changesetFile}`;
-
   console.log('\nChangeset created and formatted successfully');
 } catch (error) {
   console.error('Error creating changeset:', error.message);

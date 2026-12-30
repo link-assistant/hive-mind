@@ -314,6 +314,11 @@
     "reason": "Compare actual top-level versions at the merge base and checkout with argv Git reads. Fail on unresolvable refs, parse errors, removed versions or manual changes. The existing manual changeset branch exemption is separate from the required changeset gate.",
     "test": "tests/validate-changeset-stacked-pr-4248.test.mjs"
   },
+  "scripts/create-manual-changeset.mjs": {
+    "digest": "2f6769343a8dbe214c464162",
+    "reason": "Dispatch validates the bump, creates one exclusive file and checks formatter exit and parsed type. Remove that file on formatting failure and stop before opening a PR. Never emit the dispatch description in CI. Reset the disposable checkout before another manual attempt.",
+    "test": "tests/issue-4461-release.test.mjs"
+  },
   "scripts/detect-code-changes.mjs": {
     "digest": "2e95dbc8285c8fa24b7a68e2",
     "reason": "Retry transient fetches before comparing changes. Changes to CLI probes invalidate cached image evidence.",
@@ -392,6 +397,11 @@
     "digest": "6ed6eb5596945149824f2944",
     "reason": "Build only with signed Ubuntu sources. Apt retries downloads three times. Refuse partial metadata and propagate update or install failure before the next image step.",
     "test": "tests/ci-apt-4350.test.mjs"
+  },
+  "scripts/instant-version-bump.mjs": {
+    "digest": "2fc5f389047f1737b44e0a07",
+    "reason": "Manual release requires a successful npm command, the requested semver increment and matching manifest and lock versions before writing the changelog. Fail the disposable job on partial writes. Do not retry a bump in the same checkout or advance to publication.",
+    "test": "tests/issue-4461-release.test.mjs"
   },
   "scripts/lib/changeset-file.mjs": {
     "digest": "39924e3b3f94fad373ed9ae5",

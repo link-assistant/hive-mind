@@ -43,7 +43,14 @@ const UNSAFE_CHARS = /[\u0000-\u0008\u000b-\u001f\u007f\r]/; // eslint-disable-l
 const QUOTES = ['"', "'", '`'];
 
 export const encodeB64 = value => `${B64_PREFIX}${Buffer.from(value, 'utf8').toString('base64url')}`;
-export const decodeB64 = value => (typeof value === 'string' && value.startsWith(B64_PREFIX) ? Buffer.from(value.slice(B64_PREFIX.length), 'base64url').toString('utf8') : value);
+export function decodeB64(value) {
+  if (typeof value !== 'string' || !value.startsWith(B64_PREFIX)) return value;
+  // Buffer accepts invalid characters and replaces broken UTF-8. A lossy
+  // decode can alias two keys or turn damaged state into an empty value.
+  const text = Buffer.from(value.slice(B64_PREFIX.length), 'base64url').toString('utf8');
+  if (encodeB64(text) !== value) throw new Error('Invalid bot state scalar encoding');
+  return text;
+}
 
 /** Quote one scalar so links-notation reads it back unchanged. */
 export function quoteLinoScalar(value) {
@@ -142,14 +149,18 @@ function linkToTree(link) {
     return entries.map(([, value]) => value);
   }
   const result = new Map();
+  const add = (key, value) => {
+    if (result.has(key)) throw new Error('Duplicate field in bot state');
+    result.set(key, value);
+  };
   for (const child of children) {
     if (child.id === null || child.id === undefined) {
       if (child.values?.length !== 2 || !child.values.every(isLeaf)) throw new Error(`Unexpected LiNo pair with ${child.values?.length ?? 0} values`);
-      result.set(leafText(child.values[0]), leafText(child.values[1]));
+      add(leafText(child.values[0]), leafText(child.values[1]));
     } else if (isLeaf(child)) {
-      throw new Error(`Unexpected bare value ${JSON.stringify(child.id)} next to keyed values`);
+      throw new Error('Unexpected bare value next to keyed values');
     } else {
-      result.set(leafText({ id: child.id }), linkToTree(child));
+      add(leafText({ id: child.id }), linkToTree(child));
     }
   }
   return Object.fromEntries(result);

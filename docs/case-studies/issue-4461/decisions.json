@@ -1878,6 +1878,11 @@
     "reason": "Require the final queue write to succeed on a supervised transfer and retain best-effort shutdown for standalone bots.",
     "test": "tests/test-issue-4143-state-recovery.test.mjs"
   },
+  "src/lib/telegram/state/instance-status.mjs": {
+    "digest": "b015bc85a82c1a8f2f6a79b8",
+    "reason": "Bot operator status treats malformed launch counts and invalid heartbeat timing as unverified. The wait command needs current drain acknowledgement or an idle stopped snapshot. Manual migration refuses uncertain timing.",
+    "test": "tests/test-issue-4143-state-recovery.test.mjs"
+  },
   "src/lib/telegram/state/intake-background.mjs": {
     "digest": "4156eecb51675c559e2020e7",
     "reason": "Persist before polling advances. Preserve distinct request identities, surface worker failure and keep queued recovery independent of membership stalls.",
@@ -1934,14 +1939,24 @@
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/state/state-links.mjs": {
-    "digest": "8b9a88c11c9639e2a78b5449",
-    "reason": "Only ENOENT permits first use. Fail on denied probes and missing replacements before retiring committed data. Retry a failed binary probe and report temporary cleanup failures without private paths.",
-    "test": "tests/issue-4461-state-recovery.test.mjs"
+    "digest": "464f411ec5dc6dd3491abed1",
+    "reason": "Only ENOENT permits first use. Fail on denied probes and missing replacements before retiring committed data. Retry a failed binary probe and report temporary cleanup failures without private paths. Binary mirror reads reject duplicate link IDs and field names before a conflicting drain or task can be hidden. Store recovery uses the text copy and flags disagreement.",
+    "test": "tests/test-issue-4143-state-recovery.test.mjs"
+  },
+  "src/lib/telegram/state/state-lino.mjs": {
+    "digest": "44777869456601fa9f23fd59",
+    "reason": "Text reads require distinct decoded names and lossless scalar decoding. The state store can retry a damaged read and recover under the writer lock without silently discarding a running task.",
+    "test": "tests/test-issue-4143-state-recovery.test.mjs"
+  },
+  "src/lib/telegram/state/state-migrations.mjs": {
+    "digest": "ffa5686fbf203dc3c0a18ad5",
+    "reason": "Schema migration rejects unsupported versions without echoing arbitrary field contents. Migration and repair are serialized by the state store. The recovery test checks rejection and retry after an incomplete write.",
+    "test": "tests/test-issue-4143-state-recovery.test.mjs"
   },
   "src/lib/telegram/state/state-store.mjs": {
-    "digest": "a1a93bd954a315f8f27de952",
-    "reason": "Keep read errors distinct from missing or unparsable text. Refuse a write from a possibly stale mirror after a primary I/O failure. A failed optional mirror write leaves the text commit authoritative.",
-    "test": "tests/issue-4461-state-recovery.test.mjs"
+    "digest": "8026af8df61180b023d392a8",
+    "reason": "Keep read errors distinct from missing or unparsable text. Refuse a write from a possibly stale mirror after a primary I/O failure. A failed optional mirror write leaves the text commit authoritative. The state owner rejects malformed sections, task records and intake modes. Defaults are reserved for omitted fields. A writer checks the recovered text and mirror before reporting repair.",
+    "test": "tests/test-issue-4143-state-recovery.test.mjs"
   },
   "src/lib/telegram/state/uploads.mjs": {
     "digest": "82bc02f0d319b2d16bfe451b",

@@ -97,6 +97,7 @@ export function parseDoubletsExport(text) {
   const links = new Map();
   for (const line of String(text).split('\n')) {
     const match = /^\((\S+): (\S+) (\S+)\)$/.exec(line.trim());
+    if (match && links.has(match[1])) throw new Error('Duplicate binary state link');
     if (match) links.set(match[1], [match[2], match[3]]);
   }
   return links;
@@ -141,16 +142,17 @@ export function decodeDoublets(text, rootKey = LINO_STATE_ROOT) {
     try {
       if (kind === ARR) return list(body).map(value);
       if (kind === OBJ) {
-        return Object.fromEntries(
-          list(body).map(entry => {
-            if (isPoint(entry)) {
-              const name = leaf(entry);
-              return [name, name];
-            }
-            const [key, child] = get(entry);
-            return [leaf(key), value(child)];
-          })
-        );
+        const entries = list(body).map(entry => {
+          if (isPoint(entry)) {
+            const name = leaf(entry);
+            return [name, name];
+          }
+          const [key, child] = get(entry);
+          return [leaf(key), value(child)];
+        });
+        const record = Object.fromEntries(entries);
+        if (Object.keys(record).length !== entries.length) throw new Error('Duplicate binary state field');
+        return record;
       }
       throw new Error(`Unknown container ${kind}`);
     } finally {

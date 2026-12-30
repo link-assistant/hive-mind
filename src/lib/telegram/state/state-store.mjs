@@ -66,13 +66,20 @@ export function stringTreeToState(tree, key = null) {
 
 /** Fill defaults so readers never deal with missing sections. */
 export function normalizeBotState(state = {}) {
-  const intake = isPlainObject(state.intake) ? state.intake : {};
+  // Omitted sections are allowed in older documents. A malformed section
+  // must never be silently replaced by an accepting or empty snapshot.
+  for (const key of ['instance', 'intake', 'tasks', 'subscribers']) {
+    if (state[key] !== undefined && !isPlainObject(state[key])) throw new Error('Invalid bot state section ' + key);
+  }
+  if (Object.values(state.tasks ?? {}).some(task => !isPlainObject(task))) throw new Error('Invalid bot task record');
+  const intake = state.intake ?? {};
+  if (intake.state !== undefined && !INTAKE_STATES.includes(intake.state)) throw new Error('Invalid bot intake state');
   return {
     ...state,
-    instance: isPlainObject(state.instance) ? state.instance : {},
-    intake: { ...intake, state: INTAKE_STATES.includes(intake.state) ? intake.state : 'accepting' },
-    tasks: isPlainObject(state.tasks) ? state.tasks : {},
-    subscribers: isPlainObject(state.subscribers) ? state.subscribers : {},
+    instance: state.instance ?? {},
+    intake: { ...intake, state: intake.state ?? 'accepting' },
+    tasks: state.tasks ?? {},
+    subscribers: state.subscribers ?? {},
   };
 }
 

@@ -9,7 +9,7 @@ const migrations = [{ up: [{ add: 'version', value: 1 }] }];
 
 export function parseBotStateVersion(value) {
   const version = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
-  if (!Number.isInteger(version) || version < 0 || version > BOT_STATE_VERSION) throw new Error(`Unsupported bot state schema version ${JSON.stringify(value)} (supported: 0–${BOT_STATE_VERSION})`);
+  if (!Number.isInteger(version) || version < 0 || version > BOT_STATE_VERSION) throw new Error(`Unsupported bot state schema version ${Number.isSafeInteger(version) ? version : '(invalid)'} (supported: 0–${BOT_STATE_VERSION})`);
   return version;
 }
 

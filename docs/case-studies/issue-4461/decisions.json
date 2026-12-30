@@ -1553,9 +1553,9 @@
     "test": "tests/issue-4461-resume.test.mjs"
   },
   "src/lib/github/solve/results.mjs": {
-    "digest": "84ab33c5d0484d391a40cfd2",
-    "reason": "Require confirmed absence through the final page before auto attachment. Retain uncertain outcomes on failed reads or lost receipts. Require a resolved login and complete issue pages before attributing a reply, excluding tracked IDs and automation. Unknown authorship stays inconclusive and cannot authorize an upload.",
-    "test": "tests/issue-4461-comments.test.mjs"
+    "digest": "e2373d333340f1a10cad5d25",
+    "reason": "Require confirmed absence through the final page before auto attachment. Retain uncertain outcomes on failed reads or lost receipts. Require a resolved login and complete issue pages before attributing a reply, excluding tracked IDs and automation. Unknown authorship stays inconclusive and cannot authorize an upload. The solve verifier reads the explicit PR by number, checks host, project, branch and state, and requires a single recent match plus source readback when discovering by branch. Empty or truncated output, incomplete timestamps and contradictory identities stop selection before editing, transitioning or uploading. Only read commands use transient retries. Preserve the EOF class without publishing raw stderr.",
+    "test": "tests/issue-4461-result-target.test.mjs"
   },
   "src/lib/github/solve/session-comments.mjs": {
     "digest": "858fdbb5d1b7a7ac1c13106d",

@@ -1221,6 +1221,11 @@
     "reason": "Retain throttling evidence and absolute retry floors. Resolve wall-clock resets in the provider zone across daylight changes.",
     "test": "tests/issue-4461-retry.test.mjs"
   },
+  "src/lib/limits/visibility.mjs": {
+    "digest": "e2106b47ddf9b3139b181e2d",
+    "reason": "Ignore malformed optional meters without dropping usable primary windows. Reject partial numeric strings and non-boolean unlimited flags as proof of a positive balance.",
+    "test": "tests/issue-4461-limits.test.mjs"
+  },
   "src/lib/logging/bounded-read.mjs": {
     "digest": "d52c396824a002cae031cb90",
     "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace.",

@@ -51,3 +51,16 @@ test('compact figures precede fallback warnings and hide local diagnostics', asy
   assert.match(compact, /RAM\n⚠️ Reading unavailable/);
   assert.match(await render('/limits --detailed', limits), /CPU PSI/);
 });
+
+test('incomplete additional meters and malformed balances cannot break the rest of /limits or invent active plans', async () => {
+  const { hasDisplayableCodexLimits } = await import('../src/lib/limits/visibility.mjs');
+  for (const additionalRateLimits of [{}, [null], [false]]) {
+    assert.equal(hasDisplayableCodexLimits({ success: true, additionalRateLimits }), false);
+    const response = await render('/limits', { codex: { success: true, additionalRateLimits, usage: { allModels: { percentage: 100 } } } });
+    assert.match(response, /codex \(pending/);
+    assert.match(response, /100%/);
+  }
+  for (const credits of [{ unlimited: 'false' }, { balance: '12unknown' }, { balance: [3] }]) {
+    assert.equal(hasDisplayableCodexLimits({ success: true, credits }), false);
+  }
+});

@@ -12,7 +12,9 @@ export function hasPrimaryCodexLimits(result) {
 
 export function getDisplayableCodexMeters(result) {
   const primary = hasPrimaryCodexLimits(result);
-  return (result?.additionalRateLimits ?? []).filter(meter => {
+  if (!Array.isArray(result?.additionalRateLimits)) return [];
+  return result.additionalRateLimits.filter(meter => {
+    if (!meter || typeof meter !== 'object') return false;
     if (primary) return hasLimitPercentage(meter.allModels) && Number(meter.allModels.percentage) > 0;
     return [meter.currentSession, meter.allModels].some(hasLimitPercentage);
   });
@@ -20,8 +22,11 @@ export function getDisplayableCodexMeters(result) {
 
 export function hasPositiveCreditBalance(credits) {
   if (!credits) return false;
-  if (credits.unlimited) return true;
-  const numeric = Number.parseFloat(String(credits.balance ?? '0'));
+  if (credits.unlimited === true) return true;
+  if (credits.unlimited != null && credits.unlimited !== false) return false;
+  const { balance } = credits;
+  if (typeof balance !== 'number' && !(typeof balance === 'string' && /^\d+(?:\.\d+)?$/u.test(balance.trim()))) return false;
+  const numeric = Number(balance);
   return Number.isFinite(numeric) && numeric > 0;
 }
 

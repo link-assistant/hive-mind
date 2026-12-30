@@ -300,9 +300,20 @@ export async function prepareDockerIsolationStart(command, args, options) {
   if (options.killRecovery) startArgs.push('-e', 'HIVE_MIND_KILL_RECOVERY=1');
   const taskCommand = buildShellCommand(command, args);
   if (options.setupToken) startArgs.push('-e', 'HIVE_SETUP_ID=' + options.setupToken);
-  startArgs.push('--detached', '--session', sessionId, '--', buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed: true, token: options.setupToken, globalGitConfig: gitConfig.global }));
+  startArgs.push(...trackingArgs(options), '--detached', '--session', sessionId, '--', buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed: true, token: options.setupToken, globalGitConfig: gitConfig.global }));
   return { startArgs, gitConfig, providerProjection, launchEnv, mountTargets: resolvedMounts.map(mount => mount.target) };
 }
+// Before 0.38 an explicit ID could truncate the previous log. A fresh
+// container gets a new UUID and links its logs through the launcher store.
+// In-place resumes already append to the original execution.
+function trackingArgs({ startVersion, sessionId, previousExecutionUuid }) {
+  const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+  if (!uuid.test(sessionId) || !/^(?:[1-9]\d*\.|0\.(?:3[89]|[4-9]\d|\d{3,})\.)/.test(startVersion)) return [];
+  const args = ['--session-id', sessionId];
+  if (uuid.test(previousExecutionUuid) && previousExecutionUuid !== sessionId) args.push('--continues', previousExecutionUuid);
+  return args;
+}
+
 export async function buildDockerIsolationStartArgs(command, args = [], options = {}) {
   const { startArgs } = await prepareDockerIsolationStart(command, args, options);
   return startArgs;
@@ -312,7 +323,7 @@ export async function buildStartCommandArgs(command, args = [], options = {}) {
   if (backend === 'docker') {
     return await buildDockerIsolationStartArgs(command, args, { ...options, sessionId });
   }
-  return ['--isolated', backend, '--detached', '--session', sessionId, '--', (options.killRecovery ? 'export HIVE_MIND_KILL_RECOVERY=1; ' : '') + buildShellCommand(command, args)];
+  return ['--isolated', backend, ...trackingArgs(options), '--detached', '--session', sessionId, '--', (options.killRecovery ? 'export HIVE_MIND_KILL_RECOVERY=1; ' : '') + buildShellCommand(command, args)];
 }
 async function runStartCommand(binPath, startCommandArgs, env = process.env, signal, mark) {
   return await new Promise(resolve => {
@@ -577,11 +588,12 @@ export async function executeWithIsolation(command, args, options = {}) {
     return failLaunch(error, extra);
   };
   try {
+    const startVersion = await getStartCommandVersion({ verbose, binary: binPath });
     if (backend === 'docker') {
-      dockerStart = await prepareDockerIsolationStart(command, args, { ...effectiveOptions, supportsLabels: /^(?:[1-9]\d*\.|0\.(?:3[7-9]|[4-9]\d|\d{3,})\.)/.test(await getStartCommandVersion({ verbose, binary: binPath })), sessionId, setupToken, routerGrant, useRouter: Boolean(router), routerToken: router?.token ?? null, imageProvenance, resolveMountSources: resolveDockerIsolationMountSources });
+      dockerStart = await prepareDockerIsolationStart(command, args, { ...effectiveOptions, startVersion, supportsLabels: /^(?:[1-9]\d*\.|0\.(?:3[7-9]|[4-9]\d|\d{3,})\.)/.test(startVersion), sessionId, setupToken, routerGrant, useRouter: Boolean(router), routerToken: router?.token ?? null, imageProvenance, resolveMountSources: resolveDockerIsolationMountSources });
       startCommandArgs = dockerStart.startArgs;
     } else {
-      startCommandArgs = await buildStartCommandArgs(command, args, { ...effectiveOptions, sessionId });
+      startCommandArgs = await buildStartCommandArgs(command, args, { ...effectiveOptions, sessionId, startVersion });
     }
   } catch (error) {
     prepareMark('mounts');

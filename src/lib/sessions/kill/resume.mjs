@@ -250,7 +250,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
       newSessionId = runner.generateSessionId();
       const tool = sessionInfo?.tool || 'claude';
       if (await check()) return sessionInfo.stopRequestedByUser ? stopped() : fail('task-active');
-      const result = await runner.executeWithIsolation(launchCommand.binary || sessionInfo?.command || 'solve', launchCommand.args, { backend, sessionId: newSessionId, tool, verbose, killRecovery: true, rootSessionName: sessionInfo.rootSessionName || sessionName, containerResourceLimits: sessionInfo?.containerResourceLimits?.requested || null });
+      const result = await runner.executeWithIsolation(launchCommand.binary || sessionInfo?.command || 'solve', launchCommand.args, { backend, sessionId: newSessionId, previousExecutionUuid: sessionInfo.executionUuid, tool, verbose, killRecovery: true, rootSessionName: sessionInfo.rootSessionName || sessionName, containerResourceLimits: sessionInfo?.containerResourceLimits?.requested || null });
       if (!result?.success) {
         await notify({ phase: 'failed', attempt: plan.attempt, reason: result?.error || 'Automatic recovery could not start a fresh isolated session.' });
         return fail('start-failed');
@@ -428,5 +428,5 @@ export async function runKillRecoveryForCompletion({ locale = null, exitCode = n
     maxAttempts: recovery.maxAttempts,
     locale,
   });
-  return { recovery, section: recovery.resumed ? [section, recovery.executionUuid && `Recovery execution / log: ${recovery.executionUuid}`, options.sessionInfo?.recoveryContext?.note].filter(Boolean).join('\n') : section };
+  return { recovery, section: recovery.resumed ? [section, recovery.executionUuid && recovery.executionUuid !== recovery.sessionId && `Recovery execution / log: ${recovery.executionUuid}`, options.sessionInfo?.recoveryContext?.note].filter(Boolean).join('\n') : section };
 }

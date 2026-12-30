@@ -7,7 +7,7 @@
  * would have replaced the `📊 Session:` id the thread started with.
  *
  * Now the message stays "in progress" until the recovery session actually ends, the notice goes to
- * the pull request the session was started on, and the thread keeps its original session id.
+ * the pull request the session was started on, and the thread keeps its original message with the latest session id.
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -95,8 +95,8 @@ test('the monitor keeps an OOM-recovered session in progress on its pull request
     assert.doesNotMatch(first, /Work session failed/);
     // Issue #2408: a recovery in progress is a warning, and says how many recoveries it took.
     assert.match(first, /^⚠️ \*Work session still in progress: recovering from exit code 1 \(automatic recoveries: 1\)\*/);
-    assert.match(first, new RegExp(`📊 Session: \`${sessionName}\``));
-    assert.match(first, new RegExp(`🔁 Recovery session: \`${recoverySessionId}\``));
+    assert.doesNotMatch(first, new RegExp(`📊 Session: \`${sessionName}\``));
+    assert.match(first, new RegExp(`📊 Session: \`${recoverySessionId}\``));
 
     const initialEditCount = edits.length;
     // The recovery session finishes: the same message now reports the real outcome, under the same id.
@@ -110,8 +110,8 @@ test('the monitor keeps an OOM-recovered session in progress on its pull request
     assert.equal(finalEdit.messageId, 77, 'the original reply is edited');
     assert.match(finalEdit.message, /^⚠️ \*Work session finished successfully after automatic recovery \(automatic recoveries: 1\)\*/);
     assert.match(finalEdit.message, /⏱️ Duration: 2m \d+s/, 'the duration covers the whole work, not only the recovery session');
-    assert.match(finalEdit.message, new RegExp(`📊 Session: \`${sessionName}\``));
-    assert.match(finalEdit.message, new RegExp(`🔁 Recovery session: \`${recoverySessionId}\``));
+    assert.doesNotMatch(finalEdit.message, new RegExp(`📊 Session: \`${sessionName}\``));
+    assert.match(finalEdit.message, new RegExp(`📊 Session: \`${recoverySessionId}\``));
   } finally {
     resetSessionMonitorForTests();
     await fs.rm(logPath, { force: true });

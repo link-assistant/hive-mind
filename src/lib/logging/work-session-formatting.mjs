@@ -99,7 +99,7 @@ export function formatExecutingWorkSessionMessage({ sessionName = 'unknown', exe
   // line is omitted entirely when start-command reported no UUID, so a session
   // never carries an empty label.
   const executionLabel = text(locale, 'telegram.execution_label', 'Execution');
-  const executionInfo = executionUuid ? `\n🆔 ${executionLabel}: \`${executionUuid}\`` : '';
+  const executionInfo = executionUuid && executionUuid !== sessionName ? `\n🆔 ${executionLabel}: \`${executionUuid}\`` : '';
   // Issue #3326: `/fix` replaces the header with its live progress status.
   return `${header || text(locale, 'telegram.work_session_executing', '⏳ Executing...')}\n\n📊 ${sessionLabel}: \`${sessionName}\`${executionInfo}${isolationInfo}${details}`;
 }
@@ -141,7 +141,7 @@ export function formatFailedLaunchMessage({ commandName = 'command', sessionName
   const isolationLine = isolationBackend ? `\n🔒 ${isolationLabel}: \`${isolationBackend}\`` : '';
   const body = String(error ?? '').trim() || 'unknown error';
   const launchNote = listedInQueue ? text(locale, 'telegram.work_session_launch_failure_listed', 'The work session was not launched. See `/queue` for recent failures. `--list` shows executions recorded by start-command.') : text(locale, 'telegram.work_session_not_launched', 'The work session was not launched, so it has no log and is not listed by `--list`.');
-  const executionLine = executionUuid ? `\n🆔 ${text(locale, 'telegram.execution_label', 'Execution')}: \`${executionUuid}\`` : '';
+  const executionLine = executionUuid && executionUuid !== sessionName ? `\n🆔 ${text(locale, 'telegram.execution_label', 'Execution')}: \`${executionUuid}\`` : '';
   const notLaunched = sessionName && !executionUuid ? `\n\n${launchNote}` : '';
   const details = infoBlock ? `\n\n${infoBlock}` : '';
   return `${header}:${sessionLine}${executionLine}${isolationLine}\n\n\`\`\`\n${body}\n\`\`\`${notLaunched}${details}`;
@@ -322,16 +322,13 @@ export function formatSessionCompletionMessage({ sessionName, sessionInfo, statu
   const sessionLabel = text(messageLocale, 'telegram.session_label', 'Session');
   const isolationLabel = text(messageLocale, 'telegram.isolation_label', 'Isolation');
   const isolationInfo = sessionInfo?.isolationBackend ? `\n🔒 ${isolationLabel}: \`${sessionInfo.isolationBackend}\`` : '';
-  // Issue #2154: the completion reply is the last word the Telegram thread has
-  // on a task, and the handle an operator uses afterwards to fetch its log. Keep
-  // start-command's execution UUID (the one `$ --list` prints) next to the
-  // session UUID, so the finished task can still be found in the session list.
+  // Keep earlier handles in the session journal. A legacy launcher can
+  // still require a distinct current log handle. Never show the failed
+  // execution's handle as if it belonged to a replacement.
+  const current = resumedAs || sessionName || sessionInfo?.rootSessionName || 'unknown';
+  const executionUuid = resumedAs ? null : sessionInfo?.executionUuid || statusResult?.uuid;
   const executionLabel = text(messageLocale, 'telegram.execution_label', 'Execution');
-  const executionUuid = sessionInfo?.executionUuid || statusResult?.uuid || null;
-  // Issue #2408: a recovery launched fresh writes a new log, so name the earlier ones too.
-  const previousExecutions = (Array.isArray(sessionInfo?.previousExecutionUuids) ? sessionInfo.previousExecutionUuids : []).filter(uuid => uuid && uuid !== executionUuid);
-  const earlierExecutions = previousExecutions.length > 0 ? ` (${text(messageLocale, 'telegram.execution_earlier', 'earlier logs')}: ${previousExecutions.map(uuid => `\`${uuid}\``).join(', ')})` : '';
-  const executionInfo = executionUuid ? `\n🆔 ${executionLabel}: \`${executionUuid}\`${earlierExecutions}` : '';
+  const executionInfo = executionUuid && executionUuid !== current ? `\n🆔 ${executionLabel}: \`${executionUuid}\`` : '';
   // Issue #2301: after a recovery session the duration covers the whole work.
   const startTime = parseDateValue(sessionInfo?.rootStartTime) || parseDateValue(statusResult?.startTime) || parseDateValue(sessionInfo?.startTime) || observedEndTime;
   const endTime = parseDateValue(statusResult?.endTime) || observedEndTime;
@@ -343,17 +340,10 @@ export function formatSessionCompletionMessage({ sessionName, sessionInfo, statu
   if (sessionInfo?.resolvedIssueUrl) resolvedInfoBlock = appendIssueLine(resolvedInfoBlock, sessionInfo.resolvedIssueUrl, { locale: messageLocale });
   const details = resolvedInfoBlock ? `\n\n${resolvedInfoBlock}` : '';
 
-  // Issue #2301: the work keeps the id it was started with. A recovery session
-  // (see lib/sessions/kill/resume.mjs) runs under its own id, which is listed on
-  // its own line so the Telegram thread still names the session it began with.
-  const rootSessionName = sessionInfo?.rootSessionName || sessionName || 'unknown';
-  const recoverySessionName = resumedAs || (sessionName && sessionName !== rootSessionName ? sessionName : null);
-  const recoveryInfo = recoverySessionName && recoverySessionName !== rootSessionName ? `\n🔁 ${text(messageLocale, 'telegram.session_recovery_label', 'Recovery session')}: \`${recoverySessionName}\`` : '';
-
   const statusEmoji = statusEmojiOverride || (failed ? '❌' : '✅');
   let message = `${statusEmoji} *${statusText}*\n\n`;
   message += `⏱️ ${durationLabel}: ${formatSessionDurationSeconds(durationSeconds)}\n`;
-  message += `📊 ${sessionLabel}: \`${rootSessionName}\`${recoveryInfo}${executionInfo}${isolationInfo}${details}`;
+  message += `📊 ${sessionLabel}: \`${current}\`${executionInfo}${isolationInfo}${details}`;
 
   // Issue #594: --show-limits virtual option appends snapshot/delta sections
   // (Markdown code blocks) below the standard completion details.

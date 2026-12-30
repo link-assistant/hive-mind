@@ -35,20 +35,18 @@ export function parseRecoveryLogEvent(text) {
 }
 
 /** @telegram-markdown Telegram legacy-Markdown text (issue #3505). */
-export function formatRecoveryLifecycle({ worker = null, phase, attempt = null, sessionName = null, previousSession = null, executionUuid = null, at, startedAt = null, lastOutputAt = null, logAvailable = false, delayMs = null, exitCode = null, reason = null, nextSession = null, kind = 'container', outerTerminal = false } = {}) {
+export function formatRecoveryLifecycle({ worker = null, phase, attempt = null, sessionName = null, executionUuid = null, at, startedAt = null, lastOutputAt = null, logAvailable = false, delayMs = null, exitCode = null, reason = null, nextSession = null, kind = 'container', outerTerminal = false } = {}) {
   const titles = { superseded: '⚠️ Recovery attempt superseded', waiting: '⏳ Recovery scheduled', launching: '🔄 Recovery attempt launching — outcome pending', running: '🔄 Recovery attempt under monitoring — outcome pending', completed: '✅ Recovery attempt completed successfully', failed: '❌ Recovery attempt failed', stopped: '🛑 Recovery stopped by user', cancelled: '✅ Recovery cancelled — work already complete', unknown: '⚠️ Recovery session stopped — outcome unknown' };
   const title = phase === 'launching' && nextSession ? '🔄 Recovery launch accepted — outcome pending' : titles[phase] || titles.running;
   const lines = [`${title}${attempt && (!worker || kind === 'tool') ? ` (attempt ${attempt})` : ''}`, `Updated: ${escapeMarkdown(at)}`];
   if (worker && kind === 'container') lines.push('Attempt ' + (attempt + 1) + ' · recovery ' + attempt);
   if (startedAt) lines.push(`Attempt started: ${escapeMarkdown(startedAt)}`);
   if (['waiting', 'launching'].includes(phase)) {
-    previousSession = sessionName;
     sessionName = nextSession;
     if (!nextSession) executionUuid = null;
   }
   if (sessionName) lines.push(`Recovery session: ${escapeMarkdown(sessionName)}`);
-  if (previousSession) lines.push(`Previous session: ${escapeMarkdown(previousSession)}`);
-  if (executionUuid) lines.push(`Execution / log: ${escapeMarkdown(executionUuid)}`);
+  if (executionUuid && executionUuid !== sessionName) lines.push(`Execution / log: ${escapeMarkdown(executionUuid)}`);
   if (delayMs !== null) lines.push(`Waiting ${Math.round(delayMs / 1000)} seconds before launch.`);
   if (worker) lines.push(formatWorker(worker, Date.parse(at), phase === 'running'));
   if (phase === 'running' && !worker) {

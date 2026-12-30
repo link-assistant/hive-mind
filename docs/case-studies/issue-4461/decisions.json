@@ -145,9 +145,9 @@
     "test": "tests/issue-3533-host-interruption.test.mjs"
   },
   "src/lib/docker/isolation/index.mjs": {
-    "digest": "71af4be8b48d94d92db495eb",
-    "reason": "Only log effective resolved CPU and RAM after successful application behind the launch gate. Failed updates continue to abort setup.",
-    "test": "tests/issue-3048-cpu-admission.test.mjs"
+    "digest": "227da2b966faddf27d2a4e13",
+    "reason": "Keep failed resource updates fatal. Pass a shared execution ID and continuation only on start versions with collision refusal and a retrievable log chain.",
+    "test": "tests/issue-3530-identity.test.mjs"
   },
   "src/lib/docker/isolation/inventory.mjs": {
     "digest": "66b56befee06ce826d6d5838",
@@ -169,6 +169,11 @@
     "digest": "1422ba9c3a8b04c1dda8a98c",
     "reason": "Only a requested Codex trace preserves telemetry account fields. Existing credential masking and residual checks remain mandatory, ordinary logs still redact identifiers.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
+  },
+  "src/lib/logging/work-session-formatting.mjs": {
+    "digest": "98cc5137d2e3ea054d7454e6",
+    "reason": "Keep distinct current launcher handles for legacy logs while hiding redundant IDs and superseded aliases in Telegram.",
+    "test": "tests/issue-3530-identity.test.mjs"
   },
   "src/lib/prompts/task-memory.mjs": {
     "digest": "62322ec30502b96b41879011",

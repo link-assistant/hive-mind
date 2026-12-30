@@ -319,7 +319,8 @@ test('a fresh recovery launch keeps pointing at the earlier execution logs', asy
   assert.deepEqual(collectPreviousExecutionUuids({ executionUuid: '0760afb4' }, '0760afb4'), [], 'an in-place resume keeps one log');
 
   const message = formatSessionCompletionMessage({ sessionName: '2b185a46', observedEndTime: new Date(3600_000), sessionInfo: { startTime: new Date(0), rootSessionName: '6bf35d99', executionUuid: '88951cec', previousExecutionUuids: ['0760afb4'], killRecoveryResumed: true, killRecoveryAttempts: 1 }, exitCode: 0 });
-  assert.match(message, /🆔 Execution: `88951cec` \(earlier logs: `0760afb4`\)/);
+  assert.match(message, /🆔 Execution: `88951cec`/);
+  assert.doesNotMatch(message, /0760afb4|6bf35d99/);
 });
 
 test('the exit notifier does not post a second failure report after the loop posted one', () => {

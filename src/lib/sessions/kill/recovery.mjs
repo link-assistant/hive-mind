@@ -81,7 +81,7 @@ export function killRecoveryHeadline(cause) {
  * @param {string|null} [options.logUrl] - URL of the uploaded intermediate log
  * @returns {string} Markdown body
  */
-export function buildKillRecoveryNotice({ diagnosis = null, exitCode = null, sessionName = null, detectedAt = null, observedAt = null, policy = null, resumed = false, survived = false, oomEventOnly = false, deliberateStop = null, recoverySessionId = null, resumeCommand = null, attempt = null, maxAttempts = null, attachLogs = false, logAttached = false, logUrl = null } = {}) {
+export function buildKillRecoveryNotice({ diagnosis = null, exitCode = null, sessionName = null, detectedAt = null, endedAt = null, detectionDelayMs = null, observedAt = null, policy = null, resumed = false, survived = false, oomEventOnly = false, deliberateStop = null, recoverySessionId = null, resumeCommand = null, attempt = null, maxAttempts = null, attachLogs = false, logAttached = false, logUrl = null } = {}) {
   const cause = diagnosis?.cause || null;
   const stoppedByOperator = diagnosis?.stoppedByOperator === true;
   // Issue #2498: when solve stopped on its own (e.g. expired authentication),
@@ -109,7 +109,8 @@ export function buildKillRecoveryNotice({ diagnosis = null, exitCode = null, ses
   const facts = [];
   if (exitCode !== null && exitCode !== undefined) facts.push(`- **Exit code:** ${exitCode} (solve / container)`);
   if (observedAt) facts.push(`- **OOM event observed at:** ${observedAt} (first observed by the bot)`);
-  if (detectedAt) facts.push(`- **Detected at:** ${detectedAt}`);
+  if (endedAt) facts.push(`- **Exited at:** ${endedAt}`);
+  if (detectedAt) facts.push(`- **Detected at:** ${detectedAt}` + (detectionDelayMs === null ? '' : ' (delay ' + detectionDelayMs + ' ms)'));
   if (sessionName) facts.push(`- **Working session:** \`${sessionName}\``);
   if (diagnosis?.lastPhase) facts.push(`- **Last phase:** ${diagnosis.lastPhase}`);
   if (policy) facts.push(`- **On-kill policy:** \`${policy}\`${policy === ON_SESSION_KILL_RESUME ? ' (`--on-session-kill=resume`)' : ' (`--on-session-kill=report`)'}`);

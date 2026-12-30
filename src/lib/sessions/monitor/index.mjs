@@ -58,7 +58,7 @@ import { buildDiskDiagnosticsExtraSection, buildSubscriptionBlockedExtraSection 
 export { buildDiskDiagnosticsExtraSection, buildSubscriptionBlockedExtraSection };
 // Issue #2134: kill-cause diagnostics + the matching pull-request notice.
 import { captureAttemptLog } from '../../../recovery/attempt-log.mjs';
-import { argsIncludeAttachLogs, buildKillCompletionSections, announceKillOnPullRequest, hasContainerOomEvidence, startedPullRequestUrl } from './kill-sections.mjs';
+import { argsIncludeAttachLogs, recordTerminalObservation, buildKillCompletionSections, announceKillOnPullRequest, hasContainerOomEvidence, startedPullRequestUrl } from './kill-sections.mjs';
 import { runKillRecoveryForCompletion } from '../kill/resume.mjs';
 import { isDiskRefusedRecovery } from '../kill/resume.disk-retry.mjs';
 import { detectFailedInPlaceStart } from '../kill/resume.start-failure.mjs';
@@ -692,6 +692,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     return;
   }
   let stillRunning;
+  let terminalProbeAt;
   let exitCode = null;
   let statusResult = null;
   let resolvedStatus = null;
@@ -703,6 +704,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     // authoritative so completed screen sessions do not stay blocked.
     const state = await getIsolationSessionState(sessionName, sessionInfo, probeOptions);
     if (activeSessions.get(sessionName) !== sessionInfo || dockerControlsInFlight.has(sessionName)) return;
+    if (!state.running) terminalProbeAt = Date.now();
     if (sessionInfo.launchGate && (await reconcileLaunchGate(sessionInfo, { observe: options.observeLaunchGate }))) {
       logEvent('session_launch_observed', { sessionName, phase: sessionInfo.launchGate.phase, executionUuid: sessionInfo.executionUuid });
       await persistSessionSnapshot(sessionName, sessionInfo);
@@ -778,6 +780,16 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       }
     }
   }
+  if (stillRunning) delete sessionInfo.terminalObservation;
+  else {
+    const previous = sessionInfo.terminalObservation;
+    const observation = recordTerminalObservation(sessionInfo, statusResult, terminalProbeAt ?? Date.now());
+    if (previous?.identity !== observation.identity || previous.endedAt !== observation.endedAt) {
+      const { endedAt, detectedAt, detectionDelayMs } = observation;
+      logEvent('session_terminal_observed', { sessionName, executionUuid: sessionInfo.executionUuid, launchAttempt: sessionInfo.launchAttempt, endedAt, detectedAt, detectionDelayMs });
+      persistSessionSnapshot(sessionName, sessionInfo);
+    }
+  }
   if (sessionInfo.isolationBackend === 'docker' && (isSessionPaused(sessionInfo) || sessionInfo.pauseCardState === 'paused')) {
     await reportDockerPause({ bot, sessionName, sessionInfo, running: stillRunning, verbose, now: options.now, alertAfterMs: options.pauseAlertAfterMs, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
     if (isSessionPaused(sessionInfo)) return;
@@ -827,7 +839,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   }
   if (activeSessions.get(sessionName) !== sessionInfo) return;
   if (!stillRunning) {
-    const observedAt = Date.now();
+    const { detectedAtMs: observedAt, endedAt, detectedAt, detectionDelayMs } = sessionInfo.terminalObservation;
     console.log(`Session ${sessionName} has finished. Sending notification to chat ${sessionInfo.chatId}`);
     try {
       const decision = await (await import('../../../recovery/terminal.mjs')).readDecision({ ...sessionInfo, sessionName }, { home: options.homeDir });
@@ -1010,6 +1022,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       if (ciStopSection) subscriptionBlockedExtraSections.push(ciStopSection);
       // Share the diagnosis and final outcome across Telegram and GitHub (#2134, #4347).
       const killReport = await buildKillCompletionSections({
+        detectedAtMs: observedAt,
         sessionName,
         sessionInfo,
         statusResult,
@@ -1176,7 +1189,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         // A resumed worker takes ownership of the old card. Never leave a
         // stale completion edit queued against its replacement.
         if (bot.telegram.deliverCompletion && !killRecovery.resumed) {
-          const result = await bot.telegram.deliverCompletion(sessionName, { ...sessionInfo, observedAt, endedAt: statusResult?.endTime }, message);
+          const result = await bot.telegram.deliverCompletion(sessionName, { ...sessionInfo, observedAt, endedAt }, message);
           if (!result?.message_id) {
             const state = result?.pending || 'verify';
             if (sessionInfo.completionDelivery !== state) logEvent('session_completion_pending', { sessionName, state });
@@ -1210,7 +1223,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       retainStoppedDockerTask(sessionInfo, statusResult, dockerTaskContainerAction);
       if (delivered && markCompletionHandled(sessionInfo, { exitCode: finalExitCode, status: resolvedStatus })) {
         persistSessionSnapshot(sessionName, sessionInfo);
-        logEvent('session_completion_notified', { sessionName, ...(sessionInfo.executionUuid && { executionUuid: sessionInfo.executionUuid }), exitCode: finalExitCode ?? null, status: resolvedStatus || null, notifiedAt: sessionInfo.completionNotifiedAt });
+        logEvent('session_completion_notified', { sessionName, ...(sessionInfo.executionUuid && { executionUuid: sessionInfo.executionUuid }), exitCode: finalExitCode ?? null, status: resolvedStatus || null, endedAt, detectedAt, detectionDelayMs, notifiedAt: sessionInfo.completionNotifiedAt });
       }
       if (killReport.stopped || killReport.killed || killReport.survived || killReport.oomEventOnly) {
         if (memory?.range && memory.warningUrl) await finishMemoryTrace(sessionInfo, publicMemory);

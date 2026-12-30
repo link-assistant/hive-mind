@@ -304,3 +304,40 @@ test('launch acknowledgement is isolated per stream and absent on refused launch
   confirmToolStart();
   assert.deepEqual(seen.sort(), ['a', 'b']);
 });
+
+test('terminal timing separates exit, first detection, and later retries per attempt', async () => {
+  const { buildKillCompletionSections, recordTerminalObservation } = await import('../src/lib/sessions/monitor/kill-sections.mjs');
+  const { buildKillRecoveryNotice } = await import('../src/lib/sessions/kill/recovery.mjs');
+  const { taskStatus } = await import('../src/lib/telegram/messages/task-status.mjs');
+  const endedAt = '2026-12-29T23:43:28.417Z';
+  // Use the known exhaustion time as a simulated observation, an upper bound on the incident.
+  const detectedAt = '2026-12-29T23:48:34.208Z';
+  const detectedAtMs = Date.parse(detectedAt);
+  const sessionInfo = { sessionId: '27d5a167', executionUuid: '53946b31', launchAttempt: 6 };
+  const statusResult = { finishedAt: endedAt, oomKilled: true };
+  const report = await buildKillCompletionSections({ sessionInfo, statusResult, exitCode: 137, detectedAtMs });
+  assert.equal(report.detectedAt, detectedAt);
+  assert.equal(report.endedAt, endedAt);
+  assert.equal(report.detectionDelayMs, 305791);
+  const card = taskStatus('Failed\n' + 'x'.repeat(5000) + '\n' + report.sections.join('\n'));
+  for (const message of [card.text, buildKillRecoveryNotice(report)]) {
+    assert.ok(message.includes(endedAt));
+    assert.ok(message.includes(detectedAt));
+    assert.ok(message.includes('305791 ms'));
+  }
+  const synthetic = await buildKillCompletionSections({ sessionInfo, statusResult: { endTime: endedAt, endTimeSource: 'observed-at' }, exitCode: 137, detectedAtMs });
+  assert.equal(synthetic.endedAt, null);
+  assert.equal(synthetic.detectionDelayMs, null);
+  const timing = recordTerminalObservation(sessionInfo, statusResult, detectedAtMs);
+  const restored = deserializeSessionInfo(serializeSessionInfo(sessionInfo));
+  assert.deepEqual(recordTerminalObservation(restored, statusResult, detectedAtMs + 2000), timing);
+  restored.launchAttempt++;
+  const next = recordTerminalObservation(restored, {}, detectedAtMs + 3000);
+  assert.equal(next.detectedAtMs, detectedAtMs + 3000);
+  assert.equal(next.endedAt, null);
+  for (const endTime of ['invalid', '2027-01-01T00:00:00Z']) {
+    const skew = await buildKillCompletionSections({ sessionInfo, statusResult: { endTime }, exitCode: 137, detectedAtMs });
+    assert.equal(skew.detectionDelayMs, null);
+    assert.doesNotMatch(skew.sections.join('\n'), /delay/i);
+  }
+});

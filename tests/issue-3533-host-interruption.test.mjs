@@ -14,14 +14,16 @@ const bootId = 'dc89e7dd' + '1'.repeat(24);
 const next = '5'.repeat(32);
 const restart = { exitCode: 137, status: 'oom-killed', exitReason: 'memory-exhaustion (cgroup-oom-killer)', oomKilled: true, cgroupMemory: { oomKills: 5 }, options: { exitEvidence: { daemonRestart: true } }, endTime: '2026-10-18T15:01:03.000Z' };
 const task = () => ({ isolationBackend: 'docker', launchGate: { id: 'a'.repeat(64) }, startTime: '2026-10-18T06:28:35Z', oomEventObservedAt: earlier, hostHeartbeat: { bootId, at } });
-const diagnose = (sessionInfo, statusResult) => buildKillCompletionSections({ sessionInfo, statusResult: applyHostEvidence(sessionInfo, statusResult, statusResult.exitCode), exitCode: statusResult.exitCode, status: statusResult.status });
+const detected = '2026-10-18T15:02:00.000Z';
+const diagnose = (sessionInfo, statusResult) => buildKillCompletionSections({ detectedAtMs: Date.parse(detected), sessionInfo, statusResult: applyHostEvidence(sessionInfo, statusResult, statusResult.exitCode), exitCode: statusResult.exitCode, status: statusResult.status });
 test('launcher daemon restart beats sticky memory flags and stale exit reason across manager and monitor', async () => {
   assert.equal(memoryFailure(restart), false);
   assert.equal(hasMainOom(restart), false);
   assert.equal(classifyTaskFailure(restart, ''), 'daemon-restart');
   const report = await diagnose(task(), restart);
   assert.equal(report.diagnosis.cause, 'daemon-restart');
-  assert.equal(report.detectedAt, restart.endTime);
+  assert.equal(report.endedAt, restart.endTime);
+  assert.equal(report.detectedAt, detected);
   assert.match(report.sections.join(' '), /Docker daemon restart/);
   assert.equal((await diagnose({ ...task(), stopRequestedByUser: true }, restart)).stopped, true);
 });
@@ -45,7 +47,8 @@ test('shared hard reset takes precedence over daemon restart, survived OOM and o
   const report = await diagnose(info, { ...restart, exitCode: 255 });
   assert.equal(report.diagnosis.cause, 'host-reset');
   assert.equal(report.killed, true);
-  assert.equal(report.detectedAt, at);
+  assert.ok(report.diagnosis.summary.includes(at));
+  assert.equal(report.detectedAt, detected);
   assert.match(report.diagnosis.summary, /2 running tasks/);
   assert.match(report.sections.join(' '), /blender.*survived/i);
   assert.doesNotMatch(report.sections.join(' '), /normal limits|forced kill/i);

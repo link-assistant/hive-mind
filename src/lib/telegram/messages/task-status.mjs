@@ -11,7 +11,7 @@ export function taskStatus(text, plain = false) {
   const body = stripTelegramMarkdown(text);
   if (body.length <= TELEGRAM_TEXT_LIMIT) return { text: body };
   const lines = body.split('\n');
-  const priority = new Set(lines.slice(1).filter(line => /https?:\/\/|\/resume\b|hive-manager|^⚠|execution|session/i.test(line) && line.length <= 1024));
+  const priority = new Set(lines.slice(1).filter(line => /https?:\/\/|\/resume\b|hive-manager|^⚠|^(?:Exited|Detected) at:|execution|session/i.test(line) && line.length <= 1024));
   let footer = '\n…';
   for (const line of priority) {
     if (footer.length + line.length + 1 > TELEGRAM_TEXT_LIMIT - 512) continue;

@@ -25,6 +25,7 @@ import { classifySessionOutcome } from '../../logging/work-session-formatting.mj
 import { buildKillDiagnosticsSection, formatKillDiagnosticsSection, formatKillRecoverySection, KILL_CAUSE_FORCED_KILL, KILL_CAUSE_OUT_OF_MEMORY } from '../kill/diagnostics.mjs';
 import { stoppedAttempt } from '../../cli/tasks/failure-signature.mjs';
 import { hasMainOom, hasCgroupOom, infrastructureCause } from '../../../recovery/oom.mjs';
+import { END_TIME_SOURCE_OBSERVED_AT } from './unobserved-exit.mjs';
 import { getOomEventObservedAt } from './oom.mjs';
 import { resolveOnSessionKillPolicy } from '../kill/policy.mjs';
 import { describeObservedHostDisk } from './host-disk.mjs';
@@ -98,6 +99,27 @@ export function hasContainerOomEvidence({ sessionInfo = null, statusResult = nul
   return Boolean(getOomEventObservedAt(sessionInfo)) || hasCgroupOom(statusResult);
 }
 
+function terminalTiming(statusResult, detectedAtMs) {
+  const raw = statusResult?.endTimeSource === END_TIME_SOURCE_OBSERVED_AT ? statusResult?.finishedAt : (statusResult?.endTime ?? statusResult?.finishedAt);
+  const ended = typeof raw === 'number' ? new Date(raw).getTime() : Date.parse(raw);
+  const endedAt = Number.isFinite(ended) ? new Date(ended).toISOString() : null;
+  const detectionDelayMs = endedAt && detectedAtMs >= ended ? detectedAtMs - ended : null;
+  return { detectedAtMs, detectedAt: new Date(detectedAtMs).toISOString(), endedAt, detectionDelayMs };
+}
+
+// Keep the first terminal probe across slow diagnostics, delivery retries and
+// restarts. An in-place Docker resume may reuse both the name and UUID.
+export function recordTerminalObservation(info, statusResult, now) {
+  const identity = JSON.stringify([info.sessionId, statusResult?.uuid || info.executionUuid, info.launchAttempt, info.startTime]);
+  const previous = info.terminalObservation;
+  const same = previous?.identity === identity && Number.isSafeInteger(previous.detectedAtMs);
+  let timing = terminalTiming(statusResult, same ? previous.detectedAtMs : now);
+  if (same && !timing.endedAt && previous.endedAt) return previous;
+  if (same && previous.endedAt && previous.endedAt !== timing.endedAt) timing = terminalTiming(statusResult, now);
+  info.terminalObservation = { identity, ...timing };
+  return info.terminalObservation;
+}
+
 /**
  * Build the kill/recovery sections for a completed session.
  *
@@ -115,11 +137,11 @@ export function hasContainerOomEvidence({ sessionInfo = null, statusResult = nul
  * @param {Object} [options.env]
  * @returns {Promise<{sections: string[], diagnosis: Object|null, killed: boolean, recovered: boolean, oomEventOnly: boolean, deliberateStop: Object|null, policy: string|null, observedAt: string|null, skippedReason: string|null}>}
  */
-export async function buildKillCompletionSections({ sessionName, sessionInfo, statusResult = null, exitCode = null, status = null, pullRequestState = null, verbose = false, readFile = fs.readFile, env = process.env } = {}) {
+export async function buildKillCompletionSections({ detectedAtMs = Date.now(), sessionName, sessionInfo, statusResult = null, exitCode = null, status = null, pullRequestState = null, verbose = false, readFile = fs.readFile, env = process.env } = {}) {
   const empty = { sections: [], diagnosis: null, killed: false, survived: false, recovered: false, oomEventOnly: false, deliberateStop: null, policy: null, observedAt: null, skippedReason: null };
   try {
-    const ended = Date.parse(statusResult?.endTime || statusResult?.finishedAt);
-    const detectedAt = new Date(Number.isFinite(ended) ? ended : Date.now()).toISOString();
+    const timing = terminalTiming(statusResult, detectedAtMs);
+    const timestamps = [timing.endedAt && 'Exited at: ' + timing.endedAt, 'Detected at: ' + timing.detectedAt + (timing.detectionDelayMs === null ? '' : ' (delay ' + timing.detectionDelayMs + ' ms)')].filter(Boolean);
     const outcome = classifySessionOutcome({ exitCode, status });
     const observedAt = getOomEventObservedAt(sessionInfo);
     const infrastructure = infrastructureCause(statusResult);
@@ -144,14 +166,13 @@ export async function buildKillCompletionSections({ sessionName, sessionInfo, st
     const minByteOffset = sessionLogStartBytes(sessionInfo);
     if (infrastructure && !stop) {
       const host = statusResult.hostInterruption;
-      const last = host ? sessionInfo.hostHeartbeat.at : detectedAt;
-      const summary = host ? (infrastructure === 'host-reset' ? 'Host hard reset (no shutdown recorded)' : 'Host rebooted') + '. Monitoring resumed for ' + host.count + ' running task' + (host.count === 1 ? '' : 's') + '. Last heartbeat at ' + last + '.' : 'Killed by Docker daemon restart.' + (statusResult.exitEvidence?.daemonRestartSource === 'api' ? ' Docker reported multiple containers ending together.' : '');
+      const summary = host ? (infrastructure === 'host-reset' ? 'Host hard reset (no shutdown recorded)' : 'Host rebooted') + '. Monitoring resumed for ' + host.count + ' running task' + (host.count === 1 ? '' : 's') + '. Last heartbeat at ' + sessionInfo.hostHeartbeat.at + '.' : 'Killed by Docker daemon restart.' + (statusResult.exitEvidence?.daemonRestartSource === 'api' ? ' Docker reported multiple containers ending together.' : '');
       const evidence = [];
       if (host?.survivedVictim) evidence.push('Earlier OOM kill of ' + host.survivedVictim.task + ' at ' + host.survivedVictim.at + ', survived.');
       else if (event) evidence.push(observedAt && Date.parse(observedAt) < Date.parse(sessionInfo.hostHeartbeat?.at) ? 'Earlier container OOM observed at ' + observedAt + ', survived.' : 'A container OOM was recorded during this attempt. The victim is unknown.');
       const policy = resolveOnSessionKillPolicy({ argv: argvFromSessionArgs(sessionInfo?.args), env, sessionInfo, verbose });
       const deliberateStop = await detectDeliberateSolveStop(logPath, { readFile: readFile === fs.readFile ? null : readFile, verbose, minByteOffset });
-      return { ...empty, diagnosis: { cause: infrastructure, summary, evidence }, infrastructure, killed, policy, deliberateStop, detectedAt: last, sections: [summary, 'Detected at: ' + last, ...evidence] };
+      return { ...empty, diagnosis: { cause: infrastructure, summary, evidence }, infrastructure, killed, policy, deliberateStop, ...timing, sections: [summary, ...timestamps, ...evidence] };
     }
     const { section, diagnosis } = await buildKillDiagnosticsSection(logPath, {
       verbose,
@@ -193,7 +214,7 @@ export async function buildKillCompletionSections({ sessionName, sessionInfo, st
       // The session outlived the event — this is the warning the issue asks for.
       sections.push(formatKillRecoverySection({ cause: KILL_CAUSE_OUT_OF_MEMORY, observedAt, locale }));
     }
-    if (!survived) sections.push(`Detected at: ${detectedAt}`);
+    if (!survived) sections.push(...timestamps);
     if (!survived && observedAt) sections.push(`Earlier container OOM event first observed by the bot at ${observedAt}.`);
     if (oomEventOnly) sections.push(`⚠️ The container recorded an OOM event. The victim is unknown. The solver wrapper later reported exit code ${exitCode}.`);
     if (deliberateStop && killed) sections.push(`ℹ️ solve had already stopped on its own ("${deliberateStop.line}") before the process was killed, so it is not restarted automatically.`);
@@ -204,7 +225,7 @@ export async function buildKillCompletionSections({ sessionName, sessionInfo, st
     if (verbose) {
       console.log(`[VERBOSE] Session ${sessionName} kill reporting: killed=${killed} survived=${survived} oomEventOnly=${oomEventOnly} deliberateStop=${deliberateStop?.reason || 'none'} cause=${diagnosis?.cause || 'n/a'} policy=${policy}`);
     }
-    return { sections: sections.filter(Boolean), diagnosis, detectedAt, killed, survived, recovered: false, stopped: stop || diagnosis?.stoppedByOperator, oomEventOnly, deliberateStop, policy, observedAt };
+    return { sections: sections.filter(Boolean), diagnosis, ...timing, killed, survived, recovered: false, stopped: stop || diagnosis?.stoppedByOperator, oomEventOnly, deliberateStop, policy, observedAt };
   } catch (error) {
     if (verbose) {
       console.log(`[VERBOSE] Could not build kill sections for ${sessionName}: ${error?.message || error}`);
@@ -255,7 +276,7 @@ export async function uploadSessionLog(options) {
  * @param {Object} options
  * @returns {Promise<{posted: boolean, url: string|null, skipped: string|null, logUploaded: boolean}>}
  */
-export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, sessionInfo, diagnosis, exitCode = null, observedAt = null, detectedAt = null, policy = null, recovered = false, oomEventOnly = false, deliberateStop = null, resumed = false, recoverySessionId = null, attempt = null, maxAttempts = null, resumeCommand = null, runCommand = spawnCapture, attachLog = defaultAttachLog, attemptLog = undefined, attachOptions = {}, verbose = false } = {}) {
+export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, sessionInfo, diagnosis, exitCode = null, observedAt = null, detectedAt = null, endedAt = null, detectionDelayMs = null, policy = null, recovered = false, oomEventOnly = false, deliberateStop = null, resumed = false, recoverySessionId = null, attempt = null, maxAttempts = null, resumeCommand = null, runCommand = spawnCapture, attachLog = defaultAttachLog, attemptLog = undefined, attachOptions = {}, verbose = false } = {}) {
   const skip = reason => ({ posted: false, url: null, skipped: reason, logUploaded: false });
   // Issue #2301: a session started on a pull request URL has no *linked* pull
   // request to look up — the pull request is the one it was started on.
@@ -300,6 +321,8 @@ export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, s
     observedAt,
     policy,
     survived: recovered,
+    endedAt: !recovered ? endedAt : null,
+    detectionDelayMs,
     detectedAt: !recovered ? detectedAt : null,
     oomEventOnly,
     deliberateStop,

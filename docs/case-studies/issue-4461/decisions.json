@@ -1590,8 +1590,8 @@
   },
   "src/lib/sessions/kill/recovery.mjs": {
     "digest": "6c64aa84ebd6913e8fec0a72",
-    "reason": "Name quota refusals separately from capacity failures in the original and recovered notices.",
-    "test": "tests/task-memory-4446.test.mjs"
+    "reason": "Name quota refusals separately from capacity failures in the original and recovered notices. PR kill facts separate the exit from first detection and skip delay under clock skew.",
+    "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/kill/resume.in-place.mjs": {
     "digest": "dc7db8327d31ed7f3212d244",
@@ -1659,8 +1659,8 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/index.mjs": {
-    "digest": "8e20f74d7227b60de5a8c436",
-    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup.",
+    "digest": "0b151491311625144698ce2d",
+    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch.",
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
@@ -1669,9 +1669,9 @@
     "test": "tests/issue-2917-docker.test.mjs"
   },
   "src/lib/sessions/monitor/kill-sections.mjs": {
-    "digest": "e43fa49cb1ea5ae063f57226",
-    "reason": "Known infrastructure exits use the last heartbeat or exit time and keep survived OOMs separate.",
-    "test": "tests/issue-3533-host-interruption.test.mjs"
+    "digest": "bb53c35807fd5d2bce4d2090",
+    "reason": "Known infrastructure exits use the last heartbeat or exit time and keep survived OOMs separate. The detection clock is independent of the launcher and any earlier heartbeat. Missing or observational exit times never imply a measured lag.",
+    "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/launch-state.mjs": {
     "digest": "fa8a697f3456b3f7a625e46b",
@@ -1684,9 +1684,9 @@
     "test": "tests/issue-2408-oom-recovery-reporting.test.mjs"
   },
   "src/lib/sessions/monitor/oom.mjs": {
-    "digest": "56d2ed7b9ce8d2d35b68f2a5",
-    "reason": "The monitor distinguishes an observed memory event from termination. Recheck footers, ordinary exit and backend liveness before requesting recovery.",
-    "test": "tests/issue-2408-restart-paths.test.mjs"
+    "digest": "b5120588a0b378b4e1cc4aeb",
+    "reason": "The monitor distinguishes an observed memory event from termination. Recheck footers, ordinary exit and backend liveness before requesting recovery. A status query clock cannot establish when an OOM victim exited. Retain unknown exit time when no footer or launcher timestamp exists.",
+    "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/pull-request.mjs": {
     "digest": "c00fb05bb60e89a4aad00258",
@@ -1765,8 +1765,8 @@
   },
   "src/lib/sessions/store.mjs": {
     "digest": "439315325e2247b2662772ac",
-    "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278).",
-    "test": "tests/recovery-4446.test.mjs"
+    "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278). The snapshot preserves terminal probe timing through restarts. A new launch cannot inherit the earlier observation.",
+    "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/task-links.mjs": {
     "digest": "2e317b53640a77d011c65041",
@@ -1830,8 +1830,8 @@
   },
   "src/lib/telegram/messages/task-status.mjs": {
     "digest": "4d4212e128cebcca3a77591d",
-    "reason": "Cap the sanitized task card before dispatch and retry a parse refusal once as a plain edit. No continuation or send fallback. Direct progress, pause and recovery edits verify the bounded rendered card and immutable target before latching. A stale, boolean or partial response cannot advance delivery. Require the saved topic on returned edits, without forwarding the send-only topic option to the API.",
-    "test": "tests/issue-4452-recovery.test.mjs"
+    "reason": "Cap the sanitized task card before dispatch and retry a parse refusal once as a plain edit. No continuation or send fallback. Direct progress, pause and recovery edits verify the bounded rendered card and immutable target before latching. A stale, boolean or partial response cannot advance delivery. Require the saved topic on returned edits, without forwarding the send-only topic option to the API. Oversized task edits prioritize exit and observation facts within the single card.",
+    "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/telegram/messages/telegram-command-execution.mjs": {
     "digest": "7e01551ee87295008699e762",

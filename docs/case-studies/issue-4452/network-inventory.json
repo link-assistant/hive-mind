@@ -14,7 +14,7 @@
   ".github/workflows/links.yml": "deeeaad712466459 attachment=3 automation=6 checks=5",
   ".github/workflows/native-claude-auth-experiment.yml": "094101f69fc924c6 attachment=1 automation=5 checks=1 http=1 identity=5",
   ".github/workflows/release-preflight.yml": "0f5c048c555707ee automation=3 checks=1 image=1",
-  ".github/workflows/release.yml": "f45b8173d23423b6 agent=2 attachment=36 automation=88 bot=2 checks=14 hosting=17 http=22 identity=23 image=142 package=38 telemetry=3",
+  ".github/workflows/release.yml": "7c5b1bec8ffdb094 agent=6 attachment=37 automation=89 bot=2 checks=14 hosting=17 http=22 identity=23 image=142 package=38 telemetry=3",
   ".github/workflows/security.yml": "ba7a9e4f30e0d7fc attachment=2 automation=14 checks=7 package=11",
   ".github/workflows/sentry-source-maps.yml": "9eb606e3ce63b69e attachment=5 automation=4 http=1 identity=2 package=1 telemetry=2",
   ".github/workflows/upstream-agents.yml": "3696c764cc80120c agent=11 attachment=2 automation=13 http=1 identity=5 image=4 package=8",

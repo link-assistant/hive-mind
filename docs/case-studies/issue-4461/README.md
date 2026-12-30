@@ -42,3 +42,19 @@ The locked agent-commander 0.26.0 monitor is tested separately from its launcher
 A successful Git hook can still change the staged files. The publisher records the blob IDs of the sanitized copies and checks the commit contents and changed paths before pushing that revision. A mismatch or interruption can leave a directory named `hive-mind-publication-check` in the Git directory. Subsequent development log publications stop until the commit is reviewed.
 
 First check for an active publisher. Inspect the local history, staged changes and the evidence in private. If a commit contains unexpected bytes, prevent any push of that commit or its descendants and preserve the workspace. After verifying that the history is safe to publish and no publisher is running, remove only the empty verification directory. The separate `hive-mind-pending-evidence` marker still requires confirmed retrieval of the retained objects.
+
+### Reviewing dependencies
+
+From the repository root after `npm ci --ignore-scripts`, run the following with an authenticated GitHub CLI. Check exit status before replacing any baseline.
+
+```sh
+node experiments/issue-4461/dependency-sources.mjs > /tmp/owners.json &&
+  mv /tmp/owners.json docs/case-studies/issue-4461/dependency-sources.json
+node experiments/issue-4461/upstream-signals.mjs --live > /tmp/upstream-report.json
+```
+
+Inspect source changes and the CI artifact `upstream-report`. The first field for each dependency is the GitHub repository, followed by the sorted versions. Check for transfers or different owners across versions since the lookup uses one manifest per package. The initial inventory contains 512 names across the tracked npm locks and dependency freshness checks. Two need separate review. The manifest for `@dotenvx/providers` lacks a source URL and `libphonenumber-js` points to GitLab.
+
+For each changed repository, review the indicated release tags and issue numbers against the callers, imports, failure modes and supported versions. Record a regression test or explain why the change cannot affect this project. Treat unavailable and empty responses as gaps. In the first sample, 27 of 357 repositories had neither releases nor open issues in the response. Sampling up to three recent releases and five most reacted-to open issues can miss relevant changes. The report stores fingerprints of notes and issue content to detect edits without copying upstream text. Version drift fails the check. Upstream changes are reported for review and do not by themselves indicate incompatible behavior.
+
+After review, refresh the sample with `node experiments/issue-4461/upstream-signals.mjs --live --snapshot`, check for missing sources, and save the JSON to `docs/case-studies/issue-4461/upstream-signals.json`. Format both JSON files with Prettier before committing.

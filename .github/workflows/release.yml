@@ -213,6 +213,19 @@ jobs:
           echo "Running secretlint credential scan..."
           npm run check:secrets
           echo "Secret scan passed"
+      - name: Compare dependency sources, upstream release notes and popular issues
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node --test tests/issue-4461-dependencies.test.mjs
+          node experiments/issue-4461/upstream-signals.mjs --live > "$RUNNER_TEMP/upstream-report.json"
+      - name: Retain the dependency review report
+        uses: actions/upload-artifact@v7
+        with:
+          name: upstream-report
+          path: ${{ runner.temp }}/upstream-report.json
+          if-no-files-found: error
+          retention-days: 14
   check-file-line-limits:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -210,9 +210,11 @@ async function runCodex(attempts, { verbose = false } = {}) {
       assert.ok(index < attempts.length, 'unexpected extra codex run');
       return {
         result: { code: attempts[index].code ?? 1 },
+        kill: () => true,
+        waitForExit: async () => (attempts[index].unconfirmed ? null : { code: null, signal: 'SIGTERM' }),
         async *stream() {
           for (const chunk of attempts[index].chunks) yield { type: chunk.stream ?? 'stdout', data: Buffer.from(chunk.text) };
-          yield { type: 'exit', code: attempts[index].code ?? 1 };
+          if (!attempts[index].omitExit) yield { type: 'exit', code: attempts[index].code ?? 1 };
         },
       };
     };
@@ -292,8 +294,50 @@ test('executeCodexCommand gives up after the configured resumes and reports the 
 
 test('lib/agents/tools/codex.mjs wires the guard into the stream loop and the retry path', () => {
   const source = fs.readFileSync(new URL('../src/lib/agents/tools/codex.mjs', import.meta.url), 'utf8');
-  assert.match(source, /createCodexTurnGuard\(\{ limits: codexTurnLimits, counters: codexTurnGuardCounters, stopSession: async \(\) => execCommand\?\.kill\?\.\('SIGTERM'\)/);
+  assert.match(source, /createCodexTurnGuard\(\{ limits: codexTurnLimits, counters: codexTurnGuardCounters, stopSession: stopCodexSession/);
   assert.match(source, /await codexTurnGuard\.observeStdout\(output\);/);
   assert.match(source, /await codexTurnGuard\.observeStderr\(errorOutput\);/);
   assert.match(source, /codexContinuationPrompt = continuation\.prompt;\n\s+return await executeWithRetry\(\);/);
+});
+
+test('concurrent budget checks reserve a single stop before waiting for diagnostics', async () => {
+  let stops = 0;
+  let clock = 0;
+  const guard = createCodexTurnGuard({ limits: limits({ maxTurnMinutes: 1 }), counters: { truncation: 0, splits: 0 }, stopSession: async () => ++stops, log: async () => {}, now: () => clock });
+  await guard.observeStdout(ndjson({ type: 'turn.started' }));
+  clock = 2 * MINUTE;
+  await Promise.all([guard.observeStdout(''), guard.observeStderr('')]);
+  assert.equal(stops, 1);
+});
+
+test('a rejected stop is visible and cannot authorize a continuation', async () => {
+  const logs = [];
+  const guard = createCodexTurnGuard({ limits: limits(), counters: { truncation: 0, splits: 0 }, stopSession: async () => false, log: async line => logs.push(line) });
+  await guard.observeStderr(toolResult(500));
+  assert.equal(guard.getStopReason(), null);
+  assert.match(logs.join(' '), /stop.*unconfirmed/iu);
+});
+
+test('overflow and embedded tool text cannot change turn limits or exhaust a budget', () => {
+  assert.deepEqual(resolveCodexTurnLimits({ env: { HIVE_MIND_CODEX_MAX_TURN_SPLITS: '9'.repeat(350) } }), CODEX_TURN_GUARD_DEFAULTS);
+  const budget = createCodexTurnBudget({ maxTurnInputTokens: 100 });
+  budget.observeStdout(ndjson({ type: 'turn.started' }));
+  budget.observeStderr('tool output event.kind=response.completed input_token_count=300\n');
+  assert.equal(budget.check(), null);
+  budget.observeStderr(responseCompleted('codex_otel.log_only', '9'.repeat(350)));
+  assert.equal(budget.check(), null);
+  budget.observeStderr(responseCompleted('codex_otel.log_only', 110));
+  assert.equal(budget.check().tokens, 110);
+});
+
+test('a completed turn without a process exit cannot be reported as successful', async () => {
+  const { result } = await runCodex([{ chunks: [started, succeeded], omitExit: true }]);
+  assert.equal(result.success, false);
+});
+
+test('a synthetic interruption without native exit cannot start a second runner', async () => {
+  const { result, calls } = await runCodex([{ chunks: [started, { stream: 'stderr', text: toolResult(300) }, truncated], unconfirmed: true }]);
+  assert.equal(result.success, false);
+  assert.equal(calls.length, 1);
+  assert.match(result.result, /interruption could not be verified/u);
 });

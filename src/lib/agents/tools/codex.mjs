@@ -801,7 +801,7 @@ const runTask = async (params, taskEnv) => {
         await log(formatAligned('🍴', 'Fork:', forkedRepo, 2));
       }
       await log(`\n${formatAligned('▶️', 'Streaming output:', '')}\n`);
-      let exitCode = 0;
+      let exitCode = null;
       let signal = null;
       let stderrError = null;
       let limitReached = false;
@@ -815,19 +815,21 @@ const runTask = async (params, taskEnv) => {
         filterAuthErrors(text, source, () => {
           revoked = true;
         });
+      let interrupted = false;
+      const stopCodexSession = async () => {
+        if (!execCommand?.kill || interrupted) return false;
+        interrupted = true;
+        return execCommand.kill('SIGTERM') !== false;
+      };
       const baseBranchCommandIntervention = createPullRequestBaseBranchCommandIntervention({
         expectedBaseBranch,
         prNumber,
         log,
         toolLabel: 'Codex',
-        stopSession: async () => {
-          if (!execCommand?.kill) return false;
-          execCommand.kill('SIGTERM');
-          return true;
-        },
+        stopSession: stopCodexSession,
       });
-      const toolCallLoopGuard = createToolCallLoopGuard({ log, limit: resolveRepeatedToolCallLimit({ argv }), stopSession: async () => execCommand?.kill?.('SIGTERM') }); // Issue #2316; opt-in since #2395
-      codexTurnGuard = createCodexTurnGuard({ limits: codexTurnLimits, counters: codexTurnGuardCounters, stopSession: async () => execCommand?.kill?.('SIGTERM'), log }); // Issue #4079
+      const toolCallLoopGuard = createToolCallLoopGuard({ log, limit: resolveRepeatedToolCallLimit({ argv }), stopSession: stopCodexSession }); // Issue #2316; opt-in since #2395
+      codexTurnGuard = createCodexTurnGuard({ limits: codexTurnLimits, counters: codexTurnGuardCounters, stopSession: stopCodexSession, log }); // Issue #4079
       codexTurnGuard.start();
       let codexJsonState = {
         sessionId: null,
@@ -916,7 +918,14 @@ const runTask = async (params, taskEnv) => {
         }
       }
       if (argv.verbose) for (const line of codexStderrLog.end()) await log(line, { stream: 'stderr' });
-      codexTurnGuard.end();
+      await codexTurnGuard.end();
+      // command-stream publishes a synthetic exit on kill. The native process
+      // must relinquish the checkout before any retry or continuation.
+      if (interrupted) {
+        const exit = await execCommand.waitForExit?.();
+        if (!Number.isInteger(exit?.code) && !exit?.signal) throw new Error('Codex interruption could not be verified. Inspect the previous process before resuming.');
+      }
+      if (exitCode === null) throw new Error('Codex stream ended without a process exit. Inspect the previous process before resuming.');
       const cgroupAfter = getCgroupMemory();
       const lastSample = await stopSampling?.();
       if (exitCode !== 0) await trace?.publish();
@@ -1144,7 +1153,7 @@ const runTask = async (params, taskEnv) => {
       }
       return buildRunResult({ success: true, pluginProvisioning });
     } catch (error) {
-      codexTurnGuard?.end();
+      await codexTurnGuard?.end();
       const routerError = (await routerStream?.close({ cancel: true })) || resolveRouterAuthenticationError(error, { tool: 'codex', env: codexEnv, cwd: tempDir });
       if (routerError) return { success: false, sessionId, routerAuthViolation: routerError.routerAuthViolation, errorInfo: { hasError: true, message: routerError.message }, result: routerError.message };
       // Don't report auth errors to Sentry as they are user configuration issues

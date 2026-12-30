@@ -1,5 +1,7 @@
 // Account events use Telegram's signed dialog IDs, not bare channel IDs.
 // https://core.telegram.org/api/bots/ids
+import { isDeepStrictEqual } from 'node:util';
+
 const tag = value => String(value?._ ?? value?.className).toLowerCase();
 function id(value) {
   const n = typeof value === 'string' && /^-?\d+$/.test(value) ? Number(value) : value;
@@ -68,5 +70,16 @@ export function matchesAccountRoute(event, params, account, td) {
 }
 
 export function matchesTdReceipt(params, message) {
+  const input = params.input_message_content;
+  if (input?._ === 'inputMessageText') {
+    if (message?.content?._ !== 'messageText' || typeof input.text?.text !== 'string' || message.content.text?.text !== input.text.text) return false;
+    const wanted = input.text.entities ?? [];
+    const actual = message.content.text.entities ?? [];
+    if (!Array.isArray(wanted) || !Array.isArray(actual)) return false;
+    // Automatically detected entities can be added. Hidden targets must
+    // agree in both directions even when the visible text is unchanged.
+    if (wanted.some(entity => !actual.some(found => isDeepStrictEqual(found, entity)))) return false;
+    if (actual.some(entity => ['textEntityTypeTextUrl', 'textEntityTypeMentionName'].includes(entity?.type?._) && !wanted.some(found => isDeepStrictEqual(found, entity)))) return false;
+  }
   return message?._ === 'message' && !message.sending_state && id(message.chat_id) === id(params.chat_id) && tdTopic(message) === tdTopic(params) && message.topic_id?._ === params.topic_id?._ && tdReply(message) === tdReply(params);
 }

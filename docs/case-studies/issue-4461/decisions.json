@@ -186,7 +186,7 @@
   },
   "scripts/check-lifecycle-cases.mjs": {
     "digest": "3b46677f2d6a0e88f64aa95b",
-    "reason": "Require one passing TAP record per lifecycle, tool, host, transport and fix checkpoint. A missing log, failed case, directive or duplicate cannot prove recovery. Require explicit admission, live progress, completion, stale receipt and cancellation cases.",
+    "reason": "Require one passing TAP record per lifecycle, tool, host, transport and fix checkpoint. A missing log, failed case, directive or duplicate cannot prove recovery. Require explicit admission, live progress, completion, stale receipt and cancellation cases. Include contradictory receipts for each account adapter and the direct reminder path in the enforced TAP cases.",
     "test": "tests/issue-4461-inventory.test.mjs"
   },
   "scripts/check-network-recovery.sh": {
@@ -1837,6 +1837,21 @@
     "digest": "167d5ed4d0befb49a4432ee5",
     "reason": "Require verified RAM, CPU and disk before restarting a memory casualty without changing normal admission defaults.",
     "test": "tests/issue-3530-recovery-admission.test.mjs"
+  },
+  "src/lib/telegram/state/account-routing.mjs": {
+    "digest": "e894e6f9f937e306e5b539ec",
+    "reason": "Account intake rejects ambiguous peer/reply fields. TDLib requires final routing and matching formatted text including hidden destinations before the outbox can advance. Contradictions require readback.",
+    "test": "tests/issue-4452-adapters.test.mjs"
+  },
+  "src/lib/telegram/state/acknowledgements.mjs": {
+    "digest": "d82ebe7e7adfb1a3a75965e3",
+    "reason": "Intake binds only a matching card and recipient route. A stale reply stays unbound. Atomic reminder claims cap attempts, and a failed markup edit warns without resending the original.",
+    "test": "tests/issue-4452-traffic.test.mjs"
+  },
+  "src/lib/telegram/state/adapters.mjs": {
+    "digest": "5be8146d7bad6706e6303c55",
+    "reason": "Telegram account recovery keeps ambiguous sends for readback. A native acknowledgement cannot override a contradictory message with its ID. Transport drift and conflicting identities stop dispatch.",
+    "test": "tests/issue-4452-adapters.test.mjs"
   },
   "src/lib/telegram/state/archive.mjs": {
     "digest": "7a1030b04fad278a93626f14",

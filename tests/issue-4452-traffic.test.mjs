@@ -1110,3 +1110,22 @@ test('Telegram caption receipts require the requested content for each album pos
   assert.equal(matchesMessage(message, album, false, 'sendMediaGroup', null, { index: 1 }), false);
   assert.equal(matchesMessage(rendered, album, false, 'sendMediaGroup', null, { index: 1 }), true);
 });
+
+test('stale direct reply cannot bind a recipient acknowledgement or trigger reminders', async t => {
+  const state = await fixture(t);
+  await state.store.acknowledgements.request(
+    {
+      ...update(2),
+      chat: { id: 42 },
+      from: { id: 42 },
+      botInfo: { id: 10 },
+      reply: async () => ({ ...update(500, 'old').message, from: { id: 10, is_bot: true }, reply_to_message: { message_id: 2 } }),
+    },
+    'new'
+  );
+  state.time += hour;
+  const consumer = await state.open();
+  await consumer.acknowledgements.remind(10, async () => state.writes.push('reminder'));
+  assert.deepEqual(state.writes, []);
+  assert.equal(consumer.health().events.acknowledgements[0].state, 'sending');
+});

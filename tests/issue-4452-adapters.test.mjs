@@ -66,7 +66,7 @@ for (const kind of accounts)
         if (td) return { _: 'message', chat_id: 7, id: 5, sending_state: { _: 'messageSendingStatePending' } };
         throw Object.assign(new Error('lost response'), { code: 'ECONNRESET' });
       }
-      if (td) return { _: 'message', chat_id: 7, id: 18 };
+      if (td) return { _: 'message', chat_id: 7, content: { _: 'messageText', text: request.input_message_content.text }, id: 18 };
       return { updates: [{ _: 'updateMessageID', random_id: request.params.random_id, id: 18 }] };
     }
     const adapter = { kind, protocol: td ? 'tdlib' : 'mtproto', client: { invoke }, invoke };
@@ -105,7 +105,7 @@ function accountFixture(kind, effects) {
   async function invoke(request) {
     effects.push(request);
     if (effects.length === 1) throw Object.assign(new Error('lost response'), { code: 'ECONNRESET' });
-    if (td) return { _: 'message', chat_id: 7, id: 18, topic_id: request.topic_id };
+    if (td) return { _: 'message', chat_id: 7, content: { _: 'messageText', text: request.input_message_content.text }, id: 18, topic_id: request.topic_id };
     return { updates: [{ _: 'updateMessageID', random_id: request.params.random_id, id: 18 }] };
   }
   const adapter = { kind, protocol: protocols[kind], invoke, client: { invoke } };
@@ -502,7 +502,7 @@ for (const kind of accounts)
 test('TDLib receipt for a different topic cannot complete a reply', async t => {
   const { store } = await fixture(t);
   const { adapter, parts } = accountFixture('tdl', []);
-  adapter.client.invoke = async () => ({ _: 'message', chat_id: 7, id: 18, topic_id: { _: 'messageTopicForum', forum_topic_id: 9 } });
+  adapter.client.invoke = async request => ({ _: 'message', chat_id: 7, content: { _: 'messageText', text: request.input_message_content.text }, id: 18, topic_id: { _: 'messageTopicForum', forum_topic_id: 9 } });
   const client = store.account(10, adapter);
   client.enqueue('topic', [parts[0]]);
   await client.recover();
@@ -676,4 +676,45 @@ test('teleproto never replays an ambiguous send as a media download retry', asyn
   await client.recover();
   assert.equal(client.status('write').status, 'verify');
   assert.deepEqual(calls, ['messages.sendMessage']);
+});
+
+for (const kind of accounts) {
+  test(kind + ' keeps contradictory content unresolved without replaying or advancing', async t => {
+    const { store, clock } = await fixture(t);
+    const { adapter, parts } = accountFixture(kind, []);
+    let sends = 0;
+    const invoke = async request => {
+      sends++;
+      return kind === 'tdl'
+        ? { _: 'message', chat_id: 7, id: 18, topic_id: request.topic_id, content: { _: 'messageText', text: { text: 'on' } } }
+        : {
+            updates: [
+              { _: 'updateMessageID', random_id: request.params.random_id, id: 18 },
+              { _: 'updateNewMessage', message: { _: 'message', id: 18, message: 'old' } },
+            ],
+          };
+    };
+    adapter.client.invoke = adapter.invoke = invoke;
+    const client = store.account(10, adapter);
+    client.enqueue('stale', parts);
+    await client.recover();
+    clock.time += 60000;
+    await client.recover();
+    assert.equal(client.status('stale').status, 'verify');
+    assert.equal(client.status('stale', 1).attempts, 0);
+    assert.equal(sends, 1);
+  });
+}
+
+test('TDLib text receipts reject a changed hidden destination', async t => {
+  const { store } = await fixture(t);
+  const { adapter, parts } = accountFixture('tdl', []);
+  const entity = url => ({ _: 'textEntity', offset: 0, length: 3, type: { _: 'textEntityTypeTextUrl', url } });
+  const wanted = entity('https://example.com/new');
+  parts[0].input_message_content.text.entities = [wanted];
+  adapter.client.invoke = async request => ({ _: 'message', chat_id: 7, topic_id: request.topic_id, id: 18, content: { _: 'messageText', text: { text: 'one', entities: [entity('https://example.com/old')] } } });
+  const client = store.account(10, adapter);
+  client.enqueue('wrong-link', [parts[0]]);
+  await client.recover();
+  assert.equal(client.status('wrong-link').status, 'verify');
 });

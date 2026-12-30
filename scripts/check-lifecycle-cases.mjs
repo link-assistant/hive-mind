@@ -15,6 +15,10 @@ export const requiredCases = [
   'a failed stop acknowledgement cannot strand other matching attempts',
   'every registered host, solve tool, adapter and backend returns a complete lifecycle contract',
   'all registered Telegram transports have explicit contracts',
+  'stale direct reply cannot bind a recipient acknowledgement or trigger reminders',
+  ...Object.keys(protocols)
+    .filter(kind => protocols[kind] !== 'bot')
+    .map(kind => kind + ' keeps contradictory content unresolved without replaying or advancing'),
   'remaining repair budget and a prior dependency error survive interruption',
   ...['ci-cd after ci', 'update-all-dependencies after ci', 'all after solve-1', 'all after ack-2', 'all after solve-3'].map(step => 'retained /fix --' + step),
   ...Object.keys(defaultModels).map(tool => tool + ' native observation and commander stream retain typed sleep until the matching result'),

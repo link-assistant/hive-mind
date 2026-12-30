@@ -29,7 +29,7 @@ export function acknowledgementStore(db, now, transaction) {
     });
     const target = { ...(business && { business_connection_id: business }), message_thread_id: topic, reply_to_message_id: ctx.message.message_id };
     const response = await ctx.reply(text, { ...target, reply_markup: { inline_keyboard: [[{ text: 'Acknowledge', callback_data: token }]] } });
-    if (matchesMessage(response, { ...target, chat_id: ctx.chat.id }, false, 'sendMessage', ctx.botInfo.id)) bindAcknowledgement(db, ctx.botInfo.id, token, { ...target, chat_id: ctx.chat.id }, response.message_id);
+    if (matchesMessage(response, { ...target, text, chat_id: ctx.chat.id }, false, 'sendMessage', ctx.botInfo.id)) bindAcknowledgement(db, ctx.botInfo.id, token, { ...target, chat_id: ctx.chat.id }, response.message_id);
     return response;
   }
   async function receive(ctx) {

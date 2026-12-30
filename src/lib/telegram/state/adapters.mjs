@@ -93,7 +93,14 @@ export function accountOutbox({ db, transaction, now, retentionDays }) {
         const tag = value => value?._ ?? value?.className;
         const mappings = result?.updates?.filter?.(item => ['updateMessageID', 'UpdateMessageID'].includes(tag(item)) && String(item.random_id ?? item.randomId) === intent.randomId);
         const id = mappings?.length ? mappings[0].id : ['updateShortSentMessage', 'UpdateShortSentMessage'].includes(tag(result)) ? result.id : null;
-        return Number.isSafeInteger(id) && id > 0 && !mappings?.some(item => item.id !== id) ? { status: 'confirmed', receipt: { messageId: id } } : { status: 'unknown' };
+        if (!Number.isSafeInteger(id) || id <= 0 || mappings?.some(item => item.id !== id)) return { status: 'unknown' };
+        // Some native replies only acknowledge the random ID. When Telegram
+        // also returns the message, contradictory content invalidates the ID.
+        for (const update of result.updates ?? []) {
+          if (!['updateNewMessage', 'UpdateNewMessage', 'updateNewChannelMessage', 'UpdateNewChannelMessage'].includes(tag(update))) continue;
+          if (update.message?.id === id && update.message.message !== intent.params.message) return { status: 'unknown' };
+        }
+        return { status: 'confirmed', receipt: { messageId: id } };
       },
     };
     function enqueue(operation, parts) {

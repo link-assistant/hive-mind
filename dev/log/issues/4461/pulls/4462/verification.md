@@ -136,3 +136,9 @@ The local test environment has no Docker socket or live deployment records. CI s
 
 - 892f3eb14. Three quota controls reproduced a late lease result, interference with a different worker's poll time and unsafe diagnostics. The focused set passed 30 checks. `issue-4446-recheck.test.mjs` uses a real manager subprocess and simulated Docker responses. It rejects stale, replaced and non-Codex workers. A provider-side subscription change and live worker activity after refresh remain unverified.
 - [Dependency CI for #4457](../../../4457/pulls/4462/README.md) and [maintenance for #4458](../../../4458/pulls/4462/README.md) passed 69 focused checks together at 805e90e5a. GitHub mutations were simulated.
+
+### Delivery scheduling and audit follow-up
+
+- a6e5eb298. A repeated bot warning in two files counted three observations for two distinct timestamps. An expired failure was hidden by an execution without a session. Both cases failed before the change. The audit, monitor, quota and event-index checks passed 31 tests. Uncertain journal matches retain an overlap flag.
+- 6d0ccefaf. The inventory accepted removal of a final failure path and a reference to a test file with no active tests. Five focused checks passed after the change. Static checks do not verify execution or completeness of historical triage.
+- c614aa027. [Run 52653004167](https://github.com/link-assistant/hive-mind/actions/runs/52653004167/job/162944314163) failed at lines 58644–58646 and 76364–76366. A separate chat still missed its help response. An isolated regression held eight sends to one chat and observed zero replies to another. The fix limits each destination to two operations before acquiring one of six service slots. The separate chat received both parts of help with the original eight-second observation interval and one-second stall budget. The watchdog now stubs agy as well. Both watchdog checks and 108 related checks passed locally. This uses a simulated Telegram API.

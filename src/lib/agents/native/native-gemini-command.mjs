@@ -18,6 +18,14 @@ export async function verifyNativeGeminiCommand({ command = 'gemini', searchPath
     const entrypoint = await fs.realpath(bin);
     const root = path.dirname(path.dirname(entrypoint));
     if (!root.endsWith(path.sep + path.join('@google', 'gemini-cli')) || path.relative(root, entrypoint) !== 'bundle/gemini.js') throw refuse();
+    // Legacy generations retained the upstream package name and version.
+    if (
+      await fs.lstat(path.join(root, '.hive-native-package.json')).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+        return null;
+      })
+    )
+      throw refuse();
     const file = path.join(root, 'package.json');
     const handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {

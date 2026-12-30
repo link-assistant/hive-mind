@@ -348,6 +348,7 @@
   "src/lib/agents/native/native-auth-docker.mjs": "4c1e3d105e197494 identity=6 image=5",
   "src/lib/agents/native/native-codex-command.mjs": "44f836710fdefb07 agent=1 dependency=3 identity=1",
   "src/lib/agents/native/native-gemini-command.mjs": "7485711cf232e4bc agent=2 dependency=3 identity=1",
+  "src/lib/agents/native/verify-image-command.mjs": "0f184ec024a26ef6 agent=1",
   "src/lib/agents/opencode/task-config.mjs": "d24ad578a79d4ad2 agent=2 dependency=3 package=1 process=3",
   "src/lib/agents/plugin-cache.mjs": "22b898978ec4565d dependency=2 process=7",
   "src/lib/agents/repeated-tool-call-breaker.mjs": "07b368086856e7b4 agent=1 bot=5 checks=1 dependency=1 process=1",

@@ -271,6 +271,7 @@ assert.equal(parseCliVersion('unknown'), null);
   const commands = [];
   const run = async (command, args) => {
     commands.push([command, ...args].join(' '));
+    if (command === 'bun' && args[0] === 'pm') return { stdout: `@openai/codex@${installed.codex}\n` };
     if (args[0] === '--version') {
       if (!(command in installed)) throw new Error(`spawn ${command} ENOENT`);
       return { stdout: `${command} ${installed[command]}\n` };

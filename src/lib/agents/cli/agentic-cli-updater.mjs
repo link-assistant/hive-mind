@@ -255,12 +255,16 @@ export const readInstalledCliVersion = async (target, { run = execFileAsync, tim
     return owner.version;
   }
 
-  try {
-    const result = await run(imageStockCommand(target, env) ?? target.binary, ['--version'], { encoding: 'utf8', timeout: timeoutMs });
-    const version = parseCliVersion(`${result?.stdout ?? ''}${result?.stderr ?? ''}`);
-    if (version) return version;
-  } catch {
-    // A broken entry point is exactly why the package-manager fallback exists.
+  // A legacy mounted agent can execute arbitrary code even for --version.
+  // These two upstream packages expose their versions through package metadata.
+  if (!['codex', 'gemini'].includes(target.id)) {
+    try {
+      const result = await run(imageStockCommand(target, env) ?? target.binary, ['--version'], { encoding: 'utf8', timeout: timeoutMs });
+      const version = parseCliVersion(`${result?.stdout ?? ''}${result?.stderr ?? ''}`);
+      if (version) return version;
+    } catch {
+      // A broken entry point is exactly why the package-manager fallback exists.
+    }
   }
 
   try {

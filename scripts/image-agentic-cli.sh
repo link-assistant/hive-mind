@@ -10,11 +10,12 @@ case "$tool" in
       echo "Unsupported split Codex storage. Back up the selected profile, migrate it to CODEX_HOME and unset the split selectors." >&2
       exit 1
     fi
+    hive_src=$(hive-source)
+    node "$hive_src/lib/agents/native/verify-image-command.mjs" "$tool" "/home/box/.bun/bin/$tool"
     case "${1-}" in
       -V|--version|-h|--help|update) exec /home/box/.bun/bin/codex "$@" ;;
     esac
     if [[ ${CODEX_HOME:-$HOME/.codex} == "$HOME/.codex" ]]; then
-      hive_src=$(dirname "$(dirname "$(readlink -f "$(command -v hive)")")")
       sqlite_config=$(node "$hive_src/codex-state/operator.mjs")
       export CODEX_SQLITE_HOME="$HOME/.codex/.hive-mind-sqlite"
       stock_args=(-c cli_auth_credentials_store=file
@@ -39,6 +40,8 @@ case "$tool" in
       echo "Unsupported split Gemini storage. Back up the selected profile, migrate it to ~/.gemini and unset the split selectors." >&2
       exit 1
     fi
+    hive_src=$(hive-source)
+    node "$hive_src/lib/agents/native/verify-image-command.mjs" "$tool" "/home/box/.bun/bin/$tool"
     ;;
   opencode)
     case "${1-}" in

@@ -134,6 +134,11 @@
     "test": "tests/test-issue-1834-thinking-block-recovery.mjs",
     "removeWhen": "Verify supported releases resume these transcripts directly."
   },
+  "src/lib/agents/cli/agentic-cli-updater.mjs": {
+    "digest": "6ed24cc3a1f76a58579cc6c9",
+    "reason": "Use package metadata and the Bun inventory without invoking unknown Codex or Gemini executables.",
+    "test": "tests/issue-4461-image-command.test.mjs"
+  },
   "src/lib/agents/codex/failure-trace.mjs": {
     "digest": "a7d24d9903be78b1227b39f5",
     "reason": "Capture only when logs were requested, default missing visibility to private, withhold incomplete copies and report upload failures independently of the solver result.",
@@ -143,6 +148,16 @@
     "digest": "ad4b0d4e2b92a871fdca5d60",
     "reason": "Treat SIGKILL with a fresh comparable cgroup delta as probable CLI OOM and preserve the unknown cause without it.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
+  },
+  "src/lib/agents/native/native-gemini-command.mjs": {
+    "digest": "5892aa701f94bde5e7df8ca9",
+    "reason": "Refuse legacy generations even if their package name and version still match. Only an absent marker is allowed.",
+    "test": "tests/issue-4461-image-command.test.mjs"
+  },
+  "src/lib/agents/native/verify-image-command.mjs": {
+    "digest": "828e10d653d8ecfa8df5a0fa",
+    "reason": "Reject unverified image launchers before probing or executing and tell operators how to reinstall.",
+    "test": "tests/issue-4461-image-command.test.mjs"
   },
   "src/lib/agents/tools/codex.mjs": {
     "digest": "ad6ec7033d5fe8266da7dafb",

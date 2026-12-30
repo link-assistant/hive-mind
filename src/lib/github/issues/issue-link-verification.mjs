@@ -35,7 +35,7 @@ export async function ghJson(run, args) {
 /** Read all pages, with each page in a separate array. */
 export const ghPaginated = async (run, endpoint) => {
   const pages = await ghJson(run, ['api', endpoint, '--paginate', '--slurp']);
-  if (!Array.isArray(pages) || pages.some(page => !Array.isArray(page))) throw new Error(`Invalid paginated response: ${endpoint}`);
+  if (!Array.isArray(pages) || !pages.length || pages.some(page => !Array.isArray(page))) throw new Error(`Invalid paginated response: ${endpoint}`);
   return pages.flat();
 };
 

@@ -1970,8 +1970,8 @@
   },
   "src/lib/automation/automation-stop-reporting.mjs": {
     "digest": "48b3507cda7eb075b6a50fcb",
-    "reason": "Bound restart attempts after unstarted checks and avoid suggesting a code repair for runner capacity failures. Keep reopening instructions specific to verified closure and separate dependency evidence from labels. After the caller reconciles held notices, verify the new write against the target and text. Return failed delivery separately from the original stop and never retry an ambiguous write blindly.",
-    "test": "tests/issue-4461-merge-notice.test.mjs"
+    "reason": "Bound restart attempts after unstarted checks and avoid suggesting a code repair for runner capacity failures. Keep reopening instructions specific to verified closure and separate dependency evidence from labels. After the caller reconciles held notices, verify the new write against the target and text. Return failed delivery separately from the original stop and never retry an ambiguous write blindly. Render bounded, escaped acceptance evidence independently from explicit dependency links and distinguish feedback read failures from incomplete work. The Bun merge-notice probe checks the resulting HTML.",
+    "test": "tests/issue-4461-registry.test.mjs"
   },
   "src/lib/automation/billing-limit-stop.mjs": {
     "digest": "547d5ead5a3926ba3c17260a",
@@ -2826,15 +2826,25 @@
     "reason": "Branch discovery accepts non-hash suffixes and exact issue tokens. Reject control characters and integers that could round to another issue on conversion. A parse failure returns null and cannot authorize a PR or issue mutation.",
     "test": "tests/solve-auto-continue-detection-1895.test.mjs"
   },
+  "src/lib/github/issues/completion.mjs": {
+    "digest": "c9337f28401c1b01c8673f2f",
+    "reason": "Read paged feedback with bounded issue concurrency. A missing page, anonymous or repeated row or provider failure blocks acceptance. Expose the classified cause without returning stderr. The report remains opt-in.",
+    "test": "tests/issue-4461-registry.test.mjs"
+  },
   "src/lib/github/issues/issue-link-verification.mjs": {
-    "digest": "c801fb323664d089974150d9",
-    "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence. Ready label setters use the single attempt option to reconcile uncertain outcomes before any retry. Read retries retain their existing budget.",
-    "test": "tests/issue-4461-ready.test.mjs"
+    "digest": "66e2e8d4996bf836ddc75f3d",
+    "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence. Ready label setters use the single attempt option to reconcile uncertain outcomes before any retry. Read retries retain their existing budget. Slurped REST responses must have at least one page even when no feedback or children exist.",
+    "test": "tests/issue-4461-registry.test.mjs"
   },
   "src/lib/github/issues/issue-pr-ownership.mjs": {
     "digest": "571c164a5c64a380aeaa5f19",
     "reason": "Bound and cache parent reads per discovery. A missing parent leaves the PR counted. Reject malformed and unavailable ownership evidence during worker selection. Only matching GitHub URLs and PR numbers may select branch data.",
     "test": "tests/issue-4461-hive-evidence.test.mjs"
+  },
+  "src/lib/github/issues/issue-requirements.mjs": {
+    "digest": "dbb9627d26205ae20f19b6ea",
+    "reason": "Bind structured acceptance to head and source digest. Report unverified verification bullets per issue including when the report is missing. Reject empty or placeholder evidence. A blocked criterion halts identical restarts and neither green checks nor a closing reference verify a live run.",
+    "test": "tests/issue-4461-registry.test.mjs"
   },
   "src/lib/github/issues/post-merge-issue-closing.mjs": {
     "digest": "7fd89602f2518d853dbce372",
@@ -2963,8 +2973,8 @@
   },
   "src/lib/github/merge/merge-prerequisites.mjs": {
     "digest": "de9ea874f7b3ce75360c66be",
-    "reason": "Keep explicit automation independent of free-form merge instructions while honoring structured prerequisites. Scope orders to the referenced clause. Missing pages, unreadable dependencies and unmerged PRs hold readiness. Use canonical provider links outside escaped evidence.",
-    "test": "tests/issue-4461-merge.test.mjs"
+    "reason": "Keep explicit automation independent of free-form merge instructions while honoring structured prerequisites. Scope orders to the referenced clause. Missing pages, unreadable dependencies and unmerged PRs hold readiness. Use canonical provider links outside escaped evidence. Use a bounded excerpt specific to each notice type and preserve the original declaration excerpt limit.",
+    "test": "tests/issue-4461-registry.test.mjs"
   },
   "src/lib/github/merge/merge.mjs": {
     "digest": "eb21cefcafac7563c700eb0b",

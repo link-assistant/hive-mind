@@ -277,14 +277,14 @@ const describeReference = reference => `[${reference.owner}/${reference.repo}#${
 
 // Never copy a partial Markdown construct into a status. Keep canonical links
 // outside the bounded, single-line excerpt and truncate by Unicode code point.
-export function evidenceText(value) {
+export function evidenceText(value, limit = 180) {
   const chars = Array.from(
     String(value)
       .replace(/https?:\/\/[^\s)]+/gi, '[link]')
       .replace(/\s+/gu, ' ')
       .trim()
   );
-  return (chars.length > 180 ? chars.slice(0, 180).join('') + '…' : chars.join('')).replace(/[&<>\\*`_[\]~|@]/gu, c => '&#' + c.codePointAt(0) + ';').replace(/:\/\//g, '&#58;//');
+  return (chars.length > limit ? chars.slice(0, limit).join('') + '…' : chars.join('')).replace(/[&<>\\*`_[\]~|@]/gu, c => '&#' + c.codePointAt(0) + ';').replace(/:\/\//g, '&#58;//');
 }
 
 export const formatPrerequisitesForComment = prerequisites =>

@@ -618,7 +618,7 @@
   "src/lib/github/issues/issue-auto-close.mjs": "585466862fa59e65 attachment=1",
   "src/lib/github/issues/issue-link-verification.mjs": "2febfc304602df11 agent=1 dependency=2 hosting=9 http=22 identity=2 process=2",
   "src/lib/github/issues/issue-pr-ownership.mjs": "36a34e174d20a8be hosting=1",
-  "src/lib/github/issues/issue-requirements.mjs": "16e0072a610a7051 dependency=1 http=2",
+  "src/lib/github/issues/issue-requirements.mjs": "ef71ea68ef1250f1 attachment=1 checks=1 dependency=1 http=2",
   "src/lib/github/issues/post-merge-issue-closing.mjs": "70a1977a02f8d361 checks=1 hosting=3 http=9 identity=2",
   "src/lib/github/issues/pull-request-issue-url.mjs": "34fb505ba1f0cfbc http=2 process=1",
   "src/lib/github/issues/requirements.mjs": "3b0d584168e08fe9 hosting=2 process=3",

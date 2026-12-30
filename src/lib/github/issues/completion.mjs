@@ -1,3 +1,4 @@
+import { networkFailure } from '../../network/policy.mjs';
 import { conversationPath } from '../../git-hosting/context.mjs';
 /**
  * Completion evidence boundary for issue-scoped merges (issue #2406), layered
@@ -8,22 +9,37 @@ import { closedIssueBlocker } from '../solve/closed-issue.mjs';
 import { isRequirementsReportEnabled } from '../../prompts/issue-completion.mjs';
 import { buildRequirementsBlocker, evaluateRequirementsReport, extractExplicitRequirements, requirementFeedback, requirementSourceDigest } from './issue-requirements.mjs';
 
+async function readFeedback(run, endpoint) {
+  const rows = await ghPaginated(run, endpoint);
+  const seen = new Set();
+  for (const row of rows) {
+    const id = row?.id;
+    if (seen.has(String(id)) || !((Number.isSafeInteger(id) && id > 0) || (typeof id === 'string' && id.trim())) || !(typeof row.body === 'string' || (row.body === null && endpoint.endsWith('/reviews')))) throw new Error('Invalid requirement feedback');
+    seen.add(String(id));
+  }
+  return rows;
+}
+
 /**
  * For each required issue: its explicit acceptance criteria and a digest of
  * the issue, its comments, and the pull request conversation, inline comments
  * and reviews. Issues already read by the link check are not read again.
  */
 export async function fetchRequirementSources({ owner, repo, prNumber, issues, run = runLinkGh }) {
-  const feedback = (await Promise.all([ghPaginated(run, `${conversationPath(owner, repo, prNumber)}`), ghPaginated(run, `repos/${owner}/${repo}/pulls/${prNumber}/comments`), ghPaginated(run, `repos/${owner}/${repo}/pulls/${prNumber}/reviews`)])).flat();
-  const requirements = await Promise.all(
-    issues.map(async entry => {
-      const source = entry.issue || (await ghJson(run, ['api', `repos/${entry.owner}/${entry.repo}/issues/${entry.number}`]));
-      if (!source || source.pull_request || source.number !== entry.number || typeof source.title !== 'string' || (typeof source.body !== 'string' && source.body !== null)) throw new Error(`Invalid issue response for ${issueKey(entry)}`);
-      const comments = await ghPaginated(run, `repos/${entry.owner}/${entry.repo}/issues/${entry.number}/comments`);
-      const texts = [source.body || '', ...requirementFeedback([...comments, ...feedback]).map(comment => comment.body)];
-      return { owner: entry.owner, repo: entry.repo, number: entry.number, sourceDigest: requirementSourceDigest({ title: source.title, body: source.body || '', comments, feedback }), explicitRequirements: [...new Set(texts.flatMap(extractExplicitRequirements))] };
-    })
-  );
+  const feedback = (await Promise.all([readFeedback(run, `${conversationPath(owner, repo, prNumber)}`), readFeedback(run, `repos/${owner}/${repo}/pulls/${prNumber}/comments`), readFeedback(run, `repos/${owner}/${repo}/pulls/${prNumber}/reviews`)])).flat();
+  const requirements = [];
+  for (let index = 0; index < issues.length; index += 4) {
+    const batch = await Promise.all(
+      issues.slice(index, index + 4).map(async entry => {
+        const source = entry.issue || (await ghJson(run, ['api', `repos/${entry.owner}/${entry.repo}/issues/${entry.number}`]));
+        if (!source || source.pull_request || source.number !== entry.number || typeof source.title !== 'string' || (typeof source.body !== 'string' && source.body !== null)) throw new Error(`Invalid issue response for ${issueKey(entry)}`);
+        const comments = await readFeedback(run, `repos/${entry.owner}/${entry.repo}/issues/${entry.number}/comments`);
+        const texts = [source.body || '', ...requirementFeedback([...comments, ...feedback]).map(comment => comment.body)];
+        return { owner: entry.owner, repo: entry.repo, number: entry.number, sourceDigest: requirementSourceDigest({ title: source.title, body: source.body || '', comments, feedback }), explicitRequirements: [...new Set(texts.flatMap(extractExplicitRequirements))] };
+      })
+    );
+    requirements.push(...batch);
+  }
   return { requirements };
 }
 
@@ -65,7 +81,8 @@ export async function checkIssueCompletionBeforeMerge({ owner, repo, prNumber, i
     if (!blocker && verbose) await logger(`Requirements verified for ${requirements.length} issue(s) at ${headSha}`, { verbose: true });
     return { blocker: blocker || closure, snapshot, headSha, requirements };
   } catch (error) {
-    await logger(`Could not verify issue completion before merge: ${error.message}`, { level: 'warning' });
-    return { blocker: buildRequirementsBlocker([error.message], 'issue_completion_verification_failed'), snapshot: null, headSha: null };
+    const detail = `Could not read complete issue or review evidence (${networkFailure(error).code}).`;
+    await logger(detail, { level: 'warning' });
+    return { blocker: buildRequirementsBlocker([detail], 'issue_completion_verification_failed'), snapshot: null, headSha: null };
   }
 }

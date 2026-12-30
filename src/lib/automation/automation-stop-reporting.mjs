@@ -24,6 +24,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2144
  */
 
+import { evidenceText } from '../github/merge/merge-prerequisites.mjs';
 import { AUTOMATION_STOPPED_MARKER, AUTO_MERGE_BLOCKED_MARKER, SOLUTION_DRAFT_FAILED_MARKER, postTrackedComment } from '../github/comments/tool-comments.mjs';
 
 export { AUTOMATION_STOPPED_MARKER, AUTO_MERGE_BLOCKED_MARKER };
@@ -304,6 +305,7 @@ export const buildAutomationStopComment = ({ reason, mode = null, message = null
  * @returns {string} markdown comment body
  */
 export const buildAutoMergeBlockedComment = ({ blockers = [], issueNumber = null }) => {
+  const completionReasons = ['incomplete_issue_requirements', 'issue_completion_verification_failed'];
   const reasons = blockers.filter(Boolean);
   const closure = reasons.find(blocker => blocker.reason === 'issue_closed');
   const ready = reasons.length === 1;
@@ -315,10 +317,17 @@ export const buildAutoMergeBlockedComment = ({ blockers = [], issueNumber = null
       .replace(/[*_`<>[\]\\]/g, '')
       .trim();
     sections.push('', `- **${label}** (\`${blocker.reason}\`)`);
+    const completion = completionReasons.includes(blocker.reason);
+    let remaining = 40000;
     for (const detail of blocker.details || []) {
-      sections.push(`  - ${String(detail).replace(/\s+/g, ' ').trim()}`);
+      const text = completion ? evidenceText(String(detail).replace(/\*\*/g, ''), 640) : String(detail).replace(/\s+/g, ' ').trim();
+      if (completion && (remaining -= text.length + 5) < 0) {
+        sections.push('  - Additional criteria omitted. Review the full requirements report and issue feedback.');
+        break;
+      }
+      sections.push(`  - ${text}`);
     }
-    if (blocker !== closure && blocker.resolution) {
+    if (!completion && blocker !== closure && blocker.resolution) {
       sections.push(`  - ➡️ ${blocker.resolution}`);
     }
   }
@@ -334,9 +343,11 @@ export const buildAutoMergeBlockedComment = ({ blockers = [], issueNumber = null
   // Issue #2335: so are links GitHub does not recognize or could not confirm.
   const descriptionReasons = ['missing_closing_references', 'issue_link_unverified', 'unverified_issue_links', 'issue_link_verification_failed'];
   // Issue #2406: unfinished or unverified issue requirements are work, not a link to repair.
-  const completionReasons = ['incomplete_issue_requirements', 'issue_completion_verification_failed'];
   const nextSteps = [];
-  if (reasons.some(blocker => completionReasons.includes(blocker.reason))) {
+  if (reasons.some(blocker => blocker.reason === 'issue_completion_verification_failed')) {
+    nextSteps.push('Check access to issue comments, inline comments and reviews, then repeat verification.');
+  }
+  if (reasons.some(blocker => blocker.reason === 'incomplete_issue_requirements')) {
     nextSteps.push('Complete every issue requirement listed above in this pull request, refresh the requirements report in its description with evidence for the current commit, and re-run the command.');
   }
   if (reasons.some(blocker => descriptionReasons.includes(blocker.reason))) {

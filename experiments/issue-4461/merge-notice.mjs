@@ -22,3 +22,15 @@ for (const count of [1, 2]) {
   assert.doesNotMatch(html, /<img|\uFFFD|\*\*1|reopen|manual merge|requirements are satisfied/i);
 }
 console.log('Verified rendered prerequisite labels, nested evidence, Unicode and source links.');
+
+const unmet = {
+  reason: 'incomplete_issue_requirements',
+  message: 'Issue requirements have not been verified for this pull request.',
+  details: ['link-foundation/package-registry-manager#288: blocked requirement: Verify a real trusted run, exact published revisions and a clean consumer install. (**Missing authorized JFrog access**.\n- No live upload or licensed scan.)'],
+};
+const registry = markdown.html(buildAutoMergeBlockedComment({ blockers: [unmet], issueNumber: 294 }));
+assert.equal(registry.match(/<li>\s*(?:<p>)?<strong>/g)?.length, 1);
+assert.match(registry, /#288: blocked requirement: Verify a real trusted run.*Missing authorized JFrog access.*No live upload/);
+assert.match(registry, /refresh the requirements report/);
+assert.doesNotMatch(registry, /\*\*|#287|#290|reopen|manual|ready to merge|merge_prerequisite|requirements are satisfied/i);
+console.log('Verified registry 295 evidence and next steps.');

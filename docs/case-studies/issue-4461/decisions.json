@@ -373,6 +373,11 @@
     "reason": "The workflow CLI forwards argv and final status to the GitHub retry module. A direct invocation invokes main once. Imports expose the runner without command effects. The ref lookup test exercises nonzero exits and checks stdout only after success.",
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
+  "scripts/helm-release.mjs": {
+    "digest": "93239a0a5a6abe7752989f0d",
+    "reason": "Release CLI requires a version and loads the same pinned YAML parser for both publication workflows. Bootstrap, option and release errors fail the job. Verbose logging is opt in.",
+    "test": "tests/helm-release-2082.test.mjs"
+  },
   "scripts/image-agentic-cli.sh": {
     "digest": "c309360a2985cfbb90eeef54",
     "reason": "Reject a mismatched executable and unsupported split Gemini storage before running tool data probes.",
@@ -432,6 +437,11 @@
     "digest": "113d1d2d181c41003ee14c47",
     "reason": "CI verifies client and server version output separately. A missing or malformed client stops immediately. Retry failed read-only daemon startup probes within the minute budget. Invalid replies or deadline exhaustion stop the gate with no raw exec output.",
     "test": "tests/issue-3785-host-docker-client.test.mjs"
+  },
+  "scripts/lib/helm-release.mjs": {
+    "digest": "5b70e30419ac8353bc891538",
+    "reason": "Helm publication checks chart metadata and archive creation, distinguishes an empty Git lookup with exit 2 from a failed read and validates chart version, URL, digest, Git blob and fetched commit. Only a verified clean staged diff can skip a commit. Retry immutable Git pushes through the shared transport policy. Remove only a successfully created detached worktree, surfacing removal errors.",
+    "test": "tests/helm-release-2082.test.mjs"
   },
   "scripts/lib/model-catalogue-freshness.mjs": {
     "digest": "8a69c1f844833891eb7a8250",
@@ -549,6 +559,11 @@
     "digest": "e8b50987354ca5d8958d6fcd",
     "reason": "The installed probe runs synthetic credentials and two controlled Router lifecycles. Fail on native probe exit, capability traffic, skipped packaged phases, unknown Docker state or unverified shutdown. Only exact absence permits setup. Report cleanup separately. Keep native logs private and bounded per command.",
     "test": "tests/issue-3785-capability-lifecycle-state.test.mjs"
+  },
+  "scripts/verify-chart-yaml.sh": {
+    "digest": "b97d344b032f5168ed076412",
+    "reason": "Helm lint checks YAML syntax. Release CI separately requires each top-level identity and version scalar once, rejecting missing, duplicate, comment-only and empty fields or failed reads.",
+    "test": "tests/helm-release-2082.test.mjs"
   },
   "scripts/verify-controller-handover.sh": {
     "digest": "9141e837a036c6aefa83a2a7",

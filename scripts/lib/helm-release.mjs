@@ -25,11 +25,11 @@
  * Issue #3552: GitHub can answer a push with a server-side fault such as
  * `remote: fatal error in commit_refs`; such pushes are retried as-is.
  *
- * Uses only Node built-ins (plus the dependency-free shared retry leaf module)
- * so it has no dependency on node_modules state.
+ * The CLI supplies its YAML parser via the same bootstrap as the argument parser.
  */
 
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 import { retryGitHubOperation, wrapRunnerWithTransientRetry } from '../../src/lib/github/operation-retry.mjs';
 import { CommandFailedError, runCommand, runStrict } from '../../src/lib/ci/run-command.mjs';
@@ -66,8 +66,9 @@ export async function pushWithTransientRetry(args, { runner = runCommand, sleepe
  * @returns {string}
  */
 export function parseChartName(chartYaml) {
-  const match = chartYaml.match(/^name:\s*(\S+)/m);
-  if (!match) {
+  const names = chartYaml.match(/^name:.*$/gm) ?? [];
+  const match = names[0]?.match(/^name:[ \t]*([a-z0-9][a-z0-9.-]*)[ \t]*(?:#.*)?$/u);
+  if (names.length !== 1 || !match) {
     throw new Error('Could not determine chart name from Chart.yaml');
   }
   return match[1];
@@ -80,7 +81,11 @@ export function parseChartName(chartYaml) {
  * @returns {string}
  */
 export function updateChartVersion(chartYaml, version) {
-  return chartYaml.replace(/^appVersion: .*/m, `appVersion: "${version}"`).replace(/^version: .*/m, `version: ${version}`);
+  if (!/^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/u.test(version)) throw new Error('Invalid Helm release version');
+  for (const key of ['version', 'appVersion']) {
+    if (chartYaml.match(new RegExp('^' + key + ':', 'gm'))?.length !== 1) throw new Error('Expected one ' + key + ' in Chart.yaml');
+  }
+  return chartYaml.replace(/^appVersion:.*/m, `appVersion: "${version}"`).replace(/^version:.*/m, `version: ${version}`);
 }
 
 /**
@@ -115,11 +120,17 @@ export function indexContainsVersion(indexYaml, version) {
  * @param {boolean} [opts.verbose]
  * @returns {Promise<{published: boolean, version: string, chartName: string, archive: string}>}
  */
-export async function releaseHelmChart({ version, helmRepoUrl, githubActor, chartDir = DEFAULT_CHART_DIR, packageDir = DEFAULT_PACKAGE_DIR, worktreeDir = DEFAULT_WORKTREE_DIR, runner = runCommand, fs = { readFileSync, writeFileSync, existsSync, copyFileSync, mkdirSync, rmSync }, sleeper, logger = console, verbose = false }) {
+export async function releaseHelmChart({ parseYaml, version, helmRepoUrl, githubActor, chartDir = DEFAULT_CHART_DIR, packageDir = DEFAULT_PACKAGE_DIR, worktreeDir = DEFAULT_WORKTREE_DIR, runner = runCommand, fs = { readFileSync, writeFileSync, existsSync, copyFileSync, lstatSync, mkdirSync, rmSync }, sleeper, logger = console, verbose = false }) {
   if (!version) {
     throw new Error('Version is required');
   }
 
+  const parse = parseYaml ?? (await import('yaml')).parse;
+  const hash = value => {
+    const id = value.trim();
+    if (!/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u.test(id)) throw new Error('Invalid Git object ID in Helm release');
+    return id;
+  };
   // Network git (fetch, ls-remote) goes through the shared retry loop; local
   // commands pass straight through (issue #3552).
   const retryingRunner = wrapRunnerWithTransientRetry(runner, { ...(sleeper && { sleep: sleeper }), log: retryLogTo(logger) });
@@ -145,51 +156,76 @@ export async function releaseHelmChart({ version, helmRepoUrl, githubActor, char
 
   logger.log('Packaging Helm chart...');
   fs.mkdirSync(packageDir, { recursive: true });
-  await strict('helm', ['package', chartDir, '-d', packageDir]);
-
   const archive = `${chartName}-${version}.tgz`;
   const archivePath = `${packageDir}/${archive}`;
+  if (fs.existsSync(archivePath)) throw new Error('Refusing to reuse an existing Helm package');
+  await strict('helm', ['package', chartDir, '-d', packageDir]);
   if (!fs.existsSync(archivePath)) {
     throw new Error(`helm package did not produce ${archivePath}`);
   }
 
   // Create gh-pages on the remote if it does not exist yet. Done with plumbing
   // so the release checkout is never touched.
-  const branchExists = await soft('git', ['ls-remote', '--exit-code', '--heads', 'origin', PUBLISH_BRANCH]);
-  if (branchExists.code !== 0) {
+  const probe = ['ls-remote', '--exit-code', '--heads', 'origin', 'refs/heads/' + PUBLISH_BRANCH];
+  const branch = await soft('git', probe);
+  if (branch.code === 0) {
+    if (!/^[0-9a-f]{40}(?:[0-9a-f]{24})?\trefs\/heads\/gh-pages$/u.test(branch.stdout.trim())) throw new Error('Incomplete gh-pages branch reply');
+  } else if (branch.code === 2 && !branch.stdout.trim()) {
     logger.log(`Creating ${PUBLISH_BRANCH} branch...`);
     const commit = await strict('git', ['commit-tree', EMPTY_TREE, '-m', `Initialize ${PUBLISH_BRANCH} branch for Helm charts`]);
-    await push(['push', 'origin', `${commit.stdout.trim()}:refs/heads/${PUBLISH_BRANCH}`]);
+    await push(['push', 'origin', `${hash(commit.stdout)}:refs/heads/${PUBLISH_BRANCH}`]);
+  } else {
+    throw new CommandFailedError('git', probe, branch);
   }
 
   await strict('git', ['fetch', 'origin', `+refs/heads/${PUBLISH_BRANCH}:refs/remotes/origin/${PUBLISH_BRANCH}`]);
 
+  let expected;
+  const digest = createHash('sha256').update(fs.readFileSync(archivePath)).digest('hex');
+  const verifyIndex = yaml => {
+    const entries = parse(yaml)?.entries?.[chartName];
+    const matches = Array.isArray(entries) ? entries.filter(entry => entry?.version === version) : [];
+    const url = helmRepoUrl.replace(/\/$/u, '') + '/' + archive;
+    if (matches.length !== 1 || matches[0].digest !== digest || !Array.isArray(matches[0].urls) || matches[0].urls[0] !== url) {
+      throw new Error('Helm release verification failed for ' + chartName + '@' + version);
+    }
+  };
+  if (fs.existsSync(worktreeDir)) throw new Error('Helm worktree directory already exists');
+  await strict('git', ['worktree', 'add', '--detach', worktreeDir, 'FETCH_HEAD']);
   try {
-    logger.log(`Publishing from an isolated worktree at ${worktreeDir}...`);
-    await strict('git', ['worktree', 'add', '--force', '-B', PUBLISH_BRANCH, worktreeDir, `origin/${PUBLISH_BRANCH}`]);
-
     // The archive must sit next to index.yaml, otherwise the generated download
     // URL points at a path that does not exist on GitHub Pages.
-    fs.copyFileSync(archivePath, `${worktreeDir}/${archive}`);
-
     const indexPath = `${worktreeDir}/index.yaml`;
+    const destination = `${worktreeDir}/${archive}`;
+    for (const file of [destination, indexPath]) {
+      try {
+        if (!fs.lstatSync(file).isFile()) throw new Error('Expected a regular file in the Helm worktree');
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+    }
+    fs.copyFileSync(archivePath, destination);
     const indexArgs = ['repo', 'index', worktreeDir, '--url', helmRepoUrl];
     if (fs.existsSync(indexPath)) {
       // Merging preserves the `created` timestamps of previously published charts.
       indexArgs.push('--merge', indexPath);
     }
     await strict('helm', indexArgs);
+    verifyIndex(fs.readFileSync(indexPath, 'utf8'));
 
     await strict('git', ['-C', worktreeDir, 'add', '-f', '--', 'index.yaml', archive]);
 
-    const commitResult = await soft('git', ['-C', worktreeDir, 'commit', '-m', `Release Helm chart version ${version}`]);
-    if (commitResult.code !== 0) {
-      logger.log('No changes to commit');
-    }
-
-    await push(['-C', worktreeDir, 'push', 'origin', `HEAD:${PUBLISH_BRANCH}`]);
+    const diffArgs = ['-C', worktreeDir, 'diff', '--cached', '--quiet', '--exit-code'];
+    const diff = await soft('git', diffArgs);
+    if (diff.code === 1) await strict('git', ['-C', worktreeDir, 'commit', '-m', 'Release Helm chart version ' + version]);
+    else if (diff.code !== 0) throw new CommandFailedError('git', diffArgs, diff);
+    expected = hash((await strict('git', ['-C', worktreeDir, 'rev-parse', 'HEAD'])).stdout);
+    verifyIndex((await strict('git', ['show', expected + ':index.yaml'])).stdout);
+    const blob = hash((await strict('git', ['hash-object', archivePath])).stdout);
+    if (hash((await strict('git', ['rev-parse', expected + ':' + archive])).stdout) !== blob) throw new Error('Committed Helm archive differs from package');
+    await push(['-C', worktreeDir, 'push', 'origin', expected + ':refs/heads/' + PUBLISH_BRANCH]);
   } finally {
-    await soft('git', ['worktree', 'remove', '--force', worktreeDir]);
+    await strict('git', ['worktree', 'remove', '--force', worktreeDir]);
   }
 
   // Verify the push actually landed. Reading the index back out of the remote
@@ -197,11 +233,8 @@ export async function releaseHelmChart({ version, helmRepoUrl, githubActor, char
   // subject to CDN propagation lag.
   logger.log(`Verifying ${chartName}@${version} is present in the published index...`);
   await strict('git', ['fetch', 'origin', `+refs/heads/${PUBLISH_BRANCH}:refs/remotes/origin/${PUBLISH_BRANCH}`]);
-  const publishedIndex = await strict('git', ['show', `origin/${PUBLISH_BRANCH}:index.yaml`]);
-  if (!indexContainsVersion(publishedIndex.stdout, version)) {
-    throw new Error(`Helm release verification failed: version ${version} is not present in the published index.yaml on ${PUBLISH_BRANCH}`);
-  }
-
+  const fetched = hash((await strict('git', ['rev-parse', 'FETCH_HEAD'])).stdout);
+  if (fetched !== expected) throw new Error('Helm release verification failed for ' + version + ' on gh-pages');
   logger.log(`Helm chart version ${version} released successfully!`);
   return { published: true, version, chartName, archive };
 }

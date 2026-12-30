@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs, { copyFile, lstat, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -88,6 +88,36 @@ export function workspaceGitEnvironment() {
   return { ...env, GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_NO_REPLACE_OBJECTS: '1' };
 }
 
+// Git status and add can both silently omit local edits marked
+// assume-unchanged (lower case) or skip-worktree (S). Read just the
+// flags, retaining no paths even for a very large index.
+export async function assertVisibleIndex(cwd) {
+  const child = spawn('git', ['-c', 'core.fsmonitor=false', 'ls-files', '-v', '-z'], { cwd, env: workspaceGitEnvironment(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 15000 });
+  let atFlag = true;
+  let hidden = false;
+  let warning = false;
+  child.stderr.on('data', () => {
+    warning = true;
+  });
+  child.stdout.on('data', bytes => {
+    let offset = 0;
+    while (offset < bytes.length) {
+      if (atFlag && bytes[offset] !== 72) hidden = true; // H = normal cached entry
+      const end = bytes.indexOf(0, offset);
+      atFlag = end !== -1;
+      if (!atFlag) break;
+      offset = end + 1;
+    }
+  });
+  await new Promise((resolveExit, reject) => {
+    child.once('error', reject);
+    child.once('close', code => {
+      if (code !== 0 || warning || !atFlag || hidden) reject(new Error('Cannot verify all working files due to Git index flags or an incomplete index read'));
+      else resolveExit();
+    });
+  });
+}
+
 async function readHead(git, cwd) {
   try {
     return await git('rev-parse', '--verify', '--quiet', 'HEAD^{commit}');
@@ -128,6 +158,7 @@ async function checkpointWorkspace(cwd, log) {
     await retain(git, 'refs/hive-mind/retained/' + head, head);
     await log('Preserved pre-recovery HEAD at refs/hive-mind/retained/' + head, { verbose: true });
   }
+  await assertVisibleIndex(cwd);
   if (!(await git('status', '--porcelain', '--untracked-files=normal'))) {
     await confirmHead();
     return null;

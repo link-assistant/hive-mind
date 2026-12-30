@@ -593,7 +593,7 @@ export async function removePath(targetPath, { keepDirty = true, requireCheckout
     const initial = await fs.promises.lstat(targetPath);
     if (requireCheckout && !initial.isDirectory()) return false;
     if (initial.isDirectory() && (await evidencePending(targetPath))) return false;
-    if (keepDirty && initial.isDirectory() && (await workspaceRemovalBlocker(targetPath, { requireCheckout }))) return false;
+    if (initial.isDirectory() && (await workspaceRemovalBlocker(targetPath, { requireCheckout, keepDirty }))) return false;
     const current = await fs.promises.lstat(targetPath);
     if (current.dev !== initial.dev || current.ino !== initial.ino || current.ctimeMs !== initial.ctimeMs) return false;
     await fs.promises.rm(targetPath, { recursive: true, force: true });

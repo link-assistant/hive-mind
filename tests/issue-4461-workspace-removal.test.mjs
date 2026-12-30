@@ -3,7 +3,7 @@ import { prepareRecoveryWorkspace, isRecoveryWorkspaceBlocked } from '../src/rec
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findBusySolverWorkspaces, listCleanableTempEntries, reclaimSolverWorkspaces } from '../src/lib/resources/disk-guard.mjs';
@@ -137,3 +137,34 @@ test('missing and changing HEAD cannot be confused with a fresh empty checkout',
   );
   assert.ok(isRecoveryWorkspaceBlocked(dir));
 });
+
+test('a temporary parent cannot hide a nested checkout or a bare repository from cleanup', async t => {
+  const { dir, root, enumerate, reclaim, git } = await fixture(t);
+  const bare = join(root, 'gh-issue-solver-bare');
+  git('init', '--bare', '-q', bare);
+  const parent = join(root, 'gh-issue-solver-parent');
+  await mkdir(parent);
+  await writeFile(join(dir, '.git/hive-mind-pending-evidence'), 'unpublished');
+  await rename(dir, join(parent, 'nested'));
+  assert.deepEqual((await reclaim()).removed, []);
+  for (const path of [parent, bare]) {
+    assert.ok(!(await enumerate()).remove.includes(path));
+    assert.equal((await readFolderGitInfo(path)).dirty, true);
+    assert.equal(await removePath(path), false);
+  }
+  assert.equal(await removePath(parent, { keepDirty: false }), false);
+});
+
+for (const flag of ['--assume-unchanged', '--skip-worktree']) {
+  test('hidden edits survive cleanup and block incomplete checkpoints with ' + flag, async t => {
+    const { dir, git, enumerate, reclaim } = await fixture(t);
+    git('update-index', flag, 'work');
+    await writeFile(join(dir, 'work'), 'invisible');
+    assert.equal(git('status', '--porcelain'), '');
+    assert.deepEqual((await reclaim()).removed, []);
+    assert.ok(!(await enumerate()).remove.includes(dir));
+    assert.equal(await removePath(dir), false);
+    await assert.rejects(prepareRecoveryWorkspace(dir), /index flags/);
+    assert.equal(await readFile(join(dir, 'work'), 'utf8'), 'invisible');
+  });
+}

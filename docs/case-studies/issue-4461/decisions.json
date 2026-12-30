@@ -901,8 +901,8 @@
   },
   "src/lib/cli/cleanup/os.mjs": {
     "digest": "b4bb06b36e30a7424cdc744a",
-    "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup. Recompute checkout protection before removal. A failed Git read, detached unpublished work and pending publication must survive default cleanup. Explicit dirty override still respects retained evidence. Read full IDs and verify unchanged stopped execution around diff. Recheck retention and require a matching non-forced removal receipt. Preserve task and resumed names during system prune.",
-    "test": "tests/issue-4461-selective-cleanup.test.mjs"
+    "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup. Recompute checkout protection before removal. A failed Git read, detached unpublished work and pending publication must survive default cleanup. Explicit dirty override still respects retained evidence. Read full IDs and verify unchanged stopped execution around diff. Recheck retention and require a matching non-forced removal receipt. Preserve task and resumed names during system prune. Permit the explicit dirty override for the selected checkout but keep nested repositories and pending evidence.",
+    "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
   "src/lib/cli/fix/all.mjs": {
     "digest": "2355ae167ce1572c07f3bbcd",
@@ -2269,8 +2269,8 @@
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/workspace/removal.mjs": {
-    "digest": "0df215a50c5e37ee437f75ec",
-    "reason": "Checkout deletion requires readable metadata, no pending publications, recovery blockers, nested checkouts or local changes, and no commits outside local remote-tracking history including detached and recovery refs. Git and filesystem failures retain the directory. Local tracking refs cannot establish current hosting state. Share recovery's isolated Git environment so parent hook settings cannot redirect the pre-removal checks.",
+    "digest": "bd34acb149790f018af4a46b",
+    "reason": "Checkout deletion requires readable metadata, no pending publications, recovery blockers, nested checkouts or local changes, and no commits outside local remote-tracking history including detached and recovery refs. Git and filesystem failures retain the directory. Local tracking refs cannot establish current hosting state. Share recovery's isolated Git environment so parent hook settings cannot redirect the pre-removal checks. Inspect even non-checkout parents for nested or bare repositories and retained publications. Failures of find or the streamed index flag check keep the directory.",
     "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
   "src/lib/workspace/workspace-cache-prune.mjs": {
@@ -2349,8 +2349,8 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/recovery/workspace.mjs": {
-    "digest": "81787635226b7757b3b6a536",
-    "reason": "Recovery isolates Git state and checks the checkout before quarantining an idle lock. Failed procfs or lease checks leave the index alone. A missing, moved or unreadable tip blocks continuation. Verify both retained commits before logging and retry only after resolving the conflict. The linked worktree and live lock cases also run in oom-recovery-4421.",
+    "digest": "d1685d3bacc361eb5296dee4",
+    "reason": "Recovery isolates Git state and checks the checkout before quarantining an idle lock. Failed procfs or lease checks leave the index alone. A missing, moved or unreadable tip blocks continuation. Verify both retained commits before logging and retry only after resolving the conflict. The linked worktree and live lock cases also run in oom-recovery-4421. Before recovery, stream NUL-delimited index flags and reject hidden or incomplete reads. This blocks automatic recovery in sparse checkouts until a complete index can be inspected.",
     "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
   "src/verify-agent-runtime.mjs": {

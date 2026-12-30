@@ -71,7 +71,7 @@ import { createSessionRegistryQueries } from './queries.mjs';
 // Issue #3209: a session is not finished before its execution was observed once.
 import { pendingCompletion, hasUnknownExitLatch, reconcileLaunchObservation, releaseCompletionLatch } from './launch-state.mjs';
 import { getNonIsolationSessionProgress, readScreenExitMarker, removeScreenExitMarker, NON_ISOLATION_SESSION_TIMEOUT_MS, NON_ISOLATION_MARKED_SESSION_TIMEOUT_MS } from '../../cli/start-screen-exit-marker.mjs';
-import { enforceContainerDiskLimitForSession as enforceContainerDiskLimit, formatContainerResourceLimitExceededSection } from '../../docker/container-resource-monitor.mjs';
+import { enforceContainerDiskLimitForSession as enforceContainerDiskLimit, formatContainerResourceLimitExceededSection, measureQuotaLayer } from '../../docker/container-resource-monitor.mjs';
 import { runDockerCpuPenaltyPass, formatDockerCpuPenaltySection } from '../../docker/cpu-penalty.mjs';
 import { applyDockerTaskContainerCompletionAction, buildDockerTaskContainerCompletionAction, retainStoppedDockerTask } from './docker-completion.mjs';
 import { finishCodexTask } from '../../../codex-state/forks.mjs';
@@ -459,7 +459,7 @@ export function extractPullRequestUrlFromText(text, { owner = null, repo = null,
 export { buildSessionNotificationOptions };
 async function getDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose = false, sizeProvider = null } = {}) {
   if (sessionInfo?.isolationBackend !== 'docker') return null;
-  const containerName = sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName;
+  const containerName = sessionInfo.observedContainerId || sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName;
   if (!containerName) return null;
   try {
     if (typeof sizeProvider === 'function') {
@@ -485,8 +485,26 @@ export function enforceContainerDiskLimitForSession(sessionName, sessionInfo, ob
   });
 }
 async function refreshDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose = false, sizeProvider = null } = {}) {
-  const bytes = await boundedProbe('layer size', () => getDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose, sizeProvider }), AbortSignal.timeout(5500), sessionName).catch(() => null);
-  if (activeSessions.get(sessionName) !== sessionInfo) return null;
+  const { observedContainerId, executionUuid } = sessionInfo;
+  const name = () => sessionInfo.dockerContainerName || sessionInfo.containerName || sessionInfo.sessionId || sessionName;
+  const containerName = name();
+  const quota = Number.isFinite(sessionInfo.containerResourceLimits?.diskBytes);
+  const sample = await boundedProbe(
+    'layer size',
+    async () => {
+      if (quota && !sizeProvider) return measureQuotaLayer({ containerName, executionUuid, observedContainerId });
+      return { bytes: await getDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose, sizeProvider }) };
+    },
+    AbortSignal.timeout(5500),
+    sessionName
+  ).catch(() => null);
+  if (activeSessions.get(sessionName) !== sessionInfo || name() !== containerName || sessionInfo.observedContainerId !== observedContainerId || sessionInfo.executionUuid !== executionUuid) return null;
+  if (quota && !sample) {
+    console.warn(`[session-monitor] Could not verify Docker quota for ${sessionName}, retrying on next poll`);
+    return null;
+  }
+  if (sample?.id) sessionInfo.observedContainerId = sample.id;
+  const bytes = sample?.bytes;
   if (!Number.isFinite(bytes)) return null;
   sessionInfo.containerFilesystemLastBytes = bytes;
   sessionInfo.containerFilesystemLastObservedAt = new Date().toISOString();

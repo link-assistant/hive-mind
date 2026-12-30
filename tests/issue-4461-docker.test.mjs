@@ -404,3 +404,56 @@ test('do not follow a dangling Git symlink into a missing repair destination', a
   assert.match(result.warnings[0], /ENOLINK/);
   assert.equal(await pathExists(target), false);
 });
+
+import * as quota from '../src/lib/docker/container-resource-monitor.mjs';
+
+test('disk enforcement uses the measured immutable ID and rejects ambiguous kill receipts', async () => {
+  const id = 'a'.repeat(64);
+  for (const receipt of [{ success: 'false' }, { success: true, error: 'denied' }, { success: true, ok: false }, { success: true }]) {
+    const session = { containerName: 'worker', observedContainerId: id, containerResourceLimits: { diskBytes: 5 } };
+    let killed;
+    const result = await quota.enforceContainerDiskLimitForSession('root', session, 6, {
+      killContainer: async target => {
+        killed = target;
+        return receipt;
+      },
+    });
+    assert.equal(killed, id);
+    assert.equal(result.stopped, receipt.success === true && !receipt.error && receipt.ok !== false);
+  }
+});
+
+test('disk enforcement survives failed state writes and does not attribute a previous kill to a replacement', async () => {
+  const id = 'b'.repeat(64);
+  const session = { containerName: 'worker', observedContainerId: id, containerResourceLimits: { diskBytes: 5 } };
+  let writes = 0;
+  const persistSnapshot = () => {
+    writes++;
+    if (writes === 1) throw new Error('private');
+    return Promise.reject(new Error('private'));
+  };
+  const result = await quota.enforceContainerDiskLimitForSession('root', session, 6, { persistSnapshot, killContainer: async () => ({ success: true }) });
+  assert.equal(result.stopped, true);
+  assert.equal(writes, 2);
+  assert.equal(result.persisted, false);
+  delete session.containerResourceLimitExceeded;
+  await quota.enforceContainerDiskLimitForSession('root', session, 6, {
+    killContainer: async () => {
+      session.observedContainerId = 'c'.repeat(64);
+      delete session.containerResourceLimitExceeded;
+      return { success: true };
+    },
+  });
+  assert.equal(session.containerResourceLimitExceeded, undefined);
+});
+
+test('quota measurements require the expected execution, name and a complete size on one container', async () => {
+  const id = 'd'.repeat(64);
+  for (const change of [{ id: 'short' }, { name: '/another' }, { uuid: 'stale' }, { bytes: -1 }, { bytes: '100' }, { state: 'exited' }, null]) {
+    const data = { id, name: '/worker', uuid: 'exec', bytes: 100, state: 'running', ...change };
+    reply = { code: 0, stdout: JSON.stringify(Object.values(data)) };
+    const result = await quota.measureQuotaLayer({ containerName: 'worker', executionUuid: 'exec' });
+    assert.deepEqual(result, change ? null : { id, bytes: 100 });
+    assert.equal(await quota.measureQuotaLayer({ containerName: 'worker', executionUuid: 'exec', observedContainerId: 'f'.repeat(64) }), null);
+  }
+});

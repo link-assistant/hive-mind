@@ -1010,6 +1010,11 @@
     "reason": "Calculate capacity asynchronously and verify the applied Docker limit. Keep recovery within operator policy on failure.",
     "test": "tests/task-memory-4446.test.mjs"
   },
+  "src/lib/docker/container-resource-monitor.mjs": {
+    "digest": "e77c90d5bcb42aa585f3e279",
+    "reason": "The monitor binds SizeRw to a running execution, name and immutable container ID. Unconfirmed inspection waits for the next poll. Limit enforcement does not block on its first snapshot and contains errors on both bounded writes. A kill must return a positive, consistent result for the original attempt.",
+    "test": "tests/issue-4461-docker.test.mjs"
+  },
   "src/lib/docker/cpu-penalty.mjs": {
     "digest": "b402aa69fa790791eed548f8",
     "reason": "Use measured CPU consumption and admission history to limit monopolization while preserving independent queues.",
@@ -1769,9 +1774,9 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/index.mjs": {
-    "digest": "0b151491311625144698ce2d",
-    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target.",
-    "test": "tests/issue-4461-monitor.test.mjs"
+    "digest": "0ed200d67c6fabc8730f987c",
+    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning.",
+    "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
     "digest": "5258c2144ec2820ae28c3f5b",

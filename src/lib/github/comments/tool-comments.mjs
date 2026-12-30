@@ -444,7 +444,7 @@ export const readCommentPages = ($, run, submitted = false) =>
   );
 
 const validCommentId = id => (typeof id === 'number' ? Number.isSafeInteger(id) && id > 0 : typeof id === 'string' && /^[1-9]\d*$/.test(id));
-const matchesReceipt = (row, body) => validCommentId(row?.id) && !row.errors && !row.error && !row.message && typeof row.body === 'string' && row.body.trim() === body.trim();
+export const matchesReceipt = (row, body) => validCommentId(row?.id) && !row.errors && !row.error && !row.message && typeof row.body === 'string' && row.body.trim() === body.trim();
 
 // Null permits a single retry of an absent, non-summary POST. Undefined
 // means the readback is inconclusive and must never authorize a mutation.

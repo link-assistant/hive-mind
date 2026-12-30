@@ -52,7 +52,7 @@ test('interactive-mode comments carry a marker, so another process leaves them o
     const body = JSON.parse(options.input).body;
     if (args.includes('PATCH')) posted[posted.length - 1] = body;
     else posted.push(body);
-    return { stdout: JSON.stringify({ id: 7000 + posted.length, html_url: `https://github.com/a/b/pull/1#issuecomment-${7000 + posted.length}` }) };
+    return { stdout: JSON.stringify({ id: 7000 + posted.length, body, html_url: `https://github.com/a/b/pull/1#issuecomment-${7000 + posted.length}` }) };
   };
   const handler = createInteractiveHandler({ owner: 'a', repo: 'b', prNumber: 1, $: async () => ({ stdout: '' }), log: async () => {}, execFile });
   await handler.processEvent({ type: 'system', subtype: 'init', session_id: 's-1', cwd: '/tmp', tools: ['Bash'] });

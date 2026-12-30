@@ -23,21 +23,26 @@ export const execFileAsync = (command, args, options = {}) =>
     let stdoutLen = 0;
     let stderrLen = 0;
 
+    child.stdin.on('error', reject);
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
     child.stdout.on('data', chunk => {
       const str = chunk.toString();
-      stdoutLen += str.length;
+      stdoutLen += Buffer.byteLength(str);
       if (stdoutLen <= maxBuffer) stdout += str;
     });
     child.stderr.on('data', chunk => {
       const str = chunk.toString();
-      stderrLen += str.length;
+      stderrLen += Buffer.byteLength(str);
       if (stderrLen <= maxBuffer) stderr += str;
     });
     child.on('error', reject);
-    child.on('close', code => {
-      if (code !== 0) {
+    child.on('close', (code, signal) => {
+      if (stdoutLen > maxBuffer || stderrLen > maxBuffer) reject(new Error('Interactive command output exceeded buffer. Effect unknown.'));
+      else if (code !== 0 || signal) {
         const err = new Error(`Command failed: ${command} ${args.join(' ')}\n${stderr}`);
         err.code = code;
+        err.signal = signal;
         err.stdout = stdout;
         err.stderr = stderr;
         reject(err);

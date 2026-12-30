@@ -3330,6 +3330,21 @@
     "reason": "Keep independent provider conversations and the last valid snapshot on incomplete reads. Bound comment, metadata and status probes, coalesce status polls and discard cancelled generations. Isolate failures in optional logging from the input channel.",
     "test": "tests/issue-4461-live-comments.test.mjs"
   },
+  "src/lib/github/comments/interactive-image-upload.mjs": {
+    "digest": "b1fc6399fb84e231c78c5232",
+    "reason": "A 404 on the initial ref read permits creation. Denials, corrupt objects, incomplete trees and stale ref acknowledgements cannot authorize publication. Reconcile after a lost PATCH and limit conflict retries to one.",
+    "test": "tests/issue-4461-interactive-receipts.test.mjs"
+  },
+  "src/lib/github/comments/interactive-mode.mjs": {
+    "digest": "0d5112c1c62ea83ed0c6dc1f",
+    "reason": "Gate counters and tracking on the sanitized body and ID. Reject ambiguous edits without another send, release queued waiters on failures, and keep warnings about optional notifications distinct from required sanitization.",
+    "test": "tests/issue-4461-interactive-receipts.test.mjs"
+  },
+  "src/lib/github/comments/interactive-mode.shared.mjs": {
+    "digest": "c6e75b5db82bd7c4ddf95d47",
+    "reason": "Handle broken stdin and signal exits and reject overflows before parsing. Preserve split UTF-8 characters in both streams.",
+    "test": "tests/issue-4461-interactive-receipts.test.mjs"
+  },
   "src/lib/github/comments/recovery.mjs": {
     "digest": "6330cf7d5a3190ff43e61743",
     "reason": "Recovery handles provider reads through the retry wrapper. A paginated lookup must conclude without a signal, error or partial result and identify a single authored receipt before edit. A create goes through the outbox once and waits for reconciliation on acknowledgement loss.",
@@ -3341,8 +3356,8 @@
     "test": "tests/issue-3433-submodules.test.mjs"
   },
   "src/lib/github/comments/tool-comments.mjs": {
-    "digest": "2d60f4d196ed2cc6021e621c",
-    "reason": "Compare only actionable feedback against the attempt boundary and ignore historical termination notices. Check every page and resolve the author before accepting one recent matching ID after a lost POST. Reject invalid bodies and ambiguous results. Reconcile a truncated PATCH against its exact target without creating a replacement. The issue-2571 suite covers that separate path. Readiness and merge callers request the same content and identity verification used for summaries. Inconclusive readback stops without a second write. If readback cannot verify the receipt after EOF, retain that diagnosis without reflecting the submitted body or CLI error in a preflight notice. See issue-4317-auto-merge-eof. Propagate receipt checks through file posting and explicitly flag unverified writes. Reject API error envelopes even with a matching comment body. Allow recovery of a progress comment ID only by a read matching the published body, author and time window. No mutation follows a missing or ambiguous receipt.",
+    "digest": "50909297938ff9d003fe35e8",
+    "reason": "Compare only actionable feedback against the attempt boundary and ignore historical termination notices. Check every page and resolve the author before accepting one recent matching ID after a lost POST. Reject invalid bodies and ambiguous results. Reconcile a truncated PATCH against its exact target without creating a replacement. The issue-2571 suite covers that separate path. Readiness and merge callers request the same content and identity verification used for summaries. Inconclusive readback stops without a second write. If readback cannot verify the receipt after EOF, retain that diagnosis without reflecting the submitted body or CLI error in a preflight notice. See issue-4317-auto-merge-eof. Propagate receipt checks through file posting and explicitly flag unverified writes. Reject API error envelopes even with a matching comment body. Allow recovery of a progress comment ID only by a read matching the published body, author and time window. No mutation follows a missing or ambiguous receipt. Use the same body and ID checks in interactive mode.",
     "test": "tests/issue-4461-attachment-coverage.test.mjs"
   },
   "src/lib/github/cost-info.mjs": {

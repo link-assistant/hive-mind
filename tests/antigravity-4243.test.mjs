@@ -210,7 +210,7 @@ test('posts completed Antigravity replies and tool results through the interacti
     execFile: async (_command, args, options) => {
       assert.equal(args[1], 'repos/fixture/repo/issues/1/comments');
       comments.push(JSON.parse(options.input).body);
-      return { stdout: JSON.stringify({ id: comments.length }) };
+      return { stdout: JSON.stringify({ id: comments.length, body: comments.at(-1) }) };
     },
   });
   assert.equal(isInteractiveModeSupported('antigravity'), true);

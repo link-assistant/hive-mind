@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { confirmedExecOutput } from '../../runtime/exec-receipt.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { conversationPath } from '../../git-hosting/context.mjs';
 /**
@@ -42,6 +43,18 @@ import { CONFIG, createCollapsible, createRawJsonSection, createRedactedRawJsonS
 import { createAntigravityEventHandler } from '../../interactive/antigravity-events.mjs';
 import { createCodexEventHandlers } from '../../interactive/codex-events.mjs';
 
+function commentReceipt(result, body, expected) {
+  if (!confirmedExecOutput(result)) throw new Error('Unconfirmed interactive comment command');
+  let row;
+  try {
+    row = JSON.parse(result.stdout);
+  } catch {
+    throw new Error('Invalid interactive comment response');
+  }
+  if (!matchesReceipt(row, body) || (expected && String(row.id) !== String(expected))) throw new Error('Unconfirmed interactive comment receipt');
+  return String(row.id);
+}
+
 async function waitForComment(posted, ms) {
   const controller = new AbortController();
   try {
@@ -58,7 +71,7 @@ import { formatInteractiveMcpServersList, getInteractiveMcpDiagnostics } from '.
 // Issue #1625: track interactive-mode comment IDs so they're excluded from
 // the "did the AI post anything?" check in checkForAiCreatedComments().
 // The session-started marker is the single source of truth for the header string (posting and filtering in lock-step).
-import { INTERACTIVE_SESSION_STARTED_MARKER, trackToolCommentId, withInteractiveModeMarker } from './tool-comments.mjs';
+import { INTERACTIVE_SESSION_STARTED_MARKER, matchesReceipt, trackToolCommentId, withInteractiveModeMarker } from './tool-comments.mjs';
 // Issue #1745/#2111: every comment body posted by the AI bridge MUST flow
 // through the strict publication sanitizer before leaving the process. The leak in
 // xlab2016/space_db_private#20 happened because raw bash-tool stdout
@@ -160,6 +173,7 @@ export const createInteractiveHandler = options => {
     try {
       hits = await containsKnownToken(body, knownTokens);
     } catch {
+      await log('⚠️ Local token notification check failed. Publication sanitizer remains required.');
       hits = [];
     }
 
@@ -223,6 +237,7 @@ export const createInteractiveHandler = options => {
       return null;
     }
 
+    state.lastCommentTime = Date.now();
     state.commentsAttempted++;
     try {
       // Post comment via gh api with stdin to avoid shell quoting issues
@@ -230,23 +245,12 @@ export const createInteractiveHandler = options => {
       // See: https://github.com/link-assistant/hive-mind/issues/1458
       const apiUrl = `${conversationPath(owner, repo, prNumber)}`;
       const jsonPayload = JSON.stringify({ body: safeBody });
-      const { stdout } = await runGhApi('gh', ['api', apiUrl, '-X', 'POST', '--input', '-'], {
+      const reply = await runGhApi('gh', ['api', apiUrl, '-X', 'POST', '--input', '-'], {
         input: jsonPayload,
         maxBuffer: 10 * 1024 * 1024, // 10MB
       });
-      state.lastCommentTime = Date.now();
+      const commentId = commentReceipt(reply, safeBody);
       state.commentsPosted++;
-
-      // Extract comment ID from the API response JSON
-      let commentId = null;
-      try {
-        const response = JSON.parse(stdout);
-        commentId = response.id ? String(response.id) : null;
-      } catch {
-        // Fallback: try to extract from URL pattern
-        const match = stdout.match(/issuecomment-(\d+)|"id":\s*(\d+)/);
-        commentId = match ? match[1] || match[2] : null;
-      }
 
       // Issue #1625: register this comment ID in the shared in-memory tracking
       // set so --auto-attach-solution-summary correctly excludes it from the
@@ -268,6 +272,8 @@ export const createInteractiveHandler = options => {
       return commentId;
     } catch (error) {
       state.commentsFailed++;
+      if (toolId) state.pendingToolCalls.get(toolId)?.resolveCommentId?.(null);
+      if (taskId) state.pendingTasks.get(taskId)?.resolveCommentId?.(null);
       // Issue #1472: Always log comment failures (not just verbose) — silent failures cause zero-comment bugs
       await log(`⚠️ Interactive mode: Failed to post comment: ${error.message} (body: ${safeBody.length} chars)`);
       return null;
@@ -278,7 +284,7 @@ export const createInteractiveHandler = options => {
    * Edit an existing comment on the PR
    * @param {string} commentId - Comment ID to edit
    * @param {string} body - New comment body
-   * @returns {Promise<boolean>} True if successful
+   * @returns {Promise<boolean>} True if successful, false on rejection, null on uncertain effect
    * @private
    */
   const editComment = async (commentId, body) => {
@@ -299,10 +305,11 @@ export const createInteractiveHandler = options => {
       // See: https://github.com/link-assistant/hive-mind/issues/1458
       const apiUrl = `${conversationPath(owner, repo, prNumber, 'pull', commentId)}`;
       const jsonPayload = JSON.stringify({ body: safeBody });
-      await runGhApi('gh', ['api', apiUrl, '-X', 'PATCH', '--input', '-'], {
+      const reply = await runGhApi('gh', ['api', apiUrl, '-X', 'PATCH', '--input', '-'], {
         input: jsonPayload,
         maxBuffer: 10 * 1024 * 1024, // 10MB
       });
+      commentReceipt(reply, safeBody, commentId);
       state.editsSucceeded++;
       if (verbose) {
         await log(`✅ Interactive mode: Comment ${commentId} updated (body: ${safeBody.length} chars, payload: ${jsonPayload.length} chars)`, { verbose: true });
@@ -311,7 +318,7 @@ export const createInteractiveHandler = options => {
     } catch (error) {
       state.editsFailed++;
       await log(`⚠️ Interactive mode: Failed to edit comment ${commentId}: ${error.message} (body: ${safeBody.length} chars)`);
-      return false;
+      return /HTTP (404|422)\b/.test(error.stderr || error.message) ? false : null;
     }
   };
 
@@ -327,59 +334,61 @@ export const createInteractiveHandler = options => {
     }
 
     state.isProcessing = true;
-    while (state.commentQueue.length > 0) {
-      const now = Date.now();
-      const timeSinceLastComment = now - state.lastCommentTime;
+    try {
+      while (state.commentQueue.length > 0) {
+        const now = Date.now();
+        const timeSinceLastComment = now - state.lastCommentTime;
 
-      if (timeSinceLastComment < CONFIG.MIN_COMMENT_INTERVAL) {
-        // Wait until we can post
-        await interruptibleDelay(CONFIG.MIN_COMMENT_INTERVAL - timeSinceLastComment);
-      }
+        if (timeSinceLastComment < CONFIG.MIN_COMMENT_INTERVAL) {
+          // Wait until we can post
+          await interruptibleDelay(CONFIG.MIN_COMMENT_INTERVAL - timeSinceLastComment);
+        }
 
-      const queueItem = state.commentQueue.shift();
-      if (queueItem) {
-        const { body, toolId, taskId, onPosted } = queueItem;
-        // Post the comment (don't pass toolId/taskId to avoid re-queueing)
-        const commentId = await postComment(body, null, null, onPosted);
-        // If this was a tool use comment, update the pending call with the comment ID
-        if (toolId && commentId) {
-          const pendingCall = state.pendingToolCalls.get(toolId);
-          if (pendingCall) {
-            pendingCall.commentId = commentId;
-            // Resolve the promise so tool_result handler can proceed
-            if (pendingCall.resolveCommentId) {
-              pendingCall.resolveCommentId(commentId);
+        const queueItem = state.commentQueue.shift();
+        if (queueItem) {
+          const { body, toolId, taskId, onPosted } = queueItem;
+          // Preserve ownership if a competing writer resets the interval.
+          const commentId = await postComment(body, toolId, taskId, onPosted);
+          // If this was a tool use comment, update the pending call with the comment ID
+          if (toolId && commentId) {
+            const pendingCall = state.pendingToolCalls.get(toolId);
+            if (pendingCall) {
+              pendingCall.commentId = commentId;
+              // Resolve the promise so tool_result handler can proceed
+              if (pendingCall.resolveCommentId) {
+                pendingCall.resolveCommentId(commentId);
+              }
+              if (verbose) {
+                await log(`📋 Interactive mode: Updated pending tool call ${toolId} with comment ID ${commentId}`, {
+                  verbose: true,
+                });
+              }
             }
-            if (verbose) {
-              await log(`📋 Interactive mode: Updated pending tool call ${toolId} with comment ID ${commentId}`, {
-                verbose: true,
-              });
+          }
+
+          // If this was a task comment, update the pending task with the comment ID
+          // Fix: task comments previously lost their commentId when queued, causing
+          // task_notification edits to fail and leaving tasks stuck at "⏳ Running..."
+          // See: https://github.com/link-assistant/hive-mind/issues/1576
+          if (taskId && commentId) {
+            const pendingTask = state.pendingTasks.get(taskId);
+            if (pendingTask) {
+              pendingTask.commentId = commentId;
+              if (pendingTask.resolveCommentId) {
+                pendingTask.resolveCommentId(commentId);
+              }
+              if (verbose) {
+                await log(`📋 Interactive mode: Updated pending task ${taskId} with comment ID ${commentId}`, {
+                  verbose: true,
+                });
+              }
             }
           }
         }
-
-        // If this was a task comment, update the pending task with the comment ID
-        // Fix: task comments previously lost their commentId when queued, causing
-        // task_notification edits to fail and leaving tasks stuck at "⏳ Running..."
-        // See: https://github.com/link-assistant/hive-mind/issues/1576
-        if (taskId && commentId) {
-          const pendingTask = state.pendingTasks.get(taskId);
-          if (pendingTask) {
-            pendingTask.commentId = commentId;
-            if (pendingTask.resolveCommentId) {
-              pendingTask.resolveCommentId(commentId);
-            }
-            if (verbose) {
-              await log(`📋 Interactive mode: Updated pending task ${taskId} with comment ID ${commentId}`, {
-                verbose: true,
-              });
-            }
-          }
-        }
       }
+    } finally {
+      state.isProcessing = false;
     }
-
-    state.isProcessing = false;
   };
 
   /**
@@ -686,11 +695,7 @@ ${createRawJsonSection(data)}`;
               verbose: true,
             });
           }
-          // Temporarily reset isProcessing to allow processQueue to run
-          const wasProcessing = state.isProcessing;
-          state.isProcessing = false;
           await processQueue();
-          state.isProcessing = wasProcessing;
         }
         // Check again after queue flush
         commentId = pendingCall.commentId;
@@ -737,18 +742,18 @@ ${createRedactedRawJsonSection([toolData, data])}`;
           }
           return;
         }
-        // If edit failed, fall through to posting new comment
-        if (verbose) {
-          await log(`⚠️ Interactive mode: Failed to edit comment ${commentId}, posting result separately`, {
-            verbose: true,
-          });
+        // A lost PATCH response can mean the edit already landed.
+        // Never follow an ambiguous write with a second publication.
+        if (editSuccess === null) {
+          state.pendingToolCalls.delete(toolUseId);
+          return;
         }
       }
       // Clean up the pending call since we're posting separately
       state.pendingToolCalls.delete(toolUseId);
     }
 
-    // Post as new comment if no pending call or edit failed
+    // Post as new comment if there is no editable pending call
     // Look up tool name from registry for better header
     const registryEntry = state.toolUseRegistry.get(toolUseId);
     const standaloneToolName = registryEntry?.toolName;
@@ -763,8 +768,8 @@ ${imagesBlock}---
 
 ${createRedactedRawJsonSection(data)}`;
 
-    await postComment(comment);
-    if (verbose) {
+    const postedResult = await postComment(comment);
+    if (postedResult && verbose) {
       const contentLength = content.length;
       await log(`📋 Interactive mode: Tool result posted as separate comment (${contentLength} chars)`, {
         verbose: true,
@@ -938,10 +943,7 @@ ${createRawJsonSection(data)}`;
       // Wait for comment ID if not yet available — flush queue first to avoid timeout
       if (!commentId && pendingTask.commentIdPromise) {
         if (state.commentQueue.length > 0) {
-          const wasProcessing = state.isProcessing;
-          state.isProcessing = false;
           await processQueue();
-          state.isProcessing = wasProcessing;
         }
         commentId = pendingTask.commentId;
         if (!commentId) {
@@ -1015,10 +1017,7 @@ ${createRawJsonSection(pendingTask.allEvents.slice(-3))}`;
       // Wait for comment ID if not yet available — flush queue first to avoid timeout
       if (!commentId && pendingTask.commentIdPromise) {
         if (state.commentQueue.length > 0) {
-          const wasProcessing = state.isProcessing;
-          state.isProcessing = false;
           await processQueue();
-          state.isProcessing = wasProcessing;
         }
         commentId = pendingTask.commentId;
         if (!commentId) {

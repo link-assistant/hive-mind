@@ -410,11 +410,11 @@ function makeHandler({ imageUploadEnabled = true, imageUploader, execFile } = {}
       const inputBody = options?.input ? JSON.parse(options.input).body : '';
       if (argsStr.includes('-X PATCH')) {
         edits.push({ args: argsStr, body: inputBody });
-        return { stdout: JSON.stringify({ id: mockCommentIdCounter, body: inputBody }) };
+        return { stdout: JSON.stringify({ id: Number(args[1].split('/').at(-1)), body: inputBody }) };
       }
       const id = ++mockCommentIdCounter;
       comments.push({ args: argsStr, body: inputBody });
-      return { stdout: JSON.stringify({ id, html_url: `https://github.com/o/r/pull/1#issuecomment-${id}` }) };
+      return { stdout: JSON.stringify({ id, body: inputBody, html_url: `https://github.com/o/r/pull/1#issuecomment-${id}` }) };
     });
   const handler = createInteractiveHandler({
     owner: 'o',

@@ -127,7 +127,7 @@ await asyncTest('Issue #1901: system.init comment shows pending Playwright as co
   const comments = [];
   const execFile = async (_cmd, _args, options) => {
     comments.push(JSON.parse(options.input).body);
-    return { stdout: JSON.stringify({ id: 1901, html_url: 'https://github.example/comment/1901' }) };
+    return { stdout: JSON.stringify({ id: 1901, body: comments.at(-1), html_url: 'https://github.example/comment/1901' }) };
   };
   const handler = createInteractiveHandler({
     owner: 'link-assistant',
@@ -155,7 +155,7 @@ await asyncTest('Issue #1901: system.init comment warns when Playwright MCP fail
   const comments = [];
   const execFile = async (_cmd, _args, options) => {
     comments.push(JSON.parse(options.input).body);
-    return { stdout: JSON.stringify({ id: 1901, html_url: 'https://github.example/comment/1901' }) };
+    return { stdout: JSON.stringify({ id: 1901, body: comments.at(-1), html_url: 'https://github.example/comment/1901' }) };
   };
   const handler = createInteractiveHandler({
     owner: 'link-assistant',

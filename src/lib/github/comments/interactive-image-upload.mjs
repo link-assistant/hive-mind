@@ -24,6 +24,7 @@ import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context
  */
 
 import { createHash } from 'node:crypto';
+import { confirmedExecOutput } from '../../runtime/exec-receipt.mjs';
 import { execFileAsync } from './interactive-mode.shared.mjs';
 import { wrapRunnerWithGitHubRetry } from '../rate-limit.mjs';
 
@@ -202,39 +203,33 @@ export const createImageUploader = (options = {}) => {
       args.push('--input', '-');
       execOpts.input = JSON.stringify(body);
     }
-    const { stdout } = await runGhApi('gh', args, execOpts);
-    if (!stdout) return null;
-    try {
-      return JSON.parse(stdout);
-    } catch {
-      return null;
-    }
+    const result = await runGhApi('gh', args, execOpts);
+    if (!confirmedExecOutput(result)) throw new Error('Unconfirmed media command');
+    const row = JSON.parse(result.stdout);
+    if (!row || row.error || row.errors || (row.message && !row.sha)) throw new Error('Invalid media response');
+    if (apiPath.includes('/git/ref')) {
+      if (row.ref !== mediaRef || row.object?.type !== 'commit' || !validSha(row.object.sha) || (body && row.object.sha !== body.sha)) throw new Error('Unexpected media reference');
+    } else if (!validSha(row.sha)) throw new Error('Missing media object');
+    return row;
   };
-
-  const rememberTreePaths = async treeSha => {
-    try {
-      const tree = await ghJson(`repos/${owner}/${repo}/git/trees/${treeSha}?recursive=1`);
-      currentTreePaths = new Set((Array.isArray(tree?.tree) ? tree.tree : []).filter(entry => entry?.type === 'blob' && typeof entry.path === 'string').map(entry => entry.path));
-    } catch {
-      currentTreePaths = new Set();
-    }
-  };
-
+  const validSha = sha => typeof sha === 'string' && /^[a-f0-9]{40}$/.test(sha);
   const rememberCommit = async sha => {
-    if (!sha) return false;
     const commit = await ghJson(`repos/${owner}/${repo}/git/commits/${sha}`);
-    if (!commit?.sha || !commit?.tree?.sha) return false;
-    currentCommitSha = commit.sha;
-    currentTreeSha = commit.tree.sha;
-    await rememberTreePaths(currentTreeSha);
+    if (commit.sha !== sha || !validSha(commit.tree?.sha)) throw new Error('Unexpected media commit');
+    const tree = await ghJson(`repos/${owner}/${repo}/git/trees/${commit.tree.sha}?recursive=1`);
+    if (tree.sha !== commit.tree.sha || tree.truncated || !Array.isArray(tree.tree)) throw new Error('Incomplete media tree');
+    currentCommitSha = sha;
+    currentTreeSha = tree.sha;
+    currentTreePaths = new Set(tree.tree.filter(entry => entry.type === 'blob').map(entry => entry.path));
     return true;
   };
 
   const fetchMediaRef = async () => {
     try {
       return await ghJson(`repos/${owner}/${repo}/git/ref/${mediaRefPath}`);
-    } catch {
-      return null;
+    } catch (error) {
+      if (/HTTP 404\b/.test(error.message)) return null;
+      throw error;
     }
   };
 
@@ -266,6 +261,7 @@ export const createImageUploader = (options = {}) => {
           method: 'POST',
           body: { message: 'chore: initialize hive-mind interactive media ref', tree: tree.sha, parents: [] },
         });
+        if (commit.tree?.sha !== tree.sha) throw new Error('Media commit tree mismatch');
         await ghJson(`repos/${owner}/${repo}/git/refs`, {
           method: 'POST',
           body: { ref: mediaRef, sha: commit.sha },
@@ -281,7 +277,10 @@ export const createImageUploader = (options = {}) => {
         await log(`⚠️ Interactive mode: could not prepare media ref '${mediaRef}': ${err.message}`);
         return false;
       }
-    })();
+    })().catch(async error => {
+      await log('⚠️ Interactive media reference unavailable: ' + error.message);
+      return false;
+    });
     return mediaRefReady;
   };
 
@@ -351,6 +350,7 @@ export const createImageUploader = (options = {}) => {
             parents: [parentSha],
           },
         });
+        if (commit.tree?.sha !== tree.sha) throw new Error('Media commit tree mismatch');
         await ghJson(`repos/${owner}/${repo}/git/refs/${mediaRefPath}`, {
           method: 'PATCH',
           body: { sha: commit.sha, force: false },
@@ -366,12 +366,19 @@ export const createImageUploader = (options = {}) => {
       } catch (err) {
         lastError = err;
         // Most likely a concurrent non-fast-forward update. Refresh once and retry.
-        if (attempt === 0 && (await refreshMediaRef())) {
+        if (attempt === 0) {
+          try {
+            if (!(await refreshMediaRef())) break;
+          } catch (readError) {
+            lastError = readError;
+            break;
+          }
           const existingAfterRefresh = await existingUrl(path);
           if (existingAfterRefresh) {
             uploadedByHash.set(hash, existingAfterRefresh);
             return existingAfterRefresh;
           }
+          if (!/HTTP (409|422)\b/.test(err.message)) break;
           continue;
         }
       }

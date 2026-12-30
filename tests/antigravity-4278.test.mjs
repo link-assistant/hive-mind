@@ -195,7 +195,7 @@ test('interactive completion shows official metadata and preserves sub-cent esti
     log: async () => {},
     execFile: async (_command, _args, options) => {
       comments.push(JSON.parse(options.input).body);
-      return { stdout: '{"id":42}' };
+      return { stdout: JSON.stringify({ id: 42, body: comments.at(-1) }) };
     },
   });
   await handler.processEvent({

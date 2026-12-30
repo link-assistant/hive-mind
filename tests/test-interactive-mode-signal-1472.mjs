@@ -362,8 +362,8 @@ console.log('─'.repeat(60));
   const mockLog = async msg => logs.push(msg);
 
   // Mock execFile that succeeds
-  const successExecFile = async () => ({
-    stdout: JSON.stringify({ id: 42, html_url: 'https://github.com/test/test/issues/1#issuecomment-42' }),
+  const successExecFile = async (_cmd, _args, opts) => ({
+    stdout: JSON.stringify({ id: 42, body: JSON.parse(opts.input).body, html_url: 'https://github.com/test/test/issues/1#issuecomment-42' }),
   });
 
   const handler = createInteractiveHandler({

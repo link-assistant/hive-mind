@@ -206,3 +206,42 @@ test('dependency checks reject empty, partial and error-shaped npm outdated outp
     });
   }
 });
+
+test('Docker manifest publication requires both platform digests and matching published images for every tag', { timeout: 15000 }, async t => {
+  const root = await fixture(t);
+  const folder = join(root, 'digests');
+  const { mkdir, readFile } = await import('node:fs/promises');
+  await mkdir(folder);
+  const digests = ['a'.repeat(64), 'b'.repeat(64)];
+  const metadata = { tags: ['owner/image:1.0.0', 'owner/image:latest'] };
+  await writeFile(
+    join(root, 'docker'),
+    `#!/bin/sh
+echo "$*" >> "$LOG"
+if [ "$3" = "inspect" ]; then
+  case "$*" in
+    *--format*) printf '%s' "$PLATFORM" ;;
+    *latest*) printf '%s' "$LATEST" ;;
+    *sha256:aaaa*) printf '%s' "$AMD" ;;
+    *sha256:bbbb*) printf '%s' "$ARM" ;;
+    *) printf '%s' "$BOTH" ;;
+  esac
+fi
+`,
+    { mode: 0o755 }
+  );
+  const platforms = digests.map((id, i) => ({ digest: 'sha256:' + id, platform: { os: 'linux', architecture: i ? 'arm64' : 'amd64' } }));
+  const index = (...manifests) => JSON.stringify({ schemaVersion: 2, manifests });
+  const env = { ...process.env, PATH: root + ':' + process.env.PATH, IMAGE_NAME: 'owner/image', DIGESTS_DIR: folder, DRY_RUN: 'false', LOG: join(root, 'calls'), AMD: index(platforms[0]), ARM: index(platforms[1]), BOTH: index(...platforms), LATEST: index(...platforms), DOCKER_METADATA_OUTPUT_JSON: JSON.stringify(metadata) };
+  const run = changes => execute('bash', ['scripts/create-manifest-list.sh'], { env: { ...env, ...changes } });
+  await writeFile(join(folder, digests[0]), '');
+  await assert.rejects(run());
+  await writeFile(join(folder, digests[1]), '');
+  for (const tags of ['single', ['other/image:1'], ['owner/image:1\nother/image:2'], ['owner/image:1', null]]) await assert.rejects(run({ DOCKER_METADATA_OUTPUT_JSON: JSON.stringify({ tags }) }));
+  await assert.rejects(run({ ARM: env.AMD }));
+  assert.doesNotMatch(await readFile(env.LOG, 'utf8'), /imagetools create/u);
+  for (const LATEST of ['', env.AMD, index({ ...platforms[0], digest: 'sha256:' + 'c'.repeat(64) }, platforms[1])]) await assert.rejects(run({ LATEST }));
+  const attestation = { annotations: { 'vnd.docker.reference.type': 'attestation-manifest' }, platform: { os: 'unknown', architecture: 'unknown' } };
+  await run({ AMD: index(platforms[0], attestation), BOTH: index(...platforms, attestation) });
+  await run({ AMD: JSON.stringify({ schemaVersion: 2, config: { digest: 'sha256:' + digests[1] } }), PLATFORM: JSON.stringify(platforms[0].platform) });
+});

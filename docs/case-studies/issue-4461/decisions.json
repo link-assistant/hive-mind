@@ -319,6 +319,11 @@
     "reason": "Compare actual top-level versions at the merge base and checkout with argv Git reads. Fail on unresolvable refs, parse errors, removed versions or manual changes. The existing manual changeset branch exemption is separate from the required changeset gate.",
     "test": "tests/validate-changeset-stacked-pr-4248.test.mjs"
   },
+  "scripts/create-manifest-list.sh": {
+    "digest": "6db4a6018c317670a3d686c2",
+    "reason": "CI requires an explicit image and metadata. Exec propagates the shared builder status to all four merge jobs, with no shell expansion of tag or digest values.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
+  },
   "scripts/create-manual-changeset.mjs": {
     "digest": "2f6769343a8dbe214c464162",
     "reason": "Dispatch validates the bump, creates one exclusive file and checks formatter exit and parsed type. Remove that file on formatting failure and stop before opening a PR. Never emit the dispatch description in CI. Reset the disposable checkout before another manual attempt.",
@@ -431,6 +436,11 @@
   "scripts/lib/check-package-manager.mjs": {
     "digest": "fc3ad61944c0f1cecaee6fd6",
     "reason": "The npm guard runs before installing Changesets so its lock order must match package-manager-detector 1.11.0 including upm and vlt. A required installed-table comparison detects drift. Retire the copy if this moves after dependency installation. Missing, unknown or conflicting declarations fail without printing arbitrary agent names.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
+  },
+  "scripts/lib/create-manifest-list.mjs": {
+    "digest": "a9e5aa6756b7fafef519eb91",
+    "reason": "Release checks both digest files, tag ownership and the Linux amd64 and arm64 manifests before a single create. Exclude build attestations from platform counts. Read back each tag and compare both digests. Malformed replies, access errors and mismatches fail without automatic republication. Dry runs emit arguments only.",
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "scripts/lib/docker-pr-daemon-ready.mjs": {

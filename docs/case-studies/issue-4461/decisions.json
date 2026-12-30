@@ -2020,7 +2020,7 @@
   "src/lib/router/native-auth-paths.mjs": {
     "digest": "96333afef310c68e7390da66",
     "reason": "Native CLI path policy covers both conventional and selected stores for Agent, OpenCode, Gemini and Qwen. Resolve relative directories at the task cwd and reject unsafe reserved auth roots. Missing optional stores are normal. Guard admission and lifetime checks preserve a detected violation even after removal.",
-    "test": "tests/issue-3785-router-additional-auth-stores.test.mjs"
+    "test": "tests/issue-4461-router-grants.test.mjs"
   },
   "src/lib/router/routes.mjs": {
     "digest": "aaed70c99b610ef7b68372c0",

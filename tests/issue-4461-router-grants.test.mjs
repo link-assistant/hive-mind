@@ -161,3 +161,16 @@ for (const [tool, selector, file, text] of [
     assert.doesNotMatch(JSON.stringify(result), /canary/);
   });
 }
+
+test('native credential checks refuse ambiguous authentication roots', () => {
+  const homeDir = join(tmpdir(), 'synthetic-home');
+  const cwd = join(homeDir, 'workspace');
+  for (const tool of ['gemini', 'qwen']) {
+    const selector = tool.toUpperCase() + '_AUTH_HOME';
+    const env = { [selector]: '../untrusted' };
+    const { violations, checked } = inspectRouterAuthSurface({ homeDir, cwd, env, tool });
+    assert.equal(checked, 0);
+    assert.equal(violations[0].kind, 'inspection');
+    assert.doesNotMatch(violations[0].reason, /untrusted/);
+  }
+});

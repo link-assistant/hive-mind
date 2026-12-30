@@ -304,6 +304,11 @@
     "reason": "Reject contradictory open records and malformed PR identities before creation. Coalesce equivalent duplicates and permit known terminal results.",
     "test": "tests/issue-4439-discovery.test.mjs"
   },
+  "src/lib/github/rate-limit.mjs": {
+    "digest": "8a93fcfae46c172ad71302e7",
+    "reason": "Scope shared GitHub quota reads to GitHub and bound observation even if the child stalls. A failed or expired read releases the in-flight request.",
+    "test": "tests/issue-4461-github-quota.test.mjs"
+  },
   "src/lib/github/repositories/clone-transfer.mjs": {
     "digest": "c380b96fb13964a3254476a7",
     "reason": "Keep a bounded tail on truncated capture, publish counters only and preserve interrupted destinations before the next transfer. Propagate cancellation across rate waits.",
@@ -314,6 +319,11 @@
     "reason": "Keep the existing guidance for a fork of a fork. Validate the checkout root and HEAD after the bounded transfer and preserve partial work on cancellation or interruption.",
     "localPolicy": true,
     "test": "tests/issue-4461-checkout.test.mjs"
+  },
+  "src/lib/limits/index.mjs": {
+    "digest": "3f38761deec3735345871ea8",
+    "reason": "Discard malformed and failed API payloads before caching. Keep zero remaining quota distinct from an unavailable account and omit response bodies from diagnostics.",
+    "test": "tests/issue-4461-github-quota.test.mjs"
   },
   "src/lib/logging/sanitize/token-sanitization.mjs": {
     "digest": "1422ba9c3a8b04c1dda8a98c",

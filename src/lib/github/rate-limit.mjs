@@ -23,6 +23,7 @@ import { exec as execCb } from 'node:child_process';
 
 import { limitReset, retryLimits, networkAttemptLimit } from '../runtime/errors/retry-config.mjs';
 import { boundedProbe } from '../runtime/probe-deadline.mjs';
+import { withTarget } from '../git-hosting/context.mjs';
 import { runShell, runTemplate } from '../git-hosting/routing.mjs';
 import { GITHUB_RETRY_WRAPPED, classifyGitHubCommand, isGitHubRetryWrapped, retryGitHubOperation, wrapRunnerWithTransientRetry } from './operation-retry.mjs';
 import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitization-core.mjs';
@@ -561,10 +562,17 @@ export default {
   wrapRunnerWithGitHubRetry,
 };
 
+// /limits shares a GitHub-only cache across all bot requests. A caller's
+// repository target must never redirect the probe for the entire process.
 let rateQuery;
 export const queryRateLimit = () => {
-  rateQuery ??= execGhWithRetry('gh api rate_limit', { label: 'gh api rate_limit', maxAttempts: 1, networkMaxAttempts: 1, execOptions: { timeout: 60_000, signal: AbortSignal.timeout(60_000) } }).finally(() => {
-    rateQuery = null;
-  });
+  if (!rateQuery) {
+    const timeout = 60_000;
+    const signal = AbortSignal.timeout(timeout);
+    const read = () => execGhWithRetry('gh api rate_limit', { label: 'gh api rate_limit', maxAttempts: 1, execOptions: { timeout, signal } });
+    rateQuery = withTarget({ provider: 'github' }, () => boundedProbe('GitHub quota', read, signal)).finally(() => {
+      rateQuery = null;
+    });
+  }
   return rateQuery;
 };

@@ -360,13 +360,9 @@ export async function getGitHubRateLimits(verbose = false) {
     // #1756: route through execGhWithRetry for transient 5xx; skip rate-limit retry budget (this is the endpoint we'd consult to know about rate limits).
     const { stdout } = await queryRateLimit();
     const data = JSON.parse(stdout);
-    if (verbose) {
-      console.log('[VERBOSE] /limits GitHub rate limit response:', JSON.stringify(data, null, 2));
-    }
-
-    // Extract the core rate limit (most important for general API usage)
-    const core = data.resources?.core;
-    if (!core) {
+    const core = data?.resources?.core;
+    const count = value => Number.isSafeInteger(value) && value >= 0;
+    if (data?.message || data?.error || data?.errors?.length || !core || ![core.limit, core.remaining, core.used, core.reset].every(count) || core.remaining > core.limit || !Number.isFinite(new Date(core.reset * 1000).valueOf())) {
       return {
         success: false,
         error: 'Could not parse GitHub rate limit response',
@@ -415,11 +411,11 @@ export async function getGitHubRateLimits(verbose = false) {
     };
   } catch (error) {
     if (verbose) {
-      console.error('[VERBOSE] /limits GitHub rate limit error:', error);
+      console.error('[VERBOSE] /limits GitHub rate limit error:', error.code || error.name);
     }
     return {
       success: false,
-      error: `Failed to get GitHub rate limits: ${error.message}`,
+      error: error.name === 'TimeoutError' ? 'GitHub quota lookup timed out' : 'Could not read GitHub quota. Check gh authentication and connectivity.',
     };
   }
 }

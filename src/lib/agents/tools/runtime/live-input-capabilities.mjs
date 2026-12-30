@@ -214,7 +214,7 @@ export const getLiveInputCapability = tool => {
   const normalizedTool = String(tool || '')
     .trim()
     .toLowerCase();
-  return CAPABILITIES[normalizedTool] || UNKNOWN_CAPABILITY(normalizedTool || 'unknown');
+  return Object.hasOwn(CAPABILITIES, normalizedTool) ? CAPABILITIES[normalizedTool] : UNKNOWN_CAPABILITY(normalizedTool || 'unknown');
 };
 
 /**

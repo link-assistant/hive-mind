@@ -1581,6 +1581,11 @@
     "reason": "Use a sanitized unknown version on read errors. Keep synchronous log writes confined to the final exit flush. The auto-cleanup caller reports incomplete scans and partial or failed command results separately from verified removals. Existing version and exit checks remain in fix-all-4458.",
     "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
+  "src/lib/agents/agents-md-claude-support.mjs": {
+    "digest": "7dc525b1f2cd9a811517875d",
+    "reason": "Claude instruction setup uses exclusive creation. Cleanup requires matching contents and verified Git state, retains ambiguous files and reports local-only removal when commit or push fails. Bound all cleanup commands with a cancellation signal.",
+    "test": "tests/issue-4461-agent-evidence.test.mjs"
+  },
   "src/lib/agents/ai-tool-scratch.mjs": {
     "digest": "d8480ca2a31b111f4807b402",
     "reason": "Exclude agent scratch paths while preserving intended files. Reject unverified publication and keep the checkout on push failure. Use negative Git pathspecs as well as clone-local excludes in linked worktrees. Preserve tracked derivations and reject incomplete staged metadata before commit.",
@@ -1600,6 +1605,11 @@
     "digest": "79ee92ac932008e95ceacff3",
     "reason": "Keep supported headless event framing, provider settings and quota detection. Failed requests and missing usage cannot manufacture a successful assistant response.",
     "test": "tests/antigravity-4243.test.mjs"
+  },
+  "src/lib/agents/auxiliary-model-calls-policy.mjs": {
+    "digest": "507fd0c45148cc7e299ad052",
+    "reason": "Auxiliary calls policy emits per-tool argv or settings without removing required goals, compaction or summarization. The shared settings writer returns an explicit failure on inaccessible configuration.",
+    "test": "tests/issue-completion-prompts-2406.test.mjs"
   },
   "src/lib/agents/claude/auth/authority.mjs": {
     "digest": "e0c8aa2cd37d6c8fe20e37b5",
@@ -1926,6 +1936,11 @@
     "reason": "Codex turn guard reserves a single stop before any asynchronous diagnostics. Wait for pending stops at stream end, reject overflowing settings and unframed telemetry, split only between command items and retain separate finite continuation budgets. A rejected stop warns without claiming a successful intervention.",
     "test": "tests/codex-turn-guard-4079.test.mjs"
   },
+  "src/lib/agents/command.mjs": {
+    "digest": "be70406bb65c4c36733f89f1",
+    "reason": "Agent requires a model and separates idle from completion. Conflicting failures veto recovery. Formal AI provider mismatches stop dispatch, while normal alias replacements retain the served model.",
+    "test": "tests/issue-4461-agent-evidence.test.mjs"
+  },
   "src/lib/agents/config/audit-inputs.mjs": {
     "digest": "1ebb42df9d783fb99bb2ab56",
     "reason": "Report a conventional path or the selector key without its value. Require a selected file, retain optional absence and reject unsafe or malformed input before any mutation.",
@@ -1961,6 +1976,11 @@
     "reason": "Use the executed attempt's recorded effort including explicit unknown. Otherwise derive the supported tier or a prompt hint, reject unsupported automatic mode and avoid guessing provider defaults. The issue-4365-thinking suite checks the alias matrix.",
     "test": "tests/issue-4461-thinking.test.mjs"
   },
+  "src/lib/agents/error-events.mjs": {
+    "digest": "5437ba5b46d8cfa3e6d563aa",
+    "reason": "Agent errors include explicit result failures and model initialization logs. Older duplicate tool failures remain recoverable only with tool context. Recheck the legacy shape when dropping support for Agent 0.26.13 and earlier per link-assistant/agent#332.",
+    "test": "tests/agent-recoverable-tool-error-3213.test.mjs"
+  },
   "src/lib/agents/gemini/auth-docker.mjs": {
     "digest": "46cd405b18cfb2b8b1684c04",
     "reason": "Only Gemini projects these parents. Reject ambiguous mount delimiters, propagate each selected identity and recheck the original selection after planning before any mount.",
@@ -1971,10 +1991,30 @@
     "reason": "Linux admission checks private owner, descriptor and visible identity, configuration separation and distinct history. Reject competing accounts, incomplete tokens or changed markers before any command. Repair selectors or permissions before retry.",
     "test": "tests/issue-3785-gemini-launch-admission.test.mjs"
   },
+  "src/lib/agents/gemini/family-settings.mjs": {
+    "digest": "f656912c2e8aaf27cd205754",
+    "reason": "Gemini and Qwen settings merge only after a successful read or verified absence. Preserve malformed originals in exclusive backups, refuse competing edits, verify writes and report unapplied policy without retrying destructive work.",
+    "test": "tests/issue-4461-agent-evidence.test.mjs"
+  },
   "src/lib/agents/gemini/storage-admission.mjs": {
     "digest": "494e0751a298fe2baeae490e",
     "reason": "Refuse unsupported split storage before the native tool starts with different data.",
     "test": "tests/issue-4461-image-command.test.mjs"
+  },
+  "src/lib/agents/mcp-baseline.mjs": {
+    "digest": "c873b4227404c90223288b9f",
+    "reason": "Playwright registration permits only the supported command, arguments, transport and environment. Fail before repair with a fixed message that excludes provider configuration.",
+    "test": "tests/issue-4461-agent-evidence.test.mjs"
+  },
+  "src/lib/agents/memory-policy.mjs": {
+    "digest": "874d18fd7c6af18490d69edd",
+    "reason": "Memory policy honors explicit opt-out and delegates Gemini and Qwen writes to the shared settings handler. Test refused backup collisions and retention of operator data.",
+    "test": "tests/issue-4461-agent-evidence.test.mjs"
+  },
+  "src/lib/agents/model-overlay.mjs": {
+    "digest": "af84d620801c3150a550c13d",
+    "reason": "Only supply known Agent catalogue overlays for missing models. Keep explicit entries and malformed inline configuration unmodified. No provider requests occur here.",
+    "test": "tests/issue-4461-agent-evidence.test.mjs"
   },
   "src/lib/agents/native/native-agent-command.mjs": {
     "digest": "9f60c99d9457f7af2a4c58c8",
@@ -2013,6 +2053,21 @@
     "reason": "Reject unverified image launchers before probing or executing and tell operators how to reinstall.",
     "test": "tests/issue-4461-image-command.test.mjs"
   },
+  "src/lib/agents/opencode/task-config.mjs": {
+    "digest": "79b0bac6e25b5b7b3aa40b01",
+    "reason": "OpenCode version probing is bounded and falls back to legacy settings when v2 is unconfirmed. Routed config pins both models to one provider and native tasks disable updates and automations.",
+    "test": "tests/issue-4461-provider-settings.test.mjs"
+  },
+  "src/lib/agents/plugin-cache.mjs": {
+    "digest": "be6875ea07973df00b57ca05",
+    "reason": "Plugin cache inspection distinguishes missing skills from inaccessible payloads. Reinspect after bounded install, reinstall and staged operator copy. Refuse unverified removal, redirected paths and overlapping copies.",
+    "test": "tests/issue-4461-agent-evidence.test.mjs"
+  },
+  "src/lib/agents/repeated-tool-call-breaker.mjs": {
+    "digest": "d9213ca87127f6fa562241f1",
+    "reason": "Repeated call detection correlates failure and argument identity, falling back to printable text for unserializable errors. Preserve opt-in limits and observations separately from the termination verdict.",
+    "test": "tests/repeated-tool-call-all-tools-2316.test.mjs"
+  },
   "src/lib/agents/runtime-probe.mjs": {
     "digest": "b2834eb29fc1d7c59c55139c",
     "reason": "Hive probes run once in a private home, reject failed starts, pipe loss, invalid UTF-8, output overflow or deadline expiry. Terminate the owned group and check closure and Linux members before deleting the fixture. Uncertain cleanup retains it.",
@@ -2032,6 +2087,11 @@
     "digest": "9820cadb0669980aa5450e9c",
     "reason": "Only defined hint strings on compatible Claude-like models without structured support are eligible. Unavailable hints clear the observation, including prototype names, so a later report cannot inherit an earlier effort.",
     "test": "tests/issue-4461-thinking.test.mjs"
+  },
+  "src/lib/agents/token-usage.mjs": {
+    "digest": "51511022eef888799ef247a5",
+    "reason": "Agent step aggregation rejects negative costs and invalid counters. Missing costs keep provider totals unknown even after valid steps. Record explicit zero as observed.",
+    "test": "tests/issue-4461-agent-evidence.test.mjs"
   },
   "src/lib/agents/tools/agent-commander.mjs": {
     "digest": "8d4568fe0b735fdc9c30ecb6",
@@ -2073,15 +2133,40 @@
     "reason": "Use owned worker cleanup on standalone runs even when a worker clears its environment. Keep task prompts on stdin and task configuration out of the checkout. Route opencode workspace checks through the shared verified Git status, staging and push path. Incomplete evidence raises WORKSPACE_UNVERIFIED. Provider retry waits never exceed the delay approved by the shared outage and deadline checks. Adapter replay verifies the network cap and eventual completion in provider-transient-recovery-3831.test.mjs.",
     "test": "tests/issue-4461-agent-work.test.mjs"
   },
+  "src/lib/agents/tools/provider-status.mjs": {
+    "digest": "135e6d65cfa9be5e7eac5f9c",
+    "reason": "Provider status requests use a time budget and cached summaries, reject incomplete incident history or summary shapes and return unavailable on network or decoding failure. Only verified relevant incidents can extend auth retries.",
+    "test": "tests/issue-4461-agent-evidence.test.mjs"
+  },
   "src/lib/agents/tools/qwen.mjs": {
     "digest": "71c8cdbefd70347a57363069",
     "reason": "Disable unused output capture and observe completion errors separately from child exit evidence. Preserve cancellation semantics. Route qwen workspace checks through the shared verified Git status, staging and push path. Incomplete evidence raises WORKSPACE_UNVERIFIED. Provider retry waits never exceed the delay approved by the shared outage and deadline checks. Adapter replay verifies the network cap and eventual completion in provider-transient-recovery-3831.test.mjs.",
     "test": "tests/issue-4461-agent-work.test.mjs"
   },
+  "src/lib/agents/tools/runtime/call-loop-guard.mjs": {
+    "digest": "69de87d8f0a1de9a925f17bb",
+    "reason": "The per-session guard deduplicates tool stream parts and publishes a single breaker verdict before requesting stop. Keep the verdict and warn if stopping fails.",
+    "test": "tests/repeated-tool-call-all-tools-2316.test.mjs"
+  },
   "src/lib/agents/tools/runtime/chain-inventory.mjs": {
     "digest": "9a467bf252fee2b103f79f93",
     "reason": "The read-only inventory preserves independent managers on failed selections, unsafe directory names and denied reads. Withhold uninstall advice for affected managers and mark partial results for repeat inspection. The 2187 toolchain suite covers valid pins, aliases, channels and version ordering.",
     "test": "tests/issue-4461-reclaim-estimates.test.mjs"
+  },
+  "src/lib/agents/tools/runtime/connection-validation.mjs": {
+    "digest": "5b2cabcc8021d0617805eb94",
+    "reason": "Validate router credentials before loading an adapter. Formal AI probes the wrapper separately, unknown tools never fall through to Claude, and import failures propagate to the launcher.",
+    "test": "tests/issue-4461-agent-evidence.test.mjs"
+  },
+  "src/lib/agents/tools/runtime/data-mounts.mjs": {
+    "digest": "451ad9fb4bcb4bbd7397cad5",
+    "reason": "Tool data admission checks device and inode, directory chain, path overlap and alternate configuration. Refuse missing, redirected or ambiguous projections without echoing paths.",
+    "test": "tests/issue-3785-xdg-data-mounts.test.mjs"
+  },
+  "src/lib/agents/tools/runtime/live-input-capabilities.mjs": {
+    "digest": "693b807f7ee308ab730f0e41",
+    "reason": "The transport table uses only own entries. Unverified tools use the documented restart path and never claim native live input.",
+    "test": "tests/issue-4461-agent-evidence.test.mjs"
   },
   "src/lib/agents/tools/runtime/provider-projection.mjs": {
     "digest": "eda2ef550dfcd43a5bf5ba9c",
@@ -2112,6 +2197,11 @@
     "digest": "56abec2f922a646fed5ebfb1",
     "reason": "Admission uses complete Agent semver including prerelease precedence. Absent, malformed or diagnostic output cannot satisfy the live input, model or snapshot floor. Minimum 0.26.1 contains the upstream snapshot fix in agent#300.",
     "test": "tests/issue-4168-agentic-cli-images.test.mjs"
+  },
+  "src/lib/auth/auth-failure-retry.mjs": {
+    "digest": "86775abde16e0221a4edb5c2",
+    "reason": "Authentication retries preserve sessions and use a bounded budget for ambiguous denials. Explicit failures stay terminal and exhausted verification includes attempts, elapsed time and available provider status.",
+    "test": "tests/issue-4053-retryable-auth-and-limits.test.mjs"
   },
   "src/lib/auth/canonical-auth-file.mjs": {
     "digest": "f7339daaa23c82dc9b65a11b",

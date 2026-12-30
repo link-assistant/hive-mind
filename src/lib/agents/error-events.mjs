@@ -67,8 +67,8 @@ export const detectFatalAgentLogRecord = record => {
   return parts.filter(Boolean).join(' — ');
 };
 
-/** `error` and `step_error` records are the agent's explicit error reports. */
-export const isAgentErrorRecord = record => record?.type === 'error' || record?.type === 'step_error';
+export const hasFailedAgentResult = record => record?.type === 'result' && Boolean(record.is_error || record.error || record.success === false || [record.status, record.subtype].some(value => /^(?:error|fail(?:ure|ed)?|cancelled|canceled|aborted)(?:_|$)/i.test(value)));
+export const isAgentErrorRecord = record => record?.type === 'error' || record?.type === 'step_error' || hasFailedAgentResult(record);
 
 /**
  * Whether an error record reports a failed tool call rather than a failed session.

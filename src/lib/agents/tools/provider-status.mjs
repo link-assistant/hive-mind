@@ -63,6 +63,7 @@ const relevantIncident = (tool, incident) => {
  * Pure: exported for tests and for the case-study probe in experiments/.
  */
 export const parseStatuspageSummary = (body, { tool = null, pageUrl = null } = {}) => {
+  if (!body?.status?.indicator || !Array.isArray(body.components) || !Array.isArray(body.incidents)) return { ok: false, tool, pageUrl, hasIssues: false, error: 'Incomplete status page' };
   const indicator = String(body?.status?.indicator || 'unknown').toLowerCase();
   const description = body?.status?.description || null;
   const degradedComponents = (Array.isArray(body?.components) ? body.components : [])
@@ -168,6 +169,7 @@ export const fetchProviderIncidents = async (tool, { from, to = Date.now(), fetc
       await response.body?.cancel?.();
       return { ok: false, tool, pageUrl, incidents: [], error: `HTTP ${response.status}` };
     }
+    if (!Array.isArray(data?.incidents)) return { ok: false, tool, pageUrl, incidents: [], error: 'Incomplete incident history' };
     return { ok: true, tool, pageUrl, incidents: findIncidentsOverlapping(data, { tool, from, to }) };
   } catch (error) {
     return { ok: false, tool, pageUrl, incidents: [], error: error?.name === 'TimeoutError' ? `timed out after ${timeoutMs}ms` : error?.message || String(error) };

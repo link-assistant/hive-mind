@@ -1,3 +1,4 @@
+import { sanitizeTerminalText } from '../logging/sanitize/credential-sanitization-core.mjs';
 import { commandOutput } from '../runtime/errors/transient-errors.mjs';
 export const AGENTS_MD_FILENAMES = Object.freeze(['AGENTS.md', 'agents.md']);
 export const CLAUDE_MD_FILENAME = 'CLAUDE.md';
@@ -63,32 +64,34 @@ export const prepareAgentsMdAsClaudeMd = async params => {
     return { ...state, skippedReason: 'claude-md-differs' };
   }
 
-  await fs.writeFile(state.claudePath, agentsFile.content);
+  await fs.writeFile(state.claudePath, agentsFile.content, { flag: 'wx' });
   state.created = true;
   await log(formatAligned('AGENTS.md', 'Temporary CLAUDE.md:', `created from ${agentsFile.fileName}`));
   return state;
 };
 
 const gitStatusForClaudeMd = async ({ $, tempDir }) => {
-  if (!$) return '';
-  const result = await $({ cwd: tempDir })`git status --porcelain -- ${CLAUDE_MD_FILENAME} 2>&1`;
-  return result.stdout?.toString().trim() || '';
+  if (!$) return null;
+  const result = await $({ cwd: tempDir, signal: AbortSignal.timeout(60000) })`git status --porcelain -- ${CLAUDE_MD_FILENAME} 2>&1`;
+  return result.code === 0 && result.stdout != null ? result.stdout.toString().trim() : null;
 };
 
 const isClaudeMdTracked = async ({ $, tempDir }) => {
-  if (!$) return false;
-  const result = await $({ cwd: tempDir })`git ls-files --error-unmatch -- ${CLAUDE_MD_FILENAME} 2>&1`;
-  return result.code === 0;
+  if (!$) return null;
+  const result = await $({ cwd: tempDir, signal: AbortSignal.timeout(60000) })`git ls-files -- ${CLAUDE_MD_FILENAME} 2>&1`;
+  if (result.code !== 0 || result.stdout == null) return null;
+  const listed = result.stdout.toString().trim();
+  return listed === '' ? false : listed === CLAUDE_MD_FILENAME ? true : null;
 };
 
 const removeTrackedClaudeMd = async ({ $, tempDir }) => {
   if (!$) return { code: 1, stdout: '', stderr: 'No git runner provided' };
-  return await $({ cwd: tempDir })`git rm -f -- ${CLAUDE_MD_FILENAME} 2>&1`;
+  return await $({ cwd: tempDir, signal: AbortSignal.timeout(60000) })`git rm -f -- ${CLAUDE_MD_FILENAME} 2>&1`;
 };
 
 const commitClaudeMdRemoval = async ({ $, tempDir }) => {
   const message = 'Remove temporary CLAUDE.md copy from AGENTS.md';
-  return await $({ cwd: tempDir })`git commit -m ${message} -- ${CLAUDE_MD_FILENAME} 2>&1`;
+  return await $({ cwd: tempDir, signal: AbortSignal.timeout(60000) })`git commit -m ${message} -- ${CLAUDE_MD_FILENAME} 2>&1`;
 };
 
 export const cleanupAgentsMdAsClaudeMd = async params => {
@@ -106,10 +109,14 @@ export const cleanupAgentsMdAsClaudeMd = async params => {
   }
 
   const status = await gitStatusForClaudeMd({ $, tempDir });
-  const tracked = await isClaudeMdTracked({ $, tempDir });
+  const tracked = status === null ? null : await isClaudeMdTracked({ $, tempDir });
+  if (tracked === null) {
+    await log('⚠️ Could not verify CLAUDE.md status. Preserving the file.', { level: 'warning' });
+    return { action: 'status-unverified' };
+  }
   const isUntracked = status.split('\n').some(line => line.startsWith('??'));
 
-  if (isUntracked || (!tracked && !status)) {
+  if (!tracked && (isUntracked || !status)) {
     await fs.rm(claudePath, { force: true });
     await log(formatAligned('AGENTS.md', 'Temporary CLAUDE.md:', 'removed'));
     return { action: 'removed-untracked' };
@@ -120,28 +127,37 @@ export const cleanupAgentsMdAsClaudeMd = async params => {
     return { action: 'left-user-mentioned-claude-md' };
   }
 
+  if (!tracked || (await $({ cwd: tempDir, signal: AbortSignal.timeout(60000) })`git diff --quiet -- ${CLAUDE_MD_FILENAME}`).code !== 0) {
+    await log('⚠️ CLAUDE.md differs from the index or could not be verified. Preserving both copies.', { level: 'warning' });
+    return { action: 'status-unverified' };
+  }
   const rmResult = await removeTrackedClaudeMd({ $, tempDir });
-  if (rmResult.code !== 0) {
-    await log(`   Warning: could not remove temporary CLAUDE.md from git: ${commandOutput(rmResult)}`, { verbose: true });
+  if (rmResult.code !== 0 || rmResult.signal || rmResult.killed) {
+    await log(`   Warning: could not remove temporary CLAUDE.md from git: ${sanitizeTerminalText(commandOutput(rmResult))}`, { verbose: true });
     return { action: 'remove-failed' };
   }
 
   const postRemoveStatus = await gitStatusForClaudeMd({ $, tempDir });
+  if (postRemoveStatus === null) {
+    await log('⚠️ Could not verify CLAUDE.md removal. Skipping commit and push.', { level: 'warning' });
+    return { action: 'removed-uncommitted' };
+  }
   if (!postRemoveStatus) {
     await log(formatAligned('AGENTS.md', 'Temporary CLAUDE.md:', 'removed from git index'));
     return { action: 'removed-staged-addition' };
   }
 
   const commitResult = await commitClaudeMdRemoval({ $, tempDir });
-  if (commitResult.code !== 0) {
-    await log(`   Warning: temporary CLAUDE.md was removed locally but commit failed: ${commandOutput(commitResult)}`, { verbose: true });
+  if (commitResult.code !== 0 || commitResult.signal || commitResult.killed) {
+    await log(`   Warning: temporary CLAUDE.md was removed locally but commit failed: ${sanitizeTerminalText(commandOutput(commitResult))}`, { verbose: true });
     return { action: 'removed-uncommitted' };
   }
 
   if (branchName) {
-    const pushResult = await $({ cwd: tempDir })`git push origin ${branchName} 2>&1`;
-    if (pushResult.code !== 0) {
-      await log(`   Warning: temporary CLAUDE.md removal commit was created but push failed: ${commandOutput(pushResult)}`, { verbose: true });
+    const pushResult = await $({ cwd: tempDir, signal: AbortSignal.timeout(60000) })`git push origin ${branchName} 2>&1`;
+    if (pushResult.code !== 0 || pushResult.signal || pushResult.killed) {
+      await log(`   Warning: temporary CLAUDE.md removal commit was created but push failed: ${sanitizeTerminalText(commandOutput(pushResult))}`, { level: 'warning' });
+      return { action: 'removed-unpushed' };
     }
   }
 

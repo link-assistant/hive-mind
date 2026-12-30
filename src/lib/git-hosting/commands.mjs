@@ -99,6 +99,7 @@ async function run(p, defaultRepo, values, o, fields) {
     else target.requirePullLinks = true;
     target.requireMergeIdentity = true;
   }
+  if (kind === 'pr' && action === 'view' && ['number', 'url', 'mergedAt', 'state', 'headRefOid'].every(key => keys.includes(key))) target.requirePullState = true;
   const needsChecks = p.bb && kind === 'pr' && keys.some(key => ['mergeable', 'mergeStateStatus'].includes(key));
   const needsLabels = p.bb && keys.includes('labels') && !(action === 'list' && o.labels?.length);
   async function addBitbucketFields(row) {

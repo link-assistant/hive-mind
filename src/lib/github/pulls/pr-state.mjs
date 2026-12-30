@@ -1,13 +1,13 @@
-import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
+import { parseSessionPull } from './session-own-pr.mjs';
 import { withTarget } from '../../git-hosting/context.mjs';
-import { execGhWithRetry } from '../rate-limit.mjs';
+import { ghJson, runLinkGh } from '../issues/issue-link-verification.mjs';
+import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 
 /**
- * Resolve the externally visible state of a GitHub pull request.
+ * Resolve the externally visible state of a pull request.
  *
- * A strict URL parser keeps the command limited to GitHub owner/repo/PR
- * identifiers. The REST response exposes `merged` and `merged_at`, which are
- * stronger evidence of goal completion than the detached runner's exit code.
+ * Require a matching repository, pull number, commit and consistent merge
+ * evidence before a detached session can abandon recovery.
  *
  * @param {string|null} pullRequestUrl
  * @param {Object} [options]
@@ -15,39 +15,30 @@ import { execGhWithRetry } from '../rate-limit.mjs';
  * @param {boolean} [options.verbose]
  * @returns {Promise<{merged:boolean, mergedAt:string|null, state:string|null}|null>}
  */
-export async function resolvePullRequestState(pullRequestUrl, { lookupPullRequestState = null, verbose = false } = {}) {
+export async function resolvePullRequestState(pullRequestUrl, { lookupPullRequestState = null, verbose = false, run = runLinkGh } = {}) {
   if (!pullRequestUrl) return null;
   if (typeof lookupPullRequestState === 'function') {
     return (await lookupPullRequestState(pullRequestUrl)) || null;
   }
 
-  const cloud = parseCloudUrl(pullRequestUrl);
-  const match = cloud?.valid && cloud.type === 'pull' ? [pullRequestUrl, cloud.owner, cloud.repo, cloud.number] : String(pullRequestUrl).match(/^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/(\d+)(?:[/?#].*)?$/i);
-  if (!match) {
-    if (verbose) console.log(`[VERBOSE] Cannot resolve PR state for unrecognized URL: ${pullRequestUrl}`);
+  const target = parseSessionPull(pullRequestUrl);
+  if (!target) {
+    if (verbose) console.log('[VERBOSE] Cannot resolve PR state for unrecognized URL');
     return null;
   }
-
-  const [, owner, repo, number] = match;
+  const { owner, repo, number, provider } = target;
   try {
-    const { stdout } = await withTarget(pullRequestUrl, () =>
-      execGhWithRetry(`gh api repos/${owner}/${repo}/pulls/${number} --jq '{merged: .merged, mergedAt: .merged_at, headSha: .head.sha, state: .state}'`, {
-        execOptions: {
-          encoding: 'utf8',
-          maxBuffer: 1024 * 1024,
-        },
-        label: `gh api pull request state (${owner}/${repo}#${number})`,
-      })
-    );
-    const state = JSON.parse(stdout);
-    return {
-      ...(state?.headSha && { headSha: state.headSha }),
-      merged: state?.merged === true,
-      mergedAt: state?.mergedAt || null,
-      state: state?.state || null,
-    };
+    const row = await withTarget(target, () => ghJson(run, ['pr', 'view', String(number), '--repo', owner + '/' + repo, '--json', 'url,number,state,headRefOid,mergedAt']));
+    const actual = parseSessionPull(row?.url);
+    const equal = (a, b) => (provider === 'github' ? a.toLowerCase() === b.toLowerCase() : a === b);
+    if (row?.error || actual?.provider !== provider || !equal(actual.owner, owner) || !equal(actual.repo, repo) || actual.number !== number || row.number !== number) throw new Error('Mismatched PR identity');
+    const { headRefOid: headSha, mergedAt, state } = row;
+    const merged = state === 'MERGED';
+    if (!['OPEN', 'CLOSED', 'MERGED'].includes(state) || typeof headSha !== 'string' || !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/i.test(headSha) || (row.merged !== undefined && row.merged !== merged)) throw new Error('Incomplete PR state');
+    if (merged ? typeof mergedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(mergedAt) || !Number.isFinite(Date.parse(mergedAt)) : mergedAt !== null) throw new Error('Inconsistent merge timestamp');
+    return { headSha, merged, mergedAt, state: merged ? 'closed' : state.toLowerCase() };
   } catch (error) {
-    if (verbose) console.log(`[VERBOSE] Pull request state lookup failed for ${pullRequestUrl}: ${error?.message || error}`);
+    if (verbose) console.log('[VERBOSE] Pull request state lookup failed for ' + owner + '/' + repo + '#' + number + ': ' + sanitizeCredentialText(error instanceof SyntaxError ? 'Invalid response JSON' : error?.message || 'Unknown failure').slice(0, 500));
     return null;
   }
 }

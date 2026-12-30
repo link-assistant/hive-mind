@@ -2436,8 +2436,8 @@
   },
   "src/lib/git-hosting/commands.mjs": {
     "digest": "646dbff4fb7ead0b31249845",
-    "reason": "Validate native link metadata before filtering a pull list by closing reference or returning a requested PR body. Keep issue and PR mutations separate even for identical local numbers. Reject wrong types before merge or ready. The hosting command suites also check native route selection, field mapping, credential isolation, forks, label writes and pagination. Unsupported commands surface as errors. The CLI adapter requests a native receipt before returning an issue URL to a creator or a numbered view. Require native issue and pull receipts when listing or viewing merge queue candidates.",
-    "test": "tests/issue-4461-ready.test.mjs"
+    "reason": "Validate native link metadata before filtering a pull list by closing reference or returning a requested PR body. Keep issue and PR mutations separate even for identical local numbers. Reject wrong types before merge or ready. The hosting command suites also check native route selection, field mapping, credential isolation, forks, label writes and pagination. Unsupported commands surface as errors. The CLI adapter requests a native receipt before returning an issue URL to a creator or a numbered view. Require native issue and pull receipts when listing or viewing merge queue candidates. Recovery reads request an observed native PR identity and state before normalization to avoid synthesized evidence.",
+    "test": "tests/issue-4461-pull-state.test.mjs"
   },
   "src/lib/git-hosting/context.mjs": {
     "digest": "1f83c4e842eaa83f20850dd0",
@@ -2480,9 +2480,9 @@
     "test": "tests/issue-4461-hosting-validation.test.mjs"
   },
   "src/lib/git-hosting/records.mjs": {
-    "digest": "524cfb04d38c32e981a9fe65",
-    "reason": "Display defaults must never turn unknown pull state, local identity or missing descriptions into absence. Keep explicit null descriptions valid. Organizer readback requires an explicit component or GitLab labels and state so a truncated response cannot confirm label removal. Task issue receipts require a matching provider web link and local ID before follow-up edits, including nested GitLab projects and Bitbucket permalinks. Do not substitute a generated URL or empty labels for missing native merge candidate data. Bitbucket labels are read separately under the account identity.",
-    "test": "tests/issue-4461-ready.test.mjs"
+    "digest": "4fa2802e7ab8aea39f261761",
+    "reason": "Display defaults must never turn unknown pull state, local identity or missing descriptions into absence. Keep explicit null descriptions valid. Organizer readback requires an explicit component or GitLab labels and state so a truncated response cannot confirm label removal. Task issue receipts require a matching provider web link and local ID before follow-up edits, including nested GitLab projects and Bitbucket permalinks. Do not substitute a generated URL or empty labels for missing native merge candidate data. Bitbucket labels are read separately under the account identity. Reject inconsistent raw merge flags, missing URLs and mismatched local numbers on session reads before inferring display fields.",
+    "test": "tests/issue-4461-pull-state.test.mjs"
   },
   "src/lib/git-hosting/reviews.mjs": {
     "digest": "9b00bcc09edbe10bc17446a8",
@@ -2991,6 +2991,11 @@
     "reason": "Bound GitHub input and response handling, reject partial GraphQL and missing cursors, verify stable issue identity while paging labels and require matching mutation receipts. Rate and transient retries use read semantics only on queries. Preserve complete labels before updating.",
     "test": "tests/issue-4461-organize.test.mjs"
   },
+  "src/lib/github/pulls/list-solution-drafts.mjs": {
+    "digest": "bb7a88641bb99cc305b7e330",
+    "reason": "Batch each repository under its own host. Absent and errored rows remain visibly unavailable and independent hosts continue. Only an observed empty list justifies reporting no PR.",
+    "test": "tests/issue-4461-pull-state.test.mjs"
+  },
   "src/lib/github/pulls/merged-pr-sweeper.mjs": {
     "digest": "4709c0aa12bb1ccd9aba924a",
     "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence.",
@@ -3005,6 +3010,21 @@
     "digest": "b36f720b0c2ea0d5bf857ce7",
     "reason": "Do not mark a draft ready when the solve failed or the placeholder still lacks publication evidence. Read back the state after conversion even on transport failure. An unreadable or changed head, inconsistent state or an error envelope cannot acknowledge the conversion. Keep the draft obligation on uncertainty and never replay a write based solely on lost output.",
     "test": "tests/issue-4461-merge-guards.test.mjs"
+  },
+  "src/lib/github/pulls/pr-issue-link-merge-gate.mjs": {
+    "digest": "8091409b2e820eed401bb2f0",
+    "reason": "An absent issue is optional. Invalid targets, failed repairs and exceptions block merge with sanitized diagnostics. Only checked link receipts permit progression.",
+    "test": "tests/issue-4461-pull-state.test.mjs"
+  },
+  "src/lib/github/pulls/pr-state.mjs": {
+    "digest": "7c1f2368dff1b98545105c9a",
+    "reason": "Session recovery accepts merge only for a matching host, repository and pull number with complete head and consistent timestamp. Read retries are routed by target. Invalid or denied responses remain unknown with bounded sanitized verbose diagnostics.",
+    "test": "tests/issue-4461-pull-state.test.mjs"
+  },
+  "src/lib/github/pulls/session-own-pr.mjs": {
+    "digest": "7caccf45298183a1e0596a5e",
+    "reason": "Scope linked reads to the session host and reject foreign or mismatched numbers even on a matching branch. Log fallbacks consume delimited URL tokens and discard unsafe IDs.",
+    "test": "tests/issue-4461-pull-state.test.mjs"
   },
   "src/lib/github/rate-limit.mjs": {
     "digest": "8a93fcfae46c172ad71302e7",

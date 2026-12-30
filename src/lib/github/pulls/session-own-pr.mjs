@@ -1,6 +1,6 @@
 import { parseIssueBranchName } from '../issue-branch.mjs';
-import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
-import { currentHost } from '../../git-hosting/context.mjs';
+import { parseCloudUrl, validItemNumber, validPath } from '../../git-hosting/hosts.mjs';
+import { currentHost, withTarget } from '../../git-hosting/context.mjs';
 /**
  * The pull request that belongs to a session's own issue (#2891).
  *
@@ -10,15 +10,24 @@ import { currentHost } from '../../git-hosting/context.mjs';
  * attachments must use the session's own PR: the one on branch `issue-<n>-*`,
  * never one whose branch belongs to another issue.
  */
-const PULL_URL_RE = /https:\/\/(?:github\.com|gitlab\.com|bitbucket\.org)\/[\w./-]+\/(?:pull|pull-requests|-\/merge_requests)\/[1-9]\d*\b/g;
-const LABELED_PULL_URL_RE = new RegExp('PR URL:\\s+(' + PULL_URL_RE.source + ')', 'g');
-function ownUrl(url, ctx) {
-  const match = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/\d+$/.exec(url);
-  const target = match ? { owner: match[1], repo: match[2], provider: 'github', type: 'pull', valid: true } : parseCloudUrl(url);
-  const host = ctx?.provider || parseCloudUrl(ctx?.normalized)?.provider || currentHost().name;
-  if (!target?.valid || target.type !== 'pull' || host !== target.provider) return null;
-  if (ctx?.owner && target.owner.toLowerCase() !== ctx.owner.toLowerCase()) return null;
-  if (ctx?.repo && target.repo.toLowerCase() !== ctx.repo.toLowerCase()) return null;
+const PULL_URL_RE = /(?<![^\s(<"'\x60[])https:\/\/(?:github\.com|gitlab\.com|bitbucket\.org)\/[\w./-]+\/(?:pull|pull-requests|-\/merge_requests)\/[1-9]\d*(?=$|[\s?#),;>"'\x60\]]|[.](?=\s|$)|\/(?=[\s?#]|$))/gi;
+const LABELED_PULL_URL_RE = new RegExp('PR URL:\\s+(' + PULL_URL_RE.source + ')', 'gi');
+export function parseSessionPull(url) {
+  if (typeof url !== 'string' || !/^https:\/\//i.test(url)) return null;
+  const cloud = parseCloudUrl(url);
+  if (cloud) return cloud.valid && cloud.type === 'pull' ? cloud : null;
+  const match = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\/?(?:[?#]\S*)?$/i.exec(url);
+  if (!match || !validPath(match[1]) || !validPath(match[2]) || !validItemNumber(match[3])) return null;
+  return { owner: match[1], repo: match[2], provider: 'github', number: Number(match[3]) };
+}
+
+function ownUrl(url, ctx, number = null) {
+  const target = parseSessionPull(url);
+  const host = ctx?.provider || (ctx?.normalized ? parseCloudUrl(ctx.normalized)?.provider || 'github' : currentHost().name);
+  if (!target || host !== target.provider || (number !== null && target.number !== number)) return null;
+  const same = (a, b) => (host === 'github' ? a.toLowerCase() === b.toLowerCase() : a === b);
+  if (ctx?.owner && !same(target.owner, ctx.owner)) return null;
+  if (ctx?.repo && !same(target.repo, ctx.repo)) return null;
   return url;
 }
 
@@ -51,8 +60,12 @@ export function selectSessionPullRequest(linkedPRs, issueNumber, { rejected = nu
  */
 export async function lookupSessionPullRequestUrl(ctx, { batchCheckPullRequestsForIssues = null, rejectedUrls = null, verbose = false } = {}) {
   const batchCheck = batchCheckPullRequestsForIssues || (await import('../index.mjs')).batchCheckPullRequestsForIssues;
-  const result = await batchCheck(ctx.owner, ctx.repo, [ctx.number]);
-  const linkedPRs = result?.[ctx.number]?.linkedPRs || [];
+  const provider = ctx.provider || (ctx.normalized ? parseCloudUrl(ctx.normalized)?.provider || 'github' : currentHost().name);
+  if (!validItemNumber(ctx.number)) return null;
+  const result = await withTarget({ provider }, () => batchCheck(ctx.owner, ctx.repo, [ctx.number]));
+  const row = result?.[ctx.number];
+  if (row?.error || !Array.isArray(row?.linkedPRs)) return null;
+  const linkedPRs = row.linkedPRs.filter(pr => validItemNumber(pr?.number) && ownUrl(pr.url, { ...ctx, provider }, Number(pr.number)));
   const selected = selectSessionPullRequest(linkedPRs, ctx.number, {
     rejected: pr => {
       rejectedUrls?.add(pr.url);

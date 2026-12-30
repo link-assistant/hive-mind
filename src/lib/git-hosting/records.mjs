@@ -44,6 +44,11 @@ function validatePullLink(data, provider) {
 }
 
 export function entity(data, target) {
+  if (target.requirePullState) {
+    const id = target.provider === 'gitlab' ? data?.iid : data?.id;
+    const merged = /^merged$/i.test(data?.state);
+    if (!web(data) || data.error || data.errors || id !== Number(target.number) || !/^(open|opened|closed|merged|declined|superseded)$/i.test(data.state) || (!merged && (data.merged_at || data.merged === true)) || (merged && data.merged === false)) throw new Error('Invalid native PR state');
+  }
   if (target.requirePullLinks) validatePullLink(data, target.provider);
   if (target.requireMergeIdentity && (!web(data) || data.error || data.errors || (target.provider !== 'bitbucket' && !Array.isArray(data.labels)))) throw new Error('Missing native merge target identity or labels');
   const { type, owner, repo } = target;

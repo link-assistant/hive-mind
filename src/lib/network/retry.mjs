@@ -84,12 +84,18 @@ export async function retryNetwork(request, { signal, timeoutMs, readOnly = true
     }
     // Received HTTP errors retain their own short policy. Only a transport
     // outage can consume the longer window.
-    const delay = transport ? window.next(attempt, backoff(1, { random })) : backoff(attempt, { random, after: retryAfter ?? 0 });
-    if (delay === null || (!transport && delay >= window.remaining()) || attempt >= (maxAttempts ?? (transport ? Infinity : 3)) || Date.now() + delay >= deadline || retryAfter > 300000 || signal?.aborted || (canRetry && !(await canRetry()))) {
+    const delay = transport ? window.next(attempt, backoff(1, { random })) : window.reserve(backoff(attempt, { random, after: retryAfter ?? 0 }));
+    if (delay === null || attempt >= (maxAttempts ?? (transport ? Infinity : 3)) || Date.now() + delay >= deadline || retryAfter > 300000 || signal?.aborted || (canRetry && !(await canRetry()))) {
       if (failure) throw failure;
       return read(response);
     }
-    if (!failure && response.body?.cancel) await Promise.resolve(response.body.cancel()).catch(() => {});
+    if (!failure && response.body?.cancel) {
+      try {
+        await response.body.cancel();
+      } catch {
+        trace('Response stream cancellation was not confirmed before retry');
+      }
+    }
     log?.(`${transport ? 'Transport error' : failure ? 'Service error' : 'HTTP ' + response.status}, retry ${attempt} in ${delay} ms`);
     try {
       await sleepImpl(delay, undefined, { signal });
@@ -100,8 +106,14 @@ export async function retryNetwork(request, { signal, timeoutMs, readOnly = true
       if (failure && signal?.aborted && signal.reason?.name === 'TimeoutError') throw failure;
       throw error;
     }
-    if (failure && ((transport && window.expired()) || Date.now() >= deadline)) throw failure;
     if (canRetry && !(await canRetry())) throw new Error('Request credentials changed during retry');
+    throwIfAborted(signal);
+    if (window.expired() || Date.now() >= deadline) {
+      if (failure) throw failure;
+      // The retryable response was discarded before sleeping. Preserve its
+      // status without attempting to return a cancelled response body.
+      throw Object.assign(new globalThis.DOMException('Request deadline exceeded during backoff', 'TimeoutError'), { status: response.status });
+    }
   }
 }
 

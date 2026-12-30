@@ -2091,9 +2091,14 @@
     "reason": "Retain throttling evidence and absolute retry floors. Resolve wall-clock resets in the provider zone across daylight changes.",
     "test": "tests/issue-4461-retry.test.mjs"
   },
+  "src/lib/network/retry-window.mjs": {
+    "digest": "94e1439f586ebee58eac047b",
+    "reason": "All users of the shared window reserve transport backoff against the earliest budget and task deadline. Invalid budgets and clocks close the window. Carry forward elapsed time and scheduled waits across early sleepers and clock rollback. Aborts and expired windows deny another attempt.",
+    "test": "tests/network-window-4419.test.mjs"
+  },
   "src/lib/network/retry.mjs": {
-    "digest": "60c2199681114b5e7f74b1a3",
-    "reason": "Retain throttling evidence and absolute retry floors. Resolve wall-clock resets in the provider zone across daylight changes.",
+    "digest": "12a8384c540e6eb2dd39c179",
+    "reason": "Retain throttling evidence and absolute retry floors. Resolve wall-clock resets in the provider zone across daylight changes. Reserve service delays and recheck expiry after backoff and credential revalidation. On expiry retain the thrown cause or discarded response status without reading a cancelled body. Stream cleanup errors are traceable without payloads. Covered by network-window-4419.",
     "test": "tests/issue-4461-retry.test.mjs"
   },
   "src/lib/organize/ai.mjs": {

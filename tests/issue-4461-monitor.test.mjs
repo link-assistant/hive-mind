@@ -183,6 +183,19 @@ test('a missing footer, changed Docker identity, edits or unpushed commits preve
     assert.equal(await check(), undefined);
   }
   diff = '';
+  let walks = 0;
+  let competingResult = 'not checked';
+  const competing = async (...args) => {
+    if (args[1][1] === 'diff') {
+      walks++;
+      competingResult = await check();
+      throw new Error('daemon unavailable');
+    }
+    return run(...args);
+  };
+  assert.equal(await verifyDisposableLayer({ sessionInfo, statusResult, exitCode: 0, run: competing }), undefined);
+  assert.equal(walks, 1);
+  assert.equal(competingResult, undefined);
   const preservation = await check();
   const action = build({ ...base, exitCode: 0, preservation });
   assert.equal(action.shouldRemove, true);

@@ -2,6 +2,9 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const docker = promisify(execFile);
+// Concurrent layer walks can exhaust the daemon even when the CLI limits
+// stdout (#2892). Keep competing workspaces for later inspection.
+let inspectingLayer = false;
 const format = ['.Id', '.Name', '.State.Status', '.State.ExitCode', '.State.StartedAt', '.State.FinishedAt', '(index .Config.Labels "start-command.uuid")', '(index .Config.Labels "start-command.session")', '.Config.Image'].map(field => '{{json ' + field + '}}').join(',');
 
 // Do not start a stopped workspace or run its Git hooks. An unchanged
@@ -24,8 +27,14 @@ export async function verifyDisposableLayer({ sessionInfo, statusResult, exitCod
     const generation = await inspect();
     if (!generation) return;
     const current = async () => {
-      const { stdout, stderr } = await run('docker', ['container', 'diff', '--', id], options);
-      return stdout === '' && !stderr && (await inspect()) === generation;
+      if (inspectingLayer) return false;
+      inspectingLayer = true;
+      try {
+        const { stdout, stderr } = await run('docker', ['container', 'diff', '--', id], options);
+        return stdout === '' && !stderr && (await inspect()) === generation;
+      } finally {
+        inspectingLayer = false;
+      }
     };
     if (await current()) return { id, name, uuid, exitCode, current };
   } catch (error) {

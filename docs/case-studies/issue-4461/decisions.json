@@ -1508,8 +1508,8 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/docker-preservation.mjs": {
-    "digest": "b76d4a1c2ed3571ac87e2ed1",
-    "reason": "Only a matching, exited, unchanged Docker writable layer can be discarded automatically. Truncated diff, name reuse and unavailable history require backup.",
+    "digest": "f246742f67fc8c05383d140d",
+    "reason": "Only a matching, exited, unchanged Docker writable layer can be discarded automatically. Truncated diff, name reuse and unavailable history require backup. At most one layer scan may run in this monitor process. Keep competing containers and release the guard on daemon error.",
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/docker-work.mjs": {

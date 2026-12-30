@@ -1,5 +1,9 @@
 #!/usr/bin/env node
-import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
+import { completeGitOutput, gitObjectId, gitOutput } from '../../git/verified-output.mjs';
+import { remoteRepositoryPath } from '../../git-hosting/push-repository.mjs';
+import { sameRepositoryPath } from './repository-names.mjs';
+import { validateBranchName } from './branch.mjs';
+import { parseCloudUrl, validPath } from '../../git-hosting/hosts.mjs';
 import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { checkSetupFetch, repositoryFailure } from '../../runtime/errors/repository-setup-failure.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
@@ -20,30 +24,29 @@ const use = globalThis.use;
 // Use command-stream for consistent $ behavior; wrap with rate-limit retry (#1726)
 import { wrapDollarWithGhRetry } from '../rate-limit.mjs';
 const { QUIET_PROBE } = await import('../../runtime/quiet-probe.mjs'); // issue #2130: keep read-only probe payloads out of the attached log
-const $ = wrapDollarWithGhRetry((await use('command-stream')).$);
+const defaultRunner = wrapDollarWithGhRetry((await use('command-stream')).$);
 
 // Import shared library functions
 const lib = await import('../../../lib.mjs');
-const { log, formatAligned } = lib;
+const { formatAligned } = lib;
 
 // Import exit handler
-import { safeExit } from '../../runtime/exit-handler.mjs';
-import { quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #4221: keep read-only probe answers out of the attached log
+import { safeExit as exit } from '../../runtime/exit-handler.mjs';
 
 // Issue #1893: helpers that decide whether the fork's default branch may be
 // pushed and that distinguish a permission-denied rejection from a genuine
 // fork divergence.
 const { buildForkDivergenceBlockedReason, buildForkDivergenceFailureActionSection, getForkDefaultBranchDivergenceSnapshot, isPermissionDeniedPushError, shouldPushDefaultBranchToFork } = await import('./branch-divergence.mjs');
 
-const firstNonEmptyLine = value =>
-  String(value || '')
-    .split('\n')
-    .map(line => line.trim())
-    .find(Boolean) || '';
+const probe = cwd => ({ ...QUIET_PROBE, cwd, signal: AbortSignal.timeout(120000) });
+const login = result => {
+  const value = completeGitOutput(result) && result.stdout.toString().trim();
+  return validPath(value) && !value.includes('/') ? value : null;
+};
 
 const resolveSolveCommand = argv => {
-  const issueUrl = argv.url || argv['issue-url'] || argv._?.[0] || '<issue-url>';
-  return `solve ${issueUrl}`;
+  const url = String(argv.url || argv['issue-url'] || argv._?.[0] || '').split(/[?#]/)[0];
+  return 'solve ' + (/^https:\/\/(?:github\.com|gitlab\.com|bitbucket\.org)\/[\w./-]+$/.test(url) ? url : '<issue-url>');
 };
 
 const extractGitHubUrlNumber = argv => {
@@ -57,14 +60,13 @@ const extractGitHubUrlNumber = argv => {
 const resolveTaskRequester = async ({ $, owner, repo, argv }) => {
   const target = extractGitHubUrlNumber(argv);
   if (!target) return null;
-  const result = await $({ mirror: false })`gh api repos/${owner}/${repo}/${target.type}/${target.number} --jq .user.login 2>&1`;
-  return result.code === 0 ? firstNonEmptyLine(result.stdout) : null;
+  return login(await $(probe())`gh api repos/${owner}/${repo}/${target.type}/${target.number} --jq .user.login`);
 };
 
-const logForkDivergenceDetails = async ({ snapshot, currentUser, taskRequester, solveCommand, includeAction = true }) => {
+const logForkDivergenceDetails = async ({ snapshot, currentUser, taskRequester, solveCommand, log, includeAction = true }) => {
   await log('');
   await log('  🔍 What happened:');
-  await log(`     Git rejected updating ${snapshot.forkedRepo}:${snapshot.branchName} after Hive Mind synced the local branch to ${snapshot.upstreamRepo}:${snapshot.branchName}.`);
+  await log(`     Git rejected updating ${snapshot.forkedRepo}:${snapshot.branchName} while trying to sync it with ${snapshot.upstreamRepo}:${snapshot.branchName}.`);
   await log('');
   await log('  📦 Current state:');
   await log(`     Fork: ${snapshot.forkedRepo}`);
@@ -110,263 +112,92 @@ const logForkDivergenceDetails = async ({ snapshot, currentUser, taskRequester, 
   return actionSection;
 };
 
-// Set up upstream remote and sync fork
-export const setupUpstreamAndSync = async (tempDir, forkedRepo, upstreamRemote, owner, repo, argv) => {
-  if (!forkedRepo || !upstreamRemote) return;
-
-  await log(`${formatAligned('🔗', 'Setting upstream:', upstreamRemote)}`);
-
-  // Check if upstream remote already exists
-  const checkUpstreamResult = await $({ cwd: tempDir })`git remote get-url upstream 2>/dev/null`;
-  let upstreamExists = checkUpstreamResult.code === 0;
-
-  if (upstreamExists) {
-    await log(`${formatAligned('ℹ️', 'Upstream exists:', 'Using existing upstream remote')}`);
+// The local default branch may be the last reference to unpublished work.
+// Never switch the active branch or reset the worktree to match upstream.
+async function advanceLocalDefault({ $, tempDir, branch, ref, sha, log }) {
+  const active = gitOutput(await $(probe(tempDir))`git branch --show-current`, 'current branch').trim();
+  if (active === branch) {
+    const status = await $(probe(tempDir))`git status --porcelain`;
+    if (!completeGitOutput(status) || status.stdout.toString().trim()) {
+      await log('Local default branch left unchanged. Preserve pending edits before updating it.', { level: 'warning' });
+      return;
+    }
+    await $(probe(tempDir))`git merge --ff-only ${sha}`;
   } else {
-    // Add upstream remote since it doesn't exist
-    const upstreamResult = await $({ cwd: tempDir })`git remote add upstream ${hostingRepositoryUrl(upstreamRemote)}.git`;
-
-    if (upstreamResult.code === 0) {
-      await log(`${formatAligned('✅', 'Upstream set:', upstreamRemote)}`);
-      upstreamExists = true;
-    } else {
-      await log(`${formatAligned('⚠️', 'Warning:', 'Failed to add upstream remote')}`);
-      if (upstreamResult.stderr?.toString()) {
-        await log(`${formatAligned('', 'Error details:', upstreamResult.stderr.toString().trim())}`);
-      }
-    }
+    // Git refuses a non-fast-forward or a branch checked out in another worktree.
+    await $(probe(tempDir))`git fetch --no-tags . ${sha + ':' + ref}`;
   }
+  const tip = await $(probe(tempDir))`git rev-parse --verify ${ref}`;
+  if (!completeGitOutput(tip) || tip.stdout.toString().trim() !== sha) {
+    await log('Local default branch could not be fast-forwarded. Inspect its commits before further updates.', { level: 'warning' });
+  }
+}
 
+async function publishDefault({ $, tempDir, ref, sha, log, expected }) {
+  const update = sha + ':' + ref;
+  let result;
+  try {
+    result = expected ? await $(probe(tempDir))`git push ${'--force-with-lease=' + ref + ':' + expected} origin ${update}` : await $(probe(tempDir))`git push origin ${update}`;
+  } catch {
+    // A server may commit the update before the connection is lost.
+  }
+  try {
+    const receipt = await $(probe(tempDir))`git ls-remote --refs origin ${ref}`;
+    if (completeGitOutput(receipt) && receipt.stdout.toString().trim() === sha + '\t' + ref) {
+      if (!completeGitOutput(result)) await log('Fork push lacked a clean response. Verified the requested commit on the fork.', { level: 'warning' });
+      return { verified: true };
+    }
+  } catch {
+    // Leave the update unconfirmed. Never repeat a write based on missing evidence.
+  }
+  const rejected = result?.code === 1 && completeGitOutput({ ...result, code: 0 });
+  return { verified: false, rejected, detail: commandOutput(result) };
+}
+
+export const setupUpstreamAndSync = async (tempDir, forkedRepo, upstreamRemote, owner, repo, argv, { $ = defaultRunner, log = lib.log, safeExit = exit } = {}) => {
+  if (!forkedRepo || !upstreamRemote) return;
+  const matches = (result, name) => completeGitOutput(result) && sameRepositoryPath(remoteRepositoryPath(result.stdout.toString()), name);
+  if (!sameRepositoryPath(upstreamRemote, owner + '/' + repo) || sameRepositoryPath(upstreamRemote, forkedRepo)) return safeExit(1, 'Repository setup failed - unexpected fork or upstream identity');
+  await log(formatAligned('🔗', 'Setting upstream:', upstreamRemote));
+  const remotes = gitOutput(await $(probe(tempDir))`git remote`, 'remote list').split(/\r?\n/);
+  if (!remotes.includes('upstream')) await $(probe(tempDir))`git remote add upstream ${hostingRepositoryUrl(upstreamRemote)}.git`;
+  if (!matches(await $(probe(tempDir))`git remote get-url --all upstream`, upstreamRemote)) return safeExit(1, 'Repository setup failed - cannot verify upstream remote');
   if (isPrepareOnly(argv)) return;
+  if (!matches(await $(probe(tempDir))`git remote get-url --all origin`, forkedRepo)) return safeExit(1, 'Repository setup failed - cannot verify origin remote');
 
-  // Proceed with fork sync if upstream remote is available
-  if (upstreamExists) {
-    // Fetch upstream
-    await log(`${formatAligned('🔄', 'Fetching upstream...', '')}`);
-    const fetchResult = await $({ cwd: tempDir })`git fetch upstream`;
-    checkSetupFetch(fetchResult, 'upstream');
-    if (fetchResult.code === 0) {
-      await log(`${formatAligned('✅', 'Upstream fetched:', 'Successfully')}`);
+  const info = await $(probe(tempDir))`gh api repos/${owner}/${repo} --jq .default_branch`;
+  const branch = completeGitOutput(info) && info.stdout.toString().replace(/\r?\n$/, '');
+  if (!validateBranchName(branch).valid) return log('Cannot verify the upstream default branch. Check repository access before syncing the fork.', { level: 'warning' });
+  const ref = 'refs/heads/' + branch;
+  const fetched = await $(probe(tempDir))`git fetch --no-tags upstream ${ref + ':refs/remotes/upstream/' + branch}`;
+  checkSetupFetch(fetched, 'upstream');
+  if (fetched.code !== 0) return log(repositoryFailure('upstream default branch fetch', fetched), { level: 'warning' });
+  const sha = gitObjectId(await $(probe(tempDir))`git rev-parse --verify refs/remotes/upstream/${branch}`, 'upstream default');
+  await advanceLocalDefault({ $, tempDir, branch, ref, sha, log });
 
-      // Sync the default branch with upstream to avoid merge conflicts
-      await log(`${formatAligned('🔄', 'Syncing default branch...', '')}`);
-
-      // Get current branch so we can return to it after sync
-      const currentBranchResult = await $({ cwd: tempDir })`git branch --show-current`;
-      if (currentBranchResult.code === 0) {
-        const currentBranch = currentBranchResult.stdout.toString().trim();
-
-        // Get the default branch name from the original repository using GitHub API
-        const repoInfoResult = await quietProbe($)`gh api repos/${owner}/${repo} --jq .default_branch`;
-        if (repoInfoResult.code === 0) {
-          const upstreamDefaultBranch = repoInfoResult.stdout.toString().trim();
-          await log(`${formatAligned('ℹ️', 'Default branch:', upstreamDefaultBranch)}`);
-
-          // Always sync the default branch, regardless of current branch
-          // This ensures fork is up-to-date even if we're working on a different branch
-
-          // Step 1: Switch to default branch if not already on it
-          let syncSuccessful = true;
-          if (currentBranch !== upstreamDefaultBranch) {
-            await log(`${formatAligned('🔄', 'Switching to:', `${upstreamDefaultBranch} branch`)}`);
-            const checkoutResult = await $({ cwd: tempDir })`git checkout ${upstreamDefaultBranch}`;
-            if (checkoutResult.code !== 0) {
-              await log(`${formatAligned('⚠️', 'Warning:', `Failed to checkout ${upstreamDefaultBranch}`)}`);
-              syncSuccessful = false; // Cannot proceed with sync
-            }
-          }
-
-          // Step 2: Sync default branch with upstream (only if checkout was successful)
-          if (syncSuccessful) {
-            const syncResult = await $({ cwd: tempDir })`git reset --hard upstream/${upstreamDefaultBranch}`;
-            if (syncResult.code === 0) {
-              await log(`${formatAligned('✅', 'Default branch synced:', `with upstream/${upstreamDefaultBranch}`)}`);
-
-              // Step 3: Push the updated default branch to fork to keep it in sync.
-              //
-              // Issue #1893: only push the default branch when the current user
-              // OWNS the fork. When continuing another contributor's fork PR the
-              // fork belongs to them, and "Allow edits by maintainers" grants
-              // push access only to the PR branch — never to the fork's default
-              // branch. Attempting the push there is guaranteed to be rejected
-              // with "permission denied" and is unnecessary, so we skip it and
-              // keep working on the PR branch.
-              const currentUserResult = await $(QUIET_PROBE)`gh api user --jq .login`;
-              const currentUser = currentUserResult.code === 0 ? currentUserResult.stdout.toString().trim() : null;
-              const pushDecision = shouldPushDefaultBranchToFork({ currentUser, forkedRepo });
-
-              if (!pushDecision.shouldPush) {
-                await log(`${formatAligned('ℹ️', 'Skipping fork push:', `${upstreamDefaultBranch} synced locally only`)}`);
-                await log(`${formatAligned('', 'Reason:', pushDecision.reason === 'workspace-owned' ? 'A Bitbucket workspace owns the fork' : `Fork ${forkedRepo} is owned by ${pushDecision.forkOwner}, not ${currentUser || 'the current user'}`)}`, {
-                  verbose: true,
-                });
-                await log(`${formatAligned('', 'Next:', 'Continuing on the PR branch (maintainer edits allowed on the PR head only)')}`, {
-                  verbose: true,
-                });
-                // Fall through to Step 4 (return to original branch) without pushing.
-                if (currentBranch !== upstreamDefaultBranch) {
-                  await log(`${formatAligned('🔄', 'Returning to:', `${currentBranch} branch`)}`);
-                  const returnResult = await $({ cwd: tempDir })`git checkout ${currentBranch}`;
-                  if (returnResult.code === 0) {
-                    await log(`${formatAligned('✅', 'Branch restored:', `Back on ${currentBranch}`)}`);
-                  } else {
-                    await log(`${formatAligned('⚠️', 'Warning:', `Failed to return to ${currentBranch}`)}`);
-                  }
-                }
-                return;
-              }
-
-              await log(`${formatAligned('🔄', 'Pushing to fork:', `${upstreamDefaultBranch} branch`)}`);
-              const pushResult = await $({ cwd: tempDir })`git push origin ${upstreamDefaultBranch} 2>&1`;
-              if (pushResult.code === 0) {
-                await log(`${formatAligned('✅', 'Fork updated:', 'Default branch pushed to fork')}`);
-              } else {
-                // Check if it's a non-fast-forward error (fork has diverged from upstream)
-                const errorMsg = commandOutput(pushResult);
-
-                // Issue #1893: a "permission denied" rejection is NOT a divergence.
-                // It means the current user cannot write to this fork (e.g. it
-                // belongs to another contributor). Force-push / force-with-lease
-                // cannot fix that, so never recommend the divergence flag here.
-                // Syncing the default branch is best-effort, so we warn and
-                // continue working on the PR branch instead of halting.
-                if (isPermissionDeniedPushError(errorMsg)) {
-                  await log('');
-                  await log(`${formatAligned('ℹ️', 'Skipping fork sync:', `No push access to ${forkedRepo}`)}`);
-                  await log(`${formatAligned('', 'Reason:', "Fork's default branch is owned by another user; this is expected when")}`, { verbose: true });
-                  await log(`${formatAligned('', '', "continuing a contributor's fork PR (maintainer edits cover the PR branch only)")}`, { verbose: true });
-                  await log(`${formatAligned('', 'Push output:', errorMsg.split('\n')[0] || errorMsg)}`, { verbose: true });
-                  // Return to the original branch and continue without halting.
-                  if (currentBranch !== upstreamDefaultBranch) {
-                    await log(`${formatAligned('🔄', 'Returning to:', `${currentBranch} branch`)}`);
-                    const returnResult = await $({ cwd: tempDir })`git checkout ${currentBranch}`;
-                    if (returnResult.code === 0) {
-                      await log(`${formatAligned('✅', 'Branch restored:', `Back on ${currentBranch}`)}`);
-                    } else {
-                      await log(`${formatAligned('⚠️', 'Warning:', `Failed to return to ${currentBranch}`)}`);
-                    }
-                  }
-                  return;
-                }
-
-                const isNonFastForward = errorMsg.includes('non-fast-forward') || errorMsg.includes('rejected') || errorMsg.includes('tip of your current branch is behind');
-
-                if (isNonFastForward) {
-                  // Fork has diverged from upstream
-                  await log('');
-                  await log(`${formatAligned('⚠️', 'FORK DIVERGENCE DETECTED', '')}`, { level: 'warn' });
-                  const taskRequester = await resolveTaskRequester({ $, owner, repo, argv });
-                  const solveCommand = resolveSolveCommand(argv);
-                  const divergenceSnapshot = await getForkDefaultBranchDivergenceSnapshot({
-                    $,
-                    tempDir,
-                    branchName: upstreamDefaultBranch,
-                    forkedRepo,
-                    upstreamRepo: `${owner}/${repo}`,
-                  });
-                  if (divergenceSnapshot.fetchError) checkSetupFetch({ code: 1, stderr: divergenceSnapshot.fetchError }, 'fork comparison');
-                  const failureActionSection = await logForkDivergenceDetails({
-                    snapshot: divergenceSnapshot,
-                    currentUser,
-                    taskRequester,
-                    solveCommand,
-                    includeAction: !argv.allowForkDivergenceResolutionUsingForcePushWithLease,
-                  });
-                  const blockedReason = buildForkDivergenceBlockedReason({ snapshot: divergenceSnapshot });
-
-                  // Check if user has enabled automatic force push
-                  if (argv.allowForkDivergenceResolutionUsingForcePushWithLease) {
-                    await log('  🔄 Auto-resolution ENABLED (--allow-fork-divergence-resolution-using-force-push-with-lease):');
-                    await log('     Attempting to force-push with --force-with-lease...');
-                    await log('');
-
-                    // Use --force-with-lease for safer force push
-                    // This will only force push if the remote hasn't changed since our last fetch
-                    await log(`${formatAligned('🔄', 'Force pushing:', 'Syncing fork with upstream (--force-with-lease)')}`);
-                    const forcePushResult = await $({
-                      cwd: tempDir,
-                    })`git push --force-with-lease origin ${upstreamDefaultBranch} 2>&1`;
-
-                    if (forcePushResult.code === 0) {
-                      await log(`${formatAligned('✅', 'Fork synced:', 'Successfully force-pushed to align with upstream')}`);
-                      await log('');
-                    } else {
-                      // Force push also failed - this is a more serious issue
-                      await log('');
-                      await log(`${formatAligned('❌', 'FATAL ERROR:', 'Failed to sync fork with upstream')}`, {
-                        level: 'error',
-                      });
-                      await log('');
-                      await log('  🔍 What happened:');
-                      await log(`     Fork branch ${upstreamDefaultBranch} has diverged from upstream`);
-                      await log('     Both normal push and force-with-lease push failed');
-                      await log('');
-                      await log('  📦 Error details:');
-                      const forceErrorMsg = forcePushResult.stderr?.toString() ? forcePushResult.stderr.toString().trim() : '';
-                      for (const line of forceErrorMsg.split('\n')) {
-                        if (line.trim()) await log(`     ${line}`);
-                      }
-                      await log('');
-                      await log('  💡 Possible causes:');
-                      await log('     • Fork branch is protected (branch protection rules prevent force push)');
-                      await log('     • Someone else pushed to fork after our fetch');
-                      await log('     • Insufficient permissions to force push');
-                      await log('');
-                      await log('  🔧 Manual resolution:');
-                      await log(`     1. Visit your fork: ${hostingRepositoryUrl(forkedRepo)}`);
-                      await log('     2. Check branch protection settings');
-                      await log('     3. Manually sync fork with upstream:');
-                      await log('        git fetch upstream');
-                      await log(`        git reset --hard upstream/${upstreamDefaultBranch}`);
-                      await log(`        git push --force-with-lease origin ${upstreamDefaultBranch}`);
-                      await log('');
-                      await safeExit(1, 'Repository setup failed - fork sync failed', { failureActionSection });
-                    }
-                  } else {
-                    await safeExit(1, blockedReason, { failureActionSection });
-                  }
-                } else {
-                  // Some other push error (not divergence-related)
-                  await log(`${formatAligned('❌', 'FATAL ERROR:', 'Failed to push updated default branch to fork')}`);
-                  await log(`${formatAligned('', 'Push error:', errorMsg)}`);
-                  await log(`${formatAligned('', 'Reason:', 'Fork must be updated or process must stop')}`);
-                  await log(`${formatAligned('', 'Solution draft:', 'Fork sync is required for proper workflow')}`);
-                  await log(`${formatAligned('', 'Next steps:', '1. Check GitHub permissions for the fork')}`);
-                  await log(`${formatAligned('', '', '2. Ensure fork is not protected')}`);
-                  await log(`${formatAligned('', '', '3. Try again after resolving fork issues')}`);
-                  await safeExit(1, repositoryFailure('fork push', errorMsg));
-                }
-              }
-
-              // Step 4: Return to the original branch if it was different
-              if (currentBranch !== upstreamDefaultBranch) {
-                await log(`${formatAligned('🔄', 'Returning to:', `${currentBranch} branch`)}`);
-                const returnResult = await $({ cwd: tempDir })`git checkout ${currentBranch}`;
-                if (returnResult.code === 0) {
-                  await log(`${formatAligned('✅', 'Branch restored:', `Back on ${currentBranch}`)}`);
-                } else {
-                  await log(`${formatAligned('⚠️', 'Warning:', `Failed to return to ${currentBranch}`)}`);
-                  // This is not fatal, continue with sync on default branch
-                }
-              }
-            } else {
-              await log(`${formatAligned('⚠️', 'Warning:', `Failed to sync ${upstreamDefaultBranch} with upstream`)}`);
-              if (syncResult.stderr?.toString()) {
-                await log(`${formatAligned('', 'Sync error:', syncResult.stderr.toString().trim())}`);
-              }
-            }
-          }
-        } else {
-          await log(`${formatAligned('⚠️', 'Warning:', 'Failed to get default branch name')}`);
-        }
-      } else {
-        await log(`${formatAligned('⚠️', 'Warning:', 'Failed to get current branch')}`);
-      }
-    } else {
-      await log(`${formatAligned('⚠️', 'Warning:', 'Failed to fetch upstream')}`);
-      if (fetchResult.stderr?.toString()) {
-        await log(`${formatAligned('', 'Fetch error:', fetchResult.stderr.toString().trim())}`);
-      }
-    }
+  const currentUser = login(await $(probe(tempDir))`gh api user --jq .login`);
+  const decision = shouldPushDefaultBranchToFork({ currentUser, forkedRepo });
+  if (!decision.shouldPush) return log('Skipping fork push. Ownership check returned ' + decision.reason + '.', { level: currentUser ? 'info' : 'warning' });
+  if (!matches(await $(probe(tempDir))`git remote get-url --push --all origin`, forkedRepo)) return safeExit(1, 'Repository setup failed - cannot verify fork push destination');
+  const target = { $, tempDir, ref, sha, log };
+  const first = await publishDefault(target);
+  if (!first.verified) {
+    if (isPermissionDeniedPushError(first.detail)) return log('No push access to the fork default branch. Continuing on the PR branch.', { level: 'warning' });
+    if (!first.rejected || !/\[rejected\].*\((?:non-fast-forward|fetch first)\)/i.test(first.detail)) return safeExit(1, repositoryFailure('unverified fork push', first.detail));
+    const snapshot = await getForkDefaultBranchDivergenceSnapshot({ $, tempDir, branchName: branch, forkedRepo, upstreamRepo: upstreamRemote });
+    if (snapshot.fetchError) checkSetupFetch({ code: 1, stderr: snapshot.fetchError }, 'fork comparison');
+    if (snapshot.upstreamHead && snapshot.upstreamHead !== sha) snapshot.inspectError = 'Upstream changed during fork inspection. Check both branches before retrying.';
+    const allow = argv.allowForkDivergenceResolutionUsingForcePushWithLease === true && !snapshot.inspectError && !snapshot.fetchError && snapshot.forkHead && snapshot.upstreamHead === sha;
+    const taskRequester = await resolveTaskRequester({ $, owner, repo, argv });
+    const failureActionSection = await logForkDivergenceDetails({ snapshot, currentUser, taskRequester, solveCommand: resolveSolveCommand(argv), log, includeAction: !allow });
+    if (!allow) return safeExit(1, buildForkDivergenceBlockedReason({ snapshot }), { failureActionSection });
+    const forced = await publishDefault({ ...target, expected: snapshot.forkHead });
+    if (!forced.verified) return safeExit(1, repositoryFailure('unverified fork push with lease', forced.detail), { failureActionSection });
   }
+  // A lost push response can leave origin/<branch> stale, even on success.
+  // Refresh the exact ref used by createOrCheckoutBranch.
+  const refresh = await $(probe(tempDir))`git fetch --no-tags origin ${ref + ':refs/remotes/origin/' + branch}`;
+  checkSetupFetch(refresh, 'origin');
+  if (refresh.code !== 0 || gitObjectId(await $(probe(tempDir))`git rev-parse --verify refs/remotes/origin/${branch}`, 'fork default') !== sha) return safeExit(1, 'Repository setup failed - fork tracking branch changed or could not be verified');
+  await log(formatAligned('✅', 'Fork updated:', 'Verified default branch on fork and local tracking ref'));
 };

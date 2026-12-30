@@ -3221,6 +3221,11 @@
     "reason": "The auto-fork owner bounds role and policy reads. An unreadable response or unknown visibility cannot select a public fork. Keep GitHub installation grants distinct from user roles. A private read-only grant still honors the explicit provider forking policy.",
     "test": "tests/issue-4461-fork-diagnostics.test.mjs"
   },
+  "src/lib/github/repositories/fork-sync.mjs": {
+    "digest": "c2dcf7d59550a08e4eead973",
+    "reason": "Repository setup verifies a single expected upstream and fork, preserves edited or non-fast-forward local branches and skips pushes without ownership. A failed or interrupted push needs exact remote and tracking SHA readback. Only a definitive non-fast-forward, explicit operator opt-in and a consistent two-head comparison permit one lease bound to the inspected fork head. Safe exit retains divergence guidance. Tests include partial probes and stale receipts. The #1772 real Git fixture preserves an unpublished commit across a leased update.",
+    "test": "tests/issue-4461-fork-sync.test.mjs"
+  },
   "src/lib/github/repositories/git-auth-transport.mjs": {
     "digest": "46cd8419cc6604c66df3bfc3",
     "reason": "The Git transport owner appends a host-scoped header only after a bounded complete credential read and a second effective-header check. No raw token diagnostics survive denial. Unavailable login leaves existing Git credentials usable. Setup requires clean absence and verifies the helper after a lost write response instead of repeating the mutation.",

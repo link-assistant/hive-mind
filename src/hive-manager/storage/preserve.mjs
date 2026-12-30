@@ -137,11 +137,14 @@ async function verifyLayer(upper, archive) {
   const options = { ms: evidenceBudget, maxBytes: 16 * 1024 ** 2 };
   const common = ['--numeric-owner', '--one-file-system', '--quoting-style=escape', '-C', upper];
   const compare = await run('tar', [...common, '--compare', '--gzip', '--file', archive], options);
-  if (compare.code !== 0 || compare.stderr) throw new Error('The writable layer changed or could not be compared. Preserve it again before cleanup.');
+  if (compare.code !== 0 || compare.stderr !== '') throw new Error('The writable layer changed or could not be compared. Preserve it again before cleanup.');
   const saved = await run('tar', [...common, '-tzf', archive], options);
   const live = await run('tar', [...common, '-cvf', '/dev/null', '.'], options);
-  const listing = result => result.stdout.split('\n').sort().join('\n');
-  if (saved.code !== 0 || live.code !== 0 || saved.stderr || live.stderr || !saved.stdout || listing(saved) !== listing(live)) throw new Error('The writable layer changed or its inventory is incomplete. Preserve it again before cleanup.');
+  const listing = result => {
+    if (result.code !== 0 || result.stderr !== '' || !result.stdout.endsWith('\n')) throw new Error('The writable layer inventory is incomplete. Preserve it again before cleanup.');
+    return result.stdout.split('\n').sort().join('\n');
+  };
+  if (listing(saved) !== listing(live)) throw new Error('The writable layer changed or its inventory is incomplete. Preserve it again before cleanup.');
 }
 
 async function removeAndVerify(docker, id) {

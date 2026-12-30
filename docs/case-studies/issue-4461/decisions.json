@@ -1240,6 +1240,11 @@
     "reason": "Draft reporting requires the original dispatch receipt in Actions. Collect all run pages with a bounded poll and post error states on missing, inaccessible or unfinished runs. A moving branch cannot change the measured revision.",
     "test": "tests/formal-ai-draft-checks-3248.test.mjs"
   },
+  "src/lib/github/automation/commands/formal-ai-draft-health.mjs": {
+    "digest": "5a9d492ebeff579b28f59072",
+    "reason": "Health distinguishes manual dispatches, policy deferral and launches triggered by new issues. Require complete paginated reads for the census, retain failed outcome streaks and report an uncertain issue lookup independently.",
+    "test": "tests/formal-ai-draft-health-3248.test.mjs"
+  },
   "src/lib/github/automation/commands/formal-ai-draft.mjs": {
     "digest": "2520f1f1110521b64e7234fc",
     "reason": "Draft setup records binary and selection failures. Unavailable source metadata stays null. Require the digest receipt and time remaining before launching once. Stop on unavailable census, reject ambiguous PR attribution and moving diff evidence. Late labels are advisory. Process status alone cannot establish useful change.",
@@ -1266,9 +1271,9 @@
     "test": "tests/formal-ai-draft-checks-3248.test.mjs"
   },
   "src/lib/github/automation/formal-ai-draft-health.mjs": {
-    "digest": "541a1849de235ca3314ece24",
-    "reason": "Only a unique run-matched annotation and consistent job can provide structured health. Preserve legacy diagnostics separately, ignore cancellations and policy skips, and group failures independently of optional uploads.",
-    "test": "tests/formal-ai-draft-outcome-3910.test.mjs"
+    "digest": "f271f40550cec2c1cc5e7740",
+    "reason": "Only a unique run-matched annotation and consistent job can provide structured health. Preserve legacy diagnostics separately, ignore cancellations and policy skips, and group failures independently of optional uploads. Compare run and job evidence before attempt credit, retain a separate legacy fallback and classify invalid receipts. Only an accessible complete zero-result search justifies advising creation of a tracking issue.",
+    "test": "tests/formal-ai-draft-health-3248.test.mjs"
   },
   "src/lib/github/automation/release/formal-ai-draft-evidence.mjs": {
     "digest": "50aa1e9401a0e652da8a979f",

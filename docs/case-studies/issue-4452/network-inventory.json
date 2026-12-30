@@ -533,7 +533,7 @@
   "src/lib/github/automation/commands/e2e-hello-world.mjs": "63ce4b2f80388985 agent=2 attachment=1 automation=1 checks=2 dependency=6 git=1 hosting=4 http=1 identity=2 image=3 process=2",
   "src/lib/github/automation/commands/e2e-matrix-schedule.mjs": "7a4516878a9d6086 agent=3 attachment=2 automation=1 dependency=4 hosting=2 http=3",
   "src/lib/github/automation/commands/formal-ai-draft-checks.mjs": "7330ca3036ef7b25 automation=1 checks=7 dependency=1 hosting=3",
-  "src/lib/github/automation/commands/formal-ai-draft-health.mjs": "f2faddf633229ba2 automation=1 checks=1 hosting=2",
+  "src/lib/github/automation/commands/formal-ai-draft-health.mjs": "2ddae1a71a43dfb6 automation=1 checks=1 hosting=2",
   "src/lib/github/automation/commands/formal-ai-draft.mjs": "bfac43bb9f0be8c3 attachment=1 automation=1 dependency=5 hosting=5 http=8 identity=2 image=7 process=3",
   "src/lib/github/automation/dependabot-health.mjs": "2633c74754ec74d5 http=2 identity=2 process=2",
   "src/lib/github/automation/dependency-freshness.mjs": "45eee16bc4ff9f0d attachment=8 automation=2 dependency=2 hosting=3 http=19 identity=10 image=17 package=23 process=5",

@@ -4,7 +4,7 @@
  * and those attempts do not keep failing the same way.
  */
 import { ghApi, ghList } from '../actions.mjs';
-import { DRAFT_STEP, eligibleIssues, evaluateDraftHealth, findRepeatedFailure, formatRepeatedFailureReport, isExecutedAttempt, runOutcomeFromAnnotations, trackingIssueSearchPhrase } from '../formal-ai-draft-health.mjs';
+import { DRAFT_STEP, eligibleIssues, evaluateDraftHealth, findRepeatedFailure, formatRepeatedFailureReport, isExecutedAttempt, runOutcomeFromAnnotations, findTrackingIssue } from '../formal-ai-draft-health.mjs';
 import { DRAFT_DECISION_CODES } from '../formal-ai-draft.mjs';
 const repository = process.env.GITHUB_REPOSITORY;
 const since = new Date(Date.now() - 7 * 24 * 3600_000).toISOString();
@@ -12,6 +12,7 @@ const issues = await ghList(`repos/${repository}/issues?state=all&since=${since}
 const eligible = eligibleIssues(issues, since);
 const runs = await ghList(`repos/${repository}/actions/workflows/formal-ai-draft.yml/runs?created=%3E%3D${since}&per_page=100`, 'workflow_runs');
 let attempts = 0;
+let manualAttempts = 0;
 let occupied = 0;
 let deferred = 0;
 const outcomes = [];
@@ -23,12 +24,16 @@ for (const run of runs) {
   const outcome = runOutcomeFromAnnotations(run, annotations, draftJob);
   if (outcome.outcome?.primary.code === 'deferred_before_effects') {
     if (run.event === 'issues') deferred++;
-  } else if (isExecutedAttempt(run, jobs, outcome.decisionCode)) attempts++;
+  } else if (isExecutedAttempt(run, jobs, outcome.decisionCode, outcome)) {
+    if (run.event === 'issues') attempts++;
+    else manualAttempts++;
+  }
   if (run.event === 'issues' && outcome.decisionCode === DRAFT_DECISION_CODES.occupied) occupied++;
   outcomes.push(outcome);
 }
 const { healthy, report } = evaluateDraftHealth({ eligible: eligible.length, attempts, occupied, deferred });
 console.log(report);
+if (manualAttempts) console.log(`Separately observed ${manualAttempts} manually dispatched attempts.`);
 if (!healthy) {
   console.error('Eligible issues received no draft attempt; inspect credentials and workflow decisions.');
   process.exitCode = 1;
@@ -36,12 +41,7 @@ if (!healthy) {
 
 const streak = findRepeatedFailure(outcomes);
 if (streak) {
-  const phrase = trackingIssueSearchPhrase(streak.key);
-  let tracking = null;
-  if (phrase) {
-    const query = encodeURIComponent(`repo:${repository} is:issue is:open "${phrase.replace(/"/g, ' ')}"`);
-    tracking = (await ghApi(`search/issues?q=${query}&per_page=1`).catch(() => null))?.items?.[0] ?? null;
-  }
+  const tracking = await findTrackingIssue(repository, streak.key, ghApi);
   console.error(formatRepeatedFailureReport(streak, tracking));
   process.exitCode = 1;
 }

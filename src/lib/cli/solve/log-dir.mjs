@@ -14,7 +14,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2625
  */
 
-import { promises as fsp } from 'node:fs';
+import { constants, promises as fsp } from 'node:fs';
 import path from 'node:path';
 
 /**
@@ -27,15 +27,27 @@ export const moveLogFileToLogDir = async (logDir, { getLogFile, setLogFile, log 
   if (!logDir || !current) return current;
   const target = path.join(path.resolve(logDir), path.basename(current));
   if (target === path.resolve(current)) return current;
+  let source;
   try {
+    source = await fsp.lstat(current);
+    if (!source.isFile()) throw new Error('Expected a regular session log');
     await fsp.mkdir(path.dirname(target), { recursive: true });
-    await fsp.copyFile(current, target);
+    await fsp.copyFile(current, target, constants.COPYFILE_EXCL);
+    const copy = await fsp.lstat(target);
+    if (!copy.isFile() || copy.size !== source.size) throw new Error('Log changed during copy');
     setLogFile(target);
   } catch (error) {
     await log(`⚠️  Could not move the session log into --log-dir ${logDir} (${error.message}); it stays at ${path.resolve(current)}`, { level: 'warning' });
     return current;
   }
-  await fsp.unlink(current).catch(() => {});
+  try {
+    const remaining = await fsp.lstat(current);
+    if (remaining.dev !== source.dev || remaining.ino !== source.ino || remaining.size !== source.size || remaining.mtimeMs !== source.mtimeMs) throw new Error('Source changed during copy');
+    await fsp.unlink(current);
+  } catch (error) {
+    await log(`⚠️  Session log copied to ${target}. Check the original at ${path.resolve(current)} before cleanup (${error.code || error.message})`, { level: 'warning' });
+    return target;
+  }
   await log(`📁 Log file moved to --log-dir: ${target}`);
   return target;
 };

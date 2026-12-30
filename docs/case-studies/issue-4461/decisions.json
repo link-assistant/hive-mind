@@ -1947,6 +1947,11 @@
     "reason": "Limit admission by the host and all visible cgroups. Fail when capped usage is unknown and do not credit a leaf swap allowance across an unverified parent.",
     "test": "tests/issue-2838-container-budget.test.mjs"
   },
+  "src/lib/cli/solve/log-dir.mjs": {
+    "digest": "f4cc90fab419d5d8c5496b65",
+    "reason": "Require a regular source and exclusive copy across mounts. Retain the original on collision or size disagreement. After switching, recheck file identity and metadata before unlink and warn if cleanup is uncertain. Never retry by overwriting another session.",
+    "test": "tests/solve-log-dir-2625.test.mjs"
+  },
   "src/lib/cli/solve/memory-interruption.mjs": {
     "digest": "51d4ac3a915aff1ebc523927",
     "reason": "The solve CLI defers publication only for a fresh delta on matching samples. An injected write-only provider cannot retry a lost create or acknowledge an edit without its ID. The standard provider reconciles receipts.",

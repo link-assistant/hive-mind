@@ -73,3 +73,33 @@ test('solve applies --log-dir right after parsing its arguments, before the path
   const reported = solve.indexOf('const absoluteLogPath = path.resolve(getLogFile());');
   assert.ok(parsed > 0 && moved > parsed && reported > moved, 'parse → move → report');
 });
+
+test('an existing or linked destination cannot overwrite prior evidence', async t => {
+  for (const linked of [true, false]) {
+    const { root, cwdLog, deps, logged } = fixture();
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const dir = path.join(root, 'logs');
+    fs.mkdirSync(dir);
+    const target = path.join(dir, path.basename(cwdLog));
+    const previous = linked ? path.join(root, 'previous') : target;
+    fs.writeFileSync(previous, 'prior log');
+    if (linked) fs.symlinkSync(previous, target);
+    assert.equal(await moveLogFileToLogDir(dir, deps), cwdLog);
+    assert.equal(fs.readFileSync(previous, 'utf8'), 'prior log');
+    assert.ok(fs.existsSync(cwdLog));
+    assert.match(logged.join('\n'), /Could not move/);
+  }
+});
+
+test('a cleanup failure after switching logs reports both surviving copies', async t => {
+  const { root, cwdLog, deps, logged } = fixture();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const unlink = t.mock.method(fs.promises, 'unlink', async () => {
+    throw Object.assign(new Error('fixture'), { code: 'EACCES' });
+  });
+  const target = await moveLogFileToLogDir(path.join(root, 'logs'), deps);
+  unlink.mock.restore();
+  assert.ok(fs.existsSync(cwdLog) && fs.existsSync(target));
+  assert.match(logged.join('\n'), /EACCES/);
+  assert.doesNotMatch(logged.join('\n'), /Log file moved/);
+});

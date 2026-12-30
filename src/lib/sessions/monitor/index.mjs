@@ -1065,6 +1065,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       if (shouldAttemptKillRecovery || (canRecover && !killReport.skippedReason && (isDiskRefusedRecovery({ sessionInfo, exitCode: finalExitCode }) || detectFailedInPlaceStart({ sessionInfo, exitCode: finalExitCode })))) {
         const diagnostics = killReport.sections.length ? `Original solve / container exit: ${finalExitCode}\n${killReport.sections.join('\n')}` : null;
         const recovered = await runKillRecoveryForCompletion({
+          recoveryAdmission: memory && shouldAttemptKillRecovery && options.recoveryQueue ? { queue: options.recoveryQueue, signal: options.signal, now: options.recoveryNow, read: options.readRecoveryMemory } : null,
           exitCode: finalExitCode,
           sessionName,
           sessionInfo,
@@ -1085,6 +1086,11 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           verbose,
         });
         killRecovery = recovered.recovery;
+        if (killRecovery.reason === 'recovery-pending') {
+          if (memory?.attachment === 'pending') await startMemoryTrace(sessionInfo, memory, { ...publicMemory, logPath: statusResult?.logPath || sessionInfo.logPath });
+          return;
+        }
+        delete sessionInfo.recoveryWait;
         if (!killRecovery.resumed) logEvent('session_kill_not_recovered', { sessionName, reason: killRecovery.reason || null, policy: killRecovery.policy || null, attempt: killRecovery.attempt, maxAttempts: killRecovery.maxAttempts });
         if (killRecovery.resumed && killRecovery.sessionId) {
           // Issue #2189: remember which session took over, so the durable

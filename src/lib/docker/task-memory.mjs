@@ -140,7 +140,7 @@ export function recoveryAdmission(limits, { availableBytes, peakBytes, hostBytes
   const reserve = Math.ceil((hostBytes || capacity) * 0.1);
   const needed = Math.ceil(Math.min(peakBytes || nextLimit, nextLimit) / 2);
   const sample = { availableBytes, reserve, needed, peakBytes, nextLimit };
-  if (automaticFloor) return { ...sample, ok: false, reason: 'Previous recovery exhausted the automatic RAM floor. Reduce the workload or configure a larger limit before resuming.' };
+  if (automaticFloor) return { ...sample, exhausted: true, ok: false, reason: 'Previous recovery exhausted the automatic RAM floor. Reduce the workload or configure a larger limit before resuming.' };
   if (!Number.isFinite(availableBytes) || !Number.isFinite(needed) || needed <= 0) return { ...sample, ok: false, reason: 'Recovery deferred until host memory headroom can be verified.' };
   if (availableBytes - reserve < needed) return { ...sample, ok: false, reason: 'Insufficient host memory for a serial recovery. Free memory before resuming.' };
   return { ...sample, ok: true };

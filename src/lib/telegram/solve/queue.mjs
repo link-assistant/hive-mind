@@ -568,7 +568,7 @@ export class SolveQueue {
     // System resources apply to ALL tools, not just Claude
     // See: https://github.com/link-assistant/hive-mind/issues/1155
     // See: https://github.com/link-assistant/hive-mind/issues/1253 (strategies)
-    const resourceCheck = await this.checkSystemResources(totalProcessing, { locale, tool, work: externalProcessing, pausedCount: externalProcessing.paused?.length || 0 });
+    const resourceCheck = await this.checkSystemResources(totalProcessing, { locale, tool, recovery: options.recovery, work: externalProcessing, pausedCount: externalProcessing.paused?.length || 0 });
     signal.throwIfAborted();
     if (resourceCheck.rejected) {
       rejected = true;

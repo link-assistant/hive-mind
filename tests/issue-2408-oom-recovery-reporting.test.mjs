@@ -454,3 +454,32 @@ test('#4421 consecutive main OOMs close each recovery before the next, preservin
     assert.match(cards.get(2 * n), n === 3 ? /ended with exit code 1\./ : /ended with exit code 137/);
   }
 });
+
+test('the monitor keeps a resource wait on Telegram and only publishes a start after admission', async t => {
+  await initI18n('en');
+  resetSessionMonitorForTests();
+  const name = '2b185a46-0000-4000-8000-000000003530';
+  const logPath = await writeLog('deferred', `📌 Session ID: ${TOOL_SESSION}\n`);
+  t.after(async () => {
+    resetSessionMonitorForTests();
+    await fs.rm(logPath, { force: true });
+  });
+  const { bot, edits, comments, launches, options } = makeHarness(async id => (id === name ? { exists: true, status: 'executed', exitCode: 137, oomKilled: true, isolation: 'docker', logPath } : { exists: true, status: 'executing', isolation: 'docker' }));
+  let now = Date.now();
+  options.recoveryNow = () => now;
+  options.readRecoveryMemory = async () => ({ success: true, memory: { usedRatio: 0.1 } });
+  options.recoveryQueue = { reserveStartSlot: async () => ({ startReserved: true }) };
+  trackSession(name, makeSessionInfo(name, logPath));
+  await monitorSessions(bot, false, options);
+  assert.equal(launches.length, 0);
+  assert.equal(comments.length, 1);
+  assert.match(comments[0], /Solution Draft Log/);
+  assert.ok(
+    edits.some(edit => /Recovery scheduled.*attempt 1/.test(edit.message)),
+    JSON.stringify(edits)
+  );
+  now += 30000;
+  await monitorSessions(bot, false, options);
+  assert.equal(launches.length, 1);
+  assert.equal(comments.filter(body => body.includes('AI Work Session Started')).length, 1);
+});

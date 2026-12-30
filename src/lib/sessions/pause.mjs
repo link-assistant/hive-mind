@@ -192,6 +192,16 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
         await save();
         const identity = { sessionName, executionUuid: info.executionUuid || null, url: sanitizeCredentialText(info.url || ''), launchPending: Boolean(info.launchPending) };
         logEvent('session_stop_requested', { ...identity, requestedBy: intent.requestedBy });
+        if (info.recoveryWait) {
+          info.stopRequestedByUser = true;
+          info.stopRequestedBy = intent.requestedBy;
+          info.stopDeliveredAt = new Date().toISOString();
+          delete info.stopPending;
+          delete info.recoveryWait;
+          await save();
+          logEvent('session_recovery_cancelled', identity);
+          return { success: true };
+        }
         if (info.launchPending && !info.executionUuid && !options.deliver) return { success: true, pending: true };
         const container = info.dockerContainerName || info.sessionId || sessionName;
         let marked = false;
@@ -260,7 +270,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
     const { sessionName, sessionInfo: info } = entry;
     const next = result.containerName || result.sessionId || sessionName;
     const updated = { ...info, args, sessionId: next, executionUuid: result.executionUuid || info.executionUuid, startTime: new Date(), rootSessionName: info.rootSessionName || sessionName, rootStartTime: info.rootStartTime || info.startTime };
-    for (const key of [...COMPLETION_STATE_FIELDS, 'observedContainerId', 'adoptedDocker', 'retainedForResume', 'stopOutcome', 'explicitResumePending', 'stopPending', 'stopDeliveredAt', 'pausedTaskExited', 'stopRequestedByUser', 'stopRequestedBy', 'lastKnownStatus', 'lastKnownExitCode', 'oomEventObservedAt', 'containerResourceLimitExceeded', 'dockerBackendGoneFirstSeenAt', 'containerFilesystemLastBytes', 'containerFilesystemLastObservedAt', 'pauseCardState', 'pauseState', 'pauseRequestedBy', 'killRecoverySessionId', 'killRecoveryContainerName', 'recoveryLifecycle', 'worker', 'launchGate', 'launchPending', 'launchedAt', 'containerSeenAt', 'statusQueryErrorCount']) delete updated[key];
+    for (const key of [...COMPLETION_STATE_FIELDS, 'observedContainerId', 'adoptedDocker', 'retainedForResume', 'stopOutcome', 'explicitResumePending', 'stopPending', 'stopDeliveredAt', 'pausedTaskExited', 'stopRequestedByUser', 'stopRequestedBy', 'lastKnownStatus', 'lastKnownExitCode', 'oomEventObservedAt', 'containerResourceLimitExceeded', 'dockerBackendGoneFirstSeenAt', 'containerFilesystemLastBytes', 'containerFilesystemLastObservedAt', 'pauseCardState', 'pauseState', 'pauseRequestedBy', 'killRecoverySessionId', 'killRecoveryContainerName', 'recoveryWait', 'recoveryLifecycle', 'worker', 'launchGate', 'launchPending', 'launchedAt', 'containerSeenAt', 'statusQueryErrorCount']) delete updated[key];
     updated.dockerContainerName = next;
     updated.containerName = next;
     updated.containerFilesystemInheritedBytes = result.containerFilesystemInheritedBytes ?? info.containerFilesystemInheritedBytes;

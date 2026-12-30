@@ -800,6 +800,7 @@
   "src/lib/sessions/delivery.mjs": "77862cec461807f7 bot=1 process=1",
   "src/lib/sessions/kill-recovery-snapshot-cleanup.mjs": "2d5762298f01e7f0 dependency=2 image=6 package=1 process=7",
   "src/lib/sessions/kill-recovery-snapshot-guard.mjs": "aa282ec47d9db7ab image=7",
+  "src/lib/sessions/kill/admission.mjs": "2ba378f0181cbeab identity=4 image=1",
   "src/lib/sessions/kill/attribution.mjs": "6e52cb0ee329387e identity=1",
   "src/lib/sessions/kill/diagnostics.mjs": "fb6e98074f767462 attachment=3 bot=6 dependency=3 identity=3 image=3 process=7",
   "src/lib/sessions/kill/policy.mjs": "8c821c72c3b8a474 dependency=1",

@@ -20,6 +20,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2189
  */
 
+import { reserveRecovery } from './admission.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import fs from 'node:fs/promises';
 import { recoveryBlocked } from '../../../recovery/ownership.mjs';
@@ -127,8 +128,9 @@ export function collectPreviousExecutionUuids(sessionInfo, nextExecutionUuid) {
  * @param {boolean} [options.verbose]
  * @returns {Promise<{resumed: boolean, reason: string, sessionId: string|null, display: string|null, inPlace: boolean, delayMs: number, freshResume: string|null}>}
  */
-export async function startKillRecoverySession({ sessionName, sessionInfo, plan, runner, others = [], trackSession, persistSnapshot = null, env = process.env, sleep = sleepBeforeRecovery, random, onLifecycle = async () => {}, snapshotGuard = {}, resolveFreshCommand = resolveFreshRecoveryCommand, skipInPlace = null, verbose = false } = {}) {
+export async function startKillRecoverySession({ sessionName, sessionInfo, plan, recoveryAdmission, runner, others = [], trackSession, persistSnapshot = null, env = process.env, sleep = sleepBeforeRecovery, random, onLifecycle = async () => {}, snapshotGuard = {}, resolveFreshCommand = resolveFreshRecoveryCommand, skipInPlace = null, verbose = false } = {}) {
   let delayMs = 0;
+  let reservation;
   const notify = async event => {
     try {
       await onLifecycle(event);
@@ -149,8 +151,24 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
     // API again, so each recovery waits its own random delay first. The monitor
     // keeps the session in flight meanwhile, so no other tick launches it too.
     delayMs = pickSessionKillResumeDelayMs({ argv: argvFromSessionArgs(sessionInfo?.args), env, random });
-    await notify({ phase: 'waiting', attempt: plan.attempt, delayMs });
-    if (delayMs > 0) {
+    if (recoveryAdmission) {
+      const first = !sessionInfo.recoveryWait;
+      reservation = await reserveRecovery(sessionInfo, plan.attempt, delayMs, recoveryAdmission, verbose);
+      if (sessionInfo.stopPending || sessionInfo.stopRequestedByUser) return fail('stopped-by-user');
+      if (!reservation.startReserved) {
+        if (!reservation.pending) {
+          delete sessionInfo.recoveryWait;
+          await notify({ phase: 'failed', attempt: plan.attempt, reason: reservation.reason });
+          return fail('memory-headroom');
+        }
+        await persistSnapshot?.();
+        await notify({ phase: 'waiting', attempt: plan.attempt, ...(first && { delayMs }), reason: reservation.reason });
+        return fail('recovery-pending');
+      }
+      delete sessionInfo.recoveryWait;
+      if (sessionInfo.stopPending || sessionInfo.stopRequestedByUser || recoveryAdmission.signal?.aborted) return fail('stopped-by-user');
+    } else await notify({ phase: 'waiting', attempt: plan.attempt, delayMs });
+    if (!recoveryAdmission && delayMs > 0) {
       if (verbose) console.log(`[VERBOSE] Session ${sessionName}: waiting ${Math.round(delayMs / 1000)}s before starting the recovery session, so recoveries from one event do not start together (issue #2498)`);
       await sleep(delayMs);
     }
@@ -175,6 +193,12 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
       const admission = await checkRecoveryMemory(sessionInfo.containerResourceLimits);
       sessionInfo.recoveryMemory = admission;
       if (!admission.ok) {
+        if (recoveryAdmission && !admission.exhausted) {
+          sessionInfo.recoveryWait = { attempt: plan.attempt, notBefore: Date.now() };
+          await persistSnapshot?.();
+          await notify({ phase: 'waiting', attempt: plan.attempt, reason: admission.reason });
+          return fail('recovery-pending');
+        }
         await notify({ phase: 'failed', attempt: plan.attempt, reason: admission.reason });
         return fail('memory-headroom');
       }
@@ -190,7 +214,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
     const check = async () => {
       const blocked = await recoveryBlocked({ sessionName, sessionInfo, runner, others });
       if (blocked && !sessionInfo.stopRequestedByUser) await notify({ phase: 'failed', attempt: plan.attempt, reason: 'Recovery skipped because ' + blocked });
-      return blocked || sessionInfo.stopRequestedByUser;
+      return blocked || sessionInfo.stopPending || sessionInfo.stopRequestedByUser || recoveryAdmission?.signal?.aborted;
     };
     if (await check()) return sessionInfo.stopRequestedByUser ? stopped() : fail('task-active');
     const inPlace = skipInPlace ? { resumed: false, reason: 'previous-in-place-start-failed', error: skipInPlace, sessionId: null, executionUuid: null, mode: null } : await resumeKilledSessionInPlace({ sessionName, sessionInfo, plan, runner, notify, snapshotGuard, verbose });
@@ -337,6 +361,8 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
     }
     await notify({ phase: 'failed', attempt: plan.attempt, reason: error?.message || 'Automatic recovery could not start.' });
     return fail('start-error');
+  } finally {
+    reservation?.releaseStartReservation?.();
   }
 }
 
@@ -347,7 +373,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
  * @param {Object} options - See planKillRecovery() and startKillRecoverySession()
  * @returns {Promise<{resumed: boolean, reason: string, policy: string, sessionId: string|null, display: string|null, attempt: number, maxAttempts: number, inPlace: boolean}>}
  */
-export async function recoverKilledSession({ sessionName, sessionInfo, logPath = null, killed = false, env = process.env, runner = null, others = [], trackSession = null, persistSnapshot = null, sleep = sleepBeforeRecovery, random, onLifecycle, snapshotGuard = {}, resolveFreshCommand, skipInPlace = null, verbose = false, readLastSessionId = readLastSessionIdFromLog } = {}) {
+export async function recoverKilledSession({ sessionName, sessionInfo, recoveryAdmission, logPath = null, killed = false, env = process.env, runner = null, others = [], trackSession = null, persistSnapshot = null, sleep = sleepBeforeRecovery, random, onLifecycle, snapshotGuard = {}, resolveFreshCommand, skipInPlace = null, verbose = false, readLastSessionId = readLastSessionIdFromLog } = {}) {
   // Issue #2408: one kill gets one recovery. A completion that runs again for
   // the same session (an overlapping monitor tick, a bot restart between the
   // launch and the completion latch) must report the session already started,
@@ -372,7 +398,7 @@ export async function recoverKilledSession({ sessionName, sessionInfo, logPath =
     return { resumed: false, reason: plan.reason, policy: plan.policy, sessionId: null, display: plan.command?.display || null, attempt: plan.attempt, maxAttempts: plan.maxAttempts, inPlace: false };
   }
 
-  const started = await startKillRecoverySession({ sessionName, sessionInfo, plan, runner, others, trackSession, persistSnapshot, env, sleep, random, onLifecycle, snapshotGuard, resolveFreshCommand, skipInPlace, verbose });
+  const started = await startKillRecoverySession({ sessionName, sessionInfo, plan, recoveryAdmission, runner, others, trackSession, persistSnapshot, env, sleep, random, onLifecycle, snapshotGuard, resolveFreshCommand, skipInPlace, verbose });
   return { resumed: started.resumed, reason: started.reason, policy: plan.policy, sessionId: started.sessionId, executionUuid: started.executionUuid, display: started.display, attempt: plan.attempt, maxAttempts: plan.maxAttempts, inPlace: started.inPlace === true };
 }
 

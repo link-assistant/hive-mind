@@ -1162,7 +1162,7 @@ function startSessionMonitoringOnce() {
   // Issue #2134: the monitor needs the isolation runner to start a recovery
   // working session when `--on-session-kill=resume` is in effect.
   // Issue #2801: it also applies and lifts the Docker task CPU penalty.
-  sessionMonitoringTimer = startSessionMonitoring(bot, VERBOSE, 30000, { signal: launchAbortController.signal, dockerInventory, isolationRunner, cpuPenalty: CONTAINER_CPU_PENALTY });
+  sessionMonitoringTimer = startSessionMonitoring(bot, VERBOSE, 30000, { recoveryQueue: sessionCompletionQueue, signal: launchAbortController.signal, dockerInventory, isolationRunner, cpuPenalty: CONTAINER_CPU_PENALTY });
 }
 // Issue #2146 (PR #2147 review): stop the Formal AI sidecar once no Formal AI
 // task holds a lease, then — while the host is idle — update its image (with a

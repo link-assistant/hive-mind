@@ -196,6 +196,16 @@
     "reason": "Missing PSI is diagnostic only. CPU admission still uses measured busy ticks and excludes I/O wait.",
     "test": "tests/issue-3048-cpu-admission.test.mjs"
   },
+  "src/lib/sessions/kill/admission.mjs": {
+    "digest": "e02ea544541e2a23bd705ecd",
+    "reason": "Two distinct safe memory readings and a queue reservation precede recovery. Probe errors leave the wait pending, while a policy floor is terminal.",
+    "test": "tests/issue-3530-recovery-admission.test.mjs"
+  },
+  "src/lib/sessions/kill/resume.mjs": {
+    "digest": "7b1c68e234f0600698eb9b61",
+    "reason": "Only a successful launch consumes a recovery. Pending admission and cancellation yield the monitor and release the queue reservation on every path.",
+    "test": "tests/issue-3530-recovery-admission.test.mjs"
+  },
   "src/lib/sessions/monitor/docker-work.mjs": {
     "digest": "8462aae218d559497a11738e",
     "reason": "Count untrusted orphans without using any label for a Telegram route. Ambiguous inventory prevents admission.",
@@ -205,6 +215,11 @@
     "digest": "902a4e43369d28fc472f437c",
     "reason": "Use uptime if proc is absent, reboot if the previous journal is unavailable and omit victims without matching boot, container and time evidence.",
     "test": "tests/issue-3533-host-interruption.test.mjs"
+  },
+  "src/lib/sessions/monitor/index.mjs": {
+    "digest": "9231222f76513eb4f41b961f",
+    "reason": "Persist the pending wait and log range before returning to polling without closing the interrupted session or spending its attempt.",
+    "test": "tests/issue-3530-recovery-admission.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
     "digest": "5258c2144ec2820ae28c3f5b",
@@ -235,6 +250,11 @@
     "digest": "b541c047335aff0dfc8b3728",
     "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too.",
     "test": "tests/issue-2917-docker.test.mjs"
+  },
+  "src/lib/telegram/solve/queue.throttling.mjs": {
+    "digest": "167d5ed4d0befb49a4432ee5",
+    "reason": "Require verified RAM, CPU and disk before restarting a memory casualty without changing normal admission defaults.",
+    "test": "tests/issue-3530-recovery-admission.test.mjs"
   },
   "src/lib/telegram/state/intake.mjs": {
     "digest": "3f70697c5cfa89345ab2fa3b",

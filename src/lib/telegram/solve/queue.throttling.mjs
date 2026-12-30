@@ -168,6 +168,7 @@ export async function checkSystemResources(queue, totalProcessing = 0, options =
       }
     }
   }
+  if (options.recovery && (!memResult.success || !cpuResult.success || !diskResult.success)) reasons.push('Waiting for verified resource readings.');
   return { ok: reasons.length === 0 && !rejected, reasons, oneAtATime, rejected, rejectReason };
 }
 

@@ -902,7 +902,7 @@
   "src/lib/telegram/leak-notifier.mjs": "a0336649cf47870e attachment=8 bot=1",
   "src/lib/telegram/limits-section.mjs": "08f4f3e8e19d4cb5 identity=7",
   "src/lib/telegram/merge/branch-gate.mjs": "42f148ec4c8bca74 checks=1",
-  "src/lib/telegram/merge/command.mjs": "e2cc1f59b5246f2a attachment=2 bot=20 http=2 identity=7 process=1",
+  "src/lib/telegram/merge/command.mjs": "b1bd6e48c846e987 attachment=2 bot=20 dependency=1 http=2 identity=7 process=1",
   "src/lib/telegram/merge/queue.mjs": "4a5f1394d0dce53a bot=2 checks=16 hosting=3 http=5 identity=1 process=2",
   "src/lib/telegram/merge/wait.mjs": "4032af687c2c5d0a http=1",
   "src/lib/telegram/messages/task-status.mjs": "ad632bd56af02f5f bot=5 manager=1",

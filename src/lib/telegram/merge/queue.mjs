@@ -243,8 +243,10 @@ export class MergeQueueProcessor {
   async initializeForTarget() {
     try {
       this.log(`Initializing merge queue for ${this.owner}/${this.repo}`);
+      if (this.isCancelled) return { success: false, error: 'Cancelled' };
       // Ensure ready label exists
       const labelResult = await this.ensureReadyLabel(this.owner, this.repo, this.verbose);
+      if (this.isCancelled) return { success: false, error: 'Cancelled' };
       if (!labelResult.success) {
         return { success: false, error: labelResult.error };
       }
@@ -264,9 +266,11 @@ export class MergeQueueProcessor {
         if (syncResult.errors > 0) {
           return { success: false, error: 'Could not verify ready labels. ' + (syncResult.errorDetails?.[0]?.error || 'Refresh the queue before merging.') };
         }
+        if (this.isCancelled) return { success: false, error: 'Cancelled' };
         // Fetch all ready PRs
         readyPRs = await this.getAllReadyPRs(this.owner, this.repo, this.verbose);
       }
+      if (this.isCancelled) return { success: false, error: 'Cancelled' };
       if (readyPRs.length === 0) {
         const message = this.target?.mode === 'issue' ? `No open PRs linked to issue #${this.target.issueNumber} found` : this.target?.mode === 'pull' ? `Pull request #${this.target.prNumber} was not found` : "No PRs with 'ready' label found";
         return { success: true, error: null, message };
@@ -300,12 +304,15 @@ export class MergeQueueProcessor {
     if (this.status === MergeStatus.RUNNING) {
       return { success: false, stats: this.stats, error: 'Queue is already running' };
     }
+    if (this.isCancelled) {
+      this.status = MergeStatus.CANCELLED;
+      return { success: false, stats: this.stats, error: 'Cancelled' };
+    }
     if (this.items.length === 0) {
       return { success: true, stats: this.stats, error: null };
     }
     this.status = MergeStatus.RUNNING;
     this.startedAt = new Date();
-    this.isCancelled = false;
     try {
       // Process each PR sequentially
       for (this.currentIndex = 0; this.currentIndex < this.items.length; this.currentIndex++) {
@@ -318,6 +325,7 @@ export class MergeQueueProcessor {
         // run that was in progress when the queue started and then failed stops the queue.
         const branchGate = await this.ensureTargetBranchReady(`before merging PR #${this.items[this.currentIndex].pr.number}`);
         if (branchGate.status === 'cancelled' || this.isCancelled) {
+          this.isCancelled = true;
           this.status = MergeStatus.CANCELLED;
           break;
         }
@@ -365,9 +373,9 @@ export class MergeQueueProcessor {
         await this.onComplete(this.getFinalReport());
       }
       return {
-        success: true,
+        success: !this.isCancelled,
         stats: this.stats,
-        error: null,
+        error: this.isCancelled ? 'Cancelled' : null,
       };
     } catch (error) {
       this.status = MergeStatus.FAILED;
@@ -425,7 +433,8 @@ export class MergeQueueProcessor {
       if (this.isCancelled) {
         return [];
       }
-      const items = (await this.resolveMergeTargetItems(this.target, this.verbose)) || [];
+      const items = await this.resolveMergeTargetItems(this.target, this.verbose);
+      if (!Array.isArray(items)) throw new Error('Incomplete merge target lookup');
       if (items.length > 0 || this.target?.mode !== 'issue') {
         return items;
       }
@@ -459,6 +468,7 @@ export class MergeQueueProcessor {
       const mergeableCheck = await this.checkPRMergeable(this.owner, this.repo, item.pr.number, this.verbose, { isCancelled: () => this.isCancelled });
       // Issue #2072: a cancel during the mergeability check must skip the PR, not fail it.
       if (mergeableCheck.cancelled || this.isCancelled) {
+        this.isCancelled = true;
         item.status = MergeItemStatus.SKIPPED;
         item.error = 'Cancelled';
         this.stats.skipped++;
@@ -472,7 +482,7 @@ export class MergeQueueProcessor {
         this.log(`Failed PR #${item.pr.number}: ${item.error}`);
         return;
       }
-      if (!mergeableCheck.mergeable) {
+      if (mergeableCheck.mergeable !== true || mergeableCheck.isDraft || mergeableCheck.reason === MERGE_CONFLICT_SKIP_REASON) {
         if (!this.waitForUnfinished || mergeableCheck.reason === MERGE_CONFLICT_SKIP_REASON) {
           item.status = MergeItemStatus.SKIPPED;
           item.error = mergeableCheck.reason;
@@ -484,6 +494,7 @@ export class MergeQueueProcessor {
         if (!waitForReadyResult.success) {
           // Issue #2182: 'draft' joins cancel/conflict as a skip, not a failure —
           // the pull request author has to mark it ready for review first.
+          if (waitForReadyResult.status === 'cancelled') this.isCancelled = true;
           if (waitForReadyResult.status === 'cancelled' || waitForReadyResult.status === 'conflict' || waitForReadyResult.status === 'draft') {
             item.status = MergeItemStatus.SKIPPED;
             item.error = waitForReadyResult.error;
@@ -551,6 +562,7 @@ export class MergeQueueProcessor {
           // Issue #1407: If cancelled during CI wait, mark as skipped (not failed)
           // so the queue can cleanly stop without misleading failure statistics
           if (waitResult.status === 'cancelled') {
+            this.isCancelled = true;
             item.status = MergeItemStatus.SKIPPED;
             item.error = 'Cancelled';
             this.stats.skipped++;

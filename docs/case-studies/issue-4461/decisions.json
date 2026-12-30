@@ -3944,14 +3944,19 @@
     "test": "tests/issue-4461-merge-verification.test.mjs"
   },
   "src/lib/telegram/merge/command.mjs": {
-    "digest": "c9a4c32ee66c58c04abf9d61",
-    "reason": "Auto-resolution uses the same positive launch check for the selected orchestrator or local screen. Reject missing task IDs and uncertain screen output without spawning a fallback. The merge queue owns subsequent PR observation. Progress and failure notification delivery have separate best-effort boundaries. Distinguish a failed permission probe from actual write denial in the status edit.",
-    "test": "tests/issue-4461-ready.test.mjs"
+    "digest": "27f1829c7231bf83d1113f65",
+    "reason": "Auto-resolution uses the same positive launch check for the selected orchestrator or local screen. Reject missing task IDs and uncertain screen output without spawning a fallback. The merge queue owns subsequent PR observation. Progress and failure notification delivery have separate best-effort boundaries. Distinguish a failed permission probe from actual write denial in the status edit. Reserve per host and repository before any asynchronous setup. Release only the matching attempt on early return, error or completion. A cancellation must match the operation, chat and card. Unconfirmed progress does not suppress subsequent edits.",
+    "test": "tests/issue-4461-merge-cancel.test.mjs"
   },
   "src/lib/telegram/merge/queue.mjs": {
-    "digest": "7cc99cd7e8e94d1a8a184877",
-    "reason": "Require a complete passing revision before writes. Cancellation skips the item, uncertain merge stops the queue and a missing merge commit prevents declaring the post-merge checks successful, including auto-resolution. The target wait delegates progress cleanup to the gate. A sync error now ends initialization before an incomplete inventory can become an empty or partial queue.",
-    "test": "tests/issue-4461-ready.test.mjs"
+    "digest": "0b95a1bd70798905c01aa20a",
+    "reason": "Require a complete passing revision before writes. Cancellation skips the item, uncertain merge stops the queue and a missing merge commit prevents declaring the post-merge checks successful, including auto-resolution. The target wait delegates progress cleanup to the gate. A sync error now ends initialization before an incomplete inventory can become an empty or partial queue. Preserve cancellation during initialization, branch checks and readiness or CI polls. Report cancellation independently of successful completion and refuse to start cancelled work.",
+    "test": "tests/issue-4461-merge-cancel.test.mjs"
+  },
+  "src/lib/telegram/merge/wait.mjs": {
+    "digest": "4cd95db2abc5aec59e579135",
+    "reason": "During cancellable PR readiness polling, give cancellation, terminal failures, drafts and conflicts priority over positive signals. Recheck the deadline after edits and sleeps before another read. Poll errors propagate to processItem.",
+    "test": "tests/issue-4461-merge-cancel.test.mjs"
   },
   "src/lib/telegram/messages/task-status.mjs": {
     "digest": "4d4212e128cebcca3a77591d",

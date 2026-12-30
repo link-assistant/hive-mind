@@ -727,7 +727,7 @@
   "src/lib/limits/visibility.mjs": "771f83be6a9918a8 identity=11",
   "src/lib/logging/attach-logs-guarantee.mjs": "7b9917ce65632596 attachment=19 identity=4",
   "src/lib/logging/attach-state.mjs": "10fef6e12ff0a9e8 attachment=2 identity=10",
-  "src/lib/logging/bounded-read.mjs": "8e00c6d87d54fe6d agent=5 dependency=3",
+  "src/lib/logging/bounded-read.mjs": "2f193855c3ad35cc agent=5 dependency=4",
   "src/lib/logging/compaction-report.mjs": "1735ceef4326a7af http=4 identity=3",
   "src/lib/logging/growth.mjs": "b22ce30f39a38e55 hosting=1",
   "src/lib/logging/sanitize-stream.mjs": "65d3ca9504d4f902 dependency=2 process=1",

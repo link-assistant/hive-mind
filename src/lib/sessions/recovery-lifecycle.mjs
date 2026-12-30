@@ -113,7 +113,9 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
     const launcher = normalizeLauncherEvidence({ ...statusResult, exitCode: exitCode ?? statusResult?.exitCode });
     const report = { ...state, ...(worker && { worker }), ...(launcher.launcherMemoryHint && { launcherMemoryHint: launcher.launcherMemoryHint }), phase: nextPhase, ...(stage ? { stage } : {}), outerTerminal: !running, at, sessionName, previousSession: sessionInfo.killRecoveryOfSession || null, executionUuid: nextSession ? executionUuid : sessionInfo.executionUuid || statusResult?.uuid || null, logAvailable: Boolean(stat), delayMs, exitCode: !running ? exitCode : (toolEvent?.exitCode ?? null), reason: reason || toolEvent?.reason || launcher.exitReason || null, nextSession };
     const restart = toolEvent?.restart || sessionInfo.recoveryContext?.restart;
-    const text = [restart, formatRecoveryLifecycle(report), reason === sessionInfo.recoveryContext?.note ? null : sessionInfo.recoveryContext?.note, sessionInfo.recoveryContext?.diagnostics].filter(Boolean).join('\n\n');
+    const current = [restart, formatRecoveryLifecycle(report), reason === sessionInfo.recoveryContext?.note ? null : sessionInfo.recoveryContext?.note].filter(Boolean).join('\n\n');
+    const diagnostics = sessionInfo.recoveryContext?.diagnostics;
+    const text = diagnostics ? current + '\n\nPrevious attempt\n' + diagnostics : current;
     // A failed launch has no process exit. Never let a notification outage
     // cause the prior session's exit code to replace this terminal event.
     if (!running) Object.assign(state, { phase: nextPhase, outerTerminal: true, exitCode: report.exitCode, reason });
@@ -146,12 +148,16 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
       if (state.commentUrl && !state.commentUrl.startsWith(pr + '#')) state.commentUrl = null;
       githubDelivered = await sendRecoveryNotice(sessionInfo, { state, target: pr, body: `${RECOVERY_LIFECYCLE_MARKER}\n${text}`, persist, runCommand: options.runCommand, verbose });
     }
+    // Keep the full interrupted-run evidence on the PR. The task card has
+    // one budget and already contains the current attempt's diagnostics.
+    const previous = diagnostics?.split('\n', 1)[0];
+    const summary = previous ? current + '\n\nPrevious attempt · ' + previous : current;
     let telegramDelivered = !running || !bot?.telegram;
     // Terminal reports are appended to the normal completion message by the
     // caller. Active reports keep updating the original Telegram task reply.
     if (running && bot?.telegram) {
       telegramDelivered = await deliverProgress(sessionInfo, now, async () => {
-        const message = `${text}\n\n${sessionInfo.infoBlock || ''}`;
+        const message = `${summary}\n\n${sessionInfo.infoBlock || ''}`;
         const notificationOptions = { parse_mode: 'Markdown', locale: sessionInfo.locale, ...buildSessionNotificationOptions(sessionInfo, verbose) };
         await editTaskStatus(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, notificationOptions);
       });
@@ -167,7 +173,7 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
       state.reason = reason;
     }
     persist();
-    return text;
+    return summary;
   } catch (error) {
     console.warn(`[session-recovery] Lifecycle reporting failed for ${sessionName}: ${error?.message || error}`);
     return null;

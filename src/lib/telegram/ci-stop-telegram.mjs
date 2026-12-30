@@ -82,10 +82,10 @@ export const buildCiStopSectionFromLog = logText => formatCiStopSection(parseCiS
  * @param {{readFile?: Function, verbose?: boolean}} [options]
  * @returns {Promise<string>}
  */
-export async function buildCiStopExtraSection(logPath, { readFile = null, verbose = false, onStop, pullRequestState } = {}) {
+export async function buildCiStopExtraSection(logPath, { minByteOffset = 0, readFile = null, verbose = false, onStop, pullRequestState } = {}) {
   if (!logPath) return '';
   try {
-    const logText = await readLogTextBounded(logPath, { readFile, verbose });
+    const logText = await readLogTextBounded(logPath, { readFile, minByteOffset, verbose });
     const sections = [buildCiStopSectionFromLog(logText)];
     const event = parseSolveProgressEvent(logText);
     const reason = stopCode(logText) || (event?.phase === 'finished' && event.decision === 'incomplete' && /^[a-z0-9_]{1,80}$/.test(event.mergeStop || '') ? event.mergeStop : null);

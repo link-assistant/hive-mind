@@ -979,6 +979,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         const containerFilesystemAfterBytes = Number.isFinite(observedContainerFilesystemBytes) ? observedContainerFilesystemBytes : getLastKnownDockerContainerFilesystemSize(sessionInfo);
         const diskBlock = await buildDiskDiagnosticsExtraSection(diskLogPath, {
           verbose,
+          minByteOffset: sessionLogStartBytes(sessionInfo),
           readFile: options.readFile,
           isolationBackend: sessionInfo?.isolationBackend || statusResult?.isolation || null,
           containerFilesystemStartBytes: Number.isFinite(sessionInfo?.containerFilesystemStartBytes) ? sessionInfo.containerFilesystemStartBytes : null,
@@ -998,6 +999,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       try {
         const blockedSection = await buildSubscriptionBlockedExtraSection(statusResult?.logPath || sessionInfo?.logPath || null, {
           verbose,
+          minByteOffset: sessionLogStartBytes(sessionInfo),
           readFile: options.readFile,
           locale: sessionInfo?.locale || null,
           outcome: completionOutcome,
@@ -1013,6 +1015,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       // awaiting approval, runs that never started) is shown in Telegram too.
       const ciStopSection = await buildCiStopExtraSection(statusResult?.logPath || sessionInfo?.logPath || null, {
         verbose,
+        minByteOffset: sessionLogStartBytes(sessionInfo),
         readFile: options.readFile,
         pullRequestState,
         onStop: outcome => {
@@ -1050,7 +1053,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         }
         if (finalExitCode === 0) reconcileReadyWarning(sessionInfo, memory);
         const count = memoryCount(sessionInfo);
-        if (!killReport.skippedReason && count > 1) killReport.sections.push('Cgroup OOM kills: ' + count);
+        if (!killReport.skippedReason && count > 1) killReport.sections.push('Cgroup OOM kills: ' + count + ' across all attempts.');
         if (killReport.stopped) {
           memory.stopReason = finalExitCode === 137 ? 'Work stopped by operator. Docker stop normally sends SIGTERM before SIGKILL.' : 'Work stopped by operator.';
           if (killReport.diagnosis?.evidence?.some(line => line.includes('Edits may exist only'))) memory.stopReason += ' Edits may exist only in the stopped container. Verify preservation before cleanup.';
@@ -1164,11 +1167,12 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         const lifecycle = await reportRecoveryLifecycle({ bot, sessionName, sessionInfo, statusResult, running: false, exitCode: finalExitCode, nextSession: killRecovery.sessionId, reason: killRecovery.reason, pullRequestUrl, options, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent });
         if (lifecycle) killReport.sections.push(lifecycle);
       }
+      if (!killReport.skippedReason && memory?.warningUrl && memory.target && memory.warningUrl.startsWith(memory.target + '#')) killReport.sections.push('Attempt ' + memory.number + ' memory report · ' + memory.warningUrl);
       const message = formatSessionCompletionMessage({
         sessionName,
         sessionInfo,
         statusResult,
-        observedEndTime: new Date(),
+        observedEndTime: new Date(observedAt),
         exitCode: finalExitCode,
         infoBlock: sessionInfo?.infoBlock || '',
         pullRequestUrl,

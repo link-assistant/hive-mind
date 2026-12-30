@@ -341,3 +341,43 @@ test('terminal timing separates exit, first detection, and later retries per att
     assert.doesNotMatch(skew.sections.join('\n'), /delay/i);
   }
 });
+
+test('prior disk markers and CI stops cannot diagnose the replacement attempt', async t => {
+  const fs = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { readLogMarkerLines } = await import('../src/lib/logging/bounded-read.mjs');
+  const { buildDiskDiagnosticsExtraSection } = await import('../src/lib/sessions/monitor/diagnostic-sections.mjs');
+  const { buildCiStopExtraSection } = await import('../src/lib/telegram/ci-stop-telegram.mjs');
+  const { buildSubscriptionBlockedExtraSection } = await import('../src/lib/sessions/monitor/diagnostic-sections.mjs');
+  const { detectSubscriptionError, formatSubscriptionErrorReport } = await import('../src/lib/limits/subscription-error.mjs');
+  const block = detectSubscriptionError({ tool: 'claude', errorCode: 'oauth_org_not_allowed', apiErrorStatus: 403, message: 'Your organization has disabled Claude subscription access for Claude Code' });
+  const blocked = formatSubscriptionErrorReport(block, { tool: 'claude', committed: true, sessionId: 'old' }).join('\n') + '\n';
+  const readFile = async () => blocked + 'new launch';
+  assert.ok(await buildSubscriptionBlockedExtraSection('/mock-log', { readFile }));
+  assert.equal(await buildSubscriptionBlockedExtraSection('/mock-log', { readFile, minByteOffset: Buffer.byteLength(blocked) }), '');
+  const dir = await fs.mkdtemp(join(tmpdir(), 'attempt-log-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'log');
+  const previous = '📊 [DISK] phase=after_clone bytes=12884901888 path=/tmp/foo size=12.0 GB\n🛑 Automation stopped [actions_disabled]: Actions disabled\n';
+  const minByteOffset = Buffer.byteLength(previous);
+  await fs.writeFile(path, previous + 'new launch\n');
+  assert.ok(await buildDiskDiagnosticsExtraSection(path));
+  assert.ok(await buildCiStopExtraSection(path));
+  assert.equal(await buildDiskDiagnosticsExtraSection(path, { minByteOffset }), '');
+  assert.equal(await buildCiStopExtraSection(path, { minByteOffset, onStop: assert.fail }), '');
+  const current = '📊 [DISK] phase=after_agent bytes=500';
+  await fs.appendFile(path, 'a'.repeat(256) + '\n' + current + '\n');
+  assert.equal(await readLogMarkerLines(path, /📊/, { minByteOffset, chunkBytes: 5, maxBytes: 64 }), current);
+  assert.equal(await readLogMarkerLines(path, /📊/, { minByteOffset, chunkBytes: 5, maxBytes: current.length }), '');
+  assert.equal(await readLogMarkerLines(path + '-mock', /📊/, { minByteOffset, readFile: async () => previous + current }), current);
+});
+
+test('the final Telegram recovery summary collapses earlier samples but retains the prior exit', async () => {
+  const { reportRecoveryLifecycle } = await import('../src/lib/sessions/recovery-lifecycle.mjs');
+  const sessionInfo = { recoveryLifecycle: { kind: 'container', attempt: 5 }, recoveryContext: { diagnostics: 'Original solve / container exit: 137\nDetected at: 2026-12-28T00:00:00.000Z\nPrior sample' } };
+  const text = await reportRecoveryLifecycle({ sessionName: 'test', sessionInfo, running: false, exitCode: 1 });
+  assert.match(text, /This attempt exited with code 1/);
+  assert.match(text, /Previous attempt.*137/);
+  assert.doesNotMatch(text, /Prior sample|Detected at:/);
+});

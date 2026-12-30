@@ -1428,9 +1428,9 @@
     "test": "tests/issue-4461-limits.test.mjs"
   },
   "src/lib/logging/bounded-read.mjs": {
-    "digest": "d52c396824a002cae031cb90",
-    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace.",
-    "test": "tests/issue-4461-fix-checkpoint.test.mjs"
+    "digest": "e5af9832a9f1b1d776769f4a",
+    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Marker scans start at the byte boundary of the current run, decode split code points and drop an oversized line including its suffix.",
+    "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/logging/sanitize-stream.mjs": {
     "digest": "e88837f52145e67f995149ff",
@@ -1623,6 +1623,11 @@
     "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery.",
     "test": "tests/issue-4461-notices.test.mjs"
   },
+  "src/lib/sessions/monitor/diagnostic-sections.mjs": {
+    "digest": "917731009c79aa0ffbbb9e32",
+    "reason": "Unavailable repository samples and provider errors are optional diagnostics. Read only this attempt, retain independent container size evidence and skip subscription checks on success.",
+    "test": "tests/issue-4461-monitor.test.mjs"
+  },
   "src/lib/sessions/monitor/docker-completion.mjs": {
     "digest": "308bfb7105b7c45c8f9c87a8",
     "reason": "Require explicit terminal success and preservation, recheck the stopped generation after notification and remove only by full ID.",
@@ -1660,7 +1665,7 @@
   },
   "src/lib/sessions/monitor/index.mjs": {
     "digest": "0b151491311625144698ce2d",
-    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch.",
+    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target.",
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
@@ -1735,8 +1740,8 @@
   },
   "src/lib/sessions/recovery-lifecycle.mjs": {
     "digest": "6fbb2d2f42bd40d1d150441f",
-    "reason": "Separate execution identity from launch attempt and show confirmed recovery once per attempt. Active recovery updates edit the same task reply and retry a failed publication on a later tick.",
-    "test": "tests/issue-4452-recovery.test.mjs"
+    "reason": "Separate execution identity from launch attempt and show confirmed recovery once per attempt. Active recovery updates edit the same task reply and retry a failed publication on a later tick. A failed report remains pending. Keep prior samples on the PR under their own heading and only the prior exit summary on the current Telegram card.",
+    "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/recovery-notice.mjs": {
     "digest": "6365ea73959029ce55302b10",
@@ -1795,8 +1800,8 @@
   },
   "src/lib/telegram/ci-stop-telegram.mjs": {
     "digest": "d084811aca550feb0c325e58",
-    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression.",
-    "test": "tests/issue-4258-merge-blockers.test.mjs"
+    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression. Only a stop recorded within the current log range may schedule reconciliation. Unreadable logs cannot establish a stop.",
+    "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/telegram/commands/telegram-fix-command.mjs": {
     "digest": "1d10ea40910810b89f8bd6fa",

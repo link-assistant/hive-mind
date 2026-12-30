@@ -848,7 +848,7 @@
   "src/lib/sessions/task-links.mjs": "618c00ae76572350 process=3",
   "src/lib/sessions/worker-progress.mjs": "15a9b4d426376b7d process=1",
   "src/lib/sessions/working-session-summary.mjs": "ddc2699943d22294 hosting=1 http=2 process=3",
-  "src/lib/sessions/working-session.mjs": "d7e7e9665bc6a8c7 agent=2",
+  "src/lib/sessions/working-session.mjs": "faea882b109be9db agent=3",
   "src/lib/telegram/background-task.mjs": "396206a99b59619f bot=2",
   "src/lib/telegram/bot-launcher.mjs": "9e65fe260a7490fa bot=14 http=1 identity=1 manager=1 social=2",
   "src/lib/telegram/ci-stop-telegram.mjs": "18bf8fd0ee9f6bd9 bot=1",

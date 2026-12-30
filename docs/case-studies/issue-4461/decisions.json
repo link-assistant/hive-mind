@@ -1577,6 +1577,11 @@
     "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278).",
     "test": "tests/recovery-4446.test.mjs"
   },
+  "src/lib/sessions/working-session.mjs": {
+    "digest": "d4d37fd0b61ff4f209306590",
+    "reason": "Count signal handlers invoked, never infer child exit. Report thrown and rejected forwarding calls through the opt-in trace and continue to other handlers. Diagnostic logger failures cannot block shutdown.",
+    "test": "tests/issue-4461-working-session.test.mjs"
+  },
   "src/lib/telegram/ci-stop-telegram.mjs": {
     "digest": "d084811aca550feb0c325e58",
     "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression.",

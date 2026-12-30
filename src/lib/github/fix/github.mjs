@@ -23,7 +23,10 @@ import { wrapRunnerWithGitHubRetry } from '../rate-limit.mjs';
 /** Run a command and resolve with its captured output or process status. */
 function spawnCommand(command, args, options = {}) {
   return new Promise(resolve => {
-    const child = execFile(command, args, { timeout: 60000, maxBuffer: 16 * 1024 * 1024, ...options }, (error, stdout, stderr) => {
+    // The task CLI also uses this runner for full start-agent sessions.
+    // Only short probes and hosting commands use the API deadline.
+    const timeout = ['gh', 'git', 'which', 'where', process.execPath].includes(command) ? 60000 : 0;
+    const child = execFile(command, args, { timeout, maxBuffer: 16 * 1024 * 1024, ...options }, (error, stdout, stderr) => {
       // Preserve ENOENT for the host adapter. The execFile error message
       // includes the entire command, potentially including private input.
       resolve({ code: error ? (error.code ?? 1) : 0, signal: error?.signal ?? null, stdout, stderr });

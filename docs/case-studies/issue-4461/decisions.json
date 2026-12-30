@@ -1596,8 +1596,8 @@
     "test": "tests/fix-dependabot-ci-4457.test.mjs"
   },
   "src/lib/github/fix/github.mjs": {
-    "digest": "4acc10c7300f7534f8394a04",
-    "reason": "The fix collector bounds each command to 60 seconds and 16 MiB per stream, preserves missing-executable fallback and signals, and passes cancellation through the shared read policy. Optional language, branch, commit and file diagnostics degrade with warnings. Incomplete trees are marked truncated. Reject failed or partial workflow pages, verify checks and statuses against the requested SHA and reject capped JSON comparisons. Branch snapshots remain polling hints only.",
+    "digest": "e13c813ff1fb910e49aa7491",
+    "reason": "The fix collector bounds each command to 60 seconds and 16 MiB per stream, preserves missing-executable fallback and signals, and passes cancellation through the shared read policy. Optional language, branch, commit and file diagnostics degrade with warnings. Incomplete trees are marked truncated. Reject failed or partial workflow pages, verify checks and statuses against the requested SHA and reject capped JSON comparisons. Branch snapshots remain polling hints only. The 60-second API deadline applies to hosting and lookup commands. Task planning retains the agent lifecycle deadline.",
     "test": "tests/issue-4461-task-receipts.test.mjs"
   },
   "src/lib/github/index.mjs": {

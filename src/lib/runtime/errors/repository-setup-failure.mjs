@@ -30,7 +30,7 @@ function transferCause(detail) {
 
 export function repositoryFailure(operation, output, network = describeTransientError(output).transient) {
   const detail = setupDiagnostic(output);
-  return `Repository setup failed - ${network ? 'network error during ' : ''}${operation}${network ? transferCause(detail) : ''}${detail ? '\n' + detail : ''}`;
+  return `Repository setup failed - ${network ? 'network error during ' : ''}${sanitizeCredentialText(operation)}${network ? transferCause(detail) : ''}${detail ? '\n' + detail : ''}`;
 }
 
 export class RepositorySetupError extends Error {}

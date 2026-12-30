@@ -14,6 +14,9 @@
  * appends the cause chain, and the full stacks when verbose output is enabled.
  */
 
+import { sanitizeTerminalText } from '../../logging/sanitize/credential-sanitization-core.mjs';
+import { stringifyErrorValue } from './error-text.mjs';
+
 const MAX_CAUSE_DEPTH = 5;
 
 /**
@@ -24,28 +27,43 @@ const MAX_CAUSE_DEPTH = 5;
  * @returns {string} a multi-line, human-readable rendering of the error.
  */
 export const formatFatalError = (error, options = {}) => {
-  const verbose = options.verbose ?? Boolean(process.env.HIVE_MIND_VERBOSE || process.env.VERBOSE);
+  const verbose = options.verbose ?? /^(?:1|true|yes|on)$/i.test((process.env.HIVE_MIND_VERBOSE || process.env.VERBOSE || '').trim());
   const lines = [`❌ ${describe(error)}`];
 
-  let current = error?.cause;
+  let current = read(error, 'cause');
   for (let depth = 0; current && depth < MAX_CAUSE_DEPTH; depth++) {
     lines.push(`   Caused by: ${describe(current)}`);
-    if (verbose && typeof current?.stack === 'string') lines.push(indent(current.stack));
-    current = current?.cause;
+    if (verbose) appendStack(lines, current);
+    current = read(current, 'cause');
   }
 
-  if (verbose && typeof error?.stack === 'string') lines.push(indent(error.stack));
-  return lines.join('\n');
+  if (verbose) appendStack(lines, error);
+  return sanitizeTerminalText(lines.join('\n'));
 };
 
+// SDK error fields (including stack) can be lazy getters. A broken field
+// must not hide the rest of the diagnostic or trigger another fatal error.
+function read(value, key) {
+  try {
+    return value?.[key];
+  } catch {
+    return undefined;
+  }
+}
+
 const describe = value => {
-  if (value === null || value === undefined) return String(value);
-  if (typeof value !== 'object') return String(value);
-  const name = value.name || value.constructor?.name || 'Error';
-  const message = typeof value.message === 'string' && value.message ? value.message : JSON.stringify(value);
-  const code = value.code ? ` (code: ${value.code})` : '';
-  return `${name}: ${message}${code}`;
+  if (value === null || typeof value !== 'object') return String(value);
+  const name = read(value, 'name') || read(read(value, 'constructor'), 'name');
+  const message = read(value, 'message');
+  const code = read(value, 'code');
+  const detail = typeof message === 'string' && message ? message : stringifyErrorValue(value, { maxLength: Infinity, fallback: '[unreadable error]' });
+  return `${typeof name === 'string' ? name : 'Error'}: ${detail}${typeof code === 'string' || typeof code === 'number' ? ` (code: ${code})` : ''}`;
 };
+
+function appendStack(lines, value) {
+  const stack = read(value, 'stack');
+  if (typeof stack === 'string') lines.push(indent(stack));
+}
 
 const indent = text =>
   String(text)

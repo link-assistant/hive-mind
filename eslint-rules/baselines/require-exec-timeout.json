@@ -11,10 +11,6 @@
     "count": 5,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
-  "src/lib/git/index.mjs": {
-    "count": 6,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
   "src/lib/github/error-reporter.mjs": {
     "count": 5,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure. Issue #4221: `$(QUIET_PROBE)` calls were invisible to the rule until then and are counted too."

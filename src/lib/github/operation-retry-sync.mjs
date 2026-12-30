@@ -36,6 +36,7 @@ export const retryGitHubOperationSync = (fn, options = {}) => {
       return outcome;
     }
     log(step.retryMessage, step.retryMeta);
+    policy.checkCancellation();
     sleep(step.waitMs);
     if (step.transport && policy.expired()) {
       if (threw) throw error;

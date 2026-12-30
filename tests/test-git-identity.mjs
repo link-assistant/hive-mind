@@ -47,21 +47,21 @@ const createMockExec = (nameValue, emailValue, showOriginValue = null) => {
     // Handle 'git config user.name'
     if (cmd === 'git config user.name') {
       if (nameValue === null) {
-        throw new Error('exit code 1');
+        throw Object.assign(new Error('exit code 1'), { code: 1 });
       }
       return { stdout: nameValue };
     }
     // Handle 'git config user.email'
     if (cmd === 'git config user.email') {
       if (emailValue === null) {
-        throw new Error('exit code 1');
+        throw Object.assign(new Error('exit code 1'), { code: 1 });
       }
       return { stdout: emailValue };
     }
     // Handle 'git config --show-origin user.name'
     if (cmd === 'git config --show-origin user.name') {
       if (showOriginValue === null) {
-        throw new Error('exit code 1');
+        throw Object.assign(new Error('exit code 1'), { code: 1 });
       }
       return { stdout: showOriginValue };
     }
@@ -227,19 +227,19 @@ const createRepairMockExec = (whichSuccess, repairSuccess, identityAfterRepair, 
       if (repairCalled && identityAfterRepair) {
         return { stdout: identityAfterRepair.name || '' };
       }
-      throw new Error('exit code 1');
+      throw Object.assign(new Error('exit code 1'), { code: 1 });
     }
     if (cmd === 'git config user.email') {
       if (repairCalled && identityAfterRepair) {
         return { stdout: identityAfterRepair.email || '' };
       }
-      throw new Error('exit code 1');
+      throw Object.assign(new Error('exit code 1'), { code: 1 });
     }
     if (cmd === 'git config --show-origin user.name') {
       if (repairCalled && identityAfterRepair) {
         return { stdout: `file:/home/user/.gitconfig\t${identityAfterRepair.name}` };
       }
-      throw new Error('exit code 1');
+      throw Object.assign(new Error('exit code 1'), { code: 1 });
     }
     throw new Error(`Unexpected command: ${cmd}`);
   };

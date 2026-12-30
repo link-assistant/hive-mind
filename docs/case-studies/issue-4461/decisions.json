@@ -2200,8 +2200,8 @@
     "test": "tests/issue-4461-agent-work.test.mjs"
   },
   "src/lib/cli/solve/validation.mjs": {
-    "digest": "f23b2cf146557d596d01294b",
-    "reason": "Use actual commander capabilities in validation and uncommitted change handling. A missing tool must be diagnosed before handoff.",
+    "digest": "57adc369ac7d171ab595418d",
+    "reason": "Use actual commander capabilities in validation and uncommitted change handling. A missing tool must be diagnosed before handoff. An unreadable Git identity cannot authorize repair. Verify identity again before reporting repair success and keep configured values out of attached logs. See issue-4461-git-identity.test.mjs.",
     "test": "tests/issue-4452-capabilities.test.mjs"
   },
   "src/lib/cli/solve/watch-progress.mjs": {
@@ -2589,10 +2589,20 @@
     "reason": "Report missing tools, inactive checkout hooks, bypass settings and unreadable Git configuration without executing hook content or inferring validation from PATH.",
     "test": "tests/issue-4082-git-hooks-corepack.test.mjs"
   },
+  "src/lib/git/index.mjs": {
+    "digest": "ad30168f022815e6ddd96409",
+    "reason": "Version reads are bounded, quiet and optional. Failed or partial metadata uses the package version. Identity checks require complete name and email reads. An absent key allows configured repair but denied or ambiguous reads stop it. Scope is descriptive only. Diagnostics omit private values.",
+    "test": "tests/issue-4461-git-identity.test.mjs"
+  },
   "src/lib/git/push-guard.mjs": {
     "digest": "f2f2cca5470b80a038cd1114",
     "reason": "Routed task startup publishes the executable hook by rename and reports installation or cleanup failure to its caller. A failed upgrade leaves existing readers protected. Guard refuses deletions, unknown ancestry and rewrites without effective opt-in. Keep remote credentials out of refusals. The operator and remote still own enforcement against --no-verify. Real local Git pushes run in test-issue-2164-git-push-guard.mjs.",
     "test": "tests/issue-4461-git-guard.test.mjs"
+  },
+  "src/lib/git/retry.mjs": {
+    "digest": "42f08b94d7ad72344b010f0c",
+    "reason": "The Git tag validates its runner, preserves local process handles, binds cancellation and forwards network commands once to the shared GitHub policy. The marker prevents nested attempts. Import and command failures propagate and ambiguous pushes stay with the caller. See also github/operation-retry-3552.test.mjs.",
+    "test": "tests/issue-4461-git-identity.test.mjs"
   },
   "src/lib/git/submodules.mjs": {
     "digest": "15c1340a02015dab70a1d6c2",
@@ -2603,6 +2613,11 @@
     "digest": "1e5f6d5fe34e1631ddee17d2",
     "reason": "Require a completed process and captured stdout, reject partial capture of either descriptor and accept only whole SHA-1 or SHA-256 object IDs for local Git evidence.",
     "test": "tests/failure-auto-commit-direct-to-pr-branch-4252.test.mjs"
+  },
+  "src/lib/github/auth/git-identity.mjs": {
+    "digest": "5fd1195761a0ed31b3d32cc1",
+    "reason": "Probe installer availability before one bounded repair. Executable denial differs from absence. Never blindly repeat after an ambiguous mutation. Confirm complete output, reread identity and require independent verification, retaining sanitized failures or busy mount guidance.",
+    "test": "tests/issue-4461-git-identity.test.mjs"
   },
   "src/lib/github/auth/identity.mjs": {
     "digest": "3c6447d153dacb751819c6af",
@@ -2829,6 +2844,11 @@
     "digest": "2824b833360c52f389b96a90",
     "reason": "Repair validates selection, snapshot and delay. Defaults to a dry run and requires matching live content before applying changes, exclusive verified backup when requested and exact PATCH readback. Failed repairs are counted and fail the command.",
     "test": "tests/issue-4461-release-evidence.test.mjs"
+  },
+  "src/lib/github/command-retry.mjs": {
+    "digest": "28f25aca33db83a49e14c0d9",
+    "reason": "Git and GitHub wrappers share the attempt and outage policy, preserving thrown versus resolved failures and avoiding uncertain writes. Sanitize stderr. Respect cancellation before identity repair, during quota sleep and before new requests. Only the owning runner may resume after a verified refusal.",
+    "test": "tests/issue-4461-git-identity.test.mjs"
   },
   "src/lib/github/comments/bidirectional-interactive.mjs": {
     "digest": "aa685a90473073be43374986",
@@ -3103,12 +3123,12 @@
   },
   "src/lib/github/operation-retry-sync.mjs": {
     "digest": "4c95e2fa309ae3b3d17ef549",
-    "reason": "Isolate blocking retries in standalone commands and distinguish retryable GitHub reads from permanent failures.",
+    "reason": "Isolate blocking retries in standalone commands and distinguish retryable GitHub reads from permanent failures. Synchronous release retries check cancellation before sleeping as well as before admission, covered by issue-4461-git-identity.test.mjs.",
     "test": "tests/github/operation-retry-3552.test.mjs"
   },
   "src/lib/github/operation-retry.mjs": {
-    "digest": "3f1123398c9373490d1c6256",
-    "reason": "Isolate blocking retries in standalone commands and distinguish retryable GitHub reads from permanent failures.",
+    "digest": "d0fe66e4f14260a6b0d0c729",
+    "reason": "Isolate blocking retries in standalone commands and distinguish retryable GitHub reads from permanent failures. Check cancellation before every attempt, rate-limit query and recovery hook. The sync and async drivers share that admission rule. See issue-4461-git-identity.test.mjs.",
     "test": "tests/github/operation-retry-3552.test.mjs"
   },
   "src/lib/github/organize/index.mjs": {

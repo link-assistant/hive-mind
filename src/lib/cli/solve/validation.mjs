@@ -257,6 +257,10 @@ export const performSystemChecks = async (minDiskSpace = 10240, skipToolConnecti
   // This prevents the "fatal: empty ident name" error during commits
   // See: https://github.com/link-assistant/hive-mind/issues/1131
   let gitIdentity = await checkGitIdentity();
+  if (gitIdentity.unavailable) {
+    await log(gitIdentity.error, { level: 'error' });
+    return false;
+  }
   if (!gitIdentity.isValid) {
     // Check if auto-repair is enabled
     if (argv.autoGhConfigurationRepair) {
@@ -267,20 +271,20 @@ export const performSystemChecks = async (minDiskSpace = 10240, skipToolConnecti
 
       const repairResult = await repairGitIdentity();
       if (repairResult.success) {
-        await log('✅ Git identity successfully repaired using gh-setup-git-identity --repair');
-        // Re-check identity to display the configured values
         gitIdentity = await checkGitIdentity();
-        await log(`   user.name:  ${gitIdentity.name}`);
-        await log(`   user.email: ${gitIdentity.email}`);
-        await log('');
+        if (!gitIdentity.isValid) {
+          await log(gitIdentity.error || 'Git identity could not be confirmed after repair.', { level: 'error' });
+          return false;
+        }
+        await log('✅ Git identity successfully repaired using gh-setup-git-identity --repair');
       } else {
         await log('');
         await log('❌ Auto-repair failed', { level: 'error' });
         await log(`   ${repairResult.error}`);
         await log('');
         await log('   Current configuration:');
-        await log(`     user.name:  ${gitIdentity.name || '(not set)'}`);
-        await log(`     user.email: ${gitIdentity.email || '(not set)'}`);
+        await log(`     user.name:  ${gitIdentity.name ? '(configured)' : '(not set)'}`);
+        await log(`     user.email: ${gitIdentity.email ? '(configured)' : '(not set)'}`);
         await log('');
         await log('   🔧 How to fix manually:');
         await log('');
@@ -303,8 +307,8 @@ export const performSystemChecks = async (minDiskSpace = 10240, skipToolConnecti
       await log(`   ${gitIdentity.error || 'Configuration is incomplete'}`);
       await log('');
       await log('   Current configuration:');
-      await log(`     user.name:  ${gitIdentity.name || '(not set)'}`);
-      await log(`     user.email: ${gitIdentity.email || '(not set)'}`);
+      await log(`     user.name:  ${gitIdentity.name ? '(configured)' : '(not set)'}`);
+      await log(`     user.email: ${gitIdentity.email ? '(configured)' : '(not set)'}`);
       await log('');
       await log('   🔧 How to fix:');
       await log('');

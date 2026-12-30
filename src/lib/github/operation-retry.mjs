@@ -261,6 +261,7 @@ export const retryGitHubOperation = async (fn, options = {}) => {
       if (threw) throw error;
       return outcome;
     }
+    policy.checkCancellation();
     if (step.action === 'rate-limit-wait') {
       await rateLimit.wait(step.failure, step.used, step.limit);
       continue;
@@ -346,7 +347,19 @@ export const createRetryPolicy = options => {
     };
   };
 
-  return { startAttempt: () => ++attempt, isFailedResult, decide, expired: window.expired };
+  function checkCancellation() {
+    if (options.signal?.aborted) throw options.signal.reason ?? new globalThis.DOMException('Operation cancelled', 'AbortError');
+  }
+  return {
+    checkCancellation,
+    startAttempt() {
+      checkCancellation();
+      return ++attempt;
+    },
+    isFailedResult,
+    decide,
+    expired: window.expired,
+  };
 };
 
 /**

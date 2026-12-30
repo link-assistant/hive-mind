@@ -60,6 +60,7 @@ jobs:
         run: |
           python3 experiments/issue-4461/verify-package.py
           python3 scripts/verify-agent-package.py . agent-commander
+          python3 -IB experiments/issue-4461/commander-monitor.py
           python3 scripts/verify-agent-package.py experiments/issue-3785/native-codex/stock-cli @openai/codex-linux-x64
       - name: Install the supported Codex release for SQLite compatibility
         run: |

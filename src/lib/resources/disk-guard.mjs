@@ -1,3 +1,4 @@
+import { confirmedExecOutput } from '../runtime/exec-receipt.mjs';
 import { DEFAULT_PROTECTED_NAMES, SYSTEM_PROTECTED_PATTERNS } from '../cli/cleanup/index.mjs';
 import { workspaceRemovalBlocker, sameEntry, verifyRemoval } from '../workspace/removal.mjs';
 /**
@@ -60,12 +61,14 @@ const defaultRemove = async targetPath => fsPromises.rm(targetPath, { recursive:
  */
 export const getFreeDiskSpaceMB = async (targetPath = DEFAULT_TMP_ROOT, { exec = execFileAsync } = {}) => {
   try {
-    const { stdout } = await exec('df', ['-Pk', targetPath]);
-    const lines = String(stdout).trim().split('\n');
-    if (lines.length < 2) return null;
-    const columns = lines[lines.length - 1].trim().split(/\s+/);
-    const availableKB = Number.parseInt(columns[3], 10);
-    if (!Number.isFinite(availableKB)) return null;
+    const result = await exec('df', ['-Pk', targetPath]);
+    if (!confirmedExecOutput(result)) return null;
+    const lines = result.stdout.trim().split('\n');
+    if (lines.length !== 2) return null;
+    const match = lines[1].match(/\s(\d+)\s+(\d+)\s+(-?\d+)\s+\d+%\s+\S/);
+    if (!match) return null;
+    const [total, used, availableKB] = match.slice(1).map(Number);
+    if (![total, used, availableKB].every(Number.isSafeInteger) || total <= 0 || used > total || availableKB > total) return null;
     return Math.floor(availableKB / 1024);
   } catch {
     return null;
@@ -73,11 +76,12 @@ export const getFreeDiskSpaceMB = async (targetPath = DEFAULT_TMP_ROOT, { exec =
 };
 
 /** Every `/tmp/gh-issue-solver-*` directory, oldest modification first. */
-export const listSolverWorkspaces = async ({ tmpRoot = DEFAULT_TMP_ROOT, fileSystem = fsPromises } = {}) => {
+export const listSolverWorkspaces = async ({ tmpRoot = DEFAULT_TMP_ROOT, fileSystem = fsPromises, onIncomplete } = {}) => {
   let entries;
   try {
     entries = await fileSystem.readdir(tmpRoot);
-  } catch {
+  } catch (error) {
+    if (error.code !== 'ENOENT') onIncomplete?.();
     return [];
   }
   const workspaces = [];
@@ -88,7 +92,8 @@ export const listSolverWorkspaces = async ({ tmpRoot = DEFAULT_TMP_ROOT, fileSys
     let stats;
     try {
       stats = await fileSystem.lstat(workspacePath);
-    } catch {
+    } catch (error) {
+      if (error.code !== 'ENOENT') onIncomplete?.();
       continue;
     }
     if (typeof stats.isDirectory === 'function' && !stats.isDirectory()) continue;
@@ -219,7 +224,7 @@ export async function removeCleanableTempEntries({ remove, identities }, { fileS
   if (selected.length) {
     try {
       const result = await run('sudo', ['rm', '-rf', '--', ...selected], { maxBuffer: 256 * 1024 });
-      commandFailed = !result || ('code' in result && result.code !== 0) || Boolean(result.signal || String(result.stderr ?? '').trim());
+      commandFailed = !confirmedExecOutput(result);
     } catch {
       commandFailed = true;
     }

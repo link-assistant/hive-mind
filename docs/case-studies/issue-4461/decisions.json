@@ -874,6 +874,11 @@
     "reason": "Disable unused output capture and observe completion errors separately from child exit evidence. Preserve cancellation semantics.",
     "test": "tests/issue-4292-codex-abort.test.mjs"
   },
+  "src/lib/agents/tools/runtime/chain-inventory.mjs": {
+    "digest": "9a467bf252fee2b103f79f93",
+    "reason": "The read-only inventory preserves independent managers on failed selections, unsafe directory names and denied reads. Withhold uninstall advice for affected managers and mark partial results for repeat inspection. The 2187 toolchain suite covers valid pins, aliases, channels and version ordering.",
+    "test": "tests/issue-4461-reclaim-estimates.test.mjs"
+  },
   "src/lib/auth/shared-auth-refresh-lock.mjs": {
     "digest": "92dbfb962c07c8dcc094c596",
     "reason": "Treat lock errors as storage failures and retain the cause code without exposing credential paths.",
@@ -1161,9 +1166,9 @@
     "test": "tests/docker-pull-detached-3207.test.mjs"
   },
   "src/lib/docker/receipt.mjs": {
-    "digest": "d432332747fd624a3328389f",
-    "reason": "Shared Docker adapters require direct absence for the exact object with no partial output or signal. Conflicting ok, success or error fields veto state changes. Require resolved text, empty diagnostics and no error, signal, kill or nonzero status before using Docker command output. The snapshot tests exercise empty buffers and incomplete results.",
-    "test": "tests/snapshot-cleanup-2889.test.mjs"
+    "digest": "c0ce3c4d7ecb08a4b1f0eb75",
+    "reason": "Shared Docker adapters require direct absence for the exact object with no partial output or signal. Conflicting ok, success or error fields veto state changes. Require resolved text, empty diagnostics and no error, signal, kill or nonzero status before using Docker command output. The snapshot tests exercise empty buffers and incomplete results. Reuse the same execFile output checks across Docker, cleanup and free-space measurement.",
+    "test": "tests/issue-4461-image-reclaim.test.mjs"
   },
   "src/lib/docker/recovery-volumes.mjs": {
     "digest": "3be03641ec255cea8d419398",
@@ -1669,14 +1674,19 @@
     "test": "tests/recovery-branch-restore-4079.test.mjs"
   },
   "src/lib/resources/disk-guard.mjs": {
-    "digest": "e6c1306a006b9ca3d0bd4e4b",
-    "reason": "Low disk is a deferral, image cleanup is opt-in. Report missing inventory and unconfirmed deletions, remeasure free space independently before admission. Workspace reclamation requires separate preservation checks. Unknown process ownership, unpublished checkout history and pending evidence now veto idle and bulk reclamation. Stop automatic workspace removal when measurements are lost. Check open descriptors as well as working directories. Preserve system and launcher entries. Reject changed workspace identities and withhold a reclaim receipt until lstat proves absence. Bulk cleanup repeats the protection checks after enumeration, passes each eligible path as one argument and verifies partial effects after command failures without retrying removal.",
-    "test": "tests/issue-4461-workspace-removal.test.mjs"
+    "digest": "c3907bfe730f2c9afdac085e",
+    "reason": "Low disk is a deferral, image cleanup is opt-in. Report missing inventory and unconfirmed deletions, remeasure free space independently before admission. Workspace reclamation requires separate preservation checks. Unknown process ownership, unpublished checkout history and pending evidence now veto idle and bulk reclamation. Stop automatic workspace removal when measurements are lost. Check open descriptors as well as working directories. Preserve system and launcher entries. Reject changed workspace identities and withhold a reclaim receipt until lstat proves absence. Bulk cleanup repeats the protection checks after enumeration, passes each eligible path as one argument and verifies partial effects after command failures without retrying removal. Require a single complete df observation with valid counters, retaining the existing unknown-capacity policy on malformed or failed reads. Cleanup effects are independently covered by issue-4461-workspace-removal.",
+    "test": "tests/issue-4461-reclaim-estimates.test.mjs"
+  },
+  "src/lib/resources/disk-usage.mjs": {
+    "digest": "44388c691b0e72efbd05bef6",
+    "reason": "Sizing validates du output and the requested path before trusting a measurement. The bounded fallback marks unreadable entries and bad sizes partial and counts linked files once. Recheck before relying on an estimate for cleanup.",
+    "test": "tests/issue-4461-reclaim-estimates.test.mjs"
   },
   "src/lib/resources/reclaimable-space.mjs": {
-    "digest": "c1faeb3ccf6184305c84bc6d",
-    "reason": "Disk reporting excludes workspaces retained by publication or Git checks. Failure of one source is recorded independently and Docker daemon estimates are not added twice.",
-    "test": "tests/issue-4461-workspace-removal.test.mjs"
+    "digest": "9af235b718954b940234ef39",
+    "reason": "Disk reporting excludes workspaces retained by publication or Git checks. Failure of one source is recorded independently and Docker daemon estimates are not added twice. Record incomplete snapshot, workspace and toolchain inventories even when no actionable items remain. Keep independent lower bounds and omit unsafe diagnostic paths.",
+    "test": "tests/issue-4461-reclaim-estimates.test.mjs"
   },
   "src/lib/resources/resource-probes.mjs": {
     "digest": "349a62a0d79b15d4aef80704",
@@ -1707,6 +1717,11 @@
     "digest": "f5723d11a167e25f0a491ae6",
     "reason": "Router launch checks grants, registration, wiring and attachment. Only a validated wait or exact absence starts revocation, authenticated to the token ID. Daemon errors, cancellation and unconfirmed revocation leave maintenance responsible and never report a verified release.",
     "test": "tests/issue-4461-docker.test.mjs"
+  },
+  "src/lib/runtime/exec-receipt.mjs": {
+    "digest": "b5d8d490bd6a7d92dd093bce",
+    "reason": "Require resolved text output with clean diagnostics and successful process status. A signal, rejection, killed process or conflicting flag invalidates the read. The caller must verify mutation effects independently.",
+    "test": "tests/issue-4461-reclaim-estimates.test.mjs"
   },
   "src/lib/runtime/exit-handler.mjs": {
     "digest": "ca61669552870da35f534e6d",

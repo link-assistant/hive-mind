@@ -41,10 +41,10 @@ const execFileAsync = promisify(execFile);
 const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
 /** Idle `/tmp/gh-issue-solver-*` workspaces: what the guard removes by itself. */
-const collectIdleWorkspaces = async ({ tmpRoot, protectedPaths, minIdleMs, now, fileSystem, procRoot, exec }) => {
-  const workspaces = await listSolverWorkspaces({ tmpRoot, fileSystem });
+const collectIdleWorkspaces = async ({ tmpRoot, protectedPaths, minIdleMs, now, fileSystem, procRoot, exec, onIncomplete }) => {
+  const workspaces = await listSolverWorkspaces({ tmpRoot, fileSystem, onIncomplete });
   if (workspaces.length === 0) return null;
-  const busy = await findBusySolverWorkspaces({ workspaces, procRoot, fileSystem });
+  const busy = await findBusySolverWorkspaces({ workspaces, procRoot, fileSystem, onIncomplete });
   const currentTime = now();
   const items = [];
   let bytes = 0;
@@ -55,7 +55,11 @@ const collectIdleWorkspaces = async ({ tmpRoot, protectedPaths, minIdleMs, now, 
     if (protectedPaths.has(workspace.path)) continue;
     if (busy.has(workspace.path)) continue;
     if (currentTime - workspace.mtimeMs < minIdleMs) continue;
-    if (await workspaceRemovalBlocker(workspace.path, { fileSystem })) continue;
+    const blocker = await workspaceRemovalBlocker(workspace.path, { fileSystem });
+    if (blocker) {
+      if (blocker.startsWith('cannot verify')) onIncomplete();
+      continue;
+    }
     const measured = await measureDiskUsageBytes(workspace.path, { exec, fileSystem });
     truncated = truncated || measured.truncated;
     bytes += measured.bytes;
@@ -66,9 +70,10 @@ const collectIdleWorkspaces = async ({ tmpRoot, protectedPaths, minIdleMs, now, 
 };
 
 /** Orphaned agent snapshot stores (#2186): also reclaimed by the guard itself. */
-const collectOrphanedAgentSnapshots = async ({ agentDataHome, agentSnapshotMinIdleMs, now, fileSystem, exec }) => {
+const collectOrphanedAgentSnapshots = async ({ agentDataHome, agentSnapshotMinIdleMs, now, fileSystem, exec, onIncomplete }) => {
   if (!agentDataHome) return null;
-  const { orphaned } = await classifyAgentSnapshotStores({ dataHome: agentDataHome, minIdleMs: agentSnapshotMinIdleMs, now, fileSystem });
+  const { orphaned, keep, incomplete } = await classifyAgentSnapshotStores({ dataHome: agentDataHome, minIdleMs: agentSnapshotMinIdleMs, now, fileSystem });
+  if (incomplete || keep.some(item => item.reason === 'ownership_unknown')) onIncomplete();
   if (orphaned.length === 0) return null;
   const items = [];
   let bytes = 0;
@@ -83,8 +88,9 @@ const collectOrphanedAgentSnapshots = async ({ agentDataHome, agentSnapshotMinId
 };
 
 /** Toolchain versions superseded by a newer one (item A): never automatic. */
-const collectSupersededToolchains = async ({ homeDir, fileSystem, exec }) => {
+const collectSupersededToolchains = async ({ homeDir, fileSystem, exec, onIncomplete }) => {
   const inventory = await collectToolchainInventory({ homeDir, fileSystem, exec });
+  if (inventory.truncated) onIncomplete();
   const superseded = inventory.entries.filter(entry => entry.status === 'superseded');
   if (superseded.length === 0) return null;
   return {
@@ -142,31 +148,37 @@ export const collectReclaimableSpace = async ({ tmpRoot = DEFAULT_TMP_ROOT, prot
   // One broken source must not cost the operator the other three.
   const gather = async (id, collect) => {
     try {
-      const result = await collect();
+      let partial = false;
+      const result = await collect(() => {
+        partial = true;
+      });
+      if (partial) errors.push({ id, message: 'Incomplete inventory' });
       for (const source of Array.isArray(result) ? result : [result]) {
         if (source && (source.bytes > 0 || source.count > 0)) sources.push(source);
       }
-    } catch (error) {
-      errors.push({ id, message: error?.message || String(error) });
+    } catch {
+      errors.push({ id, message: 'Unavailable inventory' });
     }
   };
 
-  await gather('idle_workspaces', () => collectIdleWorkspaces({ tmpRoot, protectedPaths, minIdleMs, now, fileSystem, procRoot, exec }));
-  await gather('orphaned_agent_snapshots', () => collectOrphanedAgentSnapshots({ agentDataHome, agentSnapshotMinIdleMs, now, fileSystem, exec }));
+  await gather('idle_workspaces', onIncomplete => collectIdleWorkspaces({ onIncomplete, tmpRoot, protectedPaths, minIdleMs, now, fileSystem, procRoot, exec }));
+  await gather('orphaned_agent_snapshots', onIncomplete => collectOrphanedAgentSnapshots({ onIncomplete, agentDataHome, agentSnapshotMinIdleMs, now, fileSystem, exec }));
   if (includeDocker) await gather('docker', () => collectDockerSources({ exec, env, dockerImageReclaimMode }));
-  if (includeToolchains) await gather('superseded_toolchains', () => collectSupersededToolchains({ homeDir, fileSystem, exec }));
+  if (includeToolchains) await gather('superseded_toolchains', onIncomplete => collectSupersededToolchains({ onIncomplete, homeDir, fileSystem, exec }));
 
   const counted = sources.filter(source => source.counted);
   const totalBytes = counted.reduce((sum, source) => sum + source.bytes, 0);
   const automaticBytes = counted.filter(source => source.automatic).reduce((sum, source) => sum + source.bytes, 0);
-  return { totalBytes, automaticBytes, manualBytes: totalBytes - automaticBytes, sources, truncated: sources.some(source => source.truncated), errors };
+  return { totalBytes, automaticBytes, manualBytes: totalBytes - automaticBytes, sources, truncated: errors.length > 0 || sources.some(source => source.truncated), errors };
 };
 
 /** The summary as log lines. Empty when there is nothing to say. */
 export const formatReclaimableSpaceLines = summary => {
-  if (!summary || !summary.sources || summary.sources.length === 0) return [];
+  if (!summary?.sources) return [];
+  const warnings = summary.truncated ? ['   ⚠️  Reclaimable space inventory incomplete. Check filesystem and process access before cleanup.'] : [];
+  if (!summary.sources.length) return warnings;
   const headline = summary.automaticBytes > 0 ? `   ♻️  Reclaimable space: ${formatBytes(summary.totalBytes)}${summary.truncated ? '+' : ''} (${formatBytes(summary.automaticBytes)} of it automatically)` : `   ♻️  Reclaimable space: ${formatBytes(summary.totalBytes)}${summary.truncated ? '+' : ''}`;
-  const lines = [headline];
+  const lines = [headline, ...warnings];
   for (const source of summary.sources) {
     const suffix = [source.note, source.command].filter(Boolean).join('; ');
     lines.push(`      • ${source.label}: ${formatBytes(source.bytes)}${suffix ? ` — ${suffix}` : ''}`);

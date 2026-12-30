@@ -103,7 +103,8 @@ export const parseRustToolchainVersion = manifest => {
 const readOptionalFile = async (fileSystem, filePath) => {
   try {
     return String(await fileSystem.readFile(filePath, 'utf8'));
-  } catch {
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
     return null;
   }
 };
@@ -113,7 +114,8 @@ const listChildren = async (fileSystem, directory) => {
   let names;
   try {
     names = await fileSystem.readdir(directory);
-  } catch {
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
     return [];
   }
   const statPath = fileSystem.lstat ? fileSystem.lstat.bind(fileSystem) : fileSystem.stat.bind(fileSystem);
@@ -122,14 +124,11 @@ const listChildren = async (fileSystem, directory) => {
     const name = typeof entry === 'string' ? entry : entry?.name;
     if (!name || name.startsWith('.')) continue;
     const childPath = path.join(directory, name);
-    let stats;
-    try {
-      stats = await statPath(childPath);
-    } catch {
-      continue;
-    }
+    const stats = await statPath(childPath);
     const symlink = typeof stats.isSymbolicLink === 'function' && stats.isSymbolicLink();
     if (!symlink && !stats.isDirectory()) continue;
+    // Toolchain names become arguments in suggested shell commands.
+    if (!/^[A-Za-z0-9][A-Za-z0-9._+-]*$/.test(name)) throw new Error('Unrecognized toolchain name');
     children.push({ name, path: childPath, symlink });
   }
   return children.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
@@ -165,6 +164,7 @@ const inventoryRust = async ({ rustupHome, fileSystem, warnings }) => {
   if (children.length === 0) return [];
   const settings = (await readOptionalFile(fileSystem, path.join(rustupHome, 'settings.toml'))) || '';
   const defaultToolchain = settings.match(/^\s*default_toolchain\s*=\s*"([^"]+)"/m)?.[1] || null;
+  if (settings && /default_toolchain/.test(settings) && !defaultToolchain) throw new Error('Unrecognized Rust selection');
   const entries = [];
   for (const child of children) {
     const manifest = await readOptionalFile(fileSystem, path.join(child.path, 'lib', 'rustlib', 'multirust-channel-manifest.toml'));
@@ -202,6 +202,10 @@ const inventoryRust = async ({ rustupHome, fileSystem, warnings }) => {
       entry.reason = 'channel';
       continue;
     }
+    if (!behind) {
+      entry.reason = 'unverified';
+      continue;
+    }
     entry.status = 'superseded';
     entry.reason = 'superseded_by_newer';
     entry.supersededBy = newest?.name || null;
@@ -222,6 +226,7 @@ const inventoryNode = async ({ nvmDir, fileSystem, warnings }) => {
   // partial version (`20`), which nvm resolves to the newest match.
   const aliasMatches = alias ? entries.filter(entry => entry.version === alias.replace(/^v/, '') || entry.version.startsWith(`${alias.replace(/^v/, '')}.`)) : [];
   const defaultEntry = newestOf(aliasMatches);
+  if (alias && !defaultEntry) throw new Error('Unresolved Node default alias');
   for (const entry of entries) {
     if (newest && entry.name === newest.name) {
       entry.reason = 'newest';
@@ -295,10 +300,12 @@ const inventorySdkman = async ({ sdkmanDir, fileSystem }) => {
     let currentName;
     try {
       currentName = path.basename(String(await fileSystem.readlink(path.join(candidate.path, 'current'))));
-    } catch {
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
       // No `current` symlink for this candidate — nothing is selected.
       currentName = null;
     }
+    if (currentName && !versions.some(item => item.name === currentName)) throw new Error('Unresolved SDKMAN selection');
     const candidateEntries = versions.map(child => makeEntry({ kind: 'sdkman', root: candidate.path, child, version: child.name, candidate: candidate.name }));
     const newest = newestOf(candidateEntries);
     for (const entry of candidateEntries) {
@@ -342,8 +349,25 @@ export const collectToolchainInventory = async ({ homeDir = null, env = null, fi
     return configured || path.join(home, fallback);
   };
   const warnings = [];
-  const entries = [...(await inventoryRust({ rustupHome: resolveRoot('RUSTUP_HOME', '.rustup'), fileSystem, warnings })), ...(await inventoryNode({ nvmDir: resolveRoot('NVM_DIR', '.nvm'), fileSystem, warnings })), ...(await inventoryPython({ pyenvRoot: resolveRoot('PYENV_ROOT', '.pyenv'), fileSystem })), ...(await inventorySdkman({ sdkmanDir: resolveRoot('SDKMAN_DIR', '.sdkman'), fileSystem }))];
+  const entries = [];
   let truncated = false;
+  // A failed selection read invalidates uninstall advice for that manager.
+  // Keep independent managers visible without exposing paths or raw errors.
+  for (const [kind, scan, roots] of [
+    ['rust', inventoryRust, { rustupHome: resolveRoot('RUSTUP_HOME', '.rustup') }],
+    ['node', inventoryNode, { nvmDir: resolveRoot('NVM_DIR', '.nvm') }],
+    ['python', inventoryPython, { pyenvRoot: resolveRoot('PYENV_ROOT', '.pyenv') }],
+    ['sdkman', inventorySdkman, { sdkmanDir: resolveRoot('SDKMAN_DIR', '.sdkman') }],
+  ]) {
+    try {
+      const found = await scan({ ...roots, fileSystem, warnings });
+      entries.push(...found);
+      if (found.some(item => item.reason === 'unverified')) truncated = true;
+    } catch {
+      truncated = true;
+      warnings.push({ kind, message: kind + ' inventory incomplete. Verify the selected version before cleanup.' });
+    }
+  }
   if (measure) {
     for (const entry of entries) {
       const measured = await measureToolchainBytes(entry.path, { exec, fileSystem, entryLimit });
@@ -384,8 +408,9 @@ export const describeToolchainReason = reason =>
  */
 export const formatToolchainInventoryLines = inventory => {
   const actionable = (inventory?.entries || []).filter(entry => entry.status !== 'active');
-  if (actionable.length === 0) return [];
+  if (actionable.length === 0) return inventory?.truncated ? ['   ⚠️  Toolchain inventory incomplete. Check version selections and filesystem access.'] : [];
   const lines = [`   🧰 Superseded toolchains: ${formatBytes(inventory.supersededBytes)} removable, ${formatBytes(inventory.staleBytes)} stale (removal is never automatic)`];
+  if (inventory.truncated) lines.push('      ⚠️  Toolchain inventory incomplete. Check version selections and filesystem access.');
   for (const entry of actionable) {
     const supersededBy = entry.supersededBy ? `, ${entry.status === 'stale' ? 'behind' : 'superseded by'} ${entry.supersededBy}` : '';
     lines.push(`      ${entry.kind} ${entry.name} — ${formatBytes(entry.bytes)}${supersededBy}: ${entry.command}`);

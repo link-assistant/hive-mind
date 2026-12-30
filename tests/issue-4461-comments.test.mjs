@@ -44,3 +44,26 @@ test('a lost summary acknowledgement verifies the exact posted ID without a seco
   assert.deepEqual(await postTrackedComment({ $, owner: 'o', repo: 'r', targetNumber: 1, body }), { ok: true, commentId: '13' });
   assert.equal(writes, 1);
 });
+
+test('a malformed successful comment page, missing identity or invalid date cannot confirm absence', async () => {
+  const logs = [];
+  const scan = async (items, { identity = 'me', reviews = [] } = {}) => {
+    const $ = () => strings => {
+      const cmd = strings.join('');
+      if (cmd.includes('api user') || cmd.includes('graphql')) return { code: 0, stdout: identity };
+      return { code: 0, stdout: JSON.stringify(cmd.includes('/reviews') ? reviews : cmd.includes('repos/') ? [] : items) };
+    };
+    return checkForAiCreatedComments({ $, sessionStartTime: new Date(0), owner: 'o', repo: 'r', prNumber: 1, env: {}, log: async line => logs.push(line) });
+  };
+  const comment = { id: 12, user: { login: 'me' }, body: 'private fixture', created_at: '2026-12-01T00:00:00Z' };
+  assert.equal(await scan([]), false);
+  for (const bad of [null, [comment], { message: 'private error' }, { ...comment, user: null }, { ...comment, created_at: 'invalid' }]) {
+    assert.equal(await scan([bad]), null);
+  }
+  assert.equal(await scan([], { identity: 'null' }), null);
+  assert.equal(await scan([], { identity: '{"message":"private"}' }), null);
+  assert.equal(await scan([], { reviews: [{ ...comment, state: 'PENDING', submitted_at: null }] }), false);
+  assert.equal(await scan([], { reviews: [{ ...comment, state: 'APPROVED' }] }), null);
+  assert.equal(await scan([], { reviews: [{ ...comment, submitted_at: comment.created_at }] }), true);
+  assert.doesNotMatch(logs.join(' '), /private/);
+});

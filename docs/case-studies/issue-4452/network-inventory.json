@@ -694,7 +694,7 @@
   "src/lib/github/solve/progress-monitoring.mjs": "29eabc672cb1f9f5 dependency=3 hosting=5 process=1",
   "src/lib/github/solve/restart-shared.mjs": "29674d58abd4ebaa agent=27 attachment=1 hosting=3 identity=3 package=1 telemetry=1",
   "src/lib/github/solve/results.mjs": "c81bead384d0054f agent=1 attachment=26 dependency=1 git=6 hosting=9 http=16 identity=25 manager=2 package=1 process=1 telemetry=1",
-  "src/lib/github/solve/session-comments.mjs": "c15539b613042b22 hosting=6 http=3 identity=13 telemetry=1",
+  "src/lib/github/solve/session-comments.mjs": "bf6fc98209eb57ee hosting=6 http=3 identity=16 telemetry=1",
   "src/lib/github/solve/watch.mjs": "55af6a191bd7c1dc agent=1 attachment=27 hosting=2 http=2 identity=22 manager=2 package=1 process=1 telemetry=1",
   "src/lib/github/task/children.mjs": "ed3c05ecc0aeca03 hosting=5 http=3 process=6",
   "src/lib/github/task/issue-creation.mjs": "c7bb6842a25235c4 bot=3 dependency=4 hosting=12 http=2 process=10",

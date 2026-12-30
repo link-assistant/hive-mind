@@ -1031,8 +1031,8 @@
     "test": "tests/issue-4461-comments.test.mjs"
   },
   "src/lib/github/solve/session-comments.mjs": {
-    "digest": "25c72241186c24201ca1524c",
-    "reason": "Require confirmed absence through the final page before auto attachment. Retain uncertain outcomes on failed reads or lost receipts.",
+    "digest": "c05e98d08c76f069dd22eed3",
+    "reason": "Require confirmed absence through the final page before automatic attachment. Treat malformed success responses, missing authors and invalid timestamps as unknown. Retain uncertain outcomes on failed reads or lost receipts.",
     "test": "tests/issue-4461-comments.test.mjs"
   },
   "src/lib/github/solve/watch.mjs": {

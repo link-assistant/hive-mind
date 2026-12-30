@@ -44,13 +44,14 @@ export const resolveCommentAuthorLogins = async ({ $, log = noopLog, env = proce
   const read = async run => {
     try {
       const result = await run;
-      return result?.code === 0 ? (result.stdout ?? '').toString().trim() : '';
+      const login = result?.code === 0 ? (result.stdout ?? '').toString().trim() : '';
+      return login !== 'null' && /^[^\s{}"<>]+$/u.test(login) ? login : '';
     } catch {
       return '';
     }
   };
   const user = await read(probe`gh api user --jq .login`);
-  if (user && user !== 'null') return [user];
+  if (user) return [user];
   if (currentHost().name !== 'github') return null;
   const viewer = await read(probe`gh api graphql -f ${'query=query { viewer { login } }'} --jq .data.viewer.login`);
   if (viewer) {
@@ -87,7 +88,7 @@ export const resolveCommentAuthorLogins = async ({ $, log = noopLog, env = proce
 export const checkForAiCreatedComments = async ({ sessionStartTime, owner, repo, prNumber, issueNumber, $, log = noopLog, unknownAs = null, env = process.env }) => {
   const probe = quietProbe($);
   let unreadable = false;
-  const readList = async (run, what) => {
+  const readList = async (run, what, submitted = false) => {
     try {
       return await retryNetwork(
         async () => {
@@ -101,6 +102,14 @@ export const checkForAiCreatedComments = async ({ sessionStartTime, owner, repo,
           read: result => {
             const entries = JSON.parse(result.stdout.toString());
             if (!Array.isArray(entries)) throw new SyntaxError('Invalid comment list');
+            // A successful command can still return an error envelope or
+            // an incomplete page. Only a pending review legitimately has
+            // no submission timestamp.
+            for (const entry of entries) {
+              if (submitted && entry?.state === 'PENDING' && entry.submitted_at == null) continue;
+              const timestamp = submitted ? entry?.submitted_at : entry?.created_at;
+              if (typeof entry?.user?.login !== 'string' || !entry.user.login.trim() || typeof timestamp !== 'string' || !Number.isFinite(Date.parse(timestamp))) throw new SyntaxError('Incomplete comment record');
+            }
             return entries;
           },
         }
@@ -189,7 +198,7 @@ export const checkForAiCreatedComments = async ({ sessionStartTime, owner, repo,
       }
       // Issue #3215: a submitted review (with or without inline comments) is a
       // comment too. Reviews carry `submitted_at`; pending ones have none.
-      const reviews = await readList(() => probe`gh api repos/${owner}/${repo}/pulls/${prNumber}/reviews --paginate`, `PR #${prNumber} reviews`);
+      const reviews = await readList(() => probe`gh api repos/${owner}/${repo}/pulls/${prNumber}/reviews --paginate`, `PR #${prNumber} reviews`, true);
       if (reviews) {
         const newReviews = filterNewAiComments(
           reviews.filter(review => review?.submitted_at).map(review => ({ ...review, created_at: review.submitted_at })),

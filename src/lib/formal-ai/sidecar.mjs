@@ -518,7 +518,7 @@ export const acquireFormalAiSidecar = async ({ sessionId, tool = null, model = n
       let loggingWarning = startingSidecar ? null : (state.loggingWarning ?? null);
       if (startingSidecar) {
         const logging = await checkFormalAiSidecarLogging({ containerName: FORMAL_AI_SIDECAR_CONTAINER_NAME, memoryVolume: FORMAL_AI_MEMORY_VOLUME_NAME, memoryMount: FORMAL_AI_MEMORY_MOUNT, run, timeoutMs });
-        loggingWarning = logging.warning;
+        loggingWarning = logging.warning ?? (logging.error ? 'Formal AI startup logs were unavailable. Check Docker logs before relying on dialog or memory persistence.' : null);
         if (verbose && log && logging.error) await log(`[VERBOSE] ${LOG_PREFIX}: could not read the sidecar's startup log: ${logging.error}`);
         if (verbose && log && logging.failures?.firstLine) await log(`[VERBOSE] ${LOG_PREFIX}: first logging failure: ${logging.failures.firstLine}`);
       }

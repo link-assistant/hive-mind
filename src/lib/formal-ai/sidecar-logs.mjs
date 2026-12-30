@@ -19,6 +19,9 @@
  * @see https://github.com/link-assistant/hive-mind/issues/3583
  */
 
+import { randomUUID } from 'node:crypto';
+import { confirmedDockerResult } from '../docker/receipt.mjs';
+import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitization-core.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -83,7 +86,7 @@ export const parseFormalAiLoggingFailures = text => {
     const message = readStringField(line, 'message');
     if (readStringField(line, 'kind') !== FORMAL_AI_LOGGING_FAILURE_KIND && !message?.startsWith(DIALOG_LOG_FAILURE_PREFIX)) continue;
     count += 1;
-    if (firstLine === null) firstLine = line.trim();
+    if (firstLine === null) firstLine = sanitizeCredentialText(line.trim()).slice(0, 2048);
     const reason = readStringField(line, 'reason');
     if (reason) reasons.add(reason);
     if (message) messages.add(message.trim());
@@ -96,8 +99,17 @@ export const describeFormalAiLoggingFailure = (failures, { memoryVolume = null, 
   if (!failures?.count) return null;
   const details = [[...failures.reasons, ...failures.messages].join(', ') || FORMAL_AI_LOGGING_FAILURE_KIND, `${failures.count} failure record(s) at startup`];
   if (memoryVolume) details.push(`check that volume '${memoryVolume}'${memoryMount ? ` at ${memoryMount}` : ''} is writable by box`);
-  return `Formal AI cannot write its logs or memory (${details.join('; ')}): dialogs of this session will not be kept`;
+  const safe = sanitizeCredentialText(details.join('; '))
+    .replace(/[\0\r\n]/gu, ' ')
+    .slice(0, 2048);
+  return `Formal AI cannot write its logs or memory (${safe}): dialogs of this session will not be kept`;
 };
+
+// Docker sends the container's stderr to stderr even on a successful read.
+function logOutput(result) {
+  if (!confirmedDockerResult(result) || result.killed || result.signal || (result.code !== undefined && result.code !== 0) || typeof result.stdout !== 'string') throw new Error('Incomplete Docker logs response');
+  return result.stderr ? result.stdout + '\n' + result.stderr : result.stdout;
+}
 
 /**
  * Read a freshly started sidecar's first lines and report a logging failure.
@@ -111,7 +123,7 @@ export const checkFormalAiSidecarLogging = async ({ containerName, memoryVolume 
     // `--tail` bounds what is read from a sidecar adopted after a bot restart;
     // a fresh one has printed far fewer lines than this.
     const result = await run('docker', ['logs', '--tail', String(lines), containerName], { encoding: 'utf8', timeout: timeoutMs ?? DEFAULT_DOCKER_TIMEOUT_MS });
-    const failures = parseFormalAiLoggingFailures(`${result?.stdout ?? ''}\n${result?.stderr ?? ''}`);
+    const failures = parseFormalAiLoggingFailures(logOutput(result));
     return { warning: describeFormalAiLoggingFailure(failures, { memoryVolume, memoryMount }), failures, error: null };
   } catch (error) {
     return { warning: null, failures: null, error: dockerErrorMessage(error) };
@@ -140,15 +152,20 @@ export const formatFormalAiSidecarLogStamp = startedAt => {
 export const resolveFormalAiSidecarLogPath = ({ startedAt, env = process.env } = {}) => path.join(resolveFormalAiSidecarLogDir(env), `${FORMAL_AI_SIDECAR_LOG_PREFIX}${formatFormalAiSidecarLogStamp(startedAt)}.log`);
 
 /** Delete all but the newest `keep` archives; names embed the start time, so they sort chronologically. */
-export const pruneFormalAiSidecarLogs = async ({ dir, keep, fsImpl = fs } = {}) => {
+export const pruneFormalAiSidecarLogs = async ({ dir, keep, fsImpl = fs, preserve } = {}) => {
+  if (!Number.isSafeInteger(keep) || keep < 0) throw new Error('Invalid archive retention');
   let entries;
   try {
-    entries = await fsImpl.promises.readdir(dir);
-  } catch {
-    return [];
+    entries = await fsImpl.promises.readdir(dir, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
   }
-  const archives = entries.filter(name => name.startsWith(FORMAL_AI_SIDECAR_LOG_PREFIX) && name.endsWith('.log')).sort();
-  const pruned = archives.slice(0, Math.max(0, archives.length - keep));
+  const archives = entries
+    .filter(entry => entry.isFile() && /^formal-ai-sidecar-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z(?:-[a-f0-9-]{36})?\.log$/u.test(entry.name))
+    .map(entry => entry.name)
+    .sort();
+  const pruned = archives.filter(name => name !== preserve).slice(0, Math.max(0, archives.length - keep));
   for (const name of pruned) await fsImpl.promises.rm(path.join(dir, name), { force: true });
   return pruned;
 };
@@ -158,7 +175,7 @@ export const pruneFormalAiSidecarLogs = async ({ dir, keep, fsImpl = fs } = {}) 
  * for hours at debug level prints far more than `execFile`'s 1 MiB default.
  */
 const streamDockerLogsToFile = async (args, filePath, { spawnImpl = spawn, timeoutMs, fsImpl = fs }) => {
-  const handle = await fsImpl.promises.open(filePath, 'w');
+  const handle = await fsImpl.promises.open(filePath, 'wx', 0o600);
   try {
     await new Promise((resolve, reject) => {
       const child = spawnImpl('docker', args, { stdio: ['ignore', handle.fd, handle.fd] });
@@ -169,7 +186,7 @@ const streamDockerLogsToFile = async (args, filePath, { spawnImpl = spawn, timeo
       });
       child.once('close', (code, signal) => {
         clearTimeout(timer);
-        if (code === 0) resolve();
+        if (code === 0 && !signal) resolve();
         else reject(Object.assign(new Error(`docker ${args.join(' ')} exited with ${signal ? `signal ${signal}` : `code ${code}`}`), { code }));
       });
     });
@@ -202,26 +219,50 @@ export const archiveFormalAiSidecarLogs = async ({ containerName, env = process.
 
   const archiveTimeoutMs = Math.max(Number(timeoutMs) || 0, ARCHIVE_TIMEOUT_MS);
   const started = (await readContainerStartedAt(containerName, { run, timeoutMs })) || startedAt || now().toISOString();
-  const filePath = resolveFormalAiSidecarLogPath({ startedAt: started, env });
+  let filePath = resolveFormalAiSidecarLogPath({ startedAt: started, env });
+  const dir = path.dirname(filePath);
+  const tmp = path.join(dir, '.formal-ai-' + randomUUID() + '.partial');
   const args = ['logs', '--timestamps', containerName];
+  const io = fsImpl.promises;
+  const receipt = { archived: false, path: null, bytes: 0, pruned: [], error: null };
   try {
-    await fsImpl.promises.mkdir(path.dirname(filePath), { recursive: true });
+    await io.mkdir(dir, { recursive: true, mode: 0o700 });
     if (run === dockerExecFileAsync) {
-      await streamDockerLogsToFile(args, filePath, { spawnImpl, timeoutMs: archiveTimeoutMs, fsImpl });
+      await streamDockerLogsToFile(args, tmp, { spawnImpl, timeoutMs: archiveTimeoutMs, fsImpl });
     } else {
       const result = await run('docker', args, { encoding: 'utf8', timeout: archiveTimeoutMs, maxBuffer: ARCHIVE_MAX_BUFFER_BYTES });
-      await fsImpl.promises.writeFile(filePath, `${result?.stdout ?? ''}${result?.stderr ?? ''}`);
+      await io.writeFile(tmp, logOutput(result), { flag: 'wx', mode: 0o600 });
     }
-    const { size } = await fsImpl.promises.stat(filePath);
-    const pruned = await pruneFormalAiSidecarLogs({ dir: path.dirname(filePath), keep, fsImpl });
+    const { size } = await io.stat(tmp);
+    // Never truncate an earlier generation or publish a partial stream.
+    try {
+      await io.link(tmp, filePath);
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      filePath = filePath.slice(0, -4) + '-' + randomUUID() + '.log';
+      await io.link(tmp, filePath);
+    }
+    Object.assign(receipt, { archived: true, path: filePath, bytes: size });
+    receipt.pruned = await pruneFormalAiSidecarLogs({ dir, keep, fsImpl, preserve: path.basename(filePath) });
     if (log) await log(`📝 Formal AI sidecar log saved to ${filePath} (${size} bytes)`);
-    if (verbose && log && pruned.length > 0) await log(`[VERBOSE] ${LOG_PREFIX}: pruned ${pruned.length} old sidecar log(s), keeping ${keep}`);
-    return { archived: true, path: filePath, bytes: size, pruned, error: null };
+    if (verbose && log && receipt.pruned.length > 0) await log(`[VERBOSE] ${LOG_PREFIX}: pruned ${receipt.pruned.length} old sidecar log(s), keeping ${keep}`);
   } catch (error) {
-    const message = dockerErrorMessage(error);
-    if (log) await log(`⚠️ Could not save the Formal AI sidecar log of '${containerName}' to ${filePath}: ${message}`);
-    return { archived: false, path: filePath, bytes: 0, pruned: [], error: message };
+    receipt.error = dockerErrorMessage(error);
+  } finally {
+    try {
+      await io.rm(tmp, { force: true });
+    } catch (error) {
+      receipt.error = [receipt.error, 'Partial log cleanup failed: ' + dockerErrorMessage(error)].filter(Boolean).join('. ');
+    }
   }
+  if (receipt.error && log) {
+    try {
+      await log(`⚠️ Formal AI sidecar log ${receipt.archived ? 'saved with warning' : 'archive failed'} for '${containerName}': ${receipt.error}`);
+    } catch {
+      // Return the original archive outcome when diagnostics are unavailable.
+    }
+  }
+  return receipt;
 };
 
 export default { archiveFormalAiSidecarLogs, checkFormalAiSidecarLogging, describeFormalAiLoggingFailure, parseFormalAiLoggingFailures, pruneFormalAiSidecarLogs, resolveFormalAiSidecarLogDir, resolveFormalAiSidecarLogKeep, resolveFormalAiSidecarLogPath };

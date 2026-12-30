@@ -1268,6 +1268,16 @@
     "reason": "Keep synchronous drain and teardown out of normal bot operation. Exit-only handling must not block ordinary polling.",
     "test": "tests/lint-enforcement-3278.test.mjs"
   },
+  "src/lib/formal-ai/sidecar-logs.mjs": {
+    "digest": "813f5e2a4973f39f8421a372",
+    "reason": "Failed probes are unknown and a complete read can include genuine stderr. Retain a private streamed log only on clean exit. Link without replacing a previous capture, prune only recognized regular archives and return cleanup warnings separately. Keep zero honors the operator opt-out.",
+    "test": "tests/issue-4461-sidecar-log.test.mjs"
+  },
+  "src/lib/formal-ai/sidecar.mjs": {
+    "digest": "481fbb3fbcb5f0f1c14eef63",
+    "reason": "Carry an unavailable startup probe as a specific warning on the successful lease without inferring a memory or dialog failure. Keep the state and user-visible warning aligned for later leases.",
+    "test": "tests/formal-ai-memory-ownership-3583.test.mjs"
+  },
   "src/lib/formal-ai/version.mjs": {
     "digest": "b56cdb691e34560f4cbdcebd",
     "reason": "Compare deployment tool versions with the resolved inventory. Reject unreviewed changes even when a tool is installed outside the main lock.",

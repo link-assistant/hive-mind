@@ -404,3 +404,12 @@ test('with the real runner the log is streamed to disk rather than buffered', as
   assert.equal(failed.archived, false, 'a failed copy is reported, never thrown');
   assert.match(failed.error, /exited with code 1/);
 });
+
+test('an unavailable Formal AI log leaves an actionable warning on a successful lease', async () => {
+  const env = makeEnv();
+  const docker = makeDocker();
+  const run = (command, args, options) => (args[0] === 'logs' ? { code: 1, stdout: '' } : docker.run(command, args, options));
+  const lease = await acquireFormalAiSidecar({ sessionId: 'test', env, run, ...fast });
+  assert.match(lease.loggingWarning, /startup logs were unavailable/);
+  assert.equal((await readFormalAiSidecarState({ env })).loggingWarning, lease.loggingWarning);
+});

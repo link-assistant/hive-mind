@@ -60,16 +60,16 @@
     "test": "tests/upstream-agents.mjs"
   },
   "Dockerfile": {
-    "digest": "097de2b1046704c46ccf117e",
-    "reason": "Install stock packages across image variants. Missing distribution metadata cannot trigger a source build.",
-    "test": "tests/upstream-agents.mjs"
+    "digest": "9cd8b820a193c7e02ec91fb7",
+    "reason": "Pin the stock Qwen release alongside the other image agents. Missing distribution metadata cannot trigger a source build.",
+    "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "Dockerfile.dind": {
-    "digest": "f12437a1a446d914ed126284",
+    "digest": "082ab188f1b990c75ad9651c",
     "upstream": "https://github.com/link-foundation/box/issues/133",
     "affected": "box-dind snapshots with stale pid files",
-    "reason": "Only remove stale daemon PID records before boot.",
-    "test": "tests/dind-stale-pid-cleanup-3214.test.mjs",
+    "reason": "Use the reviewed stock Qwen release. Only remove stale daemon PID records before boot, with the separate dind-stale-pid-cleanup-3214 regression.",
+    "test": "tests/test-issue-2187-current-dependency-pins.mjs",
     "removeWhen": "Verify the pinned base restarts a committed snapshot unaided and preserves live owners."
   },
   "Dockerfile.e2e": {
@@ -83,9 +83,9 @@
     "test": "tests/upstream-agents.mjs"
   },
   "coolify/Dockerfile": {
-    "digest": "e124dc144dc50b11967aa2b7",
-    "reason": "Install stock packages across image variants. Missing distribution metadata cannot trigger a source build.",
-    "test": "tests/upstream-agents.mjs"
+    "digest": "b51408eb30cb97d849c94d78",
+    "reason": "Check the same reviewed Qwen distribution as standard and DinD. Missing distribution metadata cannot trigger a source build.",
+    "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "eslint-rules/bot-import-closure.mjs": {
     "digest": "472173348a9d17d991891517",
@@ -1783,9 +1783,9 @@
     "test": "tests/issue-4461-terminal.test.mjs"
   },
   "src/verify-agent-runtime.mjs": {
-    "digest": "e0e45e4b4ae7c34f84ed9025",
-    "reason": "Compare deployment tool versions with the resolved inventory. Reject unreviewed changes even when a tool is installed outside the main lock.",
-    "test": "tests/issue-4461-dependencies.test.mjs"
+    "digest": "8ee462eb91cff705552b9388",
+    "reason": "Match the Qwen fallback to the reviewed image version. Validate installed agents and refuse deployment on missing, unknown or mismatched versions.",
+    "test": "tests/issue-3785-data-runtime-versions.test.mjs"
   },
   "src/x-bot/lib/journal-worker.mjs": {
     "digest": "66e4ea08bb6d73ab45f870b0",

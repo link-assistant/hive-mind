@@ -102,9 +102,9 @@
   },
   "QwenLM/qwen-code": {
     "releases": [
-      ["v0.34.1-preview.0", "c4f6629dd40afb88a2fe"],
-      ["sdk-typescript-v0.1.64", "577417675f9c6bbb4eb5"],
-      ["v0.34.0", "ed84f8cb1da336fedd95"]
+      ["v0.35.0", "fa23a9cc7b595ccc6346"],
+      ["v0.34.0-nightly.20261230.e1193db4", "0eacf506613885c18c55"],
+      ["v0.34.1-preview.0", "c4f6629dd40afb88a2fe"]
     ],
     "issues": [
       [187, "56f224a33e782eec379e"],

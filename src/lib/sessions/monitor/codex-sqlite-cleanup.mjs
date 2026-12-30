@@ -2,9 +2,11 @@
 import { finishCodexTask } from '../../../codex-state/forks.mjs';
 import { awaitForkRemoval, dockerForkRoot, writerMayBeAlive } from '../../docker/isolation/failed-launch-cleanup.mjs';
 
-export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, launchUnobserved = false, homeDir, verbose = false, runner = {} }) {
+export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, logEvent, launchUnobserved = false, homeDir, verbose = false, runner = {} }) {
   if (!action?.applies || (sessionInfo?.tool && sessionInfo.tool !== 'codex')) return;
-  const options = { homeDir, sessionId: action.containerName, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' };
+  const identity = { sessionName: action.containerName, executionUuid: sessionInfo?.executionUuid, launchAttempt: sessionInfo?.launchAttempt, attempt: sessionInfo?.terminalObservation?.identity };
+  const onTiming = timing => logEvent?.('session_history_finalized', { ...identity, ...timing });
+  const options = { homeDir, onTiming, sessionId: action.containerName, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' };
   if (!(await dockerForkRoot(options))) return;
   const inspect = async () => runner.inspectDockerContainerState?.(action.containerName, verbose);
   const state = await inspect().catch(() => null);

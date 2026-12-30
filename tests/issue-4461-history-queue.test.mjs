@@ -121,7 +121,8 @@ test('merge, cancelled waiter, launch and cleanup queue across processes and sur
 test('retained and cleanup requests share a completed generation, but a resumed writer is merged again', { timeout: 15000 }, async t => {
   const { sqlite } = await store(t);
   const logs = [];
-  const opts = { sqlite, sessionId: 'sample', retain: true, verbose: true, warn: s => logs.push(s) };
+  const timings = [];
+  const opts = { sqlite, sessionId: 'sample', retain: true, verbose: true, warn: s => logs.push(s), onTiming: event => timings.push(event) };
   const work = await prepareTaskDatabases(opts);
   const filename = 'notes_1.sqlite';
   function write(sql) {
@@ -136,6 +137,14 @@ test('retained and cleanup requests share a completed generation, but a resumed 
   await mergeTaskDatabases(opts);
   await mergeTaskDatabases({ ...opts, retain: false });
   assert.equal(logs.filter(s => s.includes('merge durationMs=')).length, 2);
+  assert.deepEqual(
+    timings.map(item => item.outcome),
+    ['merged', 'unchanged', 'merged', 'unchanged']
+  );
+  for (const event of timings) {
+    assert.ok(event.queueMs >= 0 && event.holdMs >= 0 && event.elapsedMs >= event.queueMs);
+    assert.equal(event.sessionId, 'sample');
+  }
   const db = new DatabaseSync(join(sqlite, filename));
   t.after(() => db.close());
   assert.deepEqual(
@@ -198,4 +207,27 @@ for (const scenario of ['concurrent edit', 'equal timestamp', 'removed canonical
 test('concurrent turn metadata, launch snapshot and repeated cleanup preserve mapped payloads and polling', { timeout: 30000 }, async t => {
   const { verifyHistoryLoad } = await import('../experiments/issue-4461/history-load.mjs');
   t.diagnostic(JSON.stringify(await verifyHistoryLoad()));
+});
+
+test('history lock distinguishes a failed operation from admission and ignores telemetry failures', async t => {
+  const { sqlite } = await store(t);
+  const seen = [];
+  const onTiming = item => {
+    seen.push(item);
+    throw new Error('sink failure');
+  };
+  await assert.rejects(
+    withCodexStorage(
+      sqlite,
+      async () => {
+        throw new Error('merge failed');
+      },
+      { onTiming }
+    ),
+    /merge failed/
+  );
+  assert.equal(seen[0].outcome, 'failed');
+  assert.ok(seen[0].holdMs >= 0);
+  assert.equal(await withCodexStorage(sqlite, () => 42, { onTiming }), 42);
+  assert.equal(seen[1].outcome, 'completed');
 });

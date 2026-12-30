@@ -14,17 +14,25 @@ function category(code, waiting) {
   if (['UNSAFE_STORAGE', 'ELOOP', 'ENOTDIR'].includes(code)) return 'unsafe';
   return waiting ? 'storage' : 'maintenance';
 }
-export async function withCodexStorage(sqlite, operation, { waitMs = historyWaitMs, signal } = {}) {
+export async function withCodexStorage(sqlite, operation, { waitMs = historyWaitMs, signal, onTiming } = {}) {
   const directory = path.join(sqlite, '.maintenance');
   const start = performance.now();
-  let queueMs;
+  let queueMs, holdMs;
+  let outcome = 'failed';
   try {
     await prepareStorageDirectory(directory);
-    return await withHistoryQueue(directory, { waitMs, signal }, lock => {
-      queueMs = Math.round(performance.now() - start);
+    const result = await withHistoryQueue(directory, { waitMs, signal }, async lock => {
+      const acquired = performance.now();
+      queueMs = Math.round(acquired - start);
       if (process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1') console.warn('[codex-sqlite] history.lock waitMs=' + queueMs);
-      return operation(lock);
+      try {
+        return await operation(lock);
+      } finally {
+        holdMs = Math.round(performance.now() - acquired);
+      }
     });
+    outcome = 'completed';
+    return result;
   } catch (cause) {
     const elapsedMs = Math.round(performance.now() - start);
     const waiting = queueMs === undefined;
@@ -34,6 +42,15 @@ export async function withCodexStorage(sqlite, operation, { waitMs = historyWait
     // describe a history wait as a credential exchange.
     const failure = waiting || signal?.aborted ? new Error('Codex SQLite history.lock ' + details.category + ' ' + code + ' after ' + elapsedMs + 'ms') : cause;
     throw Object.assign(failure, details, !waiting && !signal?.aborted && cause.code ? { code: cause.code } : {});
+  } finally {
+    if (onTiming) {
+      const elapsedMs = Math.round(performance.now() - start);
+      try {
+        await onTiming({ queueMs: queueMs ?? elapsedMs, holdMs: holdMs ?? null, elapsedMs, outcome });
+      } catch {
+        // A diagnostic sink cannot change the merge result or extend the lock.
+      }
+    }
   }
 }
 

@@ -39,7 +39,7 @@ export async function prepareTaskDatabases({ sqlite, sessionId, env = process.en
   return work;
 }
 
-export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, deferCleanup, verifyWriter, signal, warn = console.warn, verbose = process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' }) {
+export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, deferCleanup, verifyWriter, signal, onTiming, warn = console.warn, verbose = process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' }) {
   const { root, baseline, work } = forkPaths(sqlite, sessionId);
   const exists = () =>
     fs.lstat(root).catch(error => {
@@ -47,6 +47,7 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
     });
   const original = await exists();
   if (!original) return false;
+  let outcome = 'absent';
   return withCodexStorage(
     sqlite,
     async ({ lockFd, assertCurrent }) => {
@@ -59,7 +60,11 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
       // A poll may have waited for a different maintenance operation. Recheck
       // ownership under the lock before opening either database for a merge.
       if (verifyWriter && !(await verifyWriter(fork))) throw new Error('Codex fork ownership changed while waiting for the history lock.');
-      await mergeGeneration({ root, baseline, work, sqlite }, () => runMaintenance({ operation: 'merge', sqlite, root, baseline, work, sessionId, verbose }, lockFd, warn, { signal }));
+      outcome = 'unchanged';
+      await mergeGeneration({ root, baseline, work, sqlite }, () => {
+        outcome = 'merged';
+        return runMaintenance({ operation: 'merge', sqlite, root, baseline, work, sessionId, verbose }, lockFd, warn, { signal });
+      });
       await assertCurrent();
       if ((await fs.readdir(work)).some(name => name.startsWith('.quarantine-'))) warn(`Retaining ${root} for recovery of quarantined history.`);
       else if (!retain) {
@@ -70,6 +75,7 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
               sqlite,
               sessionId,
               warn,
+              onTiming,
               verbose,
               verifyWriter: async current => current.ino === fork.ino && current.dev === fork.dev && (!verifyWriter || (await verifyWriter(current))),
             })
@@ -78,11 +84,11 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
       }
       return true;
     },
-    { signal }
+    { signal, onTiming: timing => onTiming?.({ ...timing, sessionId, outcome: timing.outcome === 'completed' ? outcome : timing.outcome }) }
   );
 }
 
-export async function finishCodexTask({ sessionId, homeDir = os.homedir(), retain, deferCleanup, verbose }) {
+export async function finishCodexTask({ sessionId, homeDir = os.homedir(), retain, deferCleanup, verbose, onTiming }) {
   const { sqlite } = codexStatePaths(homeDir);
   try {
     // Snapshot resumes retain the original bind mount.
@@ -92,7 +98,7 @@ export async function finishCodexTask({ sessionId, homeDir = os.homedir(), retai
       const exists = await fs.lstat(root).catch(error => {
         if (error.code !== 'ENOENT') throw error;
       });
-      if (exists && (await settle(root, sessionId, 'docker', () => mergeTaskDatabases({ sqlite, sessionId: original, retain, deferCleanup, verbose })))) return true;
+      if (exists && (await settle(root, sessionId, 'docker', () => mergeTaskDatabases({ sqlite, sessionId: original, retain, deferCleanup, verbose, onTiming })))) return true;
       if (!/-resume-\d+$/u.test(original)) return false;
       original = original.replace(/-resume-\d+$/u, '');
     }

@@ -1,4 +1,5 @@
 /** @hive-mind-test-suite default,pr-essential */
+import { parse } from 'yaml';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -117,4 +118,29 @@ esac`
   for (const key of ['REPO_STATUS', 'COQ_STATUS', 'PROBE_STATUS']) await assert.rejects(invoke('build', { [key]: '1' }));
   const result = await invoke('build');
   assert.match(result.stderr, /Coq/);
+});
+
+test('Compose runs one restoration before the installed solver even when command arguments are overridden', async t => {
+  const { root, put } = await workspace(t);
+  const service = parse(await readFile('docker-compose.yml', 'utf8')).services['hive-mind-solver'];
+  assert.ok(service.volumes.includes('./docker-restore-auth.sh:/tmp/docker-restore-auth.sh:ro'));
+  assert.ok(service.volumes.includes('./scripts/copy-auth-config.sh:/tmp/scripts/copy-auth-config.sh:ro'));
+  assert.equal(service.depends_on['formal-ai'].condition, 'service_healthy');
+  const [shell, ...prefix] = service.entrypoint.map(value => value.replaceAll('$$', () => '$').replace('/tmp/docker-restore-auth.sh', './docker-restore-auth.sh'));
+  assert.equal(shell, 'bash');
+  await put('solve', '#!/bin/bash\nprintf "%s\\0" "$@" > "$HOME/argv"');
+  for (const name of ['claude', 'claude-code', 'gh']) await mkdir(join(root, '.persisted-configs', name), { recursive: true });
+  const args = ['https://github.com/o/r/issues/12', '--model', 'formal-ai', 'one two', '', 'literal $HOME'];
+  const runService = () => run(shell, [...prefix, ...args], { cwd: root, env: { HOME: root, PATH: root + ':/usr/bin:/bin' } });
+  assert.equal(prefix[0], '-c');
+  await runService();
+  assert.equal(await readFile(join(root, 'argv'), 'utf8'), args.join('\0') + '\0');
+  await rm(join(root, 'argv'));
+  await put('.persisted-configs/gh/other', 'incomplete');
+  await assert.rejects(runService());
+  await assert.rejects(stat(join(root, 'argv')), { code: 'ENOENT' });
+  await put('.persisted-configs/gh/hosts.yml', 'dummy');
+  await put('.persisted-configs/claude/profile', 'dummy');
+  await runService();
+  assert.doesNotMatch(await readFile(join(root, 'profiles'), 'utf8'), /--watch/);
 });

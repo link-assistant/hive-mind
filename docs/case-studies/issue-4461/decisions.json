@@ -177,9 +177,14 @@
     "reason": "Send the prompt as a single argv item. Stream formatted JSON once and require both the direct Claude exit and a complete main-thread success with no interrupted background tasks. Fail on malformed or trailing partial records. Forward cancellation with bounded escalation and avoid printing prompts on spawn failure. No automatic repeat.",
     "test": "tests/issue-4461-do.test.mjs"
   },
+  "docker-compose.yml": {
+    "digest": "c82bcf23e3e8d86bbb02b63e",
+    "reason": "Compose startup waits for the private Formal AI health check. The entrypoint keeps one-shot credential restoration ahead of installed solve even when Compose replaces command. Use read-only mounts and quoted argv. Failed restoration prevents execution and solver status propagates.",
+    "test": "tests/issue-4461-workspace.test.mjs"
+  },
   "docker-restore-auth.sh": {
-    "digest": "d14b6bf5f4cf6dc675570c6b",
-    "reason": "Absent optional mounts allow env-only operation. Supplied GitHub and Claude Code data require verified copies and GitHub authentication. Claude profile failure propagates. One-shot restoration avoids blocking solve on a watcher.",
+    "digest": "67d6891a8cbd76867f23dbf6",
+    "reason": "Absent optional mounts allow env-only operation. Supplied GitHub and Claude Code data require verified copies and GitHub authentication. Claude profile failure propagates. One-shot restoration avoids blocking solve on a watcher. In Compose only, treat an inspected empty bind mount as absent. Unreadable, linked or incomplete configurations block execution. Test missing and supplied configurations through the parsed Compose entrypoint.",
     "test": "tests/issue-4461-workspace.test.mjs"
   },
   "docker-solve.sh": {

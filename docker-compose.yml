@@ -26,6 +26,8 @@ services:
       - default
       - formal-ai
     volumes:
+      - ./docker-restore-auth.sh:/tmp/docker-restore-auth.sh:ro
+      - ./scripts/copy-auth-config.sh:/tmp/scripts/copy-auth-config.sh:ro
       # Mount GitHub credentials
       - ~/.config/gh:/home/box/.persisted-configs/gh:ro
       # Mount Claude credentials (adjust paths as needed)
@@ -43,14 +45,14 @@ services:
       # Formal AI is already running as a Compose service here, so Hive Mind
       # must not start an on-demand sidecar next to it.
       - HIVE_MIND_FORMAL_AI_SIDECAR=0
-    command: |
-      bash -c "
-        # Restore credentials first
-        ./docker-restore-auth.sh
-        # Then run the solve script with passed arguments
-        exec ./solve.mjs $$@
-      "
-    # Allow passing arguments to solve.mjs
+    # compose run replaces command with the issue URL and solver options.
+    # Keep admission in the entrypoint and preserve each argument literally.
+    entrypoint:
+      - bash
+      - -c
+      - 'bash /tmp/docker-restore-auth.sh --once --compose && exec solve "$$@"'
+      - docker-solve
+    command: []
     stdin_open: true
     tty: true
 

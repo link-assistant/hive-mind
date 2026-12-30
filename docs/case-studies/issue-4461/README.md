@@ -107,3 +107,9 @@ The command-stream and agent-commander issues in the command ownership section w
 Run `node --test --test-concurrency=1 tests/issue-4461-{attempt-log,notice-receipts,workspace-removal,probe-evidence,reclaim-estimates}.test.mjs` in Bash. The recovery tests use local files and simulated hosting responses. The controller needs a known byte range for the interrupted attempt, positive upload evidence and a comment handle for the intended target. If a comment create loses its reply, the next pass checks all pages for the same author and receipt before retrying. A retained container can still have a pending notice.
 
 Check for nested repositories, hidden Git index entries, active file handles and changed directory identities before reclaiming space. Confirm the result for each path. Incomplete disk measurements remain partial, and a successful CPU read cannot resolve a memory probe failure. The [verification ledger](../../../dev/log/issues/4461/pulls/4462/verification.md) records the remaining races and the limits of local evidence.
+
+## Queue launch evidence
+
+Run `node --test --test-concurrency=1 tests/issue-4461-{memory-evidence,queue-evidence,queue-retry}.test.mjs` in Bash. Keep the command and status IDs separate through restoration. Treat a missing or contradictory launcher receipt as uncertain. Check the reserved session in the worker inventory before retrying. Only a known preparation failure with verified cleanup may schedule a retry. The manager and Telegram reconstruct retry messages from the validated stages, codes and deadline.
+
+The tests exercise simulated isolation, Telegram and hosting receipts. A process-local reservation serializes admission within one queue. Establishing independent host ownership requires live coordination evidence. The [verification ledger](../../../dev/log/issues/4461/pulls/4462/verification.md) distinguishes the local checks and the missing deployment records.

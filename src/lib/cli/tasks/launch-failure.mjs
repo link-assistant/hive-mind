@@ -33,7 +33,7 @@ export function launchSignature(attempt) {
 
 // Only these labels can cross from a launch exception or old session journal
 // into manager output. Never copy a path, Docker stderr or provider response.
-const stages = new Set('projection native-auth tool-data history codex-state operator-auth rollout-aliases sqlite-fork storage solve-lock provider-projection mounts launcher-exit detached-return container-observed gate-accepted readiness git-config provider-config disk-baseline limits formal-network router-network networks gate release cleanup'.split(' '));
+const stages = new Set('copy projection native-auth tool-data history codex-state operator-auth rollout-aliases sqlite-fork storage solve-lock provider-projection mounts launcher-exit detached-return container-observed gate-accepted readiness git-config provider-config disk-baseline limits formal-network router-network networks gate release cleanup'.split(' '));
 const operations = new Set('open read write close fsync stat lstat fstat mkdir copyfile realpath readlink rename unlink symlink access chmod chown readdir rmdir link'.split(' '));
 export const startupCode = code => (typeof code === 'string' && /^(?:E(?:AGAIN|BUSY|IO|STALE|TIMEDOUT|ACCES|PERM|NOENT|NOSPC|DQUOT|INVAL|LOOP|NOTDIR|ROFS|EXIST|MFILE|NFILE|NOMEM|ISDIR|XDEV|NOTSUP|PIPE)|INVALID_GIT_CONFIG|UNSAFE_STORAGE|SQLITE_(?:BUSY|LOCKED|READONLY|IOERR|CORRUPT|FULL|CANTOPEN|NOTADB|ORPHANED_SIDECAR)|MOUNT_BACKING|PROVIDER_CONFIG|DOCKER_EXIT_\d{1,3})$/.test(code) ? code : 'UNKNOWN');
 

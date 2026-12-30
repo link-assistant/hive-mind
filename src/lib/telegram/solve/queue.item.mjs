@@ -1,3 +1,4 @@
+import { restoredRetryReason } from '../../queue/launch-retry.mjs';
 import { taskOperation } from '../../sessions/task-operation.mjs';
 import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
 
@@ -42,7 +43,7 @@ export class SolveQueueItem {
     if (retry) {
       this.launchHistory = retry.launchHistory;
       this.nextAttemptAt = retry.nextAttemptAt;
-      this.setWaiting(retry.waitingReason);
+      this.setWaiting(escapeMarkdown(restoredRetryReason(retry)));
     }
     this.error = null;
     this.result = null;

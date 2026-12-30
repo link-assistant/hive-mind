@@ -23,7 +23,7 @@ import { linkedIssue, hostingQueues, collectExecutingItems, formatDuration, form
 import { readLaunchFailedEvents } from '../../sessions/store.mjs';
 export { QUEUE_CONFIG, THRESHOLD_STRATEGIES } from '../../queue/config.mjs';
 import { QUEUE_CONFIG } from '../../queue/config.mjs';
-import { launchRetryReason } from '../../queue/launch-retry.mjs';
+import { launchRetryReason, recordPreparation } from '../../queue/launch-retry.mjs';
 import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
 import { reserveStartSlotForQueue } from '../../queue/start-reservation.mjs';
 import { getQueueWorkSnapshot, readToolProcessSnapshot } from '../../queue/work.mjs';
@@ -965,7 +965,7 @@ export class SolveQueue {
           this.log('Another consumer owns the launch for ' + item.id);
           return;
         }
-        const result = await this.executeCallback(item);
+        let result = await this.executeCallback(item);
         item.executionUuid = result?.executionUuid;
         const sessionName = result?.success === false ? result.sessionId || 'unknown' : launchSession(result, item.command);
         if (!sessionName) {
@@ -989,9 +989,8 @@ export class SolveQueue {
         if (launchFailed) {
           const failure = result.preparation;
           if (failure) {
-            const history = (item.launchHistory ||= []);
-            history.push(`${failure.stage} (${failure.code})`);
-            if (failure.retryable && failure.cleanup === 'verified' && history.length <= 5 && !result.cancelled && item.status !== QueueItemStatus.CANCELLED) {
+            const { retry, history } = recordPreparation(item, failure);
+            if (retry && !result.cancelled && item.status !== QueueItemStatus.CANCELLED) {
               item.sessionName = null;
               item.nextAttemptAt = Date.now() + 15000 * 2 ** (history.length - 1);
               item.setWaiting(escapeMarkdown(launchRetryReason(item)));
@@ -1009,7 +1008,7 @@ export class SolveQueue {
               await this.updateItemMessage(item, `⏳ ${item.waitingReason}\n\n${item.infoBlock}`);
               return;
             }
-            if (history.length > 1) result.error += ` Attempts: ${history.join(', ')}.`;
+            if (history.length > 1) result = { ...result, error: `${result.error || 'Preparation failed'} Attempts: ${history.join(', ')}.` };
           }
           item.setFailed(result.error || result.output || 'the launch was refused before the container started', result);
           item.sessionName = sessionName === 'unknown' ? null : sessionName;

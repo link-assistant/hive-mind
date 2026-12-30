@@ -1047,8 +1047,8 @@
   },
   "src/lib/cli/tasks/launch-failure.mjs": {
     "digest": "ff669526ba1d7642cfa3b2f7",
-    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry.",
-    "test": "tests/startup-4446.test.mjs"
+    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Allow the historical copy stage through the same bounded evidence projection as current preparation stages. Do not surface unrecognized stage text from persisted launch history.",
+    "test": "tests/issue-4461-queue-retry.test.mjs"
   },
   "src/lib/docker/container-control.mjs": {
     "digest": "cd9c3be28691379b9cb1bba5",
@@ -1677,6 +1677,21 @@
     "reason": "Propagate the finite cgroup limit even for standalone tasks in containers, retaining standalone host behavior.",
     "test": "tests/issue-2838-container-budget.test.mjs"
   },
+  "src/lib/queue/config.mjs": {
+    "digest": "8905ac3c47ce69b0832c2419",
+    "reason": "Queue initialization uses the shared use-m retry policy for the parser and environment helper. Dependency import failure stops initialization. Reject nonfinite parsed percentages and inherited property names. Retain operator-defined finite overrides, explicit intervals and existing fallback strategy. Cover invalid names and finite thresholds beyond 100 percent.",
+    "test": "tests/issue-4461-queue-retry.test.mjs"
+  },
+  "src/lib/queue/launch-retry.mjs": {
+    "digest": "f8084a83bca89b984d27a62e",
+    "reason": "Validate every prior attempt against startup stages and known transient codes, limit retries to five with confirmed cleanup and never retry an ambiguous launch. Recreate the status from bounded fields at restart. Reject malformed histories or invalid deadlines before enqueueing. Tests include unknown stages, malformed budgets, operator overrides and no automatic second dispatch.",
+    "test": "tests/issue-4461-queue-retry.test.mjs"
+  },
+  "src/lib/queue/start-reservation.mjs": {
+    "digest": "064562435ade9dcd0a8bb501",
+    "reason": "Per-queue serialization protects the gap before external process visibility. Each lock is resolved in finally even after a failed admission probe. Only explicit boolean approval permits recording a start. Test a rejected probe, invalid approval, concurrent reservations and release. Independent hosts require separate coordination.",
+    "test": "tests/issue-4461-queue-retry.test.mjs"
+  },
   "src/lib/queue/task-cpu.mjs": {
     "digest": "f561aacbfbe0d0698e88eea7",
     "reason": "Keep the host threshold unless a fresh observation identifies usage by another tool through its full container ID. Unknown, remote and bot-only CPU stay unadjusted.",
@@ -1787,6 +1802,11 @@
     "digest": "fbf0f1f15a2c87bd401fe35e",
     "reason": "Use a fresh binding for each cancellation signal. Reuse only unbounded quiet options. A plain template tag used as a test double cannot accept options, so keep the original tag and handle the rejected probe promise.",
     "test": "tests/issue-4461-live-comments.test.mjs"
+  },
+  "src/lib/runtime/sqlite-code.mjs": {
+    "digest": "ab77d62ffaa848e88996b001",
+    "reason": "Map only positive signed SQLite integer result codes from Node. Never classify arbitrary oversized numbers as transient lock contention via low-byte truncation. Exercise extended busy and out-of-range values through startup preparation.",
+    "test": "tests/issue-4461-queue-retry.test.mjs"
   },
   "src/lib/runtime/state-lock.mjs": {
     "digest": "65d9781e95a938fcc30e1e6b",
@@ -2164,14 +2184,14 @@
     "test": "tests/issue-4461-intake.test.mjs"
   },
   "src/lib/telegram/solve/queue.item.mjs": {
-    "digest": "9a1ed89175ee7723a9e92de9",
-    "reason": "The queue owns dispatch history. Missing launch evidence records a queue error while preserving the intake reservation. Reconcile once through the matching reserved session and a valid exit code. A journal failure leaves a reservation to reconcile after restart. Preserve legacy URL fallback for recorded launches only. Exercise duplicate and foreign completions.",
-    "test": "tests/issue-4461-queue-evidence.test.mjs"
+    "digest": "1493fe88f762bf1bded3ca72",
+    "reason": "The queue owns dispatch history. Missing launch evidence records a queue error while preserving the intake reservation. Reconcile once through the matching reserved session and a valid exit code. A journal failure leaves a reservation to reconcile after restart. Preserve legacy URL fallback for recorded launches only. Exercise duplicate and foreign completions. Decode a pending retry from its verified projection before adding the item. Reject invalid metadata without publishing raw waiting text to Telegram.",
+    "test": "tests/issue-4461-queue-retry.test.mjs"
   },
   "src/lib/telegram/solve/queue.mjs": {
-    "digest": "3728fe65719ef53cb00af29b",
-    "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too. Queue updates and failed launch notifications require the original task card ID. Do not resend on refusal. Require positive receipts across plain and isolated launch callbacks. Track only the generated exit marker. Keep conflicting responses out of started history and avoid duplicate dispatch while the launch is pending. Reconcile a matching observed completion and retain legacy lookup for prior launches.",
-    "test": "tests/issue-4461-queue-evidence.test.mjs"
+    "digest": "8fec7a5cd8152cf45c2567cd",
+    "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too. Queue updates and failed launch notifications require the original task card ID. Do not resend on refusal. Require positive receipts across plain and isolated launch callbacks. Track only the generated exit marker. Keep conflicting responses out of started history and avoid duplicate dispatch while the launch is pending. Reconcile a matching observed completion and retain legacy lookup for prior launches. Check typed preparation evidence before scheduling or exposing retry history. Confirm cleanup, enforce the six-attempt cap, respect cancellation and require the intake backoff reservation before requeueing.",
+    "test": "tests/issue-4461-queue-retry.test.mjs"
   },
   "src/lib/telegram/solve/queue.throttling.mjs": {
     "digest": "167d5ed4d0befb49a4432ee5",
@@ -2224,9 +2244,9 @@
     "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/lib/telegram/state/instance-state.mjs": {
-    "digest": "c769d44b5ae11277db88b1ca",
-    "reason": "Require the final queue write to succeed on a supervised transfer and retain best-effort shutdown for standalone bots. Restore a missing original command ID from the matched intake route and retain that ID independently of the status message in session snapshots. Test current and legacy records across solve, fix and task.",
-    "test": "tests/issue-4461-queue-evidence.test.mjs"
+    "digest": "37cc870f8b32710a98518e1b",
+    "reason": "Require the final queue write to succeed on a supervised transfer and retain best-effort shutdown for standalone bots. Restore a missing original command ID from the matched intake route and retain that ID independently of the status message in session snapshots. Test current and legacy records across solve, fix and task. Validate restored retry deadlines and project only known startup failures before enqueueing. The intake journal takes precedence over a stale queue snapshot.",
+    "test": "tests/issue-4461-queue-retry.test.mjs"
   },
   "src/lib/telegram/state/instance-status.mjs": {
     "digest": "b015bc85a82c1a8f2f6a79b8",

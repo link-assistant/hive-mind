@@ -167,8 +167,9 @@ export function parseQueueConfig(linoConfig) {
           }
         }
 
-        if (metricName && thresholdValue !== null) {
+        if (metricName && Number.isFinite(thresholdValue)) {
           const normalized = normalizeMetricName(metricName);
+          if (Object.hasOwn(Object.prototype, normalized)) continue;
           config[normalized] = {
             value: thresholdValue,
             strategy: validateStrategy(strategy),
@@ -373,8 +374,7 @@ export const DISPLAY_THRESHOLDS = {
  * @returns {string} Strategy ('reject', 'enqueue', 'dequeue-one-at-a-time')
  */
 export function getStrategy(metric) {
-  const threshold = QUEUE_CONFIG.thresholds[metric];
-  return threshold ? threshold.strategy : 'enqueue';
+  return Object.hasOwn(QUEUE_CONFIG.thresholds, metric) ? QUEUE_CONFIG.thresholds[metric].strategy : 'enqueue';
 }
 
 /**

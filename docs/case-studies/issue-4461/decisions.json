@@ -672,9 +672,9 @@
     "test": "tests/hive-manager-4095.test.mjs"
   },
   "src/hive-manager/index.d.mts": {
-    "digest": "309248992dd3bd456cc35a47",
-    "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics.",
-    "test": "tests/issue-4461-event-index.test.mjs"
+    "digest": "57440e3ece57e91c990f0d74",
+    "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics. IncidentBatchEntry.laterSucceeded only reports a later executed attempt with a zero launcher exit. The manager must retain failures and separate delivery and merge evidence.",
+    "test": "tests/hive-manager-4132.test.mjs"
   },
   "src/hive-manager/index.mjs": {
     "digest": "816cfab6cc18f950dacffa74",

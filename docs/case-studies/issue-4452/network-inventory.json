@@ -254,7 +254,7 @@
   "src/hive-manager/task/lifecycle.mjs": "fea677b05d8823d9 http=1 identity=1 image=8 manager=2",
   "src/hive-manager/task/list.mjs": "d6593616e51afca3 bot=1 dependency=4 manager=1 process=3",
   "src/hive-manager/task/recover-failed.mjs": "365d370a2e7e87e4 bot=2 dependency=6 identity=2 image=4 manager=4 process=2",
-  "src/hive-manager/task/recover-queue.mjs": "3d245ca50816a76e bot=1 dependency=1 identity=2 manager=1 process=2",
+  "src/hive-manager/task/recover-queue.mjs": "ade8e510839873e2 bot=3 dependency=1 identity=2 manager=1 process=2",
   "src/hive-manager/task/repair-records.mjs": "8cc6436df3671b2e dependency=2 identity=2 image=2 manager=3",
   "src/hive-manager/task/report-batch.mjs": "87a21674ed922f24 dependency=2 identity=2 manager=3",
   "src/hive-manager/task/report.mjs": "f05bf8712e2ddcef dependency=5 identity=3 image=1 manager=9",

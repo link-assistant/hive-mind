@@ -386,3 +386,32 @@ test('a missing launch session cannot hide an earlier failure or duplicate the s
     ['failed', 'succeeded']
   );
 });
+
+test('log preview keeps ambiguous matches apart from confirmed IDs, cancellations and unrelated commands', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'preview-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const target = 'https://github.com/org/repo';
+  const run = async (name, ...events) => {
+    const file = join(dir, name);
+    await writeFile(file, ['/queue: SolveQueue initialized with separate tool queues', ...events].map(event => '[VERBOSE] ' + event).join('\n'));
+    return file;
+  };
+  const queue = (id, url = target) => '/queue: Enqueued: [solve-' + id + '] ' + url + ' (queued) to codex queue';
+  const previous = await run('previous', queue('original'), queue('same'), queue('collision'), queue('ambiguous'), '/auth raw text: /auth ' + target + '3 sensitive-input', queue('local', target + '3'), '/queue: Cancelled queued item: ???');
+  const current = await run('current', queue('same'), queue('collision', target + '2'), queue('other', target + '3'), '/queue: Cancelled queued item: [solve-other] ' + target + '3 (cancelled) from codex queue', queue('maybe'));
+  const args = ['src/hive-manager/task/recover-queue.mjs', '--previous', previous, '--current', current];
+  const preview = JSON.parse(execFileSync(process.execPath, [...args, '--include-commands']));
+  assert.doesNotMatch(JSON.stringify(preview), /sensitive-input/);
+  assert.deepEqual(
+    preview.pending.map(entry => entry.id),
+    ['solve-local']
+  );
+  assert.deepEqual(
+    preview.unresolved.map(entry => entry.id),
+    ['solve-original', 'solve-collision', 'solve-ambiguous']
+  );
+  assert.match(preview.warnings.join(' '), /Unparsed queue event/);
+  assert.equal(preview.complete, false);
+  const safe = JSON.parse(execFileSync(process.execPath, args));
+  assert.ok([...safe.unresolved, ...safe.pending].every(entry => !('command' in entry)));
+});

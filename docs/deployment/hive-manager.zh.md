@@ -474,6 +474,8 @@ Control Center 集成可从 `@link-assistant/hive-mind/hive-manager` 使用 `pla
 
 重启后将前后两份详细日志保存到私有目录。重启前后用 `deploy logs --timestamps`、`--until` 和 `--since`。两份文件都须包含初始化队列的日志行。机器人完成对账后执行 `tasks recover-queue --previous previous.log --current current.log`。将候选项与实际队列、执行记录和依赖状态核对。
 
+检查 `pending` 和 `unresolved` 两个列表。后者列出 ID 冲突和可能使用其他 ID 的匹配项。即使文本相同，也可能是不同的请求。再次执行前请逐一核对持久化的接收记录。仅凭日志预览无法确认恢复是否完整。
+
 原请求留在获授权的聊天或受限本地副本中。本地复审时带 `--include-commands` 重新运行，保存输出时用 `umask 077` 创建文件。把匹配文本与原消息对照，并向请求方核实目标、工具、参数、提示和预期依赖。原文丢失或有歧义时，从授权聊天找回，或请请求方确认完整请求。通过该聊天只提交一次，并确认进入队列或执行存储。事故报告只使用执行及尝试标识和脱敏证据。原请求及队列日志限于受限审核资料。
 
 在 Linux Docker 主机上，`deploy docker-service live-restore` 检查守护进程不可用时容器能否继续运行。在带 `jq` 和 `flock` 的 systemd 主机，以 root 使用 `--apply`。命令验证并备份 `/etc/docker/daemon.json`、重载 `docker.service`，再核对运行中的守护进程。设置未生效即恢复旧文件。[Docker 实时恢复](https://docs.docker.com/engine/daemon/live-restore/)

@@ -100,6 +100,11 @@
     "reason": "Report router errors and correlate dropped records with original turns only when the same thread and turn are present. Omit raw IDs and arguments.",
     "test": "tests/issue-4461-actions.test.mjs"
   },
+  "src/hive-manager/task/recover-queue.mjs": {
+    "digest": "a7f45f40e09f339d1bdf4b12",
+    "reason": "Expose uncertain URL and identity matches separately, match cancellations by queue ID and exclude unrelated authentication commands from the local preview.",
+    "test": "tests/recovery-4446.test.mjs"
+  },
   "src/hive-manager/task/start-command-0.48.0-store.patch": {
     "digest": "2bfc62ec2abf89e7edd41fff",
     "upstream": "https://github.com/link-foundation/start/issues/300",

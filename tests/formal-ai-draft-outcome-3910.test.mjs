@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { draftRunLinks, stageDraftEvidence } from '../src/lib/github/automation/release/formal-ai-draft-evidence.mjs';
+import { draftRunLinks, readDraftSessionLog, stageDraftEvidence } from '../src/lib/github/automation/release/formal-ai-draft-evidence.mjs';
 import { findRepeatedFailure, formatRepeatedFailureReport, runOutcomeFromAnnotations } from '../src/lib/github/automation/formal-ai-draft-health.mjs';
 import { draftChangeEvidence, FINAL_OUTCOME_ANNOTATION, makeDraftOutcome, OUTCOME_ANNOTATION, OUTCOME_FILE, parseDraftOutcome, withActionsEvidence } from '../src/lib/github/automation/release/formal-ai-draft-outcome.mjs';
 import { DRAFT_FAILURE_ANNOTATION_TITLE } from '../src/lib/github/automation/formal-ai-draft.mjs';
@@ -35,6 +35,63 @@ test('October 30 replay keeps the missing effect, exit 5, external 403 and Actio
   assert.deepEqual(outcome.evidence.optional.failedDestinations, ['gist', 'repository']);
   assert.deepEqual(outcome.evidence.actions, { status: 'retained', url: artifact, sessionLogs: 1 });
   assert.deepEqual(outcome.links, { run, job });
+});
+
+test('draft artifacts and health must refer to the current run', () => {
+  for (const url of [artifact.replace('41081977243', '41081977244'), artifact.replace('hive-mind', 'other'), artifact.replace('github.com', 'example.org'), run + '/artifacts/0']) {
+    const result = withActionsEvidence(october, { status: 'success', url, sessionLogs: 1 });
+    assert.equal(result.evidence.actions.status, 'unavailable');
+    assert.equal(result.evidence.actions.url, null);
+  }
+  const annotated = { title: OUTCOME_ANNOTATION, message: JSON.stringify(october) };
+  const current = { html_url: run, status: 'completed', conclusion: 'failure' };
+  assert.equal(runOutcomeFromAnnotations({ ...current, html_url: run + '1' }, [annotated]).outcome, undefined);
+  assert.equal(runOutcomeFromAnnotations(current, [annotated, annotated]).outcome, undefined);
+  assert.equal(runOutcomeFromAnnotations(current, [annotated], { html_url: job + '1' }).outcome, undefined);
+});
+
+test('a signal, missing start, or an inconsistent task receipt cannot confirm an implementation', () => {
+  const source = 'a'.repeat(40);
+  const verification = { source, testedSource: source, checks: [{ id: 'ci', conclusion: 'success' }] };
+  const input = { verification, process: processResult(0), change: 'implementation_diff' };
+  for (const process of [
+    { started: false, exitCode: 0 },
+    { ...processResult(0), signal: 'SIGKILL' },
+  ]) {
+    const result = makeDraftOutcome({ ...input, process });
+    assert.equal(result.task.usefulChange, false);
+    assert.notEqual(result.task.acceptance, 'accepted');
+  }
+  const accepted = makeDraftOutcome(input);
+  assert.equal(accepted.task.acceptance, 'accepted');
+  assert.deepEqual(parseDraftOutcome(JSON.stringify(accepted)), accepted);
+  for (const altered of [
+    { ...accepted, process: processResult(1) },
+    { ...accepted, task: { ...accepted.task, verification: null } },
+    { ...october, task: { ...october.task, acceptance: 'accepted' } },
+  ]) {
+    assert.equal(parseDraftOutcome(JSON.stringify(altered)), null);
+  }
+  const duplicate = makeDraftOutcome({ ...input, verification: { ...verification, checks: verification.checks.concat(verification.checks) } });
+  assert.notEqual(duplicate.task.acceptance, 'accepted');
+});
+
+test('an incomplete job census cannot bind a single matching runner', async () => {
+  const env = { GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'link-assistant/hive-mind', GITHUB_RUN_ID: '41081977243', GITHUB_RUN_ATTEMPT: '2', RUNNER_NAME: 'worker' };
+  const match = { id: 42, runner_name: 'worker', status: 'in_progress' };
+  for (const pages of [[{ total_count: 2, jobs: [match] }], [{ jobs: [match] }, { message: 'unavailable' }], [{ jobs: [{ ...match, run_attempt: 1 }] }], null]) {
+    assert.deepEqual(await draftRunLinks(env, async () => pages), { run, job: null });
+  }
+});
+
+test('partial log boundaries do not manufacture a verdict', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'draft-edges-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const fake = '⚠️  Finished without changes';
+  const tail = fake + '\n' + 'x'.repeat(2 * 1024 * 1024 - Buffer.byteLength(fake + '\n'));
+  await writeFile(join(dir, 'solve-1.log'), 'x'.repeat(65536 - Buffer.byteLength(fake) - 1) + '\n' + fake + '-suffix\nquoted ' + tail);
+  const { log } = await readDraftSessionLog(dir);
+  assert.ok(!log.includes(fake));
 });
 
 test('health groups the capability gap even when optional upload results differ', () => {
@@ -172,6 +229,7 @@ test('the direct Formal AI workflow entry point publishes a consumable draft rec
       ...process.env,
       PATH: `${bin}:${process.env.PATH}`,
       RUNNER_TEMP: root,
+      HIVE_MIND_CI_RUN_URL: run,
       GITHUB_OUTPUT: join(root, 'output'),
       GITHUB_EVENT_NAME: 'issues',
       GITHUB_EVENT_PATH: event,

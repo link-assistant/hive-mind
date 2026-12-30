@@ -550,7 +550,7 @@
   "src/lib/github/automation/formal-ai-draft.mjs": "2407d3a9e3740916 dependency=2 hosting=4 http=5 identity=3 image=3 process=3",
   "src/lib/github/automation/links.mjs": "ade05b4af554196f attachment=2 hosting=4 http=3 identity=1 process=4",
   "src/lib/github/automation/release/formal-ai-draft-evidence.mjs": "4e33a6e129d10d9d agent=2 attachment=1 automation=1 dependency=4 hosting=2",
-  "src/lib/github/automation/release/formal-ai-draft-outcome.mjs": "edf85fa2208ed095 attachment=8 checks=2 hosting=2 http=1 identity=2 image=1 process=4",
+  "src/lib/github/automation/release/formal-ai-draft-outcome.mjs": "7b0e32937e815a3c attachment=11 automation=1 checks=4 hosting=2 http=1 identity=2 image=1 process=4",
   "src/lib/github/automation/release/format-release-notes.mjs": "2472bc57991f7718 http=1 package=3 process=1",
   "src/lib/github/automation/release/upload-assets.sh": "14fbbc941b475e4e attachment=3 hosting=3 identity=1",
   "src/lib/github/batch.mjs": "9534ee1c7b0cf0ee hosting=13 identity=3 package=1",

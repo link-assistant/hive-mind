@@ -101,7 +101,9 @@ export function observeLegacyDraftLog(text = '') {
   };
 }
 
-const verified = verification => commit(verification?.source) && verification.source === verification.testedSource && Array.isArray(verification.checks) && verification.checks.length > 0 && verification.checks.every(check => typeof check?.id === 'string' && check.id && check.conclusion === 'success');
+const passingChecks = checks => Array.isArray(checks) && checks.length > 0 && checks.every(check => typeof check?.id === 'string' && check.id.trim() === check.id && check.id && check.conclusion === 'success') && new Set(checks.map(check => check.id)).size === checks.length;
+const verified = verification => commit(verification?.source) && verification.source === verification.testedSource && passingChecks(verification.checks);
+const exited = result => result?.started === true && result.signal == null && Number.isSafeInteger(result.exitCode);
 
 /** Derive the primary classification before applying any publication receipt. */
 export function makeDraftOutcome({ target, attemptKind = 'first_attempt', process: processResult, runtime = {}, links = {}, infrastructure = {}, change = null, verification, taskFailure, deferral, session, log } = {}) {
@@ -125,9 +127,9 @@ export function makeDraftOutcome({ target, attemptKind = 'first_attempt', proces
   else if (taskFailure === 'compiler_failure' || legacyFailure === 'compiler_failure') code = 'compiler_failure';
   else if (verification?.failed === true || taskFailure === 'incorrect_implementation') code = 'incorrect_implementation';
   else if (taskFailure === 'tool_runtime_failure' || legacyFailure === 'tool_runtime_failure') code = 'tool_runtime_failure';
-  else if (attemptKind === 'continuation' && noDiff && verified(verification) && [0, EXIT_CODE_SOLVE_NO_CHANGES].includes(processResult?.exitCode)) code = 'verified_noop';
+  else if (attemptKind === 'continuation' && noDiff && exited(processResult) && verified(verification) && [0, EXIT_CODE_SOLVE_NO_CHANGES].includes(processResult?.exitCode)) code = 'verified_noop';
   else if (noChange || terminalState === 'planned_not_executed') code = 'no_requested_implementation';
-  else if (reliableDiff && processResult?.exitCode === 0) code = 'implementation_present';
+  else if (reliableDiff && exited(processResult) && processResult.exitCode === 0) code = 'implementation_present';
   else if (processResult?.exitCode === 0) code = 'unverified_effect';
   else code = 'unknown_failure';
 
@@ -159,17 +161,34 @@ export function makeDraftOutcome({ target, attemptKind = 'first_attempt', proces
 }
 
 export function withActionsEvidence(outcome, { status, url, sessionLogs = null }) {
-  const retained = status === 'success' && /^https:\/\/[^\s]+\/artifacts\/\d+$/u.test(url ?? '');
+  const retained = status === 'success' && matchesArtifact(outcome.links?.run, url) && (sessionLogs == null || (Number.isSafeInteger(sessionLogs) && sessionLogs >= 0));
   return {
     ...outcome,
     evidence: { ...outcome.evidence, actions: { status: retained ? 'retained' : status === 'failure' ? 'failed' : 'unavailable', url: retained ? url : null, sessionLogs: retained ? sessionLogs : null } },
   };
 }
 
+function matchesArtifact(run, url) {
+  return typeof run === 'string' && /^https:\/\/[\w.-]+(?::\d+)?\/[\w.-]+\/[\w.-]+\/actions\/runs\/[1-9]\d*$/u.test(run) && typeof url === 'string' && url.startsWith(run) && /^\/artifacts\/[1-9]\d*$/u.test(url.slice(run.length));
+}
+
+function consistentOutcome({ primary, task, process, infrastructure, evidence, links }) {
+  const implementation = primary.code === 'implementation_present';
+  const noop = primary.code === 'verified_noop';
+  const deferred = primary.code === 'deferred_before_effects';
+  if (task.usefulChange !== implementation || (task.acceptance === 'deferred') !== deferred) return false;
+  if (deferred && (process.started !== false || process.signal != null || process.exitCode != null || task.change != null || infrastructure.effectsClaimed !== false || !Array.isArray(infrastructure.prerequisites) || !infrastructure.prerequisites.length || !infrastructure.prerequisites.every(pendingPrerequisite))) return false;
+  if (evidence.actions?.status === 'retained' && !matchesArtifact(links.run, evidence.actions.url)) return false;
+  if (implementation && (!exited(process) || process.exitCode !== 0 || task.change !== 'implementation_diff' || !['accepted', 'unverified'].includes(task.acceptance))) return false;
+  if (noop && (task.attemptKind !== 'continuation' || !['empty_diff', 'diagnostics_only'].includes(task.change) || !exited(process) || ![0, EXIT_CODE_SOLVE_NO_CHANGES].includes(process.exitCode) || task.acceptance !== 'accepted')) return false;
+  if ((implementation || noop) && infrastructure.status !== 'available') return false;
+  return task.acceptance !== 'accepted' || ((implementation || noop) && commit(task.verification?.source) && passingChecks(task.verification.checks));
+}
+
 export function parseDraftOutcome(text) {
   try {
     const value = JSON.parse(text);
-    return value?.schema === OUTCOME_SCHEMA && Object.hasOwn(PRIMARY, value.primary?.code) && ['admission', 'setup', 'execution', 'verification'].includes(value.primary?.stage) && ['accepted', 'rejected', 'deferred', 'unverified'].includes(value.task?.acceptance) && value.process && value.solver && value.runtime && value.infrastructure && value.evidence && value.links ? value : null;
+    return value?.schema === OUTCOME_SCHEMA && Object.hasOwn(PRIMARY, value.primary?.code) && ['admission', 'setup', 'execution', 'verification'].includes(value.primary?.stage) && ['accepted', 'rejected', 'deferred', 'unverified'].includes(value.task?.acceptance) && value.process && value.solver && value.runtime && value.infrastructure && value.evidence && value.links && consistentOutcome(value) ? value : null;
   } catch {
     return null;
   }

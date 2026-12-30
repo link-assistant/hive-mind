@@ -1235,6 +1235,21 @@
     "reason": "Reduce each list page inside gh before buffering. Invalid pages, missing identifiers and incomplete ownership data must stop cleanup.",
     "test": "tests/issue-4441-preview.test.mjs"
   },
+  "src/lib/github/automation/formal-ai-draft-health.mjs": {
+    "digest": "541a1849de235ca3314ece24",
+    "reason": "Only a unique run-matched annotation and consistent job can provide structured health. Preserve legacy diagnostics separately, ignore cancellations and policy skips, and group failures independently of optional uploads.",
+    "test": "tests/formal-ai-draft-outcome-3910.test.mjs"
+  },
+  "src/lib/github/automation/release/formal-ai-draft-evidence.mjs": {
+    "digest": "50aa1e9401a0e652da8a979f",
+    "reason": "Treat partial or unreadable logs and small records as missing. Drop cut log lines, bind job links to complete attempt pages, atomically replace structured records, and exclude symlinks and failed sanitizations from staged evidence.",
+    "test": "tests/formal-ai-draft-outcome-3910.test.mjs"
+  },
+  "src/lib/github/automation/release/formal-ai-draft-outcome.mjs": {
+    "digest": "e01b056947dc4718f7f6accc",
+    "reason": "Diff, process, verification, prerequisites and external publication are independent. Reject incoherent success or deferral claims, missing or duplicate checks, and wrong-run artifact links. Keep prior compiler and optional upload failures separate from the terminal result.",
+    "test": "tests/formal-ai-draft-outcome-3910.test.mjs"
+  },
   "src/lib/github/ci/ci-unstarted-runs.mjs": {
     "digest": "3d4401e5ad12fdd15e9f2864",
     "reason": "Differentiate a provider capacity rejection from a scheduled job. A pending run with no job start is bounded separately.",

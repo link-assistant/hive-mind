@@ -54,10 +54,11 @@ export const normalizeErrorKey = message =>
  * @param {object[]} annotations the draft job's check-run annotations
  */
 export function runOutcomeFromAnnotations(run, annotations, job) {
-  const titled = title => (annotations || []).find(annotation => annotation.title === title)?.message ?? null;
-  const outcome = parseDraftOutcome(titled(FINAL_OUTCOME_ANNOTATION)) ?? parseDraftOutcome(titled(OUTCOME_ANNOTATION));
+  const entries = title => (annotations || []).filter(annotation => annotation.title === title);
+  const titled = title => (entries(title).length === 1 ? entries(title)[0].message : null);
+  const outcome = parseDraftOutcome(titled(entries(FINAL_OUTCOME_ANNOTATION).length ? FINAL_OUTCOME_ANNOTATION : OUTCOME_ANNOTATION));
   const common = { url: run.html_url, createdAt: run.created_at, status: run.status, conclusion: run.conclusion, decisionCode: titled(DRAFT_DECISION_ANNOTATION_TITLE) };
-  if (outcome) return { ...common, source: 'structured', outcome, jobUrl: job?.html_url ?? outcome.links.job };
+  if (outcome && outcome.links.run === run.html_url && (!job?.html_url || !outcome.links.job || job.html_url === outcome.links.job)) return { ...common, source: 'structured', outcome, jobUrl: job?.html_url ?? outcome.links.job };
   return { ...common, source: 'legacy-annotation', firstError: titled(DRAFT_FAILURE_ANNOTATION_TITLE), ...(job?.html_url ? { jobUrl: job.html_url } : {}) };
 }
 

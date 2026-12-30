@@ -43,7 +43,7 @@ export const sleep = interruptibleDelay;
 export const dockerText = async (run, args, { timeoutMs = DEFAULT_DOCKER_TIMEOUT_MS } = {}) => {
   const execute = timeout => run('docker', args, { encoding: 'utf8', timeout });
   const result = args[0] === 'pull' ? await retryNetwork(execute, { timeoutMs }) : await execute(timeoutMs);
-  if (result?.signal || (result?.code !== undefined && result.code !== 0)) throw Object.assign(new Error('Docker command failed'), { code: result.code, signal: result.signal, stdout: result.stdout, stderr: result.stderr });
+  if (result?.killed || result?.signal || (result?.code !== undefined && result.code !== 0)) throw Object.assign(new Error('Docker command failed'), { code: result.code, signal: result.signal, killed: result.killed, stdout: result.stdout, stderr: result.stderr });
   return String(result?.stdout ?? '').trim();
 };
 
@@ -88,7 +88,7 @@ export const dockerErrorMessage = error => maskDockerArgvSecrets(error?.stderr?.
  */
 export const inspectDockerContainer = async (name, { run = execFileAsync, timeoutMs } = {}) => {
   try {
-    const raw = await dockerText(run, ['inspect', name, '--format', '{{.State.Running}}|{{.Config.Image}}|{{.Image}}|{{.State.Status}}'], { timeoutMs });
+    const raw = await dockerText(run, ['inspect', name, '--type=container', '--format', '{{.State.Running}}|{{.Config.Image}}|{{.Image}}|{{.State.Status}}'], { timeoutMs });
     const [running, image, imageDigest, status, extra] = raw.split('|');
     if (!['true', 'false'].includes(running) || !image || !imageDigest || extra !== undefined || (status !== undefined && !LIVE_CONTAINER_STATUSES.has(status) && !['exited', 'dead', 'removing'].includes(status))) throw new Error('Invalid Docker inspect response');
     return { exists: true, running: running === 'true', status: status || null, image: image || null, imageDigest: imageDigest || null };
@@ -113,7 +113,7 @@ export const readDockerImageDigest = async (image, { run = execFileAsync, timeou
 /** A container's IPv4 address on one named network, or null when it has none. */
 export const readDockerContainerAddress = async (containerName, network, { run = execFileAsync, timeoutMs } = {}) => {
   try {
-    return (await dockerText(run, ['inspect', containerName, '--format', `{{with index .NetworkSettings.Networks "${network}"}}{{.IPAddress}}{{end}}`], { timeoutMs })) || null;
+    return (await dockerText(run, ['inspect', containerName, '--type=container', '--format', `{{with index .NetworkSettings.Networks "${network}"}}{{.IPAddress}}{{end}}`], { timeoutMs })) || null;
   } catch {
     return null;
   }

@@ -199,7 +199,7 @@ const streamDockerLogsToFile = async (args, filePath, { spawnImpl = spawn, timeo
 /** When Docker says the container started; null when it cannot be read. */
 const readContainerStartedAt = async (containerName, { run, timeoutMs }) => {
   try {
-    const startedAt = await dockerText(run, ['inspect', containerName, '--format', '{{.State.StartedAt}}'], { timeoutMs });
+    const startedAt = await dockerText(run, ['inspect', containerName, '--type=container', '--format', '{{.State.StartedAt}}'], { timeoutMs });
     return startedAt && !startedAt.startsWith('0001-') ? startedAt : null;
   } catch {
     return null;

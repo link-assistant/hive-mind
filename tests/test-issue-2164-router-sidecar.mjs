@@ -171,6 +171,7 @@ const makeDocker = ({ tokenSubject = 'aaaaaaaa-0000-4000-8000-00000000000a', liv
       return { stdout: 'container-id\n' };
     }
     if (verb === 'inspect') {
+      assertEqual(args.includes('--type=container'), true, 'sidecar probes must only inspect containers');
       if (args[1] === ROUTER_SIDECAR_CONTAINER_NAME) {
         if (!containerRunning) throw Object.assign(new Error('No such object'), { code: 1, stderr: 'Error: No such object: ' + args[1] });
         // The primary-network read (issue #2190) asks for NetworkMode alone; a

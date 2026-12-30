@@ -434,8 +434,8 @@
     "test": "tests/issue-3785-capability-lifecycle-state.test.mjs"
   },
   "scripts/lib/capability-lifecycle-state.mjs": {
-    "digest": "21916beb6c5c48c3455fa09d",
-    "reason": "Capability fixture scans propagate invalid state instead of treating malformed plugin data as empty. Canonical comparisons require file identity except explicit restore and append cases. The isolated restart requires an exclusive grant, matching token ID, revocation and confirmed last release.",
+    "digest": "cd137fcaaa5e3a2b67073c3e",
+    "reason": "Capability fixture scans propagate invalid state instead of treating malformed plugin data as empty. Canonical comparisons require file identity except explicit restore and append cases. The isolated restart requires an exclusive grant, matching token ID, revocation and confirmed last release. Emit only fixed Router failure stages. Raw Docker diagnostics can include the signing secret.",
     "test": "tests/issue-3785-capability-lifecycle-state.test.mjs"
   },
   "scripts/lib/changeset-file.mjs": {
@@ -2244,8 +2244,8 @@
     "test": "tests/issue-4461-sidecar-removal.test.mjs"
   },
   "src/lib/docker/sidecar.mjs": {
-    "digest": "d1599f99da35000d4c3c588f",
-    "reason": "Router and Formal AI lease owners propagate uncertain container and image reads, preserve existing grants on failed state reads, and require network isolation readback and matching volume names. Optional IP lookup may defer to service DNS. Docker effect helpers return false on failure. Periodic reconciliation serializes ticks, logs failures and retries on the next interval.",
+    "digest": "d6d38c93e0c8623a8ab8881d",
+    "reason": "Router and Formal AI lease owners propagate uncertain container and image reads, preserve existing grants on failed state reads, and require network isolation readback and matching volume names. Optional IP lookup may defer to service DNS. Docker effect helpers return false on failure. Periodic reconciliation serializes ticks, logs failures and retries on the next interval. Scope status and address reads to containers because the Router network already owns the name during startup. Killed commands cannot certify absence or success.",
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/task-memory.mjs": {
@@ -2265,7 +2265,7 @@
   },
   "src/lib/formal-ai/sidecar-logs.mjs": {
     "digest": "813f5e2a4973f39f8421a372",
-    "reason": "Failed probes are unknown and a complete read can include genuine stderr. Retain a private streamed log only on clean exit. Link without replacing a previous capture, prune only recognized regular archives and return cleanup warnings separately. Keep zero honors the operator opt-out. The startup reader converts Docker stderr to text before deciding whether to append it. Empty output is normal and the command-stream suite checks against raw stream truthiness.",
+    "reason": "Failed probes are unknown and a complete read can include genuine stderr. Retain a private streamed log only on clean exit. Link without replacing a previous capture, prune only recognized regular archives and return cleanup warnings separately. Keep zero honors the operator opt-out. The startup reader converts Docker stderr to text before deciding whether to append it. Empty output is normal and the command-stream suite checks against raw stream truthiness. Scope start-time evidence to a container even when other resource kinds share its name.",
     "test": "tests/issue-4461-sidecar-log.test.mjs"
   },
   "src/lib/formal-ai/sidecar.mjs": {
@@ -3238,13 +3238,13 @@
     "test": "tests/issue-4461-router-archive.test.mjs"
   },
   "src/lib/router/sidecar.mjs": {
-    "digest": "e33727632718fbbf62cce962",
-    "reason": "Validate shared history under the storage lock and retain unverified data on failure. Stop only a labelled and idle router, recheck by ID before removal and preserve conflicting launches. Require attachment before issuing a task credential. Storage, health and token failures abort issuance. Keep the audit volume during recovery. Issuance requires one formatted token with a usable subject for revocation. An unrecognized or lost reply stops launch with no credential in diagnostics. Check for a surviving lease before retry. Logged success is optional and a rejected sink cannot suppress the issued token. External tokens have no local revocation guarantee. Provider registration diagnostics use a fixed event without reading the argument array containing credentials, including on fallback after a sink failure.",
+    "digest": "67c39c84cace2f3185bd0e04",
+    "reason": "Validate shared history under the storage lock and retain unverified data on failure. Stop only a labelled and idle router, recheck by ID before removal and preserve conflicting launches. Require attachment before issuing a task credential. Storage, health and token failures abort issuance. Keep the audit volume during recovery. Issuance requires one formatted token with a usable subject for revocation. An unrecognized or lost reply stops launch with no credential in diagnostics. Check for a surviving lease before retry. Logged success is optional and a rejected sink cannot suppress the issued token. External tokens have no local revocation guarantee. Provider registration diagnostics use a fixed event without reading the argument array containing credentials, including on fallback after a sink failure. Restrict network mode and IP inspection to the container even when a network shares its name.",
     "test": "tests/issue-4461-router-grants.test.mjs"
   },
   "src/lib/router/storage-contract.mjs": {
     "digest": "86ba8a578b549cd28ec2cf86",
-    "reason": "Admission accepts only the documented resource overrides. Reject conflicting mounts, credentials, identities, malformed inspect data and uncertain storage without echoing raw environment values. Reuse the same mount proof for contract admission and later evidence access.",
+    "reason": "Admission accepts only the documented resource overrides. Reject conflicting mounts, credentials, identities, malformed inspect data and uncertain storage without echoing raw environment values. Reuse the same mount proof for contract admission and later evidence access. Storage admission reads only a container and refuses a same-named network.",
     "test": "tests/issue-3785-router-storage.test.mjs"
   },
   "src/lib/router/task-auth.mjs": {

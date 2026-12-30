@@ -213,3 +213,15 @@ test('synthetic proxy refuses ambiguous CONNECT authorities even on vendor hosts
     assert.equal(status, 502);
   }
 });
+
+test('Router lifecycle identifies a failed stage without printing Docker or token diagnostics', async () => {
+  const { exerciseRouterLease } = await import('../scripts/lib/capability-lifecycle-state.mjs');
+  for (const [message, stage] of [
+    ['Router internal network attachment failed: private-canary', 'internal network'],
+    ['Router token issuance failed (private-canary)', 'token issuance'],
+    ['private-canary', 'unclassified'],
+  ]) {
+    const router = { acquireRouterSidecar: async () => ({ error: message }) };
+    await assert.rejects(exerciseRouterLease(router, {}), error => error.message.includes(stage) && !error.message.includes('private-canary'));
+  }
+});

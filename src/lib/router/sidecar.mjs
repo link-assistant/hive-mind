@@ -258,7 +258,7 @@ export const resolveRouterUpstreamNetwork = (env = process.env) => {
  */
 export const readRouterSidecarPrimaryNetwork = async ({ containerName = ROUTER_SIDECAR_CONTAINER_NAME, run = execFileAsync, timeoutMs } = {}) => {
   try {
-    return (await dockerText(run, ['inspect', containerName, '--format', '{{.HostConfig.NetworkMode}}'], { timeoutMs })) || null;
+    return (await dockerText(run, ['inspect', containerName, '--type=container', '--format', '{{.HostConfig.NetworkMode}}'], { timeoutMs })) || null;
   } catch {
     return null;
   }
@@ -633,7 +633,7 @@ export const readRouterCaCertificate = async ({ containerName = ROUTER_SIDECAR_C
  */
 export const readRouterNetworkIp = async ({ containerName = ROUTER_SIDECAR_CONTAINER_NAME, network = ROUTER_SIDECAR_NETWORK_NAME, run = execFileAsync, timeoutMs } = {}) => {
   try {
-    const address = await dockerText(run, ['inspect', '--format', `{{ with index .NetworkSettings.Networks "${network}" }}{{ .IPAddress }}{{ end }}`, containerName], { timeoutMs });
+    const address = await dockerText(run, ['inspect', '--type=container', '--format', `{{ with index .NetworkSettings.Networks "${network}" }}{{ .IPAddress }}{{ end }}`, containerName], { timeoutMs });
     return /^\d{1,3}(\.\d{1,3}){3}$/.test(address) ? address : null;
   } catch {
     return null;

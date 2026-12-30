@@ -114,7 +114,7 @@ test('resume-all distinguishes an empty inventory from partial or duplicate reco
 
 import { EventEmitter } from 'node:events';
 import { watchRouterTaskContainer } from '../src/lib/router/task-isolation.mjs';
-import { reconcileSidecarLeases, readSidecarState } from '../src/lib/docker/sidecar.mjs';
+import { inspectDockerContainer, reconcileSidecarLeases, readSidecarState } from '../src/lib/docker/sidecar.mjs';
 import { inspectDockerContainerState as inspectStatus } from '../src/lib/sessions/monitor/status-query.mjs';
 import { inspectDockerContainerState as inspectControl, killDockerContainer } from '../src/lib/docker/container-control.mjs';
 
@@ -507,5 +507,21 @@ test('Docker daemon volume get errors only confirm absence of the exact inspecte
     if (Object.keys(extra).length) await assert.rejects(pending);
     else assert.deepEqual(await pending, { created: true });
     assert.equal(creates, Object.keys(extra).length ? 0 : 1);
+  }
+});
+
+test('the same-named Router network exists before the first sidecar container', async () => {
+  const name = 'hive-mind-router';
+  const run = async (_, args) => {
+    if (!args.includes('--type=container')) throw Object.assign(new Error('network matched'), { code: 1, stderr: 'template parsing error: no State field on network' });
+    throw Object.assign(new Error('missing'), { code: 1, stderr: 'Error: No such container: ' + name });
+  };
+  assert.equal((await inspectDockerContainer(name, { run })).exists, false);
+  for (const problem of [
+    { code: 1, stderr: 'permission denied' },
+    { code: 1, stderr: 'No such network: ' + name },
+    { code: 1, stderr: 'No such container: ' + name, killed: true },
+  ]) {
+    await assert.rejects(inspectDockerContainer(name, { run: async () => problem }), /inspect/);
   }
 });

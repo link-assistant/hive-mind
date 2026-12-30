@@ -205,7 +205,7 @@ export const createDockerSimulator = ({ images = {}, pull = {}, health = DEFAULT
   const inspectContainer = args => {
     const container = simulator.containers.get(args[1]);
     if (!container) fail(`Error: No such object: ${args[1]}`);
-    const format = args[3] ?? '';
+    const format = args[args.indexOf('--format') + 1] ?? '';
     if (format.includes('State.StartedAt')) return container.startedAt ?? '0001-01-01T00:00:00Z';
     if (format.includes('NetworkSettings.Networks')) return container.networks.get(format.match(/"([^"]+)"/)?.[1] ?? '') ?? '';
     return `${container.running}|${container.image}|${container.imageDigest}`;

@@ -44,7 +44,7 @@ export const ROUTER_STORAGE_INSPECT_FORMAT = '{"env":{{json .Config.Env}},"mount
 export async function verifyRouterSidecarStorage({ run, timeoutMs, containerName = ROUTER_SIDECAR_CONTAINER_NAME, codexMounts = [], recordConversations = false, user } = {}) {
   const refused = { valid: false, error: 'Router durable data/audit storage could not be verified; no task token was issued. Inspect the sidecar environment and its persistent volume.' };
   try {
-    const raw = await dockerText(run, ['inspect', containerName, '--format', ROUTER_STORAGE_INSPECT_FORMAT], { timeoutMs });
+    const raw = await dockerText(run, ['inspect', containerName, '--type=container', '--format', ROUTER_STORAGE_INSPECT_FORMAT], { timeoutMs });
     if (raw.length > 256 * 1024) return refused;
     const inspected = JSON.parse(raw);
     if (!Array.isArray(inspected.env) || inspected.env.length > 256 || !inspected.env.every(value => typeof value === 'string')) return refused;

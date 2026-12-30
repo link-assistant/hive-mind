@@ -159,7 +159,21 @@ export function assertNoCapabilityTraffic(traffic, phase) {
 // must revoke its own token and confirm the Router actually stopped.
 export async function exerciseRouterLease(router, options) {
   const lease = await router.acquireRouterSidecar(options);
-  if (lease.error !== null || !lease.tokenId || !lease.token?.startsWith('la_sk_') || lease.leaseCount !== 1) throw new Error('P6: Router acquire did not confirm an exclusive grant (see the private log)');
+  if (lease.error !== null) {
+    // Only emit fixed categories. Docker failures can echo the signing secret.
+    const stages = [
+      [/^Router internal network attachment/, 'internal network'],
+      [/^router sidecar could not be connected/, 'upstream network'],
+      [/^router sidecar did not become healthy/, 'health'],
+      [/^Router durable data/, 'storage'],
+      [/^(Router token issuance|Unexpected token format)/, 'token issuance'],
+      [/^no vendor credential/, 'credential mounts'],
+      [/^could not pull router image/, 'image pull'],
+    ];
+    const stage = stages.find(([pattern]) => pattern.test(lease.error))?.[1] ?? 'unclassified';
+    throw new Error('P6: Router acquire failed during ' + stage);
+  }
+  if (!lease.tokenId || !lease.token?.startsWith('la_sk_') || lease.leaseCount !== 1) throw new Error('P6: Router acquire did not confirm an exclusive grant');
   const released = await router.releaseRouterSidecar({ ...options, expectedTokenId: lease.tokenId });
   if (released.revoked !== true || released.leaseCount !== 0 || released.stopped !== true) throw new Error('P6: Router release did not confirm revocation and shutdown');
 }

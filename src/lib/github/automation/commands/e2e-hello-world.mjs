@@ -88,7 +88,7 @@ try {
       issueUrl = parseIssueUrl(created.stdout);
       if (created.code !== 0 || !issueUrl) throw new Error('create-test-repo.mjs did not produce a task issue');
       const parsed = parseIssue(issueUrl);
-      resource = { repository: parsed.repository, issueNumber: parsed.number, issueUrl, branches: [] };
+      resource = { repository: parsed.repository, issueNumber: parsed.number, issueUrl, branches: [], tips: {} };
     }
   }
   const { repository, number: issueNumber } = parseIssue(issueUrl);
@@ -119,6 +119,7 @@ try {
     if (resource) {
       resource.pullRequestNumber = pullRequest.number;
       resource.branches.push(pullRequest.headRefName);
+      resource.tips[pullRequest.headRefName] = pullRequest.headRefOid;
     }
     const changes = await ghList(`repos/${repository}/pulls/${pullRequest.number}/files?per_page=100`);
     files = changes.map(file => file.filename);
@@ -190,6 +191,7 @@ try {
         if (found) {
           resource.pullRequestNumber = found.number;
           resource.branches.push(found.headRefName);
+          resource.tips[found.headRefName] = found.headRefOid;
         }
       } catch (error) {
         evidence.cleanupDiscoveryError = error.message;

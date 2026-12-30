@@ -151,10 +151,11 @@ test('an orphan fixture contains only the README and persists partial resources'
     resources = [];
   const api = async (endpoint, options) => {
     calls.push({ endpoint, ...options });
-    return endpoint.endsWith('/issues') ? { number: 7, html_url: 'https://github.com/o/r/issues/7' } : { sha: 'fixture' };
+    if (endpoint.endsWith('/refs')) return { ref: options.body.ref, object: { sha: options.body.sha } };
+    return endpoint.endsWith('/issues') ? { number: 7, html_url: 'https://github.com/o/hive-mind-e2e/issues/7' } : { sha: 'a'.repeat(40) };
   };
   const fixture = await createBranchFixture({ repository: 'o/hive-mind-e2e', env: { ENABLE_REAL_GITHUB_E2E: 'true', HIVE_MIND_FIXTURE_REPOSITORY: 'o/hive-mind-e2e' }, baseBranch: 'e2e/hello-world/1/agent-formal-ai', readme: 'task', title: 'Hello', body: 'body', api, runGh: async args => assert.ok(!args.includes('--force')), onResource: resource => resources.push(globalThis.structuredClone(resource)) });
-  assert.deepEqual(calls.find(call => call.endpoint.endsWith('/git/trees')).body, { tree: [{ path: 'README.md', mode: '100644', type: 'blob', sha: 'fixture' }] });
+  assert.deepEqual(calls.find(call => call.endpoint.endsWith('/git/trees')).body, { tree: [{ path: 'README.md', mode: '100644', type: 'blob', sha: 'a'.repeat(40) }] });
   assert.deepEqual(calls.find(call => call.endpoint.endsWith('/git/commits')).body.parents, []);
   assert.ok(resources[0].branches.includes(fixture.baseBranch));
   assert.equal(fixture.issueNumber, 7);
@@ -164,11 +165,13 @@ test('an orphan fixture contains only the README and persists partial resources'
 test('cleanup tries every resource even after one API error', async () => {
   const calls = [];
   const { errors } = await cleanupBranchFixture(
-    { repository: 'o/r', pullRequestNumber: 2, issueNumber: 1, branches: ['base', 'head'] },
+    { repository: 'o/r', pullRequestNumber: 2, issueNumber: 1, branches: ['base', 'head'], tips: { base: 'a'.repeat(40), head: 'a'.repeat(40) } },
     {
       api: async (endpoint, options) => {
+        if (options.method === 'GET') return calls.some(([path]) => path.endsWith(endpoint.split('/matching-refs/')[1])) ? [[]] : [[{ ref: 'refs/' + endpoint.split('/matching-refs/')[1], object: { sha: 'a'.repeat(40) } }]];
         calls.push([endpoint, options.method]);
         if (endpoint.includes('/pulls/')) throw new Error('403');
+        if (options.method === 'PATCH') return { number: 1, state: 'closed' };
       },
     }
   );
@@ -323,4 +326,16 @@ test('a failed or wrong-owner organization lookup cannot authorize disposable re
     assert.deepEqual(result, { canCreateRepositories: false, canDeleteRepositories: false });
   }
   assert.deepEqual(await probe({ ok: true, status: 200, json: async () => ({ login: 'Org' }) }), { canCreateRepositories: true, canDeleteRepositories: true });
+});
+
+test('an issue receipt from another repository never becomes a fixture cleanup target', async () => {
+  let saved;
+  const repository = 'o/hive-mind-e2e';
+  const api = async (endpoint, { body }) => {
+    if (endpoint.endsWith('/issues')) return { number: 4, html_url: 'https://github.com/another/project/issues/4' };
+    if (endpoint.endsWith('/refs')) return { ref: body.ref, object: { sha: body.sha } };
+    return { sha: 'a'.repeat(40) };
+  };
+  await assert.rejects(createBranchFixture({ repository, env: { ENABLE_REAL_GITHUB_E2E: 'true', HIVE_MIND_FIXTURE_REPOSITORY: repository }, baseBranch: 'e2e/hello-world/1/agent', api, runGh: async () => {}, onResource: r => (saved = r) }), /issue receipt/);
+  assert.equal(saved.issueNumber, undefined);
 });

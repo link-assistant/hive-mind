@@ -2438,7 +2438,7 @@
   },
   "src/lib/github/automation/commands/e2e-hello-world.mjs": {
     "digest": "c1eb87f05b4cd4d4e0618715",
-    "reason": "Separate image and setup failures from model evaluation. Preserve partial resource identities for cleanup and fail on retained branches. Guard the final exit status against a failed solve or workflow. Matrix tests use fixtures, live creation requires opt-in. Compare exact installed version before invoking solve. Read every PR page, validate same repository and base, recheck the head against the checkout and changed file count, and fail when cleanup discovery is uncertain.",
+    "reason": "Separate image and setup failures from model evaluation. Preserve partial resource identities for cleanup and fail on retained branches. Guard the final exit status against a failed solve or workflow. Matrix tests use fixtures, live creation requires opt-in. Compare exact installed version before invoking solve. Read every PR page, validate same repository and base, recheck the head against the checkout and changed file count, and fail when cleanup discovery is uncertain. Carry the observed solver revision into cleanup to detect name reuse, including rediscovery after a failed run.",
     "test": "tests/e2e-hello-world-matrix-2319.test.mjs"
   },
   "src/lib/github/automation/commands/e2e-matrix-schedule.mjs": {
@@ -2493,6 +2493,11 @@
     "digest": "0bfcb2eb85d4248d46d7e1bd",
     "reason": "Reduce each list page inside gh before buffering. Invalid pages, missing identifiers and incomplete ownership data must stop cleanup.",
     "test": "tests/issue-4441-preview.test.mjs"
+  },
+  "src/lib/github/automation/fixtures/task-fixture.mjs": {
+    "digest": "0b86a13ce4e59c8901de1ad4",
+    "reason": "Require disposable repository authorization and matching object, branch and issue receipts. Persist partial ownership before dependent writes. Validate closures and read matching refs before and after deletion. An inaccessible list or changed tip is uncertain. Report rule retention separately and keep trying independent resources.",
+    "test": "tests/task-fixture-cleanup-2324.test.mjs"
   },
   "src/lib/github/automation/formal-ai-draft-checks.mjs": {
     "digest": "8b7721e7dd75a056ebf65cde",

@@ -93,7 +93,9 @@ test('fixture authorization precedes GitHub writes and partial resources survive
   const calls = [];
   const api = async (path, options) => {
     calls.push([path, options.method]);
-    return { sha: 'fixture' };
+    if (options.method === 'GET') return calls.some(([, method]) => method === 'DELETE') ? [[]] : [[{ ref: 'refs/' + path.split('/matching-refs/')[1], object: { sha: 'a'.repeat(40) } }]];
+    if (path.endsWith('/refs')) return { ref: options.body.ref, object: { sha: options.body.sha } };
+    return { sha: 'a'.repeat(40) };
   };
   const args = { repository, baseBranch: 'e2e/integration/token/feedback-lines', api, runGh: async () => assert.fail('unexpected label write') };
   for (const env of [{}, { ...allowed, ENABLE_REAL_GITHUB_E2E: '' }, { ...allowed, GITHUB_REPOSITORY: repository }, { ...allowed, HIVE_MIND_FIXTURE_REPOSITORY: 'link-assistant/hive-mind' }]) {
@@ -113,7 +115,7 @@ test('fixture authorization precedes GitHub writes and partial resources survive
     /interrupted/
   );
   assert.deepEqual((await cleanupBranchFixture(saved, { api })).errors, []);
-  assert.deepEqual(calls.at(-1), ['repos/' + repository + '/git/refs/heads/' + args.baseBranch, 'DELETE']);
+  assert.deepEqual(calls.at(-2), ['repos/' + repository + '/git/refs/heads/' + args.baseBranch, 'DELETE']);
 });
 
 test('unreadable comments and a later page with an acceptance hold both prevent readiness', async () => {

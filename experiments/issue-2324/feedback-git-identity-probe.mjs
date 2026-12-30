@@ -48,15 +48,17 @@ const exportsFor = {
   'node:timers/promises': { setTimeout: async () => {} },
   '../src/lib/github/automation/actions.mjs': {
     gh: async () => {},
-    ghApi: async endpoint => (endpoint.endsWith('/pulls') ? { number: 2, html_url: 'https://github.com/fixture/task/pull/2' } : { sha: 'fixture', object: { sha: 'fixture' } }),
+    ghApi: async endpoint => (endpoint.endsWith('/pulls') ? { number: 2, html_url: 'https://github.com/fixture/task/pull/2' } : { sha: 'a'.repeat(40), object: { sha: 'a'.repeat(40) } }),
   },
   '../src/lib/github/automation/fixtures/task-fixture.mjs': {
     disposableTarget,
     fixtureBranch: () => 'e2e/integration/fixture',
-    createBranchFixture: async ({ repository, baseBranch }) => ({ repository, baseBranch, issueNumber: 1, branches: [baseBranch] }),
+    createBranchFixture: async ({ repository, baseBranch }) => ({ repository, baseBranch, issueNumber: 1, branches: [baseBranch], tips: { [baseBranch]: 'a'.repeat(40) } }),
     cleanupBranchFixture: resource =>
       cleanupBranchFixture(resource, {
         api: async (endpoint, options) => {
+          if (options.method === 'GET') return !scenario ? [[]] : [[{ ref: 'refs/' + endpoint.split('/matching-refs/')[1], object: { sha: 'a'.repeat(40) } }]];
+          if (options.method === 'PATCH') return { state: 'closed', number: Number(endpoint.split('/').at(-1)) };
           if (!scenario || options.method !== 'DELETE') return;
           throw new Error(scenario === 'cleanup-failure' ? 'HTTP 403: Resource not accessible' : 'HTTP 422: Repository rule violations found: Cannot delete this branch');
         },

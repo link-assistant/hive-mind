@@ -559,7 +559,7 @@
   "src/lib/github/automation/fixtures/e2e-workflow.mjs": "93c5891d250e9a53 automation=1 checks=4 dependency=1 hosting=3",
   "src/lib/github/automation/fixtures/hello-world-task.mjs": "28bf061ab21e74a3 http=1",
   "src/lib/github/automation/fixtures/pages.mjs": "0549efca132e21c2 automation=1 hosting=2",
-  "src/lib/github/automation/fixtures/task-fixture.mjs": "4dd5803179578ad5 automation=1 dependency=1 hosting=4 identity=2",
+  "src/lib/github/automation/fixtures/task-fixture.mjs": "51b7b02b60f4b013 automation=1 dependency=1 hosting=4 identity=2",
   "src/lib/github/automation/formal-ai-draft-checks.mjs": "1025b7acf88c501f checks=3",
   "src/lib/github/automation/formal-ai-draft-health.mjs": "4742dd3c1564ae16 http=1 identity=1 process=2",
   "src/lib/github/automation/formal-ai-draft.mjs": "2407d3a9e3740916 dependency=2 hosting=4 http=5 identity=3 image=3 process=3",

@@ -27,10 +27,14 @@
 // issue #1955 class of false positive where a tool echoes a command's stdout that
 // merely mentions the phrase.
 
+import { sanitizeTerminalText } from '../../../logging/sanitize/credential-sanitization-core.mjs';
 import { isENOSPC } from '../../../../lib.mjs';
 
 export const getTerminalEventCompletionHealth = ({ eventCounts = {}, terminalEventTypes = ['result'], hadActivity = false, diskEvidenceTexts = [] } = {}) => {
-  const terminalCount = terminalEventTypes.reduce((sum, type) => sum + (eventCounts[type] || 0), 0);
+  const terminalCount = terminalEventTypes.reduce((sum, type) => {
+    const count = eventCounts && Object.hasOwn(eventCounts, type) ? eventCounts[type] : 0;
+    return Number.isSafeInteger(count) && count > 0 ? sum + count : sum;
+  }, 0);
 
   // Only flag a run that did work but never reached its terminal event. A run
   // with no activity at all is handled separately by each tool (e.g. gemini's
@@ -38,9 +42,17 @@ export const getTerminalEventCompletionHealth = ({ eventCounts = {}, terminalEve
   const incompleteSession = hadActivity && terminalCount === 0;
 
   const diskEvidence = [];
-  for (const { source, text } of diskEvidenceTexts) {
-    if (text && isENOSPC(text)) {
-      diskEvidence.push({ source, text: String(text).replace(/\s+/g, ' ').trim().slice(0, 300) });
+  for (const record of Array.isArray(diskEvidenceTexts) ? diskEvidenceTexts : []) {
+    const { source, text } = record ?? {};
+    const message = typeof text === 'string' ? text : text?.message;
+    if ((typeof message === 'string' && isENOSPC(message)) || text?.code === 'ENOSPC') {
+      diskEvidence.push({
+        source: typeof source === 'string' ? sanitizeTerminalText(source) : 'unknown',
+        text: sanitizeTerminalText(typeof message === 'string' ? message : 'ENOSPC')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 300),
+      });
     }
   }
   const diskPressureDetected = diskEvidence.length > 0;

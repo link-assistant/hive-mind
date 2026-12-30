@@ -1923,6 +1923,16 @@
     "reason": "Provider launch owns the settings snapshot. Only optional ENOENT permits defaults. Bound descriptor reads to 1 MiB and reject unstable, invalid, deeply nested or missing selected settings before effects. Docker has one 30 s installation attempt with staged size, process, input and installed digest evidence. On refusal or uncertainty keep the gate closed, report the safe cause and reconcile the container before retry. The file remains mutable after verification. Share the bounded regular-file reader with MCP and Claude preparation.",
     "test": "tests/issue-4461-provider-settings.test.mjs"
   },
+  "src/lib/agents/tools/runtime/retry-progress.mjs": {
+    "digest": "8817e2d0346c81388568e7b5",
+    "reason": "Provider stream observation is local to the tool attempt. Reject failed, cancelled, synthetic and malformed work before replenishing the outage allowance or signaling worker progress. Only a real recovery resets consecutive counts. The caller awaits verbose recovery logging and owns cancellation.",
+    "test": "tests/issue-4461-retry-evidence.test.mjs"
+  },
+  "src/lib/agents/tools/runtime/run-health.mjs": {
+    "digest": "ac635cc7cf03b87fd1d95804",
+    "reason": "Gemini and Qwen completion requires positive own terminal counts after activity. Invalid counts leave work interrupted. Sanitize disk diagnostics before truncation and ignore malformed entries, never promote echoed disk text to a failure or trigger another effect. The adapter owns terminal reporting.",
+    "test": "tests/issue-4461-retry-evidence.test.mjs"
+  },
   "src/lib/agents/tools/runtime/uncommitted-changes.mjs": {
     "digest": "9d63a537caa09a3e6ba9f095",
     "reason": "Bound each Git attempt and reject failed or truncated reads. Only commit on the named branch after checking both workspace and nested changes. Validate parent, remote ref and remaining work. If a push response is lost, check its effect once before reporting the outcome.",

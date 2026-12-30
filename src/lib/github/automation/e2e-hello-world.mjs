@@ -18,6 +18,7 @@
  * @see docs/MODEL-SPECIFIC-BEHAVIOURS.md
  */
 
+import { validItemNumber, validPath } from '../../git-hosting/hosts.mjs';
 import { stripVTControlCharacters } from 'node:util';
 import { generatedEvidencePaths } from './fixtures/e2e-generated-evidence.mjs';
 import { isIssuePullRequestHead } from './formal-ai-draft.mjs';
@@ -66,7 +67,7 @@ export function parseIssueUrl(output) {
  */
 export function parseIssue(issueUrl) {
   const match = /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/issues\/(\d+)$/.exec(String(issueUrl ?? ''));
-  if (!match) throw new Error(`expected a github.com issue URL, received ${JSON.stringify(issueUrl)}`);
+  if (!match || !validPath(match[1]) || !validPath(match[2]) || !validItemNumber(match[3])) throw new Error('expected a github.com issue URL');
   return { owner: match[1], repo: match[2], repository: `${match[1]}/${match[2]}`, number: Number(match[3]) };
 }
 
@@ -85,9 +86,23 @@ export function buildE2eSolveArgv({ issueUrl, tool, model, logDir, baseBranch } 
 
 /** Find the newest pull request for the matrix row's dedicated test issue. */
 export function selectPullRequest(pullRequests, issueNumber) {
-  const matches = (Array.isArray(pullRequests) ? pullRequests : []).filter(pr => isIssuePullRequestHead(pr?.headRefName, issueNumber));
+  if (!Array.isArray(pullRequests) || pullRequests.some(pr => !Number.isSafeInteger(pr?.number) || pr.number <= 0 || !pr.headRefName) || new Set(pullRequests.map(pr => pr.number)).size !== pullRequests.length) throw new Error('Invalid matrix pull request inventory');
+  const matches = pullRequests.filter(pr => isIssuePullRequestHead(pr?.headRefName, issueNumber));
   if (matches.length === 0) return null;
   return matches.reduce((newest, pr) => (Number(pr.number) > Number(newest.number) ? pr : newest));
+}
+
+/** Restrict generated workflow execution and cleanup to the fixture repository and base. */
+export function matrixPullRequest(rows, repository, issueNumber, baseBranch) {
+  const candidates = rows.map(pr => ({ number: pr.number, headRefName: pr.head?.ref, headRefOid: pr.head?.sha, baseRefName: pr.base?.ref, isDraft: pr.draft, state: pr.state?.toUpperCase(), title: pr.title, body: pr.body, url: pr.html_url, source: pr.head?.repo?.full_name }));
+  const selected = selectPullRequest(candidates, issueNumber);
+  if (!selected) return null;
+  if (selected.source?.toLowerCase() !== repository.toLowerCase() || (baseBranch && selected.baseRefName !== baseBranch) || !/^[a-f0-9]{40}$/.test(selected.headRefOid) || selected.url !== 'https://github.com/' + repository + '/pull/' + selected.number) throw new Error('Unverified matrix pull request identity');
+  return selected;
+}
+
+export function verifyMatrixHead(pr, current, checkout = pr.headRefOid) {
+  if (current?.number !== pr.number || current.head?.sha !== pr.headRefOid || current.head?.ref !== pr.headRefName || current.base?.ref !== pr.baseRefName || checkout !== pr.headRefOid) throw new Error('Matrix pull request changed during verification');
 }
 
 const WORKFLOW_FILE = /^\.github\/workflows\/[^/]+\.ya?ml$/;

@@ -60,6 +60,11 @@
     "reason": "Build and verify the chosen Docker variant without a replacement CLI argument. A failed verification fails the job.",
     "test": "tests/upstream-agents.mjs"
   },
+  ".github/workflows/e2e-hello-world-matrix.yml": {
+    "digest": "70168cb5c845187bb515e008",
+    "reason": "Explicit dispatch or repository opt-in controls live spending. Require shipped version and both metadata and per-row artifacts. Independent bounded jobs continue after another model fails and preserve diagnostics unless cancelled.",
+    "test": "tests/e2e-matrix-harness-3332.test.mjs"
+  },
   ".github/workflows/formal-ai-draft.yml": {
     "digest": "a9fd999b8e2074cccf8336b0",
     "reason": "Formal AI separates health, credential resolution, draft launch and evidence. Preserve original SHA and workflow dispatch receipts across jobs and require the reporter to reject uncertain checks. The attempt deadline reserves evidence time and cancelled work is not relaunched.",
@@ -2373,6 +2378,11 @@
     "reason": "Exclude agent scratch paths while preserving intended files. Reject unverified publication and keep the checkout on push failure. Isolate each recovery index and use a conditional local ref update. Reject missing or truncated inventories and malformed object IDs. A successful push needs matching remote readback. Uncertainty retains local work without another write. Report failed logging separately. Accept an explicit unknown transport outcome for readback without inventing a cause.",
     "test": "tests/failure-auto-commit-direct-to-pr-branch-4252.test.mjs"
   },
+  "src/lib/git/fresh-clone.mjs": {
+    "digest": "c6e29db36c63383f9339a5fc",
+    "reason": "Refuse symlink and nonempty clone targets before starting. Preserve failed checkouts with a same-filesystem rename before allowing a transport retry. Retain all files and propagate preparation and preservation errors.",
+    "test": "tests/network-clone-4335.test.mjs"
+  },
   "src/lib/git/hooks-preflight.mjs": {
     "digest": "285790a6dd2dfb5e1c903a01",
     "reason": "Report missing tools, inactive checkout hooks, bypass settings and unreadable Git configuration without executing hook content or inferring validation from PATH.",
@@ -2427,9 +2437,14 @@
     "test": "tests/formal-ai-draft-checks-3248.test.mjs"
   },
   "src/lib/github/automation/commands/e2e-hello-world.mjs": {
-    "digest": "a92d24e8f8681123805d714a",
-    "reason": "Separate image and setup failures from model evaluation. Preserve partial resource identities for cleanup and fail on retained branches. Guard the final exit status against a failed solve or workflow. Matrix tests use fixtures, live creation requires opt-in.",
+    "digest": "c1eb87f05b4cd4d4e0618715",
+    "reason": "Separate image and setup failures from model evaluation. Preserve partial resource identities for cleanup and fail on retained branches. Guard the final exit status against a failed solve or workflow. Matrix tests use fixtures, live creation requires opt-in. Compare exact installed version before invoking solve. Read every PR page, validate same repository and base, recheck the head against the checkout and changed file count, and fail when cleanup discovery is uncertain.",
     "test": "tests/e2e-hello-world-matrix-2319.test.mjs"
+  },
+  "src/lib/github/automation/commands/e2e-matrix-schedule.mjs": {
+    "digest": "ce05c746179127621594a9ed",
+    "reason": "Optional version lookups are logged without replacing the pin. Only successful main completion triggers release testing. Require every passing model job and metadata naming that run to suppress the scheduled matrix. Unusable artifacts leave the run eligible.",
+    "test": "tests/e2e-matrix-schedule-2324.test.mjs"
   },
   "src/lib/github/automation/commands/formal-ai-draft-checks.mjs": {
     "digest": "b26aa72e378d8e111e173c04",
@@ -2463,6 +2478,16 @@
     "digest": "1b7c86ff74e127ff0afe239c",
     "reason": "GitHub dispatch links must agree with repository and positive run ID. Fallback listings require a unique branch, revision, event, workflow and time match. Reject ambiguous or mismatched runs.",
     "test": "tests/formal-ai-draft-checks-3248.test.mjs"
+  },
+  "src/lib/github/automation/e2e-hello-world.mjs": {
+    "digest": "2ff92ad437d83098a2dacc22",
+    "reason": "Reject ambiguous issue identifiers, malformed inventories, foreign heads and changing checkouts. Missing PR, wrong diff, draft state, placeholder, workflow or model failure remains a negative result with separate harness evidence.",
+    "test": "tests/e2e-hello-world-matrix-2319.test.mjs"
+  },
+  "src/lib/github/automation/fixtures/e2e-matrix-harness.mjs": {
+    "digest": "ac70fa6b9c029cd30ecbba65",
+    "reason": "Reject absent, duplicate or contradictory image version declarations. Report upstream release disagreement without overriding the shipped version. Staged execution and workflow rejection feed harness results separately from generated output.",
+    "test": "tests/e2e-matrix-harness-3332.test.mjs"
   },
   "src/lib/github/automation/fixtures/pages.mjs": {
     "digest": "0bfcb2eb85d4248d46d7e1bd",

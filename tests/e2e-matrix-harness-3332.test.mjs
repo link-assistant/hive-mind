@@ -158,7 +158,26 @@ test('the matrix workflow builds and checks the shipped version from prepare', (
   const workflow = readFileSync('.github/workflows/e2e-hello-world-matrix.yml', 'utf8');
   assert.match(workflow, /FORMAL_AI_VERSION: \$\{\{ needs\.prepare\.outputs\.formal_ai_tag \}\}/);
   assert.match(workflow, /E2E_FORMAL_AI_TAG: \$\{\{ needs\.prepare\.outputs\.formal_ai_tag \}\}/);
+  assert.equal(workflow.match(/if-no-files-found: error/g)?.length, 2);
   assert.match(workflow, /GITHUB_STEP_SUMMARY|shipped Formal AI/i);
   const schedule = readFileSync('src/lib/github/automation/commands/e2e-matrix-schedule.mjs', 'utf8');
   assert.match(schedule, /readShippedFormalAiVersion/);
+});
+
+test('duplicate declarations cannot confirm a shipped version', () => {
+  assert.throws(() => resolveShippedFormalAiVersion({ pin: '1.2.3', dockerfiles: { Dockerfile: 'ARG FORMAL_AI_VERSION=1.2.3\nARG FORMAL_AI_VERSION=1.2.30' } }), /ambiguous/);
+});
+
+test('reject a version prefix before running the paid matrix session', async t => {
+  const { mkdtemp, rm, writeFile, readFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = await mkdtemp(join(tmpdir(), 'matrix-banner-'));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  await writeFile(join(dir, 'docker'), '#!/bin/sh\ncase "$*" in *--version) echo "formal-ai 1.2.30";; *) echo unexpected > "$E2E_LOG_DIR/session"; exit 1;; esac\n', { mode: 0o700 });
+  await writeFile(join(dir, 'gh'), '#!/bin/sh\necho "[]"\n', { mode: 0o700 });
+  assert.throws(() => execFileSync(process.execPath, ['scripts/e2e-hello-world.mjs', '--tool', 'agent', '--model', 'formal-ai', '--issue', ISSUE_URL], { env: { PATH: dir, E2E_LOG_DIR: dir, E2E_FORMAL_AI_TAG: 'v1.2.3' }, stdio: 'pipe' }));
+  const report = JSON.parse(await readFile(join(dir, 'result.json'), 'utf8'));
+  assert.match(report.error, /does not contain the shipped/);
+  await assert.rejects(readFile(join(dir, 'session')), { code: 'ENOENT' });
 });

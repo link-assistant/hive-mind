@@ -72,6 +72,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: e2e-matrix-metadata
+          if-no-files-found: error
           path: ${{ runner.temp }}/e2e-metadata
           retention-days: 90
 
@@ -175,5 +176,5 @@ jobs:
         with:
           name: e2e-hello-world-${{ matrix.tool }}-${{ matrix.artifact_model || matrix.model }}
           path: ${{ runner.temp }}/e2e-hello-world-logs
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30

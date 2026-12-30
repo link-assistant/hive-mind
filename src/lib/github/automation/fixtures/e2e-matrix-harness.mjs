@@ -33,7 +33,7 @@ export const normalizeFormalAiVersion = version =>
     .trim()
     .replace(/^v/, '') || null;
 
-const DOCKERFILE_FORMAL_AI_ARG = /^ARG FORMAL_AI_VERSION=(\S+)\s*$/m;
+const DOCKERFILE_FORMAL_AI_ARG = /^ARG FORMAL_AI_VERSION=(\S+)[ \t]*$/gm;
 
 /**
  * The Formal AI version Hive Mind ships: the bootstrap pin, which every image
@@ -48,7 +48,10 @@ export function resolveShippedFormalAiVersion({ pin = FORMAL_AI_BOOTSTRAP_VERSIO
   const shipped = normalizeFormalAiVersion(pin);
   if (!/^\d+\.\d+\.\d+$/.test(shipped || '')) throw new Error(`Unexpected shipped Formal AI version: ${pin}`);
   const disagreements = Object.entries(dockerfiles)
-    .map(([name, text]) => [name, DOCKERFILE_FORMAL_AI_ARG.exec(String(text ?? ''))?.[1] ?? null])
+    .map(([name, text]) => {
+      const declarations = [...String(text ?? '').matchAll(DOCKERFILE_FORMAL_AI_ARG)];
+      return [name, declarations.length === 1 ? declarations[0][1] : null];
+    })
     .filter(([, arg]) => normalizeFormalAiVersion(arg) !== shipped)
     .map(([name, arg]) => `${name} ARG FORMAL_AI_VERSION=${arg ?? 'missing'}`);
   if (disagreements.length) throw new Error(`The shipped Formal AI version is ambiguous: src/lib/formal-ai/version.mjs pins ${shipped} but ${disagreements.join(', ')}. Align them before running the matrix.`);

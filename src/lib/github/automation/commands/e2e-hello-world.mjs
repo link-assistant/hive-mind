@@ -1,19 +1,20 @@
 #!/usr/bin/env node
 /** Run, verify and clean one Hello World matrix row; artifacts survive cleanup. */
 import { retryFreshClone, preservePartialClone } from '../../../git/fresh-clone.mjs';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { buildDockerArgv } from '../formal-ai-draft.mjs';
-import { buildE2eSolveArgv, evaluateE2eRun, formatE2eReport, parseIssue, parseIssueUrl, selectPullRequest } from '../e2e-hello-world.mjs';
+import { buildE2eSolveArgv, evaluateE2eRun, formatE2eReport, parseIssue, parseIssueUrl, matrixPullRequest, verifyMatrixHead } from '../e2e-hello-world.mjs';
 import { helloWorldReadme, helloWorldIssue } from '../fixtures/hello-world-task.mjs';
 import { disposableTarget, createBranchFixture, cleanupBranchFixture, fixtureBranch } from '../fixtures/task-fixture.mjs';
 import { verifyGeneratedWorkflow } from '../fixtures/e2e-workflow.mjs';
 import { detectWorkflowPushRejection, splitE2eVerdict, stagedWorkflowExecution, stagedWorkflowTarget, workflowDirectoryForLayer, workflowPushRejectionResult } from '../fixtures/e2e-matrix-harness.mjs';
-import { gh, ghApi, ghJson, ghList } from '../actions.mjs';
+import { gh, ghApi, ghList } from '../actions.mjs';
 import { collectGeneratedEvidence } from '../fixtures/e2e-generated-evidence.mjs';
 import { AGENT_PROVIDER_MODEL_OVERLAYS } from '../../../agents/model-overlay.mjs';
 import { agentModels } from '../../../../models/catalog.mjs';
@@ -100,26 +101,28 @@ try {
   if (dryRun) process.exit(0);
   const version = await run('docker', ['run', '--rm', '--entrypoint', 'formal-ai', image, '--version'], 'image-version.log');
   evidence.formalAiVersion = version.stdout.trim();
-  if (version.code !== 0 || (evidence.formalAiTag && !version.stdout.includes(evidence.formalAiTag.replace(/^v/, '')))) throw new Error(`Task image does not contain the shipped Formal AI ${evidence.formalAiTag} (found ${evidence.formalAiVersion || 'none'})`);
+  const installed = /^(?:formal-ai )?(\d+\.\d+\.\d+)$/.exec(evidence.formalAiVersion)?.[1];
+  if (version.code !== 0 || !installed || (evidence.formalAiTag && installed !== evidence.formalAiTag.replace(/^v/, ''))) throw new Error(`Task image does not contain the shipped Formal AI ${evidence.formalAiTag} (found ${evidence.formalAiVersion || 'none'})`);
   harness.push({ name: 'task image runs the shipped Formal AI', ok: true, reason: evidence.formalAiVersion || 'unknown' });
   const session = await run('docker', dockerArgv, 'solve.log');
   evidence.solveExitCode = session.code;
   const solveLogPath = join(hostLogDir, 'solve.log');
   const solveLog = existsSync(solveLogPath) ? readFileSync(solveLogPath, 'utf8') : '';
-  pullRequest = selectPullRequest(await ghJson(['pr', 'list', '--repo', repository, '--state', 'all', '--limit', '100', '--json', 'number,headRefName,isDraft,state,title,body,url,headRefOid,baseRefName']), issueNumber);
+  pullRequest = matrixPullRequest(await ghList(`repos/${repository}/pulls?state=all&per_page=100`), repository, issueNumber, baseBranch);
   let files = [];
   let generatedEvidence = null;
   let execution = { mode: 'none', checks: [], workflowLog: '' };
   const comments = [];
   if (pullRequest) {
     evidence.pullRequestUrl = pullRequest.url;
+    evidence.headSha = pullRequest.headRefOid;
     if (resource) {
       resource.pullRequestNumber = pullRequest.number;
       resource.branches.push(pullRequest.headRefName);
     }
     const changes = await ghList(`repos/${repository}/pulls/${pullRequest.number}/files?per_page=100`);
     files = changes.map(file => file.filename);
-    generatedEvidence = await collectGeneratedEvidence({ changes, issueNumber, pullRequest, tool, model, version: typeof evidence.formalAiVersion === 'string' ? evidence.formalAiVersion.replace(/^formal-ai /, '') : null, readBlob: sha => ghApi(`repos/${repository}/git/blobs/${sha}`), readTree: sha => ghApi(`repos/${repository}/git/trees/${sha}?recursive=1`) });
+    generatedEvidence = await collectGeneratedEvidence({ changes, issueNumber, pullRequest, tool, model, version: installed, readBlob: sha => ghApi(`repos/${repository}/git/blobs/${sha}`), readTree: sha => ghApi(`repos/${repository}/git/trees/${sha}?recursive=1`) });
     const workflows = files.filter(file => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(file));
     const staged = workflowDir === '.github/workflows/' ? [] : files.filter(file => file.startsWith(workflowDir) && /^[^/]+\.ya?ml$/.test(file.slice(workflowDir.length)));
     // act runs each workflow from a clone of the head branch; a staged workflow is copied into place first.
@@ -127,6 +130,8 @@ try {
       workspace = await mkdtemp(join(tmpdir(), 'hive-e2e-act-'));
       await retryFreshClone(workspace, () => gh(['repo', 'clone', repository, workspace, '--', '--branch', pullRequest.headRefName, '--single-branch', '--depth', '1'], { transientMaxAttempts: 1, beforeRateLimitRetry: () => preservePartialClone(workspace) }));
       const event = { action: 'synchronize', number: pullRequest.number, pull_request: await ghApi(`repos/${repository}/pulls/${pullRequest.number}`), repository: await ghApi(`repos/${repository}`) };
+      const checkout = await promisify(execFile)('git', ['-C', workspace, 'rev-parse', 'HEAD'], { timeout: 10_000 });
+      verifyMatrixHead(pullRequest, event.pull_request, checkout.stdout.trim());
       const eventPath = join(hostLogDir, 'pull-request-event.json');
       writeFileSync(eventPath, JSON.stringify(event));
       const results = [];
@@ -150,6 +155,9 @@ try {
       });
     else if (staged.length) execution = stagedWorkflowExecution(await runAct(staged.map(source => ({ source, target: stagedWorkflowTarget(source) }))), staged);
     for (const number of [pullRequest.number, issueNumber]) comments.push(...(await ghList(`repos/${repository}/issues/${number}/comments?per_page=100`)).map(comment => comment.body));
+    const current = await ghApi(`repos/${repository}/pulls/${pullRequest.number}`);
+    verifyMatrixHead(pullRequest, current);
+    if (!Number.isSafeInteger(current.changed_files) || current.changed_files !== new Set(files).size || current.changed_files !== files.length) throw new Error('Incomplete matrix file inventory');
   }
   // A workflow a later push did deliver is not missing (#3332).
   const rejection = detectWorkflowPushRejection(solveLog, { files: pullRequest ? files : null });
@@ -178,13 +186,14 @@ try {
   if (resource && !keep) {
     if (!resource.pullRequestNumber && resource.issueNumber) {
       try {
-        const found = selectPullRequest(await ghJson(['pr', 'list', '--repo', resource.repository, '--state', 'open', '--limit', '100', '--json', 'number,headRefName']), resource.issueNumber);
+        const found = matrixPullRequest(await ghList(`repos/${resource.repository}/pulls?state=open&per_page=100`), resource.repository, resource.issueNumber, resource.baseBranch);
         if (found) {
           resource.pullRequestNumber = found.number;
           resource.branches.push(found.headRefName);
         }
       } catch (error) {
         evidence.cleanupDiscoveryError = error.message;
+        evidence.passed = false;
       }
     }
     const cleanup = await cleanupBranchFixture(resource);

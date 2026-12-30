@@ -42,7 +42,9 @@ if (process.env.GITHUB_EVENT_NAME === 'schedule') {
       const { jobs } = await ghJson(['run', 'view', String(run.databaseId), '--repo', repository, '--json', 'jobs']);
       if (!E2E_MATRIX.every(({ tool, model }) => jobs.some(job => job.name === `${tool} / ${model}` && job.status === 'completed' && job.conclusion === 'success'))) continue;
       await gh(['run', 'download', String(run.databaseId), '--repo', repository, '--name', 'e2e-matrix-metadata', '--dir', directory]);
-      previousTag = JSON.parse(readFileSync(join(directory, 'matrix.json'), 'utf8')).formalAiTag;
+      const tested = JSON.parse(readFileSync(join(directory, 'matrix.json'), 'utf8'));
+      if (String(tested.runId) !== String(run.databaseId) || !/^v?\d+\.\d+\.\d+$/.test(tested.formalAiTag)) throw new Error('Missing or mismatched matrix run metadata');
+      previousTag = tested.formalAiTag;
       break;
     } catch (error) {
       console.log(`Run ${run.databaseId} has no usable tested-tag artifact: ${error.message}`);

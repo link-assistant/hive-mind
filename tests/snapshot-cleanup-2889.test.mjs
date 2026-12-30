@@ -4,6 +4,7 @@
  * snapshot images, and Telegram notices for every stage.
  * @hive-mind-test-suite default
  */
+import { snapshotDocker, originalId } from './helpers/snapshot-docker.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -122,19 +123,24 @@ test('the replaced original is removed only after the snapshot container started
 });
 
 test('removeReplacedResumeOriginal removes only the confirmed original, without force', async () => {
-  const calls = [];
-  const run = async (cmd, args) => calls.push([cmd, ...args]);
-  const result = { mode: 'docker-snapshot', sessionName: 'c1-resume-1', previousSessionName: 'c1', snapshotImage: 'start-command-resume/c1:1' };
-  assert.equal((await removeReplacedResumeOriginal(result, { originalName: 'c1', run })).removed, true);
-  assert.deepEqual(calls, [['docker', 'rm', 'c1']]);
+  const result = { uuid: 'exec', mode: 'docker-snapshot', sessionName: 'c1-resume-1', previousSessionName: 'c1', snapshotImage: 'start-command-resume/c1:1' };
+  const { run, actions } = snapshotDocker(result);
+  const options = { originalName: 'c1', originalId, executionUuid: 'exec', run };
+  for (const scenario of [{ changed: 'A /tmp/work/.git/refs/heads/task' }, { source: { id: 'f'.repeat(64) } }, { replacement: { uuid: 'other' } }, { replacement: { state: 'created' } }, { restarted: true }]) {
+    const docker = snapshotDocker(result, scenario);
+    assert.equal((await removeReplacedResumeOriginal(result, { ...options, run: docker.run })).removed, false);
+    assert.deepEqual(docker.actions, []);
+  }
+  assert.equal((await removeReplacedResumeOriginal(result, options)).removed, true);
+  assert.deepEqual(actions, [['rm', '--', originalId]]);
   for (const bad of [
     { ...result, mode: 'docker-start' },
     { ...result, previousSessionName: 'other' },
     { ...result, sessionName: 'c1' },
   ]) {
-    assert.equal((await removeReplacedResumeOriginal(bad, { originalName: 'c1', run })).removed, false);
+    assert.equal((await removeReplacedResumeOriginal(bad, options)).removed, false);
   }
-  assert.equal(calls.length, 1);
+  assert.equal(actions.length, 1);
 });
 
 test('snapshot images of a finished task are derived from the container chain and removed', async () => {

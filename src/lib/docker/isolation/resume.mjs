@@ -25,6 +25,7 @@
  * @see https://github.com/link-foundation/start/issues/162
  */
 
+import { verifySnapshotCleanup } from './snapshot-proof.mjs';
 import { probeCommand } from '../../runtime/probe-deadline.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { describeChildExit } from '../../runtime/child-exit.mjs';
@@ -68,26 +69,20 @@ export async function checkResumedDockerStartup(containerName, { verbose = false
 }
 
 /** Remove the derived artifacts of a confirmed failed snapshot resume. */
-export async function cleanupFailedResumeSnapshot(result, { verbose = false, run = execFileAsync } = {}) {
-  const { sessionName, previousSessionName, snapshotImage, mode } = result || {};
-  // Do not force removal: a racing restart or an image still referenced by
-  // another container must survive. Never remove the original or base image.
-  if (mode !== 'docker-snapshot' || !sessionName || sessionName === previousSessionName || !/-resume-\d+$/.test(sessionName) || !/^start-command-resume\/[^\s:]+:\d+$/.test(snapshotImage || '')) {
-    return { success: false, error: `Retained resume artifacts: container ${sessionName || '(unknown)'}, image ${snapshotImage || '(unknown)'}; no confirmed snapshot-derived pair.` };
+export async function cleanupFailedResumeSnapshot(result, { originalName, originalId, executionUuid, verbose = false, run = execFileAsync } = {}) {
+  const failure = reason => ({ success: false, error: `Cleanup unconfirmed for container ${result?.sessionName || '(unknown)'}, image ${result?.snapshotImage || '(unknown)'}: ${reason}.` });
+  try {
+    const proof = await verifySnapshotCleanup(result, { originalName, originalId, executionUuid, run, failed: true });
+    if (!proof) return failure('snapshot identity, startup failure or preservation unverified');
+    const { stdout } = await run('docker', ['rm', '--', proof.id]);
+    if (stdout.trim() !== proof.id) return failure('missing container removal receipt');
+    const removal = await run('docker', ['image', 'rm', '--', proof.image]);
+    if (!removal.stdout.split(/\r?\n/).includes('Deleted: ' + proof.image)) return failure('missing image removal receipt');
+    if (verbose) console.log('[VERBOSE] Removed failed resume', proof.id, proof.image);
+    return { success: true, error: null };
+  } catch (error) {
+    return failure(error?.code || error?.name);
   }
-  const errors = [];
-  for (const [label, args] of [
-    [`container ${sessionName}`, ['rm', sessionName]],
-    [`image ${snapshotImage}`, ['image', 'rm', snapshotImage]],
-  ]) {
-    try {
-      await run('docker', args);
-      if (verbose) console.log(`[VERBOSE] Removed failed resume ${label}`);
-    } catch (error) {
-      errors.push(`Could not remove ${label}: ${error?.message || error}`);
-    }
-  }
-  return { success: errors.length === 0, error: errors.join('; ') || null };
 }
 
 /** Strategies `$ --resume` can pick, mirroring upstream `ResumeMode`. */

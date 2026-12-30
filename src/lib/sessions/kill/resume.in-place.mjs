@@ -290,6 +290,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   // unbounded. A `docker-start` resume restarts the same container, whose
   // HostConfig (with the `docker update` limits) Docker keeps.
   let resourceLimitReapplyError = null;
+  const cleanupOptions = { originalName: decision.containerName, originalId: sessionInfo.observedContainerId, executionUuid: sessionInfo.executionUuid, verbose };
   const resumedContainer = result.sessionName || decision.containerName;
   if (limited && result.mode !== RESUME_MODES.DOCKER_START && resumedContainer && typeof runner?.applyDockerContainerResourceLimits === 'function') {
     const requested = sessionInfo?.containerResourceLimits?.requested || {};
@@ -309,7 +310,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
       let cleanup = { success: false, error: `Retained resume container ${resumedContainer} and snapshot image ${result.snapshotImage || '(none reported)'}.` };
       if (result.mode === RESUME_MODES.DOCKER_SNAPSHOT && typeof runner?.cleanupFailedResumeSnapshot === 'function') {
         try {
-          cleanup = await runner.cleanupFailedResumeSnapshot(result, { verbose });
+          cleanup = await runner.cleanupFailedResumeSnapshot(result, cleanupOptions);
         } catch (error) {
           cleanup.error += ` Cleanup failed: ${error?.message || error}`;
         }
@@ -323,7 +324,9 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   // file of the stopped original; keeping the original doubles the disk used.
   let originalRemoved = false;
   if (result.mode === RESUME_MODES.DOCKER_SNAPSHOT && typeof runner?.removeReplacedResumeOriginal === 'function') {
-    const removal = await Promise.resolve(runner.removeReplacedResumeOriginal(result, { originalName: decision.containerName, verbose })).catch(error => ({ removed: false, error: error?.message || String(error) }));
+    const removal = await Promise.resolve()
+      .then(() => runner.removeReplacedResumeOriginal(result, cleanupOptions))
+      .catch(error => ({ removed: false, error: error?.message || String(error) }));
     originalRemoved = removal?.removed === true;
     if (originalRemoved) console.log(`[session-kill-resume] Removed ${decision.containerName}: its files continue in ${resumedContainer} (image ${result.snapshotImage || 'unknown'})`);
     else console.warn(`[session-kill-resume] ${removal?.error || `Kept ${decision.containerName}.`}`);

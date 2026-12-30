@@ -2,6 +2,7 @@
  * Bounded Docker startup inspection and removal of failed resume artifacts.
  * @hive-mind-test-suite default
  */
+import { snapshotDocker, originalId, resumedId, imageId } from './helpers/snapshot-docker.mjs';
 import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -66,20 +67,24 @@ test('an unavailable Docker inspect does not start duplicate work', async () => 
   assert.equal(result.failed, false);
 });
 
-const snapshot = { mode: 'docker-snapshot', sessionName: 'original-resume-1', previousSessionName: 'original', snapshotImage: 'start-command-resume/original:1' };
+const snapshot = { uuid: 'exec', mode: 'docker-snapshot', sessionName: 'original-resume-1', previousSessionName: 'original', snapshotImage: 'start-command-resume/original:1' };
 
 test('cleanup removes only the returned derived container and then its image', async () => {
-  const calls = [];
-  const result = await startup.cleanupFailedResumeSnapshot(snapshot, {
-    run: async (binary, args) => {
-      calls.push({ binary, args });
-      return { stdout: '' };
-    },
-  });
+  const options = { originalId, executionUuid: 'exec', originalName: 'original' };
+  for (const scenario of [{ changed: 'A /tmp/work/dirty' }, { replacement: { code: 0 } }, { replacement: { tag: 'other:1' } }, { source: { uuid: 'other' } }, { restarted: true }]) {
+    const docker = snapshotDocker(snapshot, { ...scenario, failed: true });
+    assert.equal((await startup.cleanupFailedResumeSnapshot(snapshot, { ...options, run: docker.run })).success, false);
+    assert.deepEqual(docker.actions, []);
+  }
+  const missing = snapshotDocker(snapshot, { failed: true, unconfirmed: true });
+  assert.equal((await startup.cleanupFailedResumeSnapshot(snapshot, { ...options, run: missing.run })).success, false);
+  assert.deepEqual(missing.actions, [['rm', '--', resumedId]]);
+  const { run, actions } = snapshotDocker(snapshot, { failed: true });
+  const result = await startup.cleanupFailedResumeSnapshot(snapshot, { ...options, run });
   assert.equal(result.success, true);
-  assert.deepEqual(calls, [
-    { binary: 'docker', args: ['rm', 'original-resume-1'] },
-    { binary: 'docker', args: ['image', 'rm', 'start-command-resume/original:1'] },
+  assert.deepEqual(actions, [
+    ['rm', '--', resumedId],
+    ['image', 'rm', '--', imageId],
   ]);
 });
 

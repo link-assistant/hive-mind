@@ -26,18 +26,20 @@ export async function verifyDisposableLayer({ sessionInfo, statusResult, exitCod
   try {
     const generation = await inspect();
     if (!generation) return;
-    const current = async () => {
-      if (inspectingLayer) return false;
-      inspectingLayer = true;
-      try {
-        const { stdout, stderr } = await run('docker', ['container', 'diff', '--', id], options);
-        return stdout === '' && !stderr && (await inspect()) === generation;
-      } finally {
-        inspectingLayer = false;
-      }
-    };
+    const current = () => unchangedDockerLayer(id, run, async () => (await inspect()) === generation);
     if (await current()) return { id, name, uuid, exitCode, current };
   } catch (error) {
     if (verbose) console.warn('[session-monitor] Docker preservation check unavailable', error.code || error.name);
+  }
+}
+
+export async function unchangedDockerLayer(id, run, revalidate) {
+  if (inspectingLayer) return false;
+  inspectingLayer = true;
+  try {
+    const { stdout, stderr } = await run('docker', ['container', 'diff', '--', id], { timeout: 5000, maxBuffer: 65536 });
+    return stdout === '' && !stderr && (await revalidate());
+  } finally {
+    inspectingLayer = false;
   }
 }

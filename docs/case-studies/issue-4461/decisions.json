@@ -1050,6 +1050,16 @@
     "reason": "Keep missing and ambiguous isolation records separate from confirmed live workers. Report both queued and processing tasks. Recover a full stored container ID from launcher options when process IDs omit it. Never replace a reported process identity.",
     "test": "tests/issue-4461-storage.test.mjs"
   },
+  "src/lib/docker/isolation/resume.mjs": {
+    "digest": "d750c40116a716b6eaf8b7a9",
+    "reason": "Docker startup observations distinguish a current short shell failure from a later task exit or unavailable inspection. Verify failed replacement and original independently. Remove only by immutable IDs in order with explicit receipts and no destructive retries. Failed or missing receipts report the retained pair. A start-command launch response is distinct from successful task completion.",
+    "test": "tests/issue-2630-resume-startup.test.mjs"
+  },
+  "src/lib/docker/isolation/snapshot-proof.mjs": {
+    "digest": "1c03d68bb1f421fb392e1317",
+    "reason": "Docker recovery checks previous immutable ID, launch UUID, names, states, chronology and image digest. Reinspect after an empty diff before returning any removal authority. A missing, dirty or racing object stays. Failed launches additionally require a bounded 126/127 startup exit. No mutation in the verifier.",
+    "test": "tests/snapshot-cleanup-2889.test.mjs"
+  },
   "src/lib/docker/isolation/start-gate.mjs": {
     "digest": "8387fcae6d842f906e323646",
     "reason": "Bound pre-execution setup and require positive gate and entry evidence before attributing an exit to a task.",
@@ -1589,8 +1599,8 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/kill-recovery-snapshot-cleanup.mjs": {
-    "digest": "aa47c187ac8ad1266ef5fb83",
-    "reason": "Snapshot cache cleanup passes paths by argv, rejects newline paths, nested repositories, tracked files, unignored files and failed inventory reads. Count only successful deletions and never retry a failed destructive command blindly.",
+    "digest": "f705819fac726455eb5cee3a",
+    "reason": "Snapshot cache cleanup passes paths by argv, rejects newline paths, nested repositories, tracked files, unignored files and failed inventory reads. Count only successful deletions and never retry a failed destructive command blindly. Replaced originals require independent Docker pair evidence and a clean source layer before removal by ID. A missing receipt cannot authorize declaring the old workspace gone.",
     "test": "tests/snapshot-cleanup-2889.test.mjs"
   },
   "src/lib/sessions/kill-recovery-snapshot-guard.mjs": {
@@ -1634,9 +1644,9 @@
     "test": "tests/issue-3785-codex-rollout-preservation.test.mjs"
   },
   "src/lib/sessions/kill/resume.in-place.mjs": {
-    "digest": "e691e156b179c0c074d960a3",
-    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Recheck the pending stop and admission signal at both launch paths. An explicit retained resume can override the previous stop only. A reporting error cannot release the next snapshot.",
-    "test": "tests/snapshot-serial-2889.test.mjs"
+    "digest": "dedb60bd1b30fdcd2de9ad26",
+    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Recheck the pending stop and admission signal at both launch paths. An explicit retained resume can override the previous stop only. A reporting error cannot release the next snapshot. Pass independent recorded IDs to both cleanup paths. Synchronous removal errors retain the original without replaying the accepted launch.",
+    "test": "tests/snapshot-cleanup-2889.test.mjs"
   },
   "src/lib/sessions/kill/resume.mjs": {
     "digest": "ca9df3ff8b5a1c464c6467fb",
@@ -1679,8 +1689,8 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/docker-preservation.mjs": {
-    "digest": "f246742f67fc8c05383d140d",
-    "reason": "Only a matching, exited, unchanged Docker writable layer can be discarded automatically. Truncated diff, name reuse and unavailable history require backup. At most one layer scan may run in this monitor process. Keep competing containers and release the guard on daemon error.",
+    "digest": "b935c553859af8917931183c",
+    "reason": "Only a matching, exited, unchanged Docker writable layer can be discarded automatically. Truncated diff, name reuse and unavailable history require backup. At most one layer scan may run in this monitor process. Keep competing containers and release the guard on daemon error. Share one bounded Docker diff walk across terminal and snapshot cleanup. Always release its slot on probe errors. Reject changed generations.",
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/docker-terminal.mjs": {

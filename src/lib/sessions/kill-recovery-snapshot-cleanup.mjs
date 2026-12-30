@@ -28,6 +28,7 @@
  * @see https://bford.info/cachedir/
  */
 
+import { verifySnapshotCleanup, snapshotImageName } from '../docker/isolation/snapshot-proof.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { shellQuote } from '../runtime/shell-command.mjs';
@@ -180,28 +181,17 @@ export async function pruneStoppedContainerCaches(containerName, { launch = null
  * Only a confirmed `docker-snapshot` pair qualifies; `docker rm` is not forced.
  * @returns {Promise<{removed: boolean, error: string|null}>}
  */
-export async function removeReplacedResumeOriginal(result, { originalName, run = execFileAsync, verbose = false } = {}) {
-  const { mode, sessionName, previousSessionName } = result || {};
-  const suffix = typeof sessionName === 'string' && originalName ? sessionName.slice(originalName.length) : '';
-  if (mode !== 'docker-snapshot' || !originalName || previousSessionName !== originalName || !sessionName?.startsWith(originalName) || !/^-resume-\d+$/.test(suffix)) {
-    return { removed: false, error: `Kept ${originalName || '(unknown)'}: no confirmed snapshot replacement.` };
-  }
+export async function removeReplacedResumeOriginal(result, { originalName, originalId, executionUuid, run = execFileAsync, verbose = false } = {}) {
   try {
-    await run('docker', ['rm', originalName]);
-    if (verbose) console.log(`[VERBOSE] Removed ${originalName}; its files continue in ${sessionName}`);
+    const proof = await verifySnapshotCleanup(result, { originalName, originalId, executionUuid, run });
+    if (!proof) return { removed: false, error: `Kept ${originalName || '(unknown)'}: snapshot identity or preservation unverified.` };
+    const { stdout } = await run('docker', ['rm', '--', proof.id]);
+    if (stdout.trim() !== proof.id) return { removed: false, error: `Removal of ${originalName} unconfirmed.` };
+    if (verbose) console.log(`[VERBOSE] Removed ${originalName}; its files continue in ${result.sessionName}`);
     return { removed: true, error: null };
   } catch (error) {
-    return { removed: false, error: `Could not remove ${originalName}: ${error?.stderr || error?.message || error}` };
+    return { removed: false, error: `Could not remove ${originalName}: ${error?.code || error?.name}` };
   }
-}
-
-/** start-command's image name for a snapshot (`buildSnapshotImageName`). */
-function snapshotImageName(sessionName, attempt) {
-  const sanitized = String(sessionName)
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, '-')
-    .replace(/^[-.]+/, '');
-  return `start-command-resume/${sanitized || 'session'}:${attempt}`;
 }
 
 /** Snapshot images behind a container, newest first, from its `-resume-N` chain. */

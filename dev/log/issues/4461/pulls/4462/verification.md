@@ -267,3 +267,11 @@ On db7163bc4 the six negative controls in issue-4452-adapters and issue-4452-tra
 The ten inventory controls passed. The first local recovery run during snapshot preparation caught three changed boundaries at TAP line 571. The committed snapshot covers the new routing, acknowledgement and lifecycle checks. Against main 0076dd113 the change audit passed. The strict audit still reports 694 pending files of 1,073. Its other 379 records are file-level decisions.
 
 With the committed snapshot, bash scripts/check-network-recovery.sh passed 224 tests with zero skips and no pending tests.
+
+#### Live history and opening-card controls
+
+[CI on ce5d96585](https://github.com/link-assistant/hive-mind/actions/runs/52718015739) was superseded at combined log line 56095 during the source suite. On 61ef87cef the opening-card check rejected a stale reply that previously bound ID 19 and accepted the actual fallback after a formatting refusal. The recovery gate passed 225 tests with zero skips. The separate command checks passed 93 tests.
+
+[GitHub revision history](hosting.md) recovers the original scheduling messages, including the wording on recovery 3. The local notices suite initially failed at line 135 expecting a new send without an original card. It now verifies zero sends while missing and a single edit after supplying the original ID on restart. This simulates a recovered ID. The notices, intake, concurrency and checkout suites passed 23 checks.
+
+The read-only preview on December 30 used GITHUB_REPOSITORY=link-assistant/hive-mind CLEANUP_DRY_RUN=true node src/lib/github/automation/commands/cleanup-task-fixtures.mjs. After retrying one unexpected EOF it scanned 2,301 pull requests. Active rule 21204104 protected all 1,114 stale fixture refs and 272 associated PR heads. No mutation occurred.

@@ -36,10 +36,22 @@ Read at 2026-12-30 03:27 UTC. GitHub supplied public PR state, draft status, hea
 | `53946b31` | [link-foundation/universal-translator 91](https://github.com/link-foundation/universal-translator/pull/91) | `02074405b7` | draft | — |
 | `ed08faff` | [link-foundation/package-registry-manager 271](https://github.com/link-foundation/package-registry-manager/pull/271) | `8c7d2d6df2` | merged | 2026-12-29T02:53:12Z |
 
+## Recovery comments on universal-translator PR 91
+
+On December 30 UTC, `node experiments/issue-4461/recovery-history.mjs` retrieved 385 visible revisions from the GitHub GraphQL userContentEdits connection. Each original revision matched the creation timestamp and reported scheduled recovery, a wait and exit 137. Each gave a start field even while waiting. The attempt numbers below belong to the recovery comments. They differ from manager attempt numbers. Dates and times are UTC in December 2026.
+
+| Comment and recovery number | Original schedule | Separate warning log | Earliest visible restart claim | Returned revisions |
+| --- | --- | --- | --- | --- |
+| [2](https://github.com/link-foundation/universal-translator/pull/91#issuecomment-8142164099) | 28 06:56:54 | [28 07:02:33](https://github.com/link-foundation/universal-translator/pull/91#issuecomment-8142289225) | 28 09:56:04 | 100 |
+| [3](https://github.com/link-foundation/universal-translator/pull/91#issuecomment-8159744428) | 28 18:13:08 | [28 18:17:16](https://github.com/link-foundation/universal-translator/pull/91#issuecomment-8159855537) | 28 23:23:13 | 100 |
+| [4](https://github.com/link-foundation/universal-translator/pull/91#issuecomment-8178470469) | 29 07:45:49 | [29 07:50:29](https://github.com/link-foundation/universal-translator/pull/91#issuecomment-8178575365) | 29 08:32:54 | 100 |
+| [5](https://github.com/link-foundation/universal-translator/pull/91#issuecomment-8193241871) | 29 17:03:16 | [29 17:12:18](https://github.com/link-foundation/universal-translator/pull/91#issuecomment-8193501638) | 29 17:05:26 | 85 |
+
+For recovery 3, the original requested a 63-second wait. The next visible revision at 23:23:13 reported a start at 18:14:16.421. The gap spans the warning log. Earlier intervening edits cannot be ruled out even after reading every returned page. Recovery 5 has a visible launching revision at 17:04:09, then a restart claim **before** the separate warning log. The original already described the interruption. These records distinguish three different events and cannot establish actual process start or Telegram delivery order. The notices suite tests the controlled warning-first path and rejects missing, conflicting, repeated and unavailable history.
+
 ## Limits of this evidence
 
 - e87b923f has an independent merge at 13:58:04 UTC. The missing worker decision remains unknown. The merge occurred after the reported execution exit.
-- PR 265 had three conversation entries at this read. Later comments cannot establish whether either recovery notice was sent at the incident cutoff.
-- The [recovery entry](https://github.com/link-foundation/universal-translator/pull/91#issuecomment-8159744428) created December 28 at 18:13:08 UTC changed December 29 at 07:45:46 UTC. The [warning](https://github.com/link-foundation/universal-translator/pull/91#issuecomment-8159855537) shows creation and last edit at 18:17:16 UTC on December 28. Their order at creation cannot prove the first wording or delivery order.
+- PR 265 had three conversation entries on the repeated paginated read. The earliest was a [summary at 22:04:49 UTC](https://github.com/link-foundation/package-registry-manager/pull/265#issuecomment-8165780675), after the cutoff. No earlier public delivery is established.
 - A paginated commit read of PR 271 found both 8ebcd8600fce and 8812ef351f79 even though the final PR head differs. The checkout state at interruption cannot be reconstructed from these commits.
 - Private manager and Telegram receipts, child and parent exit observations, the actual notification destinations and the installed deployment revision remain unavailable here. The table describes historical hosting state only. See [verification](verification.md) for separate candidate tests.

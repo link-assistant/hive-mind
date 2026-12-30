@@ -89,14 +89,13 @@ test('lost lifecycle create acknowledgement survives restart and only edits its 
   let saved;
   let creates = 0,
     edits = 0;
+  const sends = [];
+  const targets = [];
   const bot = {
     telegram: {
-      sendMessage: async (chat, _, options) => {
-        assert.equal(chat, -42);
-        assert.equal(options.message_thread_id, 66);
-        return { message_id: 20 };
-      },
-      editMessageText: async () => {
+      sendMessage: async (...args) => sends.push(args),
+      editMessageText: async (chat, id) => {
+        targets.push([chat, id]);
         throw Object.assign(new Error('message is not modified'), { response: { error_code: 400 } });
       },
     },
@@ -129,12 +128,37 @@ test('lost lifecycle create acknowledgement survives restart and only edits its 
       options,
     });
   await report();
-  info = globalThis.structuredClone(saved);
+  assert.equal(saved.messageId, undefined);
+  assert.deepEqual(targets, []);
+  // Simulate the original card becoming available on restart.
+  // An absent ID may never cause a new send to replace it.
+  info = { ...globalThis.structuredClone(saved), messageId: 20 };
   await report();
   await report();
   assert.equal(info.messageId, 20);
+  assert.equal(info.messageThreadId, 66);
+  assert.deepEqual(targets, [[-42, 20]]);
+  assert.deepEqual(sends, []);
   assert.equal(creates, 1);
   assert.equal(edits, 1);
   assert.equal(info.recoveryLifecycle.commentUrl, target + '#issuecomment-77');
   assert.deepEqual(info.recoveryNotices, []);
+});
+
+test('edit history distinguishes a schedule from a later restart claim and rejects incomplete or changing pages', async () => {
+  const { describeHistory } = await import('../experiments/issue-4461/recovery-history.mjs');
+  const createdAt = '2026-12-28T18:13:08Z';
+  const lastEditedAt = '2026-12-28T23:23:13Z';
+  const original = { id: '1', editedAt: createdAt, diff: '<!-- hive-mind:recovery-lifecycle -->\n⏳ Recovery scheduled (attempt 3)\nOriginal solve / container exit: 137\nPrivate marker' };
+  const later = { id: '2', editedAt: lastEditedAt, diff: '<!-- hive-mind:recovery-lifecycle -->\n⚠️ Working session restarted automatically (recovery 3/5).' };
+  const page = (revision, hasNextPage) => ({ data: { node: { createdAt, lastEditedAt, userContentEdits: { totalCount: 2, pageInfo: { hasNextPage }, nodes: [revision] } } } });
+  const first = page(later, true);
+  const last = page(original, false);
+  assert.deepEqual(describeHistory([first, last]), { createdAt, lastEditedAt, revisionsReturned: 2, scheduledAttempt: 3, recordedExit137: true, nextVisibleRevision: lastEditedAt, earliestVisibleRestartClaim: lastEditedAt });
+  assert.throws(() => describeHistory([first]), /Incomplete/);
+  assert.throws(() => describeHistory([first, page(later, false)]), /repeated/);
+  assert.throws(() => describeHistory([first, page({ ...original, deletedAt: lastEditedAt }, false)]), /Unavailable/);
+  assert.throws(() => describeHistory([first, page({ ...original, editedAt: lastEditedAt }, false)]), /Ambiguous/);
+  last.data.node.lastEditedAt = createdAt;
+  assert.throws(() => describeHistory([first, last]), /changing/);
 });

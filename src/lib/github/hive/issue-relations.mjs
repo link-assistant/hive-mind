@@ -1,3 +1,5 @@
+import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
+import { validPath, validItemNumber } from '../../git-hosting/hosts.mjs';
 import { hierarchy } from '../../git-hosting/hierarchy.mjs';
 import { currentHost, withTarget } from '../../git-hosting/context.mjs';
 import { getProvider, parseCloudUrl } from '../../git-hosting/index.mjs';
@@ -31,7 +33,7 @@ export const SUB_ISSUES_LIMIT = 100;
 export const DEPENDENCIES_LIMIT = 50;
 export const MAX_SUB_ISSUE_DEPTH = 8;
 
-const ISSUE_URL_PATTERN = /github\.com\/([^/\s]+)\/([^/\s]+)\/issues\/(\d+)/i;
+const ISSUE_URL_PATTERN = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/(\d+)\/?(?:[?#]\S*)?$/i;
 const SAFE_NAME_PATTERN = /^[A-Za-z0-9_.-]+$/;
 
 /**
@@ -46,7 +48,7 @@ export function parseIssueRef(url) {
     return { owner, repo, number, url: canonical, key: `${hostname}/${owner}/${repo}#${number}`.toLowerCase() };
   }
   const match = typeof url === 'string' ? url.match(ISSUE_URL_PATTERN) : null;
-  if (!match) return null;
+  if (!match || !validPath(match[1]) || !validPath(match[2]) || !validItemNumber(match[3])) return null;
   const [, owner, repo, number] = match;
   return { owner, repo, number: Number(number), key: `${owner}/${repo}#${number}`.toLowerCase(), url: `https://github.com/${owner}/${repo}/issues/${number}` };
 }
@@ -72,7 +74,7 @@ export const ISSUE_RELATIONS_FIELDS = `url state stateReason parent { ${REF_FIEL
 export function buildIssueRelationsQuery(refs) {
   const byRepo = new Map();
   for (const ref of refs) {
-    if (!SAFE_NAME_PATTERN.test(ref.owner) || !SAFE_NAME_PATTERN.test(ref.repo)) continue;
+    if (!validItemNumber(ref?.number) || !validPath(ref.owner) || !validPath(ref.repo) || !SAFE_NAME_PATTERN.test(ref.owner) || !SAFE_NAME_PATTERN.test(ref.repo)) continue;
     const repoKey = `${ref.owner}/${ref.repo}`.toLowerCase();
     if (!byRepo.has(repoKey)) byRepo.set(repoKey, { owner: ref.owner, repo: ref.repo, refs: [] });
     byRepo.get(repoKey).refs.push(ref);
@@ -91,6 +93,17 @@ export function buildIssueRelationsQuery(refs) {
     repoBlocks.push(`${repoAlias}: repository(owner: "${group.owner}", name: "${group.repo}") { ${issueBlocks.join(' ')} }`);
   }
   return { query: `query HiveIssueRelations { ${repoBlocks.join(' ')} }`, aliases };
+}
+
+// Relation ordering is best-effort (#2615). Discard incomplete edges instead
+// of reporting them as authoritative evidence that an issue is unblocked.
+function verifiedRelation(ref, node) {
+  const valid = item => parseIssueRef(item?.url) && ['OPEN', 'CLOSED'].includes(item.state);
+  if (!valid(node) || parseIssueRef(node.url).key !== ref.key || node.error || node.errors || (node.parent != null && !valid(node.parent))) return null;
+  for (const connection of [node.subIssues, node.blockedBy, node.blocking]) {
+    if (!Array.isArray(connection?.nodes) || !connection.nodes.every(valid) || connection.totalCount !== connection.nodes.length || connection.pageInfo?.hasNextPage) return null;
+  }
+  return normalizeIssueRelations(node);
 }
 
 const normalizeRefs = connection => (connection?.nodes || []).filter(node => node && parseIssueRef(node.url)).map(node => ({ url: parseIssueRef(node.url).url, state: node.state }));
@@ -164,8 +177,9 @@ export function createIssueRelationsFetcher({ execGraphQL, log = async () => {},
       const provider = injectedProvider ?? getProvider();
       const relations = [];
       for (const ref of refs) {
-        const issue = await provider.getIssue(ref);
+        const issue = await provider.getIssue({ ...ref, requireIssueReceipt: true, requireIssueState: true });
         const links = provider.gl ? await provider.client.list(provider.route({ ...ref, type: 'issue' }) + '/links') : [];
+        if (links.some(item => !['blocks', 'is_blocked_by', 'relates_to'].includes(item?.link_type) || !['opened', 'closed'].includes(item?.state) || parseCloudUrl(item?.web_url)?.type !== 'issue')) throw new Error('Incomplete GitLab issue relations');
         const connection = type => ({ nodes: links.filter(item => item.link_type === type).map(item => ({ url: item.web_url, state: item.state === 'opened' ? 'OPEN' : 'CLOSED' })) });
         const { parent, children } = await hierarchy(provider, ref, issue);
         relations.push(normalizeIssueRelations({ ...issue, parent, subIssues: { nodes: children }, blockedBy: connection('is_blocked_by'), blocking: connection('blocks') }));
@@ -182,11 +196,20 @@ export function createIssueRelationsFetcher({ execGraphQL, log = async () => {},
       if (typeof error?.stdout === 'string' && error.stdout.trim()) parsed = parseGraphQLOutput(error.stdout, error);
       else throw error;
     }
-    if (parsed.errors?.length) await log(`   ⚠️  Issue relations query reported: ${parsed.errors.map(entry => entry.message).join('; ')}`, { verbose: true });
-    return aliases.map(({ repoAlias, issueAlias }) => normalizeIssueRelations(parsed.data?.[repoAlias]?.[issueAlias])).filter(Boolean);
+    if (parsed.errors?.length) await log('   ⚠️ Issue relations query reported: ' + sanitizeCredentialText(parsed.errors.map(entry => entry.message).join('; ')).slice(0, 500), { level: 'warning' });
+    const rows = [];
+    for (const { repoAlias, issueAlias, ref } of aliases) {
+      const node = parsed.data?.[repoAlias]?.[issueAlias];
+      const affected = parsed.errors?.some(err => !Array.isArray(err.path) || (err.path[0] === repoAlias && (!err.path[1] || err.path[1] === issueAlias)));
+      const row = affected ? null : verifiedRelation(ref, node);
+      if (row) rows.push(row);
+      else await log('   ⚠️ Issue relations unavailable for ' + ref.key, { level: 'warning' });
+    }
+    return rows;
   };
 
   return async function fetchIssueRelations(urls) {
+    if (!Number.isSafeInteger(batchSize) || batchSize < 1) throw new Error('Invalid relation batch size');
     const relations = new Map();
     const requested = new Set();
     const ancestorKeys = new Set();
@@ -448,7 +471,7 @@ export function createIssueRelationsGate({ enabled, fetchIssueRelations, log, cl
     try {
       relations = await fetchIssueRelations(issues.map(issue => issue.url));
     } catch (error) {
-      await log(`   ⚠️  Could not read issue relations (${cleanErrorMessage(error)}); queueing issues without relation ordering`, { level: 'warning' });
+      await log(`   ⚠️  Could not read issue relations (${sanitizeCredentialText(cleanErrorMessage(error)).slice(0, 500)}); queueing issues without relation ordering`, { level: 'warning' });
       return issues;
     }
     const plan = planIssueQueue(
@@ -477,11 +500,14 @@ export function createIssueRelationsGate({ enabled, fetchIssueRelations, log, cl
     try {
       const relations = await fetchIssueRelations([issueUrl]);
       const relation = relations.get(parseIssueRef(issueUrl).key);
-      if (!relation) return { ready: true };
+      if (!relation) {
+        await log('Issue relations unavailable during recheck. Continuing without relation ordering.', { level: 'warning' });
+        return { ready: true };
+      }
       const reasons = getWaitReasons(relation, relations);
       return reasons.length === 0 ? { ready: true } : { ready: false, reason: describeWaitReasons(issueUrl, reasons) };
     } catch (error) {
-      await log(`      ⚠️  Could not recheck issue relations: ${cleanErrorMessage(error)}`, { verbose: true });
+      await log(`      ⚠️  Could not recheck issue relations: ${sanitizeCredentialText(cleanErrorMessage(error)).slice(0, 500)}`, { verbose: true });
       return { ready: true };
     }
   }

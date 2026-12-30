@@ -100,7 +100,13 @@ export class GitHostingProvider {
     return data.permissions?.push ?? (this.gl ? false : null);
   }
   async isRepositoryArchived(target) {
-    return (await this.getRepository(target)).archived;
+    const data = await this.client.request(this.path(target));
+    const name = this.gl ? data?.path_with_namespace : data?.full_name;
+    if (data?.error || data?.errors || name !== target.owner + '/' + target.repo) throw new Error('Missing repository identity');
+    // Bitbucket Cloud may omit archive metadata. Require an identified repository.
+    if (this.bb && data.archived === undefined) return false;
+    if (typeof data.archived !== 'boolean') throw new Error('Missing archive state');
+    return data.archived;
   }
   async getBranch(target) {
     const name = encode(target.branch || target.branchName);

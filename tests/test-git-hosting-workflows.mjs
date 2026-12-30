@@ -859,14 +859,14 @@ test('Telegram batches resolve blockers on the host of each link without a CLI t
   const provider = getProvider('bitbucket', {
     fetch: async url => {
       assert.equal(url, 'https://api.bitbucket.org/2.0/repositories/team/project/issues/13');
-      return response({ id: 13, state: 'new', content: { raw: '' } });
+      return response({ id: 13, state: 'new', links: { html: { href: bitbucket } }, content: { raw: '' } });
     },
   });
   const fetchRelations = createIssueRelationsFetcher({
     provider,
     execGraphQL: async query => {
       assert.equal((query.match(/issue\(number:/g) || []).length, 1);
-      return { stdout: JSON.stringify({ data: { r0: { i0: { url: github, state: 'OPEN' } } } }) };
+      return { stdout: JSON.stringify({ data: { r0: { i0: { url: github, state: 'OPEN', parent: null, subIssues: { nodes: [], totalCount: 0 }, blockedBy: { nodes: [], totalCount: 0 }, blocking: { nodes: [], totalCount: 0 } } } } }) };
     },
   });
   const relations = await fetchRelations([github, bitbucket]);

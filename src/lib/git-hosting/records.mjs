@@ -44,6 +44,7 @@ function validatePullLink(data, provider) {
 }
 
 export function entity(data, target) {
+  if (target.requirePullIdentity && (web(data) !== buildUrl({ ...target, type: 'pull', number: data.iid ?? data.id }) || data.error || data.errors)) throw new Error('Missing native pull identity');
   if (target.requirePullState) {
     const id = target.provider === 'gitlab' ? data?.iid : data?.id;
     const merged = /^merged$/i.test(data?.state);
@@ -65,6 +66,7 @@ export function entity(data, target) {
     const permalink = target.provider === 'bitbucket' && url.startsWith(expected + '/') && /^[\w.-]+$/.test(url.slice(expected.length + 1));
     const workItem = target.provider === 'gitlab' && url === expected.replace('/-/issues/', '/-/work_items/');
     if ((!same && !permalink && !workItem) || data.error || data.errors || (target.number && Number(target.number) !== number)) throw new Error('Invalid native issue receipt');
+    if (target.requireIssueState && !/^(open|opened|new|on hold|wontfix-reopened|reopened|closed|resolved|invalid|duplicate|wontfix|closed as duplicate)$/i.test(data.state)) throw new Error('Missing issue state');
     if (target.requireIssueBody) {
       const text = target.provider === 'github' ? data.body : target.provider === 'gitlab' ? data.description : data.content?.raw;
       if (text !== null && typeof text !== 'string') throw new Error('Incomplete native issue body');

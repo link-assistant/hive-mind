@@ -92,6 +92,7 @@ async function run(p, defaultRepo, values, o, fields) {
   if (kind === 'issue' && (action === 'create' || (action === 'view' && keys.includes('number') && keys.includes('url')))) {
     target.requireIssueReceipt = true;
     target.requireIssueBody = keys.includes('body');
+    target.requireIssueState = action === 'view' && keys.includes('state');
   }
   // Queue reads require native identities before display defaults are applied.
   if (['list', 'view'].includes(action) && ['url', 'labels', 'state', 'number', 'createdAt'].every(key => keys.includes(key))) {

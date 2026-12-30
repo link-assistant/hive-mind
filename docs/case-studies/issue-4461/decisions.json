@@ -861,9 +861,9 @@
     "test": "tests/issue-4461-entrypoints.test.mjs"
   },
   "src/cli/hive.mjs": {
-    "digest": "312b3cce09837b5b52faf06f",
-    "reason": "Warn when the finite cgroup budget per configured worker is below 2 GiB without overriding operator concurrency. Use the runtime main-module signal before processing help or version flags to prevent imports terminating a caller. Entry and symlink controls in issue-4461-entrypoints.",
-    "test": "tests/issue-2838-container-budget.test.mjs"
+    "digest": "5ba854cdab5c56061b181fa9",
+    "reason": "Warn when the finite cgroup budget per configured worker is below 2 GiB without overriding operator concurrency. Use the runtime main-module signal before processing help or version flags to prevent imports terminating a caller. Entry and symlink controls in issue-4461-entrypoints. Validate each issue against the selected host before archive and PR discovery. Unknown evidence records a discovery error, and a worker defers stale or unverified tasks without consuming an attempt.",
+    "test": "tests/issue-4461-hive-evidence.test.mjs"
   },
   "src/cli/solve.mjs": {
     "digest": "9194ce1b1631b6ee00972883",
@@ -2436,8 +2436,8 @@
   },
   "src/lib/git-hosting/commands.mjs": {
     "digest": "646dbff4fb7ead0b31249845",
-    "reason": "Validate native link metadata before filtering a pull list by closing reference or returning a requested PR body. Keep issue and PR mutations separate even for identical local numbers. Reject wrong types before merge or ready. The hosting command suites also check native route selection, field mapping, credential isolation, forks, label writes and pagination. Unsupported commands surface as errors. The CLI adapter requests a native receipt before returning an issue URL to a creator or a numbered view. Require native issue and pull receipts when listing or viewing merge queue candidates. Recovery reads request an observed native PR identity and state before normalization to avoid synthesized evidence.",
-    "test": "tests/issue-4461-pull-state.test.mjs"
+    "reason": "Validate native link metadata before filtering a pull list by closing reference or returning a requested PR body. Keep issue and PR mutations separate even for identical local numbers. Reject wrong types before merge or ready. The hosting command suites also check native route selection, field mapping, credential isolation, forks, label writes and pagination. Unsupported commands surface as errors. The CLI adapter requests a native receipt before returning an issue URL to a creator or a numbered view. Require native issue and pull receipts when listing or viewing merge queue candidates. Recovery reads request an observed native PR identity and state before normalization to avoid synthesized evidence. Require native state evidence on scoped issue views before the recheck uses a display default.",
+    "test": "tests/issue-4461-hive-evidence.test.mjs"
   },
   "src/lib/git-hosting/context.mjs": {
     "digest": "1f83c4e842eaa83f20850dd0",
@@ -2470,9 +2470,9 @@
     "test": "tests/issue-4461-hosting-validation.test.mjs"
   },
   "src/lib/git-hosting/provider.mjs": {
-    "digest": "2940ffc5cad5d421168f4e1d",
-    "reason": "Hosting provider validates numeric routes, user or installation identity, project cursors, comment edit receipts and merge outcomes. Missing CLI availability is distinct from failed authentication. Local archive reads and fresh clones propagate failure. Explicit 404 handles absent files and group fallback. Assignment failure after PR creation reports the PR without replay. The hosting workflow, forks and review state tests cover provider-specific options and permission reads.",
-    "test": "tests/issue-4461-hosting-receipts.test.mjs"
+    "digest": "d4f97b815c95bc259173d768",
+    "reason": "Hosting provider validates numeric routes, user or installation identity, project cursors, comment edit receipts and merge outcomes. Missing CLI availability is distinct from failed authentication. Local archive reads and fresh clones propagate failure. Explicit 404 handles absent files and group fallback. Assignment failure after PR creation reports the PR without replay. The hosting workflow, forks and review state tests cover provider-specific options and permission reads. Archive lookups require a matching repository and typed state. A Bitbucket repository without an archive field uses the existing non-archive convention only after identity confirmation.",
+    "test": "tests/issue-4461-hive-evidence.test.mjs"
   },
   "src/lib/git-hosting/push-repository.mjs": {
     "digest": "fa2ab3590c9eae63eb79d7da",
@@ -2480,9 +2480,9 @@
     "test": "tests/issue-4461-hosting-validation.test.mjs"
   },
   "src/lib/git-hosting/records.mjs": {
-    "digest": "4fa2802e7ab8aea39f261761",
-    "reason": "Display defaults must never turn unknown pull state, local identity or missing descriptions into absence. Keep explicit null descriptions valid. Organizer readback requires an explicit component or GitLab labels and state so a truncated response cannot confirm label removal. Task issue receipts require a matching provider web link and local ID before follow-up edits, including nested GitLab projects and Bitbucket permalinks. Do not substitute a generated URL or empty labels for missing native merge candidate data. Bitbucket labels are read separately under the account identity. Reject inconsistent raw merge flags, missing URLs and mismatched local numbers on session reads before inferring display fields.",
-    "test": "tests/issue-4461-pull-state.test.mjs"
+    "digest": "140b06b665c858f3539fbf48",
+    "reason": "Display defaults must never turn unknown pull state, local identity or missing descriptions into absence. Keep explicit null descriptions valid. Organizer readback requires an explicit component or GitLab labels and state so a truncated response cannot confirm label removal. Task issue receipts require a matching provider web link and local ID before follow-up edits, including nested GitLab projects and Bitbucket permalinks. Do not substitute a generated URL or empty labels for missing native merge candidate data. Bitbucket labels are read separately under the account identity. Reject inconsistent raw merge flags, missing URLs and mismatched local numbers on session reads before inferring display fields. Validate observed state and PR web identity for worker discovery. Unknown states cannot prove the absence of blocking work.",
+    "test": "tests/issue-4461-hive-evidence.test.mjs"
   },
   "src/lib/git-hosting/reviews.mjs": {
     "digest": "9b00bcc09edbe10bc17446a8",
@@ -2705,6 +2705,11 @@
     "reason": "GitHub publication verifies repo, tag, release ID, published state and content. Only a 404 plus verified write access permits creation. Each ambiguous write is reconciled by an independent read, retaining a diagnostic on recovery. No automatic replay on a lost receipt.",
     "test": "tests/issue-4461-release-evidence.test.mjs"
   },
+  "src/lib/github/batch.mjs": {
+    "digest": "231fb40f24f63bbc603225ea",
+    "reason": "Validate repository and issue inputs, pagination totals, identities, duplicates and statuses. Incomplete GitHub batches fall back to paginated REST reads. Denied and malformed reads stay unknown for worker gating and summaries. Draft PRs still count.",
+    "test": "tests/issue-4461-hive-evidence.test.mjs"
+  },
   "src/lib/github/ci/branch-ci-health.mjs": {
     "digest": "fbc92217fb0ae638d8a8307f",
     "reason": "Missing head or inconsistent revision and conclusions block branch verification. Preserve bounded first-parent lookback, freshness grace, optional no-CI branches and nonblocking approval policy. Separate permission to proceed from proof of passing runs.",
@@ -2801,6 +2806,16 @@
     "reason": "The fix collector bounds each command to 60 seconds and 16 MiB per stream, preserves missing-executable fallback and signals, and passes cancellation through the shared read policy. Optional language, branch, commit and file diagnostics degrade with warnings. Incomplete trees are marked truncated. Reject failed or partial workflow pages, verify checks and statuses against the requested SHA and reject capped JSON comparisons. Branch snapshots remain polling hints only. The 60-second API deadline applies to hosting and lookup commands. Task planning retains the agent lifecycle deadline.",
     "test": "tests/issue-4461-task-receipts.test.mjs"
   },
+  "src/lib/github/hive/issue-relations.mjs": {
+    "digest": "13becf52a0181111baecdcb5",
+    "reason": "Require canonical paths and complete per-alias edges, preserving independently verified rows on partial responses. The documented #2615 best-effort ordering reports unavailable rows separately from known blockers. The worker independently requires verified issue, archive and requested PR checks.",
+    "test": "tests/issue-4461-hive-evidence.test.mjs"
+  },
+  "src/lib/github/hive/recheck.mjs": {
+    "digest": "ee3f5f36673fd1ad461125d9",
+    "reason": "Worker rechecks read the routed issue and validate its identity, linked count and repository state. Unknown evidence defers to polling, distinct from a permanent skip on closure or archive.",
+    "test": "tests/issue-4461-hive-evidence.test.mjs"
+  },
   "src/lib/github/index.mjs": {
     "digest": "07dd00079cd5ea237e7bef2c",
     "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports.",
@@ -2815,6 +2830,11 @@
     "digest": "c801fb323664d089974150d9",
     "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence. Ready label setters use the single attempt option to reconcile uncertain outcomes before any retry. Read retries retain their existing budget.",
     "test": "tests/issue-4461-ready.test.mjs"
+  },
+  "src/lib/github/issues/issue-pr-ownership.mjs": {
+    "digest": "571c164a5c64a380aeaa5f19",
+    "reason": "Bound and cache parent reads per discovery. A missing parent leaves the PR counted. Reject malformed and unavailable ownership evidence during worker selection. Only matching GitHub URLs and PR numbers may select branch data.",
+    "test": "tests/issue-4461-hive-evidence.test.mjs"
   },
   "src/lib/github/issues/post-merge-issue-closing.mjs": {
     "digest": "7fd89602f2518d853dbce372",

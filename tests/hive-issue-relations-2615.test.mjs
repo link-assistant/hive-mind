@@ -40,7 +40,7 @@ const calculatorSnapshot = JSON.parse(readFileSync(new URL('../docs/case-studies
 const calculatorNodes = (closed = []) => {
   const closedSet = new Set(closed);
   const ref = item => (item ? { url: CALC + item.number, state: closedSet.has(item.number) ? 'CLOSED' : item.state } : null);
-  const connection = c => ({ nodes: (c?.nodes || []).map(ref) });
+  const connection = c => ({ totalCount: c?.nodes?.length || 0, nodes: (c?.nodes || []).map(ref) });
   return calculatorSnapshot.data.repository.issues.nodes.map(item => ({ ...ref(item), parent: ref(item.parent), subIssues: connection(item.subIssues), blockedBy: connection(item.blockedBy), blocking: connection(item.blocking) }));
 };
 const relationsOf = nodes => new Map(nodes.map(normalizeIssueRelations).map(relation => [relation.key, relation]));
@@ -58,7 +58,7 @@ const graphNodes = spec => {
   for (const [n, item] of all) {
     const subs = [...all].filter(([, other]) => other.parent === n).map(([m]) => m);
     const blocking = [...all].filter(([, other]) => other.blockedBy.includes(n)).map(([m]) => m);
-    nodes[OR + n] = { url: OR + n, state: item.state, stateReason: null, parent: item.parent ? ref(item.parent) : null, subIssues: { nodes: subs.map(ref) }, blockedBy: { nodes: item.blockedBy.map(ref) }, blocking: { nodes: blocking.map(ref) } };
+    nodes[OR + n] = { url: OR + n, state: item.state, stateReason: null, parent: item.parent ? ref(item.parent) : null, subIssues: { totalCount: subs.length, nodes: subs.map(ref) }, blockedBy: { totalCount: item.blockedBy.length, nodes: item.blockedBy.map(ref) }, blocking: { totalCount: blocking.length, nodes: blocking.map(ref) } };
   }
   return nodes;
 };
@@ -215,7 +215,7 @@ await test('fetcher keeps partial data when gh exits non-zero because of a Graph
   const nodes = graphNodes({ 1: {} });
   const execGraphQL = async () => {
     const error = new Error('gh: Could not resolve to an Issue with the number of 2.');
-    error.stdout = JSON.stringify({ data: { r0: { i0: nodes[OR + 1], i1: null } }, errors: [{ message: 'Could not resolve to an Issue with the number of 2.' }] });
+    error.stdout = JSON.stringify({ data: { r0: { i0: nodes[OR + 1], i1: null } }, errors: [{ path: ['r0', 'i1'], message: 'Could not resolve to an Issue with the number of 2.' }] });
     throw error;
   };
   const relations = await createIssueRelationsFetcher({ execGraphQL })([OR + 1, OR + 2]);

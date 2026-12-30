@@ -41,9 +41,10 @@ export const dockerExecFileAsync = promisify(execFile);
  * first — with `code: 'ETIMEDOUT'` and `continuesInBackground: true` while the
  * pull goes on.
  */
-export const startDetachedDockerPull = (args, options = {}) => retryNetwork(timeoutMs => pullOnce(args, { ...options, timeoutMs }), { timeoutMs: options.timeoutMs });
+export const startDetachedDockerPull = (args, options = {}) => retryNetwork(timeoutMs => pullDockerImageOnce(args, { ...options, timeoutMs }), { timeoutMs: options.timeoutMs });
 
-const pullOnce = async (args, { timeoutMs, spawnImpl = spawn, tmpDir = os.tmpdir() } = {}) => {
+// Callers with their own retry schedule share the detached child lifecycle.
+export const pullDockerImageOnce = async (args, { timeoutMs, spawnImpl = spawn, tmpDir = os.tmpdir() } = {}) => {
   const outputDir = await fs.mkdtemp(path.join(tmpDir, 'hive-mind-docker-pull-'));
   const cleanup = () => fs.rm(outputDir, { recursive: true, force: true }).catch(() => {});
   let file;

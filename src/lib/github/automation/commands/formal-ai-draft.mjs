@@ -33,7 +33,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { parseIntegerEnv } from '../../../config/env-config.mjs';
 import { EXIT_CODE_SOLVE_NO_CHANGES } from '../../../cli/solve/exit-codes.mjs';
 import { buildDockerArgv, buildGitIdentityEnv, buildRunContextEnv, buildSolveArgv, createdDraftPullRequestNumber, decideDraft, DRAFT_DECISION_ANNOTATION_TITLE, DRAFT_DECISION_CODES, DRAFT_FAILURE_ANNOTATION_TITLE, FORMAL_AI_BINARY_CONTAINER_PATH, formatDecisionOutputs, formatWorkflowAnnotation, isAttemptPullRequest, isIssuePullRequestHead, keepPullRequestAsDraftArgs, labelDraftPullRequest, readIssueEvent } from '../formal-ai-draft.mjs';
-import { pullDraftImage, resolveDraftImages } from '../../../docker/formal-ai-draft-image.mjs';
+import { pullDockerImageOnce } from '../../../docker/pull-detached.mjs';
+import { imageAtPullDigest, pullDraftImage, resolveDraftImages } from '../../../docker/formal-ai-draft-image.mjs';
 import { binaryDigest, draftRunLinks, publishDraftOutcome, readDraftSessionLog, saveDraftOutcome } from '../release/formal-ai-draft-evidence.mjs';
 import { draftChangeEvidence, makeDraftOutcome } from '../release/formal-ai-draft-outcome.mjs';
 import { gh, ghJson, ghList } from '../actions.mjs';
@@ -121,7 +122,8 @@ const DRAFT_FAILURE_LOG = 'formal-ai-draft-failure.log';
 const links = dryRun ? null : await draftRunLinks(env);
 const target = issueUrlFor(issue);
 const imageOptions = { override: env.FORMAL_AI_DRAFT_IMAGE, version: JSON.parse(readFileSync(new URL('../../../../../package.json', import.meta.url), 'utf8')).version };
-let image = resolveDraftImages(imageOptions).image;
+let image;
+let launchImage;
 const runtime = { workflowVersion: imageOptions.version, sourceSha: null, formalAiSourceSha: null, imageDigest: null, binarySha256: null };
 if (!dryRun) {
   try {
@@ -150,6 +152,12 @@ const fail = async (message, code, processResult) => {
   process.exit(processResult?.exitCode || 1);
 };
 
+try {
+  image = resolveDraftImages(imageOptions).image;
+} catch (error) {
+  await fail(error.message, error.code);
+}
+
 // A caller testing a Formal AI build (`workflow_call` with
 // `formal_ai_binary_artifact`) runs it in place of the image's own binary.
 const extraMounts = [];
@@ -164,26 +172,25 @@ if (binary) {
 // The image is the tag of the checked-out version, so the container runs the
 // same hive-mind as these scripts; `docker run` alone would pull once and fail
 // the draft on the first registry timeout.
-const pullRunner = args =>
-  new Promise(resolve => {
-    const child = spawn('docker', args, { timeout: 90 * 60_000, stdio: ['ignore', 'pipe', 'pipe'] });
-    let output = '';
-    const collect = stream => chunk => {
-      output += chunk;
-      stream.write(chunk);
-    };
-    child.stdout.on('data', collect(process.stdout));
-    child.stderr.on('data', collect(process.stderr));
-    child.on('error', error => resolve({ code: 1, output: `${output}\n${error.message}` }));
-    child.on('close', code => {
-      if (code === 0) runtime.imageDigest = /^Digest: (sha256:[a-f0-9]{64})\s*$/mu.exec(output)?.[1] ?? null;
-      resolve({ code: code ?? 1, output });
-    });
-  });
+const pullRunner = async args => {
+  const remaining = deadlineAtMs - Date.now();
+  if (remaining <= 0) throw Object.assign(new Error('Draft image pull deadline expired.'), { code: 'DRAFT_IMAGE_DEADLINE' });
+  let output;
+  try {
+    ({ stdout: output } = await pullDockerImageOnce(args, { timeoutMs: Math.min(remaining, 90 * 60_000) }));
+  } catch (error) {
+    if (error.continuesInBackground) throw Object.assign(new Error('The image pull is still running. No solve was started.'), { code: 'DRAFT_IMAGE_DEADLINE' });
+    return { code: 1, signal: error.signal, output: error.stderr };
+  }
+  const receipt = imageAtPullDigest(image, output);
+  launchImage = receipt.reference;
+  runtime.imageDigest = receipt.digest;
+  return { code: 0, output };
+};
 
 if (!dryRun) {
   try {
-    image = await pullDraftImage({ ...imageOptions, run: pullRunner, sleep, warn: message => console.log(formatWorkflowAnnotation('warning', 'Formal AI draft image', message)) });
+    await pullDraftImage({ ...imageOptions, run: pullRunner, sleep, deadlineAtMs, log: message => console.log(formatWorkflowAnnotation('warning', 'Formal AI draft image', message)) });
   } catch (error) {
     await fail(error.message, error.code || 'DRAFT_IMAGE_PULL_FAILED');
   }
@@ -193,7 +200,7 @@ const dockerArgv = buildDockerArgv({
   solveArgv: buildSolveArgv({ issueUrl: issueUrlFor(issue), logDir: containerLogDir }),
   forwardEnv: ['GH_TOKEN', 'FORMAL_AI_INSTALL_GRANT', 'HIVE_MIND_INITIAL_TRANSIENT_ERROR_DELAY_MS', 'HIVE_MIND_MIN_TRANSIENT_ERROR_DELAY_MS', 'HIVE_MIND_MAX_TRANSIENT_ERROR_DELAY_MS'],
   setEnv: { ...buildGitIdentityEnv(), ...buildRunContextEnv(env), HIVE_MIND_DEADLINE_AT_MS: String(deadlineAtMs), HIVE_MIND_FORMAL_AI_DRAFT: '1' },
-  image,
+  image: dryRun ? image : launchImage,
   hostLogDir,
   containerLogDir,
   extraMounts,
@@ -226,6 +233,7 @@ console.log(dockerCommand);
 const startupOutput = [];
 let startupBytesRemaining = 1024 * 1024;
 const startedAt = Date.now();
+if (startedAt >= deadlineAtMs) await fail('The draft deadline expired before launch.', 'DRAFT_IMAGE_DEADLINE');
 const processResult = await new Promise(resolve => {
   const child = spawn('docker', dockerArgv, { timeout: 90 * 60_000, stdio: ['inherit', 'pipe', 'inherit'] });
   child.stdout.pipe(process.stdout, { end: false });

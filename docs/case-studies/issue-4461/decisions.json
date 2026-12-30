@@ -1035,6 +1035,11 @@
     "reason": "Distinguish host samples, Docker storage and local fallback readings. Missing samples cannot establish admission on a different filesystem.",
     "test": "tests/resource-scope-4313.test.mjs"
   },
+  "src/lib/docker/formal-ai-draft-image.mjs": {
+    "digest": "56a56d8ba12dc1fc681591da",
+    "reason": "Registry denial, missing manifest and unknown errors stop without switching tags or disclosing signed URLs. Retry known transient reads only inside the draft budget. Pin the run to a single reported digest, rejecting conflicts with explicit selections.",
+    "test": "tests/formal-ai-draft-3248.test.mjs"
+  },
   "src/lib/docker/isolation/docker-cp.mjs": {
     "digest": "e299684afccd4de3ffa9b77a",
     "reason": "Docker recovery copies into a unique temporary directory. A timeout, signal, missing status or nonzero code cannot authorize publishing partial Codex history. The caller still verifies the requested thread and checks publication conflicts. A signal overrides even a contradictory zero exit.",
@@ -1121,8 +1126,8 @@
     "test": "tests/issue-3785-mount-namespace.test.mjs"
   },
   "src/lib/docker/pull-detached.mjs": {
-    "digest": "f4e0027d08ab4028dfd9f882",
-    "reason": "Await detached image preparation outside the polling loop and distinguish a pending pull from a failed launch.",
+    "digest": "b37b4238344ecc276a9b1216",
+    "reason": "Await detached image preparation outside the polling loop and distinguish a pending pull from a failed launch. Share the single detached attempt with the deadline-bound draft schedule so a timed-out pull can finish without another retry owner.",
     "test": "tests/docker-pull-detached-3207.test.mjs"
   },
   "src/lib/docker/receipt.mjs": {
@@ -1214,6 +1219,11 @@
     "digest": "208bdfb41f02d0c6ef5100dd",
     "reason": "Inspect paginated references before deletion and preserve protected branches when a safety check is incomplete.",
     "test": "tests/issue-4441-preview.test.mjs"
+  },
+  "src/lib/github/automation/commands/formal-ai-draft.mjs": {
+    "digest": "2520f1f1110521b64e7234fc",
+    "reason": "Draft setup records binary and selection failures. Unavailable source metadata stays null. Require the digest receipt and time remaining before launching once. Stop on unavailable census, reject ambiguous PR attribution and moving diff evidence. Late labels are advisory. Process status alone cannot establish useful change.",
+    "test": "tests/formal-ai-draft-4072.test.mjs"
   },
   "src/lib/github/automation/dependency-freshness.mjs": {
     "digest": "9a03ca0240bf8a737b76ec70",

@@ -86,6 +86,7 @@ test('the draft script annotates the solve log reason when a newer *.log sits ne
     writeFileSync(
       join(bin, 'docker'),
       `#!/bin/sh
+if [ "$1" = "pull" ]; then echo "Digest: sha256:${'a'.repeat(64)}"; fi
 if [ "$1" = "run" ]; then
   printf '%s\\n' '[2026-11-15T15:49:46.000Z] [INFO] ${FINISHED}' > "$FORMAL_AI_DRAFT_LOG_DIR/solve-2026-11-15T15-30-00-000Z.log"
   touch -t 202611151549.46 "$FORMAL_AI_DRAFT_LOG_DIR/solve-2026-11-15T15-30-00-000Z.log"

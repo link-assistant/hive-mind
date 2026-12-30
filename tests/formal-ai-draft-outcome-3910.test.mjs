@@ -167,7 +167,7 @@ test('the direct Formal AI workflow entry point publishes a consumable draft rec
     await mkdir(bin);
     await writeFile(event, JSON.stringify({ action: 'opened', issue: { number: 3863, html_url: target, labels: [], user: { login: 'someone', type: 'User' } } }));
     await writeFile(join(bin, 'gh'), '#!/bin/sh\necho "[[]]"\n', { mode: 0o755 });
-    await writeFile(join(bin, 'docker'), '#!/bin/sh\nif [ "$1" = run ]; then cp "$DRAFT_REPLAY_FIXTURE" "$FORMAL_AI_DRAFT_LOG_DIR/solve-fixture.log"; exit 5; fi\n', { mode: 0o755 });
+    await writeFile(join(bin, 'docker'), '#!/bin/sh\nif [ "$1" = pull ]; then echo "Digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; fi\nif [ "$1" = run ]; then cp "$DRAFT_REPLAY_FIXTURE" "$FORMAL_AI_DRAFT_LOG_DIR/solve-fixture.log"; exit 5; fi\n', { mode: 0o755 });
     const env = {
       ...process.env,
       PATH: `${bin}:${process.env.PATH}`,

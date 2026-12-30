@@ -10,6 +10,7 @@ import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, URL } from 'node:url';
 import { promisify } from 'node:util';
+import { checkDockerLauncher } from '../src/lib/docker/daemon-preflight.mjs';
 import * as runner from '../src/lib/docker/isolation/index.mjs';
 import { createSessionPauseControls } from '../src/lib/sessions/pause.mjs';
 import { TASK_PAUSE_MARKER } from '../src/lib/cli/tasks/pause-marker.mjs';
@@ -43,6 +44,8 @@ function checked(result) {
 
 try {
   await docker(['pull', 'alpine:3.23']);
+  const preflight = await checkDockerLauncher(process.env);
+  assert.equal(preflight, null, preflight ?? 'Docker launcher readiness');
   console.log(await cli(['--isolated', 'docker', '--image', 'alpine:3.23', '--shell', 'sh', '--detached', '--keep-container', '--memory', '64m', '--memory-swap', '64m', '--cpus', '0.2', '--session-id', name, '--session', name, '--', 'sh', '-c', script]));
   const status = await runner.querySessionStatus(name);
   activeSessions.set(name, { sessionId: name, executionUuid: status.uuid, isolationBackend: 'docker', command: 'sh', args: ['-c', script], logPath: status.logPath, startTime: new Date(), containerResourceLimits: { memoryBytes: 64 * 1024 * 1024, cpuCores: 0.2 } });

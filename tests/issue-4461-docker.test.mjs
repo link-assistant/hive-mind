@@ -525,3 +525,63 @@ test('the same-named Router network exists before the first sidecar container', 
     await assert.rejects(inspectDockerContainer(name, { run: async () => problem }), /inspect/);
   }
 });
+
+test('Docker launcher probe retries a lost read before launch and never replays a task', async () => {
+  const { checkDockerLauncher } = await import('../src/lib/docker/daemon-preflight.mjs');
+  const calls = [],
+    warnings = [];
+  const execute = async (name, args) => {
+    calls.push([name, ...args]);
+    if (calls.length === 1) throw Object.assign(new Error('private'), { killed: true, signal: 'SIGKILL' });
+    return { stdout: 'Server:\n Server Version: 29.0.1\n' };
+  };
+  assert.equal(await checkDockerLauncher({}, { execute, delay: async () => {}, warn: text => warnings.push(text) }), null);
+  assert.deepEqual(calls, [
+    ['docker', 'info'],
+    ['docker', 'info'],
+  ]);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /timed out/);
+  assert.doesNotMatch(warnings[0], /private/);
+});
+test('Docker launcher probe separates denial, malformed success, cancellation and persistent timeout', async () => {
+  const { checkDockerLauncher } = await import('../src/lib/docker/daemon-preflight.mjs');
+  for (const [error, expected, count] of [
+    [{ stderr: 'permission denied unix:///private' }, /Permission denied/, 1],
+    [null, /server version/i, 1],
+    [{ killed: true, signal: 'SIGKILL' }, /timed out/, 2],
+    [{ stderr: 'cannot connect to the Docker daemon' }, /Cannot connect/, 2],
+    [{ stderr: 'private' }, /preflight failed/, 1],
+  ]) {
+    let calls = 0;
+    const diagnostic = await checkDockerLauncher(
+      {},
+      {
+        execute: async () => {
+          calls++;
+          if (error) throw error;
+          return { stdout: 'Client: 29.0.1' };
+        },
+        delay: async () => {},
+        warn: () => {},
+      }
+    );
+    assert.match(diagnostic, expected);
+    assert.doesNotMatch(diagnostic, /private/);
+    assert.equal(calls, count);
+  }
+  const signal = AbortSignal.abort();
+  await assert.rejects(checkDockerLauncher({}, { signal, execute: async () => assert.fail() }), { name: 'AbortError' });
+});
+
+test('launcher denial is diagnosed without claiming a daemon outage or successful execution', async t => {
+  const { diagnoseLauncherProbe } = await import('../src/lib/docker/daemon-preflight.mjs');
+  const dir = await fixture(t);
+  const result = { error: 'Docker is installed but not running.' };
+  const env = { PATH: dir };
+  assert.equal(await diagnoseLauncherProbe({ error: 'unrelated' }, env), null);
+  await writeFile(join(dir, 'docker'), '#!/bin/sh\necho "permission denied at private" >&2\nexit 1\n', { mode: 0o700 });
+  assert.match(await diagnoseLauncherProbe(result, env), /Permission denied/);
+  await writeFile(join(dir, 'docker'), '#!/bin/sh\necho " Server Version: 29.1.0"\n');
+  assert.match(await diagnoseLauncherProbe(result, env), /now responds.*Inspect the execution/);
+});

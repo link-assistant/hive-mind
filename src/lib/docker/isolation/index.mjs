@@ -51,7 +51,7 @@ export { killDockerContainer };
 export { cancelDockerTaskStop, inspectDockerContainerState, markDockerTaskForStop, pauseDockerSession, unpauseDockerSession } from '../container-control.mjs';
 export { copyFromDockerContainer } from './docker-cp.mjs'; // Issue #2888
 import { checkDockerDiskSpace } from '../disk-space.mjs';
-import { checkDockerDaemonReachability } from '../daemon-preflight.mjs';
+import { checkDockerDaemonReachability, diagnoseLauncherProbe } from '../daemon-preflight.mjs';
 import { DockerMountBackingError, resolveDockerIsolationMountSources } from '../mount-namespace.mjs';
 import { toolDataContainerEnv, toolDataPrivateMounts } from '../../agents/tools/runtime/data-mounts.mjs';
 import { nativeAuthDockerProjection } from '../../agents/native/native-auth-docker.mjs';
@@ -739,6 +739,7 @@ export async function executeWithIsolation(command, args, options = {}) {
       // Hand the registered UUID back to the pending stop without ever
       // letting the task through its gate, even if the bot then restarts.
       if (setupFailure) {
+        if (!gate.id && !result.success) gitConfigError = (await diagnoseLauncherProbe(result, startEnv, options.signal)) ?? gitConfigError;
         const exit = gate.id && (await readGatedExit(gate.id));
         wrapperExit = exit?.code;
         if (setupFailure.stage === 'git-config' && copyStarted >= exit?.finished) copyAfterExitMs = copyStarted - exit.finished;

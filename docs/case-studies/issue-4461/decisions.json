@@ -2169,8 +2169,8 @@
     "test": "tests/issue-3048-cpu-admission.test.mjs"
   },
   "src/lib/docker/daemon-preflight.mjs": {
-    "digest": "8c4c258cbb7b3d3f94372e84",
-    "reason": "A bounded read-only Docker version probe requires positive server evidence. Distinguish a missing client, inaccessible socket, timeout and malformed response. Return safe setup guidance without exposing custom endpoints.",
+    "digest": "30b00c21993a2daa869ae53e",
+    "reason": "A bounded read-only Docker version probe requires positive server evidence. Distinguish a missing client, inaccessible socket, timeout and malformed response. Return safe setup guidance without exposing custom endpoints. Published start-command 1.2.2 masks every info probe failure (https://github.com/link-foundation/start/issues/318). Repeat only that read once for transient faults, preserve permanent denials and aborts and reject missing server version without raw endpoint details. Remove the additional probe when upstream reports typed errors and the denial fixture confirms it.",
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/disk-space.mjs": {
@@ -2214,8 +2214,8 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/index.mjs": {
-    "digest": "021eb3c2996a1bb312647982",
-    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure.",
+    "digest": "b28aabe3b45c6ad120000d48",
+    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics.",
     "test": "tests/issue-4461-history-queue.test.mjs"
   },
   "src/lib/docker/isolation/inventory.mjs": {

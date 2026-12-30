@@ -42,6 +42,14 @@ for (const [mode, point, solves] of [
     assert.equal(state.pass.issue.url, repo + '/issues/' + (point === 'ack-2' ? 2 : solves + 1));
     if (point === 'ci') {
       assert.ok(state.pass.startedAt);
+      if (mode === 'ci-cd') {
+        const progress = join(home, '.hive-mind', 'fix', id, 'progress.json');
+        await writeFile(progress, JSON.stringify({ ...state, pass: { ...state.pass, issue: { ...state.pass.issue, number: 27 } } }));
+        const wrong = await start({ HIVE_MIND_FIX_RESTORE: restore }).catch(error => error);
+        assert.match(wrong.stderr, /issue.*identity/i);
+        assert.doesNotMatch(wrong.stdout, /Fixture solve/);
+        await writeFile(progress, JSON.stringify(state));
+      }
       assert.equal(plan.lastSessionId, null);
     }
     if (mode === 'all') assert.equal(state.phase, ['Initial', 'Updates', 'Final'][Number(point.at(-1)) - 1]);

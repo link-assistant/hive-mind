@@ -36,6 +36,7 @@ import { setupStdioLogInterceptor } from '../lib.mjs';
 import { resolveFixDependencyReporting } from '../lib/cli/fix/report-dependencies.mjs';
 import { commentCiWaitResult, waitForDefaultBranchCi } from '../lib/github/fix/ci-wait.mjs';
 import { createCiProgressReporter, fixProgressLogLine, formatDurationShort } from '../lib/cli/fix/progress.mjs';
+import { parseCreatedTaskIssueOutput, withRepository } from '../lib/github/task/issue-receipts.mjs';
 import { refreshTaskIssue } from '../lib/github/task/issue-creation.mjs';
 import { settleDependabotCi } from '../lib/github/fix/dependabot-ci.mjs';
 import { reconcileDependabot, outstandingDependabot, summarizeDependabotPullRequests } from '../lib/github/fix/dependabot-merge.mjs';
@@ -240,6 +241,8 @@ async function runMode(parsed, draft, maintenance = false, checkpoint) {
       log: message => console.log(message),
       verbose,
     }));
+  if (!Number.isSafeInteger(issue.number)) throw new Error('Missing /fix issue identity');
+  withRepository(repository, () => parseCreatedTaskIssueOutput(issue.url, repository, issue.number));
   pass.issue = { url: issue.url, number: issue.number, reused: true };
   await save();
   console.log(issue.reused ? `♻️  Reusing the open issue of an earlier run${issue.refreshed ? ' (body refreshed)' : ''}: ${issue.url}` : `✅ Created issue: ${issue.url}`);

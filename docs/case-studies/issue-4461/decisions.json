@@ -402,9 +402,9 @@
     "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
   "src/cli/fix.mjs": {
-    "digest": "e6a862c0107c5d29e5802bec",
-    "reason": "Sanitize the complete diagnostic, including causes and verbose stacks, before writing a terminal coordinator error.",
-    "test": "tests/fix-all-4458.test.mjs"
+    "digest": "faabcf56712e3f47df974f74",
+    "reason": "Sanitize the complete diagnostic, including causes and verbose stacks, before writing a terminal coordinator error. Validate a retained issue number and URL together against the selected repository before announcing it or passing it to solve. A mismatch preserves the checkpoint for inspection.",
+    "test": "tests/issue-4461-fix-checkpoint.test.mjs"
   },
   "src/cli/hive.mjs": {
     "digest": "d210586b71ecf358ba55aa69",
@@ -1345,8 +1345,8 @@
   },
   "src/lib/git-hosting/api.mjs": {
     "digest": "05c645a935acd7a2f0445c8f",
-    "reason": "The compatibility layer dispatches by endpoint and HTTP method. Reject merge writes on a GET, wrong entity or unknown verb. Preserve collection creation, scope comment readback to one native ID and refuse malformed edits before writing. Hosting workflows also exercise pagination, reviews, comparisons, labels and commit statuses.",
-    "test": "tests/issue-4461-hosting-methods.test.mjs"
+    "reason": "The compatibility layer dispatches by endpoint and HTTP method. Reject merge writes on a GET, wrong entity or unknown verb. Preserve collection creation, scope comment readback to one native ID and refuse malformed edits before writing. Hosting workflows also exercise pagination, reviews, comparisons, labels and commit statuses. Task inventory requests on GitLab and Bitbucket require native identities, state on open pages and original content for reconciliation.",
+    "test": "tests/issue-4461-task-receipts.test.mjs"
   },
   "src/lib/git-hosting/checks.mjs": {
     "digest": "19a7b4f2efd91dde97b200b5",
@@ -1354,9 +1354,9 @@
     "test": "tests/issue-4461-hosting-validation.test.mjs"
   },
   "src/lib/git-hosting/commands.mjs": {
-    "digest": "2d0d10d29c76135535171d24",
-    "reason": "Validate native link metadata before filtering a pull list by closing reference or returning a requested PR body. Keep issue and PR mutations separate even for identical local numbers. Reject wrong types before merge or ready. The hosting command suites also check native route selection, field mapping, credential isolation, forks, label writes and pagination. Unsupported commands surface as errors.",
-    "test": "tests/issue-4461-hosting-methods.test.mjs"
+    "digest": "646dbff4fb7ead0b31249845",
+    "reason": "Validate native link metadata before filtering a pull list by closing reference or returning a requested PR body. Keep issue and PR mutations separate even for identical local numbers. Reject wrong types before merge or ready. The hosting command suites also check native route selection, field mapping, credential isolation, forks, label writes and pagination. Unsupported commands surface as errors. The CLI adapter requests a native receipt before returning an issue URL to a creator or a numbered view.",
+    "test": "tests/issue-4461-task-receipts.test.mjs"
   },
   "src/lib/git-hosting/context.mjs": {
     "digest": "1f83c4e842eaa83f20850dd0",
@@ -1399,9 +1399,9 @@
     "test": "tests/issue-4461-hosting-validation.test.mjs"
   },
   "src/lib/git-hosting/records.mjs": {
-    "digest": "3930c7b4ad26359bae1b28d8",
-    "reason": "Display defaults must never turn unknown pull state, local identity or missing descriptions into absence. Keep explicit null descriptions valid. Organizer readback requires an explicit component or GitLab labels and state so a truncated response cannot confirm label removal.",
-    "test": "tests/issue-4461-hosting-validation.test.mjs"
+    "digest": "95b37c0f26403fd0a0e29e5a",
+    "reason": "Display defaults must never turn unknown pull state, local identity or missing descriptions into absence. Keep explicit null descriptions valid. Organizer readback requires an explicit component or GitLab labels and state so a truncated response cannot confirm label removal. Task issue receipts require a matching provider web link and local ID before follow-up edits, including nested GitLab projects and Bitbucket permalinks.",
+    "test": "tests/issue-4461-task-receipts.test.mjs"
   },
   "src/lib/git-hosting/reviews.mjs": {
     "digest": "9b00bcc09edbe10bc17446a8",
@@ -1595,6 +1595,11 @@
     "reason": "Check protection and ownership before cancellation, preserve uncertain receipts, and require successful coverage for the last confirmed merge per branch.",
     "test": "tests/fix-dependabot-ci-4457.test.mjs"
   },
+  "src/lib/github/fix/github.mjs": {
+    "digest": "4acc10c7300f7534f8394a04",
+    "reason": "The fix collector bounds each command to 60 seconds and 16 MiB per stream, preserves missing-executable fallback and signals, and passes cancellation through the shared read policy. Optional language, branch, commit and file diagnostics degrade with warnings. Incomplete trees are marked truncated. Reject failed or partial workflow pages, verify checks and statuses against the requested SHA and reject capped JSON comparisons. Branch snapshots remain polling hints only.",
+    "test": "tests/issue-4461-task-receipts.test.mjs"
+  },
   "src/lib/github/index.mjs": {
     "digest": "07dd00079cd5ea237e7bef2c",
     "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports.",
@@ -1785,6 +1790,16 @@
     "digest": "c421666865421b94987b96a4",
     "reason": "Require confirmed absence through the final page before auto attachment. Retain uncertain outcomes on failed reads or lost receipts. Watch passes null on failed boundary capture to exclude unrelated log bytes on recovery.",
     "test": "tests/issue-4461-attempt-log.test.mjs"
+  },
+  "src/lib/github/task/issue-creation.mjs": {
+    "digest": "cad4f9f93391ade1cdb87ce1",
+    "reason": "Task publication owns sanitized temporary bodies, optional type discovery, standing-title reuse and single edits on all three hosts. The shared retry classifier excludes uncertain writes. Reconcile a lost response by exact recent content and project before returning a receipt. A missing label permits a metadata-free retry but a post-create type error never does. Unknown lookups fail closed. Read back edits and report draft cleanup separately. Cross-process creates can still race without a provider idempotency key.",
+    "test": "tests/issue-4461-task-receipts.test.mjs"
+  },
+  "src/lib/github/task/issue-receipts.mjs": {
+    "digest": "89523f40eb22a3281873832f",
+    "reason": "The task command boundary verifies host, path and local ID. Retain the process signal or failure code without command arguments. Validate every issue page, including later pages and PR identities, before accepting absence. The caller owns read retry and any reconciliation after an ambiguous write.",
+    "test": "tests/issue-4461-task-receipts.test.mjs"
   },
   "src/lib/github/task/split-section.mjs": {
     "digest": "3929a83a0e8b31e96bf519e8",

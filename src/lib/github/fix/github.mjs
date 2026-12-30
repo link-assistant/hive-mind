@@ -16,32 +16,19 @@
 
 import { checksForHead, statusesForHead } from '../../../ci-state/lib/provider.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
-import { spawn } from 'child_process';
+import { execFile } from 'node:child_process';
 import { describeChildExit } from '../../runtime/child-exit.mjs';
 import { wrapRunnerWithGitHubRetry } from '../rate-limit.mjs';
 
-/** Run a command and resolve with its captured output (never rejects). */
+/** Run a command and resolve with its captured output or process status. */
 function spawnCommand(command, args, options = {}) {
   return new Promise(resolve => {
-    const child = spawn(command, args, {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: process.env,
-      ...options,
+    const child = execFile(command, args, { timeout: 60000, maxBuffer: 16 * 1024 * 1024, ...options }, (error, stdout, stderr) => {
+      // Preserve ENOENT for the host adapter. The execFile error message
+      // includes the entire command, potentially including private input.
+      resolve({ code: error ? (error.code ?? 1) : 0, signal: error?.signal ?? null, stdout, stderr });
     });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', data => {
-      stdout += data.toString();
-    });
-    child.stderr.on('data', data => {
-      stderr += data.toString();
-    });
-    child.on('error', error => {
-      resolve({ code: 1, stdout, stderr: stderr || error.message });
-    });
-    child.on('close', (code, signal) => {
-      resolve({ code, stdout, stderr, signal });
-    });
+    child.stdin?.end();
   });
 }
 
@@ -54,7 +41,7 @@ export const runCommand = wrapRunnerWithGitHubRetry(spawnCommand);
 /** Run a command through `run` and return trimmed stdout, throwing on failure. */
 export async function commandOutput(run, command, args) {
   const result = await run(command, args);
-  if (result.code !== 0) {
+  if (result.code !== 0 || result.signal) {
     const output = `${result.stderr?.toString() || ''}${result.stdout?.toString() || ''}`.trim();
     // Issue #2135: `describeChildExit` names a signal instead of "code null".
     throw Object.assign(new Error(output || describeChildExit({ command, code: result.code, signal: result.signal })), { code: result.code, signal: result.signal });
@@ -72,7 +59,9 @@ async function ghJson({ run, warn, endpoint, jq = null, label, fallback, paginat
     if (paginate) args.push('--paginate', '--slurp');
     if (jq) args.push('--jq', jq);
     const output = await commandOutput(run, 'gh', args);
-    return output ? JSON.parse(output) : fallback;
+    const value = output ? JSON.parse(output) : null;
+    if (value == null || value.error || value.errors) throw new Error('Empty or rejected API response');
+    return value;
   } catch (error) {
     warn('Could not ' + label + '. ' + diagnoseFailure(label, error).message);
     return fallback;
@@ -135,7 +124,7 @@ function normalizeWorkflowRuns(value) {
 }
 
 function completePages(pages, key) {
-  if (!Array.isArray(pages) || !pages.length || pages.some(page => !Array.isArray(page?.[key]) || page.truncated || page[key].some(item => !item?.id))) return false;
+  if (!Array.isArray(pages) || !pages.length || pages.some(page => !Array.isArray(page?.[key]) || page.error || page.errors || page.truncated || page[key].some(item => !item?.id))) return false;
   const rows = pages.flatMap(page => page[key]);
   const count = rows.length;
   if (new Set(rows.map(row => String(row.id))).size !== count) return false;
@@ -281,7 +270,7 @@ export async function getBranchRunsSnapshot(repository, branch, run, warn) {
  * can say in the generated issue that the manifest list may be incomplete.
  */
 export async function getRepositoryFiles(repository, branch, run, warn) {
-  if (!branch) return { files: [], truncated: false };
+  if (!branch) return { files: [], truncated: true };
   const tree = await ghJson({
     run,
     warn,
@@ -290,7 +279,11 @@ export async function getRepositoryFiles(repository, branch, run, warn) {
     label: 'list repository files',
     fallback: null,
   });
-  return { files: asArray(tree?.files), truncated: Boolean(tree?.truncated) };
+  if (!Array.isArray(tree?.files) || tree.files.some(file => typeof file !== 'string' || !file)) {
+    if (tree !== null) warn('Could not list repository files. Incomplete tree response.');
+    return { files: [], truncated: true };
+  }
+  return { files: tree.files, truncated: Boolean(tree.truncated) };
 }
 
 /** External checks and commit statuses for a GitHub head, excluding Actions runs. */

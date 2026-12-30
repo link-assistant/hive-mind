@@ -37,7 +37,11 @@ function fakeGitHub(openIssues = [], { listed = true, indexed = true } = {}) {
       const query = args[args.indexOf('-f') + 1];
       return ok({ items: indexed ? issues.filter(issue => issue.state === 'open' && query.includes(`"${issue.title}"`)) : [] });
     }
-    if (args[0] === 'api' && String(args[1]).includes('/issues?state=open')) return ok(listed ? issues.filter(issue => issue.state === 'open').reverse() : []);
+    if (args[0] === 'api' && String(args[1]).includes('/issues?state=open')) return ok([listed ? issues.filter(issue => issue.state === 'open').reverse() : []]);
+    if (args[0] === 'issue' && args[1] === 'view') {
+      const issue = issues.find(item => item.number === Number(args[2]));
+      return ok({ number: issue.number, url: issue.html_url, body: issue.body ?? '', state: issue.state.toUpperCase() });
+    }
     if (args[0] === 'issue' && args[1] === 'create') {
       const number = next++;
       issues.push({ number, title: args[args.indexOf('--title') + 1], body: await readFile(args[args.indexOf('--body-file') + 1], 'utf8'), state: 'open', html_url: `https://github.com/acme/widgets/issues/${number}` });
@@ -95,12 +99,11 @@ test('an older issue beyond the listed page is found by the search', async () =>
   assert.equal((await findOpenIssueWithTitle({ repository, title: CI_CD_ISSUE_TITLE, run: gh.run })).number, 7);
 });
 
-test('a failing issue search falls back to creating the issue', async () => {
+test('a denied standing issue lookup cannot authorize a duplicate', async () => {
   const gh = fakeGitHub();
   const failingSearch = async (command, args) => (args.includes('search/issues') || String(args[1]).includes('/issues?state=open') ? { code: 1, stdout: '', stderr: 'HTTP 403: rate limit' } : gh.run(command, args));
-  const issue = await createOrReuseTaskIssue({ repository, title: CI_CD_ISSUE_TITLE, body: 'body', run: failingSearch });
-  assert.equal(issue.number, 50);
-  assert.equal(gh.creates(), 1);
+  await assert.rejects(createOrReuseTaskIssue({ repository, title: CI_CD_ISSUE_TITLE, body: 'body', run: failingSearch }), /lookup.*403/);
+  assert.equal(gh.creates(), 0);
 });
 
 test('parseParentSplitSection finds the split an earlier /task --split wrote', () => {

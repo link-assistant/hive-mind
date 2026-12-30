@@ -89,6 +89,10 @@ async function run(p, defaultRepo, values, o, fields) {
   const target = { ...repo, type: kind === 'pr' ? 'pull' : 'issue', number: url?.number || id };
   if (url && url.type !== target.type) throw new Error('Wrong entity type');
   const keys = o.json?.split(',') || [];
+  if (kind === 'issue' && (action === 'create' || (action === 'view' && keys.includes('number') && keys.includes('url')))) {
+    target.requireIssueReceipt = true;
+    target.requireIssueBody = keys.includes('body');
+  }
   const needsChecks = p.bb && kind === 'pr' && keys.some(key => ['mergeable', 'mergeStateStatus'].includes(key));
   const needsLabels = p.bb && keys.includes('labels') && !(action === 'list' && o.labels?.length);
   async function addBitbucketFields(row) {

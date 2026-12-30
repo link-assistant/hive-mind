@@ -20,7 +20,7 @@ function github([action, path]) {
   if (path === 'repos/fixture/project') return 'main';
   if (path === 'graphql') return { data: { repository: { issueTypes: null } } };
   if (path === '-X') return { items: [] };
-  if (path.includes('/issues?')) return [];
+  if (path.includes('/issues?')) return [[]];
   if (path.endsWith('/languages')) return { JavaScript: 100 };
   if (path.endsWith('/commits/main')) return { sha: 'head' + solves };
   if (path.includes('/git/trees/')) return { files: ['package.json'] };
@@ -31,6 +31,13 @@ function github([action, path]) {
   if (path.includes('/runs?')) return { workflow_runs: [{ id: 11, workflow_id: 1, name: 'Build', head_branch: 'main', head_sha: 'head' + solves, status: 'completed', conclusion: solves % 2 ? 'success' : 'failure' }] };
   throw new Error('Unexpected fixture endpoint ' + path);
 }
+
+childProcess.execFile = (command, args, options, callback) => {
+  if (command !== 'gh') throw new Error('Unexpected fixture executable ' + command);
+  const data = github(args);
+  process.nextTick(callback, null, typeof data === 'string' ? data : JSON.stringify(data), '');
+  return new EventEmitter();
+};
 
 childProcess.spawn = (command, args, options) => {
   const child = new EventEmitter();

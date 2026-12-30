@@ -777,7 +777,7 @@ await test('shared CI/CD issue service collects context and creates the same typ
       };
     }
     if (endpoint === 'graphql' && args.some(s => s.includes('issueTypes'))) return { code: 0, stdout: JSON.stringify({ data: { repository: { issueTypes: { nodes: [{ name: 'Bug' }] } } } }) };
-    if (endpoint.startsWith('repos/owner/repo/issues?state=open')) return { code: 0, stdout: '[]' };
+    if (endpoint.startsWith('repos/owner/repo/issues?state=open')) return { code: 0, stdout: '[[]]' };
     if (args.includes('search/issues')) return { code: 0, stdout: '{"items":[]}' };
     if (args[0] === 'issue' && args[1] === 'create') {
       return { code: 0, stdout: 'https://github.com/owner/repo/issues/7\n', stderr: '' };
@@ -867,7 +867,7 @@ function createFakeGitHub({ issueTypes = null, graphqlAvailable = true, existing
       return { code: 0, stdout: JSON.stringify({ data: { repository: { issueTypes: nodes } } }), stderr: '' };
     }
     if (args[0] === 'api' && String(args[1]).startsWith('repos/owner/repo/issues?')) {
-      return { code: 0, stdout: JSON.stringify([...issues].reverse()), stderr: '' };
+      return { code: 0, stdout: JSON.stringify([[...issues].reverse()]), stderr: '' };
     }
     if (args[0] === 'issue' && args[1] === 'create') {
       createCalls.push(args);

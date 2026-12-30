@@ -71,6 +71,10 @@ async function entityRequest(p, target, tail, query, method, body) {
   const [kind, id, action, detail] = tail;
   target = { ...target, type: kind === 'pulls' ? 'pull' : 'issue', number: id };
   if (tail.length === 1 && method === 'GET') {
+    if (kind === 'issues' && query.get('sort') === 'created') {
+      target.requireIssueReceipt = true;
+      target.requireIssueBody = query.get('state') === 'all';
+    }
     const rows = await p.listEntities({ ...target, state: query.get('state') || 'open', head: query.get('head'), label: query.get('labels') });
     if (query.get('direction') === 'asc') rows.sort((a, b) => a.number - b.number);
     return rows.map(restEntity);

@@ -1,12 +1,42 @@
 {
+  ".github/actions/assemble-native-codex/action.yml": {
+    "digest": "766276be138ea8f7cb48c3c1",
+    "removed": true,
+    "reason": "Retire the custom assembly action including its build and artifact handoff. Only upstream CLI releases are supported.",
+    "test": "tests/upstream-agents.mjs"
+  },
   ".github/workflows/bot-lint-fixtures.yml": {
     "digest": "f344817ca937cba66cad72a8",
     "reason": "A failed blocking or inventory check stops the job even when a pull request changes lint configuration.",
     "test": "tests/lint-enforcement-3278.test.mjs"
   },
+  ".github/workflows/custom-codex-build.yml": {
+    "digest": "fc7d5296da8a8ac4a2d5440a",
+    "removed": true,
+    "reason": "Remove manual dispatch and publishing of modified Codex builds. Verify official distribution and probe selection in CI.",
+    "test": "tests/upstream-agents.mjs"
+  },
   ".github/workflows/docker-image-check.yml": {
     "digest": "ec3abd1bade539915e1dcb1f",
     "reason": "Build and verify the chosen Docker variant without a replacement CLI argument. A failed verification fails the job.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  ".github/workflows/native-codex-auth-experiment.yml": {
+    "digest": "23bb8274ec995de3fa9ef51d",
+    "removed": true,
+    "reason": "Retire the codex authentication experiment and its special installation path. Check only unmodified releases in disposable profiles.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  ".github/workflows/native-gemini-auth-experiment.yml": {
+    "digest": "fd2db79cca1016d7f262da37",
+    "removed": true,
+    "reason": "Retire the gemini authentication experiment and its special installation path. Check only unmodified releases in disposable profiles.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  ".github/workflows/native-qwen-auth-experiment.yml": {
+    "digest": "59b1ee13a7e324eabb8b1df2",
+    "removed": true,
+    "reason": "Retire the qwen authentication experiment and its special installation path. Check only unmodified releases in disposable profiles.",
     "test": "tests/upstream-agents.mjs"
   },
   ".github/workflows/release.yml": {
@@ -87,6 +117,12 @@
     "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too.",
     "test": "tests/issue-4461-dependencies.test.mjs"
   },
+  "scripts/build-native-codex.py": {
+    "digest": "0a0b3e5e006b11bd55ab2ee7",
+    "removed": true,
+    "reason": "Remove the local Codex build and patch pipeline including build error recovery. Use upstream archives only.",
+    "test": "tests/upstream-agents.mjs"
+  },
   "scripts/check-bot-blocking.mjs": {
     "digest": "4286359f986dcadd08aeddd4",
     "reason": "Resolve indirect and dynamic local imports. Unresolved executable imports and a failed traversal must block the scan.",
@@ -132,8 +168,8 @@
     "test": "tests/issue-4461-gate.test.mjs"
   },
   "scripts/failure-inventory.mjs": {
-    "digest": "2ad24502ddb1b5e01fb9bef7",
-    "reason": "Patch names here are scanner patterns. Require tests for removed failure handling, retain prior decisions and reject empty or statically skipped test references.",
+    "digest": "e86c03b8a875140e17a6e7a9",
+    "reason": "Match removals against Git even on the first review, preserve subsequent records and reject empty or skipped test references. Patch names here are scanner patterns.",
     "localPolicy": true,
     "test": "tests/issue-4461-inventory.test.mjs"
   },
@@ -157,6 +193,18 @@
     "reason": "Compare model data to the upstream release tag. Report unavailable upstream data separately from catalogue drift.",
     "test": "tests/model-catalogue-freshness-4162.test.mjs"
   },
+  "scripts/native-codex-packages.mjs": {
+    "digest": "31e05c880684dc2af47f3c57",
+    "removed": true,
+    "reason": "Remove custom package selection and fallback resolution. Verify stock package identity before admission.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "scripts/publish-custom-codex.sh": {
+    "digest": "9dfba96ce6dcdc2469388727",
+    "removed": true,
+    "reason": "Retire publishing retries and credentials specific to custom Codex packages. Hive Mind releases cannot publish a replacement CLI.",
+    "test": "tests/upstream-agents.mjs"
+  },
   "scripts/publish-failure-classifier.mjs": {
     "digest": "2dfdcf61a7245d7344c858eb",
     "reason": "Keep registry size rejection permanent. Direct remediation toward external tool installation without retrying an unchanged archive.",
@@ -176,6 +224,18 @@
     "digest": "009f17b3e3952406819db4dd",
     "reason": "Check the expected agent identity independently of the lock. Only a reviewed Codex platform alias can differ. Reject installed changes before running probes.",
     "test": "experiments/issue-4461/verify-package.py"
+  },
+  "scripts/verify-mounted-codex-auth.mjs": {
+    "digest": "532b865ba806001b2119ab8b",
+    "removed": true,
+    "reason": "Retire mounted authentication checks for the modified CLI. Exercise official CLI installations with disposable profiles.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "scripts/verify-native-codex-publish.mjs": {
+    "digest": "844a23add88eeba8ad8745b4",
+    "removed": true,
+    "reason": "Remove custom registry publication checks and validate upstream provenance instead.",
+    "test": "tests/upstream-agents.mjs"
   },
   "src/ci-state/lib/decision.mjs": {
     "digest": "f75ed60e1fbaeb57585dce46",
@@ -431,6 +491,18 @@
     "test": "experiments/issue-4271/start-command-list.mjs",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
   },
+  "src/install-native-codex.mjs": {
+    "digest": "6464ec5d67c156b759844a03",
+    "removed": true,
+    "reason": "Remove custom Codex installation and fallback artifacts. Preserve the CLI adapter for stock Codex.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "src/install-native-gemini.mjs": {
+    "digest": "a521f4f28bffb02455085a96",
+    "removed": true,
+    "reason": "Remove bundle reconstruction and repair of modified Gemini installations. Verify original Gemini package and external adapter.",
+    "test": "tests/upstream-agents.mjs"
+  },
   "src/lib.mjs": {
     "digest": "5f48cb374ea5b02025631fae",
     "reason": "Use a sanitized unknown version on read errors. Keep synchronous log writes confined to the final exit flush.",
@@ -539,10 +611,22 @@
     "reason": "Refuse unsupported split storage before the native tool starts with different data.",
     "test": "tests/issue-4461-image-command.test.mjs"
   },
+  "src/lib/agents/native/native-codex-runtime.mjs": {
+    "digest": "1944fa8cdcd90a6f7760482e",
+    "removed": true,
+    "reason": "Remove runtime resolution of patched Codex executables. Check the installed stock command before launch.",
+    "test": "tests/upstream-agents.mjs"
+  },
   "src/lib/agents/native/native-gemini-command.mjs": {
     "digest": "5892aa701f94bde5e7df8ca9",
     "reason": "Refuse legacy generations even if their package name and version still match. Only an absent marker is allowed.",
     "test": "tests/issue-4461-image-command.test.mjs"
+  },
+  "src/lib/agents/native/native-gemini-package.mjs": {
+    "digest": "a0f7054dba733b99eb4b3124",
+    "removed": true,
+    "reason": "Remove the modified Gemini package resolver and payload repair. Verify the installed upstream package.",
+    "test": "tests/upstream-agents.mjs"
   },
   "src/lib/agents/native/verify-image-command.mjs": {
     "digest": "828e10d653d8ecfa8df5a0fa",
@@ -688,6 +772,12 @@
     "digest": "4eaac67fcf6effcf93241541",
     "reason": "Report cloning while it is in progress. End progress on failure and bound remote output without hiding the final status.",
     "test": "tests/issue-4461-checkout.test.mjs"
+  },
+  "src/lib/cli/solve/resource-diagnostics.mjs": {
+    "digest": "14fc949f28c503e37082e250",
+    "removed": true,
+    "reason": "Sampling errors moved to resource-sampling. Preserve standalone CLI compatibility and unavailable cgroup readings.",
+    "test": "tests/issue-2498-cgroup-memory-diagnostics.test.mjs"
   },
   "src/lib/cli/solve/resource-sampling.mjs": {
     "digest": "15549b4e29ca4fbdfef4e75c",
@@ -897,6 +987,12 @@
   "src/lib/github/fix/dependabot-journal-worker.mjs": {
     "digest": "834dc431c8772fcd967f61b0",
     "reason": "Check protection and ownership before cancellation, preserve uncertain receipts, and require successful coverage for the last confirmed merge per branch.",
+    "test": "tests/fix-dependabot-ci-4457.test.mjs"
+  },
+  "src/lib/github/fix/dependabot-journal.mjs": {
+    "digest": "834dc431c8772fcd967f61b0",
+    "removed": true,
+    "reason": "Journal failures moved to the cancellation worker. Await its result before reporting a cancelled run or retrying.",
     "test": "tests/fix-dependabot-ci-4457.test.mjs"
   },
   "src/lib/github/fix/dependabot-merge.mjs": {

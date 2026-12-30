@@ -99,3 +99,35 @@ test('every decision references a selected default test or a launcher or stock-p
   const missing = [...new Set(Object.values(reviews).map(review => review.test))].filter(file => !selected.has(file));
   assert.deepEqual(missing, []);
 });
+
+test('the first inventory checks paths already removed from the PR against the Git base', async () => {
+  const { reviewBaseRemovals } = await import('../scripts/failure-inventory.mjs');
+  const file = 'src/old.mjs';
+  const noSignals = 'src/quiet.mjs';
+  const retained = 'src/still-present.mjs';
+  const original = {};
+  const source = 'try { await cleanup(); } catch {}';
+  const calls = [];
+  const base = 'a'.repeat(40);
+  const snapshot = reviewBaseRemovals(base, { [retained]: 'present' }, original, {}, (...args) => {
+    calls.push(args);
+    if (args[0] === 'diff') return [file, noSignals, retained, 'docs/example.md', ''].join('\0');
+    if (args[1] === base + ':' + file) return source;
+    if (args[1] === base + ':' + noSignals) return 'export const ok = true;';
+    throw new Error('unexpected base read');
+  });
+  assert.equal(calls.length, 3);
+  assert.ok(calls[0].includes('--no-renames'));
+  assert.deepEqual(original, {});
+  assert.equal(snapshot[file], scan(file, source));
+  assert.deepEqual(check({}, snapshot, {}), [file + ' requires review of removal']);
+  const removed = { removed: true, digest: snapshot[file].split(' ')[0], reason: 'Retired old command', test: 'tests/removal.mjs' };
+  assert.deepEqual(
+    check({}, snapshot, { [file]: removed }, () => true),
+    []
+  );
+  assert.deepEqual(
+    check({}, snapshot, { [file]: { ...removed, digest: 'other' } }, () => true),
+    [file + ' requires review']
+  );
+});

@@ -83,11 +83,28 @@ export function scan(file, source, report) {
       .map(key => key + '=' + counts[key]),
   ].join(' ');
 }
+const sources = ['src', 'scripts', 'coolify', 'helm', '.github', 'eslint-rules', ':(top,glob)*', ':(glob)**/package-lock.json'];
+const executable = /(?:\.(?:[cm]?js|[cm]?ts|py|sh|bash|ya?ml|patch|sudoers)|Dockerfile[^/]*|\/docker|package(?:-lock)?\.json)$/;
+
+// The first inventory can itself arrive in a PR deleting executable paths.
+// Examine the base blob for deletions, renames and edits dropping the last
+// signal. Later reviews already have their original or prior fingerprint.
+export function reviewBaseRemovals(base, actual, original, prior, run = git) {
+  const expected = { ...original };
+  const changed = run('diff', '--no-renames', '--diff-filter=MDT', '--name-only', '-z', base, '--', ...sources);
+  for (const file of changed.split('\0')) {
+    if (!executable.test(file) || actual[file] || original[file] || prior[file]) continue;
+    const summary = scan(file, run('show', base + ':' + file));
+    if (summary) expected[file] = summary;
+  }
+  return expected;
+}
+
 export function inventory(report) {
-  const paths = git('ls-files', '-z', '--', 'src', 'scripts', 'coolify', 'helm', '.github', 'eslint-rules', ':(top,glob)*', ':(glob)**/package-lock.json').split('\0');
+  const paths = git('ls-files', '-z', '--', ...sources).split('\0');
   const result = {};
   for (const file of [...new Set(paths)].sort()) {
-    if (!/(?:\.(?:[cm]?js|[cm]?ts|py|sh|bash|ya?ml|patch|sudoers)|Dockerfile[^/]*|\/docker|package(?:-lock)?\.json)$/.test(file)) continue;
+    if (!executable.test(file)) continue;
     const summary = scan(file, read(file), report);
     if (summary) result[file] = summary;
   }
@@ -138,7 +155,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const actual = inventory(detail ? item => console.log(JSON.stringify(item)) : null);
   if (!detail && process.argv.includes('--snapshot')) console.log(JSON.stringify(actual, null, 2));
   else if (!detail) {
-    const original = JSON.parse(read(baseline));
+    let original = JSON.parse(read(baseline));
     const reviews = JSON.parse(read(decisions));
     let prior = {};
     const problems = [];
@@ -147,6 +164,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (!/^[a-f0-9]{40}$/.test(base)) throw new Error('Invalid failure inventory base');
       if (git('ls-tree', base, '--', decisions)) prior = JSON.parse(git('show', base + ':' + decisions));
       if (git('ls-tree', base, '--', baseline) && git('show', base + ':' + baseline) !== read(baseline)) problems.push('Keep the original triage inventory unchanged. Record reviewed changes in decisions.json.');
+      original = reviewBaseRemovals(base, actual, original, prior);
     }
     problems.push(...check(actual, original, reviews, testFile, prior));
     if (problems.length) throw new Error(problems.join('\n'));

@@ -1705,6 +1705,11 @@
     "reason": "Manager archive API preserves errors alongside repository fields for identity and visibility validation by archiveRepo. Creation is a single bounded request with verification by the publisher. Tests substitute the CLI and use local Git.",
     "test": "tests/hive-manager-archive-4108.test.mjs"
   },
+  "src/lib/github/merge/auto-merge-attempt.mjs": {
+    "digest": "66177d257f7d40e02b1394a4",
+    "reason": "A CI stop or unverified revision blocks the attempt. Restore a rejected draft once only after a definite refusal. Check the same revision again, stop on uncertain results and warn if the merge notice fails.",
+    "test": "tests/issue-completion-2406.test.mjs"
+  },
   "src/lib/github/merge/auto-merge-helpers.mjs": {
     "digest": "efc49bbfbda2b8095885885e",
     "reason": "Preserve independent feedback and sanitized causes on failed or malformed pages. GitLab approvals do not represent dated feedback events. Bound runner waits and distinguish capacity errors as covered by issue-4258-merge-blockers.",
@@ -1721,9 +1726,14 @@
     "test": "tests/issue-4258-merge-blockers.test.mjs"
   },
   "src/lib/github/merge/auto-merge.mjs": {
-    "digest": "e1c9f90e38348c6db27a5915",
-    "reason": "Preserve the feedback cutoff across incomplete polls. Stop with unknown readiness after three attempts. Continue bounding CI waits and surfacing runner errors as covered by issue-4258-merge-blockers. Preserve an unreadable pre-iteration log boundary as unknown so a killed iteration cannot publish earlier work.",
+    "digest": "9ff895c839569851bb438edc",
+    "reason": "Preserve the feedback cutoff across incomplete polls. Stop with unknown readiness after three attempts. Continue bounding CI waits and surfacing runner errors as covered by issue-4258-merge-blockers. Preserve an unreadable pre-iteration log boundary as unknown so a killed iteration cannot publish earlier work. Carry the checked revision to the write. Unverified merges stop the watch. Unconfirmed status comments warn without retrying a confirmed merge.",
     "test": "tests/issue-4461-attempt-log.test.mjs"
+  },
+  "src/lib/github/merge/ci-wait.mjs": {
+    "digest": "0f4803d6c5ec83c8fd9ac63f",
+    "reason": "PR polling has a deadline and cancellation checks after callbacks. Return only a passing CI revision to merge callers. Approval and disabled Actions need operator intervention.",
+    "test": "tests/issue-4461-merge-verification.test.mjs"
   },
   "src/lib/github/merge/ci.mjs": {
     "digest": "f9d57b9a47a081f48681ad84",
@@ -1736,8 +1746,8 @@
     "test": "tests/issue-4452-review.test.mjs"
   },
   "src/lib/github/merge/merge.mjs": {
-    "digest": "75163198e5db1d1d99f9065b",
-    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression. Require complete workflow inventories for branch and revision lookups, escape the branch filter and propagate failed default-branch reads to strict gate callers.",
+    "digest": "dd047b0d5f6c6cf3c59c4423",
+    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression. Require complete workflow inventories for branch and revision lookups, escape the branch filter and propagate failed default-branch reads to strict gate callers. Reject a changed CI revision before writing. A failed reply, queued merge or mismatched head, base or merge commit requires a fresh host read before closing issues. A confirmed write wins over reply loss with a diagnostic.",
     "test": "tests/issue-4258-merge-blockers.test.mjs"
   },
   "src/lib/github/merge/unsafe-merge.mjs": {
@@ -2578,14 +2588,19 @@
     "test": "tests/issue-4461-limits.test.mjs"
   },
   "src/lib/telegram/merge/branch-gate.mjs": {
-    "digest": "532f36321238b41aeffde4eb",
-    "reason": "Never assume main after a failed default-branch lookup. Stop on unverified branch evidence, recheck after waits, and distinguish optional nonblocking results from all checks passing. Explicitly disabled gates remain operator policy.",
+    "digest": "ccc325c226e992ba2ce9de13",
+    "reason": "Never assume main after a failed default-branch lookup. Stop on unverified branch evidence, recheck after waits, and distinguish optional nonblocking results from all checks passing. Explicitly disabled gates remain operator policy. Wait on the observed target and signal a distinct verification error if the default branch cannot be read.",
     "test": "tests/issue-4461-merge-verification.test.mjs"
   },
   "src/lib/telegram/merge/command.mjs": {
     "digest": "ba3b91a6ff285efb41978b7a",
     "reason": "Auto-resolution uses the same positive launch check for the selected orchestrator or local screen. Reject missing task IDs and uncertain screen output without spawning a fallback. The merge queue owns subsequent PR observation. Progress and failure notification delivery have separate best-effort boundaries.",
     "test": "tests/orchestrator.test.mjs"
+  },
+  "src/lib/telegram/merge/queue.mjs": {
+    "digest": "0a558d97147cdec24a69aa2f",
+    "reason": "Require a complete passing revision before writes. Cancellation skips the item, uncertain merge stops the queue and a missing merge commit prevents declaring the post-merge checks successful, including auto-resolution.",
+    "test": "tests/issue-4461-merge-verification.test.mjs"
   },
   "src/lib/telegram/messages/task-status.mjs": {
     "digest": "4d4212e128cebcca3a77591d",

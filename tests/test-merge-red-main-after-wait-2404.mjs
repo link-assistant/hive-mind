@@ -67,7 +67,7 @@ async function buildProcessor({ healthSequence, branchWaitSequence = [{ success:
     waitForBranchCI: async () => next(branchWaitSequence, calls.branchWait++),
     waitForCommitCI: async () => commitCI,
     checkPRMergeable: async () => ({ mergeable: true }),
-    checkPRCIStatus: async () => ({ status: 'success', checks: [] }),
+    checkPRCIStatus: async () => ({ status: 'success', allPassed: true, sha: 'a'.repeat(40), checks: [] }),
     mergePullRequest: async (owner, repo, number) => {
       calls.merged.push(number);
       return { success: true };

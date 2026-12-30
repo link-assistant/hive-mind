@@ -181,7 +181,7 @@ await asyncTest('Issue #2013: processItem waits for an unfinished PR before merg
     },
     checkPRCIStatus: async () => {
       calls.push('ci');
-      return { status: 'success', checks: [] };
+      return { status: 'success', allPassed: true, sha: 'a'.repeat(40), checks: [] };
     },
     mergePullRequest: async () => {
       calls.push('merge');

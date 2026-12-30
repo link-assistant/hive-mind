@@ -335,7 +335,7 @@ test('queue preserves known issue context even if its branch and description los
     const processor = new MergeQueueProcessor({
       ...repository,
       checkPRMergeable: async () => ({ mergeable: true }),
-      checkPRCIStatus: async () => ({ status: 'success' }),
+      checkPRCIStatus: async () => ({ status: 'success', allPassed: true, sha: headSha }),
       mergePullRequest: async (_owner, _repo, _pr, received) => {
         options = received;
         return { success: false, error: 'Issue links remain unverified' };

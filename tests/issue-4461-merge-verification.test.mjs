@@ -102,3 +102,73 @@ test('permanent read denial does not enter the no-runs grace period and temporar
   assert.deepEqual(await probe('EACCES'), { polls: 1, status: 'unverified' });
   assert.deepEqual(await probe('ECONNRESET'), { polls: 2, status: 'success' });
 });
+
+import { MergeQueueProcessor, MergeItemStatus } from '../src/lib/telegram/merge/queue.mjs';
+
+function queueFor(ci, options = {}) {
+  const writes = [];
+  const processor = new MergeQueueProcessor({
+    owner: 'o',
+    repo: 'r',
+    checkPRMergeable: async () => ({ mergeable: true }),
+    checkPRCIStatus: async () => ci,
+    mergePullRequest: async (o, r, n, options) => {
+      writes.push(options);
+      return { success: true };
+    },
+    getMergeCommitSha: async () => ({ sha: other }),
+    ...options,
+  });
+  processor.sleep = async () => {};
+  const item = { pr: { number: 3 }, getDescription: () => 'test' };
+  return { processor, writes, item };
+}
+
+test('an unverified or cancelled queue check never reaches the merge write', async () => {
+  for (const ci of [{ status: 'unknown' }, { status: 'success' }, { status: 'success', sha, allPassed: false }, { status: 'nonsense', sha }, { status: 'success', sha, allPassed: true }]) {
+    const { processor, writes, item } = queueFor(ci);
+    if (ci.sha && ci.status === 'success' && ci.allPassed !== false)
+      processor.checkPRCIStatus = async () => {
+        processor.isCancelled = true;
+        return ci;
+      };
+    await processor.processItem(item);
+    assert.equal(writes.length, 0);
+    assert.notEqual(item.status, MergeItemStatus.MERGED);
+  }
+});
+test('both immediate and delayed checks pin the merge to the checked commit', async () => {
+  for (const ci of [
+    { status: 'success', sha, allPassed: true },
+    { status: 'pending', sha: other },
+  ]) {
+    const { processor, writes, item } = queueFor(ci, { waitForCI: async () => ({ success: true, status: 'success', sha, allPassed: true }) });
+    await processor.processItem(item);
+    assert.equal(writes[0].checkedHeadSha, sha);
+    assert.equal(item.status, MergeItemStatus.MERGED);
+  }
+});
+test('absent merge commit is an unverified post-merge check', async () => {
+  const { processor, item } = queueFor({});
+  const result = await processor.waitForPostMergeCI(item);
+  assert.equal(result.success, false);
+  assert.match(result.error, /commit/i);
+});
+test('uncertain merge receipt stops the queue before any following PR', async () => {
+  const requests = [];
+  const { processor, item } = queueFor(
+    { status: 'success', sha, allPassed: true },
+    {
+      mergePullRequest: async (_owner, _repo, number) => {
+        requests.push(number);
+        return { success: false, unverified: true, error: 'Merge not confirmed' };
+      },
+    }
+  );
+  processor.ensureTargetBranchReady = async () => ({ ok: true });
+  processor.items = [item, { ...item, pr: { number: 4 } }];
+  const result = await processor.runForTarget();
+  assert.deepEqual(requests, [3]);
+  assert.equal(result.success, false);
+  assert.match(result.error, /not confirmed/);
+});

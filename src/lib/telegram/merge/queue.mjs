@@ -323,12 +323,13 @@ export class MergeQueueProcessor {
         }
         if (!branchGate.ok) {
           const prefix = this.currentIndex === 0 ? 'Cannot start merge queue' : `Merge queue stopped before PR #${this.items[this.currentIndex].pr.number}`;
-          const advice = branchGate.status === 'pending' ? 'Please run /merge again once CI finishes.' : 'Please fix the CI failures first.';
+          const advice = branchGate.unverified ? 'Verify branch access and retry.' : branchGate.status === 'pending' ? 'Please run /merge again once CI finishes.' : 'Please fix the CI failures first.';
           const error = `${prefix}: ${branchGate.error}. ${advice}`;
           return this.failQueue(error, { branchCIFailedRuns: branchGate.failedRuns });
         }
         const item = this.items[this.currentIndex];
         await this.processItem(item);
+        if (item.mergeUnverified) return this.failQueue(item.error);
         // Report progress
         if (this.onProgress) {
           await this.onProgress(this.getProgressUpdate());
@@ -336,7 +337,7 @@ export class MergeQueueProcessor {
         // Issue #1341: If merged successfully, wait for post-merge CI to complete
         // This ensures each PR's CI completes (including releases) before merging the next
         if (item.status === MergeItemStatus.MERGED && this.currentIndex < this.items.length - 1) {
-          if (MERGE_QUEUE_CONFIG.WAIT_FOR_POST_MERGE_CI && item.mergeCommitSha) {
+          if (MERGE_QUEUE_CONFIG.WAIT_FOR_POST_MERGE_CI) {
             const postMergeCIResult = await this.waitForPostMergeCI(item);
             // Issue #1341: Stop the queue if post-merge CI failed
             if (!postMergeCIResult.success && MERGE_QUEUE_CONFIG.STOP_ON_POST_MERGE_CI_FAILURE) {
@@ -356,6 +357,7 @@ export class MergeQueueProcessor {
       // sessions for the rest.
       if (this.autoResolve && !this.isCancelled) {
         await this.runAutoResolve();
+        if (this.error && !this.isCancelled) return this.failQueue(this.error);
       }
       this.completedAt = new Date();
       this.status = this.isCancelled ? MergeStatus.CANCELLED : MergeStatus.COMPLETED;
@@ -523,6 +525,7 @@ export class MergeQueueProcessor {
         return;
       }
       // Step 3: Wait for CI if pending
+      let checked = ciStatus;
       if (ciStatus.status === 'pending') {
         item.status = MergeItemStatus.WAITING_CI;
         const waitResult = await this.waitForCI(
@@ -543,6 +546,7 @@ export class MergeQueueProcessor {
           },
           this.verbose
         );
+        checked = waitResult;
         if (!waitResult.success) {
           // Issue #1407: If cancelled during CI wait, mark as skipped (not failed)
           // so the queue can cleanly stop without misleading failure statistics
@@ -560,13 +564,26 @@ export class MergeQueueProcessor {
           return;
         }
       }
+      if (this.isCancelled) {
+        item.status = MergeItemStatus.SKIPPED;
+        item.error = 'Cancelled';
+        this.stats.skipped++;
+        return;
+      }
+      if (checked.status !== 'success' || checked.allPassed !== true || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(checked.sha)) {
+        item.status = MergeItemStatus.FAILED;
+        item.error = checked.diagnosis?.publicMessage || 'Cannot verify CI on the current pull request head.';
+        this.stats.failed++;
+        return;
+      }
       // Step 4: Merge the PR
       // Issue #1269: Pass the configured merge method to prevent "not running interactively" error
       item.status = MergeItemStatus.MERGING;
-      const mergeResult = await this.mergePullRequest(this.owner, this.repo, item.pr.number, { issueNumber: item.issue?.number ?? null, mergeMethod: MERGE_QUEUE_CONFIG.MERGE_METHOD }, this.verbose);
+      const mergeResult = await this.mergePullRequest(this.owner, this.repo, item.pr.number, { checkedHeadSha: checked.sha, issueNumber: item.issue?.number ?? null, mergeMethod: MERGE_QUEUE_CONFIG.MERGE_METHOD }, this.verbose);
       if (!mergeResult.success) {
         item.status = MergeItemStatus.FAILED;
         item.error = mergeResult.error;
+        item.mergeUnverified = mergeResult.unverified === true;
         this.stats.failed++;
         this.log(`Failed to merge PR #${item.pr.number}: ${mergeResult.error}`);
         return;
@@ -581,6 +598,10 @@ export class MergeQueueProcessor {
       for (const line of formatIssueClosingReport(item.issueClosing)) this.log(`PR #${item.pr.number}: ${line}`);
       // Issue #1341: Get the merge commit SHA for post-merge CI tracking
       // Need a small delay to allow GitHub to update the PR state
+      if (mergeResult.mergeCommitSha) {
+        item.mergeCommitSha = mergeResult.mergeCommitSha;
+        return;
+      }
       await this.sleep(5000);
       const mergeCommitResult = await this.getMergeCommitSha(this.owner, this.repo, item.pr.number, this.verbose);
       if (mergeCommitResult.sha) {
@@ -751,7 +772,7 @@ export class MergeQueueProcessor {
           // Step 3 — drain the merged PR's CI before continuing. We reuse
           // the same `waitForPostMergeCI` path the main loop already uses so
           // release workflows finish before the next resolution starts.
-          if (MERGE_QUEUE_CONFIG.WAIT_FOR_POST_MERGE_CI && item.mergeCommitSha && !this.isCancelled) {
+          if (MERGE_QUEUE_CONFIG.WAIT_FOR_POST_MERGE_CI && !this.isCancelled) {
             this.autoResolvePhase = 'awaiting-ci';
             this.autoResolveWaitStartedAt = new Date();
             if (this.onProgress) {
@@ -867,13 +888,13 @@ export class MergeQueueProcessor {
    * Issue #2404: returns the wait result so the branch gate can re-check CI conclusions afterwards
    * @returns {Promise<{success: boolean, waitedForRuns: boolean, completedRuns: number, error: string|null}>}
    */
-  async waitForTargetBranchCI() {
+  async waitForTargetBranchCI(branch) {
     // Track if we're waiting for CI (for progress updates)
     this.waitingForTargetBranchCI = true;
     this.targetBranchCIStatus = null;
     try {
       // Get the default branch (usually 'main' or 'master')
-      const targetBranch = await this.getDefaultBranch(this.owner, this.repo, this.verbose);
+      const targetBranch = branch ?? (await this.getDefaultBranch(this.owner, this.repo, this.verbose, { throwOnError: true }));
       this.log(`Checking for active CI runs on ${targetBranch} branch before processing queue...`);
       const waitResult = await this.waitForBranchCI(
         this.owner,
@@ -927,8 +948,7 @@ export class MergeQueueProcessor {
    */
   async waitForPostMergeCI(item) {
     if (!item.mergeCommitSha) {
-      this.log(`No merge commit SHA available for PR #${item.pr.number}, skipping post-merge CI wait`);
-      return { success: true, failedRuns: [], error: null };
+      return { success: false, failedRuns: [], error: `Cannot verify post-merge CI for PR #${item.pr.number} without its merge commit SHA.` };
     }
     // Track that we're waiting for post-merge CI (for progress updates)
     this.waitingForPostMergeCI = true;

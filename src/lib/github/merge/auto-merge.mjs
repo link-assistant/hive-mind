@@ -453,8 +453,9 @@ const runWatchLoop = async (params, watch) => {
           if (deleteAfterMerge) {
             await log(formatAligned('', 'Branch cleanup:', 'will delete branch after successful merge', 2));
           }
-          const mergeResult = await mergePullRequest(owner, repo, prNumber, { issueNumber, squash: argv.squash || false, deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
+          const mergeResult = await mergePullRequest(owner, repo, prNumber, { checkedHeadSha, issueNumber, squash: argv.squash || false, deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
 
+          if (mergeResult.unverified) return { success: false, reason: 'merge_unverified', error: mergeResult.error, latestSessionId, latestAnthropicCost };
           if (mergeResult.success) {
             await log(formatAligned('🎉', 'PR MERGED SUCCESSFULLY!', ''));
             await log(formatAligned('', 'Pull request:', `#${prNumber} has been auto-merged`, 2));
@@ -465,9 +466,10 @@ const runWatchLoop = async (params, watch) => {
               const ciLine = buildReadyCiLine({ noCiConfigured, noCiTriggered, workflowRunConclusions });
               // Issue #2492: no footer repeating the heading.
               const commentBody = appendIssueClosingSection(`## 🎉 ${AUTO_MERGED_MARKER}\n\nThis pull request has been automatically merged by hive-mind.\n${ciLine}`, mergeResult.issueClosing);
-              await postTrackedComment({ $, owner, repo, targetNumber: prNumber, body: commentBody });
+              const receipt = await postTrackedComment({ $, owner, repo, targetNumber: prNumber, body: commentBody });
+              if (!receipt?.ok) console.warn(`PR #${prNumber} merged. Verify the missing success comment before posting again.`);
             } catch {
-              // Don't fail if comment posting fails
+              console.warn(`PR #${prNumber} merged. Verify the missing success comment before posting again.`);
             }
             return { success: true, reason: 'auto-merged', checkedHeadSha, latestSessionId, latestAnthropicCost };
           } else {

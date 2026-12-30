@@ -588,6 +588,7 @@ export async function mergePullRequest(owner, repo, prNumber, options = {}, verb
     // Issue #2406: with the experimental --requirements-report (#3469), nor one without a current, complete requirements report.
     const links = await checkIssueCompletionBeforeMerge({ owner, repo, prNumber, issueNumber: options.issueNumber, closedIssuePolicy: options.closedIssuePolicy, logger: async message => console.log(message), verbose, allowCrossRepositoryClosing: issueClosingOptions(options).allowCrossRepositoryClosing, requirementsReport: isRequirementsReportEnabled(options) });
     if (links.blocker) return { success: false, error: links.blocker.message, category: links.blocker.reason, terminal: true, recoverable: false, resolution: links.blocker.resolution, blocker: links.blocker };
+    if (Object.hasOwn(options, 'checkedHeadSha') && (!options.checkedHeadSha || links.headSha !== options.checkedHeadSha)) return { success: false, error: 'Pull request head changed since CI verification. Recheck the new revision.', unverified: true };
     let mergeArgs = `--repo ${owner}/${repo}`;
     // Issue #2406: merge exactly the commit that was verified, not one pushed since.
     if (links.headSha) mergeArgs += ` --match-head-commit ${links.headSha}`;
@@ -607,17 +608,34 @@ export async function mergePullRequest(owner, repo, prNumber, options = {}, verb
       mergeArgs += ' --delete-branch';
     }
 
-    const { stdout } = await exec(`gh pr merge ${prNumber} ${mergeArgs}`);
+    let writeError, merged;
+    try {
+      await exec(`gh pr merge ${prNumber} ${mergeArgs}`);
+    } catch (error) {
+      writeError = error;
+    }
+    // Exit zero can mean queued, and the merge may have landed despite
+    // a lost reply. Read the exact PR before issuing any closing writes.
+    try {
+      const { stdout } = await exec(`gh pr view ${prNumber} --repo ${owner}/${repo} --json number,state,headRefOid,baseRefName,mergeCommit`);
+      merged = JSON.parse(stdout);
+    } catch (error) {
+      return { success: false, unverified: true, error: diagnoseFailure('Merge readback', error, { secondary: writeError ? [writeError] : [] }).message };
+    }
+    if (merged?.number !== Number(prNumber) || merged?.headRefOid !== links.headSha || merged?.baseRefName !== links.snapshot.pr.base?.ref || merged?.state !== 'MERGED' || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(merged?.mergeCommit?.oid)) {
+      if (writeError && merged?.state === 'OPEN' && merged.number === Number(prNumber) && merged.headRefOid === links.headSha) throw writeError;
+      return { success: false, unverified: true, error: 'Merge not confirmed for the checked revision and base. Inspect the pull request before retrying.' };
+    }
+    if (writeError) console.warn('Merge confirmed on readback despite a failed command response.', diagnoseFailure('Merge response', writeError).message);
     // Issue #3355: verify every intended issue closed; close (or, when switched off, report) the rest.
     const issueClosing = await closeIssuesAfterMerge(links.snapshot, options, { logger: async message => console.warn(message) });
     for (const line of formatIssueClosingReport(issueClosing)) console.log(line);
 
     if (verbose) {
       console.log(`[VERBOSE] /merge: Successfully merged PR #${prNumber}`);
-      if (stdout) console.log(`[VERBOSE] /merge: stdout: ${stdout.trim()}`);
     }
 
-    return { success: true, error: null, issueClosing, unclosedIssues: unclosedIssueKeys(issueClosing) };
+    return { success: true, mergeCommitSha: merged.mergeCommit.oid, error: null, issueClosing, unclosedIssues: unclosedIssueKeys(issueClosing) };
   } catch (error) {
     // Issue #2182: classify the failure so watch loops can stop (or self-heal)
     // instead of retrying an impossible merge every 120 seconds forever.

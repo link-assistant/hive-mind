@@ -52,7 +52,7 @@ export async function ensureTargetBranchReady(processor, { checkHealth, waitForA
     branch = await processor.getDefaultBranch(processor.owner, processor.repo, processor.verbose, { throwOnError: true });
     if (!branch || branch === 'null') throw new Error('Missing default branch');
   } catch {
-    return { ok: false, status: 'failed', failedRuns: [], error: 'Cannot verify default branch. Check repository access before merging.' };
+    return { ok: false, status: 'failed', unverified: true, failedRuns: [], error: 'Cannot verify default branch. Check repository access before merging.' };
   }
 
   let health = null;
@@ -76,7 +76,7 @@ export async function ensureTargetBranchReady(processor, { checkHealth, waitForA
       return ready;
     }
 
-    const wait = await processor.waitForTargetBranchCI();
+    const wait = await processor.waitForTargetBranchCI(branch);
     if (processor.isCancelled) return cancelled;
     processor.log(`Branch gate (${context}): wait result success=${wait.success} waitedForRuns=${wait.waitedForRuns} completedRuns=${wait.completedRuns}${wait.error ? ` error=${wait.error}` : ''}`);
 

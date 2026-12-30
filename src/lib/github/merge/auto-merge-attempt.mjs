@@ -267,18 +267,20 @@ export const attemptAutoMerge = async params => {
   if (deleteAfterMerge) {
     await log(formatAligned('', 'Branch cleanup:', 'will delete branch after successful merge', 2));
   }
-  let mergeResult = await mergePullRequest(owner, repo, prNumber, { issueNumber, squash: argv.squash || false, deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
+  let mergeResult = await mergePullRequest(owner, repo, prNumber, { checkedHeadSha: ciWaitResult.sha, issueNumber, squash: argv.squash || false, deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
 
   // Issue #2182: GitHub can still refuse the merge because of the draft state
   // even when `gh pr view` already answered CLEAN/MERGEABLE (stale read).
   // Restore "ready for review" once and retry the merge exactly once.
+  if (mergeResult.unverified) return { success: false, reason: 'merge_unverified', error: mergeResult.error };
   if (!mergeResult.success && classifyMergeError(mergeResult.error).category === MERGE_ERROR_CATEGORIES.DRAFT) {
     await log(formatAligned('🔧', 'Self-healing:', 'GitHub refused the merge because the PR is a draft - marking it ready', 2), { level: 'warning' });
     if (await restoreReadyForReview({ owner, repo, prNumber, reason: 'auto-merge: GitHub rejected the merge because the PR is a draft' })) {
-      mergeResult = await mergePullRequest(owner, repo, prNumber, { issueNumber, squash: argv.squash || false, deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
+      mergeResult = await mergePullRequest(owner, repo, prNumber, { checkedHeadSha: ciWaitResult.sha, issueNumber, squash: argv.squash || false, deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
     }
   }
 
+  if (mergeResult.unverified) return { success: false, reason: 'merge_unverified', error: mergeResult.error };
   if (mergeResult.success) {
     await log(formatAligned('🎉', 'PR MERGED SUCCESSFULLY!', ''));
     // Issue #3355: what the post-merge check closed, and what it could not.
@@ -288,9 +290,10 @@ export const attemptAutoMerge = async params => {
     try {
       // Issue #2492: no footer repeating the heading.
       const commentBody = appendIssueClosingSection(`## 🎉 ${AUTO_MERGED_MARKER}\n\nThis pull request has been automatically merged by hive-mind after all CI checks passed and the PR became mergeable.`, mergeResult.issueClosing);
-      await postTrackedComment({ $, owner, repo, targetNumber: prNumber, body: commentBody });
+      const receipt = await postTrackedComment({ $, owner, repo, targetNumber: prNumber, body: commentBody });
+      if (!receipt?.ok) console.warn(`PR #${prNumber} merged. Verify the missing success comment before posting again.`);
     } catch {
-      // Don't fail if comment posting fails
+      console.warn(`PR #${prNumber} merged. Verify the missing success comment before posting again.`);
     }
 
     return { success: true, reason: 'merged' };

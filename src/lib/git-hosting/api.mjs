@@ -2,7 +2,7 @@ import { attachChild, hierarchy } from './hierarchy.mjs';
 // Compatibility layer for REST-shaped requests made by the existing solver.
 // Preserve the distinction between issue discussions, PR conversations and
 // inline reviews. Never infer the type by trying the same ID in both trackers.
-import { repository, restEntity, user } from './records.mjs';
+import { comment, repository, restEntity, user } from './records.mjs';
 import { pipelineRequest, statuses } from './checks.mjs';
 import { validPath } from './hosts.mjs';
 import { pullRequestClosesIssue } from '../github/linking.mjs';
@@ -67,15 +67,18 @@ export async function pullFiles(p, target) {
   const files = await p.client.list(path + (p.gl ? '/diffs' : '/diffstat'));
   return files.map(row => ({ ...row, filename: row.new_path || row.new?.path || row.old?.path, previous_filename: row.old_path || row.old?.path, patch: row.diff, additions: row.lines_added, deletions: row.lines_removed }));
 }
-async function entityRequest(p, target, [kind, id, action, detail], query, method, body) {
+async function entityRequest(p, target, tail, query, method, body) {
+  const [kind, id, action, detail] = tail;
   target = { ...target, type: kind === 'pulls' ? 'pull' : 'issue', number: id };
-  if (!id && method === 'GET') {
+  if (tail.length === 1 && method === 'GET') {
     const rows = await p.listEntities({ ...target, state: query.get('state') || 'open', head: query.get('head'), label: query.get('labels') });
     if (query.get('direction') === 'asc') rows.sort((a, b) => a.number - b.number);
     return rows.map(restEntity);
   }
+  const creating = tail.length === 1 && method === 'POST';
+  if (!creating && (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)))) throw new Error('Expected a local issue or pull request number');
   const route = p.route(target);
-  if (!action) {
+  if (tail.length <= 2) {
     if (method === 'GET') return restEntity(await p.getEntity(target));
     if (['POST', 'PATCH', 'PUT'].includes(method)) {
       const update = { ...target, title: body.title, body: body.body, state: body.state, labels: body.labels, base: body.base, head: body.head, draft: body.draft };
@@ -83,11 +86,19 @@ async function entityRequest(p, target, [kind, id, action, detail], query, metho
     }
   }
   if (action === 'comments' || action === 'conversation') {
+    if (tail.length > 4 || (detail !== undefined && !/^[1-9]\d*$/.test(detail))) throw new Error('Invalid comment path');
     if (method === 'GET') {
+      if (detail) {
+        const row = await p.client.request(p.commentsRoute(target) + '/' + detail);
+        if (String(row?.id) !== detail || row.deleted || row.system || row.errors || row.error) throw new Error('Cannot verify comment identity');
+        return comment(row, { ...target, provider: p.name });
+      }
       const rows = await p.comments(target);
       if (kind === 'issues') return rows;
       return rows.filter(row => Boolean(row.position || row.inline) === (action === 'comments'));
     }
+    if (method === 'DELETE' && detail) return p.client.request(`${p.commentsRoute(target)}/${encode(detail)}`, { method });
+    if ((detail ? !['PATCH', 'PUT'].includes(method) : method !== 'POST') || typeof body.body !== 'string') throw new Error('Unsupported comment operation');
     if (method === 'POST' && kind === 'pulls' && action === 'comments' && body.path) {
       const line = Number(body.line);
       if (!Number.isSafeInteger(line) || line < 1) throw new Error('Review line required');
@@ -98,7 +109,6 @@ async function entityRequest(p, target, [kind, id, action, detail], query, metho
       if (!refs.head_sha || !refs.start_sha || !refs.base_sha) throw new Error('Merge request diff is not ready');
       return p.client.request(route + '/discussions', { method, body: { body: body.body, position: { position_type: 'text', base_sha: refs.base_sha, head_sha: refs.head_sha, start_sha: refs.start_sha, old_path: body.old_path || body.path, new_path: body.path, new_line: line } } });
     }
-    if (method === 'DELETE' && detail) return p.client.request(`${p.commentsRoute(target)}/${encode(detail)}`, { method });
     return p.addComment({ ...target, body: body.body, commentId: detail });
   }
   if (kind === 'pulls' && action === 'threads' && method === 'PUT' && body.resolved === true && /^[a-zA-Z0-9_-]+$/.test(detail || '')) {
@@ -111,7 +121,16 @@ async function entityRequest(p, target, [kind, id, action, detail], query, metho
     const rows = await p.client.list(route + '/commits');
     return rows.reverse().map(row => ({ ...row, sha: row.id || row.hash, commit: { message: row.message, author: { date: row.authored_date || row.date }, committer: { date: row.committed_date || row.date } } }));
   }
-  if (action === 'merge') return p.mergePullRequest({ ...target, method: body.merge_method, sha: body.sha });
+  if (action === 'merge' && kind === 'pulls' && tail.length === 3) {
+    // GET only checks whether a merge already happened. GitHub reserves the
+    // mutation for PUT, even when the native backend performs it via POST.
+    if (method === 'GET') {
+      const pr = await p.getPullRequest(target);
+      if (String(pr?.number) !== id || pr.state !== 'MERGED') throw new Error('Could not confirm the pull request is merged');
+      return null;
+    }
+    if (method === 'PUT') return p.mergePullRequest({ ...target, method: body.merge_method, sha: body.sha });
+  }
   if (action === 'labels') {
     const existing = await p.labels(target);
     if (method === 'GET') return existing;
@@ -209,6 +228,7 @@ export async function api(p, endpoint, { method = 'GET', body = {}, paginate, de
   if (kind === 'contents') {
     const file = tail.slice(1).join('/');
     if (method === 'GET') return p.getFile({ ...target, path: file, branch: query.get('ref') });
+    if (method !== 'PUT') throw new Error('Unsupported contents operation');
     const branch = body.branch || (await p.getRepository(target)).default_branch || 'main';
     if (p.gl) return p.client.request(`${root}/repository/files/${encode(file)}`, { method: body.sha ? 'PUT' : 'POST', body: { branch, content: body.content, encoding: 'base64', commit_message: body.message } });
     const form = new globalThis.FormData();

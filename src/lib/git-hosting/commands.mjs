@@ -157,8 +157,8 @@ async function run(p, defaultRepo, values, o, fields) {
     const files = await pullFiles(p, target);
     return files.map(file => (o['name-only'] ? file.filename : `diff --git a/${file.previous_filename || file.filename} b/${file.filename}\n${file.patch || ''}`)).join('\n');
   }
-  if (action === 'merge') return p.mergePullRequest({ ...target, method: o.squash ? 'squash' : o.rebase ? 'rebase' : 'merge', sha: o['match-head-commit'], deleteBranch: o['delete-branch'] });
-  if (action === 'ready') return (await p.savePull({ ...target, draft: !!o.undo })).url;
+  if (kind === 'pr' && action === 'merge') return p.mergePullRequest({ ...target, method: o.squash ? 'squash' : o.rebase ? 'rebase' : 'merge', sha: o['match-head-commit'], deleteBranch: o['delete-branch'] });
+  if (kind === 'pr' && action === 'ready') return (await p.savePull({ ...target, draft: !!o.undo })).url;
   if (['create', 'edit', 'close', 'reopen'].includes(action)) {
     const state = action === 'close' ? 'closed' : action === 'reopen' ? 'open' : undefined;
     let labels = o.labels;

@@ -1215,10 +1215,15 @@
     "reason": "Compare deployment tool versions with the resolved inventory. Reject unreviewed changes even when a tool is installed outside the main lock.",
     "test": "tests/issue-4461-dependencies.test.mjs"
   },
+  "src/lib/git-hosting/api.mjs": {
+    "digest": "05c645a935acd7a2f0445c8f",
+    "reason": "The compatibility layer dispatches by endpoint and HTTP method. Reject merge writes on a GET, wrong entity or unknown verb. Preserve collection creation, scope comment readback to one native ID and refuse malformed edits before writing. Hosting workflows also exercise pagination, reviews, comparisons, labels and commit statuses.",
+    "test": "tests/issue-4461-hosting-methods.test.mjs"
+  },
   "src/lib/git-hosting/commands.mjs": {
     "digest": "2d0d10d29c76135535171d24",
-    "reason": "Validate native link metadata before filtering a pull list by closing reference or returning a requested PR body.",
-    "test": "tests/issue-4439-discovery.test.mjs"
+    "reason": "Validate native link metadata before filtering a pull list by closing reference or returning a requested PR body. Keep issue and PR mutations separate even for identical local numbers. Reject wrong types before merge or ready. The hosting command suites also check native route selection, field mapping, credential isolation, forks, label writes and pagination. Unsupported commands surface as errors.",
+    "test": "tests/issue-4461-hosting-methods.test.mjs"
   },
   "src/lib/git-hosting/hierarchy.mjs": {
     "digest": "bd4078fafdf182db8cc72725",

@@ -5,10 +5,20 @@
     "reason": "Retire the custom assembly action including its build and artifact handoff. Only upstream CLI releases are supported.",
     "test": "tests/upstream-agents.mjs"
   },
+  ".github/actions/resolve-github-token/action.yml": {
+    "digest": "080884bba677e4694c585f94",
+    "reason": "A failed optional mint falls back to the narrower app, configured token or workflow token. Only the explicit owner-wide mint supplies the administration grant to the probe.",
+    "test": "tests/optional-automation-2324.test.mjs"
+  },
   ".github/workflows/bot-lint-fixtures.yml": {
     "digest": "f344817ca937cba66cad72a8",
     "reason": "A failed blocking or inventory check stops the job even when a pull request changes lint configuration.",
     "test": "tests/lint-enforcement-3278.test.mjs"
+  },
+  ".github/workflows/cleanup-test-repos.yml": {
+    "digest": "7f424e47692d9624c01f4255",
+    "reason": "Serialized cleanup respects cancellation and a separate budget for the branch sweep. Only a verified deletion capability may enable disposable repository removal. Preserve dry run on both paths.",
+    "test": "tests/optional-automation-2324.test.mjs"
   },
   ".github/workflows/custom-codex-build.yml": {
     "digest": "fc7d5296da8a8ac4a2d5440a",
@@ -244,6 +254,11 @@
     "digest": "2dfdcf61a7245d7344c858eb",
     "reason": "Keep registry size rejection permanent. Direct remediation toward external tool installation without retrying an unchanged archive.",
     "test": "tests/upstream-agents.mjs"
+  },
+  "scripts/resolve-automation-token.mjs": {
+    "digest": "eb25220c93cacb366a5f6470",
+    "reason": "Mask the selected token before writing step outputs. Missing default and unavailable output files stop the credential step. Use the capability result separately from token presence for repository cleanup.",
+    "test": "tests/optional-automation-2324.test.mjs"
   },
   "scripts/test-docker-task-pause.sh": {
     "digest": "aacf328df777fb1134601134",
@@ -1023,6 +1038,11 @@
     "digest": "7fc649029f1ce3a890cf41d8",
     "reason": "Inspect nested workspaces before accepting parent changes. A rejected child push must preserve the pending work.",
     "test": "tests/issue-3433-submodules.test.mjs"
+  },
+  "src/lib/github/automation/automation-token.mjs": {
+    "digest": "5c07bf48e71f22520ecdcf33",
+    "reason": "Only the selected app with an explicit administration grant and confirmed organization identity or an owner-matched scoped token may advertise repository capabilities. Unavailable, denied and mismatched reads retain branch isolation.",
+    "test": "tests/optional-automation-2324.test.mjs"
   },
   "src/lib/github/automation/commands/cleanup-task-fixtures.mjs": {
     "digest": "208bdfb41f02d0c6ef5100dd",

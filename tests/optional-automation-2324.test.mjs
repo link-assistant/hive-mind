@@ -245,7 +245,7 @@ test('lowered pins fail, open issues waive them, closed issues and registry fail
 });
 
 test('scoped app tokens cannot operate on repositories, administration requires an explicit successful grant', async () => {
-  const request = async () => ({ ok: true });
+  const request = async () => ({ ok: true, json: async () => ({ login: 'o' }) });
   assert.deepEqual(await probeRepositoryCapabilities({ token: 'fixture', layer: 'app', owner: 'o', fetchImpl: request }), { canCreateRepositories: false, canDeleteRepositories: false });
   assert.deepEqual(await probeRepositoryCapabilities({ token: 'fixture', layer: 'app', owner: 'o', administrationGranted: true, fetchImpl: request }), { canCreateRepositories: true, canDeleteRepositories: true });
 });
@@ -291,4 +291,18 @@ test('every release job checks out the local credential action before using it',
     const job = workflow.split(/^ {2}(?=[A-Za-z0-9_-]+:$)/m).find(block => block.startsWith(`${name}:`));
     assert.ok(job.indexOf('uses: actions/checkout@') < job.indexOf('uses: ./.github/actions/resolve-github-token'), `${name} checks out its local action first`);
   }
+});
+
+test('a failed or wrong-owner organization lookup cannot authorize disposable repository deletion', async () => {
+  const probe = response => probeRepositoryCapabilities({ token: 'fixture', layer: 'app', owner: 'org', administrationGranted: true, fetchImpl: async () => response });
+  for (const [status, body] of [
+    [403, { message: 'forbidden' }],
+    [404, {}],
+    [200, { message: 'unavailable' }],
+    [200, { login: 'other' }],
+  ]) {
+    const result = await probe({ ok: status === 200, status, json: async () => body });
+    assert.deepEqual(result, { canCreateRepositories: false, canDeleteRepositories: false });
+  }
+  assert.deepEqual(await probe({ ok: true, status: 200, json: async () => ({ login: 'Org' }) }), { canCreateRepositories: true, canDeleteRepositories: true });
 });

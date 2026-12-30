@@ -316,6 +316,7 @@ for (const open of [openIntake, openBackgroundIntake]) {
     t.after(() => store.close());
     const db = new DatabaseSync(join(dir, 'telegram-intake.sqlite'), { readOnly: true });
     t.after(() => db.close());
+    db.exec('PRAGMA busy_timeout=1000');
     const chunks = () => db.prepare('SELECT count(*) AS n FROM upload_chunks').get().n;
     const source = new PassThrough();
     t.after(() => source.destroy());

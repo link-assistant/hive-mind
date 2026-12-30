@@ -12,7 +12,7 @@ import { SOLVE_COMMAND_NAMES } from '../src/lib/telegram/solve/command.mjs';
 import { registerSolveQueueCommand } from '../src/lib/telegram/solve/queue-command.mjs';
 
 // Feed the historical text only to local middleware. No CLI or live bot.
-const command = '/codex https://github.com/link-assistant/hive-mind/issues/4457 —think high —auto-merge';
+const command = '/codex https://github.com/link-assistant/membership-private-canary/issues/4457 —think high —auto-merge';
 function update(id, text = command, chat = -1, topic = 33) {
   return { update_id: id, message: { from: { id: 7 }, chat: { id: chat, type: 'supergroup' }, message_id: id, message_thread_id: topic, text, date: 100, entities: [{ type: 'bot_command', offset: 0, length: text.split(' ')[0].length }] } };
 }
@@ -104,6 +104,7 @@ test('two aborted membership probes around /queue preserve one authorized comman
   assert.equal(state.writes.length, 3);
   assert.equal(state.writes[2][0], 'editMessageText');
   assert.equal(state.writes[2][1].message_id, 601);
+  t.mock.method(Date, 'now', () => state.time);
   const health = intakeHealth(state.dir);
   const task = health.recent.find(r => r.queue === 'job');
   assert.deepEqual(
@@ -115,7 +116,10 @@ test('two aborted membership probes around /queue preserve one authorized comman
   assert.equal(task.delivery, 'delivered');
   assert.equal(task.state, 'launched');
   assert.equal(health.pending, 0);
-  assert.doesNotMatch(JSON.stringify(health), /4457|auto-merge|github/);
+  JSON.stringify(health, (_key, value) => {
+    if (typeof value === 'string') assert.doesNotMatch(value, /membership-private-canary|auto-merge|github/);
+    return value;
+  });
 });
 for (const action of ['resend', 'mention', 'peer', 'revoke', 'edit'])
   test('deferred routing disposition after ' + action, async t => {

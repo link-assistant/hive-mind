@@ -122,3 +122,12 @@ The local test environment has no Docker socket or live deployment records. CI s
 ### CI on 7979eea01
 
 [Run 52648676501](https://github.com/link-assistant/hive-mind/actions/runs/52648676501/job/162930091846) failed four files. Lines 53066–53080 flagged repository.mjs at 1379 lines. Extracting the transfer loop reduced it to 1334. Lines 61059–61071 counted seven timeout findings against a baseline of eight after moving the visibility check. Lines 63544–63547 and 63560–63732 showed four direct link checkout failures. The offline Git wrapper expected the previous argument order and Git correctly refused HTTPS. Lines 67287–67296 flagged an implicit stderr check on the worker payload. Focused local runs passed all four dry runs, the line guard, exact baseline, command-stream checks, 35 checkout checks and 19 worker checks. The initial local dry runs stopped at the memory preflight before Git setup. Releasing cached workspace pages allowed the original preflight to pass.
+
+### SQLite integrity and scale
+
+- 12b33ad9c. Five negative controls failed before the change. First publication now checks schema and migration evidence. A stale index in each of the three input copies can be repaired independently. A divergent unique index prevents publication of that store while compatible stores settle. Tests in `issue-4461-index.test.mjs` use real SQLite databases. The stock 0.164.0 to 0.180.0 offline upgrade and resume produced seven matching normalized schemas. This pair does not exercise a future unknown migration.
+- 88be48801. The storage test measures 250 parents with collisions and 1,050 with and without collisions. With 70,350 facts the measured merges took 287 ms with collisions and 223 ms without. The largest parent timer gap was 15 ms in both cases. These are single local observations. Verbose telemetry samples at most 64 delta statement timings per store without SQL text or field values. The focused storage and concurrency set passed 47 checks.
+
+### Task control and continuation
+
+[Numbered verification for #4439](task-control.md) tracks both rounds of requirements, the three-provider regression and concurrent stop delivery.

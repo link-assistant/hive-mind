@@ -45,9 +45,16 @@ export async function releaseInventory(root, base, desired, env = process.env) {
   const deps = {};
   for (const name of Object.keys(selected.dependencies || {})) {
     for (const path of [join(root, 'node_modules', name), join(root, '../..', name)]) {
-      const meta = await read(path).catch(() => null);
-      deps[name] = meta?.version || 'unknown';
-      if (meta) break;
+      deps[name] = 'unknown';
+      try {
+        const meta = await read(path);
+        if (meta?.name === name && typeof meta.version === 'string' && meta.version) deps[name] = meta.version;
+      } catch (error) {
+        // Only absence permits hoisted lookup. An unreadable or corrupt
+        // local manifest can shadow an otherwise valid parent package.
+        if (error.code === 'ENOENT') continue;
+      }
+      break;
     }
   }
   const image = getDockerIsolationImage({ env });

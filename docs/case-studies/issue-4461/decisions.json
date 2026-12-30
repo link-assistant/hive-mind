@@ -379,6 +379,11 @@
     "reason": "Reject unapproved aliases, unverified archives, redirected or changed installs, hidden nested packages and missing lock entries. Enumeration failures abort admission. Only absent optional dependencies are allowed.",
     "test": "experiments/issue-4461/verify-package.py"
   },
+  "scripts/verify-controller-handover.sh": {
+    "digest": "4bc118b1713210e78027197b",
+    "reason": "CI checks a fresh root or the isolated daemon with strict shell exits. The probe asserts one supervisor and advancing workers across activation and rollback. Compare PID, start and restart counts after the replay and remove only the disposable root. SSH requires an unprivileged runner with sshd.",
+    "test": "experiments/issue-4452-container.mjs"
+  },
   "scripts/verify-mounted-codex-auth.mjs": {
     "digest": "532b865ba806001b2119ab8b",
     "removed": true,
@@ -706,10 +711,30 @@
     "reason": "Manager bounded file reads require a regular descriptor, enforce the byte and empty-file policy and recheck size and modification metadata after reading. Close errors also fail the read. Archive fixtures exercise oversize and missing files.",
     "test": "tests/hive-manager-archive-4108.test.mjs"
   },
+  "src/hive-manager/maintenance/controller-components.mjs": {
+    "digest": "de2b2d871cb6383928f31be5",
+    "reason": "Supervisor preparation stages registered helper pins privately with bounded commands and verifies package, executable and version. Unknown versions, provider denial and missing positive Claude or Codex login evidence fail selected requirements without logging probe output. Unprobed tool auth remains unknown until launch.",
+    "test": "tests/issue-4452-controller.test.mjs"
+  },
+  "src/hive-manager/maintenance/controller-inventory.mjs": {
+    "digest": "85716e0e9cd6f6ac69af978e",
+    "reason": "Read-only manager inventory checks executable identity before assigning a running version. Missing process information stays unavailable or unknown. Only a missing child manifest permits looking for a hoisted dependency. Invalid or unreadable metadata does not confirm an installed version.",
+    "test": "tests/issue-4452-controller.test.mjs"
+  },
+  "src/hive-manager/maintenance/controller-server.mjs": {
+    "digest": "afc3de93ddb84eee116f870c",
+    "reason": "Within the supervisor lock preserve occupied non-socket paths and fail on listen or removal errors. Bound inactive and oversized requests. After dispatch a lost client cannot cancel the only controller handover. A returning operator checks status before any new request.",
+    "test": "tests/issue-4452-controller.test.mjs"
+  },
   "src/hive-manager/maintenance/controller.mjs": {
     "digest": "cb07f0c2c69550f75b110522",
     "reason": "Treat a crash during drain as a failed transfer and restore the selected release after the old poller exits. Validate the selected configuration before boot, restoration and owner handover. Keep a healthy owner through invalid updates and delay offline recovery probes after a failed boot. Keep probe status and signal while omitting the absolute command path from diagnostics.",
     "test": "tests/issue-4461-preflight.test.mjs"
+  },
+  "src/hive-manager/maintenance/in-place.mjs": {
+    "digest": "cf3d2934df7fa31e84dd3878",
+    "reason": "The manager retains the supervisor lock until shutdown and limits client response length and idle time. Reject absent or inconsistent health, release, helper and owner evidence for mutations. A lost receipt is uncertain and requires status reconciliation, never automatic replay.",
+    "test": "tests/issue-4452-controller.test.mjs"
   },
   "src/hive-manager/proxy/legacy.mjs": {
     "digest": "9a239e7fc8c92c49ca2585b6",

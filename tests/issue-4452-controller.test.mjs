@@ -267,6 +267,7 @@ test('registry inventory uses selected credentials without exposing probe output
     },
     run: async (tool, args) => {
       if (args[0] === 'auth') throw new Error('private');
+      if (args[0] === 'login') return { stderr: 'Logged in using ChatGPT' };
       return { stdout: '2.0.0' };
     },
   });
@@ -338,4 +339,49 @@ test('a controller that exits unsuccessfully while draining cannot authorize a c
     ['1.0.0', '1.0.0']
   );
   assert.deepEqual(owners[1], owners[0]);
+});
+
+test('supervisor refuses a non-socket without removing state', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'socket-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const socket = join(dir, 'control.sock');
+  await writeFile(socket, 'retained');
+  await assert.rejects(async () => {
+    const server = await serveController({}, socket);
+    server.close();
+  }, /socket/);
+  assert.equal(await readFile(socket, 'utf8'), 'retained');
+});
+
+test('a partial or malformed controller receipt cannot confirm activation or leak raw bytes', { timeout: 15000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'receipt-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(join(dir, 'controller'));
+  let response;
+  const server = await serveController({ operate: async () => response }, join(dir, 'controller/control.sock'));
+  t.after(() => server.close());
+  const env = { HOME: dir, PATH: process.env.PATH, HIVE_MIND_STATE_DIR: dir };
+  const run = () => promisify(execFile)(process.execPath, ['src/hive-manager/maintenance/in-place.mjs', 'apply', '2.0.0'], { env });
+  for (response of [{}, { supervisor: 1, controller: 2, helpers: {}, healthy: true, phase: 'idle', running: { version: '1.0.0' }, selected: '1.0.0' }, { supervisor: 1, controller: 2, helpers: {}, healthy: false, phase: 'idle', selected: '2.0.0', running: { version: '2.0.0' } }, { supervisor: 1, controller: 2, helpers: { 'gh-load-issue': '1.0.0' }, healthy: true, phase: 'idle', selected: '2.0.0', running: { version: '2.0.0' } }, 'private-canary']) {
+    await assert.rejects(run(), error => error.code === 1 && !/private-canary/.test(error.stdout + error.stderr));
+  }
+});
+
+test('zero exit without a positive stock login result cannot satisfy controller readiness', async () => {
+  const env = { HIVE_MIND_CONTROLLER_TOOLS: 'claude,codex' };
+  const probe = (claude, codex) => readiness(env, { auth: async () => {}, run: async (_, args) => (args[0] === '--version' ? { stdout: '2.0.0' } : args[0] === 'auth' ? { stdout: claude } : { stderr: codex }) });
+  for (const failed of [await probe('{"loggedIn":false}', 'Not logged in'), await probe('invalid', ''), await probe('{"loggedIn":"true"}', 'Logged in using ChatGPT\nNot logged in')]) assert.deepEqual(failed.failures, ['claude', 'codex']);
+  assert.deepEqual((await probe('{"loggedIn":true}', 'Logged in using ChatGPT')).failures, []);
+});
+
+test('damaged local package metadata cannot be replaced by an unrelated outer version', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'dep-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const root = join(dir, 'node_modules', '@link-assistant', 'controller');
+  await mkdir(join(root, 'node_modules', 'other'), { recursive: true });
+  await mkdir(join(dir, 'node_modules', 'other'));
+  await writeFile(join(root, 'package.json'), JSON.stringify({ version: '1.0.0', dependencies: { other: '1.0.0' } }));
+  await writeFile(join(dir, 'node_modules', 'other', 'package.json'), JSON.stringify({ name: 'other', version: '1.0.0' }));
+  await writeFile(join(root, 'node_modules', 'other', 'package.json'), '{');
+  assert.equal((await releaseInventory(root, root)).deps.other, 'unknown');
 });

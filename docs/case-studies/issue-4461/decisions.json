@@ -667,9 +667,9 @@
     "test": "tests/hive-manager-auto-fix-4131.test.mjs"
   },
   "src/hive-manager/cli.sh": {
-    "digest": "1ca4785f9da7ce0c094ca86c",
-    "reason": "Read the bundled command as a literal heredoc for macOS Bash 3.2, tolerating EOF with no NUL. Keep host snapshots distinct from Docker storage and local fallbacks. Missing samples cannot establish admission on another filesystem. Allow preservation of stopped exit-zero tasks. Retain generation, archive, checkpoint and execution checks before explicit removal.",
-    "test": "tests/hive-manager-4095.test.mjs"
+    "digest": "26fec5069d45190140f3a277",
+    "reason": "Read the bundled command as a literal heredoc for macOS Bash 3.2, tolerating EOF with no NUL. Keep host snapshots distinct from Docker storage and local fallbacks. Missing samples cannot establish admission on another filesystem. Allow preservation of stopped exit-zero tasks. Retain generation, archive, checkpoint and execution checks before explicit removal. Automatic rollback requires the unique trial ID in the locked rollout journal. A stale or lost reply cannot undo an operator update. Manual rollback still accepts earlier journals.",
+    "test": "tests/hive-manager-4311.test.mjs"
   },
   "src/hive-manager/index.d.mts": {
     "digest": "57440e3ece57e91c990f0d74",
@@ -695,6 +695,36 @@
     "digest": "cb07f0c2c69550f75b110522",
     "reason": "Treat a crash during drain as a failed transfer and restore the selected release after the old poller exits. Validate the selected configuration before boot, restoration and owner handover. Keep a healthy owner through invalid updates and delay offline recovery probes after a failed boot. Keep probe status and signal while omitting the absolute command path from diagnostics.",
     "test": "tests/issue-4461-preflight.test.mjs"
+  },
+  "src/hive-manager/proxy/legacy.mjs": {
+    "digest": "9a239e7fc8c92c49ca2585b6",
+    "reason": "Host cleanup locks and compares the reviewed inventory. Refuse duplicate identities, unexpected states, contradictory service metadata and changed rules. Command and readback failures stop the batch for a new inspection. Bound calls and omit raw stderr.",
+    "test": "tests/hive-manager-proxy-4111.test.mjs"
+  },
+  "src/hive-manager/proxy/matrix.mjs": {
+    "digest": "ed2b73d4a6dee5de275f4ed5",
+    "reason": "Only explicit text, byte count, photo and deletion receipts on the proxy route qualify. Every attempted switch, including a lost response, needs scoped rollback and a fresh baseline comparison. Fail closed if ownership or recovery cannot be verified.",
+    "test": "tests/hive-manager-4311.test.mjs"
+  },
+  "src/hive-manager/proxy/pcap.mjs": {
+    "digest": "0373dd4b352d9ba3bdea784c",
+    "reason": "Malformed headers, unsupported capture types and partial data fail before comparison. Skip nonmatching packets and keep absent metrics distinct from zero. Validate embedded application receipts as strictly as standalone results. Packet observations alone cannot prove delivery.",
+    "test": "tests/hive-manager-proxy-4111.test.mjs"
+  },
+  "src/hive-manager/proxy/photo.mjs": {
+    "digest": "74fd9966f4392b7863542178",
+    "reason": "Check dimensions and size before decoding PNG, limit JPEG memory and mask library errors to avoid echoing bytes. Compare tile and channel differences to tolerate recompression and reject substituted or truncated media before claiming a round trip.",
+    "test": "tests/hive-manager-proxy-4111.test.mjs"
+  },
+  "src/hive-manager/proxy/tcp.mjs": {
+    "digest": "7c198f5f0ea3e6c445cb0b3d",
+    "reason": "Bounded captures use relative sequence numbers across wrap, count overlapping payload only once and report gaps only for directions with both data and acknowledgements. Missing evidence is excluded from the comparable count. No remote operation or retry.",
+    "test": "tests/hive-manager-proxy-4111.test.mjs"
+  },
+  "src/hive-manager/proxy/test.mjs": {
+    "digest": "bebca9568bdf97c0005179f6",
+    "reason": "One send per text or media probe. Verify the ID and unique marker before deleting anything. Require an explicit empty slot per ID on cleanup readback. Preserve lost response warnings or report uncertain Saved Messages without credentials. Each matrix route has independent step deadlines. Cleanup runs separately from disconnect so failures are combined and cannot suppress the original probe error.",
+    "test": "tests/hive-manager-proxy-4111.test.mjs"
   },
   "src/hive-manager/storage/cleanup.mjs": {
     "digest": "b6736db8631f2bea05314f7c",

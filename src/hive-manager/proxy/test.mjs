@@ -49,31 +49,45 @@ export async function runProxyProbe(client, { media = false, photo = null, timeo
   const send = async (label, operation) => {
     sending = true;
     const message = await run(label, operation);
-    if (!Number.isSafeInteger(message?.id) || message.id <= 0) throw new Error('Telegram returned a message without an ID.');
-    ids.push(message.id);
+    const id = message?.id;
+    if (!Number.isSafeInteger(id) || id <= 0 || ids.includes(id)) throw new Error('Telegram returned an invalid or duplicate message ID.');
+    const messages = await run('read', () => client.getMessages('me', { ids: [id] }));
+    const received = messages?.[0];
+    if (!Array.isArray(messages) || messages.length !== 1 || received?.id !== id || received.message !== marker) throw new Error('Could not verify the probe marker in Saved Messages.');
+    // Never delete an unverified ID. In particular a stale SDK response
+    // must not authorize cleanup of a different Saved Message.
+    ids.push(id);
     sending = false;
-    return message.id;
-  };
-  const receive = async id => {
-    const [received] = await run('read', () => client.getMessages('me', { ids: [id] }));
-    if (!received || received.id !== id) throw new Error('Could not verify the probe message in Saved Messages.');
     return received;
   };
   const transfer = async (data, filename, forceDocument) => {
     const file = Object.assign(Buffer.from(data), { name: filename });
-    const id = await send('upload', () => client.sendFile('me', { file, forceDocument, caption: marker, workers: 1 }));
-    const received = await receive(id);
+    const received = await send('upload', () => client.sendFile('me', { file, forceDocument, caption: marker, workers: 1 }));
     if (!received.media) throw new Error('Telegram did not return the uploaded probe media.');
     return run('download', () => client.downloadMedia(received, {}));
   };
 
+  const cleanup = async () => {
+    if (ids.length) {
+      let uncertain = false;
+      try {
+        await run('cleanup', () => client.deleteMessages('me', [...ids], { revoke: true }));
+      } catch {
+        // A lost response can follow a successful delete. Never resend.
+        uncertain = true;
+      }
+      // Teleproto's ID iterator emits one explicit undefined for each
+      // MessageEmpty. A truncated list does not establish absence.
+      const remaining = await run('cleanup readback', () => client.getMessages('me', { ids: [...ids] }));
+      if (!Array.isArray(remaining) || remaining.length !== ids.length || !ids.every((_, i) => Object.hasOwn(remaining, i) && remaining[i] === undefined)) throw new Error('Could not confirm Telegram probe cleanup.');
+      if (uncertain) result.warning = 'Telegram cleanup response was lost. Absence verified by readback.';
+    }
+  };
   let failure;
   try {
     await run('connection', () => client.connect());
     if (!(await run('authorization', () => client.checkAuthorization()))) throw new Error('The supplied Telegram session is unauthorized.');
-    const id = await send('send', () => client.sendMessage('me', { message: marker }));
-    const text = await receive(id);
-    if (text.message !== marker) throw new Error('Telegram returned a different probe marker.');
+    await send('send', () => client.sendMessage('me', { message: marker }));
     result.text = true;
     if (media) {
       const document = randomBytes(32 * 1024);
@@ -90,7 +104,7 @@ export async function runProxyProbe(client, { media = false, photo = null, timeo
     failure = error;
   } finally {
     try {
-      if (ids.length) await run('cleanup', () => client.deleteMessages('me', ids, { revoke: true }));
+      await cleanup();
       result.cleaned = true;
     } catch (error) {
       failure = new Error(`${failure ? `${failure.message} ` : ''}${error.message} Check Saved Messages for the probe marker.`);

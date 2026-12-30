@@ -2023,6 +2023,7 @@ proxy_switch() {
     record=$(mktemp "$proxy_journal.XXXXXXXX") || exit
     trap 'rm -f -- "$record"' EXIT
     printf '%s\n' "$kind" "$old" "$old_running" "$candidate" "$candidate_name" > "$record" &&
+      { [[ ! $trial_id ]] || printf '%s\n' "$trial_id" >> "$record"; } &&
       ln -T -- "$record" "$proxy_journal"
   ) || return
   if { [[ $old_running == false ]] || docker stop "$old" >/dev/null; } &&
@@ -2040,7 +2041,10 @@ proxy_read_rollout() {
   [[ -f $proxy_journal && ! -L $proxy_journal ]] || fail "No proxy rollout recorded at $proxy_journal"
   mapfile -t record < "$proxy_journal"
   kind=${record[0]-} old=${record[1]-} old_running=${record[2]-} candidate=${record[3]-} candidate_name=${record[4]-}
-  [[ ${#record[@]} == 5 && ( $kind == update || $kind == trial ) &&
+  # Automated rollback is scoped to the exact trial. Manual recovery
+  # remains available for existing five-line rollout journals.
+  [[ ! $trial_id || ( $kind == trial && ${record[5]-} == "$trial_id" ) ]] || fail "Proxy trial identity changed. Inspect the outstanding rollout."
+  [[ ( ${#record[@]} == 5 || ( ${#record[@]} == 6 && $kind == trial && ${record[5]-} =~ ^[a-f0-9]{32}$ ) ) && ( $kind == update || $kind == trial ) &&
     $old =~ ^[a-f0-9]{64}$ && $candidate =~ ^[a-f0-9]{64}$ && $old != "$candidate" &&
     ( $old_running == true || $old_running == false ) && $candidate_name =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ &&
     $candidate_name != "$proxy" && $candidate_name != "$proxy.previous" ]] || fail "Invalid proxy rollout record: $proxy_journal"
@@ -2090,18 +2094,19 @@ proxy_init_key() {
 proxy_deploy() {
   local port=443 workers=4 proxy_image=mtproxy/mtproxy:latest secret_input='' public_host='' proxy='' mss=1200
   local seconds=15 interface=any client_ip='' observe_egress=0 observe_mss=0
-  local candidate_name='' legacy_mss=0 legacy_names=()
+  local candidate_name='' trial_id='' legacy_mss=0 legacy_names=()
   while (( $# )); do
     case "$1" in
       -h|--help) proxy_usage; return ;;
       --check-egress) observe_egress=1; shift ;;
       --check-mss) observe_mss=1; shift ;;
       --legacy-mss) legacy_mss=1; shift ;;
-      --select|--candidate|--port|--workers|--image|--secret-file|--public-host|--proxy-name|--mss|--seconds|--interface|--client-ip)
+      --select|--candidate|--trial-id|--port|--workers|--image|--secret-file|--public-host|--proxy-name|--mss|--seconds|--interface|--client-ip)
         need_value "$@"
         case "$1" in
           --select) legacy_names+=("$2") ;;
           --candidate) candidate_name=$2 ;;
+          --trial-id) [[ $2 =~ ^[a-f0-9]{32}$ && ! $trial_id ]] || fail "Invalid trial ID"; trial_id=$2 ;;
           --port) port=$2 ;;
           --workers) workers=$2 ;;
           --image) proxy_image=$2 ;;
@@ -2130,6 +2135,7 @@ proxy_deploy() {
   [[ $proxy =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || fail "Invalid proxy name: $proxy"
   local proxy_state=$state_dir/mtproxy-$port key
   local action=$1
+  [[ ! $trial_id || $action == trial || $action == rollback ]] || fail "Unexpected trial ID"
   if [[ $action == mss-unit ]]; then
     [[ $mss =~ ^[1-9][0-9]{2,4}$ ]] && (( mss >= 536 && mss <= 65535 )) || fail "Invalid MSS: $mss"
     proxy_mss_unit "$port" "$mss"

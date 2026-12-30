@@ -1,5 +1,5 @@
 import { performance } from 'node:perf_hooks';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -11,15 +11,17 @@ export async function evaluateTrials(plans, { compare, trial, probe, rollback })
   let best = null;
   for (const plan of plans) {
     await compare();
-    await trial(plan);
+    const id = randomBytes(16).toString('hex');
     let passed;
-    const start = performance.now();
+
     let ms;
     try {
-      passed = await probe();
+      await trial(plan, id);
+      const start = performance.now();
+      passed = (await probe()) === true;
       ms = Math.round(performance.now() - start);
     } finally {
-      await rollback();
+      await rollback(id);
       await compare();
     }
     const result = { candidate: plan.candidate, passed, ms };
@@ -69,13 +71,14 @@ async function main() {
   const probe = async () => {
     try {
       const result = JSON.parse(await manager(['proxy-test', '--proxy-host', publicHost, '--proxy-port', String(port), '--session-file', sessionFile, '--credentials', credentials, '--secret-file', secretFile, '--media', '--roundtrip-photo']));
-      return Boolean(result.text && result.document && result.photo && result.cleaned);
+      if (result.warning) console.error('Proxy probe completed with a warning. Check Saved Messages and the cleanup receipt.');
+      return result.route === 'proxy' && result.text === true && result.document === 32768 && Number.isSafeInteger(result.photo) && result.photo > 0 && result.photo <= 2 * 1024 * 1024 && result.cleaned === true;
     } catch {
       return false;
     }
   };
   if (!(await probe())) throw new Error();
-  const report = await evaluateTrials(plans, { compare, probe, trial: ({ candidate, plan }) => manager([...proxy, '--candidate', candidate, 'trial', '-'], plan), rollback: () => manager([...proxy, 'rollback']) });
+  const report = await evaluateTrials(plans, { compare, probe, trial: ({ candidate, plan }, id) => manager([...proxy, '--candidate', candidate, '--trial-id', id, 'trial', '-'], plan), rollback: id => manager([...proxy, '--trial-id', id, 'rollback']) });
   privateReport(reportDir, 'matrix', { network, approval, ...report });
   console.log(JSON.stringify(report));
   if (!report.best) process.exitCode = 1;

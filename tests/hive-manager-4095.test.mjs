@@ -333,9 +333,11 @@ test('proxy matrices continue after a failing route and omit secrets from result
           return { id: 1 };
         },
         async getMessages() {
-          return [{ id: 1, message }];
+          return [message ? { id: 1, message } : undefined];
         },
-        async deleteMessages() {},
+        async deleteMessages() {
+          message = undefined;
+        },
         async destroy() {},
       };
     },
@@ -1206,10 +1208,10 @@ test('Telegram probe verifies only its own Saved Messages and cleans up on failu
       assert.equal(peer, 'me');
       return send({ message });
     },
-    sendFile(peer, { file, forceDocument }) {
+    sendFile(peer, { file, forceDocument, caption }) {
       assert.equal(peer, 'me');
       assert.equal(file.name, forceDocument ? 'hive-manager-probe.bin' : 'hive-manager-probe.png');
-      return send({ media: file });
+      return send({ media: file, message: caption });
     },
     getMessages(peer, { ids }) {
       assert.equal(peer, 'me');

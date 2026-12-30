@@ -2,7 +2,7 @@
 // non-command events need a second body. Never duplicate authentication text.
 import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
 import { isTelegramTargetBadRequestError, stripTelegramMarkdown } from '../messages/telegram-safe-reply.mjs';
-import { matchesEvent, matchesMessage, confirmedMessages } from './receipt-proof.mjs';
+import { matchesEvent, matchesMessage, confirmedMessages, validMediaGroup } from './receipt-proof.mjs';
 import { bindAcknowledgement } from './acknowledgements.mjs';
 import { uploadStore } from './uploads.mjs';
 import { isDeepStrictEqual } from 'node:util';
@@ -20,7 +20,7 @@ const receiptOf = (method, result, payload, bot) => {
   if (method === 'answerCallbackQuery') return result === true && payload.callback_query_id ? { accepted: true } : undefined;
   if ((method === 'sendMediaGroup') !== Array.isArray(result)) return;
   const messages = Array.isArray(result) ? result : [result];
-  if (method === 'sendMediaGroup' && messages.length !== payload.media.length) return;
+  if (method === 'sendMediaGroup' && (!validMediaGroup(payload.media) || messages.length !== payload.media.length)) return;
   if (messages.length && messages.every(m => matchesMessage(m, payload, method.startsWith('edit'), method, bot)) && new Set(messages.map(m => m.message_id)).size === messages.length) return { messages: messages.map(m => m.message_id) };
   if (method.startsWith('editMessage') && (result === unchanged || (result === true && payload.inline_message_id))) return { accepted: true };
 };
@@ -167,6 +167,7 @@ export function createEvents(db, transaction, now, retentionDays, readReceipt) {
   }
   async function send(bot, id, call, method, payload = {}, ...args) {
     if (!required.has(method) || deliveryContext.getStore()?.stage) return call(method, payload, ...args);
+    if (method === 'sendMediaGroup' && !validMediaGroup(payload.media)) throw new Error('Invalid Telegram media group size');
     const row = { service: 'bot-api', owner: bot, operation: id == null ? randomUUID() : 'event-' + id, part: 0 };
     // A notification to another destination needs its own ordering and
     // receipt, independent of the reply owed to the original sender.

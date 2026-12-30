@@ -1602,9 +1602,14 @@
     "reason": "Require verified RAM, CPU and disk before restarting a memory casualty without changing normal admission defaults.",
     "test": "tests/issue-3530-recovery-admission.test.mjs"
   },
+  "src/lib/telegram/state/archive.mjs": {
+    "digest": "f48a8dc204a531aa15771c54",
+    "reason": "An absent page supplies no evidence. Reject unverified files, mismatched routes, timestamps, repeated identities or ambiguous effects even when reading pages created outside the local producer. Only a scoped independent receipt confirms delivery.",
+    "test": "tests/issue-4452-traffic.test.mjs"
+  },
   "src/lib/telegram/state/events.mjs": {
-    "digest": "e29fe2ceb522be09fd8e4ddb",
-    "reason": "Use the destination chat of a saved Bot API operation to prevent a burst of paced replies from stalling unrelated destinations.",
+    "digest": "c9bdd157b092eb4776e6ccaf",
+    "reason": "Reject malformed albums before dispatch and verify the exact response count on recovery. Preserve destination chat pacing so delayed replies cannot stall other destinations.",
     "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/lib/telegram/state/handover.mjs": {
@@ -1666,6 +1671,11 @@
     "digest": "223cb9f1ec5e6a9f3dfbe636",
     "reason": "Persist before polling advances. Preserve distinct request identities, surface worker failure and keep queued recovery independent of membership stalls.",
     "test": "tests/issue-4461-intake.test.mjs"
+  },
+  "src/lib/telegram/state/receipt-proof.mjs": {
+    "digest": "d754fdfe1e094796d54656bc",
+    "reason": "Ambiguous delivery requires an independent receipt with distinct positive message IDs and the expected count. Ignore unsupported edits, malformed albums and incomplete route data.",
+    "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/lib/telegram/state/results.mjs": {
     "digest": "eba996c24a9c3416a6530d53",

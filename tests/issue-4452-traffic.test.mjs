@@ -256,6 +256,10 @@ test('a trusted archive repairs a multi-day blind interval only after a fresh, a
   await assert.rejects(recover(), /Unverified/);
   await stage({}, state.time - hour);
   await assert.rejects(recover(), /review time/);
+  for (const fields of [{ date: '1000' }, { date: null }, { message_thread_id: 7 }, { chat: { id: 84 } }]) {
+    await stage({ update: { ...lost, message: { ...lost.message, ...fields } } });
+    await assert.rejects(read({ bot: 10, chat: 42, topic: 0, after: 0, limit: 100 }), /unsafe|scope/);
+  }
   await stage({ priorEffect: 'unknown' });
   await assert.rejects(recover(), /unsafe/);
   await stage({ current: false });
@@ -1078,4 +1082,17 @@ test('paced replies for one chat cannot monopolize the shared Bot API slots', { 
   assert.ok(before.includes(43));
   assert.ok(before.length <= 6);
   assert.equal(sent.length, 9);
+});
+
+test('malformed media groups cannot start delivery or generate independent receipt requests', async t => {
+  const { store } = await fixture(t);
+  const send = t.mock.fn(async () => [{ message_id: 1, chat: { id: 42 } }]);
+  for (const media of [undefined, { length: 2 }, [], [{ type: 'photo', media: 'a' }], Array(11).fill({ type: 'photo', media: 'b' })]) {
+    const payload = { chat_id: 42, media };
+    const intent = { method: 'sendMediaGroup', payload };
+    assert.equal(receiptRequest({ service: 'bot-api', owner: 10, operation: 42, part: 0, intent }), undefined);
+    await assert.rejects(store.events.send(10, 42, send, intent.method, payload), /media group/);
+  }
+  assert.equal(send.mock.callCount(), 0);
+  assert.deepEqual(store.health().events.outbound, []);
 });

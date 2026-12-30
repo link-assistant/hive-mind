@@ -19,6 +19,19 @@ async function privateFile(path, limit) {
   }
 }
 
+// Apply the producer's route and ordering rules to independently produced pages too.
+function archiveValidator(chat, topic, after, checked) {
+  let last = after;
+  const ids = new Set();
+  return update => {
+    const m = update?.message;
+    if (!Number.isSafeInteger(update?.update_id) || Object.keys(update).length !== 2 || m?.chat?.id !== chat || (m.message_thread_id ?? 0) !== topic || m.edit_date || !Number.isSafeInteger(m.date) || m.date < 0 || m.date * 1000 > checked || !Number.isSafeInteger(m.message_id) || m.message_id <= last) throw new Error('Invalid archive scope or revision');
+    if (ids.has(update.update_id)) throw new Error('Archive identity changed');
+    ids.add(update.update_id);
+    last = m.message_id;
+  };
+}
+
 export function trustedArchive(env = process.env, now = Date.now) {
   const dir = env.HIVE_MIND_TELEGRAM_ARCHIVE;
   if (!dir) return;
@@ -47,9 +60,11 @@ export function trustedArchive(env = process.env, now = Date.now) {
     const { bot, chat, topic, after, limit } = query;
     const page = await signedPage(query, [bot, chat, topic, after].join('_'));
     if (!page) return [];
-    if (page.after !== after || !Array.isArray(page.records) || page.records.length > limit) throw new Error('Invalid archive scope or review time');
+    if (page.after !== after || !Array.isArray(page.records) || page.records.length > 100 || page.records.length > limit) throw new Error('Invalid archive scope or review time');
+    const validate = archiveValidator(chat, topic, after, page.checked);
     return page.records.map(({ update, current, authorized, priorEffect }) => {
-      if (current !== true || authorized !== true || priorEffect !== 'absent' || !Number.isSafeInteger(update.update_id) || !update.message || Object.keys(update).length !== 2 || update.message.edit_date || update.message.date * 1000 > page.checked) throw new Error('Archive replay unsafe');
+      if (current !== true || authorized !== true || priorEffect !== 'absent') throw new Error('Archive replay unsafe');
+      validate(update);
       return update;
     });
   }
@@ -96,19 +111,14 @@ export function trustedArchive(env = process.env, now = Date.now) {
     const scope = scopeOf({ bot, chat, topic });
     if (!Number.isSafeInteger(after) || after < 0 || !Array.isArray(updates) || updates.length > 100 || typeof review !== 'function') throw new Error('Invalid archive page');
     const checked = now();
-    let last = after;
+    const validate = archiveValidator(chat, topic, after, checked);
     const records = [];
-    const ids = new Set();
     for (const update of JSON.parse(JSON.stringify(updates))) {
-      const m = update.message;
-      if (!Number.isSafeInteger(update.update_id) || Object.keys(update).length !== 2 || m?.chat?.id !== chat || (m.message_thread_id ?? 0) !== topic || m.edit_date || !Number.isSafeInteger(m.date) || m.date * 1000 > checked || !Number.isSafeInteger(m.message_id) || m.message_id <= last) throw new Error('Invalid archive scope or revision');
-      if (ids.has(update.update_id)) throw new Error('Archive identity changed');
-      ids.add(update.update_id);
+      validate(update);
       // eslint-disable-next-line no-await-in-loop -- bounded ordered reviews respect the archive request budget
       const { authorized, current, priorEffect } = await review({ bot, update: globalThis.structuredClone(update) });
       if (authorized !== true || current !== true || priorEffect !== 'absent') throw new Error('Archive replay unsafe');
       records.push({ authorized, current, priorEffect, update });
-      last = m.message_id;
     }
     await publish(scope + '_' + after, { bot, chat, topic, after, checked, records });
   };

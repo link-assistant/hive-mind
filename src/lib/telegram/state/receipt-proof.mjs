@@ -33,9 +33,14 @@ export function matchesEvent(original, method, payload) {
   return (payload.message_thread_id ?? 0) === original.topic && (payload.reply_parameters?.chat_id ?? original.chat) === original.chat && (payload.reply_parameters?.message_id ?? original.msg) === original.msg && (payload.reply_to_message_id ?? original.msg) === original.msg;
 }
 
+export function validMediaGroup(media) {
+  return Array.isArray(media) && media.length >= 2 && media.length <= 10;
+}
+
 export function receiptRequest({ service, owner, operation, part, intent, checkpoint }) {
   const method = intent.method ?? 'sendMessage';
   const payload = intent.payload ?? intent;
+  if (method === 'sendMediaGroup' && !validMediaGroup(payload.media)) return;
   const bot = Number(owner);
   const chat = payload.chat_id;
   const topic = payload.message_thread_id || 0;

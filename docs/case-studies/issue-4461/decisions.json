@@ -86,8 +86,8 @@
     "test": "tests/issue-4446-recheck.test.mjs"
   },
   "src/hive-manager/task/lib/action-evidence.mjs": {
-    "digest": "77389a8b01f2241de71d53d2",
-    "reason": "Keep fixed labels and excerpt line numbers for failed actions. Unknown arguments cannot establish recovery. Limit exported records and separate expected outcomes.",
+    "digest": "b95a22f09132ccf511cdb743",
+    "reason": "Record command or tool failures separately from recovered outcomes and explicit hook bypass requests. Omit raw arguments and avoid matching quoted output.",
     "test": "tests/issue-4461-actions.test.mjs"
   },
   "src/hive-manager/task/lib/evidence.mjs": {
@@ -273,6 +273,11 @@
     "digest": "cece14591bc9daab1900517a",
     "reason": "Keep native gh fallback detection and validate provider project paths before direct Git transfers. Stream stderr for counters and empty remotes.",
     "test": "tests/issue-4461-checkout.test.mjs"
+  },
+  "src/lib/git/hooks-preflight.mjs": {
+    "digest": "285790a6dd2dfb5e1c903a01",
+    "reason": "Report missing tools, inactive checkout hooks, bypass settings and unreadable Git configuration without executing hook content or inferring validation from PATH.",
+    "test": "tests/issue-4082-git-hooks-corepack.test.mjs"
   },
   "src/lib/github/automation/fixtures/pages.mjs": {
     "digest": "0bfcb2eb85d4248d46d7e1bd",

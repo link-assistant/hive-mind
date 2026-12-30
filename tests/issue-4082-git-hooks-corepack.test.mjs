@@ -13,6 +13,7 @@
  */
 
 import { test } from 'node:test';
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -142,4 +143,23 @@ test('case 7: both images install a pinned corepack before the inherited globals
   assert.match(readFileSync(join(root, 'scripts', 'verify-docker-image.sh'), 'utf8'), /check_tool "Corepack"\s+corepack\s+--version/);
   const pin = parseDockerDependencyPins(readFileSync(join(root, 'Dockerfile'), 'utf8'), 'Dockerfile').find(record => record.name === 'corepack');
   assert.equal(pin?.kind, 'npm', 'the corepack pin is checked for freshness like any other npm pin');
+});
+
+test('pre-commit on PATH does not verify the hook in the active hooks directory', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hook activation '));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', args, { cwd: dir });
+  git('init', '-q');
+  writeFileSync(join(dir, '.pre-commit-config.yaml'), 'repos: []\n');
+  const probe = () => runGitHooksPreflight({ tempDir: dir, commandExists: () => true, env: { PATH: process.env.PATH } });
+  assert.match((await probe()).reasons.join(' '), /no executable pre-commit/i);
+  git('config', 'core.hooksPath', 'custom directory');
+  mkdirSync(join(dir, 'custom directory'));
+  const hook = join(dir, 'custom directory', 'pre-commit');
+  writeFileSync(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  assert.deepEqual((await probe()).reasons, []);
+  chmodSync(hook, 0o644);
+  assert.match((await probe()).reasons.join(' '), /no executable pre-commit/i);
+  git('config', 'core.hooksPath', '/dev/null');
+  assert.match((await probe()).promptLines.join(' '), /bypassed/i);
 });

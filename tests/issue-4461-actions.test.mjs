@@ -47,3 +47,9 @@ test('turn diagnostics refer to the original record even after another turn begi
   assert.equal(result.providerEvidence.unknownProcess, 1);
   assert.equal(result.providerEvidence.rejectedCommands, undefined);
 });
+
+test('explicit hook bypass evidence survives successful commands without quoting private arguments', () => {
+  const result = evidence([shell('git commit --no-verify -m "private-message"', 0), shell(['git', 'commit', '-n', '-m', 'private-message'], 1), shell("git commit -m 'text --no-verify'", 0), shell('echo "git commit --no-verify"', 0), shell('git push -n', 0), shell("/bin/bash -lc 'git add . && git push --no-verify'", 0), shell(['git', '-c', 'core.hooksPath=/dev/null', 'commit', '-m', 'test'], 0), shell('HUSKY=0 git commit -m test', 0), shell('git commit -m --no-verify', 0), shell('git commit -- --no-verify', 0)]);
+  assert.equal(result.toolEvidence.hookBypassRequests, 5);
+  assert.equal(result.failedCommands, 1);
+});

@@ -15,13 +15,16 @@
  * that the tools it needs are on PATH (or in `node_modules/.bin`), and returns
  * prompt lines that name what is missing and what to do instead.
  *
- * It only reads files: nothing is executed, so it is safe on any repository.
+ * It reads configuration and asks Git for the effective path without running hooks.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/4082
  */
 
 import { accessSync, constants, existsSync, readdirSync, readFileSync, statSync } from 'fs';
-import { delimiter, join } from 'path';
+import { delimiter, join, resolve } from 'path';
+import { execFile } from 'node:child_process';
+import { access, stat } from 'node:fs/promises';
+import { promisify } from 'node:util';
 
 import { promptText } from '../prompts/prompt-text.mjs';
 
@@ -158,14 +161,48 @@ export const buildGitHooksPreflightLines = ({ configFiles, reasons }) => {
   return ['', promptText(key('header')), ...reasons.map(reason => promptText(key('item'), { reason })), promptText(key('instruction'), { configFiles: configFiles.map(file => `\`${file}\``).join(', ') })];
 };
 
+// A tool on PATH does not activate its hook. Git can redirect hooks per
+// checkout or through inherited configuration, including the Docker guard.
+async function checkActivation(tempDir, env, result) {
+  const { configFiles, reasons } = result;
+  const configured = configFiles.some(name => PRE_COMMIT_CONFIGS.includes(name) || name === '.husky/pre-commit');
+  if (!configFiles.length) return;
+  if (env.HUSKY === '0' && configFiles.some(name => name.startsWith('.husky/'))) reasons.push('Husky hooks are bypassed by HUSKY=0.');
+  if (env.SKIP && configFiles.some(name => PRE_COMMIT_CONFIGS.includes(name))) reasons.push('SKIP requests a partial pre-commit bypass. Check which validations ran.');
+  let hook;
+  try {
+    const { stdout } = await promisify(execFile)('git', ['rev-parse', '--git-path', 'hooks/pre-commit'], { cwd: tempDir, env, timeout: 5000, maxBuffer: 8192 });
+    hook = resolve(tempDir, stdout.trimEnd());
+  } catch {
+    reasons.push('Unable to verify the active Git hooks directory. Check core.hooksPath before committing.');
+    return;
+  }
+  if (hook === '/dev/null/pre-commit') {
+    reasons.push('Git hooks are bypassed by core.hooksPath=/dev/null.');
+    return;
+  }
+  if (!configured) return;
+  try {
+    await access(hook, constants.X_OK);
+    if ((await stat(hook)).isFile()) return;
+  } catch (error) {
+    if (!['ENOENT', 'ENOTDIR', 'EACCES'].includes(error.code)) {
+      reasons.push('Could not inspect the active pre-commit hook. Verify its permissions before committing.');
+      return;
+    }
+  }
+  reasons.push('No executable pre-commit hook in the active Git hooks directory. Check which stages this project requires and report any skipped checks.');
+}
+
 /**
  * Run the probe on a cloned repository and log what it found.
  *
  * @returns {Promise<{ configFiles: string[], reasons: string[], promptLines: string[] }>}
  */
-export const runGitHooksPreflight = async ({ tempDir, log = async () => {}, commandExists } = {}) => {
+export const runGitHooksPreflight = async ({ tempDir, log = async () => {}, commandExists, env = process.env } = {}) => {
   try {
     const result = detectGitHookProblems(tempDir, commandExists ? { commandExists } : undefined);
+    await checkActivation(tempDir, env, result);
     for (const reason of result.reasons) await log(`⚠️  Git hooks: ${reason}`, { level: 'warning' });
     return { ...result, promptLines: buildGitHooksPreflightLines(result) };
   } catch (error) {

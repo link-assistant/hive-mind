@@ -43,13 +43,24 @@ export const RESUME_STARTUP_WINDOW_MS = 10000;
  * to normal completion monitoring. An unavailable probe never authorizes a
  * second launch: the accepted replacement may still be running.
  */
-export async function checkResumedDockerStartup(containerName, { verbose = false, waitMs = RESUME_STARTUP_WINDOW_MS, pollMs = 250, run = execFileAsync, sleep = interruptibleDelay, now = Date.now } = {}) {
+export async function checkResumedDockerStartup(containerName, { executionUuid, expectedId, verbose = false, waitMs = RESUME_STARTUP_WINDOW_MS, pollMs = 250, run = execFileAsync, sleep = interruptibleDelay, now = Date.now } = {}) {
   const deadline = now() + waitMs;
+  const format = '[{{json .Id}},{{json .Name}},{{json (index .Config.Labels "start-command.uuid")}},{{json .State}}]';
+  let id = expectedId;
+  let started;
   try {
     while (true) {
-      const { stdout } = await run('docker', ['inspect', '--format', '{{json .State}}', containerName]);
-      const state = JSON.parse(stdout);
-      if (!state.Running && ['exited', 'dead'].includes(state.Status)) {
+      const options = { timeout: Math.max(250, Math.min(5000, deadline - now())), maxBuffer: 65536 };
+      const receipt = await run('docker', ['container', 'inspect', '--format', format, '--', containerName], options);
+      if (receipt.stderr || receipt.signal || (receipt.code ?? 0) !== 0) throw new Error('Incomplete Docker inspection');
+      const [actual, name, uuid, state] = JSON.parse(receipt.stdout);
+      if (!executionUuid || uuid !== executionUuid || name !== '/' + containerName || !/^[a-f0-9]{64}$/u.test(actual) || (id && id !== actual)) throw new Error('Unverified resume identity');
+      id = actual;
+      if (state.Status !== 'created') {
+        if (!(Date.parse(state.StartedAt) > 0) || (started && started !== state.StartedAt)) throw new Error('Unverified resume generation');
+        started = state.StartedAt;
+      }
+      if (state.Running === false && state.Status === 'exited') {
         const exitCode = state.ExitCode;
         const durationMs = Date.parse(state.FinishedAt) - Date.parse(state.StartedAt);
         // Only current-container evidence establishes a failed start. A late
@@ -59,12 +70,12 @@ export async function checkResumedDockerStartup(containerName, { verbose = false
         if (verbose) console.log(`[VERBOSE] Resume startup for ${containerName}: ${state.Status}, exit ${exitCode}, ${durationMs}ms`);
         return { failed, exitCode, error };
       }
-      if (now() >= deadline) return { failed: false, exitCode: null, error: null };
+      if (now() >= deadline) return { failed: false, exitCode: null, error: null, uncertain: state.Status !== 'running' || state.Running !== true };
       await sleep(Math.min(pollMs, deadline - now()));
     }
   } catch (error) {
     if (verbose) console.log(`[VERBOSE] Could not inspect resume startup for ${containerName}: ${error?.message || error}`);
-    return { failed: false, exitCode: null, error: null };
+    return { failed: false, exitCode: null, error: null, uncertain: true };
   }
 }
 

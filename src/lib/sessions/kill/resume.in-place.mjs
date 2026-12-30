@@ -307,7 +307,9 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   // A successful `$ --resume` means launch accepted; the shell can still die
   // immediately. Inspect the replacement, never the killed original's state.
   if (resumedContainer && typeof runner?.checkResumedDockerStartup === 'function') {
-    const startup = await runner.checkResumedDockerStartup(resumedContainer, { verbose });
+    const expectedId = result.mode === RESUME_MODES.DOCKER_START ? sessionInfo.observedContainerId : undefined;
+    const startup = await runner.checkResumedDockerStartup(resumedContainer, { verbose, expectedId, executionUuid: sessionInfo.executionUuid || result.uuid });
+    if (startup?.uncertain) console.warn(`[session-kill-resume] Could not confirm startup of ${resumedContainer}. Tracking the accepted launch without starting a second task.`);
     if (startup?.failed) {
       let cleanup = { success: false, error: `Retained resume container ${resumedContainer} and snapshot image ${result.snapshotImage || '(none reported)'}.` };
       if (result.mode === RESUME_MODES.DOCKER_SNAPSHOT && typeof runner?.cleanupFailedResumeSnapshot === 'function') {

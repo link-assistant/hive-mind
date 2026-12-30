@@ -15,14 +15,16 @@ function probe(states) {
   return {
     calls,
     options: {
+      executionUuid: 'exec',
       now: () => elapsed,
       sleep: async ms => {
         elapsed += ms;
       },
-      run: async (_binary, args) => {
+      run: async (_binary, args, options) => {
+        assert.ok(options.timeout > 0 && options.timeout <= 5000);
         calls.push(args);
         const state = states.length > 1 ? states.shift() : states[0];
-        return { stdout: JSON.stringify(state) };
+        return { stdout: JSON.stringify([state.id ?? resumedId, '/original-resume-1', state.uuid ?? 'exec', state]) };
       },
     },
   };
@@ -32,7 +34,7 @@ const terminal = (exitCode, seconds = 2) => ({ Running: false, Status: 'exited',
 
 for (const exitCode of [126, 127]) {
   test(`startup catches exit ${exitCode} after entrypoint startup`, async () => {
-    const p = probe([{ Running: true, Status: 'running' }, terminal(exitCode)]);
+    const p = probe([{ Running: true, Status: 'running', StartedAt: terminal(0).StartedAt }, terminal(exitCode)]);
     const result = await startup.checkResumedDockerStartup('original-resume-1', p.options);
     assert.equal(result.failed, true);
     assert.equal(result.exitCode, exitCode);
@@ -48,7 +50,7 @@ for (const state of [terminal(0), terminal(1), terminal(137), terminal(127, 30)]
 }
 
 test('a running recovery leaves the finite observation window', async () => {
-  const p = probe([{ Running: true, Status: 'running' }]);
+  const p = probe([{ Running: true, Status: 'running', StartedAt: terminal(0).StartedAt }]);
   assert.equal((await startup.checkResumedDockerStartup('original-resume-1', { ...p.options, waitMs: 1000, pollMs: 250 })).failed, false);
   assert.equal(p.calls.length, 5);
 });
@@ -56,6 +58,23 @@ test('a running recovery leaves the finite observation window', async () => {
 test('created state exit code zero is not mistaken for a completed recovery', async () => {
   const p = probe([{ Running: false, Status: 'created', ExitCode: 0 }, terminal(127)]);
   assert.equal((await startup.checkResumedDockerStartup('original-resume-1', p.options)).failed, true);
+});
+
+test('a partial inspect, foreign execution or reused name cannot authorize another launch', async () => {
+  const name = 'original-resume-1';
+  const partial = { ...terminal(127), Running: undefined };
+  const running = { Running: true, Status: 'running', StartedAt: terminal(0).StartedAt };
+  for (const states of [[partial], [{ ...terminal(127), uuid: 'other' }], [running, { ...terminal(127), id: originalId }], [{ ...running, StartedAt: '2026-10-07T09:54:01Z' }, terminal(127)]]) {
+    assert.equal((await startup.checkResumedDockerStartup(name, probe(states).options)).failed, false);
+  }
+  const p = probe([terminal(127)]);
+  assert.equal((await startup.checkResumedDockerStartup(name, { ...p.options, expectedId: originalId })).failed, false);
+  for (const extra of [{ stderr: 'daemon disconnected' }, { signal: 'SIGTERM' }, { code: 1 }]) {
+    const run = async () => ({ stdout: JSON.stringify([resumedId, '/' + name, 'exec', terminal(127)]), ...extra });
+    assert.equal((await startup.checkResumedDockerStartup(name, { executionUuid: 'exec', run, waitMs: 0 })).failed, false);
+  }
+  const run = async () => ({ stdout: JSON.stringify(terminal(127)) });
+  assert.equal((await startup.checkResumedDockerStartup(name, { executionUuid: 'exec', run, waitMs: 0 })).failed, false);
 });
 
 test('an unavailable Docker inspect does not start duplicate work', async () => {

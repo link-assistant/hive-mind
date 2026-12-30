@@ -1,5 +1,7 @@
 /** Run with node experiments/issue-2630/reproduce-docker-startup.mjs. */
 import assert from 'node:assert/strict';
+import process from 'node:process';
+import console from 'node:console';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
@@ -9,6 +11,7 @@ import { checkResumedDockerStartup, cleanupFailedResumeSnapshot } from '../../sr
 
 const run = promisify(execFile);
 const original = `issue-2630-${randomUUID()}`;
+const executionUuid = randomUUID();
 const containers = [original, `${original}-resume-1`, `${original}-resume-2`];
 const images = [1, 2].map(attempt => `start-command-resume/${original}:${attempt}`);
 const docker = async args => (await run('docker', args)).stdout.trim();
@@ -21,7 +24,8 @@ try {
   // This finite fixture preserves a real executable in the killed container's
   // filesystem without launching an AI tool or applying OOM pressure.
   const setup = 'mkdir -p /usr/local/bin; printf \'#!/bin/sh\nprintf "%%s\\n" "$@"\\n\' > /usr/local/bin/solve; chmod +x /usr/local/bin/solve';
-  await docker(['run', '--name', original, ...resources, 'busybox:1.37.0', 'sh', '-c', setup]);
+  await docker(['run', '--name', original, '--label', 'start-command.uuid=' + executionUuid, ...resources, 'busybox:1.37.0', 'sh', '-c', setup]);
+  const originalId = await docker(['inspect', '--format', '{{.Id}}', original]);
   for (const image of images) await docker(['commit', original, image]);
   const url = 'https://github.com/link-assistant/hive-mind/issues/2630';
   const args = [url, '--tool', 'claude', '--requirements', "literal $HOME and a single quote: '"];
@@ -29,13 +33,13 @@ try {
   const commands = [command.chatDisplay, `exec ${buildShellCommand(command.binary, command.args)}`];
   for (let index = 0; index < 2; index++) {
     const sessionName = containers[index + 1];
-    await docker(['run', '-d', '--name', sessionName, ...resources, images[index], 'sh', '-c', commands[index]]);
-    const result = await checkResumedDockerStartup(sessionName, { verbose: true });
+    await docker(['run', '-d', '--name', sessionName, '--label', 'start-command.snapshot-image=' + images[index], ...resources, images[index], 'sh', '-c', commands[index]]);
+    const result = await checkResumedDockerStartup(sessionName, { executionUuid, verbose: true });
     const output = await docker(['logs', sessionName]);
     if (index === 0) {
       assert.equal(result.failed, true);
       assert.equal(result.exitCode, 127);
-      assert.equal((await cleanupFailedResumeSnapshot({ mode: 'docker-snapshot', sessionName, previousSessionName: original, snapshotImage: images[index] }, { verbose: true })).success, true);
+      assert.equal((await cleanupFailedResumeSnapshot({ uuid: executionUuid, mode: 'docker-snapshot', sessionName, previousSessionName: original, snapshotImage: images[index] }, { originalId, originalName: original, executionUuid, verbose: true })).success, true);
       await assert.rejects(docker(['container', 'inspect', sessionName]));
       await assert.rejects(docker(['image', 'inspect', images[index]]));
       console.log('Before: /claude exited 127; failed derived container and snapshot removed.');

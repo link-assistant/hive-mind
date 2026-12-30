@@ -144,6 +144,11 @@
     "reason": "Prefer independent host and daemon evidence over sticky memory flags in task failure groups.",
     "test": "tests/issue-3533-host-interruption.test.mjs"
   },
+  "src/lib/docker/isolation/index.mjs": {
+    "digest": "71af4be8b48d94d92db495eb",
+    "reason": "Only log effective resolved CPU and RAM after successful application behind the launch gate. Failed updates continue to abort setup.",
+    "test": "tests/issue-3048-cpu-admission.test.mjs"
+  },
   "src/lib/docker/isolation/inventory.mjs": {
     "digest": "66b56befee06ce826d6d5838",
     "reason": "A failed daemon query or a malformed ID cannot confirm an idle queue. Propagate failure to admission.",
@@ -170,6 +175,11 @@
     "reason": "Propagate the finite cgroup limit even for standalone tasks in containers, retaining standalone host behavior.",
     "test": "tests/issue-2838-container-budget.test.mjs"
   },
+  "src/lib/queue/task-cpu.mjs": {
+    "digest": "f561aacbfbe0d0698e88eea7",
+    "reason": "Keep the host threshold unless a fresh observation identifies usage by another tool through its full container ID. Unknown, remote and bot-only CPU stay unadjusted.",
+    "test": "tests/issue-3048-cpu-admission.test.mjs"
+  },
   "src/lib/queue/work.mjs": {
     "digest": "37587c8569da79cfd91911d6",
     "reason": "Do not infer container PIDs from the bot namespace. Include detached work once, even while it is being reattached.",
@@ -180,6 +190,11 @@
     "reason": "Apply saved user changes to a clean checkout after a reverse check.",
     "localPolicy": true,
     "test": "tests/recovery-branch-restore-4079.test.mjs"
+  },
+  "src/lib/resources/resource-probes.mjs": {
+    "digest": "349a62a0d79b15d4aef80704",
+    "reason": "Missing PSI is diagnostic only. CPU admission still uses measured busy ticks and excludes I/O wait.",
+    "test": "tests/issue-3048-cpu-admission.test.mjs"
   },
   "src/lib/sessions/monitor/docker-work.mjs": {
     "digest": "8462aae218d559497a11738e",

@@ -138,7 +138,7 @@ export function parseLoad(raw) {
   return [loadAvg1, loadAvg5, loadAvg15].every(n => Number.isFinite(n) && n >= 0) ? { loadAvg1, loadAvg5, loadAvg15 } : {};
 }
 
-export async function cpuProbe(io, docker = false) {
+export async function cpuProbe(io, docker = false, platform = process.platform) {
   let count = cpus().length;
   if (docker) count = cpuCapacity(await io.read(group + 'cpu.max'), await io.read(group + 'cpuset.cpus.effective'), count);
   async function sample() {
@@ -146,7 +146,7 @@ export async function cpuProbe(io, docker = false) {
       const stat = await io.read(group + 'cpu.stat');
       return { busy: Number(stat.match(/^usage_usec (\d+)/m)?.[1]), total: performance.now() * 1000 * count };
     }
-    if (process.platform === 'linux') return linuxTicks(await io.read('/proc/stat'));
+    if (platform === 'linux') return linuxTicks(await io.read('/proc/stat'));
     let busy = 0,
       total = 0;
     for (const { times } of cpus()) {
@@ -158,8 +158,9 @@ export async function cpuProbe(io, docker = false) {
   const before = await sample();
   await delay(500);
   const result = cpuTime(before, await sample(), count);
-  const load = await (process.platform === 'darwin' ? io.command('sysctl', '-n', 'vm.loadavg') : io.read('/proc/loadavg')).catch(() => '');
+  const load = await (platform === 'darwin' ? io.command('sysctl', '-n', 'vm.loadavg') : io.read('/proc/loadavg')).catch(() => '');
   const pressure = await io.read(docker ? group + 'cpu.pressure' : '/proc/pressure/cpu').catch(() => '');
   const psi = Number(pressure.match(/some avg10=([\d.]+)/)?.[1]);
-  return { ...result, ...parseLoad(load), ...(Number.isFinite(psi) ? { psi } : {}) };
+  const psi60 = Number(pressure.match(/^some .*?\bavg60=([\d.]+)/m)?.[1]);
+  return { ...result, ...parseLoad(load), ...(Number.isFinite(psi60) ? { psi60 } : {}), ...(Number.isFinite(psi) ? { psi } : {}) };
 }

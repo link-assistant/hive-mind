@@ -20,6 +20,7 @@ import { isFormalAiTask } from '../../formal-ai/sidecar.mjs';
 import { quotaUsable } from '../../../codex-state/limit-recovery.mjs';
 import { getProvider } from '../../git-hosting/index.mjs';
 import { hosts, parseCloudUrl } from '../../git-hosting/hosts.mjs';
+import { admissionCpu } from '../../queue/task-cpu.mjs';
 import { getLimitCache, CACHE_TTL, getCachedAntigravityLimits, getCachedClaudeLimits, getCachedCodexLimits, getCachedGitHubLimits, getCachedMemoryInfo, getCachedCpuInfo, getCachedDiskInfo } from '../../limits/index.mjs';
 import { formatWaitingReason } from './queue.helpers.mjs';
 import { systemLimits } from '../../config/config.mjs';
@@ -119,7 +120,8 @@ export async function checkSystemResources(queue, totalProcessing = 0, options =
   }
   const cpuResult = await getCachedCpuInfo(queue.verbose);
   if (cpuResult.success) {
-    const { usageRatio } = cpuResult.cpuLoad;
+    const host = cpuResult.cpuLoad;
+    const usageRatio = host.usageRatio >= QUEUE_CONFIG.thresholds.cpu.value ? await admissionCpu(queue, host, options) : host.usageRatio;
     const usagePercent = usageRatio * 100;
     if (usageRatio >= QUEUE_CONFIG.thresholds.cpu.value) {
       const reason = formatWaitingReason('cpu', usagePercent, QUEUE_CONFIG.thresholds.cpu.value, { locale }) + (cpuResult.cpuLoad.scope ? ' (' + cpuResult.cpuLoad.scope + ')' : '');

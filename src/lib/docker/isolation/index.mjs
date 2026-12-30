@@ -681,6 +681,10 @@ export async function executeWithIsolation(command, args, options = {}) {
         const resourceLimitResult = await applyDockerContainerResourceLimits(id, containerResourceLimits);
         resolvedContainerResourceLimits = resourceLimitResult.resolved;
         resourceLimitError = resourceLimitResult.error;
+        if (!resourceLimitError && resolvedContainerResourceLimits) {
+          const { cpuCores, memoryBytes } = resolvedContainerResourceLimits;
+          console.log(`Starting: ${sessionId} CPU=${cpuCores ?? 'unlimited'}, RAM=${memoryBytes == null ? 'unlimited' : memoryBytes + ' bytes'}`);
+        }
         if (resourceLimitError) setupFailure = { stage, error: resourceLimitResult };
         mark(stage);
       }

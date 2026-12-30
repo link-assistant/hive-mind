@@ -51,7 +51,7 @@ export function createDockerInventory({ runner, activeSessions, trackSession, ev
         incomplete = true;
         continue;
       }
-      items.push({ sessionName: unique ? root : id, executionUuid: unique ? executionUuid : null, tool, source: 'docker', untracked: !tracked, isolationBackend: 'docker', url: tracked ? info.url : null, status: state === 'paused' ? 'paused' : 'executing', startTime: tracked ? info.startTime : null });
+      items.push({ containerId: id, sessionName: unique ? root : id, executionUuid: unique ? executionUuid : null, tool, source: 'docker', untracked: !tracked, isolationBackend: 'docker', url: tracked ? info.url : null, status: state === 'paused' ? 'paused' : 'executing', startTime: tracked ? info.startTime : null });
     }
     if (verbose) console.log('[docker] running task containers=' + items.length + ' untracked=' + items.filter(item => item.untracked).length + ' incomplete=' + incomplete);
     return { items, incomplete };

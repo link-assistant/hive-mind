@@ -9,7 +9,7 @@ export function snapshotMetric(snapshot, key, now = Date.now()) {
   const data = snapshot[key];
   if (key === 'cpu') {
     const { cpuCount, usageRatio, loadAvg5, psi } = data;
-    return { ...cpuUsage(usageRatio, cpuCount), loadAvg5: Number.isFinite(loadAvg5) ? loadAvg5 : null, psi: Number.isFinite(psi) ? psi : null };
+    return { ...cpuUsage(usageRatio, cpuCount), ...(Number.isFinite(data.psi60) ? { psi60: data.psi60 } : {}), loadAvg5: Number.isFinite(loadAvg5) ? loadAvg5 : null, psi: Number.isFinite(psi) ? psi : null };
   }
   if (key === 'memory' && data.usedBytes + data.availableBytes !== data.totalBytes) throw new Error('Invalid host memory counters');
   return storage(data.totalBytes, data.usedBytes, data.availableBytes);
@@ -19,7 +19,7 @@ export async function readHostSnapshot(key, verbose) {
   try {
     const snapshot = JSON.parse((await readBoundedFile(snapshotPath, 16384, 'host metrics', { noFollow: true })).toString('utf8'));
     if (verbose) {
-      const counters = Object.fromEntries(Object.entries(snapshot[key] || {}).filter(([name, value]) => ['totalBytes', 'usedBytes', 'availableBytes', 'cpuCount', 'usageRatio', 'loadAvg5', 'psi'].includes(name) && Number.isFinite(value)));
+      const counters = Object.fromEntries(Object.entries(snapshot[key] || {}).filter(([name, value]) => ['totalBytes', 'usedBytes', 'availableBytes', 'cpuCount', 'usageRatio', 'loadAvg5', 'psi', 'psi60'].includes(name) && Number.isFinite(value)));
       console.error('[resources] host', snapshotPath, key, Number(snapshot.timestamp), counters);
     }
     const metric = snapshotMetric(snapshot, key);

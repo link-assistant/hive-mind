@@ -836,7 +836,8 @@ export function formatUsageMessage(usage, diskSpace = null, githubRateLimit = nu
       cpuCoresLine += ` (${lt('five_min_load_avg', {}, { locale })} ${formatRoundedNumber(cpuLoad.loadAvg5)})`;
     }
     section += `${cpuCoresLine}\n`;
-    if (!compact && Number.isFinite(cpuLoad.psi)) section += `CPU PSI (10s) ${cpuLoad.psi}%\n`;
+    if (!compact && Number.isFinite(cpuLoad.psi60)) section += `CPU PSI (60s) ${cpuLoad.psi60}%\n`;
+    else if (!compact && Number.isFinite(cpuLoad.psi)) section += `CPU PSI (10s) ${cpuLoad.psi}%\n`;
     if (!compact && cpuLoad.scope === 'docker') section += 'CPU time from cgroup, load avg from VM/namespace\n';
     sections.push(section + warning(cpuLoad));
   }

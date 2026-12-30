@@ -46,3 +46,19 @@ test('reject alternate Docker stages, split build commands and CLI repacking', (
   assert.equal(prohibited('workflow.yml', 'npm pack @qwen-code/qwen-code@0.27.0 --pack-destination "$fixed"'), false);
   for (const content of ['FROM builder AS build\nRUN cd codex-rs && \\\n cargo build --release', 'RUN npm pack ./node_modules/@anthropic-ai/claude-code', 'RUN git clone https://github.com/sst/opencode.git', 'RUN cp /tmp/replacement /usr/local/bin/agy', 'RUN python edit.py node_modules/@google/gemini-cli/bundle/gemini.js', 'RUN npm install -g @google/gemini-cli@npm:some-fork']) assert.equal(prohibited('Dockerfile', content), true, content);
 });
+
+test('reject writes through installation path variables, archive overlays and Docker copy stages', () => {
+  for (const [file, source] of [
+    ['Dockerfile', 'FROM stock\nCOPY --from=tools /out/client /usr/local/bin/codex'],
+    ['Dockerfile', 'COPY ["replacement", "/usr/local/bin/agy"]'],
+    ['Dockerfile', 'COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.bun/bin/codex'],
+    ['Dockerfile', 'ADD agent.tgz /opt/node_modules/@google/gemini-cli/'],
+    ['build.py', 'Path("node_modules/@openai/codex/bin/codex.js").write_bytes(data)'],
+    ['build.py', 'bundle = Path("node_modules/@qwen-code/qwen-code/bundle.js")\nbundle.write_text(contents)'],
+    ['install.sh', 'dest=/opt/node_modules/@google/gemini-cli/bundle/gemini.js\nsed -i s/a/b/ "$dest"'],
+    ['install.sh', 'printf %s "$content" > /opt/bin/claude'],
+    ['tools.mjs', "const destination = resolve('node_modules/opencode-ai/bin/opencode');\nawait fs.writeFile(destination, replacement)"],
+  ])
+    assert.equal(prohibited(file, source), true, file + ' ' + source);
+  for (const source of ['COPY --from=tools /usr/local/bin/codex /checks/stock', 'file=/opt/node_modules/@google/gemini-cli/bundle/gemini.js\nsha512sum "$file" > /tmp/report', 'const stock = resolve("node_modules/opencode-ai/bin/opencode");\nawait fs.writeFile(report, stock)', 'COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/codex', 'COPY config /home/user/.codex/config.toml']) assert.equal(prohibited('Dockerfile', source), false, source);
+});

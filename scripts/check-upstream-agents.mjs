@@ -28,11 +28,38 @@ export function inspectLock(lock) {
 }
 
 const replacements = [/\b(?:npm|pnpm|bun)\s+pack\s+(?:\S*\/)?node_modules\/(?:@(?:anthropic-ai\/claude-code|openai\/codex|google\/gemini-cli|qwen-code\/qwen-code)|opencode-ai)\b/iu, /(?:@(?:anthropic-ai\/claude-code|openai\/codex|google\/gemini-cli|qwen-code\/qwen-code)|opencode-ai)@(?:npm:|https?:|file:|github:|git\+)/iu, /\bgit\s+clone\b[^\n]*github\.com\/(?:sst\/opencode|anomalyco\/opencode|anthropics\/claude-code)(?:\.git|\/archive|\s|$)/imu, /\b(?:cp|mv|install|tee)\s+[^\n]{0,200}\/bin\/(?:agy|claude|codex|gemini|qwen|opencode)(?:\s|$)/imu, /\b(?:python3?|node|bun)\s+[^\n]{0,100}(?:edit|patch|replace|rewrite)[^\n]{0,160}node_modules\/(?:@google\/gemini-cli|@openai\/codex|@anthropic-ai\/claude-code|@qwen-code\/qwen-code)/iu];
+// Inspect the destination, since reading a stock installation for verification
+// is allowed. Track literal assignments across lines within the same script.
+const installation = /(?:node_modules\/(?:@(?:anthropic-ai\/claude-code|openai\/codex|google\/gemini-cli|qwen-code\/qwen-code)|opencode-ai)|\/bin\/(?:agy|claude|codex|gemini|qwen|opencode))(?=[/"'\x60)\s\]]|$)/iu;
+function writesInstallation(source) {
+  if (!installation.test(source)) return false;
+  const targets = new Set();
+  const installed = value => installation.test(value) || targets.has(value.trim().match(/^["']?\$?\{?([\w$]+)/u)?.[1]);
+  for (const line of source.split('\n')) {
+    const assignment = line.match(/^\s*(?:(?:const|let|var|export|local|ENV|ARG)\s+)?([\w$]+)\s*=\s*(.+)$/u);
+    if (assignment) {
+      if (installation.test(assignment[2])) targets.add(assignment[1]);
+      else targets.delete(assignment[1]);
+    }
+    // These adapters live outside Bun's upstream package and bin directories.
+    const adapter = /^COPY --chmod=0755 scripts\/image-agentic-cli\.sh \/home\/box\/\.local\/bin\/(?:codex|gemini|opencode)$/u.test(line);
+    const destination = line.match(/^\s*(?:COPY|ADD)\s+.*[\s,]([^\s,]+)\s*$/iu)?.[1];
+    if (!adapter && destination && installed(destination)) return true;
+    const python = line.match(/(Path\([^)]*\)|[\w$]+)\.(?:write_text|write_bytes)\s*\(/u)?.[1];
+    if (python && installed(python)) return true;
+    for (const match of line.matchAll(/\b(?:writeFile(?:Sync)?|appendFile(?:Sync)?|createWriteStream)\s*\(\s*([^,;]+)/gu)) {
+      if (installed(match[1])) return true;
+    }
+    const shell = line.match(/(?:\bsed\s+-i\S*\s+.*?\s+|(?:^|\s)>>?\s*)(\S+)/u)?.[1];
+    if (shell && installed(shell)) return true;
+  }
+  return false;
+}
 export function prohibited(file, source) {
   // A test asserting the patch installer is absent cannot install it.
   source = source.replace(/^[ \t]*assert\.strictEqual\(packageJson\.dependencies\?\.\[['"]patch-package['"]\],\s*undefined\);[ \t]*$/gmu, '');
   source = source.replace(/\\\r?\n/g, ' ');
-  return paths.test(file) || [...operations, ...replacements].some(pattern => pattern.test(source));
+  return paths.test(file) || writesInstallation(source) || [...operations, ...replacements].some(pattern => pattern.test(source));
 }
 export async function inspect(root) {
   const { stdout } = await promisify(execFile)('git', ['ls-files', '-z'], { cwd: root, maxBuffer: 16 * 1024 * 1024 });

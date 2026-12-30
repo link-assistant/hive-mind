@@ -6,6 +6,7 @@
 
 import assert from 'assert/strict';
 import path from 'path';
+import { withTaskMemory } from '../src/lib/prompts/task-memory.mjs';
 import { withGeolocationPolicy } from '../src/lib/prompts/geolocation-policy.mjs';
 import { buildStartAgentArgs, getBundledStartAgentCandidate, resolveStartAgentCommand } from '../src/lib/cli/tasks/agent-command.mjs';
 import { appendOrReplaceParentSplitSection, buildAddSubIssueApiArgs, buildIssueRestIdApiArgs, buildTaskSplitPrompt, extractTaskSplitJson, formatChildIssueBody, normalizeSplitTasks, parseTaskIssueUrl, TASK_SPLIT_MARKER_START } from '../src/lib/github/task/split.mjs';
@@ -113,6 +114,12 @@ await test('start-agent args enforce read-only planning mode', () => {
     verbose: true,
   });
 
+  // Managed workers prepend one live budget. Headroom can change between
+  // reads, so compare the stable instruction separately from the prompt.
+  if (withTaskMemory('').startsWith('Task RAM limit ')) {
+    assert.match(args[7], /^Task RAM limit [^\n]+Current headroom [^\n]+\n/);
+    args[7] = args[7].slice(args[7].indexOf('\n') + 1);
+  }
   assert.deepEqual(args.slice(0, 13), ['--tool', 'codex', '--working-directory', '/repo', '--prompt', 'Split issue', '--system-prompt', withGeolocationPolicy('Return JSON'), '--model', 'gpt-5.5', '--isolation', 'screen', '--read-only']);
   assert.equal(args.includes('--screen-name'), true);
   assert.equal(args.includes('task-split-test'), true);

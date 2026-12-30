@@ -7,6 +7,7 @@ export const TASK_SPLIT_MARKER_END = '<!-- hive-mind-task-split:end -->';
  */
 export function parseParentSplitSection(body) {
   const text = String(body || '');
+  if (text.includes('<!-- hive-mind-task-split:pending')) throw new Error('Pending split. Verify the batch before using its hierarchy.');
   const start = text.indexOf(TASK_SPLIT_MARKER_START);
   const end = text.indexOf(TASK_SPLIT_MARKER_END);
   if (start < 0 && end < 0) return null;

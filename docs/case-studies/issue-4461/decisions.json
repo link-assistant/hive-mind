@@ -1620,8 +1620,8 @@
   },
   "src/lib/sessions/monitor/delivery.mjs": {
     "digest": "390c9f8c6091e2a592248c6c",
-    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery.",
-    "test": "tests/issue-4461-notices.test.mjs"
+    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery. The deferred store carries the command reference and attempt across restarts and keeps a merge correction with a missing card separate from runnable work.",
+    "test": "tests/issue-4452-merge.test.mjs"
   },
   "src/lib/sessions/monitor/diagnostic-sections.mjs": {
     "digest": "917731009c79aa0ffbbb9e32",
@@ -1762,6 +1762,11 @@
     "digest": "48538b3510807b4921f716f1",
     "reason": "The status classifier accepts an integer or decimal string, preserving zero and negative sentinels. Reject absent, boolean, nonnumeric or fractional input as unknown. Signal decoding describes an exit convention and cannot identify an OOM victim.",
     "test": "tests/status-query-failure-2303.test.mjs"
+  },
+  "src/lib/sessions/stop-outcome.mjs": {
+    "digest": "3671bfa778e2ad98a4a59080",
+    "reason": "Merge reconciliation advances only on independent PR evidence, durable intent and a verified edit to the same attempt and route. Missing cards stay pending and edit errors propagate to the monitor for retry.",
+    "test": "tests/issue-4452-merge.test.mjs"
   },
   "src/lib/sessions/stop-request.mjs": {
     "digest": "ee558a1ef235819fd7d95353",

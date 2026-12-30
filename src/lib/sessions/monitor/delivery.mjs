@@ -11,7 +11,7 @@ export function remainingDelivery(info) {
   const memory = info.memoryReports?.some(item => item.pending || (!item.suppressed && (!item.warningUrl || (item.startedAt && !item.startUrl))));
   const merge = info.stopOutcome && !info.stopOutcome.delivered;
   if (!memory && !merge && !info.recoveryNotices?.length) return;
-  const fields = ['recoveryNotices', 'businessConnectionId', 'command', 'messageThreadId', 'logPath', 'killRecoveryLogStartBytes', 'explicitResumeLogStartBytes', 'sessionId', 'executionUuid', 'rootSessionName', 'resolvedIssueUrl', 'resolvedPullRequestUrl', 'urlContext', 'url', 'tool', 'chatId', 'messageId', 'locale', 'completionExitCode'];
+  const fields = ['recoveryNotices', 'replyToMessageId', 'launchAttempt', 'businessConnectionId', 'command', 'messageThreadId', 'logPath', 'killRecoveryLogStartBytes', 'explicitResumeLogStartBytes', 'sessionId', 'executionUuid', 'rootSessionName', 'resolvedIssueUrl', 'resolvedPullRequestUrl', 'urlContext', 'url', 'tool', 'chatId', 'messageId', 'locale', 'completionExitCode'];
   const record = Object.fromEntries(fields.map(key => [key, info[key]]));
   if (info.livePullRequest?.shownUrl) record.livePullRequest = { shownUrl: info.livePullRequest.shownUrl };
   if (info.fixProgress?.issueUrl) record.fixProgress = { issueUrl: info.fixProgress.issueUrl };

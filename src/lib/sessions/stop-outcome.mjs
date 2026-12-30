@@ -31,19 +31,26 @@ export async function reconcileStop(info, { lookup, edit, record, persist, now =
   const stop = info.stopOutcome;
   const target = taskLink(info.resolvedPullRequestUrl || info.url);
   if (!stop || target?.type !== 'pull' || stop.delivered || now < stop.nextCheck) return;
+  const route = () => JSON.stringify([info.executionUuid, info.launchAttempt, info.resolvedPullRequestUrl || info.url, info.chatId, info.messageThreadId, info.businessConnectionId, info.messageId]);
+  const original = route();
+  const current = () => info.stopOutcome === stop && route() === original;
   stop.nextCheck = now + 5 * 60 * 1000;
   if (!stop.mergedAt) {
     const merge = mergeEvidence(await lookup(target.normalized));
-    if (!merge) return;
+    if (!merge || !current()) return;
     Object.assign(stop, merge);
-    persist();
   }
+  // Missing status IDs and failed edits remain in the delivery store. Never
+  // authorize a new send or repeat the merge lookup once it is confirmed.
+  stop.pending = info.messageId ? 'edit' : 'missing task card';
+  if ((await persist()) === false || !current()) return;
   record(stop);
-  if (info.messageId) {
-    const issue = taskLink(info.resolvedIssueUrl || info.url);
-    const text = [describeStopOutcome(stop), 'Attempt exit code ' + (info.completionExitCode ?? 'unknown'), issue?.type === 'issue' && issue.normalized, target.normalized].filter(Boolean).join('\n');
-    await edit(text);
-  }
+  if (!info.messageId || !current()) return;
+  const issue = taskLink(info.resolvedIssueUrl || info.url);
+  const text = [describeStopOutcome(stop), 'Attempt exit code ' + (info.completionExitCode ?? 'unknown'), issue?.type === 'issue' && issue.normalized, target.normalized].filter(Boolean).join('\n');
+  await edit(text);
+  if (!current()) return;
+  delete stop.pending;
   stop.delivered = true;
-  persist();
+  await persist();
 }

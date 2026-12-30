@@ -139,22 +139,22 @@
     "test": "tests/issue-4461-workspace.test.mjs"
   },
   "Dockerfile": {
-    "digest": "c1bdffd223c3d25b6d3f9eca",
-    "reason": "Pin the stock Qwen release alongside the other image agents. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.1 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release.",
+    "digest": "9395c982751da7c01295f436",
+    "reason": "Pin the stock Qwen release alongside the other image agents. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.1 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "Dockerfile.dind": {
-    "digest": "9285b46514505482f849105c",
+    "digest": "a35a0f5e5ba0d2930f9f3bf7",
     "upstream": "https://github.com/link-foundation/box/issues/133",
     "affected": "Older box-dind snapshots without PR 134 and standalone containerd PID files",
-    "reason": "Use the reviewed stock Qwen release. Only remove stale daemon PID records before boot, with the separate dind-stale-pid-cleanup-3214 regression. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.1 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Delegate the two managed PID files to the installed Box entrypoint when its upstream fix is present. Retain scoped compatibility cleanup for older bases and standalone containerd.",
+    "reason": "Use the reviewed stock Qwen release. Only remove stale daemon PID records before boot, with the separate dind-stale-pid-cleanup-3214 regression. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.1 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Delegate the two managed PID files to the installed Box entrypoint when its upstream fix is present. Retain scoped compatibility cleanup for older bases and standalone containerd. Stock 1.2.3 passed the launch, identity and watcher controls without patches.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs",
     "removeWhen": "Retire older custom bases and verify both restart and snapshot recovery for standalone as well as managed records without the wrapper.",
     "fixed": "https://github.com/link-foundation/box/blob/v2.10.7/ubuntu/24.04/dind/dind-entrypoint.sh#L372-L391"
   },
   "Dockerfile.e2e": {
-    "digest": "01e5740382e487b57d875a15",
-    "reason": "Install stock packages across image variants. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed.",
+    "digest": "32daa38e7b3cfcb8727ca867",
+    "reason": "Install stock packages across image variants. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Stock 1.2.3 passed the launch, identity and watcher controls without patches.",
     "test": "tests/upstream-agents.mjs"
   },
   "Dockerfile.formal-ai": {
@@ -168,8 +168,8 @@
     "test": "tests/upstream-agents.mjs"
   },
   "coolify/Dockerfile": {
-    "digest": "4ba0feceb9bde36d69f7436d",
-    "reason": "Check the same reviewed Qwen distribution as standard and DinD. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.1 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release.",
+    "digest": "ae06608c43951ecd9cd31ddc",
+    "reason": "Check the same reviewed Qwen distribution as standard and DinD. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.1 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "do.mjs": {
@@ -1236,10 +1236,10 @@
     "test": "tests/hive-manager-storage-4109.test.mjs"
   },
   "src/hive-manager/task/apply-start-command-fixes.sh": {
-    "digest": "6b082b6dafc605dcdc17cf0f",
+    "digest": "e99c3c6b1998c3d11e837d16",
     "upstream": "https://github.com/link-foundation/start/issues/313",
     "affected": "0.48.0, 1.0.0–1.0.2, 1.0.4, 1.1.0–1.1.2, 1.2.1",
-    "reason": "Only apply the listed backports on recognized launcher versions. Stock 1.2.2 passes the recovered timestamp probe without patching.",
+    "reason": "Only apply the listed backports on recognized launcher versions. Stock 1.2.2 passes the recovered timestamp probe without patching. Stock 1.2.3 passed the launch, identity and watcher controls without patches.",
     "test": "experiments/issue-4461/start-compat.sh",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
   },
@@ -1325,7 +1325,7 @@
   },
   "src/hive-manager/task/lib/record-repair.mjs": {
     "digest": "2332b32dcfad61a9888bbbba",
-    "reason": "Keep launcher record repairs limited to known releases. A new package needs separate version review. Load the execution UUID validator from its dependency-free definition so the image preflight can inspect repair versions before package installation. The 1.2.2 store passed the same observed repair, identity and timestamp probes as the retained fallbacks. Read-only preview shares the bounded deployment store reader. Reject malformed or repeated IDs before inspection and require a running state, attributed command, newer start and matching snapshot before adoption.",
+    "reason": "Keep launcher record repairs limited to known releases. A new package needs separate version review. Load the execution UUID validator from its dependency-free definition so the image preflight can inspect repair versions before package installation. The 1.2.2 store passed the same observed repair, identity and timestamp probes as the retained fallbacks. Read-only preview shares the bounded deployment store reader. Reject malformed or repeated IDs before inspection and require a running state, attributed command, newer start and matching snapshot before adoption. Stock 1.2.3 passed the launch, identity and watcher controls without patches.",
     "test": "tests/hive-manager-library-4116.test.mjs"
   },
   "src/hive-manager/task/lib/recovery-command.mjs": {
@@ -2331,7 +2331,7 @@
   },
   "src/lib/docker/isolation/resume-watchers.mjs": {
     "digest": "65ef86e97ee022decdcc2ec8",
-    "reason": "Probe every stored execution. On Linux check the Docker output and matching pipe reader, attempt timestamp, number and log before suppressing a duplicate watcher. Vanished or inaccessible unrelated descriptors supply no evidence. Reject duplicate input and unknown effects, preserve disabled tracking and older CLI paths. Remove the intervention when link-foundation/start#314 and the duplicate-follower control pass in the supported launcher. Delegate ownership to the pinned 1.2.2 marker and lock. Preserve the pre-1.2.2 interception until those installations retire.",
+    "reason": "Probe every stored execution. On Linux check the Docker output and matching pipe reader, attempt timestamp, number and log before suppressing a duplicate watcher. Vanished or inaccessible unrelated descriptors supply no evidence. Reject duplicate input and unknown effects, preserve disabled tracking and older CLI paths. Remove the intervention when link-foundation/start#314 and the duplicate-follower control pass in the supported launcher. Delegate ownership to the pinned 1.2.2 marker and lock. Preserve the pre-1.2.2 interception until those installations retire. Stock 1.2.3 passed the launch, identity and watcher controls without patches.",
     "test": "tests/recovery-4446.test.mjs"
   },
   "src/lib/docker/isolation/resume.mjs": {

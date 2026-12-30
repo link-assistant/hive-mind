@@ -508,6 +508,7 @@ test('the pinned launcher verifies watcher ownership even with a matching log re
   const run = version => reconcileInstalled({ name: 'start-command', version }, store, resume, start, scan);
   assert.equal((await run('1.2.1')).executions[0].action, 'running');
   assert.equal((await run('1.2.2')).executions[0].action, 'unknown');
+  assert.equal((await run('1.2.3')).executions[0].action, 'unknown');
   await assert.rejects(reconcileInstalled({ name: 'other' }, store, resume, start, scan), /Unexpected launcher/);
 });
 

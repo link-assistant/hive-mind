@@ -271,7 +271,7 @@ RUN mkdir -p /home/box/.local/bin && \
 # Every install must fail the build on error — no silent fallbacks (see issue #1505)
 
 ENV HIVE_MIND_IMAGE_NATIVE_BIN=/home/box/.bun/bin
-ARG START_COMMAND_VERSION=1.2.2
+ARG START_COMMAND_VERSION=1.2.3
 
 
 # Install hive-mind workflow utilities

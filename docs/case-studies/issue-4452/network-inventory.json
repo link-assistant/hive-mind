@@ -472,7 +472,7 @@
   "src/lib/docker/isolation/snapshot-proof.mjs": "b313d41c6947874b image=3 process=1",
   "src/lib/docker/isolation/start-gate.mjs": "cdd96c956cebcdca dependency=1 identity=1 image=3 process=2",
   "src/lib/docker/isolation/task-exec.mjs": "d1ba782b7ea3271e dependency=1 process=1",
-  "src/lib/docker/mount-namespace.mjs": "b8d64380b71efbaf dependency=6 identity=1 image=19 process=3",
+  "src/lib/docker/mount-namespace.mjs": "b287629b2b5ec776 dependency=6 identity=1 image=19 process=3",
   "src/lib/docker/pull-detached.mjs": "fafddee4d365642e dependency=5 http=3 image=6 process=3",
   "src/lib/docker/receipt.mjs": "4df87845375a8491 image=1",
   "src/lib/docker/recovery-volumes.mjs": "afefc7b63174c833 bot=1 dependency=2 image=4",

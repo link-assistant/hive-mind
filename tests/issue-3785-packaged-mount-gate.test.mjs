@@ -171,7 +171,7 @@ if(args[0]==='run'){
       require('node:child_process').execFileSync(process.execPath,['-e',probe,index,args.at(-1)],{cwd});
     },100);
   }
-}else if(args[0]==='image')console.log('sha256:synthetic');
+}else if(args[0]==='image')console.log('sha256:'+'c'.repeat(64));
 `,
       { mode: 0o700 }
     );

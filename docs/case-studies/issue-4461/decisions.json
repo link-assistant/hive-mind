@@ -1115,6 +1115,11 @@
     "reason": "Bound pre-execution setup and require positive gate and entry evidence before attributing an exit to a task.",
     "test": "tests/issue-4461-gate.test.mjs"
   },
+  "src/lib/docker/mount-namespace.mjs": {
+    "digest": "f88c753ff61933af91e11750",
+    "reason": "The mount verifier refuses remote contexts, uncertain local image reads and changed backing files. Only an explicit Docker miss can pull. Use the resolved image ID for a bounded read-only probe, --rm on normal exit and unique label plus full ID for interrupted cleanup. Abort on missing forced-removal acknowledgement and expose stages only with HIVE_MIND_DOCKER_MOUNT_TRACE.",
+    "test": "tests/issue-3785-mount-namespace.test.mjs"
+  },
   "src/lib/docker/pull-detached.mjs": {
     "digest": "f4e0027d08ab4028dfd9f882",
     "reason": "Await detached image preparation outside the polling loop and distinguish a pending pull from a failed launch.",

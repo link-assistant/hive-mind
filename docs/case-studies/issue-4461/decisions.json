@@ -656,6 +656,11 @@
     "reason": "Scoped cleanup binds an operator preview to Docker identity and storage, then scans again. Missing approved files produce an explicit skipped count. Memory pressure is terminal. A stale running record needs a lock check. Scanner cleanup warnings survive in final status and prevent a clean completion.",
     "test": "tests/hive-manager-storage-4109.test.mjs"
   },
+  "src/hive-manager/storage/lib/containerd.mjs": {
+    "digest": "adb000ff92b06db3ec519d06",
+    "reason": "Read only the mount specification on the local Unix socket. Check the guard, deadline and frame size. Require HTTP and gRPC success and parse the whole frame before using a single unambiguous overlay upper directory. An invalid response provides no path. The caller still verifies the runtime root.",
+    "test": "tests/hive-manager-storage-4109.test.mjs"
+  },
   "src/hive-manager/storage/lib/docker.mjs": {
     "digest": "2e6c18eebfa4f719ac316859",
     "reason": "Manager inspection binds every unique result to the requested ID or name and verifies mount boundaries and consistent execution identity. Missing or duplicate entries block cleanup. The bounded disk report flags affected batches. An unavailable proc or snapshot path cannot authorize deletion.",
@@ -674,6 +679,11 @@
   "src/hive-manager/storage/lib/records.mjs": {
     "digest": "9408213025f38685f5925745",
     "reason": "Read the selected start-command store in a bounded subprocess. Reject malformed or mismatched task receipts and duplicate execution matches. A denied deployment read never authorizes switching to host data. Host reads require explicit selection.",
+    "test": "tests/hive-manager-storage-4109.test.mjs"
+  },
+  "src/hive-manager/storage/lib/scanner.mjs": {
+    "digest": "76874a49bcea95842417cd58",
+    "reason": "Download a bounded archive with limited retries and verify its digest before extraction. The scanner runs without persistence and with deadlines, exclusion boundaries and disconnect cancellation. Reject missing error counts, invalid results or unsafe paths before file approval. Remote debug output is limited to counts and booleans.",
     "test": "tests/hive-manager-storage-4109.test.mjs"
   },
   "src/hive-manager/storage/main.mjs": {

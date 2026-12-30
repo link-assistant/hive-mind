@@ -71,10 +71,23 @@ export async function pinnedScanner(directory, check, { aptArchivesOnly = false 
     const options = { ms: 65_000, check, input: payload, keepInput: true };
     const user = aptArchivesOnly ? ['--user', '0'] : [];
     const text = id ? await docker(['exec', '-i', ...user, '--env', 'NODE_OPTIONS=', id, 'timeout', '-s', 'KILL', '60', 'node', ...args], options) : await output(process.execPath, args, options);
-    const result = JSON.parse(text);
-    if (debug) console.error(JSON.stringify({ status: result.status, errors: result.errors, items: result.diagnostics }));
-    if (result.status !== 'complete' || result.errors) throw new Error('Disk-space-saviour scan was incomplete.');
-    if (!Array.isArray(result.paths)) throw new Error('Invalid disk-space-saviour result.');
-    return [...new Set(result.paths)].filter(path => absolute(path) && path !== '/' && !exclude.some(root => overlaps(root, path)));
+    return scanPaths(text, exclude, debug, Boolean(id));
   };
+}
+
+export function scanPaths(text, exclude, debug = false, remote = false) {
+  let result;
+  try {
+    result = JSON.parse(text);
+  } catch {
+    throw new Error('Invalid disk-space-saviour result.');
+  }
+  if (debug) {
+    // Only the locally verified scanner is trusted to supply rule names.
+    const items = Array.isArray(result?.diagnostics) ? result.diagnostics.slice(0, 20).map(item => (remote ? { safe: item?.tier === 'safe', removal: item?.action === 'remove', blockers: Number.isSafeInteger(item?.blockers) ? item.blockers : null, bytes: Number.isSafeInteger(item?.bytes) ? item.bytes : null } : item)) : undefined;
+    console.error(JSON.stringify({ items, complete: result?.status === 'complete', errors: Number.isSafeInteger(result?.errors) ? result.errors : null, paths: Array.isArray(result?.paths) ? result.paths.length : null }));
+  }
+  if (result?.status !== 'complete' || result.errors !== 0) throw new Error('Disk-space-saviour scan was incomplete.');
+  if (!Array.isArray(result.paths) || result.paths.some(path => !absolute(path) || path === '/' || path.includes('\uFFFD'))) throw new Error('Invalid disk-space-saviour result.');
+  return [...new Set(result.paths)].filter(path => !exclude.some(root => overlaps(root, path)));
 }

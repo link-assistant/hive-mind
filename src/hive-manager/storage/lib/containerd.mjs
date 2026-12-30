@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import { connect } from 'node:http2';
 import { createConnection } from 'node:net';
 
@@ -21,25 +22,34 @@ function* fields(buffer) {
     const [tag, lengthOffset] = readVarint(buffer, offset);
     const [length, start] = readVarint(buffer, lengthOffset);
     offset = start + length;
-    if (tag % 8 !== 2 || tag < 8 || offset > buffer.length) throw new Error('Invalid containerd snapshot metadata.');
-    yield [tag >> 3, buffer.subarray(start, offset)];
+    if (tag % 8 !== 2 || tag < 8 || tag > 0xffffffff || offset > buffer.length) throw new Error('Invalid containerd snapshot metadata.');
+    yield [tag >>> 3, buffer.subarray(start, offset)];
   }
 }
 
 function upperOption(body) {
   if (body.length < 5 || body[0] !== 0 || body.readUInt32BE(1) !== body.length - 5) throw new Error('Invalid containerd snapshot response.');
+  let seen = false;
+  let type;
+  let upper;
   for (const [field, mount] of fields(body.subarray(5))) {
     if (field !== 1) continue;
-    let type;
-    let upper;
+    if (seen) throw new Error('Ambiguous containerd snapshot mounts.');
+    seen = true;
     for (const [number, data] of fields(mount)) {
+      if (!isUtf8(data)) throw new Error('Invalid containerd mount encoding.');
       const value = data.toString('utf8');
-      if (number === 1) type = value;
-      if (number === 4 && value.startsWith('upperdir=')) upper = value.slice(9);
+      if (number === 1) {
+        if (type !== undefined) throw new Error('Ambiguous containerd mount type.');
+        type = value;
+      }
+      if (number === 4 && value.startsWith('upperdir=')) {
+        if (upper !== undefined) throw new Error('Ambiguous containerd writable directory.');
+        upper = value.slice(9);
+      }
     }
-    if (['overlay', 'fuse.overlayfs'].includes(type) && upper) return upper;
   }
-  return null;
+  return ['overlay', 'fuse.overlayfs'].includes(type) && upper ? upper : null;
 }
 
 // Query only the mount specification. Newer ctr versions also activate mounts.
@@ -64,12 +74,16 @@ export async function snapshotUpper(socket, id, { ms = 5000, check } = {}) {
     }, 500);
   try {
     const stream = client.request({ ':method': 'POST', ':path': mountsMethod, 'content-type': 'application/grpc', 'containerd-namespace': 'moby', 'grpc-timeout': `${ms}m`, te: 'trailers' });
+    let validResponse = false;
     let status;
-    const getStatus = headers => {
-      status = headers['grpc-status'] ?? status;
-    };
-    stream.on('response', getStatus);
-    stream.on('trailers', getStatus);
+    // A successful unary response carries data followed by a status trailer.
+    // An initial grpc-status is a trailers-only reply and cannot justify data.
+    stream.on('response', headers => {
+      validResponse = headers[':status'] === 200 && /^application\/grpc(?:\+proto)?(?:;|$)/i.test(headers['content-type']) && headers['grpc-status'] === undefined;
+    });
+    stream.on('trailers', headers => {
+      status = headers['grpc-status'];
+    });
     stream.end(Buffer.concat([header, payload]));
     const chunks = [];
     let bytes = 0;
@@ -79,7 +93,7 @@ export async function snapshotUpper(socket, id, { ms = 5000, check } = {}) {
       chunks.push(chunk);
     }
     check?.();
-    if (status !== '0') throw new Error('Containerd snapshot mount metadata is unavailable.');
+    if (!validResponse || status !== '0') throw new Error('Containerd snapshot mount metadata is unavailable.');
     return upperOption(Buffer.concat(chunks));
   } finally {
     clearTimeout(timeout);

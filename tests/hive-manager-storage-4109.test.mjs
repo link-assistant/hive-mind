@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readCleanupStatus, reviewedInstanceCleanup, scopedCleanup } from '../src/hive-manager/storage/cleanup.mjs';
+import { scanPaths } from '../src/hive-manager/storage/lib/scanner.mjs';
 import { snapshotUpper } from '../src/hive-manager/storage/lib/containerd.mjs';
 import { inspect, inventory } from '../src/hive-manager/storage/lib/docker.mjs';
 import { taskRecords } from '../src/hive-manager/storage/lib/records.mjs';
@@ -96,6 +97,51 @@ test('reads writable snapshot metadata without activating a containerd mount', {
   assert.equal(seen[0].headers[':path'], '/containerd.services.snapshots.v1.Snapshots/Mounts');
   assert.equal(seen[0].headers['containerd-namespace'], 'moby');
   assert.deepEqual(seen[0].request, Buffer.concat([field(1, 'overlayfs'), field(2, id)]));
+});
+
+test('rejects conflicting containerd status, extra mounts and corrupt path evidence', { skip: !linux, timeout: 5000 }, async t => {
+  const { cwd } = fixture(t);
+  const socket = join(cwd, 'containerd-invalid.sock');
+  const field = (n, bytes) => Buffer.concat([Buffer.from([(n << 3) | 2, bytes.length]), Buffer.from(bytes)]);
+  const overlay = field(1, 'overlay');
+  const upper = field(4, 'upperdir=/task');
+  const ok = field(1, Buffer.concat([overlay, upper]));
+  const server = createServer();
+  t.after(() => server.close());
+  let reply;
+  server.on('stream', stream => {
+    stream.resume();
+    const { headers, body } = reply;
+    const frame = Buffer.alloc(5);
+    frame.writeUInt32BE(body.length, 1);
+    stream.respond({ 'content-type': 'application/grpc', ...headers }, { waitForTrailers: true });
+    stream.once('wantTrailers', () => stream.sendTrailers({ 'grpc-status': '0' }));
+    stream.end(Buffer.concat([frame, body]));
+  });
+  server.listen(socket);
+  await once(server, 'listening');
+  for (reply of [{ body: ok, headers: { ':status': 503 } }, { body: ok, headers: { 'grpc-status': '7' } }, { body: ok, headers: { 'content-type': 'text/plain' } }, { body: Buffer.concat([ok, ok]) }, { body: Buffer.concat([ok, Buffer.from([128])]) }, { body: field(1, Buffer.concat([overlay, upper, upper])) }, { body: field(1, Buffer.concat([overlay, overlay, upper])) }, { body: field(1, Buffer.concat([overlay, field(4, Buffer.concat([Buffer.from('upperdir=/task'), Buffer.from([255])]))])) }]) await assert.rejects(snapshotUpper(socket, id), /containerd/i);
+});
+
+test('scanner receipts require zero reported errors and unambiguous paths before any selection', () => {
+  const result = { status: 'complete', errors: 0, paths: ['/task', '/task', '/keep/data'] };
+  const decode = change => scanPaths(JSON.stringify({ ...result, ...change }), ['/keep']);
+  for (const change of [{ errors: undefined }, { errors: false }, { errors: 1 }, { status: 'partial' }, { paths: ['/task', '../secret'] }, { paths: ['/'] }, { paths: [null] }, { paths: ['/task/../secret'] }]) {
+    assert.throws(() => decode(change), /disk-space-saviour/i);
+  }
+  assert.throws(() => scanPaths('secret body', []), { message: 'Invalid disk-space-saviour result.' });
+  assert.deepEqual(decode({}), ['/task']);
+});
+
+test('scanner diagnostics keep remote values out of the operator log', t => {
+  const messages = [];
+  t.mock.method(console, 'error', text => messages.push(text));
+  const receipt = JSON.stringify({ status: 'complete', paths: ['/secret'], errors: 0, diagnostics: [{ rule: 'secret', tier: 'safe', blockers: 1, action: 'remove', bytes: 25 }] });
+  scanPaths(receipt, []);
+  assert.equal(messages.length, 0);
+  scanPaths(receipt, [], true, true);
+  assert.deepEqual(JSON.parse(messages[0]).items, [{ safe: true, removal: true, blockers: 1, bytes: 25 }]);
+  assert.doesNotMatch(messages[0], /secret/);
 });
 
 test('reports running, paused and stopped layers and reads historical execution records without mutating the store', { skip: !linux }, async t => {

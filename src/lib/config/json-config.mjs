@@ -31,6 +31,8 @@ const stripJsonComments = input => {
     if (char === '/' && next === '*') {
       index += 2;
       while (index < input.length && !(input[index] === '*' && input[index + 1] === '/')) index++;
+      if (index >= input.length) throw new SyntaxError('Unterminated configuration comment');
+      output += ' ';
       index++;
       continue;
     }
@@ -75,15 +77,23 @@ const stripTrailingCommas = input => {
 
 export const parseJsonWithComments = content => JSON.parse(stripTrailingCommas(stripJsonComments(content)));
 
-export const parseConfigContent = content => {
-  if (!content || typeof content !== 'string') return {};
+// All callers merge or traverse the result. Reject invalid input before
+// replacing an operator's settings or descending recursively through them.
+export const parseConfigContent = (content, { allowComments = true } = {}) => {
+  if (content == null || content === '') return {};
   try {
-    return JSON.parse(content);
-  } catch {
-    try {
-      return parseJsonWithComments(content);
-    } catch {
-      return {};
+    const config = allowComments ? parseJsonWithComments(content) : JSON.parse(content);
+    if (config && typeof config === 'object' && !Array.isArray(config)) {
+      function validateDepth(value, depth) {
+        if (!value || typeof value !== 'object') return;
+        if (depth > 64) throw new Error('Excessive nesting');
+        for (const child of Object.values(value)) validateDepth(child, depth + 1);
+      }
+      validateDepth(config, 0);
+      return config;
     }
+  } catch {
+    // Syntax errors may include input fragments and credentials.
   }
+  throw new Error('Invalid configuration. Expected a JSON object with at most 64 nested levels.');
 };

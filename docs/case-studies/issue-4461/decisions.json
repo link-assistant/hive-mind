@@ -1043,6 +1043,11 @@
     "reason": "The read-only inventory preserves independent managers on failed selections, unsafe directory names and denied reads. Withhold uninstall advice for affected managers and mark partial results for repeat inspection. The 2187 toolchain suite covers valid pins, aliases, channels and version ordering.",
     "test": "tests/issue-4461-reclaim-estimates.test.mjs"
   },
+  "src/lib/agents/tools/runtime/provider-projection.mjs": {
+    "digest": "a70da1951dacd9732eeebd19",
+    "reason": "Provider launch owns the settings snapshot. Only optional ENOENT permits defaults. Bound descriptor reads to 1 MiB and reject unstable, invalid, deeply nested or missing selected settings before effects. Docker has one 30 s installation attempt with staged size, process, input and installed digest evidence. On refusal or uncertainty keep the gate closed, report the safe cause and reconcile the container before retry. The file remains mutable after verification.",
+    "test": "tests/issue-4461-provider-settings.test.mjs"
+  },
   "src/lib/agents/tools/runtime/uncommitted-changes.mjs": {
     "digest": "9d63a537caa09a3e6ba9f095",
     "reason": "Bound each Git attempt and reject failed or truncated reads. Only commit on the named branch after checking both workspace and nested changes. Validate parent, remote ref and remaining work. If a push response is lost, check its effect once before reporting the outcome.",
@@ -1293,6 +1298,11 @@
     "digest": "021f203ce9aa9816ac2a5f83",
     "reason": "The task worker coalesces probes, observes typed waits and stops its timer before draining writes. A rejected log sink sends the bounded public record to stderr, without command text or exception detail. The fallback does not prove persistent delivery. The task exit stays independent of diagnostic write failures.",
     "test": "tests/issue-4452-worker.test.mjs"
+  },
+  "src/lib/config/json-config.mjs": {
+    "digest": "ec4d03d2509385e6e3a6a548",
+    "reason": "Model, MCP and tool configuration consumers require an object before merging. Preserve JSONC comments and trailing commas without joining tokens, reject unterminated comments, invalid shapes or nesting beyond 64 with sanitized errors. Only absent optional content allows an empty override. Correct the input before retry, no write or external effect during parsing.",
+    "test": "tests/issue-4461-provider-settings.test.mjs"
   },
   "src/lib/docker/container-control.mjs": {
     "digest": "cd9c3be28691379b9cb1bba5",

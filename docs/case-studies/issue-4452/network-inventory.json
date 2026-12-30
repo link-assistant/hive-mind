@@ -373,7 +373,7 @@
   "src/lib/agents/tools/runtime/connection-validation.mjs": "6e0a3915e877db71 identity=2 package=1",
   "src/lib/agents/tools/runtime/data-mounts.mjs": "60cfa838bbe78317 dependency=3 identity=1",
   "src/lib/agents/tools/runtime/live-input-capabilities.mjs": "5a28045dab2dbb1d agent=10 http=5 process=2",
-  "src/lib/agents/tools/runtime/provider-projection.mjs": "29696e6f71a420fc agent=4 dependency=10 hosting=5 identity=19 image=4 process=2",
+  "src/lib/agents/tools/runtime/provider-projection.mjs": "758ffbb4b24f1765 agent=4 dependency=11 hosting=5 identity=19 image=5 process=2",
   "src/lib/agents/tools/runtime/retry.mjs": "d82e60e19a6917ab agent=7 http=5 identity=19 manager=2",
   "src/lib/agents/tools/runtime/uncommitted-changes.mjs": "64a29bc618b7d933 agent=1 git=3 manager=2",
   "src/lib/agents/version-gates.mjs": "027aa78c88af0c93 dependency=1",

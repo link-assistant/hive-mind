@@ -87,7 +87,7 @@
   },
   ".github/workflows/upstream-agents.yml": {
     "digest": "18d35333a7e71ca5012fea72",
-    "reason": "Exercise actual macOS resource probes alongside Linux coverage. Check distribution integrity before CLI tests, preserve failed fetch outcomes and require explicit schema fixture review. The upstream-agents suite checks the distribution rules. Keep the macOS 15 probe on Intel for automatic checks while ARM runners fail to acquire jobs. Exercise the ARM runner on manual dispatch and test both page sizes in every run.",
+    "reason": "Exercise actual macOS resource probes alongside Linux coverage. Check distribution integrity before CLI tests, preserve failed fetch outcomes and require explicit schema fixture review. The upstream-agents suite checks the distribution rules. Keep the macOS 15 probe on Intel for automatic checks while ARM runners fail to acquire jobs. Exercise the ARM runner on manual dispatch and test both page sizes in every run. Limit the native probe checkout to runtime sources, scripts, locales and tests after fetching the full archive exhausted the job. Checkout failures still fail the job before npm or the host checks.",
     "test": "tests/resource-scope-4313.test.mjs"
   },
   ".github/workflows/workflows.yml": {
@@ -204,13 +204,13 @@
     "test": "tests/upstream-agents.mjs"
   },
   "package-lock.json": {
-    "digest": "0d68b0c553b9208a09ff2c85",
-    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too.",
+    "digest": "650a2da0d95f8145fd288989",
+    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Reconcile the 8.19.0 loader integrity and registry version against the public release and the pin index.",
     "test": "tests/issue-4461-dependencies.test.mjs"
   },
   "package.json": {
-    "digest": "3449225aaea76b59a91f5bcf",
-    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too.",
+    "digest": "a1695a30d47e6cee6dec4eb3",
+    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Use the exact 8.19.0 loader with the upstream response deadline fix. Keep both bootstrap URLs and the installed pin synchronized.",
     "test": "tests/issue-4461-dependencies.test.mjs"
   },
   "scripts/build-native-codex.py": {

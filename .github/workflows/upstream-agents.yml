@@ -19,7 +19,15 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false }
+        with:
+          persist-credentials: false
+          # Fetch the probe and its runtime dependencies without the case
+          # studies and historical logs. Cone mode includes root files.
+          sparse-checkout: |
+            scripts
+            src
+            tests
+            locales
       - uses: actions/setup-node@v7
         with:
           node-version: 24.x

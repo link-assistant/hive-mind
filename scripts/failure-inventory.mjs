@@ -1,7 +1,7 @@
 /** Inventory control flow without publishing literals, commands or source snippets. */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, lstatSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parse, VisitorKeys } from 'espree';
 
@@ -17,6 +17,20 @@ const markers = {
   signal: /\b(?:error|warn(?:ing)?|fail(?:ed|ure)?|denied|abort(?:ed)?|timeout|retry|unavailable|fallback|rollback|rejected|ENOENT|EACCES|ENOSPC)\b/i,
   shell: /\|\|\s*(?:true|:)|\b(?:except|raise|exit|trap|catch|finally|continue-on-error)\b|2>\s*\/dev\/null/,
 };
+function* nodes(file, source) {
+  const tree = parse(source, { ecmaVersion: 'latest', sourceType: file.endsWith('.cjs') ? 'commonjs' : 'module', loc: true, allowHashBang: true });
+  const stack = [tree];
+  while (stack.length) {
+    const node = stack.pop();
+    yield node;
+    for (const key of VisitorKeys[node.type] ?? []) {
+      const child = node[key];
+      if (Array.isArray(child)) {
+        for (const item of child) if (item) stack.push(item);
+      } else if (child) stack.push(child);
+    }
+  }
+}
 export function scan(file, source, report) {
   const entries = [];
   const add = (line, type, value) => {
@@ -36,10 +50,7 @@ export function scan(file, source, report) {
   } else {
     const js = /\.[cm]?js$/.test(file);
     if (js) {
-      const tree = parse(source, { ecmaVersion: 'latest', sourceType: file.endsWith('.cjs') ? 'commonjs' : 'module', loc: true, allowHashBang: true });
-      const stack = [tree];
-      while (stack.length) {
-        const node = stack.pop();
+      for (const node of nodes(file, source)) {
         const record = kind => add(node.loc.start.line, kind, source.slice(node.start, node.end));
         if (node.type === 'CatchClause') record(node.body.body.length ? 'catch' : 'emptyCatch');
         if (node.type === 'ThrowStatement') record('throw');
@@ -51,12 +62,6 @@ export function scan(file, source, report) {
           const name = node.callee.property?.name ?? node.callee.property?.value ?? node.callee.name;
           if (['catch', 'finally', 'reject', 'allSettled', 'exit', 'warn', 'error', 'abort', 'kill'].includes(name)) record(name === 'catch' ? 'rejection' : name);
           if (name === 'then' && node.arguments.length > 1) record('rejection');
-        }
-        for (const key of VisitorKeys[node.type] ?? []) {
-          const child = node[key];
-          if (Array.isArray(child)) {
-            for (const item of child) if (item) stack.push(item);
-          } else if (child) stack.push(child);
         }
       }
     }
@@ -88,19 +93,39 @@ export function inventory(report) {
   }
   return result;
 }
-export function check(actual, original, reviews, exists = existsSync) {
+// Reject empty references and files containing only statically skipped tests.
+// Runtime selection and assertions still need to be checked by the suite.
+export function hasTest(file, source) {
+  if (!file.startsWith('tests/') || !file.endsWith('.mjs')) return Boolean(source.trim());
+  for (const node of nodes(file, source)) {
+    if (node.type !== 'CallExpression' || !['test', 'it'].includes(node.callee.name) || !node.arguments.length) continue;
+    const disabled = node.arguments.some(arg => arg.type === 'ObjectExpression' && arg.properties.some(prop => ['skip', 'todo'].includes(prop.key?.name ?? prop.key?.value) && prop.value?.value !== false));
+    if (!disabled && ['Identifier', 'ArrowFunctionExpression', 'FunctionExpression', 'MemberExpression', 'CallExpression'].includes(node.arguments.at(-1).type)) return true;
+  }
+  return false;
+}
+function testFile(file) {
+  return lstatSync(file, { throwIfNoEntry: false })?.isFile() && hasTest(file, read(file));
+}
+export function check(actual, original, reviews, exists = testFile) {
   const problems = [];
-  for (const [file, entry] of Object.entries(actual)) {
+  for (const file of new Set([...Object.keys(actual), ...Object.keys(original)])) {
     const decision = reviews[file];
+    const removed = !actual[file];
+    const entry = removed ? original[file] : actual[file];
+    if (removed !== (decision?.removed === true)) {
+      problems.push(file + ' requires review of removal');
+      continue;
+    }
     if (!decision && entry === original[file] && !entry.includes('workaround=')) continue;
     if (decision?.digest !== entry.split(' ')[0]) {
       problems.push(file + ' requires review');
       continue;
     }
     if (!decision.reason?.trim() || !decision.test?.match(/^(?:tests|experiments)\/(?!.*\.\.)[^\s]+\.(?:mjs|py|sh)$/) || !exists(decision.test)) problems.push(file + ' missing rationale or test');
-    if (entry.includes('workaround=') && !decision.localPolicy && (!decision.upstream?.match(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+$/) || !decision.affected || !decision.removeWhen)) problems.push(file + ' missing workaround record');
+    if (!removed && entry.includes('workaround=') && !decision.localPolicy && (!decision.upstream?.match(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+$/) || !decision.affected || !decision.removeWhen)) problems.push(file + ' missing workaround record');
   }
-  for (const file of Object.keys(reviews)) if (!actual[file]) problems.push(file + ' obsolete decision');
+  for (const file of Object.keys(reviews)) if (!actual[file] && !original[file]) problems.push(file + ' obsolete decision');
   return problems;
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

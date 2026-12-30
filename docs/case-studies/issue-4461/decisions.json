@@ -22,8 +22,8 @@
     "removeWhen": "Verify the pinned base restarts a committed snapshot unaided and preserves live owners."
   },
   "scripts/failure-inventory.mjs": {
-    "digest": "f29a46dfb91bb2f4760c8ad9",
-    "reason": "The inventory recognizes patch tool names with hyphens or underscores and never applies a patch. Both spellings are tested with the independent distribution guard unchanged.",
+    "digest": "5d189ea6ffd3ad106d7c5f6b",
+    "reason": "Patch names here are scanner patterns. Require a test for removed failure handling and reject empty or statically skipped test references.",
     "localPolicy": true,
     "test": "tests/issue-4461-inventory.test.mjs"
   },

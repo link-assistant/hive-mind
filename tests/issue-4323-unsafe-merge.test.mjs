@@ -9,7 +9,7 @@ async function run({ argv = {}, isPrUrl = true, state = 'OPEN', after = 'MERGED'
   const commands = [];
   const warnings = [];
   const target = { owner: 'org', repo: 'repo', number: 300, isValid: true, isPrUrl };
-  const githubLib = { ghPrView: async () => ({ code: 0, data: { state: commands.length ? after : state, headRefOid: head, baseRefName: 'main' } }) };
+  const githubLib = { ghPrView: async () => ({ code: 0, data: { number: 300, state: commands.length ? after : state, headRefOid: head, baseRefName: 'main' } }) };
   const result = await attemptUnsafeMerge({
     target,
     argv: { unsafeForcedAutoMerge: true, ...argv },
@@ -47,4 +47,43 @@ test('denial and an unconfirmed merge terminate unsuccessfully without retrying'
     assert.equal(code, 1);
     assert.equal(commands.length, 1);
   }
+});
+
+test('an explicit merge needs the same pull, base and head on readback even after an interrupted response', async () => {
+  async function attempt({ before = {}, after = {}, lost = false } = {}) {
+    let writes = 0;
+    let reads = 0;
+    const result = await attemptUnsafeMerge({
+      target: { owner: 'org', repo: 'repo', number: 300, isValid: true, isPrUrl: true },
+      argv: { unsafeForcedAutoMerge: true },
+      log: async () => {},
+      githubLib: {
+        ghPrView: async () => {
+          reads++;
+          return { code: 0, data: { number: 300, headRefOid, baseRefName: 'main', state: writes ? 'MERGED' : 'OPEN', ...(writes ? after : before) } };
+        },
+      },
+      $: () => async () => {
+        writes++;
+        if (lost) throw new Error('EOF');
+        return { code: 0 };
+      },
+    });
+    return { ...result, writes, reads };
+  }
+  for (const before of [{ number: 301 }, { baseRefName: null }, { errors: [{}] }]) {
+    const outcome = await attempt({ before });
+    assert.equal(outcome.writes, 0);
+    assert.equal(outcome.code, 1);
+  }
+  for (const after of [{ number: 301 }, { baseRefName: 'release' }, { errors: [{}] }, { headRefOid: 'b'.repeat(40) }]) {
+    const outcome = await attempt({ after });
+    assert.equal(outcome.writes, 1);
+    assert.equal(outcome.code, 1);
+  }
+  const uncertain = await attempt({ lost: true });
+  assert.equal(uncertain.writes, 1);
+  assert.equal(uncertain.reads, 2);
+  assert.equal(uncertain.code, 1);
+  assert.match(uncertain.message, /observed.*merged/i);
 });

@@ -1345,6 +1345,11 @@
     "reason": "Diff, process, verification, prerequisites and external publication are independent. Reject incoherent success or deferral claims, missing or duplicate checks, and wrong-run artifact links. Keep prior compiler and optional upload failures separate from the terminal result.",
     "test": "tests/formal-ai-draft-outcome-3910.test.mjs"
   },
+  "src/lib/github/ci/ci-run-url.mjs": {
+    "digest": "4be3073ef9d9557ad4b6e8e5",
+    "reason": "The log location formatter accepts HTTP(S) destinations only after URL parsing, credential and Markdown checks. Reject invalid repository segments, invalid IDs and server query suffixes. Return null on any failure. This pure formatter performs no network retry or verification of artifact retention.",
+    "test": "tests/log-upload-failure-location-3248.test.mjs"
+  },
   "src/lib/github/ci/ci-unstarted-runs.mjs": {
     "digest": "3d4401e5ad12fdd15e9f2864",
     "reason": "Differentiate a provider capacity rejection from a scheduled job. A pending run with no job start is bounded separately.",
@@ -1470,6 +1475,11 @@
     "digest": "798330a62ad84f921f0e4aa1",
     "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression.",
     "test": "tests/issue-4258-merge-blockers.test.mjs"
+  },
+  "src/lib/github/merge/unsafe-merge.mjs": {
+    "digest": "c345bf2edd3e637f163d5a63",
+    "reason": "Solve previews leave the PR untouched. An explicitly requested admin merge gets one head-pinned write after verifying the number, state and base. Reread the PR after shell failure or success. Report changed targets, missing acknowledgements and read failures as unsuccessful. A matching state alone cannot identify the actor.",
+    "test": "tests/issue-4323-unsafe-merge.test.mjs"
   },
   "src/lib/github/operation-retry-sync.mjs": {
     "digest": "4c95e2fa309ae3b3d17ef549",

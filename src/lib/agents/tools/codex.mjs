@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { checkAgentCommanderGuidance } from '../native/native-agent-command.mjs';
 import { recordAgentId } from '../../../recovery/identity.mjs';
 import { captureFailureTrace } from '../codex/failure-trace.mjs';
 import { describeAgentLimit } from '../codex/agent-limit-log.mjs';
@@ -453,15 +454,7 @@ export const checkPlaywrightMcpAvailability = ensureCodexPlaywrightMcpServer;
 export const executeCodex = async params => runAutonomousTask('codex', params, runWithPreflight);
 const runWithPreflight = async (params, taskEnv) => {
   const { issueUrl, issueNumber, prNumber, prUrl, branchName, tempDir, workspaceTmpDir, isContinueMode, mergeStateStatus, forkedRepo, feedbackLines, cloneStatusLines, forkActionsUrl, owner, repo, argv, log, formatAligned, getResourceSnapshot, codexPath = 'codex', $ } = params;
-  if (argv.promptSubagentsViaAgentCommander) {
-    try {
-      await $`which start-agent`;
-      argv.agentCommanderInstalled = true;
-    } catch {
-      argv.agentCommanderInstalled = false;
-      await log('⚠️  agent-commander not installed; prompt guidance will be skipped (npm i -g @link-assistant/agent-commander)');
-    }
-  }
+  await checkAgentCommanderGuidance({ argv, log });
   // Import prompt building functions from lib/prompts/codex.mjs
   const { buildUserPrompt, buildSystemPrompt } = await import('../../prompts/codex.mjs');
   const { checkModelVisionCapability } = await import('./claude.mjs');

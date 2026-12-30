@@ -6,7 +6,7 @@ import { readRegularFileText } from '../config/regular-file.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { resolveClaudeSettingsPath } from '../agents/claude/quiet-config.mjs';
-import { mergeRepositoryMcpServers, readRepositoryMcpServers } from '../agents/claude/repository-config.mjs';
+import { mergeRepositoryMcpServers, readRepositoryMcpServers } from '../agents/claude/repository-mcp.mjs';
 // Useless Claude Code tools and MCP servers for autonomous headless workflows.
 //
 // Hive-mind runs `claude` inside Docker with `--print --dangerously-skip-permissions`
@@ -147,14 +147,19 @@ export const resolveClaudeSessionToolFlags = async ({ argv, log, fallbackBuildMc
     if (!mcpConfigPath && excludePlaywright && fallbackBuildMcpConfigWithoutPlaywright) {
       mcpConfigPath = await fallbackBuildMcpConfigWithoutPlaywright(log);
     }
+  }
+  try {
     if (mcpConfigPath && log) {
       if (excludePlaywright) await log('🎭 Playwright MCP physically disabled for this session via --strict-mcp-config', { verbose: true });
       if (uselessToolsDisabled) await log('🧰 Useless MCP servers (claude.ai Gmail/Drive/Calendar) disabled for this session via --strict-mcp-config (issue #1627)', { verbose: true });
     }
+    const disallowedToolsList = uselessToolsDisabled ? buildDisallowedToolsList() : [];
+    if (uselessToolsDisabled && log) await log(`🧰 Disallowed ${disallowedToolsList.length} useless Claude Code tool(s) for this session (issue #1627)`, { verbose: true });
+    return { mcpConfigPath, disallowedToolsList };
+  } catch (error) {
+    if (mcpConfigPath) await fs.rm(mcpConfigPath, { force: true });
+    throw error;
   }
-  const disallowedToolsList = uselessToolsDisabled ? buildDisallowedToolsList() : [];
-  if (uselessToolsDisabled && log) await log(`🧰 Disallowed ${disallowedToolsList.length} useless Claude Code tool(s) for this session (issue #1627)`, { verbose: true });
-  return { mcpConfigPath, disallowedToolsList };
 };
 
 /**

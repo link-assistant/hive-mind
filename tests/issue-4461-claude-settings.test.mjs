@@ -121,3 +121,111 @@ test('failed Codex registration listing checks the selected home and keeps diagn
   assert.deepEqual(await getCodexPlaywrightMcpDisableConfigArgs(options), ['-c', 'mcp_servers.browser.enabled=false']);
   assert.doesNotMatch(diagnostics.join(' '), /private-canary/);
 });
+
+test('Claude plugin declarations cannot escape through linked manifests or directories, silently unpin or echo clone output', async t => {
+  const { materializeRepositoryClaudePlugins } = await import('../src/lib/agents/claude/repository-config.mjs');
+  const projectDir = await fixture(t);
+  const workDir = await fixture(t);
+  const market = path.join(projectDir, 'market');
+  const manifest = path.join(market, '.claude-plugin', 'marketplace.json');
+  await fs.mkdir(path.dirname(manifest), { recursive: true });
+  await fs.symlink(workDir, path.join(market, 'outside'));
+  const declarations = { warnings: [], marketplaces: { local: { source: 'directory', path: 'market' } }, plugins: [{ id: 'p@local', name: 'p', marketplace: 'local' }] };
+  const content = source => JSON.stringify({ plugins: [{ name: 'p', source }] });
+  const clone = async () => {
+    throw new Error('private-canary');
+  };
+  const run = () => materializeRepositoryClaudePlugins({ projectDir, workDir, declarations, clone });
+  for (const source of ['./outside', { source: 'github', repo: 'owner/p', sha: 'bad' }, { source: 'github', repo: 'owner/p' }]) {
+    await fs.writeFile(manifest, content(source));
+    const result = await run();
+    assert.deepEqual(result.loaded, []);
+    assert.equal(result.warnings.length, 1);
+    assert.doesNotMatch(result.warnings[0], /private-canary/);
+    if (source.sha) assert.match(result.warnings[0], /pin|sha/i);
+  }
+  const other = path.join(workDir, 'external.json');
+  await fs.writeFile(other, content('./'));
+  await fs.unlink(manifest);
+  await fs.symlink(other, manifest);
+  assert.deepEqual((await run()).loaded, []);
+});
+
+test('changing checkout plugin declarations between tasks invalidates a previous empty result', async t => {
+  const { resolveRepositoryClaudePluginArgs } = await import('../src/lib/agents/claude/repository-config.mjs');
+  const projectDir = await fixture(t);
+  const first = await resolveRepositoryClaudePluginArgs({ projectDir });
+  assert.deepEqual(first.args, []);
+  await first.cleanup();
+  await fs.mkdir(path.join(projectDir, '.claude'));
+  await fs.writeFile(path.join(projectDir, '.claude', 'settings.json'), '{"enabledPlugins":{"p@local":true},"extraKnownMarketplaces":{"local":{"source":{"source":"directory","path":"."}}}}');
+  await fs.mkdir(path.join(projectDir, '.claude-plugin'));
+  await fs.writeFile(path.join(projectDir, '.claude-plugin', 'marketplace.json'), '{"plugins":[{"name":"p","source":"./"}]}');
+  const next = await resolveRepositoryClaudePluginArgs({ projectDir });
+  t.after(next.cleanup);
+  assert.deepEqual(next.loaded, ['p@local']);
+});
+
+test('Claude session cleanup spans retries, keeps prepared files and never reuses files between runs', async t => {
+  const { createClaudeSessionFiles } = await import('../src/lib/agents/claude/repository-config.mjs');
+  const projectDir = await fixture(t);
+  const options = { projectDir, log: async () => {} };
+  const session = createClaudeSessionFiles(options);
+  const first = session.plugins();
+  assert.equal(first, session.plugins());
+  const other = createClaudeSessionFiles(options);
+  assert.notEqual(first, other.plugins());
+  for (const file of ['first', 'retry', 'prepared']) {
+    const dest = path.join(projectDir, file);
+    await fs.writeFile(dest, '{}');
+    (file === 'prepared' ? other : session).track(dest);
+  }
+  await other.retain();
+  await session.cleanup();
+  await other.cleanup();
+  assert.deepEqual(await fs.readdir(projectDir), ['prepared']);
+});
+
+test('agent-commander guidance requires an executable file on an absolute PATH', async t => {
+  const { checkAgentCommanderGuidance } = await import('../src/lib/agents/native/native-agent-command.mjs');
+  const dir = await fixture(t);
+  const command = path.join(dir, 'start-agent');
+  const warnings = [];
+  const argv = { promptSubagentsViaAgentCommander: true };
+  const probe = async () => checkAgentCommanderGuidance({ argv, log: async message => warnings.push(message) }, dir);
+  await probe();
+  assert.equal(argv.agentCommanderInstalled, false);
+  await fs.writeFile(command, '', { mode: 0o600 });
+  await probe();
+  assert.equal(argv.agentCommanderInstalled, false);
+  assert.match(warnings[1], /not executable/);
+  await fs.chmod(command, 0o700);
+  await probe();
+  assert.equal(argv.agentCommanderInstalled, true);
+  assert.equal(warnings.length, 2);
+});
+
+test('a rejected setup log cannot strand a private session config', async t => {
+  const { resolveClaudeSessionToolFlags } = await import('../src/lib/prompts/useless-tools.mjs');
+  const projectDir = await fixture(t);
+  const env = { HOME: process.env.HOME, TMPDIR: process.env.TMPDIR };
+  t.after(() => {
+    for (const [key, value] of Object.entries(env))
+      if (value == null) delete process.env[key];
+      else process.env[key] = value;
+  });
+  process.env.HOME = projectDir;
+  process.env.TMPDIR = projectDir;
+  await fs.writeFile(path.join(projectDir, '.claude.json'), '{}');
+  await assert.rejects(
+    resolveClaudeSessionToolFlags({
+      argv: {},
+      projectDir,
+      log: async line => {
+        if (line.includes('disabled for this session')) throw new Error('logging stopped');
+      },
+    }),
+    /logging stopped/
+  );
+  assert.deepEqual(await fs.readdir(projectDir), ['.claude.json']);
+});

@@ -19,7 +19,7 @@ import { recordObservedModel, resetObservedModels } from '../../models/observed-
 export { calculateAntigravityPricing } from '../antigravity/pricing.mjs';
 import { buildGeolocationEnv } from '../../prompts/geolocation-policy.mjs';
 import { createJsonStreamScanner } from '../../runtime/json-stream.mjs';
-import { locateNativeCommand } from '../native/native-agent-command.mjs';
+import { checkAgentCommanderGuidance, locateNativeCommand } from '../native/native-agent-command.mjs';
 import { extractFrameText, logFinalPrompts } from '../../logging/prompt-log.mjs';
 import { assertRouterTaskAuthentication, isRouterAuthGuardRequired } from '../../router/auth-guard.mjs';
 import { streamWithRouterAuthenticationGuard } from '../../router/command-stream.mjs';
@@ -412,15 +412,7 @@ const runTask = async (params, taskEnv) => {
   let settingsDirectory;
   const makeWorkspace = async () => (toolWorkspace ??= await mkdtemp(join(tmpdir(), 'hive-agy-tools-')));
   try {
-    if (argv.promptSubagentsViaAgentCommander) {
-      try {
-        await params.$`which start-agent`;
-        argv.agentCommanderInstalled = true;
-      } catch {
-        argv.agentCommanderInstalled = false;
-        await log('⚠️ agent-commander is unavailable. Antigravity can use its native subagents.');
-      }
-    }
+    await checkAgentCommanderGuidance({ argv, log });
     if (argv.useHandoff) {
       const { deployHandoffSkill } = await import('../../prompts/handoff-skill.mjs');
       await deployHandoffSkill({ tempDir, argv, log, $: params.$ });

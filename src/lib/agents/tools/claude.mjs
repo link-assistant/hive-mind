@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { checkAgentCommanderGuidance } from '../native/native-agent-command.mjs';
 import { claimClaudeId, recordAgentId } from '../../../recovery/identity.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { claudeThinkingLabel, recordThinking } from '../effective-thinking.mjs';
@@ -37,7 +38,7 @@ import { ensureClaudeAuthAuthority } from '../claude/auth/authority.mjs'; // Iss
 import { shellQuote } from '../../runtime/shell-command.mjs';
 import { buildMcpConfigWithoutPlaywright, ensureClaudePlaywrightMcpServer } from '../../playwright/mcp.mjs';
 import { resolveClaudeSessionToolFlags } from '../../prompts/useless-tools.mjs';
-import { resolveRepositoryClaudePluginArgs } from '../claude/repository-config.mjs';
+import { createClaudeSessionFiles } from '../claude/repository-config.mjs';
 import { ensureClaudeQuietConfig } from '../claude/quiet-config.mjs';
 import { fetchModelInfo } from '../../models/info.mjs';
 import { classifyRetryableError, createTransientRetryBudget, describeClassificationEvidence, logExecutionContext, prepareRetryAfterError, waitWithCountdown } from './runtime/retry.mjs';
@@ -71,15 +72,7 @@ export const executeClaude = async params => {
   const { issueUrl, issueNumber, prNumber, prUrl, branchName, tempDir, workspaceTmpDir, isContinueMode, mergeStateStatus, forkedRepo, feedbackLines, cloneStatusLines, forkActionsUrl, owner, repo, argv, log, setLogFile, getLogFile, formatAligned, getResourceSnapshot, claudePath, $ } = params;
   // Issue #2056: reset fresh sessions while retaining issue #1886's true-resume accumulation.
   beginAnthropicCostScope({ resume: argv.resume, previousAnthropicCost: argv.previousAnthropicCost });
-  if (argv.promptSubagentsViaAgentCommander) {
-    try {
-      await $`which start-agent`;
-      argv.agentCommanderInstalled = true;
-    } catch {
-      argv.agentCommanderInstalled = false;
-      await log('⚠️  agent-commander not installed; prompt guidance will be skipped (npm i -g @link-assistant/agent-commander)');
-    }
-  }
+  await checkAgentCommanderGuidance({ argv, log });
   const { buildUserPrompt, buildSystemPrompt } = await import('../../prompts/claude.mjs');
   const mappedModel = mapModelToId(argv.model);
   const modelSupportsVision = await checkModelVisionCapability(mappedModel);
@@ -219,16 +212,7 @@ const runTask = async (params, taskEnv) => {
   let incompleteTurnPrompt = null;
   // Issue #1834: resume before a fresh restart; preserve recovery caps across retries.
   const tryThinkingBlockRecovery = createThinkingBlockRecovery({ argv, tempDir, branchName, $, log });
-  const temporaryMcpFiles = new Set();
-  const cleanupMcpFiles = async () => {
-    for (const file of temporaryMcpFiles) {
-      try {
-        await fs.rm(file, { force: true });
-      } catch {
-        await log('⚠️ Claude temporary MCP configuration cleanup failed. Check the temporary directory.', { level: 'warning' });
-      }
-    }
-  };
+  const sessionFiles = createClaudeSessionFiles({ projectDir: tempDir, log });
   const executeWithRetry = async () => {
     const promptForAttempt = [prompt, baseBranchInterventionPrompt, incompleteTurnPrompt].filter(Boolean).join('\n\n');
     if (retryCount === 0) {
@@ -375,10 +359,10 @@ const runTask = async (params, taskEnv) => {
     const claudeWorkLanguage = await import('../../i18n/i18n.mjs').then(i18n => i18n.getWorkLocale?.() ?? null).catch(() => null);
     await ensureClaudeQuietConfig({ log, workLanguage: claudeWorkLanguage });
     const { mcpConfigPath, disallowedToolsList } = await resolveClaudeSessionToolFlags({ argv, log, fallbackBuildMcpConfigWithoutPlaywright: buildMcpConfigWithoutPlaywright, projectDir: tempDir });
-    if (mcpConfigPath) temporaryMcpFiles.add(mcpConfigPath);
+    sessionFiles.track(mcpConfigPath);
     if (initialSessionId) claudeArgs += ' --session-id ' + initialSessionId;
     if (mcpConfigPath) claudeArgs += ` --strict-mcp-config --mcp-config "${mcpConfigPath}"`;
-    const { args: repositoryPluginArgs } = await resolveRepositoryClaudePluginArgs({ projectDir: tempDir, log }); // Issue #3785: repository plugins, this session only
+    const { args: repositoryPluginArgs } = await sessionFiles.plugins(); // Issue #3785: repository plugins, this session only
     for (let i = 1; i < repositoryPluginArgs.length; i += 2) claudeArgs += ` --plugin-dir "${repositoryPluginArgs[i]}"`;
     if (disallowedToolsList.length) claudeArgs += ` --disallowedTools ${disallowedToolsList.join(' ')}`;
     if (streamingInput) {
@@ -399,7 +383,7 @@ const runTask = async (params, taskEnv) => {
     });
     const preparedResult = await logPreparedToolCommand({ argv, fullCommand, log, formatAligned });
     if (preparedResult) {
-      temporaryMcpFiles.delete(mcpConfigPath);
+      await sessionFiles.retain();
       return preparedResult;
     }
     try {
@@ -1354,7 +1338,7 @@ const runTask = async (params, taskEnv) => {
   }; // End of executeWithRetry function
   const claudeResult =
     (await executeWithRetry()
-      .finally(cleanupMcpFiles)
+      .finally(sessionFiles.cleanup)
       .finally(() => claudeAttribution.finalize({ branchName }))) || {}; // Start with retry logic; attribution is finalized on every path (issue #3279)
   // Issue #2119, #3279: price by the model that answered (Formal AI: $0); a non-Anthropic model behind a non-Anthropic ANTHROPIC_BASE_URL loses Claude's Anthropic list price.
   const servedPricing = applyServedModelPricing({ tool: 'claude', model: argv.model, servedModels: Object.keys(claudeResult.resultModelUsage || {}), baseUrl: claudeBaseUrl, pricingInfo: claudeResult.pricingInfo ?? null, publicPricingEstimate: claudeResult.publicPricingEstimate ?? null, anthropicTotalCostUSD: claudeResult.anthropicTotalCostUSD ?? null, tokenUsage: claudeResult.streamTokenUsage ?? null, resultModelUsage: claudeResult.resultModelUsage ?? null });

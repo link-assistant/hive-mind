@@ -35,3 +35,17 @@ export async function locateNativeCommand(command, searchPath) {
   if (denied) throw Object.assign(new Error('Installed command is not executable.'), { code: 'EACCES' });
   throw new Error('Installed command is unavailable.');
 }
+
+// Prompt guidance is optional. A fulfilled command-stream result alone never
+// established that the executable was on the task's PATH.
+export async function checkAgentCommanderGuidance({ argv, log }, searchPath = process.env.PATH) {
+  if (!argv.promptSubagentsViaAgentCommander) return;
+  try {
+    await locateNativeCommand('start-agent', searchPath);
+    argv.agentCommanderInstalled = true;
+  } catch (error) {
+    argv.agentCommanderInstalled = false;
+    const reason = error?.code === 'EACCES' ? 'not executable' : 'unavailable';
+    await log(`⚠️ agent-commander is ${reason}. Skipping prompt guidance. Check PATH and the @link-assistant/agent-commander installation.`);
+  }
+}

@@ -108,7 +108,7 @@ esac
   const bodies = [];
   const $ = options => async () => {
     if (options.stdin) bodies.push(JSON.parse(options.stdin).body);
-    return { code: 0, stdout: '{"id":42}' };
+    return { code: 0, stdout: JSON.stringify({ id: 42, body: options.stdin && JSON.parse(options.stdin).body }) };
   };
   const upload = { ...params, shouldAttachLogs: true, log, getLogFile: () => file('session.log'), sanitizeLogContent: text => text, $, attachLogToGitHub: options => attachLogToGitHub({ ...options, recordResources: noop }) };
   assert.equal(await attachLogAfterAutoMergeBlocked({ ...upload, autoMergeResult: result }), true);
@@ -118,18 +118,23 @@ esac
   assert.match(bodies[0], /Auto-merge stopped.*temporarily unavailable/);
   assert.doesNotMatch(bodies[0], /Monitoring of this pull request continues/);
   let uncertainPosts = 0;
+  let readbacks = 0;
   const uncertain = {
     ...upload,
     prNumber: 155,
-    $: options => async () => {
-      if (options.stdin) uncertainPosts++;
-      return { code: 1, stderr: 'EOF' };
-    },
+    $:
+      () =>
+      async (strings, ...values) => {
+        if (values.includes('POST')) uncertainPosts++;
+        if (strings.join('').includes('--paginate')) readbacks++;
+        return { code: 1, stderr: 'EOF' };
+      },
   };
   global.logAttachedToGitHub = false;
   assert.equal(await attachLogAfterAutoMergeBlocked({ ...uncertain, autoMergeResult: result }), false);
   assert.equal(await attachFinalLogIfMissing(uncertain), false);
   assert.equal(uncertainPosts, 1);
+  assert.ok(readbacks >= 1 && readbacks <= 3);
   const message = await finish(result, verify.verificationError);
   assert.match(message, /Auto-merge stopped.*permission check unavailable/);
   assert.match(message, /verification was inconclusive/);

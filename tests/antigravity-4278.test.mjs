@@ -128,7 +128,7 @@ test('worker and planning estimates flow into logs and the comment budget', { ti
   const comments = [];
   const gh = first => async () => {
     if (first?.stdin) comments.push(JSON.parse(first.stdin).body);
-    return { code: 0, stdout: first?.stdin ? '{"id":42}' : 'public', stderr: '' };
+    return { code: 0, stdout: first?.stdin ? JSON.stringify({ id: 42, body: JSON.parse(first.stdin).body }) : 'public', stderr: '' };
   };
   for (const outcome of [{}, { errorMessage: 'Fixture failure' }, { isUsageLimit: true }]) {
     const attached = await attachLogToGitHub({

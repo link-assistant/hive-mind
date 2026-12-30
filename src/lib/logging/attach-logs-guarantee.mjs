@@ -13,7 +13,7 @@
  * Without a final safety net such a session ends with no logs at all, exactly as reported.
  *
  * `attachLogToGitHub` records `global.logAttachedToGitHub` on every successful upload anywhere in
- * the process, so this helper only attaches when nothing else did.
+ * the process, so this helper attaches when no successful upload covered the latest work.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/1952
  */
@@ -21,7 +21,7 @@
 import { isLatestAiWorkAttached } from './attach-state.mjs';
 
 /**
- * Attach the final session log if `--attach-logs` is enabled and nothing has attached a log yet.
+ * Attach the final session log if `--attach-logs` is enabled and the latest session has no attached log.
  *
  * @param {Object} params
  * @param {boolean} params.shouldAttachLogs - Whether `--attach-logs` is enabled.
@@ -42,8 +42,8 @@ import { isLatestAiWorkAttached } from './attach-state.mjs';
  * @returns {Promise<boolean>} `true` if the latest log has been attached (by this helper or earlier).
  */
 export const attachFinalLogIfMissing = async ({ shouldAttachLogs, prNumber, owner, repo, $, log, sanitizeLogContent, getLogFile, attachLogToGitHub, argv, sessionId = null, tempDir = null, anthropicTotalCostUSD = null, resultModelUsage = null, globalState = global }) => {
-  // Only fire as a last resort: --attach-logs enabled, a PR to attach to, and nothing attached yet.
-  if (!shouldAttachLogs || !prNumber || globalState.logAttachedToGitHub) {
+  // Only fire as a last resort: --attach-logs enabled, a PR to attach to, and no current log or prior failure report.
+  if (!shouldAttachLogs || !prNumber || isLatestAiWorkAttached(globalState) || (globalState.logAttachedToGitHub === true && globalState.latestLogAttachFailed === true)) {
     // Issue #2301: an earlier log does not make the latest one attached. A failed
     // upload was already retried and reported on the pull request ("Log Upload
     // Failed"), so it is not repeated here; it is only reported as not attached.
@@ -51,11 +51,11 @@ export const attachFinalLogIfMissing = async ({ shouldAttachLogs, prNumber, owne
       await log('ℹ️  The latest session log could not be attached (see the "Log Upload Failed" comment); an earlier log is attached');
       return false;
     }
-    return globalState.logAttachedToGitHub === true;
+    return isLatestAiWorkAttached(globalState);
   }
 
   await log('');
-  await log('📎 No session log was attached yet — attaching final log (--attach-logs safety net)...');
+  await log('📎 No current session log is attached — attaching final log (--attach-logs safety net)...');
   try {
     const logUploadSuccess = await attachLogToGitHub({
       logFile: getLogFile(),
@@ -75,7 +75,7 @@ export const attachFinalLogIfMissing = async ({ shouldAttachLogs, prNumber, owne
       tool: argv?.tool || 'claude',
       resultModelUsage,
     });
-    if (logUploadSuccess) {
+    if (logUploadSuccess === true) {
       await log('✅ Final working session log attached');
     } else {
       await log('⚠️  Final log attachment did not succeed (see messages above)', { level: 'warning' });
@@ -84,7 +84,7 @@ export const attachFinalLogIfMissing = async ({ shouldAttachLogs, prNumber, owne
     await log(`⚠️  Error attaching final log: ${uploadError.message}`, { level: 'warning' });
   }
 
-  return globalState.logAttachedToGitHub === true && globalState.latestLogAttachFailed !== true;
+  return isLatestAiWorkAttached(globalState);
 };
 
 /**
@@ -162,7 +162,7 @@ const attachUpdatedLog = async ({ reason, leadingSection, prNumber, owner, repo,
       tool: argv?.tool || 'claude',
       resultModelUsage,
     });
-    if (logUploadSuccess) {
+    if (logUploadSuccess === true) {
       await log('✅ Updated working session log attached');
     } else {
       await log('⚠️  Updated log attachment did not succeed (see messages above)', { level: 'warning' });

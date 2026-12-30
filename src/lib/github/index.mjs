@@ -53,8 +53,7 @@ import { isInstallationToken, repositoryWriteAccess } from './repositories/write
 import { buildGitHubPullRequestUrl, buildGitHubPullRequestUrlOrNull, isGitHubUrlType, normalizeGitHubUrl } from './urls/url-parser.mjs';
 export { buildGitHubPullRequestUrl, buildGitHubPullRequestUrlOrNull, isGitHubUrlType, normalizeGitHubUrl, parseGitHubUrl };
 // Issue #1625: Named marker constants (single source of truth) + in-memory tracking for tool-posted comments. See lib/github/comments/tool-comments.mjs for design.
-import { hasNetworkEof } from '../runtime/errors/transient-errors.mjs';
-import { SOLUTION_DRAFT_LOG_MARKER, SOLUTION_DRAFT_FAILED_MARKER, SOLUTION_DRAFT_FINISHED_WITH_ERRORS_MARKER, USAGE_LIMIT_REACHED_MARKER, NOW_WORKING_SESSION_IS_ENDED_MARKER, postTrackedComment, postTrackedCommentFromFile, buildSessionEndFooter, monitoringFollowsSession } from './comments/tool-comments.mjs';
+import { SOLUTION_DRAFT_LOG_MARKER, SOLUTION_DRAFT_FAILED_MARKER, SOLUTION_DRAFT_FINISHED_WITH_ERRORS_MARKER, USAGE_LIMIT_REACHED_MARKER, NOW_WORKING_SESSION_IS_ENDED_MARKER, postTrackedComment, buildSessionEndFooter, monitoringFollowsSession } from './comments/tool-comments.mjs';
 export const maskGitHubToken = maskToken; // Alias for backward compatibility
 export const escapeCodeBlocksInLog = logContent => logContent.replace(/```/g, '\\`\\`\\`'); // Escape ``` in logs
 // Issue #2189: the old "too large" message always rendered megabytes, so a 200 KB
@@ -513,7 +512,7 @@ export const getLastLogAttachOutcome = () => ({ ...lastLogAttachOutcome });
 
 // Remember a lost log comment response across the final upload safety net.
 const uncertainLogComments = new Set();
-const logCommentKey = options => [options.owner, options.repo, options.targetType, options.targetNumber, options.logFile, global.aiSessionsFinished || 0].join(':');
+const pendingLogComments = new Map();
 
 /**
  * Attach the session log to a pull request or issue.
@@ -530,26 +529,41 @@ export async function attachLogToGitHub(options) {
   if (options.memoryAttachment) return attachLogToGitHubOnce(options);
   // The safety net can run immediately after a lost POST reply. Do not send
   // the same session log again when the first comment may already exist.
-  const key = logCommentKey(options);
+  const coveredSessions = global.aiSessionsFinished || 0;
+  const key = JSON.stringify([currentHost().name, options.owner, options.repo, options.targetType, String(options.targetNumber), options.logFile, coveredSessions]);
   if (uncertainLogComments.has(key)) {
     await options.log('⚠️  Previous log delivery is unconfirmed. Skipping a possible duplicate.');
     return false;
   }
+  const pendingKey = JSON.stringify([key, options.sessionId, options.errorMessage, options.isUsageLimit, options.leadingSection, options.customTitle, options.monitoringContinues]);
+  if (pendingLogComments.has(pendingKey)) return pendingLogComments.get(pendingKey);
+  const job = attachSessionLog(options, key, coveredSessions);
+  pendingLogComments.set(pendingKey, job);
+  try {
+    return await job;
+  } finally {
+    pendingLogComments.delete(pendingKey);
+  }
+}
+
+async function attachSessionLog(options, key, coveredSessions) {
   // Issue #2563: every upload renders cost estimation, context and tokens usage and models used, also when its caller has no usage data.
   rememberLogUsage(options);
   lastLogAttachOutcome = { attached: false, failureCommentPosted: false };
-  const outcome = { uploadFailureCommentPosted: false };
+  const outcome = { uploadFailureCommentPosted: false, key };
+  const snapshot = withLatestLogUsage(options);
   // Issue #4091: the size this upload covers (an interrupt uploads only what came after it), and a phase marker for the Telegram status.
   const coveredBytes = options?.logFile ? await statLogSize(options.logFile) : null;
   const progress = getLastSolveProgress();
   if (progress && !['waiting-limits', 'verifying', 'sleeping', 'finished'].includes(progress.phase)) emitSolveProgress({ phase: 'uploading-log', since: new Date().toISOString() });
-  const attached = await attachLogToGitHubOnce(withLatestLogUsage(options), outcome);
+  const attached = await attachLogToGitHubOnce(snapshot, outcome);
   if (attached === true && coveredBytes != null) noteUploadedLogSize(options.logFile, coveredBytes);
+  if (attached === true) recordLogAttached(global, coveredSessions);
+  if (coveredSessions !== (global.aiSessionsFinished || 0)) return attached;
   lastLogAttachOutcome = { attached: attached === true, failureCommentPosted: Boolean(options?.errorMessage) && !options?.isUsageLimit && (attached === true || outcome.uploadFailureCommentPosted) };
   global.latestLogAttachFailed = attached !== true;
   // Issue #2400: once the log is attached, a later failure is news again.
   if (attached === true) forgetLogUploadFailureReports(options);
-  if (attached === true) recordLogAttached();
   return attached;
 }
 
@@ -791,7 +805,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
           ...(uploadRetryDelaysMs ? { retryDelaysMs: uploadRetryDelaysMs, partRetryDelaysMs: uploadRetryDelaysMs } : {}),
         });
         failureReport.attempts = uploadResult.attempts;
-        if (uploadResult.uncertain) uncertainLogComments.add(logCommentKey(options));
+        if (uploadResult.uncertain && outcome.key) uncertainLogComments.add(outcome.key);
         if (uploadResult.success) {
           // Use rawUrl for direct file access (single chunk) or url for repository (multiple chunks) Requirements: 1 chunk = direct raw link, >1 chunks = repo link Private repository raw URLs can contain short-lived tokens, so keep private uploads on the stable repository/tree page URL.
           const logUrl = selectLogUploadUrl({ uploadResult, isPublicRepo });
@@ -867,15 +881,7 @@ ${logLinks('View complete solution draft log')}
 ${sessionEndFooter}`;
           }
           if (leadingSection) logUploadComment = `${leadingSection}\n\n${logUploadComment}`;
-          const tempCommentFile = `/tmp/log-upload-comment-${targetType}-${Date.now()}.md`;
-          await writeSanitizedPublicationFile(tempCommentFile, logUploadComment);
-          // Issue #1625: post via postTrackedCommentFromFile so the returned comment ID is registered in-memory and excluded from the "did the AI post anything?" check.
-          let posted;
-          try {
-            posted = await postTrackedCommentFromFile({ $, owner, repo, targetNumber, targetType, bodyFile: tempCommentFile });
-          } finally {
-            await fs.unlink(tempCommentFile).catch(() => {});
-          }
+          const posted = await postTrackedComment({ $, owner, repo, targetNumber, targetType, body: logUploadComment, verifyReceipt: true });
           if (posted.ok) {
             await notePublishedLog(options, posted);
             const status = getLogUploadTerminalStatus({ errorMessage, errorDuringExecution, isUsageLimit });
@@ -886,7 +892,7 @@ ${sessionEndFooter}`;
             global.logAttachedToGitHub = true;
             return true;
           } else {
-            if (hasNetworkEof(posted.stderr)) uncertainLogComments.add(logCommentKey(options));
+            if (outcome.key) uncertainLogComments.add(outcome.key);
             await log(`  ❌ Failed to post comment with log link: ${posted.stderr?.toString() || 'unknown error'}`);
             return false;
           }
@@ -910,7 +916,7 @@ ${sessionEndFooter}`;
       }
     } else {
       // Comment fits within limit
-      const regularOk = await attachRegularComment(options, logComment);
+      const regularOk = await attachRegularComment(options, logComment, outcome);
       // Issue #1952: see note above — mark a successful attach for the --attach-logs safety net.
       if (regularOk) {
         global.logAttachedToGitHub = true;
@@ -939,22 +945,12 @@ ${sessionEndFooter}`;
 /**
  * Helper to attach a regular comment when it fits within limits
  */
-async function attachRegularComment(options, logComment) {
+async function attachRegularComment(options, logComment, outcome) {
   const fs = (await use('fs')).promises;
   const { targetType, targetNumber, owner, repo, $, log, logFile, errorMessage, errorDuringExecution, isUsageLimit } = options;
   const targetName = targetType === 'pr' ? 'Pull Request' : 'Issue';
-  const ghCommand = targetType === 'pr' ? 'pr' : 'issue';
-  void ghCommand;
   const logStats = await fs.stat(logFile);
-  const tempFile = `/tmp/log-comment-${targetType}-${Date.now()}.md`;
-  await writeSanitizedPublicationFile(tempFile, logComment);
-  // Issue #1625: track the posted comment ID so it's excluded from the AI-authored-comment check in --auto-attach-solution-summary.
-  let posted;
-  try {
-    posted = await postTrackedCommentFromFile({ $, owner, repo, targetNumber, targetType, bodyFile: tempFile });
-  } finally {
-    await fs.unlink(tempFile).catch(() => {});
-  }
+  const posted = await postTrackedComment({ $, owner, repo, targetNumber, targetType, body: logComment, verifyReceipt: true });
   if (posted.ok) {
     await notePublishedLog(options, posted);
     const status = getLogUploadTerminalStatus({ errorMessage, errorDuringExecution, isUsageLimit });
@@ -962,7 +958,7 @@ async function attachRegularComment(options, logComment) {
     await log(`  📊 Log size: ${Math.round(logStats.size / 1024)}KB`);
     return true;
   } else {
-    if (hasNetworkEof(posted.stderr)) uncertainLogComments.add(logCommentKey(options));
+    if (outcome.key) uncertainLogComments.add(outcome.key);
     await log(`  ❌ Failed to upload log to ${targetName}: ${posted.stderr?.toString() || 'unknown error'}`);
     return false;
   }

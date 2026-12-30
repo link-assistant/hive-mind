@@ -170,7 +170,7 @@ test('the re-uploaded log comment has cost estimation, context and tokens usage 
     const bodies = [];
     const $ = first => async () => {
       if (first?.stdin) bodies.push(JSON.parse(first.stdin).body);
-      return { code: 0, stdout: first?.stdin ? '{"id":6018810946}' : 'public', stderr: '' };
+      return { code: 0, stdout: first?.stdin ? JSON.stringify({ id: 6018810946, body: JSON.parse(first.stdin).body }) : 'public', stderr: '' };
     };
     const target = { logFile, targetType: 'pr', targetNumber: 206, owner: 'link-foundation', repo: 'command-stream', $, log: async () => {}, recordResources: async () => {} };
     const argv = { tool: 'codex', model: 'gpt-6.1-sol', think: 'xhigh', subSessionSize: '150k', _compaction: { limit: 150000 } };

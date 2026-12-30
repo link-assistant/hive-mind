@@ -2832,9 +2832,9 @@
     "test": "tests/issue-4461-hive-evidence.test.mjs"
   },
   "src/lib/github/index.mjs": {
-    "digest": "07dd00079cd5ea237e7bef2c",
-    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports. Suppress repeat publication on an uncertain receipt across multiple pending log targets. Report lack of evidence even when the uploader exited zero.",
-    "test": "tests/issue-4461-upload-receipts.test.mjs"
+    "digest": "1b1500aea519705a8291d29a",
+    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports. Suppress repeat publication on an uncertain receipt across multiple pending log targets. Report lack of evidence even when the uploader exited zero. Capture the host, work generation and usage before the first await. Share simultaneous requests and require a matching comment receipt or authenticated readback. A missing receipt cannot authorize another POST.",
+    "test": "tests/issue-4461-attachment-coverage.test.mjs"
   },
   "src/lib/github/issue-branch.mjs": {
     "digest": "7fc07bb256d633ba4e38e227",
@@ -3296,6 +3296,16 @@
     "digest": "6d698880a4f71daee5824b34",
     "reason": "Unknown or invalid reset time omits the elapsed bar. Keep percentage and reset information separate and handle non-finite timestamps as unavailable.",
     "test": "tests/issue-4461-limits.test.mjs"
+  },
+  "src/lib/logging/attach-logs-guarantee.mjs": {
+    "digest": "50fb48da354ae93160add53f",
+    "reason": "Only report the final attachment as current for a covered session. Preserve the prior confirmed report on failed re-upload, reject ambiguous truthy results and permit the next generation to be attached.",
+    "test": "tests/issue-4461-attachment-coverage.test.mjs"
+  },
+  "src/lib/logging/attach-state.mjs": {
+    "digest": "4f8106d1c382040bb40ccc29",
+    "reason": "Advance coverage monotonically for the generation actually sent. Clear the previous attempt's failure flag on a new AI session, retaining only run metadata when replacing usage.",
+    "test": "tests/issue-4461-attachment-coverage.test.mjs"
   },
   "src/lib/logging/bounded-read.mjs": {
     "digest": "06b4566904096d9a328a5112",

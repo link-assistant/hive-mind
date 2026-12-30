@@ -22,7 +22,7 @@ try {
     const bodies = [];
     const $ = first => async () => {
       if (first?.stdin) bodies.push(JSON.parse(first.stdin).body);
-      return { code: 0, stdout: first?.stdin ? '{"id":12345}' : 'public', stderr: '' };
+      return { code: 0, stdout: first?.stdin ? JSON.stringify({ id: 12345, body: JSON.parse(first.stdin).body }) : 'public', stderr: '' };
     };
     if (model) {
       const attempt = { ...argv, model };

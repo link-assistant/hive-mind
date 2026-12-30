@@ -107,7 +107,10 @@ export async function withWorkerCheckpoint(params, execute, readApi) {
     if (!params.log) return console.log(line);
     const write = Promise.resolve()
       .then(() => params.log(line))
-      .catch(() => {})
+      .catch(() => {
+        console.warn('Worker checkpoint log failed. Writing the public checkpoint to stderr.');
+        console.warn(line);
+      })
       .finally(() => writes.delete(write));
     writes.add(write);
   });

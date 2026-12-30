@@ -710,7 +710,7 @@
   "src/lib/github/task/issue-creation.mjs": "3bff1ebefa92ee3c bot=4 dependency=3 hosting=6 process=8",
   "src/lib/github/task/issue-receipts.mjs": "c30206d71571c59e hosting=1 http=1",
   "src/lib/github/task/split.mjs": "bb237b0b3e8d993d process=1",
-  "src/lib/github/task/worker-git.mjs": "8ff5edac516388c9 checks=1 dependency=2 git=2 hosting=3 manager=2 process=2",
+  "src/lib/github/task/worker-git.mjs": "8bc16c9043ae6886 checks=1 dependency=3 git=2 hosting=3 manager=2 process=2",
   "src/lib/github/terminal-state.mjs": "d7cf1518d91e3bd7 agent=1 hosting=4 http=6 package=1 process=5",
   "src/lib/github/urls/url-diagnostics.mjs": "db5db958a64036ba http=2",
   "src/lib/github/urls/url-parser.mjs": "bc899e8fdd28b486 http=2 telemetry=1",

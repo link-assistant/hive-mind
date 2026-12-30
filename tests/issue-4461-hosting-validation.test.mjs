@@ -115,3 +115,13 @@ test('a job cannot override its native identity or refer to a different pipeline
     await assert.rejects(() => pipelineRequest(p, {}, ['actions', 'runs', '13', 'jobs'], null, 'GET'), /identity/);
   }
 });
+
+test('a successful pipeline row with a partial result never becomes CI evidence', async () => {
+  for (const name of ['github', 'gitlab', 'bitbucket']) {
+    const row = name === 'github' ? { id: 1, head_sha: 'abc', conclusion: 'success' } : name === 'gitlab' ? { id: 1, sha: 'abc', status: 'success' } : { uuid: '{aaaaaaaa-bbbb-4444-8888-cccccccccccc}', target: { commit: { hash: 'abc' } }, state: { result: { name: 'SUCCESSFUL' } } };
+    for (const extra of [{ error: 'unavailable' }, { errors: [{}] }, { truncated: true }]) {
+      const provider = { name, bb: name === 'bitbucket', gl: name === 'gitlab', path: () => '', client: { list: async () => [{ ...row, ...extra }] } };
+      await assert.rejects(runs(provider, {}, { sha: 'abc' }), /Incomplete pipeline/);
+    }
+  }
+});

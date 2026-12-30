@@ -214,3 +214,88 @@ test('native commit statuses distinguish skipped, cancelled and unknown and vali
   api.client.list = async () => [{ name: 'lint', id: 1, status: 'success', sha: 'b'.repeat(40) }];
   await assert.rejects(statuses(api, target, sha), /identity/);
 });
+
+test('a worker ignores inherited repository overrides and never pins a different checkout', async t => {
+  const tempDir = await fixture(t);
+  const other = await fixture(t);
+  const init = dir => {
+    const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
+    git('init', '-q', '-b', 'topic');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-q', '--allow-empty', '-m', dir === tempDir ? 'task' : 'other');
+    return git('rev-parse', 'HEAD');
+  };
+  const expected = init(tempDir);
+  init(other);
+  const original = process.env.GIT_DIR;
+  try {
+    process.env.GIT_DIR = join(other, '.git');
+    const probe = await openWorkerGit({ tempDir, branchName: 'topic' });
+    assert.equal((await probe()).local, expected);
+  } finally {
+    if (original === undefined) delete process.env.GIT_DIR;
+    else process.env.GIT_DIR = original;
+  }
+});
+
+test('a partial provider response or a changed checkout cannot produce a green worker checkpoint', async t => {
+  const tempDir = await fixture(t);
+  const git = (...args) => execFileSync('git', args, { cwd: tempDir, encoding: 'utf8' }).trim();
+  git('init', '-q', '-b', 'topic');
+  git('remote', 'add', 'origin', 'https://github.com/example/project.git');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-q', '--allow-empty', '-m', 'sample');
+  const sha = git('rev-parse', 'HEAD');
+  const pull = { number: 7, head: { ref: 'topic', repo: { full_name: 'example/project' }, sha } };
+  const run = { id: 5, head_sha: sha, status: 'completed', conclusion: 'success' };
+  const page = { total_count: 1, workflow_runs: [run] };
+  const params = { tempDir, branchName: 'topic', owner: 'example', repo: 'project', prNumber: 7 };
+  for (const [pr, ci, id] of [
+    [{ ...pull, error: 'unavailable' }, page],
+    [pull, { ...page, truncated: true }],
+    [pull, { ...page, errors: [{}] }],
+    [pull, { ...run, errors: [{}] }, 5],
+    [pull, { ...run, conclusion: 'invented' }, 5],
+  ]) {
+    const probe = await openWorkerGit(params, undefined, async path => (path.startsWith('pulls/') ? pr : ci));
+    assert.equal((await probe(id)).ci, undefined);
+  }
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-q', '--allow-empty', '-m', 'new');
+  const local = git('rev-parse', 'HEAD');
+  const reference = 'refs/hive-mind/retained/' + local;
+  git('branch', 'keep', sha);
+  git('symbolic-ref', reference, 'refs/heads/keep');
+  const blocked = await openWorkerGit(params, undefined, async path => (path.startsWith('pulls/') ? pull : page));
+  const evidence = await blocked();
+  assert.equal(evidence.pinned, false);
+  assert.equal(evidence.ci, 'success');
+  assert.equal(git('rev-parse', 'keep'), sha);
+  assert.equal(git('symbolic-ref', reference), 'refs/heads/keep');
+  const probe = await openWorkerGit(params, undefined, async path => {
+    if (path.startsWith('pulls/')) return pull;
+    git('switch', '-q', '-c', 'other');
+    return page;
+  });
+  assert.deepEqual(await probe(), {});
+});
+
+test('a failed worker log sink still emits bounded evidence and cannot end a running task', async () => {
+  const lines = [];
+  const prior = console.warn;
+  try {
+    console.warn = line => lines.push(line);
+    await withWorkerCheckpoint(
+      {
+        log: async () => {
+          throw new Error('private-canary');
+        },
+      },
+      async () => {
+        const { observeWorker } = await import('../src/lib/cli/tasks/worker-checkpoint.mjs');
+        observeWorker({ type: 'item.started', item: { type: 'command_execution', command: 'sleep 1' } }, false);
+      }
+    );
+  } finally {
+    console.warn = prior;
+  }
+  assert.match(lines.join(' '), /worker.*checkpoint/i);
+  assert.doesNotMatch(lines.join(' '), /private-canary/);
+});

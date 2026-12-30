@@ -1153,6 +1153,11 @@
     "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Allow the historical copy stage through the same bounded evidence projection as current preparation stages. Do not surface unrecognized stage text from persisted launch history. Reconstruct only allowlisted Codex wait diagnostics and safe nonnegative timings from manager records and legacy reasons.",
     "test": "tests/issue-4461-history-queue.test.mjs"
   },
+  "src/lib/cli/tasks/worker-checkpoint.mjs": {
+    "digest": "021f203ce9aa9816ac2a5f83",
+    "reason": "The task worker coalesces probes, observes typed waits and stops its timer before draining writes. A rejected log sink sends the bounded public record to stderr, without command text or exception detail. The fallback does not prove persistent delivery. The task exit stays independent of diagnostic write failures.",
+    "test": "tests/issue-4452-worker.test.mjs"
+  },
   "src/lib/docker/container-control.mjs": {
     "digest": "cd9c3be28691379b9cb1bba5",
     "reason": "Pause and unpause require a consistent action, identity, status and Docker state. A negative or ambiguous receipt returns failure for the session controller to re-inspect. Stop markers are staged separately, kill commands have a bounded observation and failures do not permit deletion. Control accepts only a single known state and pause flag or a matching absence. A kill must return the exact target. Unconfirmed outcomes remain available for monitor reconciliation.",
@@ -1349,8 +1354,8 @@
     "test": "tests/issue-4461-task-receipts.test.mjs"
   },
   "src/lib/git-hosting/checks.mjs": {
-    "digest": "19a7b4f2efd91dde97b200b5",
-    "reason": "CI readers reject malformed, duplicate or conflicting run and job identities before collecting logs. Bitbucket requires one positive merge check and no blocking policies. Invalid retry targets fail before POST. Pipeline dispatch returns a provider response, not proof of terminal success. Git hosting pipeline tests cover supported operations.",
+    "digest": "a8967c33537510f0ba5a8ff4",
+    "reason": "CI readers reject malformed, duplicate or conflicting run and job identities before collecting logs. Bitbucket requires one positive merge check and no blocking policies. Invalid retry targets fail before POST. Pipeline dispatch returns a provider response, not proof of terminal success. Git hosting pipeline tests cover supported operations. Reject partial provider rows before conversion can discard error or truncation fields.",
     "test": "tests/issue-4461-hosting-validation.test.mjs"
   },
   "src/lib/git-hosting/commands.mjs": {
@@ -1805,6 +1810,11 @@
     "digest": "3929a83a0e8b31e96bf519e8",
     "reason": "Allow a new batch only when neither split marker exists. Reject partial, duplicate and invalid entries before child creation or hierarchy traversal. Operators must reconcile damaged records against the existing children.",
     "test": "tests/issue-4461-hierarchy.test.mjs"
+  },
+  "src/lib/github/task/worker-git.mjs": {
+    "digest": "92b29b93f25c63a9429a8279",
+    "reason": "The worker samples Git in the selected checkout with independent local and provider evidence. Recheck directory, branch, commit and origin after reads. An unavailable API, changed checkout, ambiguous run page or unknown conclusion cannot confirm CI. Create retained refs without replacing existing values or following symbolic refs and check them before reporting retention. A later tick retries missing observations.",
+    "test": "tests/issue-4452-worker.test.mjs"
   },
   "src/lib/limits/antigravity.mjs": {
     "digest": "cf9ac9a26b27a08ebaa2dd55",

@@ -8,13 +8,23 @@ function validId(id, bb) {
   return bb && /^\{[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\}$/i.test(id);
 }
 
+export function completeResponse(row) {
+  return row && typeof row === 'object' && row.error == null && (row.errors == null || (Array.isArray(row.errors) && !row.errors.length)) && !row.truncated;
+}
+
+function requirePipeline(row) {
+  if (!completeResponse(row)) throw new Error('Incomplete pipeline response');
+}
+
 function checkRun(p, data, id) {
+  requirePipeline(data);
   const actual = p.bb && /^\d+$/.test(id) ? data.build_number : p.bb ? data.uuid : data.id;
   if (String(actual) !== String(id)) throw new Error('Unexpected pipeline identity');
   return data;
 }
 
 export function workflowRun(data) {
+  requirePipeline(data);
   const sha = data.sha || data.target?.commit?.hash;
   const branch = data.ref || data.target?.ref_name || data.target?.source;
   const status = (data.status || data.state?.result?.name || data.state?.name || '').toLowerCase();
@@ -33,6 +43,7 @@ export async function runs(provider, target, { sha, branch, limit } = {}) {
   let result;
   if (provider.name === 'github') {
     const items = await provider.client.list(`${base}/actions/runs?${params}`, { limit, key: 'workflow_runs' });
+    items.forEach(requirePipeline);
     result = items.map(row => ({ ...row, databaseId: row.id, workflowName: row.name, headSha: row.head_sha, headBranch: row.head_branch, url: row.html_url, createdAt: row.created_at, updatedAt: row.updated_at }));
   } else {
     const data = await provider.client.list(`${base}/pipelines?${params}`, { limit });

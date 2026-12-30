@@ -8,7 +8,7 @@ import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { FIX_MODE_CI_CD, FIX_MODE_UPDATE_ALL_DEPENDENCIES } from './args.mjs';
 import { buildCiCdIssueBody } from './ci-cd.mjs';
 import { prepareCiCdIssue } from './ci-cd-issue.mjs';
-import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
+import { sanitizeTerminalText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 import { appliedUpgrades } from './applied-upgrades.mjs';
 
 const LIMIT = 3;
@@ -117,18 +117,24 @@ export async function runFixAll(parsed, execute, { inspect = inspectCi, list = l
       if (attempt === LIMIT && repeat) log('/fix --all: reached the dependency update limit. Proceeding to final CI/CD.');
       if (attempt === LIMIT && open.length) throw new Error(`Dependabot PRs still open after ${LIMIT} passes: ${open.map(pr => '#' + pr.number).join(', ')}`);
     } catch (error) {
-      if (error.fixCheckpointBlocked) throw error;
+      if (error?.fixCheckpointBlocked) throw error;
       updateError = error;
-      state.updateError = sanitizeCredentialText(error.message);
-      log(`/fix --all: ${error.message}. Checking CI/CD after partial updates.`);
+      state.updateError = sanitizeTerminalText(String(error?.message || error || 'Dependency update failed'));
+      log(`/fix --all: ${state.updateError}. Checking CI/CD after partial updates.`);
     }
     if (!updateError && repeat && attempt < LIMIT) await advance('Updates', attempt);
-    else await advance('Final');
+    else break;
   }
   try {
+    if (state.phase === 'Updates') await advance('Final');
     await repair('Final');
   } catch (error) {
-    if (updateError) throw new AggregateError([updateError, error], `Dependency update failed: ${updateError.message}. Final repair failed: ${error.message}`, { cause: error });
+    if (updateError) {
+      const cause = new Error(sanitizeTerminalText(String(error?.message || error || 'Unknown failure')));
+      const combined = new AggregateError([updateError, error], `Dependency update failed: ${state.updateError}. Final repair failed: ${cause.message}`, { cause });
+      if (error?.fixCheckpointBlocked) combined.fixCheckpointBlocked = true;
+      throw combined;
+    }
     throw error;
   }
   if (updateError) throw updateError;

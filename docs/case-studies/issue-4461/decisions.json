@@ -32,6 +32,11 @@
     "reason": "Check the expected agent identity independently of the lock. Only a reviewed Codex platform alias can differ. Reject installed changes before running probes.",
     "test": "experiments/issue-4461/verify-package.py"
   },
+  "src/cli/fix.mjs": {
+    "digest": "e6a862c0107c5d29e5802bec",
+    "reason": "Sanitize the complete diagnostic, including causes and verbose stacks, before writing a terminal coordinator error.",
+    "test": "tests/fix-all-4458.test.mjs"
+  },
   "src/cli/hive.mjs": {
     "digest": "d210586b71ecf358ba55aa69",
     "reason": "Warn when the finite cgroup budget per configured worker is below 2 GiB without overriding operator concurrency.",
@@ -193,6 +198,11 @@
     "digest": "fff414f31f9894b3799d0a64",
     "reason": "Use owned worker cleanup on standalone runs even when a worker clears its environment. Keep task prompts on stdin and task configuration out of the checkout.",
     "test": "tests/issue-4461-commands.test.mjs"
+  },
+  "src/lib/cli/fix/all.mjs": {
+    "digest": "2355ae167ce1572c07f3bbcd",
+    "reason": "Keep both errors when the final checkpoint or final repair fails after partial updates. Mask credentials in the checkpoint, summary and progress logs.",
+    "test": "tests/fix-all-4458.test.mjs"
   },
   "src/lib/cli/solve/linux-budget.mjs": {
     "digest": "0748b6779fdf4c6d6cacbef4",

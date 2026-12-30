@@ -354,6 +354,7 @@ main().catch(async error => {
   // Issue #2092: printing only error.message hid the SyntaxError cause of the
   // use-m load failure, leaving the run log undiagnosable.
   const { formatFatalError } = await import('../lib/runtime/errors/error-formatting.mjs');
-  console.error(formatFatalError(error));
+  const { sanitizeTerminalText } = await import('../lib/logging/sanitize/credential-sanitization-core.mjs');
+  console.error(sanitizeTerminalText(formatFatalError(error)));
   process.exit(1);
 });

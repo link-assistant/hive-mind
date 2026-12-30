@@ -219,3 +219,40 @@ test('version lookup decodes file URLs and reports only a sanitized cause', asyn
   await writeFile(url, '{"version":"7.8.9"}');
   assert.match(await getVersionInfo(url), /7\.8\.9/);
 });
+
+test('an empty CI inventory cannot authorize updates, neutral and skipped follow shared pass policy', async () => {
+  for (const conclusion of [null, 'neutral', 'skipped']) {
+    const github = fakeGitHub({ runs: [{ ...passed, conclusion }] });
+    const run = (cmd, args) => (!conclusion && args[1].includes('/runs?') ? { code: 0, stdout: JSON.stringify(args.includes('--slurp') ? [{ total_count: 0, workflow_runs: [] }] : { total_count: 0, workflow_runs: [] }) } : github(cmd, args));
+    assert.equal((await inspectCi(parse(), { run, log })).green, Boolean(conclusion));
+  }
+});
+
+test('partial update and final phase failures retain both diagnostics without logging credentials', async () => {
+  for (const failedSave of [true, false]) {
+    const messages = [];
+    const secret = 'ghp_' + 'Q'.repeat(36);
+    const state = { phase: 'Updates', attempt: 0 };
+    const checkpoint = {
+      state,
+      save: async () => {
+        if (failedSave && state.phase === 'Final') throw Object.assign(new Error('storage unavailable'), { fixCheckpointBlocked: true });
+      },
+    };
+    const result = runFixAll(
+      parse(),
+      async mode => {
+        throw new Error((mode === update ? 'update failed ' : 'repair failed ') + secret);
+      },
+      { checkpoint, inspect: async () => ({ green: false, draft: {} }), log: line => messages.push(line) }
+    );
+    await assert.rejects(result, error => {
+      assert.ok(error instanceof AggregateError);
+      assert.match(error.errors[0].message, /update failed/);
+      assert.match(error.errors[1].message, failedSave ? /storage unavailable/ : /repair failed/);
+      if (failedSave) assert.equal(error.fixCheckpointBlocked, true);
+      assert.ok(![...messages, state.updateError, error.message, error.cause.message].join(' ').includes(secret));
+      return true;
+    });
+  }
+});

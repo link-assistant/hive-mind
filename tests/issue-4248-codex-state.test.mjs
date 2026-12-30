@@ -227,3 +227,16 @@ test('Formal AI Codex seed links the shared authority without taking a snapshot'
   assert.equal(path.resolve(operator, await fs.readlink(path.join(operator, 'auth.json'))), target);
   assert.equal(path.resolve(path.join(home, '.codex'), await fs.readlink(path.join(home, '.codex/auth.json'))), target);
 });
+
+test('an incomplete router configuration cannot replace unrelated providers or publish a partial config', async t => {
+  const root = await fixture(t);
+  const codex = path.join(root, '.codex');
+  await fs.mkdir(codex);
+  const file = path.join(codex, 'config.toml');
+  const original = 'model_provider = "custom"\n[model_providers.custom]\nname = "custom"\n';
+  await fs.writeFile(file, original);
+  for (const input of ['model_provider = "router"', 'model_provider = "router"\n[model_providers.router]\nname = "Router"', 'model_provider = "router"\n[model_providers.router]\nname = "Router"\nbase_url = "https://route"\n[model_providers.custom]\nname = "overwrite"']) {
+    await assert.rejects(mergeRouterCodexConfig(root, input), /provider/);
+    assert.equal(await fs.readFile(file, 'utf8'), original);
+  }
+});

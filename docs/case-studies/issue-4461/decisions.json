@@ -302,6 +302,11 @@
     "reason": "Only verified stored logins can indicate stale daemon sessions. Treat missing logs as optional, report inaccessible logs once, and scan split markers without retaining credential text.",
     "test": "tests/issue-4439-codex-recovery.test.mjs"
   },
+  "src/codex-state/failure.mjs": {
+    "digest": "336cdcf9072ffe90be67368d",
+    "reason": "Only bounded terminal history errors on failed attempts get corruption guidance. Ignore live projection warnings and quoted output, preserving unrelated failures.",
+    "test": "tests/issue-4356-codex-failure.test.mjs"
+  },
   "src/codex-state/forks.mjs": {
     "digest": "a6121ac871e000a5631434b0",
     "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes.",
@@ -346,6 +351,11 @@
     "digest": "7b7f4fdceaa6f3902e07375e",
     "reason": "Before rebasing legacy rollout paths, check each retained index and sidecars under the history lock. Refuse unknown column types, extra trigger effects, skipped rows and foreign key damage. A stopped migration is safe to repeat per database.",
     "test": "tests/issue-4461-rollout-migration.test.mjs"
+  },
+  "src/codex-state/router-config.mjs": {
+    "digest": "96041bb968a8d2742fdb96d8",
+    "reason": "Reject incomplete provider tables and unrelated overrides before staging. Preserve private MCP config and avoid following links. On failure report a setup error without config values.",
+    "test": "tests/issue-4248-codex-state.test.mjs"
   },
   "src/codex-state/schema.mjs": {
     "digest": "532eff1596ac8e02aa498ed2",

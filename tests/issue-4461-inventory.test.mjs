@@ -64,3 +64,16 @@ test('a reference to an empty or skipped test cannot justify a new silent fallba
     assert.match(check(actual, {}, { [file]: decision }, path => hasTest(path, source))[0], /test/);
   }
 });
+
+test('the base review cannot disappear by restoring a fallback or deleting a post-baseline module', () => {
+  const file = 'src/load.mjs';
+  const original = { [file]: scan(file, 'read().catch(report)') };
+  const prior = { [file]: { digest: original[file].split(' ')[0], reason: 'Report missing store', test: 'tests/load.mjs' } };
+  const exists = () => true;
+  assert.match(check(original, original, {}, exists, prior)[0], /requires review/);
+  assert.match(check({}, {}, {}, exists, prior)[0], /removal/);
+  const tombstone = { [file]: { ...prior[file], removed: true } };
+  assert.deepEqual(check({}, {}, tombstone, exists, prior), []);
+  assert.deepEqual(check({}, {}, tombstone, exists, tombstone), []);
+  assert.match(check({}, {}, { [file]: { ...tombstone[file], digest: 'unknown' } }, exists, prior)[0], /requires review/);
+});

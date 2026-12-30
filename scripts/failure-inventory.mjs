@@ -107,17 +107,23 @@ export function hasTest(file, source) {
 function testFile(file) {
   return lstatSync(file, { throwIfNoEntry: false })?.isFile() && hasTest(file, read(file));
 }
-export function check(actual, original, reviews, exists = testFile) {
+export function check(actual, original, reviews, exists = testFile, prior = {}) {
   const problems = [];
-  for (const file of new Set([...Object.keys(actual), ...Object.keys(original)])) {
+  for (const file of new Set([...Object.keys(actual), ...Object.keys(original), ...Object.keys(prior), ...Object.keys(reviews)])) {
     const decision = reviews[file];
     const removed = !actual[file];
-    const entry = removed ? original[file] : actual[file];
+    // Post-baseline modules have no original entry. Keep their last reviewed
+    // digest on removal, including on subsequent runs without a Git base.
+    const entry = actual[file] ?? original[file] ?? prior[file]?.digest ?? (decision?.removed && decision.digest);
+    if (!entry || typeof entry !== 'string') {
+      problems.push(file + ' obsolete decision');
+      continue;
+    }
     if (removed !== (decision?.removed === true)) {
       problems.push(file + ' requires review of removal');
       continue;
     }
-    if (!decision && entry === original[file] && !entry.includes('workaround=')) continue;
+    if (!decision && !prior[file] && entry === original[file] && !entry.includes('workaround=')) continue;
     if (decision?.digest !== entry.split(' ')[0]) {
       problems.push(file + ' requires review');
       continue;
@@ -125,7 +131,6 @@ export function check(actual, original, reviews, exists = testFile) {
     if (!decision.reason?.trim() || !decision.test?.match(/^(?:tests|experiments)\/(?!.*\.\.)[^\s]+\.(?:mjs|py|sh)$/) || !exists(decision.test)) problems.push(file + ' missing rationale or test');
     if (!removed && entry.includes('workaround=') && !decision.localPolicy && (!decision.upstream?.match(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+$/) || !decision.affected || !decision.removeWhen)) problems.push(file + ' missing workaround record');
   }
-  for (const file of Object.keys(reviews)) if (!actual[file] && !original[file]) problems.push(file + ' obsolete decision');
   return problems;
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -134,13 +139,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!detail && process.argv.includes('--snapshot')) console.log(JSON.stringify(actual, null, 2));
   else if (!detail) {
     const original = JSON.parse(read(baseline));
-    const problems = check(actual, original, JSON.parse(read(decisions)));
+    const reviews = JSON.parse(read(decisions));
+    let prior = {};
+    const problems = [];
     const base = process.env.FAILURE_BASE;
     if (base && !/^0+$/.test(base)) {
       if (!/^[a-f0-9]{40}$/.test(base)) throw new Error('Invalid failure inventory base');
+      if (git('ls-tree', base, '--', decisions)) prior = JSON.parse(git('show', base + ':' + decisions));
       if (git('ls-tree', base, '--', baseline) && git('show', base + ':' + baseline) !== read(baseline)) problems.push('Keep the original triage inventory unchanged. Record reviewed changes in decisions.json.');
     }
+    problems.push(...check(actual, original, reviews, testFile, prior));
     if (problems.length) throw new Error(problems.join('\n'));
-    console.log('Checked failure paths in ' + Object.keys(actual).length + ' files. Existing triage entries still require individual review.');
+    const files = Object.keys(actual);
+    const pending = files.filter(file => !reviews[file]).length;
+    console.log(`Checked failure paths in ${files.length} files. ${files.length - pending} have review records and ${pending} still need individual review.`);
   }
 }

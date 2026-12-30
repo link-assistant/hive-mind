@@ -132,8 +132,8 @@
     "test": "tests/issue-4461-gate.test.mjs"
   },
   "scripts/failure-inventory.mjs": {
-    "digest": "5d189ea6ffd3ad106d7c5f6b",
-    "reason": "Patch names here are scanner patterns. Require a test for removed failure handling and reject empty or statically skipped test references.",
+    "digest": "2ad24502ddb1b5e01fb9bef7",
+    "reason": "Patch names here are scanner patterns. Require tests for removed failure handling, retain prior decisions and reject empty or statically skipped test references.",
     "localPolicy": true,
     "test": "tests/issue-4461-inventory.test.mjs"
   },

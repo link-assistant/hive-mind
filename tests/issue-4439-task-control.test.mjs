@@ -229,3 +229,41 @@ echo '${JSON.stringify({ executions: [task] })}'
   assert.doesNotMatch(collection.stdout, /private task command/);
   await assert.rejects(report('--incident'), /Operator stop .*not a publishable crash/);
 });
+
+test('a second force stop survives acknowledgement of a slower graceful stop', async t => {
+  const { createStopWatch } = await import('../src/lib/sessions/monitor/stop-watch.mjs');
+  const { requestLaunchStop, pendingLaunchStop } = await import('../src/lib/sessions/stop-request.mjs');
+  const dir = await mkdtemp(join(tmpdir(), 'stop-overlap-'));
+  const previous = process.env.HIVE_MIND_STATE_DIR;
+  process.env.HIVE_MIND_STATE_DIR = dir;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.HIVE_MIND_STATE_DIR;
+    else process.env.HIVE_MIND_STATE_DIR = previous;
+    await rm(dir, { force: true, recursive: true });
+  });
+  const calls = [];
+  const options = {
+    sessions: new Map([[id(0), { isolationBackend: 'docker', sessionId: id(0), executionUuid: id(1) }]]),
+    busy: new Set(),
+    getRunner: async () => ({ listRunningDockerNames: async () => [id(0)] }),
+    stop: async (name, intent) => {
+      calls.push(intent.force);
+      if (!intent.force) await requestLaunchStop(name, true, 0);
+      return { success: true };
+    },
+    check: assert.fail,
+    onError: assert.fail,
+  };
+  await requestLaunchStop(id(0), false, 3);
+  await createStopWatch(options)();
+  assert.equal((await pendingLaunchStop(id(0)))?.force, true);
+  await createStopWatch(options)();
+  assert.deepEqual(calls, [false, true]);
+  assert.equal(await pendingLaunchStop(id(0)), null);
+  // Old files are still accepted, but malformed values cannot request a kill.
+  const path = join(dir, 'stop-' + id(0) + '.json');
+  await writeFile(path, JSON.stringify({ force: false, timeoutSeconds: 2 }));
+  assert.equal((await pendingLaunchStop(id(0))).timeoutSeconds, 2);
+  await writeFile(path, JSON.stringify({ force: 'false' }));
+  await assert.rejects(pendingLaunchStop(id(0)), /Invalid stop request/);
+});

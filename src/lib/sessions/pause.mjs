@@ -184,6 +184,11 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
             warnings.add(error.message);
           }
         };
+        const deferred = () => ({
+          success: true,
+          pending: true,
+          ...(warnings.size && { warning: sanitizeCredentialText([...warnings, 'The pending stop may be lost on restart. Check status and retry if needed.'].join(' ')) }),
+        });
         const intent = { requestedBy: options.requestedBy || null, force: Boolean(options.force), timeoutSeconds: options.timeoutSeconds };
         info.stopPending = intent;
         delete info.stopRequestedByUser;
@@ -202,7 +207,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
           logEvent('session_recovery_cancelled', identity);
           return { success: true };
         }
-        if (info.launchPending && !info.executionUuid && !options.deliver) return { success: true, pending: true };
+        if (info.launchPending && !info.executionUuid && !options.deliver) return deferred();
         const container = info.dockerContainerName || info.sessionId || sessionName;
         let marked = false;
         const docker = info.isolationBackend === 'docker';
@@ -220,7 +225,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
         } catch (error) {
           result = fail(error.message);
         }
-        if (!result.success && info.launchPending && /No execution found|no such container|not running/i.test(result.error)) return { success: true, pending: true };
+        if (!result.success && info.launchPending && /No execution found|no such container|not running/i.test(result.error)) return deferred();
         delete info.stopPending;
         if (result.success) {
           info.stopDeliveredAt = new Date().toISOString();

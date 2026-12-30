@@ -246,7 +246,16 @@ test('an in-progress monitor check does not block an operator stop', async () =>
   monitor.trackSession(SESSION, info());
   const checking = Promise.withResolvers();
   const release = Promise.withResolvers();
-  const monitored = monitor.monitorSessions({}, false, {
+  const completions = [];
+  const bot = {
+    telegram: {
+      deliverCompletion: async name => {
+        completions.push(name);
+        return { message_id: 1 };
+      },
+    },
+  };
+  const monitored = monitor.monitorSessions(bot, false, {
     statusProvider: async () => {
       checking.resolve();
       return release.promise;
@@ -261,6 +270,7 @@ test('an in-progress monitor check does not block an operator stop', async () =>
     release.resolve({ exists: true, status: 'executing' });
     await monitored;
   }
+  assert.deepEqual(completions, [SESSION]);
 });
 
 test('resume after stopping retains the clone, latest AI session and cumulative disk usage', async t => {
@@ -547,4 +557,16 @@ kill -KILL ${child.pid}
   const end = Date.now();
   assert.ok(end - start < 5000 && ticks > 5);
   assert.ok((await notice.promise) - end < 1500);
+});
+
+test('pending stop warns when a restart could lose the request', async () => {
+  setup();
+  const task = info({ launchPending: true, executionUuid: null });
+  monitor.trackSession(SESSION, task);
+  monitor.setSessionStore({ persist: async () => false });
+  const result = await monitor.stopTrackedDockerSession(SESSION, { force: true });
+  assert.equal(result.pending, true);
+  assert.match(result.warning, /persist task state.*restart/i);
+  assert.equal(task.stopPending.force, true);
+  assert.equal(task.stopRequestedByUser, undefined);
 });

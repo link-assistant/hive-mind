@@ -1,5 +1,5 @@
 import { boundedProbe, observeWork } from '../../runtime/probe-deadline.mjs';
-import { pendingLaunchStop, clearLaunchStop } from '../stop-request.mjs';
+import { claimLaunchStop, clearLaunchStop } from '../stop-request.mjs';
 
 // Poll one Docker inventory, independent of the slow per-task diagnostics,
 // log uploads and recovery runs in the regular monitor.
@@ -12,9 +12,9 @@ export function createStopWatch({ sessions, getRunner, stop, check, busy, onErro
     const finished = observeWork('stop visit', name);
     try {
       const session = info.sessionId || name;
-      const request = await pendingLaunchStop(session);
+      const request = await claimLaunchStop(session);
       if (signal?.aborted || sessions.get(name) !== info) return;
-      const intent = info.stopPending || request;
+      const intent = request?.force ? { ...info.stopPending, ...request } : info.stopPending || request;
       const container = info.dockerContainerName || session;
       if (intent && !busy.has(name)) {
         // An execution can be registered before Docker creates its container.

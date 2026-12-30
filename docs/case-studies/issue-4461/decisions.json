@@ -341,6 +341,16 @@
     "reason": "Avoid uploading a new warning log after readiness while retaining existing warning receipts.",
     "test": "tests/issue-2408-oom-recovery-reporting.test.mjs"
   },
+  "src/lib/sessions/pause.mjs": {
+    "digest": "f293c2742a95a924e11d7303",
+    "reason": "Surface persistence failure during launch as a sanitized restart warning. Keep pending intent distinct from stop delivery.",
+    "test": "tests/issue-2530-pause-resume.test.mjs"
+  },
+  "src/lib/sessions/stop-request.mjs": {
+    "digest": "ee558a1ef235819fd7d95353",
+    "reason": "Commit a validated stop atomically and acknowledge only the claimed delivery. Interrupted requests must remain visible to the manager and recoverable by the bot.",
+    "test": "tests/issue-4439-task-control.test.mjs"
+  },
   "src/lib/sessions/store.mjs": {
     "digest": "60e1c17d262557b410872c6d",
     "reason": "An absent event journal provides no route. Propagate other read errors to inventory.",

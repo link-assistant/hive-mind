@@ -215,7 +215,7 @@ export const isGitHubServerError = error => matchPattern(error, GITHUB_SERVER_TR
  * @param {unknown} error
  * @returns {string|null}
  */
-export const matchTransientPattern = error => matchPattern(error, ALL_TRANSIENT_PATTERNS) || (hasNetworkEof(collectErrorText(error)) ? 'EOF' : null);
+export const matchTransientPattern = error => describeTransientError(error).matchedPattern;
 
 /**
  * Extract GitHub's support reference id from an error.
@@ -259,7 +259,7 @@ export const describeTransientError = (error, { truncatedReplyIsTransient = fals
 
   // Generic Git prefixes (unable to access, fetch-pack) can also precede
   // permanent errors. Never spend the network window on those.
-  const permanent = /authentication failed|permission denied|repository (?:\S+ )?not found|could not read username|invalid username or password|access denied|publickey|write error|read-only file system|not a git repository|unsupported url protocol|no space left on device|disk quota exceeded|certificate (?:problem|verification failed|has expired)|ssl peer certificate|host key verification failed|\b(?:http|error:) 40[0134]\b/i.test(text);
+  const permanent = /authentication failed|permission denied|repository (?:\S+ )?not found|could not read username|invalid username or password|access denied|publickey|write error|read-only file system|not a git repository|does not appear to be a git repository|unsupported url protocol|no space left on device|disk quota exceeded|certificate (?:problem|verification failed|has expired)|ssl peer certificate|host key verification failed|\b(?:http|error:) 40[0134]\b/i.test(text);
   const networkPattern = find(NETWORK_TRANSIENT_PATTERNS) || (hasNetworkEof(text) ? 'EOF' : null);
   const serverPattern = find(GITHUB_SERVER_TRANSIENT_PATTERNS);
   const gitPattern = find(GIT_TRANSIENT_PATTERNS);

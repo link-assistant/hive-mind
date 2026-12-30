@@ -2939,6 +2939,11 @@
     "reason": "Router launch checks grants, registration, wiring and attachment. Only a validated wait or exact absence starts revocation, authenticated to the token ID. Daemon errors, cancellation and unconfirmed revocation leave maintenance responsible and never report a verified release. Revalidate project approval before requesting the lease. Refuse unusable credentials and preserve successful lease handoff even if its notification fails. Failed logging falls back to stderr.",
     "test": "tests/issue-4461-router-grants.test.mjs"
   },
+  "src/lib/runtime/errors/transient-errors.mjs": {
+    "digest": "bbf9cdda5c5d0ef1dda54952",
+    "reason": "Use the same verdict for generic and structured retry callers. Missing remotes, denials, certificates and local storage faults override generic transport footers. Preserve real EOF, transient server and anonymous limit evidence. Restrict truncated JSON to known reads. Include only recognized patterns and request IDs in retry diagnostics. Callers own deadlines and write reconciliation.",
+    "test": "tests/issue-4452-network.test.mjs"
+  },
   "src/lib/runtime/exec-receipt.mjs": {
     "digest": "b5d8d490bd6a7d92dd093bce",
     "reason": "Require resolved text output with clean diagnostics and successful process status. A signal, rejection, killed process or conflicting flag invalidates the read. The caller must verify mutation effects independently.",

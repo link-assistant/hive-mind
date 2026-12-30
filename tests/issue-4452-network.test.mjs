@@ -329,3 +329,11 @@ test('a diagnostic from npm cannot select a new version for a host', async t => 
   assert.equal(installs, 0);
   assert.match(result.failed[0].error, /published version/);
 });
+
+test('a missing Git remote is a configuration failure even with the generic transport footer', async () => {
+  const { describeTransientError, isTransientNetworkError } = await import('../src/lib/runtime/errors/transient-errors.mjs');
+  const footer = 'fatal: Could not read from remote repository.';
+  assert.equal(isTransientNetworkError({ stderr: "fatal: 'origin' does not appear to be a git repository\n" + footer }), false);
+  assert.equal(describeTransientError({ stderr: "fatal: 'origin' does not appear to be a git repository\n" + footer }).transient, false);
+  assert.equal(describeTransientError({ stderr: 'fatal: early EOF\n' + footer }).transient, true);
+});

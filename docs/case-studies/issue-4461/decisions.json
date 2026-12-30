@@ -388,8 +388,8 @@
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/hive-manager/cli.sh": {
-    "digest": "ccb3efa76b462a7c0b334bc4",
-    "reason": "Distinguish host samples, Docker storage and local fallback readings. Missing samples cannot establish admission on a different filesystem.",
+    "digest": "5a0273833ed92a17ede6b87f",
+    "reason": "Read the bundled command as a literal heredoc for macOS Bash 3.2, tolerating EOF with no NUL. Keep host snapshots distinct from Docker storage and local fallbacks. Missing samples cannot establish admission on another filesystem.",
     "test": "tests/resource-scope-4313.test.mjs"
   },
   "src/hive-manager/index.d.mts": {

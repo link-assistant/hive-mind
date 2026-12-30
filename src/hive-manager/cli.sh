@@ -2,7 +2,10 @@
 
 # Keep the complete program in one shell command so Bash reads the whole file
 # before an action can run, including when the entry point is piped from curl.
-exec bash -c "$(cat <<'HIVE_MANAGER_PROGRAM'
+# Bash 3.2 on macOS parses quotes inside a heredoc nested in "$(...)". Read
+# the literal script directly instead. With no NUL delimiter, EOF returns 1.
+{
+  IFS= read -r -d '' hive_manager_program <<'HIVE_MANAGER_PROGRAM' || [[ $? == 1 ]] || exit 1
 set -eo pipefail
 
 fail() {
@@ -2662,4 +2665,5 @@ else
   main "$@"
 fi
 HIVE_MANAGER_PROGRAM
-)" "${BASH_SOURCE[0]:-hive-manager}" "$@"
+  exec bash -c "$hive_manager_program" "${BASH_SOURCE[0]:-hive-manager}" "$@"
+}

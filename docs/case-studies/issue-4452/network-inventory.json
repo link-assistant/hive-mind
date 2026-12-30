@@ -194,7 +194,7 @@
   "src/hive-manager/backup/bundle.py": "b407f314341b899a agent=15 dependency=13 image=3 process=2",
   "src/hive-manager/backup/main.py": "04d4b977d354de59 agent=4 automation=2 dependency=10 image=1 manager=3 process=2",
   "src/hive-manager/backup/selection.py": "2a3379fe43f41a0e dependency=8 hosting=1 image=11 process=4",
-  "src/hive-manager/cli.sh": "851318d226115715 agent=6 attachment=6 bot=19 checks=1 dependency=12 git=1 hosting=10 http=12 identity=103 image=203 manager=194 package=9 process=51",
+  "src/hive-manager/cli.sh": "69ea6dc34f7269a1 agent=6 attachment=6 bot=19 checks=1 dependency=12 git=1 hosting=10 http=12 identity=103 image=203 manager=194 package=9 process=51",
   "src/hive-manager/host-report.mjs": "edb5a08cfb122435 dependency=7 image=2 process=2",
   "src/hive-manager/index.d.mts": "dcbae7bdecb0d798 agent=4 bot=1 dependency=1 identity=1 image=2 manager=3",
   "src/hive-manager/legacy-profile.mjs": "4a232e22eebaf984 bot=2 dependency=3 identity=8 manager=10 process=2",

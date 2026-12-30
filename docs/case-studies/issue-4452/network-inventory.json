@@ -686,7 +686,7 @@
   "src/lib/github/repositories/accept-invite.mjs": "02bd486b2e6d0d5b hosting=1 identity=2",
   "src/lib/github/repositories/branch-divergence.mjs": "2a11b1f2a99c3f3f agent=7 git=8 hosting=1 http=19 identity=12 manager=58",
   "src/lib/github/repositories/branch-errors.mjs": "91934158f37979d4 git=2 hosting=10 http=4 identity=4 manager=6 telemetry=1",
-  "src/lib/github/repositories/branch.mjs": "49a5cc4ee1d9f8fa agent=11 git=3 http=4 manager=7",
+  "src/lib/github/repositories/branch.mjs": "dd60d8522a137edc agent=6 git=4 http=5 manager=10 process=1",
   "src/lib/github/repositories/clone-transfer.mjs": "0ffaf80dc627a454 git=1 hosting=1",
   "src/lib/github/repositories/contributing-guidelines.mjs": "1758e7c510343348 agent=1 checks=3 hosting=4 http=2 identity=3 package=6",
   "src/lib/github/repositories/fork-access.mjs": "75f8f01d8428cc59 agent=3 checks=1 http=2 identity=11",

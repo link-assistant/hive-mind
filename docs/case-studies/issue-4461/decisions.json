@@ -3196,6 +3196,11 @@
     "reason": "Check only the named repository and owner. Installation tokens skip invitations. An unavailable list cannot establish absence. Preserve the other independent lookup, report failed verification and keep mutations out of automatic retry loops.",
     "test": "tests/issue-4461-invitations.test.mjs"
   },
+  "src/lib/github/repositories/branch.mjs": {
+    "digest": "ae83dab0b5591324973b145d",
+    "reason": "Branch creation and verification use bounded quiet Git commands and reject partial results. Copy an absent fork base by full commit ID with a create-only lease and verify the exact ref after any push outcome. A stale local tracking ref, missing source or unreadable acknowledgement cannot justify resetting local work or a second write. The real repository fixture in test-issue-1772-fork-custom-base-branch also checks an unpublished same-name commit.",
+    "test": "tests/issue-4461-branch-proof.test.mjs"
+  },
   "src/lib/github/repositories/clone-transfer.mjs": {
     "digest": "c380b96fb13964a3254476a7",
     "reason": "Keep a bounded tail on truncated capture, publish counters only and preserve interrupted destinations before the next transfer. Propagate cancellation across rate waits.",

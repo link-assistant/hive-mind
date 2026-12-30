@@ -98,6 +98,12 @@ try {
   run('git fetch upstream', workDir);
   run('git checkout release', workDir);
 
+  // An unsent local branch can have the same name as the missing fork base.
+  run(`git checkout -b ${shellQuote(customBaseBranch)}`, workDir);
+  run('git commit --allow-empty -m "Unsaved fork work"', workDir);
+  const localHead = run('git rev-parse HEAD', workDir).trim();
+  run('git checkout release', workDir);
+
   const logLines = [];
   const branchName = await createOrCheckoutBranch({
     isContinueMode: false,
@@ -122,6 +128,8 @@ try {
   assert.strictEqual(branchName, `issue-56-${issueBranchSuffix}`);
   assert.strictEqual(run('git branch --show-current', workDir).trim(), branchName);
   assert.strictEqual(run('git rev-parse HEAD', workDir).trim(), upstreamFeatureHead);
+
+  assert.strictEqual(run(`git rev-parse refs/heads/${customBaseBranch}`, workDir).trim(), localHead, 'sync must preserve local commits');
 
   const forkBaseRef = run(`git --git-dir ${shellQuote(forkBare)} rev-parse refs/heads/${customBaseBranch}`, tempRoot).trim();
   assert.strictEqual(forkBaseRef, upstreamFeatureHead, 'custom base branch should be pushed to fork origin');

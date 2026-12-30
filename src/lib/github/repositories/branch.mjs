@@ -2,7 +2,10 @@
  * Branch creation and checkout functionality for solve.mjs
  * Handles creating new branches or checking out existing PR branches
  */
-import { checkSetupFetch } from '../../runtime/errors/repository-setup-failure.mjs';
+import { completeGitOutput, gitObjectId, gitOutput } from '../../git/verified-output.mjs';
+import { QUIET_PROBE } from '../../runtime/quiet-probe.mjs';
+import { shellQuote } from '../../runtime/shell-command.mjs';
+import { checkSetupFetch, checkSetupTransfer, setupDiagnostic } from '../../runtime/errors/repository-setup-failure.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { isPrepareOnly } from '../../formal-ai/index.mjs';
 
@@ -45,12 +48,12 @@ export function validateBranchName(branchName) {
 
   // Reject URLs (the primary use case from issue #1482)
   if (/^https?:\/\//i.test(branchName) || /^git@/i.test(branchName) || /^ssh:\/\//i.test(branchName)) {
-    return { valid: false, reason: `"${branchName}" looks like a URL, not a branch name. Use just the branch name (e.g. "main", "develop")` };
+    return { valid: false, reason: `Value looks like a URL, not a branch name. Use just the branch name (e.g. "main", "develop")` };
   }
 
   // Reject if it contains :// anywhere (catches other protocol-like URLs)
   if (branchName.includes('://')) {
-    return { valid: false, reason: `"${branchName}" contains "://" which is not valid in a branch name` };
+    return { valid: false, reason: `Value contains "://" which is not valid in a branch name` };
   }
 
   // Git ref format rules:
@@ -97,10 +100,10 @@ export function validateBranchName(branchName) {
       return { valid: false, reason: 'Branch name must not contain consecutive slashes or start/end with "/"' };
     }
     if (component.startsWith('.')) {
-      return { valid: false, reason: `Branch name component "${component}" must not start with "."` };
+      return { valid: false, reason: `Branch name component must not start with "."` };
     }
     if (component.endsWith('.lock')) {
-      return { valid: false, reason: `Branch name component "${component}" must not end with ".lock"` };
+      return { valid: false, reason: `Branch name component must not end with ".lock"` };
     }
   }
 
@@ -117,6 +120,7 @@ export function validateBranchName(branchName) {
 export function validateBranchInArgs(args) {
   const branchFlags = ['--base-branch', '-b', '--target-branch', '-tb'];
   for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--') break;
     for (const flag of branchFlags) {
       if (args[i] === flag && i + 1 < args.length) {
         const v = validateBranchName(args[i + 1]);
@@ -134,102 +138,49 @@ function isMissingOriginBaseRefError(errorOutput, baseBranch) {
   return errorOutput.includes(`origin/${baseBranch}`) && (errorOutput.includes('is not a commit') || errorOutput.includes('not a valid object name') || errorOutput.includes('unknown revision'));
 }
 
-async function hasUpstreamRemote(tempDir, $) {
-  const result = await $({ cwd: tempDir })`git remote get-url upstream 2>/dev/null`;
-  return result.code === 0;
+function branchGitOptions(cwd) {
+  return { ...QUIET_PROBE, cwd, signal: AbortSignal.timeout(120000) };
 }
 
-async function originHasBaseBranch(tempDir, baseBranch, $) {
-  const result = await $({ cwd: tempDir })`git show-ref --verify --quiet refs/remotes/origin/${baseBranch}`;
-  return result.code === 0;
-}
+// Never use checkout -B to copy a fork base. A local branch of the same
+// name may contain the only reference to unpublished commits (#1772).
+async function ensureBaseBranchInFork({ baseBranch, tempDir, log, formatAligned, $, proactive = false, prepareOnly = false }) {
+  const remotes = gitOutput(await $(branchGitOptions(tempDir))`git remote`, 'remote list').split(/\r?\n/);
+  if (!remotes.includes('upstream')) return null;
+  const origin = await $(branchGitOptions(tempDir))`git show-ref --verify --quiet refs/remotes/origin/${baseBranch}`;
+  checkSetupTransfer(origin, 'fork base lookup');
+  if (origin.code === 0) return null;
+  if (origin.code !== 1) throw new Error('Cannot verify the local fork base reference');
 
-/**
- * Ensure the requested base branch exists on the fork (origin) by syncing it from upstream.
- * Returns true if origin/<baseBranch> exists at the end of the call (was already there or was synced).
- * Returns false if syncing was attempted and failed (caller should propagate the original error).
- *
- * Design note (issue #1772 follow-up): when working in fork mode against a public upstream, the user
- * expects their fork to mirror the upstream branch they want to base work on. Before relying on
- * git's create-from-origin path, we proactively copy the upstream branch into the fork so that the
- * branch creation, the later PR comparison, and any ahead/behind checks all see a consistent state.
- */
-async function ensureBaseBranchInFork({ baseBranch, tempDir, log, formatAligned, $, reason = 'proactive', prepareOnly = false }) {
-  if (!(await hasUpstreamRemote(tempDir, $))) {
-    return false;
-  }
-
-  if (reason === 'proactive') {
-    await log(`${formatAligned('🔄', 'Syncing base branch:', `ensuring origin/${baseBranch} matches upstream`)}`);
-  } else {
-    await log(`${formatAligned('🔄', 'Base branch not in fork:', `checking upstream/${baseBranch}`)}`);
-  }
-
-  const fetchResult = await $({ cwd: tempDir })`git fetch upstream`;
+  await log(formatAligned('🔄', proactive ? 'Syncing base branch:' : 'Base branch not in fork:', `checking upstream/${baseBranch}`));
+  // A broad fetch can leave a stale tracking ref after upstream deletion.
+  const ref = 'refs/heads/' + baseBranch;
+  const fetchResult = await $(branchGitOptions(tempDir))`git fetch --no-tags upstream ${ref + ':refs/remotes/upstream/' + baseBranch}`;
   checkSetupFetch(fetchResult, 'upstream');
-  if (fetchResult.code !== 0) {
-    await log(`${formatAligned('⚠️', 'Warning:', 'Failed to fetch upstream base branch')}`, { level: 'warning' });
-    return false;
+  if (fetchResult.code !== 0) throw new Error('Failed to fetch upstream base branch. Check the requested ref and remote access. ' + setupDiagnostic(fetchResult));
+  const sha = gitObjectId(await $(branchGitOptions(tempDir))`git rev-parse --verify refs/remotes/upstream/${baseBranch}`, 'upstream base');
+  if (prepareOnly) return sha;
+
+  await log(formatAligned('🔄', 'Pushing to fork:', `${baseBranch} branch`));
+  let pushed;
+  try {
+    // An empty expected value permits creation only, even if a concurrent
+    // writer created the branch after the local clone was fetched.
+    pushed = await $(branchGitOptions(tempDir))`git push ${'--force-with-lease=' + ref + ':'} origin ${sha + ':' + ref}`;
+  } catch {
+    // The server may already have committed the update. Read back once.
   }
-
-  const upstreamRefResult = await $({ cwd: tempDir })`git show-ref --verify --quiet refs/remotes/upstream/${baseBranch}`;
-  if (upstreamRefResult.code !== 0) {
-    await log(`${formatAligned('⚠️', 'Warning:', `Base branch not found in upstream/${baseBranch}`)}`, { level: 'warning' });
-    return false;
+  let verified = false;
+  try {
+    const readback = await $(branchGitOptions(tempDir))`git ls-remote --refs origin ${ref}`;
+    verified = completeGitOutput(readback) && readback.stdout.toString().trim() === sha + '\t' + ref;
+  } catch {
+    // Preserve uncertainty without publishing a credential-bearing URL.
   }
-
-  await log(`${formatAligned('✅', 'Base branch found:', `upstream/${baseBranch}`)}`);
-  if (prepareOnly) return true;
-
-  const checkoutBaseResult = await $({ cwd: tempDir })`git checkout -B ${baseBranch} upstream/${baseBranch}`;
-  if (checkoutBaseResult.code !== 0) {
-    await log(`${formatAligned('⚠️', 'Warning:', `Failed to prepare local ${baseBranch}`)}`, { level: 'warning' });
-    return false;
-  }
-  await log(`${formatAligned('🔄', 'Pushing to fork:', `${baseBranch} branch`)}`);
-  const pushBaseResult = await $({ cwd: tempDir })`git push origin ${baseBranch} 2>&1`;
-  if (pushBaseResult.code !== 0) {
-    const pushError = commandOutput(pushBaseResult) || 'Unknown error';
-    await log(`${formatAligned('⚠️', 'Warning:', `Failed to push ${baseBranch} to fork`)}`, { level: 'warning' });
-    if (pushError) await log(`${formatAligned('', 'Push error:', pushError)}`, { level: 'warning' });
-    return false;
-  }
-
-  await log(`${formatAligned('✅', 'Fork updated:', `Custom base branch ${baseBranch} pushed to fork`)}`);
-  return true;
-}
-
-async function proactivelySyncBaseBranchToFork({ baseBranch, defaultBranch, tempDir, log, formatAligned, $ }) {
-  // Default branch is already synced by setupUpstreamAndSync; skip to avoid redundant work.
-  if (baseBranch === defaultBranch) {
-    return;
-  }
-
-  if (!(await hasUpstreamRemote(tempDir, $))) {
-    return;
-  }
-
-  if (await originHasBaseBranch(tempDir, baseBranch, $)) {
-    return;
-  }
-
-  await ensureBaseBranchInFork({ baseBranch, tempDir, log, formatAligned, $, reason: 'proactive' });
-}
-
-async function retryBranchCreationFromUpstreamBase({ checkoutResult, branchName, baseBranch, tempDir, log, formatAligned, $, prepareOnly }) {
-  const errorOutput = `${checkoutResult.stderr?.toString() || ''}${checkoutResult.stdout?.toString() || ''}`;
-  if (!isMissingOriginBaseRefError(errorOutput, baseBranch)) {
-    return checkoutResult;
-  }
-
-  const synced = await ensureBaseBranchInFork({ baseBranch, tempDir, log, formatAligned, $, reason: 'reactive', prepareOnly });
-  if (!synced) {
-    return checkoutResult;
-  }
-
-  const branchSource = prepareOnly ? `upstream/${baseBranch}` : baseBranch;
-  await log(`${formatAligned('🌿', 'Retrying branch:', `${branchName} from ${branchSource}`)}`);
-  return await $({ cwd: tempDir })`git checkout -b ${branchName} ${branchSource}`;
+  if (!verified) throw new Error('Fork base update unverified. Check the remote branch before retrying.');
+  if (!completeGitOutput(pushed)) await log('Fork base push lacked a clean receipt. Verified the requested commit on the fork.', { level: 'warning' });
+  await log(formatAligned('✅', 'Fork updated:', `Custom base branch ${baseBranch} verified on fork`));
+  return sha;
 }
 
 export async function createOrCheckoutBranch({ isContinueMode, prBranch, issueNumber, tempDir, defaultBranch, argv, log, formatAligned, $, crypto, owner, repo, prNumber }) {
@@ -244,6 +195,7 @@ export async function createOrCheckoutBranch({ isContinueMode, prBranch, issueNu
 
   if (isContinueMode && prBranch) {
     // Continue mode: checkout existing PR branch
+    if (!validateBranchName(prBranch).valid) throw new Error('Invalid PR branch name');
     branchName = prBranch;
     const repository = await import('./repository.mjs');
     const { checkoutPrBranch } = repository;
@@ -264,7 +216,7 @@ export async function createOrCheckoutBranch({ isContinueMode, prBranch, issueNu
     // Defense-in-depth: validate base branch name even if already validated at CLI parsing (issue #1482)
     const baseBranchValidation = validateBranchName(baseBranch);
     if (!baseBranchValidation.valid) {
-      throw new Error(`Invalid base branch "${baseBranch}": ${baseBranchValidation.reason}`);
+      throw new Error(`Invalid base branch: ${baseBranchValidation.reason}`);
     }
 
     await log(`\n${formatAligned('🌿', 'Creating branch:', `${branchName} from ${baseBranch} (${branchSource})`)}`);
@@ -272,37 +224,23 @@ export async function createOrCheckoutBranch({ isContinueMode, prBranch, issueNu
     // Issue #1772: when a custom base branch is requested in fork mode, proactively copy it from
     // upstream to the fork before branch creation. The fork's `gh repo fork` snapshot may pre-date
     // upstream's custom branches, so we cannot assume origin already has the requested base.
-    if (argv.baseBranch && !prepareOnly) {
-      await proactivelySyncBaseBranchToFork({
-        baseBranch,
-        defaultBranch,
-        tempDir,
-        log,
-        formatAligned,
-        $,
-      });
+    const sync = { baseBranch, tempDir, log, formatAligned, $, prepareOnly };
+    const proactive = Boolean(argv.baseBranch && baseBranch !== defaultBranch && !prepareOnly);
+    const copied = proactive && (await ensureBaseBranchInFork({ ...sync, proactive }));
+    const checkout = source => $(branchGitOptions(tempDir))`git checkout -b ${branchName} ${source}`;
+    checkoutResult = await checkout(copied || `refs/remotes/origin/${baseBranch}`);
+    checkSetupTransfer(checkoutResult, 'branch creation');
+    if (!proactive && checkoutResult.code !== 0 && isMissingOriginBaseRefError(commandOutput(checkoutResult), baseBranch)) {
+      const fetched = await ensureBaseBranchInFork(sync);
+      if (fetched) checkoutResult = await checkout(fetched);
     }
-
-    // IMPORTANT: Don't use 2>&1 here as it can interfere with exit codes
-    // Git checkout -b outputs to stderr but that's normal
-    // Create branch from the specified base branch (origin/baseBranch)
-    checkoutResult = await $({ cwd: tempDir })`git checkout -b ${branchName} origin/${baseBranch}`;
-    checkoutResult = await retryBranchCreationFromUpstreamBase({
-      checkoutResult,
-      branchName,
-      baseBranch,
-      tempDir,
-      log,
-      formatAligned,
-      $,
-      prepareOnly,
-    });
   }
 
+  checkSetupTransfer(checkoutResult, 'branch checkout');
   if (checkoutResult.code !== 0) {
     const errorOutput = commandOutput(checkoutResult) || 'Unknown error';
     if (/index\.lock['"]?: File exists/i.test(errorOutput)) {
-      throw new Error('Git checkout blocked by index.lock. Check for an active Git writer before resuming. ' + errorOutput);
+      throw new Error('Git checkout blocked by index.lock. Check for an active Git writer before resuming. ' + setupDiagnostic(errorOutput));
     }
     await log('');
 
@@ -313,7 +251,7 @@ export async function createOrCheckoutBranch({ isContinueMode, prBranch, issueNu
         branchName,
         prNumber,
         errorOutput,
-        issueUrl: argv['issue-url'] || argv._[0],
+        issueUrl: argv['issue-url'] || argv._?.[0],
         owner,
         repo,
         tempDir,
@@ -345,9 +283,9 @@ export async function createOrCheckoutBranch({ isContinueMode, prBranch, issueNu
 
   // CRITICAL: Verify the branch was checked out and we switched to it
   await log(`${formatAligned('🔍', 'Verifying:', isContinueMode ? 'Branch checkout...' : 'Branch creation...')}`);
-  const verifyResult = await $({ cwd: tempDir })`git branch --show-current`;
+  const verifyResult = await $(branchGitOptions(tempDir))`git branch --show-current`;
 
-  if (verifyResult.code !== 0 || !verifyResult.stdout?.toString()) {
+  if (!completeGitOutput(verifyResult) || !verifyResult.stdout.toString().trim()) {
     await log('');
     await log(`${formatAligned('❌', 'BRANCH VERIFICATION FAILED', '')}`, { level: 'error' });
     await log('');
@@ -355,8 +293,8 @@ export async function createOrCheckoutBranch({ isContinueMode, prBranch, issueNu
     await log(`     Unable to verify branch after ${isContinueMode ? 'checkout' : 'creation'} attempt.`);
     await log('');
     await log('  🔧 Debug commands to try:');
-    await log(`     cd ${tempDir} && git branch -a`);
-    await log(`     cd ${tempDir} && git status`);
+    await log(`     cd ${shellQuote(tempDir)} && git branch -a`);
+    await log(`     cd ${shellQuote(tempDir)} && git status`);
     await log('');
     throw new Error('Branch verification failed');
   }

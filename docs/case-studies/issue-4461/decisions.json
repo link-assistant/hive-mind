@@ -42,6 +42,11 @@
     "reason": "Acknowledge all solve aliases before slow preflight and preserve the Docker inventory selection tested in issue-2917-docker. Only confirmed queue receipts move to queue handling.",
     "test": "tests/issue-4193-admission.test.mjs"
   },
+  "src/codex-state/limit-recovery.mjs": {
+    "digest": "d4ab8290faa670d8e2f54413",
+    "reason": "Expired evidence cannot authorize resume. Preserve the shared deadline during manual verification and project only validated quota fields from the persistent store.",
+    "test": "tests/issue-4446-recheck.test.mjs"
+  },
   "src/codex-state/maintenance/worker.mjs": {
     "digest": "8131455e6eac9890db266ae9",
     "reason": "Retry proven index damage once per copy and retain incompatible forks (issue-4461-index). Cap debug IPC timing samples at 64 per database.",
@@ -64,6 +69,11 @@
     "reason": "Only apply the listed backports on recognized launcher versions.",
     "test": "experiments/issue-4461/start-compat.sh",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
+  },
+  "src/hive-manager/task/health.mjs": {
+    "digest": "c168b085a421ccb7134e897f",
+    "reason": "Cross-check the worker phase, execution ownership, heartbeat, Docker state and pending claim before requesting a fresh check. A manager never claims a resume.",
+    "test": "tests/issue-4446-recheck.test.mjs"
   },
   "src/hive-manager/task/lib/action-evidence.mjs": {
     "digest": "77389a8b01f2241de71d53d2",

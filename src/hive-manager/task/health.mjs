@@ -31,12 +31,23 @@ export function joinHistory(rows, history) {
   }
   return rows;
 }
+// A session name alone can also match a replaced or finished execution.
+// Require fresh, consistent evidence from the bot, launcher and Docker.
+export function canRecheckQuota(rows, session, quota) {
+  const matches = rows.filter(row => row.session === session && row.id);
+  if (matches.length !== 1 || !quota.pending?.includes(session)) return false;
+  const [row] = matches;
+  return Boolean(row.execution && row.executionStatus === 'executing' && row.exitCode == null && !row.stale && !row.stop && row.status === 'running' && row.container === 'running' && row.tool === 'codex' && row.provider === 'codex' && ['waiting-limits', 'verifying'].includes(row.phase));
+}
+
 export async function taskHealth({ identifier, recheck, audit } = {}) {
   const snapshot = await createBotStateStore({ log: () => {} }).read();
   const { tasks, instance, intake } = snapshot.state;
   const age = time => (Number.isFinite(Date.parse(time)) ? Date.now() - Date.parse(time) : null);
   const probes = readProbeHealth(instance);
-  const stale = age(instance.heartbeatAt) === null || age(instance.heartbeatAt) > 2 * Number(instance.heartbeatMs || 60000);
+  const heartbeatAge = age(instance.heartbeatAt);
+  const heartbeatMs = Number(instance.heartbeatMs || 60000);
+  const stale = Boolean(instance.stoppedAt) || !Number.isFinite(heartbeatMs) || heartbeatMs <= 0 || heartbeatAge === null || heartbeatAge < 0 || heartbeatAge > 2 * heartbeatMs;
   const quota = await inspectQuotaWaits().catch(() => ({ error: 'unreadable' }));
   let executionStore = 'available';
   const records = await readExecutionStore().catch(error => {
@@ -100,8 +111,11 @@ export async function taskHealth({ identifier, recheck, audit } = {}) {
   for (const record of records || []) {
     const row = rows.find(t => t.execution === record.uuid);
     const fields = { execution: record.uuid, executionStatus: record.status, exitCode: record.exitCode };
-    if (row) Object.assign(row, fields);
-    else rows.push({ ...fields, session: record.options?.sessionName, source: 'execution' });
+    if (row) {
+      const session = record.options?.sessionName || record.sessionName;
+      if (row.executionStatus !== undefined || (session && session !== row.session)) row.stale = true;
+      Object.assign(row, fields);
+    } else rows.push({ ...fields, session: record.options?.sessionName, source: 'execution' });
   }
   joinHistory(rows, history);
   for (const row of rows) {
@@ -113,8 +127,7 @@ export async function taskHealth({ identifier, recheck, audit } = {}) {
     return matches;
   }
   if (recheck) {
-    const row = rows.find(t => t.session === recheck && t.id);
-    if (!row || stale || row.status !== 'running' || row.stop || row.container !== 'running' || !quota.pending?.includes(recheck)) throw new Error('No confirmed live quota wait eligible for recheck');
+    if (stale || !canRecheckQuota(rows, recheck, quota)) throw new Error('No confirmed live quota wait eligible for recheck');
     return { requested: await requestQuotaRecheck(recheck) };
   }
   const queued = rows.filter(row => row.preview);

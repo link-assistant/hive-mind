@@ -75,10 +75,6 @@
     "count": 1,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
-  "src/lib/github/pulls/auto-pr-fork-diagnostic.mjs": {
-    "count": 1,
-    "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
-  },
   "src/lib/github/pulls/auto-pr-placeholder.mjs": {
     "count": 7,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
@@ -123,10 +119,6 @@
     "count": 8,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
-  "src/lib/github/repositories/fork-detection.mjs": {
-    "count": 2,
-    "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
-  },
   "src/lib/github/repositories/fork-sync.mjs": {
     "count": 14,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler. Issue #4221: `$(QUIET_PROBE)` calls were invisible to the rule until then and are counted too."
@@ -160,7 +152,7 @@
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/github/repositories/repository.mjs": {
-    "count": 35,
+    "count": 34,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler. Issue #4221: `$(QUIET_PROBE)` calls were invisible to the rule until then and are counted too."
   },
   "src/lib/github/solve/restart-shared.mjs": {

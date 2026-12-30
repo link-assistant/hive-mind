@@ -2825,6 +2825,11 @@
     "reason": "Differentiate a provider capacity rejection from a scheduled job. A pending run with no job start is bounded separately.",
     "test": "tests/issue-4091-unstarted-ci-runs.test.mjs"
   },
+  "src/lib/github/ci/workflow-push-rejection.mjs": {
+    "digest": "eeb9c9af070a7948976c0813",
+    "reason": "The solver reports a GitHub workflow denial only after a bounded paginated file read. A partial list retains an unverified local warning without claiming non-delivery or repeating a post. A later listed file suppresses the warning.",
+    "test": "tests/issue-4461-fork-diagnostics.test.mjs"
+  },
   "src/lib/github/cli/create-github-release.mjs": {
     "digest": "57f6df0df2bdf076b8a07d01",
     "reason": "Create once from sanitized changelog and local commit, then verify the stored notes, name and tag commit. An existing formatted release is checked for equivalent description. Reconcile transport loss and reject noop writes, denials and moved tags.",
@@ -3141,6 +3146,11 @@
     "reason": "Bound GitHub input and response handling, reject partial GraphQL and missing cursors, verify stable issue identity while paging labels and require matching mutation receipts. Rate and transient retries use read semantics only on queries. Preserve complete labels before updating.",
     "test": "tests/issue-4461-organize.test.mjs"
   },
+  "src/lib/github/pulls/auto-pr-fork-diagnostic.mjs": {
+    "digest": "eb3e8f9abaf696b34561dc9c",
+    "reason": "A failed or partial local remote probe cannot prove absence. Emit a warning without disclosing URLs or raw errors and quote manual recovery arguments. This GitHub CLI hint does not apply to other providers.",
+    "test": "tests/issue-4461-fork-diagnostics.test.mjs"
+  },
   "src/lib/github/pulls/list-solution-drafts.mjs": {
     "digest": "bb7a88641bb99cc305b7e330",
     "reason": "Batch each repository under its own host. Absent and errored rows remain visibly unavailable and independent hosts continue. Only an observed empty list justifies reporting no PR.",
@@ -3195,6 +3205,11 @@
     "digest": "80560f50dccd3663e52532ad",
     "reason": "Direct, resumed and automatically discovered PRs need a verified source project before solving. A missing repository, invalid namespace, denial or revoked collaboration stops before writes. Read-only previews retain their bypass. Bot notices use the shared stop reporter.",
     "test": "tests/issue-4461-fork-evidence.test.mjs"
+  },
+  "src/lib/github/repositories/fork-detection.mjs": {
+    "digest": "1da5471b9d7fb87edae7ba8e",
+    "reason": "The auto-fork owner bounds role and policy reads. An unreadable response or unknown visibility cannot select a public fork. Keep GitHub installation grants distinct from user roles. A private read-only grant still honors the explicit provider forking policy.",
+    "test": "tests/issue-4461-fork-diagnostics.test.mjs"
   },
   "src/lib/github/repositories/git-auth-transport.mjs": {
     "digest": "46cd8419cc6604c66df3bfc3",

@@ -1,3 +1,6 @@
+import { completeGitOutput } from '../../git/verified-output.mjs';
+import { currentHost } from '../../git-hosting/context.mjs';
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 /**
  * Issue #3332: GitHub rejects a whole push that creates or updates
  * `.github/workflows/*` when the credential has no `workflows` permission
@@ -41,7 +44,7 @@ export const detectWorkflowPushRejection = (logText, { files = null } = {}) => d
 /** What a maintainer must change, by credential kind. */
 export const describeWorkflowPermissionFix = credential => (/GitHub App|integration/i.test(credential) ? 'grant the GitHub App "Workflows: read and write" (the default Actions GITHUB_TOKEN can never push workflows)' : 'give the token the `workflow` scope (`gh auth refresh -s workflow`)');
 
-export const buildWorkflowPushRejectedComment = ({ workflow, credential }) => [`⚠️ **${WORKFLOW_PUSH_REJECTED_MARKER}**`, '', `GitHub refused a push from this run because the ${credential} credential may not create or update \`${workflow}\` without the workflows permission. GitHub rejects the whole push, so the commits in it are not on this branch.`, '', `This is a credential problem, not a problem with the solution: ${describeWorkflowPermissionFix(credential)}, then rerun the solver or push the workflow yourself.`].join('\n');
+export const buildWorkflowPushRejectedComment = ({ workflow, credential }) => [`⚠️ **${WORKFLOW_PUSH_REJECTED_MARKER}**`, '', `GitHub refused a push from this run because the ${credential} credential may not create or update \`${workflow}\` without the workflows permission. The current PR file list omits this workflow. Check the branch before retrying.`, '', `To restore workflow access, ${describeWorkflowPermissionFix(credential)}. Then rerun the solver or push the workflow yourself.`].join('\n');
 
 /**
  * Report an unrecovered workflow push rejection on the pull request.
@@ -52,22 +55,26 @@ export const buildWorkflowPushRejectedComment = ({ workflow, credential }) => [`
  * @returns {Promise<{workflow: string, credential: string}|null>}
  */
 export const reportWorkflowPushRejection = async ({ owner, repo, prNumber, logText, $, log = async () => {} }) => {
-  if (!detectWorkflowPushRejections(logText).length) return null;
+  if (currentHost().name !== 'github' || !detectWorkflowPushRejections(logText).length) return null;
   let files = null;
   try {
     const result = await $({ mirror: false, capture: true, signal: AbortSignal.timeout(60_000) })`gh api repos/${owner}/${repo}/pulls/${prNumber}/files --paginate --jq ${'.[].filename'}`;
-    if (result?.code === 0) files = (result.stdout ?? '').toString().split('\n').filter(Boolean);
+    if (completeGitOutput(result)) files = (result.stdout ?? '').toString().split('\n').filter(Boolean);
   } catch {
     files = null;
   }
   const rejection = detectWorkflowPushRejection(logText, { files });
   if (!rejection) return null;
+  if (!files) {
+    await log(`⚠️ ${WORKFLOW_PUSH_REJECTED_MARKER}: delivery after rejection is unverified. Check the PR files before retrying.`, { level: 'warning' });
+    return rejection;
+  }
   await log(`\n⚠️  ${WORKFLOW_PUSH_REJECTED_MARKER}: the ${rejection.credential} credential cannot create or update ${rejection.workflow}; ${describeWorkflowPermissionFix(rejection.credential)}`, { level: 'warning' });
   try {
     const { ok, stderr } = (await postTrackedComment({ $, owner, repo, targetNumber: prNumber, body: buildWorkflowPushRejectedComment(rejection) })) || {};
-    if (!ok) await log(`  ⚠️  Could not post the workflow push notice: ${stderr || 'unknown error'}`, { level: 'warning' });
+    if (!ok) await log(`  ⚠️  Could not post the workflow push notice: ${diagnoseFailure('Workflow notice', { stderr }).message}`, { level: 'warning' });
   } catch (error) {
-    await log(`  ⚠️  Could not post the workflow push notice: ${error.message}`, { level: 'warning' });
+    await log(`  ⚠️  Could not post the workflow push notice: ${diagnoseFailure('Workflow notice', error).message}`, { level: 'warning' });
   }
   return rejection;
 };

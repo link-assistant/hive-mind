@@ -54,7 +54,7 @@ runTest('detectAllowForking calls gh api with allow_forking jq filter', () => {
 
 runTest('handleAutoForkOption probes allow_forking before failing on private repo', () => {
   const idxFail = forkDetectionContent.indexOf('Auto-fork failed - private repository without access and forking is disabled');
-  const idxProbe = forkDetectionContent.indexOf('await detectAllowForking(owner, repo)');
+  const idxProbe = forkDetectionContent.indexOf('await detectAllowForking(owner, repo, run)');
   if (idxProbe === -1) throw new Error('detectAllowForking is not awaited inside handleAutoForkOption');
   if (idxFail === -1) throw new Error('Updated failure reason for allow_forking=false case is missing');
   if (idxProbe > idxFail) throw new Error('allow_forking probe must run before the fatal exit');

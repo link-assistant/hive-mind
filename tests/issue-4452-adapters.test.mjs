@@ -626,3 +626,53 @@ test('TDLib rate limit and verification wait survive reconnect without treating 
   assert.equal(sends, 2);
   assert.equal(reads, 2);
 });
+
+test('teleproto channel delay, timeout and flood wait leave the cursor at the last committed page', async t => {
+  const { store, clock, options } = await fixture(t);
+  const { adapter } = accountFixture('teleproto', []);
+  const slow = Promise.withResolvers();
+  const calls = [];
+  adapter.invoke = async request => {
+    calls.push(request);
+    if (calls.length === 1) return slow.promise;
+    if (calls.length === 2) throw Object.assign(new Error('Timeout'), { code: -503, errorMessage: 'Timeout' });
+    if (calls.length === 3) throw Object.assign(new Error('wait'), { code: 420, errorMessage: 'FLOOD_WAIT', seconds: 8 });
+    return { _: 'updates.channelDifferenceEmpty', pts: 9 };
+  };
+  const sync = db => db.account(10, adapter).syncChannel({ channel: { channel_id: 123 }, pts: 7, normalize: m => ({ ...original, id: 'channel:123:' + m.id, chat: -1000000000123 }) });
+  const first = sync(store);
+  clock.time += 20000;
+  await assert.rejects(sync(store), /lease|busy|active|owner/);
+  slow.resolve({ _: 'updates.channelDifference', pts: 8, new_messages: [{ id: 8, peer_id: { channel_id: 123 } }], other_updates: [] });
+  await first;
+  await assert.rejects(sync(store), /Timeout/);
+  assert.equal(store.health().accounts.channels[0].fault, 'timeout');
+  await assert.rejects(sync(store), /wait/);
+  const next = await openIntake(options.dir, options);
+  t.after(() => next.close());
+  clock.time += 7999;
+  await assert.rejects(sync(next), /deferred/);
+  clock.time++;
+  await sync(next);
+  assert.equal(next.health().accounts.pending, 1);
+  assert.deepEqual(
+    calls.map(({ method, params }) => [method, params.pts, 'waitTime' in params]),
+    [7, 8, 8, 8].map(pts => ['updates.getChannelDifference', pts, false])
+  );
+});
+
+test('teleproto never replays an ambiguous send as a media download retry', async t => {
+  const { store } = await fixture(t);
+  const { adapter, parts } = accountFixture('teleproto', []);
+  const calls = [];
+  adapter.invoke = async request => {
+    calls.push(request.method);
+    throw Object.assign(new Error('Timeout'), { code: -503, errorMessage: 'Timeout' });
+  };
+  const client = store.account(10, adapter);
+  client.enqueue('write', [parts[0]]);
+  await client.recover();
+  await client.recover();
+  assert.equal(client.status('write').status, 'verify');
+  assert.deepEqual(calls, ['messages.sendMessage']);
+});

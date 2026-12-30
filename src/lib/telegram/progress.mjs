@@ -36,7 +36,25 @@ export async function beginProgress(ctx, text, options = {}, reply = safeReply, 
 export async function beginTaskProgress(ctx, text, options = {}, reply = safeReply, parent) {
   const sanitized = await sanitizeForPublication(text);
   const card = taskStatus(sanitized, buildTelegramFormattingFallbackText(sanitized, options).length > TELEGRAM_TEXT_LIMIT);
-  return beginProgress(ctx, card.text, { ...options, parse_mode: card.parse_mode }, reply, parent);
+  const checkedReply = async (context, body, extra) => {
+    // Capture the actual request after preflight or a formatting refusal.
+    // A plausible fallback is not evidence that we used that fallback.
+    let expected = { text: body, ...extra };
+    const target =
+      reply === safeReply
+        ? {
+            chat: context.chat,
+            reply(chunk, fields) {
+              expected = { text: chunk, ...fields };
+              return context.reply(chunk, fields);
+            },
+          }
+        : context;
+    const response = await reply(target, body, extra);
+    if (!matchesMessage(response, { ...expected, chat_id: context.chat.id }, false, 'sendMessage', context.botInfo?.id)) throw new Error('Invalid opening task card receipt');
+    return response;
+  };
+  return beginProgress(ctx, card.text, { ...options, parse_mode: card.parse_mode }, checkedReply, parent);
 }
 
 // Return a receipt for subsequent updates. Only a known refusal of the

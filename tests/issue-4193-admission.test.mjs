@@ -22,7 +22,7 @@ test('slow access checks, rejection, delegation and two queued targets do not sh
   const reply = async (_ctx, text, opts) => {
     events.push([deliveryContext.getStore()?.stage, ++counter, text]);
     assert.equal(opts.reply_to_message_id, 1);
-    return { message_id: counter, chat, message_thread_id: 12, reply_to_message: message };
+    return { text, message_id: counter, chat, message_thread_id: 12, reply_to_message: message };
   };
   const edit = async (_api, chatId, id, _, text) => {
     events.push([deliveryContext.getStore()?.stage, id, text]);

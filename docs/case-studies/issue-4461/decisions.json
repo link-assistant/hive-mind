@@ -185,8 +185,8 @@
     "test": "tests/bot-import-closure-3206.test.mjs"
   },
   "scripts/check-lifecycle-cases.mjs": {
-    "digest": "3b46677f2d6a0e88f64aa95b",
-    "reason": "Require one passing TAP record per lifecycle, tool, host, transport and fix checkpoint. A missing log, failed case, directive or duplicate cannot prove recovery. Require explicit admission, live progress, completion, stale receipt and cancellation cases. Include contradictory receipts for each account adapter and the direct reminder path in the enforced TAP cases.",
+    "digest": "fb353619cda9e1dba95075f7",
+    "reason": "Require one passing TAP record per lifecycle, tool, host, transport and fix checkpoint. A missing log, failed case, directive or duplicate cannot prove recovery. Require explicit admission, live progress, completion, stale receipt and cancellation cases. Include contradictory receipts for each account adapter and the direct reminder path in the enforced TAP cases. Enforce opening-card verification independently of later edits.",
     "test": "tests/issue-4461-inventory.test.mjs"
   },
   "scripts/check-network-recovery.sh": {
@@ -1809,8 +1809,8 @@
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/progress.mjs": {
-    "digest": "d977cf7fcf0f42747123a6c3",
-    "reason": "Classify interim edits as progress so a preflight card cannot settle an intake receipt. Record a replacement card only on a verified response. Task card edit refusal stays undelivered. Lookup results retain separate direct send recovery. Bound the initial card including localized formatting fallback.",
+    "digest": "34b3aba2a05714078a682130",
+    "reason": "Classify interim edits as progress so a preflight card cannot settle an intake receipt. Record a replacement card only on a verified response. Task card edit refusal stays undelivered. Lookup results retain separate direct send recovery. Bound the initial card including localized formatting fallback. Opening task cards verify the actual rendered chunk before storing its ID, including the fallback after a formatting refusal. A stale or missing result cannot become an edit target.",
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/rate-limit.mjs": {

@@ -6,6 +6,7 @@ import { defaultModels } from '../src/models/catalog.mjs';
 import { protocols } from '../src/lib/telegram/state/adapters.mjs';
 
 export const requiredCases = [
+  'only the exact opening task card or its actual formatting fallback can own later edits',
   'the first queued card cannot split on either long text or the formatting warning',
   ...['solve', 'fix'].map(command => command + ' progress uses one verified business card even for a long info block'),
   'oversized and Markdown-refused task outcomes only edit the original command reply',

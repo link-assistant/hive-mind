@@ -677,3 +677,24 @@ test('a failed stop acknowledgement cannot strand other matching attempts', asyn
   await assert.rejects(handlers.stop(ctx), error => error instanceof AggregateError && error.errors.length === 2);
   assert.match(calls[0], /two/);
 });
+
+test('only the exact opening task card or its actual formatting fallback can own later edits', async () => {
+  const { beginTaskProgress } = await import('../src/lib/telegram/progress.mjs');
+  let bound = 0;
+  let calls = 0;
+  const ctx = {
+    chat: { id: 12 },
+    message: { message_id: 18 },
+    intake: { progressCard: () => bound++ },
+    async reply(text, options) {
+      calls++;
+      if (calls === 2) throw new Error("400: Bad Request: can't parse entities");
+      return { message_id: 19, chat: this.chat, reply_to_message: this.message, ...receiptText({ text: calls === 1 ? 'stale' : text, ...options }) };
+    },
+  };
+  assert.equal((await beginTaskProgress(ctx, '*Starting*')).message_id, undefined);
+  assert.equal(bound, 0);
+  assert.equal((await beginTaskProgress(ctx, '*Starting*')).message_id, 19);
+  assert.equal(bound, 1);
+  assert.equal(calls, 3);
+});

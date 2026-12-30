@@ -892,7 +892,7 @@
   "src/lib/telegram/overrides-validation.mjs": "90729822555e5a0a image=1",
   "src/lib/telegram/peer-discovery.mjs": "dec967644f3ffeb0 bot=8 dependency=1 http=6 process=1",
   "src/lib/telegram/private-configuration.mjs": "c29c507d5eaed69a dependency=1 process=2",
-  "src/lib/telegram/progress.mjs": "453a37a2d8631a8a bot=16 http=1 identity=2",
+  "src/lib/telegram/progress.mjs": "5e1a99421a1f7b2a bot=20 http=1 identity=2",
   "src/lib/telegram/rate-limit.mjs": "6b9c9ce97d80cfed bot=19 dependency=2 http=3 identity=9 telemetry=1",
   "src/lib/telegram/show-limits.mjs": "0bed509e0662eac8 bot=2 http=2 identity=64",
   "src/lib/telegram/solve/admission.mjs": "55aae8f362f8f085 bot=7",

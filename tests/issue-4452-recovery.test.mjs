@@ -506,7 +506,7 @@ test('global formatting wrappers never turn a recovery card edit into a continua
       assert.equal(options.message_thread_id, undefined);
       edits.push(text);
       if (options.parse_mode) throw Object.assign(new Error("can't parse entities"), { response: { error_code: 400 } });
-      return { message_id: id, text, chat: { id: chat } };
+      return { message_id: id, text, message_thread_id: 7, chat: { id: chat } };
     },
   };
   installTelegramFormattingFallback(telegram);
@@ -544,4 +544,57 @@ test('a direct recovery edit must return the rendered card before it can be latc
   }
   card.text = 'done';
   assert.equal(await editTaskStatus(api, 12, 19, undefined, 'done'), card);
+});
+
+for (const command of ['solve', 'fix']) {
+  test(command + ' progress uses one verified business card even for a long info block', async () => {
+    const { reportSolveProgress, solveProgressLogLine } = await import('../src/lib/cli/solve/progress.mjs');
+    const { reportFixProgress, fixProgressLogLine } = await import('../src/lib/cli/fix/progress.mjs');
+    const report = command === 'fix' ? reportFixProgress : reportSolveProgress;
+    const readTail = async () => (command === 'fix' ? fixProgressLogLine({ phase: 'issue-created' }) : solveProgressLogLine({ phase: 'executing', at: new Date().toISOString() }));
+    const sessionInfo = { command, chatId: 12, messageId: 19, replyToMessageId: 18, messageThreadId: 7, businessConnectionId: 'desk', logPath: 'fixture', infoBlock: 'x'.repeat(5000) };
+    const calls = [];
+    let thread = 8;
+    const bot = {
+      telegram: {
+        editMessageText: async (chat, id, inline, text, options) => {
+          calls.push({ chat, id, text, options });
+          return { chat: { id: chat }, message_id: id, message_thread_id: thread, business_connection_id: 'desk', reply_to_message: { message_id: 18 }, ...receiptText({ text, ...options }) };
+        },
+        sendMessage: async () => calls.push('continuation'),
+      },
+    };
+    const tick = () => report({ bot, sessionName: 'session', sessionInfo, readTail });
+    assert.equal(await tick(), null, 'wrong topic must leave progress pending');
+    thread = 7;
+    assert.ok(await tick());
+    assert.equal(calls.length, 2);
+    for (const call of calls) {
+      assert.equal(call.id, 19);
+      assert.equal(call.options.business_connection_id, 'desk');
+      assert.equal(call.options.message_thread_id, undefined);
+      assert.ok(call.text.length <= 4096);
+    }
+  });
+}
+
+test('the first queued card cannot split on either long text or the formatting warning', async () => {
+  const { admissionProgress } = await import('../src/lib/telegram/solve/admission.mjs');
+  const replies = [];
+  const ctx = {
+    chat: { id: 12 },
+    message: { message_id: 18 },
+    async reply(text, options) {
+      replies.push({ text, options });
+      return { message_id: 19, chat: this.chat, reply_to_message: this.message, ...receiptText({ text, ...options }) };
+    },
+  };
+  for (const text of ['*start ' + 'x'.repeat(4080), 'Starting\n' + 'x'.repeat(4800)]) {
+    replies.length = 0;
+    const result = await admissionProgress(ctx, 'en').queued(text);
+    assert.equal(result.message_id, 19);
+    assert.equal(replies.length, 1);
+    assert.equal(replies[0].options.reply_to_message_id, 18);
+    assert.ok(replies[0].text.length <= 4096);
+  }
 });

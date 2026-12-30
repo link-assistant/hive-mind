@@ -19,6 +19,7 @@
  * @hive-mind-test-suite default
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import { isStopTargetRequester, updateQueueCardForCancellation, registerStartStopCommands } from '../src/lib/telegram/commands/telegram-start-stop-command.mjs';
 import { makeAsserts, makeStubBot, makeStopCtx as makeCtx, makeStopOptions as makeOptions } from './test-telegram-stop-helpers.mjs';
 
@@ -68,10 +69,9 @@ console.log('\n--- updateQueueCardForCancellation() ---');
     messageInfo: { chatId: -1001, messageId: 555 },
     ctx: {
       telegram: {
-        editMessageText: async (cId, mId, _x, text, opts) => {
+        editMessageText: withEditReceipt(async (cId, mId, _x, text, opts) => {
           editCalls.push({ cId, mId, text, opts });
-          return true;
-        },
+        }),
       },
     },
   };
@@ -155,10 +155,9 @@ function makeStubQueue({ items = [], processing = [] } = {}) {
   const queueCardEdits = [];
   const queueCardCtx = {
     telegram: {
-      editMessageText: async (cId, mId, _x, text, opts) => {
+      editMessageText: withEditReceipt(async (cId, mId, _x, text, opts) => {
         queueCardEdits.push({ cId, mId, text, opts });
-        return true;
-      },
+      }),
     },
   };
   const queue = makeStubQueue({

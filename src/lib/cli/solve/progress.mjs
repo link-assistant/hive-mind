@@ -20,9 +20,9 @@ import { checkoutStatus, checkoutPhases } from './checkout-progress.mjs';
  *
  * Kept free of GitHub/network imports so the Telegram bot can load it cheaply.
  */
-import { deliverProgress, observeDelivery } from '../../sessions/delivery.mjs';
+import { buildSessionNotificationOptions, deliverProgress, observeDelivery } from '../../sessions/delivery.mjs';
 import { readLogTailText } from '../../logging/bounded-read.mjs';
-import { safeEditMessageText } from '../../telegram/messages/telegram-safe-reply.mjs';
+import { editTaskStatus } from '../../telegram/messages/task-status.mjs';
 import { formatExecutingWorkSessionMessage } from '../../logging/work-session-formatting.mjs';
 import { t } from '../../i18n/i18n.mjs';
 
@@ -112,7 +112,7 @@ const progressKey = (event, now) => JSON.stringify([event.phase, event.resetAt, 
  * A known log may appear shortly after launch. Missing status evidence
  * must never supply a new execution marker or overwrite a current wait.
  */
-export async function reportSolveProgress({ bot, sessionName, sessionInfo, statusResult = null, verbose = false, readTail = readLogTailText, persist = () => {}, now = Date.now(), editMessage = safeEditMessageText } = {}) {
+export async function reportSolveProgress({ bot, sessionName, sessionInfo, statusResult = null, verbose = false, readTail = readLogTailText, persist = () => {}, now = Date.now(), editMessage = editTaskStatus } = {}) {
   try {
     if (!sessionInfo || !['solve', 'fix'].includes(sessionInfo.command) || sessionInfo.recoveryLifecycle) return null;
     const state = sessionInfo.solveProgress || {};
@@ -159,7 +159,7 @@ export async function reportSolveProgress({ bot, sessionName, sessionInfo, statu
     const locale = sessionInfo.locale || null;
     const message = formatSolveProgressMessage({ event, sessionName, sessionInfo, locale, now });
     if (!message || !bot?.telegram || !sessionInfo.messageId) return null;
-    const delivered = await deliverProgress(sessionInfo, now, () => editMessage(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, { locale, verbose }));
+    const delivered = await deliverProgress(sessionInfo, now, () => editMessage(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, { locale, ...buildSessionNotificationOptions(sessionInfo, verbose) }));
     if (!delivered) {
       sessionInfo.solveProgress = { ...state, pending: event, pendingHeader: formatSolveProgressStatus(event, { locale, now }) };
       persist();

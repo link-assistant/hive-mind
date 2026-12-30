@@ -5,6 +5,7 @@
  * refused with "Can't find end of the entity starting at byte offset 113" —
  * the underscore in `@anton_poroshin` opened an italic entity that never closed.
  */
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -17,10 +18,9 @@ function cardItem() {
     messageInfo: { chatId: -1002975819706, messageId: 42 },
     ctx: {
       telegram: {
-        editMessageText: async (chatId, messageId, _inline, text, options) => {
+        editMessageText: withEditReceipt(async (chatId, messageId, _inline, text, options) => {
           edits.push({ text, options });
-          return true;
-        },
+        }),
       },
     },
   };

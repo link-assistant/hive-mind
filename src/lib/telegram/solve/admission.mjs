@@ -3,7 +3,7 @@
 // target or the final summary. Intake must not record a placeholder as a
 // delivered command result while a launch is still pending.
 import { t } from '../../i18n/i18n.mjs';
-import { beginProgress, updateProgress } from '../progress.mjs';
+import { beginTaskProgress, updateProgress } from '../progress.mjs';
 import { safeReply } from '../messages/telegram-safe-reply.mjs';
 
 export function admissionProgress(ctx, locale, { reply = safeReply, edit } = {}) {
@@ -11,12 +11,12 @@ export function admissionProgress(ctx, locale, { reply = safeReply, edit } = {})
   const options = { fallbackLocale: locale };
   return {
     async checking() {
-      pending ??= await beginProgress(ctx, t('telegram.solve_checking', {}, { locale }), options, reply);
+      pending ??= await beginTaskProgress(ctx, t('telegram.solve_checking', {}, { locale }), options, reply);
     },
     async queued(text) {
       const card = pending;
       pending = null;
-      if (!card) return beginProgress(ctx, text, options, reply);
+      if (!card) return beginTaskProgress(ctx, text, options, reply);
       if (!card.message_id) return card;
       await updateProgress(ctx, card, text, options, { taskCard: true, edit, reply, stage: 'progress', signal: AbortSignal.timeout(5000) });
       return card;

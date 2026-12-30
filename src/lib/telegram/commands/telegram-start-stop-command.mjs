@@ -37,6 +37,7 @@ import { getTelegramCommandArgumentsText } from '../messages/telegram-command-te
 import { cleanNonPrintableChars, escapeMarkdown } from '../messages/telegram-markdown.mjs';
 // Issue #2166: every reply/edit in this module goes through the one send funnel
 // (validated, logged, plain-text fallback) even when a caller does not inject it.
+import { editTaskStatus } from '../messages/task-status.mjs';
 import { safeReply as defaultSafeReply, safeEditMessageText as defaultSafeEditMessageText } from '../messages/telegram-safe-reply.mjs';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -227,7 +228,7 @@ export function extractStopTarget(text, repliedTo) {
  * @returns {Promise<boolean>} true when the card was edited
  * @see https://github.com/link-assistant/hive-mind/issues/1783
  */
-export async function updateQueueCardForCancellation(item, url, tool, stopperName, { safeEditMessageText = defaultSafeEditMessageText, verbose = false } = {}) {
+export async function updateQueueCardForCancellation(item, url, tool, stopperName, { verbose = false } = {}) {
   if (!item || !item.messageInfo || !item.ctx) return false;
   const toolSuffix = tool ? ` from \`${tool}\` queue` : '';
   // Issue #2571: `@anton_poroshin` opened an italic entity that never closed, so
@@ -237,10 +238,8 @@ export async function updateQueueCardForCancellation(item, url, tool, stopperNam
   const text = `🗑 *Cancelled*\n\n${escapeMarkdown(url)}\n\nRemoved${toolSuffix}${stopperSuffix} via /stop.`;
   try {
     const { chatId, messageId } = item.messageInfo;
-    // Issue #2166: go through the shared safe funnel when the caller provides
-    // it, so a card whose URL contains Markdown-significant characters is
-    // still updated (as plain text) instead of failing silently.
-    await safeEditMessageText(item.ctx.telegram, chatId, messageId, undefined, text, { verbose });
+    const message = item.ctx.message;
+    await editTaskStatus(item.ctx.telegram, chatId, messageId, undefined, text, { verbose, business_connection_id: message?.business_connection_id, message_thread_id: item.messageInfo.messageThreadId ?? message?.message_thread_id });
     // Match the consumer's contract: once a card reaches a terminal state we
     // forget the message coordinates so nothing else tries to edit it.
     item.messageInfo = null;
@@ -618,7 +617,7 @@ export function registerStartStopCommands(bot, options) {
       if (queueItem) {
         if (!(await authorizeTargetedStop(ctx, 'URL', { queueItem }))) return;
         if (!queue.cancel(name)) return safeReply(ctx, 'Task already starting. Use its session ID.');
-        await updateQueueCardForCancellation(queueItem, queueItem.url, queueItem.tool, ctx.from?.username, { safeEditMessageText, verbose: VERBOSE });
+        await updateQueueCardForCancellation(queueItem, queueItem.url, queueItem.tool, ctx.from?.username, { verbose: VERBOSE });
         return safeReply(ctx, `Cancelled \`${name}\` (${escapeMarkdown(taskOperation(queueItem))}).`);
       }
     }
@@ -677,7 +676,7 @@ export function registerStartStopCommands(bot, options) {
             queued.map(async queueItem => {
               if (!(await authorizeTargetedStop(ctx, 'URL', { queueItem }))) return;
               if (queue.cancel(queueItem.id)) {
-                await updateQueueCardForCancellation(queueItem, queueItem.url, queueItem.tool, ctx.from?.username, { safeEditMessageText, verbose: VERBOSE });
+                await updateQueueCardForCancellation(queueItem, queueItem.url, queueItem.tool, ctx.from?.username, { verbose: VERBOSE });
                 await safeReply(ctx, `Cancelled \`${queueItem.id}\` for ${escapeMarkdown(queueItem.url)}.`);
               } else if (UUID_RE.test(queueItem.sessionName)) await runStopIsolatedSessionFlow(ctx, queueItem.sessionName);
               else await safeReply(ctx, `Cannot stop \`${queueItem.id}\` without an isolated session.`);
@@ -758,7 +757,7 @@ export function registerStartStopCommands(bot, options) {
         // coordinates on the item itself when the card was first posted —
         // see telegram-bot.mjs where `item.messageInfo` is wired up.
         const stopperName = ctx.from?.username ? `@${ctx.from.username}` : ctx.from?.first_name || `user ${ctx.from?.id}`;
-        await updateQueueCardForCancellation(lookup.item, url, lookup.tool, stopperName, { safeEditMessageText, verbose: VERBOSE });
+        await updateQueueCardForCancellation(lookup.item, url, lookup.tool, stopperName, { verbose: VERBOSE });
 
         await safeReply(ctx, `🗑 Removed queued task for ${shownUrl}${toolLabel}.`, {
           parse_mode: 'Markdown',

@@ -38,7 +38,7 @@ export async function editTaskStatus(telegram, chatId, messageId, inlineMessageI
     // The global formatting wrapper can split messages. We already applied
     // publication filtering and own the single permitted plain-text retry.
     const response = await deliveryContext.run({ ...deliveryContext.getStore(), formatted: true }, () => telegram.editMessageText(chatId, messageId, inlineMessageId, card.text, extra));
-    if (!matchesMessage(response, { ...card, chat_id: chatId, message_id: messageId, business_connection_id: extra.business_connection_id }, true, 'editMessageText')) throw new Error('Invalid Telegram task receipt');
+    if (!matchesMessage(response, { ...card, chat_id: chatId, message_id: messageId, message_thread_id: options.message_thread_id, business_connection_id: extra.business_connection_id }, true, 'editMessageText')) throw new Error('Invalid Telegram task receipt');
     return response;
   };
   try {

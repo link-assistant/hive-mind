@@ -115,13 +115,13 @@ export function buildExecuteAndUpdateMessage(deps) {
   return async function executeAndUpdateMessage(ctx, startingMessage, commandName, args, infoBlock, perCommandIsolation = null, tool = DEFAULT_TOOL, urlContext = null, { showLimits = false, limitsAtStart = null, locale = null, commandAlias = null } = {}) {
     const messageThreadId = startingMessage.message_thread_id ?? ctx.message?.message_thread_id ?? null;
     const safeEdit = async text => {
-      await updateProgress(ctx, startingMessage, text, { verbose: VERBOSE, ...(messageThreadId != null && { message_thread_id: messageThreadId }) });
+      await updateProgress(ctx, startingMessage, text, { verbose: VERBOSE, ...(messageThreadId != null && { message_thread_id: messageThreadId }) }, { taskCard: true });
       if (sessionInfo && startingMessage.message_id) sessionInfo.messageId = startingMessage.message_id;
     };
     const requesterUserId = ctx.from?.id ?? null; // Issue #1688: suppress duplicate /subscribe DM
     // #1927 review follow-up: persist the full args so a killed /solve can be
     //   resumed with its exact original invocation + `--resume <lastSessionId>`.
-    const baseSessionInfo = { chatId: ctx.chat.id, messageId: startingMessage.message_id, ...(!startingMessage.message_id && ctx.message?.message_id && { replyToMessageId: ctx.message.message_id }), messageThreadId, startTime: new Date(), url: args[0], command: commandName, commandAlias, tool, infoBlock, urlContext, requesterUserId, showLimits, limitsAtStart, locale, args: Array.isArray(args) ? [...args] : undefined }; // #594: showLimits/limitsAtStart
+    const baseSessionInfo = { chatId: ctx.chat.id, messageId: startingMessage.message_id, ...(ctx.message?.message_id && { replyToMessageId: ctx.message.message_id }), ...(ctx.message?.business_connection_id && { businessConnectionId: ctx.message.business_connection_id }), messageThreadId, startTime: new Date(), url: args[0], command: commandName, commandAlias, tool, infoBlock, urlContext, requesterUserId, showLimits, limitsAtStart, locale, args: Array.isArray(args) ? [...args] : undefined }; // #594: showLimits/limitsAtStart
     const iso = await resolveIsolation(perCommandIsolation, ISOLATION_BACKEND, isolationRunner, VERBOSE);
     let result, sessionInfo;
     let session = iso ? iso.runner.generateSessionId() : null;

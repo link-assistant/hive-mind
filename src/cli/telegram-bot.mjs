@@ -349,7 +349,7 @@ const executeWorkSession = buildExecuteAndUpdateMessage({ sessionStore, signal: 
 let otherDirectLaunches = 0;
 async function executeAndUpdateMessage(ctx, startingMessage, command, ...args) {
   if (instanceState?.isIntakePaused()) {
-    await updateProgress(ctx, startingMessage, getStoppedChatRejectMessage(ctx.chat.id, `/${command}`));
+    await updateProgress(ctx, startingMessage, getStoppedChatRejectMessage(ctx.chat.id, `/${command}`), {}, { taskCard: true });
     return;
   }
   otherDirectLaunches++;
@@ -409,7 +409,7 @@ bot.command('help', async ctx => {
 });
 
 const { admissionProgress } = await import('../lib/telegram/solve/admission.mjs');
-const { beginProgress, updateProgress, runLookup } = await import('../lib/telegram/progress.mjs');
+const { beginTaskProgress, updateProgress, runLookup } = await import('../lib/telegram/progress.mjs');
 // Issue #3206: /limits and /version wait on usage APIs and CLI --version calls, so they run outside the update loop.
 bot.command(
   'limits',
@@ -522,7 +522,7 @@ async function submitWork(ctx, message, command, args, infoBlock, perCommandIsol
   const queue = ensureQueueExecuteCallback(getSolveQueue({ verbose: VERBOSE }));
   const url = urlContext.normalized;
   const locale = resolveLocaleFromTelegramCtx(ctx);
-  const edit = text => updateProgress(ctx, message, text);
+  const edit = text => updateProgress(ctx, message, text, {}, { taskCard: true });
   const operation = taskOperation({ command, args });
   const release = launchingUrls.claim(taskKey(url, operation));
   if (!release) return edit(`Already starting ${escapeMarkdown(operation)} for ${escapeMarkdown(url)}`);
@@ -999,7 +999,7 @@ async function handleHiveCommand(ctx) {
   if (hiveShowLimits) ({ infoBlock, limitsAtStart: hiveLimitsAtStart } = await captureStartSnapshotAndAppend({ infoBlock, tool: hiveTool, verbose: VERBOSE, limitsLib, commandLabel: '/hive', locale: hiveLocale }));
 
   if (await delegation.delegate('hive', injectLanguageIfMissing(args, hiveLocale), text => safeReply(ctx, text, { reply_to_message_id: ctx.message.message_id }))) return;
-  const startingMessage = await beginProgress(ctx, formatStartingWorkSessionMessage({ infoBlock, locale: hiveLocale }), { reply_to_message_id: ctx.message.message_id });
+  const startingMessage = await beginTaskProgress(ctx, formatStartingWorkSessionMessage({ infoBlock, locale: hiveLocale }), { reply_to_message_id: ctx.message.message_id });
   // Issue #378: propagate user's effective Telegram locale to the spawned hive session.
   const hiveArgsWithLocale = injectLanguageIfMissing(args, hiveLocale);
   await executeAndUpdateMessage(ctx, startingMessage, 'hive', hiveArgsWithLocale, infoBlock, effectiveHiveIsolation, hiveTool, null, { showLimits: hiveShowLimits, limitsAtStart: hiveLimitsAtStart, locale: hiveLocale });

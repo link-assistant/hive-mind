@@ -527,7 +527,7 @@ function stopDeliveryOptions(bot, sessionName, sessionInfo, options, verbose) {
     record: stopOutcome => notifySessionCompletionListeners({ sessionName, rootSessionName: sessionInfo.rootSessionName, stopOutcome, reconciled: true }),
     edit: async text => {
       try {
-        await editTaskStatus(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, text, { locale: sessionInfo.locale, verbose });
+        await editTaskStatus(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, text, { locale: sessionInfo.locale, ...buildSessionNotificationOptions(sessionInfo, verbose) });
       } catch (error) {
         if (!isMessageAlreadyUpdatedError(error)) throw error;
       }

@@ -1,9 +1,10 @@
-import { editTaskStatus } from './messages/task-status.mjs';
+import { sanitizeForPublication } from '../logging/sanitize/token-sanitization.mjs';
+import { editTaskStatus, taskStatus } from './messages/task-status.mjs';
 import { matchesMessage } from './state/receipt-proof.mjs';
 import { networkFailure } from '../network/policy.mjs';
 import { t, resolveLocaleFromTelegramCtx } from '../i18n/i18n.mjs';
 import { deliveryContext, deliveryId, deliveryOutcome, recordDelivery } from './delivery.mjs';
-import { safeReply, safeSendMessage, safeEditMessageText, isTelegramMessageNotModifiedError } from './messages/telegram-safe-reply.mjs';
+import { buildTelegramFormattingFallbackText, TELEGRAM_TEXT_LIMIT, safeReply, safeSendMessage, safeEditMessageText, isTelegramMessageNotModifiedError } from './messages/telegram-safe-reply.mjs';
 
 function route(ctx) {
   const thread = ctx.message?.message_thread_id;
@@ -28,6 +29,14 @@ export async function beginProgress(ctx, text, options = {}, reply = safeReply, 
     recordDelivery('progress', deliveryOutcome(error), { error, id, started });
   }
   return receipt;
+}
+
+// Even a short enough Markdown card can overflow when the localized
+// formatting warning is added. Start in plain text in that case.
+export async function beginTaskProgress(ctx, text, options = {}, reply = safeReply, parent) {
+  const sanitized = await sanitizeForPublication(text);
+  const card = taskStatus(sanitized, buildTelegramFormattingFallbackText(sanitized, options).length > TELEGRAM_TEXT_LIMIT);
+  return beginProgress(ctx, card.text, { ...options, parse_mode: card.parse_mode }, reply, parent);
 }
 
 // Return a receipt for subsequent updates. Only a known refusal of the

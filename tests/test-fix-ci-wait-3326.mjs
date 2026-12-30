@@ -7,6 +7,7 @@
  * @hive-mind-test-suite default
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'assert/strict';
 import { FIX_CI_WAIT_DEFAULT_TIMEOUT_MINUTES, partitionFixArgs } from '../src/lib/cli/fix/args.mjs';
 import { buildCiWaitResultComment, commentCiWaitResult, selectPendingRuns, waitForDefaultBranchCi } from '../src/lib/github/fix/ci-wait.mjs';
@@ -255,10 +256,9 @@ function createMockBot() {
   return {
     edits,
     telegram: {
-      editMessageText: async (chatId, messageId, inlineId, text, extra) => {
+      editMessageText: withEditReceipt(async (chatId, messageId, inlineId, text, extra) => {
         edits.push({ chatId, messageId, text, extra });
-        return true;
-      },
+      }),
     },
   };
 }

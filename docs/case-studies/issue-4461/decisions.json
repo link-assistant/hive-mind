@@ -369,8 +369,8 @@
     "test": "tests/issue-4461-gate.test.mjs"
   },
   "src/cli/telegram-bot.mjs": {
-    "digest": "0139f2049de4b87a84b03a06",
-    "reason": "Acknowledge aliases before slow admission and retain Docker selection. On supervised shutdown report a failed final queue checkpoint to the controller. The checkpoint is exercised by test-issue-4143-state-recovery.test.mjs.",
+    "digest": "16ae7e633314d9a3de232892",
+    "reason": "Acknowledge aliases before slow admission and retain Docker selection. On supervised shutdown report a failed final queue checkpoint to the controller. The checkpoint is exercised by test-issue-4143-state-recovery.test.mjs. Direct hive admission and queue conflicts must update the initial card without a continuation send.",
     "test": "tests/issue-4452-controller.test.mjs"
   },
   "src/cli/telegram-intake.mjs": {
@@ -1758,10 +1758,25 @@
     "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression.",
     "test": "tests/issue-4258-merge-blockers.test.mjs"
   },
+  "src/lib/telegram/commands/telegram-fix-command.mjs": {
+    "digest": "1d10ea40910810b89f8bd6fa",
+    "reason": "Parser rejection, option suggestions and model validation precede launch. Preserve argument order for admitted work and bound the initial status including the possible Markdown warning.",
+    "test": "tests/issue-4452-recovery.test.mjs"
+  },
   "src/lib/telegram/commands/telegram-limits-command.mjs": {
     "digest": "6e05cc513191958f4cc36864",
     "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails.",
     "test": "tests/issue-4461-limits.test.mjs"
+  },
+  "src/lib/telegram/commands/telegram-start-stop-command.mjs": {
+    "digest": "19af8cb3e4b515bf413a130a",
+    "reason": "Cancellation must be authorized before mutation. Confirm the rendered Telegram card with its topic and business connection before dropping its address. A failed edit does not reverse a cancellation or send a second card.",
+    "test": "tests/issue-2571-cancel-card-markdown.test.mjs"
+  },
+  "src/lib/telegram/commands/telegram-task-command.mjs": {
+    "digest": "dc190734cc335f81cfc106c5",
+    "reason": "Repository issue creation errors update the creation notice. Invalid task options or models must return before admission. A task with a session gets a bounded initial card with its original route, separate from the repository issue result.",
+    "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/isolation.mjs": {
     "digest": "ef33ce8780fa1e1d1865069d",
@@ -1774,13 +1789,13 @@
     "test": "tests/issue-4461-limits.test.mjs"
   },
   "src/lib/telegram/messages/task-status.mjs": {
-    "digest": "457809b24c633c3854946fe3",
-    "reason": "Cap the sanitized task card before dispatch and retry a parse refusal once as a plain edit. No continuation or send fallback. Direct progress, pause and recovery edits verify the bounded rendered card and immutable target before latching. A stale, boolean or partial response cannot advance delivery.",
+    "digest": "4d4212e128cebcca3a77591d",
+    "reason": "Cap the sanitized task card before dispatch and retry a parse refusal once as a plain edit. No continuation or send fallback. Direct progress, pause and recovery edits verify the bounded rendered card and immutable target before latching. A stale, boolean or partial response cannot advance delivery. Require the saved topic on returned edits, without forwarding the send-only topic option to the API.",
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/messages/telegram-command-execution.mjs": {
     "digest": "7e01551ee87295008699e762",
-    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup.",
+    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup. Keep the command and business IDs for recovery even if the starting message exists. Rejected edits cannot create extra task messages.",
     "test": "tests/issue-4461-gate.test.mjs"
   },
   "src/lib/telegram/messages/telegram-command-routing.mjs": {
@@ -1794,8 +1809,8 @@
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/progress.mjs": {
-    "digest": "27f0e1556cdcd46e98785140",
-    "reason": "Classify interim edits as progress so a preflight card cannot settle an intake receipt. Record a replacement card only on a verified response. Task card edit refusal stays undelivered. Lookup results retain separate direct send recovery.",
+    "digest": "d977cf7fcf0f42747123a6c3",
+    "reason": "Classify interim edits as progress so a preflight card cannot settle an intake receipt. Record a replacement card only on a verified response. Task card edit refusal stays undelivered. Lookup results retain separate direct send recovery. Bound the initial card including localized formatting fallback.",
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/rate-limit.mjs": {
@@ -1919,8 +1934,8 @@
     "test": "tests/issue-4461-intake.test.mjs"
   },
   "src/lib/telegram/task-pause-display.mjs": {
-    "digest": "4d743bdb8afd201fb128ba4f",
-    "reason": "Pause state edits use the same single task card. Preserve separate timed pause alerts.",
+    "digest": "3df383011aa0356e3a69ff71",
+    "reason": "Pause state edits use the same single task card. Preserve separate timed pause alerts. Validate the topic before advancing the pause state.",
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/memory-check.mjs": {

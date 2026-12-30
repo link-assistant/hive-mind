@@ -1,4 +1,4 @@
-import { rememberFloodWait } from './delivery.mjs';
+import { buildSessionNotificationOptions, rememberFloodWait } from './delivery.mjs';
 import { currentProgress } from './current-progress.mjs';
 import { cloudItems } from '../git-hosting/hosts.mjs';
 /**
@@ -151,7 +151,7 @@ export async function reportLivePullRequestLink({ lookupIssue = lookupPullReques
       try {
         const recovery = sessionInfo.recoveryLifecycle;
         const message = recovery ? [sessionInfo.recoveryContext?.restart, (await import('./recovery-lifecycle.mjs')).formatRecoveryLifecycle({ ...recovery, sessionName, executionUuid: sessionInfo.executionUuid, at: new Date(now).toISOString() }), sessionInfo.recoveryContext?.note, sessionInfo.recoveryContext?.diagnostics, sessionInfo.infoBlock].filter(Boolean).join('\n\n') : formatLivePullRequestMessage({ sessionName, sessionInfo });
-        await editMessage(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, { locale: sessionInfo.locale || null, verbose });
+        await editMessage(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, { locale: sessionInfo.locale || null, ...buildSessionNotificationOptions(sessionInfo, verbose) });
       } catch (error) {
         if (!/message is not modified/i.test(error?.message || '')) {
           rememberFloodWait(sessionInfo, error, now);

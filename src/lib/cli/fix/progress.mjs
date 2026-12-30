@@ -12,9 +12,9 @@
  *
  * Kept free of GitHub/network imports so the Telegram bot can load it cheaply.
  */
-import { deliverProgress } from '../../sessions/delivery.mjs';
+import { buildSessionNotificationOptions, deliverProgress } from '../../sessions/delivery.mjs';
 import { readLogTailText } from '../../logging/bounded-read.mjs';
-import { safeEditMessageText } from '../../telegram/messages/telegram-safe-reply.mjs';
+import { editTaskStatus } from '../../telegram/messages/task-status.mjs';
 import { formatExecutingWorkSessionMessage, insertInfoBlockUrlLine } from '../../logging/work-session-formatting.mjs';
 import { escapeMarkdown } from '../../telegram/messages/telegram-markdown.mjs';
 import { t } from '../../i18n/i18n.mjs';
@@ -202,7 +202,7 @@ export async function reportFixProgress({ bot, sessionName, sessionInfo, statusR
     const infoBlock = addFixIssueToInfoBlock(sessionInfo.infoBlock, event.issueUrl, { locale });
     const message = formatFixProgressMessage({ event, sessionName, sessionInfo: { ...sessionInfo, infoBlock }, locale });
     if (!message || !bot?.telegram || !sessionInfo.messageId) return null;
-    const delivered = await deliverProgress(sessionInfo, now, () => safeEditMessageText(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, { locale, verbose }));
+    const delivered = await deliverProgress(sessionInfo, now, () => editTaskStatus(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, { locale, ...buildSessionNotificationOptions(sessionInfo, verbose) }));
     if (!delivered) {
       sessionInfo.fixProgress = { ...state, pending: event, pendingHeader: formatFixProgressStatus(event, { locale }) };
       persist();

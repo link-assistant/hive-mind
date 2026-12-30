@@ -40,7 +40,7 @@ export async function deliverProgress(info, now, edit) {
   }
 }
 
-/** Preserve a forum topic when completion text overflows into follow-up messages. */
+/** Keep the business connection and topic for both delivery and receipt verification. */
 export function buildSessionNotificationOptions(sessionInfo, verbose = false) {
   const options = { verbose };
   if (sessionInfo?.businessConnectionId) options.business_connection_id = sessionInfo.businessConnectionId;

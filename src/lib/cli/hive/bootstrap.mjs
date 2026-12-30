@@ -28,5 +28,5 @@ export function withTimeout(promise, timeoutMs, operation) {
  * @returns {boolean}
  */
 export function isDirectExecution(argvPath, moduleUrl) {
-  return argvPath === fileURLToPath(moduleUrl) || (argvPath && (argvPath.includes('/hive') || argvPath.endsWith('hive')));
+  return argvPath === fileURLToPath(moduleUrl);
 }

@@ -55,6 +55,7 @@ export function scan(file, source, report) {
         const record = kind => add(node.loc.start.line, kind, source.slice(node.start, node.end));
         if (node.type === 'CatchClause') record(node.body.body.length ? 'catch' : 'emptyCatch');
         if (node.type === 'ThrowStatement') record('throw');
+        if (node.type === 'AssignmentExpression' && node.left.object?.name === 'process' && (node.left.property?.name ?? node.left.property?.value) === 'exitCode') record('exitCode');
         if (node.type === 'ReturnStatement' && (!node.argument || /^(?:false|null|undefined|\[\s*\]|\{\s*\}|''|"")$/.test(source.slice(node.argument.start, node.argument.end)))) record('emptyReturn');
         if (node.type === 'LogicalExpression' && ['??', '||'].includes(node.operator)) record('fallback');
         if (node.type === 'UnaryExpression' && node.operator === 'void') record('detached');

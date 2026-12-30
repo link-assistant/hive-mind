@@ -10,7 +10,8 @@ import '../lib/docker/isolation/task-exec.mjs';
 import { ensureUseM } from '../lib/runtime/modules/use-m-bootstrap.mjs';
 import { wrapDollarWithGhRetry, execGhWithRetry } from '../lib/github/rate-limit.mjs'; // rate-limit marker (#1726). execGhWithRetry adds transient-network retry (#1756).
 import { normalizeRouting } from '../orchestrator/lib/options.mjs';
-const earlyArgs = process.argv.slice(2);
+const isRunningDirectly = import.meta.main ?? isDirectExecution(process.argv[1], import.meta.url);
+const earlyArgs = isRunningDirectly ? process.argv.slice(2) : [];
 if (earlyArgs.includes('--version')) {
   const { getVersion } = await import('../lib/version/index.mjs');
   try {
@@ -53,7 +54,6 @@ import { resolveDockerImageReclaimMode } from '../lib/docker/image-reclaim.mjs';
 import { HiveRunReport, HIVE_EXISTING_PRS_HINT } from '../lib/cli/hive/run-outcome.mjs';
 import { EXIT_CODE_SOLVE_NO_CHANGES } from '../lib/cli/solve/exit-codes.mjs';
 import { lookupOwnerType, openIssuesCommand, labeledIssuesSearch } from '../lib/github/hive/search.mjs'; // issue #4221: keep read-only probe answers out of the attached log
-const isRunningDirectly = isDirectExecution(process.argv[1], import.meta.url);
 if (isRunningDirectly) {
   console.log('🐝 Hive Mind - AI-powered issue solver');
   console.log('   Initializing...');

@@ -29,10 +29,11 @@ test('distinguish rejections, fallback, empty outcomes, detached work and exit w
  return null;
  }
  const fallback = res ?? 'private-value';
+ process.exitCode = result;
  process.exit(2);`,
     signal => signals.push(signal)
   );
-  for (const kind of ['emptyCatch', 'detached', 'rejection', 'emptyReturn', 'fallback', 'exit']) assert.ok(summary.includes(kind + '=1'));
+  for (const kind of ['emptyCatch', 'detached', 'rejection', 'emptyReturn', 'fallback', 'exit', 'exitCode']) assert.ok(summary.includes(kind + '=1'));
   assert.doesNotMatch(JSON.stringify(signals), /private-value/);
 });
 test('fingerprint transitive packages and require upstream ownership for backports', () => {

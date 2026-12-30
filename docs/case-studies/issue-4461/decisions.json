@@ -1747,6 +1747,11 @@
     "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails.",
     "test": "tests/issue-4461-limits.test.mjs"
   },
+  "src/orchestrator/lib/sidecar.mjs": {
+    "digest": "4af1513d0d97125c3c9e0f96",
+    "reason": "Propagate inaccessible mounts. Scope Telegram restart by exact name, label and Docker ID. Wait for removal and retry only confirmed same-owner rejection. Uncertain launch or changed owner stops replacement. Local startup requires a successful readiness probe, and Telegram wait failures close the service.",
+    "test": "tests/issue-4461-sidecar.test.mjs"
+  },
   "src/orchestrator/lib/telegram.mjs": {
     "digest": "68d3327d4cd78bbe40f8df49",
     "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails.",

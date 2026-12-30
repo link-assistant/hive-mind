@@ -954,7 +954,7 @@
   "src/models/index.mjs": "6020fbcccb0c55fe agent=1 attachment=6 dependency=2 hosting=3 http=8 identity=10 package=1 process=2",
   "src/orchestrator/lib/client.mjs": "8c0090cee64cfc35 dependency=2 hosting=6 http=4 identity=2",
   "src/orchestrator/lib/server.mjs": "2ad6c9484c42b779 agent=2 bot=7 dependency=3 hosting=1 http=1 identity=9 manager=2",
-  "src/orchestrator/lib/sidecar.mjs": "c5c96da38a17d40b bot=14 dependency=7 hosting=6 image=12 process=2",
+  "src/orchestrator/lib/sidecar.mjs": "5864b74aaa639978 bot=18 dependency=7 hosting=6 image=10 process=2",
   "src/orchestrator/lib/telegram.mjs": "035d3162a913fb24 bot=5 hosting=3 http=2 identity=3 manager=15",
   "src/orchestrator/lib/workers.mjs": "709eb17920b6b885 dependency=3 process=3",
   "src/recovery/attach-log.mjs": "3833561fb07a47fc attachment=2 dependency=1",

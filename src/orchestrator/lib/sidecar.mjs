@@ -15,7 +15,10 @@ import { clientFor } from './client.mjs';
 const present = path =>
   access(path).then(
     () => true,
-    () => false
+    error => {
+      if (error.code === 'ENOENT') return false;
+      throw error;
+    }
   );
 const docker = promisify(execFile);
 const instance = process.env.HIVE_ORCHESTRATOR_INSTANCE || hostname();
@@ -100,19 +103,56 @@ export async function localClient(start) {
   return starting;
 }
 
+// A killed root can leave its old bot polling on a host socket. Docker stop
+// can return before --rm releases the name. Never stop a replacement by name.
+export async function launchTelegramSidecar(plan, listening, { run = docker, delay = sleep } = {}) {
+  const owner = async () => {
+    const { stdout } = await run('docker', ['ps', '--all', '--no-trunc', '--filter', `label=${telegramOwner}=${instance}`, '--format', '{{.ID}} {{.Names}} {{.State}}'], { timeout: 5000 });
+    for (const line of stdout.trim().split('\n')) {
+      const [id, name, state] = line.split(' ');
+      if (name !== plan.name) continue;
+      if (!/^[a-f0-9]{64}$/.test(id) || !state) throw new Error('Invalid Telegram sidecar identity');
+      return { id, state };
+    }
+    return null;
+  };
+  if (!listening()) return null;
+  const previous = await owner();
+  if (previous && !['exited', 'dead', 'removing'].includes(previous.state) && listening()) {
+    try {
+      await run('docker', ['stop', previous.id], { timeout: 30000 });
+    } catch (error) {
+      if (error.stderr?.trim() !== `Error response from daemon: No such container: ${previous.id}`) throw error;
+    }
+  }
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if (attempt) await delay(250);
+    if (!listening()) return null;
+    if (previous) {
+      const current = await owner();
+      if (current && current.id !== previous.id) throw new Error('Telegram sidecar owner changed during removal');
+      if (current) continue;
+    }
+    if (!listening()) return null;
+    try {
+      const { stdout } = await run('docker', plan.args, { env: plan.env });
+      const id = stdout.trim();
+      if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('Unconfirmed Telegram sidecar launch');
+      return id;
+    } catch (error) {
+      // A late name conflict is proof of rejection only for the exact old
+      // container. A lost reply or a competing owner must never be replayed.
+      if (!previous || !error.stderr?.includes(`Conflict. The container name "/${plan.name}" is already in use by container "${previous.id}".`)) throw error;
+    }
+  }
+  throw new Error(`Telegram sidecar removal unconfirmed for ${plan.name}`);
+}
+
 export async function startTelegram(service, token) {
   await mkdir(join(homedir(), '.hive-mind', 'telegram-sidecar'), { recursive: true, mode: 0o700 });
   const plan = await sidecarPlan({ telegram: true, token, address: service.address });
-  // A killed root process cannot run its close handler. Socket deployments
-  // can leave the old bot polling with the previous server's credential.
-  const { stdout: previous } = await docker('docker', ['ps', '--no-trunc', '--filter', `label=${telegramOwner}=${instance}`, '--format', '{{.ID}} {{.Names}}']);
-  for (const line of previous.trim().split('\n')) {
-    const [id, name] = line.split(' ');
-    if (name === plan.name && /^[a-f0-9]{64}$/.test(id)) await docker('docker', ['stop', id]);
-  }
-  if (!service.server.listening) return;
-  const { stdout } = await docker('docker', plan.args, { env: plan.env });
-  const id = stdout.trim();
+  const id = await launchTelegramSidecar(plan, () => service.server.listening);
+  if (!id) return;
   console.log(`[orchestrator] Started Telegram sidecar ${plan.name}`);
   const stop = () => docker('docker', ['stop', id]).catch(error => console.error(error.message));
   if (!service.server.listening) return stop();

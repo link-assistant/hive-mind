@@ -32,7 +32,7 @@ export const codexRunAlreadyFailed = ({ state = {}, exitCode = null } = {}) => {
   return !!(state.turnFailures?.length || state.itemErrors?.length || state.streamErrors?.length);
 };
 
-const isMissingFileError = error => error?.code === 'ENOENT' || /ENOENT/.test(error?.message || '');
+const isMissingFileError = error => error?.code === 'ENOENT' || (!error?.code && /^ENOENT\b/.test(error?.message || ''));
 
 /**
  * Describe the `--output-last-message` file outcome.
@@ -51,7 +51,8 @@ export const describeCodexLastMessageOutcome = ({ lastMessageFile, lastMessage =
     if (isMissingFileError(readError) && runFailed) {
       return { message: '📝 Codex wrote no final message file (the run ended with an error)', options: { verbose: true } };
     }
-    return { message: `⚠️ Could not read Codex final message file: ${readError.message}`, options: { level: 'warning', verbose: true } };
+    const detail = /^E[A-Z0-9_]{1,25}$/.test(readError.code) ? readError.code : 'Check file identity and permissions in the attempt directory.';
+    return { message: `⚠️ Could not read Codex final message file: ${detail}`, options: { level: 'warning', verbose: true } };
   }
 
   if (lastMessage) {

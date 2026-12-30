@@ -24,9 +24,9 @@ const getCodexDiagnosticValue = (line, key) => {
 };
 const getCodexDiagnosticInteger = (line, key) => {
   const value = getCodexDiagnosticValue(line, key);
-  if (value === null) return null;
-  const parsed = Number.parseInt(value, 10);
-  return Number.isFinite(parsed) ? parsed : null;
+  if (!/^\d+$/.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) ? parsed : null;
 };
 const getCodexDiagnosticTimestamp = line => {
   const eventTimestamp = getCodexDiagnosticValue(line, 'event.timestamp');
@@ -39,7 +39,7 @@ const isSuccessfulCodexCompactRequestLine = line => {
   if (!line.includes('event.name="codex.api_request"')) return false;
   if (!line.includes(`endpoint="${CODEX_COMPACT_API_ENDPOINT}"`)) return false;
   const statusCode = getCodexDiagnosticInteger(line, 'http.response.status_code');
-  return statusCode === null || (statusCode >= 200 && statusCode < 300);
+  return !line.includes('http.response.status_code=') || (statusCode >= 200 && statusCode < 300);
 };
 
 const splitTokenCountEvenly = (total, partCount) => {
@@ -185,7 +185,11 @@ export async function collectCodexBoundaries(usage, { codexHome, threadId, since
     usage.compactifications = rollout.map(({ timestamp, source }) => ({ timestamp, source }));
     totals.push(...rollout.map(row => row.usage), cumulative);
     const rows = totals.slice(1).map((end, i) => {
-      const delta = key => end?.[key] - (totals[i]?.[key] ?? 0);
+      const delta = key => {
+        const start = i === 0 && totals[i] === null ? 0 : totals[i]?.[key];
+        const finish = end?.[key];
+        return Number.isSafeInteger(start) && start >= 0 && Number.isSafeInteger(finish) && finish >= start ? finish - start : NaN;
+      };
       const cacheReadTokens = delta('cached_input_tokens');
       const inputTokens = delta('input_tokens') - cacheReadTokens;
       const outputTokens = delta('output_tokens');

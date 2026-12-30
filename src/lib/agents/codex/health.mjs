@@ -186,7 +186,7 @@ export const getCodexPluginProvisioningHealth = (codexJsonState, { capabilityPre
   const rejections = codexJsonState?.pluginInstallRejections || [];
   const requestedPlugins = [...new Set(rejections.map(entry => entry.pluginId).filter(Boolean))].sort();
   const fileChanges = codexJsonState?.fileChanges || [];
-  const producedWork = fileChanges.length > 0;
+  const producedWork = fileChanges.some(item => item?.status === 'completed' && Array.isArray(item.changes) && item.changes.some(change => typeof change?.path === 'string' && change.path.trim()));
   const detected = rejections.length > 0;
 
   const reasons = [];

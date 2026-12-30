@@ -1176,6 +1176,11 @@
     "reason": "Capture only when logs were requested, default missing visibility to private, withhold incomplete copies and report upload failures independently of the solver result.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
   },
+  "src/lib/agents/codex/health.mjs": {
+    "digest": "8b5c74f227ec86eba94e0549",
+    "reason": "Codex evaluates explicit turn failure before completion. A rejected plugin installation is blocking unless a completed file change provides work evidence. Echoed item diagnostics stay advisory where completion and process status allow it. No retry or external effect in classification.",
+    "test": "tests/issue-4461-codex-events.test.mjs"
+  },
   "src/lib/agents/codex/installed-stock.mjs": {
     "digest": "e021089a914bb73e36f35bf0",
     "reason": "Key stock discovery by the actual launcher, package revisions and search path. Recheck after probing before caching, reject replacement and discard the same failed promise so the next admission can retry.",
@@ -1216,6 +1221,11 @@
     "reason": "Require an exact stock version, one correlated result per request and matching discovered files. Allow interleaved notifications. Reject duplicate, conflicting or unreadable responses, server exit and expiry without printing native inputs. Always stop the probe before returning.",
     "test": "tests/issue-4168-agentic-cli-images.test.mjs"
   },
+  "src/lib/agents/codex/runtime/diagnostics.mjs": {
+    "digest": "49e26575c6dd0de32bf1cb96",
+    "reason": "Codex accepts complete numeric telemetry and successful or legacy statusless compactions. Invalid status, unsafe counts, unreadable logs and inconsistent deltas cannot verify a breakdown. Fall back to labeled estimates or partial history without repeating the turn.",
+    "test": "tests/compaction-4308.test.mjs"
+  },
   "src/lib/agents/codex/runtime/formal-ai.mjs": {
     "digest": "dcf72378f21b26aefa15c9d2",
     "reason": "For each locally prepared iteration, publish the private config atomically, parse TOML with Codex key scope and require the selected HTTP origin. Malformed config and origin mismatch block execution without echoing inputs. Unregistered metadata remains a warning and cannot override a failed turn.",
@@ -1241,6 +1251,11 @@
     "reason": "Prefer explicit provider metadata. Probe only the selected local CLI and cached remote catalogues. On lookup failure warn with a bounded cause and retain the local model policy.",
     "test": "tests/codex-flags-4446.test.mjs"
   },
+  "src/lib/agents/codex/runtime/run-diagnostics.mjs": {
+    "digest": "d731c68e8fc1146bebb248e6",
+    "reason": "Codex suppresses missing final output only for a failed attempt with missing-file evidence. Other read failures retain a safe warning code. Diagnostic summaries never retry a command or infer success from output alone.",
+    "test": "tests/issue-4461-codex-events.test.mjs"
+  },
   "src/lib/agents/codex/runtime/usage-fields.mjs": {
     "digest": "470e9b50f493f0b5be11c196",
     "reason": "Usage readers require own fields and safe nonnegative integer counts. Skip invalid aliases, distinguish reported zero from unavailable counts and preserve schema observations separately.",
@@ -1255,6 +1270,11 @@
     "digest": "de0a21927569340a12db064e",
     "reason": "A complete typed prompt alone permits an omitted skills block. Reject truncated input, duplicate blocks, ambiguous roots and unreadable or nonregular skill targets. Only canonical checkout, selected plugin and enabled system entries contribute to the admission fingerprint.",
     "test": "tests/issue-3785-repository-agent-config.test.mjs"
+  },
+  "src/lib/agents/codex/stderr-log.mjs": {
+    "digest": "9a3ae9b84c6c2e0a888e02ce",
+    "reason": "The Codex CLI keeps distinct warnings and counts repeats. Optional tracing appends only to private single-link regular files. On a refused or ambiguous append it reports a safe failure, counts omitted records and stops writing without replaying partial data.",
+    "test": "tests/issue-4461-codex-events.test.mjs"
   },
   "src/lib/agents/codex/stock/catalog.mjs": {
     "digest": "bc19866419b9450cf625f652",
@@ -1414,8 +1434,8 @@
     "test": "tests/issue-4461-resume.test.mjs"
   },
   "src/lib/agents/tools/codex.mjs": {
-    "digest": "1b80a2ccf7abc1fde0d1587b",
-    "reason": "Forward every stderr chunk, publish only nonzero exits and remove private trace files in finally. The CLI replay includes a clean exit. Every retry allocates private prompt and response paths. Exclusive creation fails on collision, setup exceptions reach cleanup and linked or partial response artifacts carry read errors. Use CODEX_PATH consistently for connection validation and version detection. Invalid probe output falls back to legacy arguments without logging arbitrary wrapper content. Route codex workspace checks through the shared verified Git status, staging and push path. Incomplete evidence raises WORKSPACE_UNVERIFIED. MCP discovery uses the same executable, working directory and task environment before creating overrides. Failed listing warns and consults the selected home. Optional Agent Commander guidance checks the executable before advertising availability. Keep malformed usage out of the input and output availability flags. The telemetry and worker controls isolate stdout and preserve incomplete command evidence. Retain the parsed stream reset without repeating raw provider error text in verbose logs. All in-turn stop paths share a single SIGTERM and wait for the native runner exit before resuming. Missing stream exit or interrupted child evidence fails the attempt. The guard and Linux abort tests exercise concurrent requests and descendant cleanup.",
+    "digest": "bba5b7c4f2621d3dd1cd8f13",
+    "reason": "Forward every stderr chunk, publish only nonzero exits and remove private trace files in finally. The CLI replay includes a clean exit. Every retry allocates private prompt and response paths. Exclusive creation fails on collision, setup exceptions reach cleanup and linked or partial response artifacts carry read errors. Use CODEX_PATH consistently for connection validation and version detection. Invalid probe output falls back to legacy arguments without logging arbitrary wrapper content. Route codex workspace checks through the shared verified Git status, staging and push path. Incomplete evidence raises WORKSPACE_UNVERIFIED. MCP discovery uses the same executable, working directory and task environment before creating overrides. Failed listing warns and consults the selected home. Optional Agent Commander guidance checks the executable before advertising availability. Keep malformed usage out of the input and output availability flags. The telemetry and worker controls isolate stdout and preserve incomplete command evidence. Retain the parsed stream reset without repeating raw provider error text in verbose logs. All in-turn stop paths share a single SIGTERM and wait for the native runner exit before resuming. Missing stream exit or interrupted child evidence fails the attempt. The guard and Linux abort tests exercise concurrent requests and descendant cleanup. Empty stream errors and failed turns retain a fixed diagnostic for the health evaluation even after an earlier completion.",
     "test": "tests/issue-4461-agent-work.test.mjs"
   },
   "src/lib/agents/tools/gemini.mjs": {

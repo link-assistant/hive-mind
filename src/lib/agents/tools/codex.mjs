@@ -213,12 +213,12 @@ export const parseCodexExecJsonOutput = (output, state = {}, requestedModelId = 
     // === 'string'` dropped every object-shaped failure — a dropped
     // `turn.failed` reads as a success — and interpolating one would have
     // published "[object Object]". Render it as text instead.
-    const streamErrorText = eventType === 'error' ? firstErrorText([data.message, data.error]) : '';
+    const streamErrorText = eventType === 'error' ? firstErrorText([data.message, data.error]) || 'Codex emitted an error event' : '';
     if (streamErrorText) {
       if ((streamErrorText.includes('401') || streamErrorText.includes('Unauthorized')) && !isEdgeBlockedResponse(streamErrorText)) nextState.authError = true;
       nextState.streamErrors.push({ message: streamErrorText });
     }
-    const turnFailureText = eventType === 'turn.failed' ? firstErrorText([data.error, data.message]) : '';
+    const turnFailureText = eventType === 'turn.failed' ? firstErrorText([data.error, data.message]) || 'Codex turn failed without an error message' : '';
     if (turnFailureText) {
       if ((turnFailureText.includes('401') || turnFailureText.includes('Unauthorized')) && !isEdgeBlockedResponse(turnFailureText)) nextState.authError = true;
       nextState.turnFailures.push({ message: turnFailureText });

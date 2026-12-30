@@ -84,7 +84,7 @@ test('bounded audit separates warnings and missing evidence from execution outco
   assert.equal(attempts[0].coverage, 'missing or unreadable');
 });
 
-import { activeFollowers, isFollowed } from '../src/lib/docker/isolation/resume-watchers.mjs';
+import { activeFollowers, isFollowed, reconcileWatchers } from '../src/lib/docker/isolation/resume-watchers.mjs';
 import { mkdir, symlink } from 'node:fs/promises';
 test('bot restart keeps an existing detached watcher with a matching task log', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'watcher-'));
@@ -444,4 +444,69 @@ test('structurally invalid journal rows make coverage partial without replacing 
   const [event] = await readLaunchFailedEvents({ coverage, fsImpl: { promises: { readFile } } });
   assert.deepEqual(coverage, { state: 'partial', malformed: 3, omitted: 0 });
   assert.equal(event.executionUuid, 'prior');
+});
+
+test('a Docker log pipe must feed the right launcher capture, log and attempt', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'follower-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const since = '2026-12-30T00:00:00Z';
+  const task = { options: { isolated: 'docker', sessionName: 'session' }, attempt: { number: 3, startedAt: since }, logPath: '/logs/work.log' };
+  const processEntry = async (pid, comm, args, fd, pipe) => {
+    const dir = join(root, pid);
+    await mkdir(join(dir, 'fd'), { recursive: true });
+    await writeFile(join(dir, 'comm'), comm + '\n');
+    await writeFile(join(dir, 'cmdline'), args.join('\0') + '\0');
+    await symlink(pipe, join(dir, 'fd', fd));
+  };
+  await processEntry('201', 'docker', ['docker', 'logs', '-f', '--timestamps', '--since', since, 'session'], '1', 'pipe:[11]');
+  assert.equal(isFollowed(task, await activeFollowers(root)), false);
+  const capture = ['node', '/opt/start-command/src/lib/detached-output.js', task.logPath, '3', since];
+  await processEntry('202', 'node', capture, '0', 'pipe:[12]');
+  assert.equal(isFollowed(task, await activeFollowers(root)), false);
+  await processEntry('203', 'node', capture, '0', 'pipe:[11]');
+  await processEntry('204', 'docker', ['docker', 'logs', '-f', 'session'], '1', '/logs/other.log');
+  const followers = await activeFollowers(root);
+  assert.equal(isFollowed(task, followers), true);
+  for (const change of [{ logPath: '/logs/other.log' }, { attempt: { number: 2, startedAt: since } }, { attempt: { number: 3, startedAt: '2026-12-29T00:00:00Z' } }]) {
+    assert.equal(isFollowed({ ...task, ...change }, followers), false);
+  }
+});
+
+test('an existing follower cannot hide a stopped task, a pause or an unconfirmed watcher spawn', () => {
+  const records = ['old', 'paused', 'active', 'other'].map(uuid => ({ uuid, options: { isolated: 'docker', sessionName: uuid }, logPath: '/logs/' + uuid }));
+  const followers = new Map(records.slice(0, 3).map(record => [record.uuid, [{ output: record.logPath }]]));
+  const launched = [];
+  const resume = (store, { startWatcher }) => {
+    const executions = store.getExecuting().map(({ uuid, logPath }) => {
+      if (uuid === 'old') return { uuid, state: 'exited', action: 'reconciled' };
+      if (uuid === 'paused') return { uuid, state: 'paused', action: 'paused' };
+      startWatcher(uuid, 'keep', logPath, uuid, {});
+      return { uuid, state: 'running', action: 'reattached' };
+    });
+    return { success: true, output: JSON.stringify({ count: executions.length, executions }) };
+  };
+  const result = reconcileWatchers({ getExecuting: () => records }, followers, resume, name => {
+    launched.push(name);
+    return false;
+  });
+  assert.deepEqual(launched, ['other']);
+  assert.deepEqual(
+    result.executions.map(item => item.action),
+    ['reconciled', 'paused', 'running', 'unknown']
+  );
+});
+
+test('startup reports unknown watcher outcomes without dropping the durable session replay', async () => {
+  const { resumeSessionsOnLaunch } = await import('../src/lib/telegram/state/lifecycle.mjs');
+  for (const result of [undefined, { success: false, error: 'store unavailable', executions: [{ action: 'reattached' }] }, { success: true, executions: [{ action: 'paused' }, { action: 'unknown' }] }]) {
+    const messages = [];
+    const state = await resumeSessionsOnLaunch({ botStartTime: 1, logger: { event() {}, error() {} }, reconcileIsolationSessions: async () => result, resumeTrackedSessions: async () => ({ resumed: [{ sessionName: 'session' }], skipped: [] }), consoleImpl: { log: () => {}, error: message => messages.push(message) } });
+    assert.equal(state.resumed.length, 1);
+    assert.equal(state.reconciliation.reattached, 0);
+    assert.equal(messages.length, 1);
+    if (result?.success) {
+      assert.equal(state.reconciliation.unknown, 1);
+      assert.equal(state.reconciliation.paused, 1);
+    } else assert.ok(state.reconciliation.error);
+  }
 });

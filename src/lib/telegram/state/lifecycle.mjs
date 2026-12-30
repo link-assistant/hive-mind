@@ -106,10 +106,9 @@ export function createHeartbeat({ logger, getActiveSessionCount, intervalMs = DE
 /**
  * Reconcile the isolation backend's own view of still-running executions.
  *
- * Issue #2189: the detached-docker completion watchers are children of the
- * process that launched them, so a bot restart leaves every running container
- * unsupervised — its exit is never written to the log footer, which is one of
- * the ways the reported session stayed in limbo. `$ --resume-all`
+ * A host restart can leave live containers without a completion watcher.
+ * A bot-only restart can leave existing log followers alive. Check both
+ * cases before replaying tracked sessions (#2189). `$ --resume-all`
  * (start-command >= 0.33.0) re-attaches a watcher to what is still alive and
  * finalizes what died meanwhile; it starts no work on its own.
  *
@@ -117,26 +116,30 @@ export function createHeartbeat({ logger, getActiveSessionCount, intervalMs = DE
  * settled state rather than racing upstream's reconciliation. An older `$`
  * without the verb, or no isolation at all, is a no-op — never an error.
  *
- * @returns {Promise<{attempted: boolean, reconciled: number, reattached: number, running: number, unsupported: boolean, error: string|null}>}
+ * @returns {Promise<{attempted: boolean, reconciled: number, reattached: number, running: number, paused: number, unknown: number, unsupported: boolean, error: string|null}>}
  */
 async function reconcileIsolationExecutions({ reconcileIsolationSessions, verbose, logger, consoleImpl }) {
-  const idle = { attempted: false, reconciled: 0, reattached: 0, running: 0, unsupported: false, error: null };
+  const idle = { attempted: false, reconciled: 0, reattached: 0, running: 0, paused: 0, unknown: 0, unsupported: false, error: null };
   if (typeof reconcileIsolationSessions !== 'function') return idle;
   try {
     const result = await reconcileIsolationSessions({ verbose });
-    const executions = Array.isArray(result?.executions) ? result.executions : [];
+    const confirmed = result?.success === true && !result.error && !result.unsupported && Array.isArray(result.executions);
+    const executions = confirmed ? result.executions : [];
     const count = action => executions.filter(entry => entry?.action === action).length;
     const summary = {
       attempted: true,
       reconciled: count('reconciled'),
       reattached: count('reattached'),
       running: count('running'),
+      paused: count('paused'),
+      unknown: executions.filter(entry => !['running', 'paused', 'reconciled', 'reattached'].includes(entry?.action)).length,
       unsupported: result?.unsupported === true,
-      error: result?.success === false && result?.unsupported !== true ? result?.error || 'unknown error' : null,
+      error: confirmed || result?.unsupported === true ? null : result?.error || 'Missing execution inventory',
     };
+    if (summary.error || summary.unknown) consoleImpl.error(`[telegram-bot] Could not confirm ${summary.error ? 'the execution inventory' : summary.unknown + ' isolated execution(s)'}. Check launcher status and completion watchers before retrying.`);
     if (summary.reconciled > 0 || summary.reattached > 0) {
-      consoleImpl.log(`♻️  Reconciled ${executions.length} isolated execution(s) with the isolation backend (${summary.reattached} re-attached, ${summary.reconciled} finalized after running unsupervised)`);
-    } else if (verbose) {
+      consoleImpl.log(`♻️  Reconciled ${executions.length - summary.unknown} isolated execution(s) with the isolation backend (${summary.reattached} re-attached, ${summary.reconciled} finalized after running unsupervised)`);
+    } else if (verbose && !summary.error && !summary.unknown) {
       consoleImpl.log(`[VERBOSE] resume-all: ${summary.unsupported ? 'this `$` build has no --resume-all; skipped' : `${executions.length} execution(s), nothing to re-attach`}`);
     }
     logger?.event?.('isolation_executions_reconciled', summary);
@@ -171,7 +174,7 @@ export async function resumeSessionsOnLaunch({ resumeTrackedSessions, reconcileI
     if (resumed.length > 0) {
       consoleImpl.log(`♻️  Resumed ${resumed.length} session(s) from previous run`);
     }
-    logger.event('sessions_resumed', {
+    logger?.event?.('sessions_resumed', {
       resumed: resumed.length,
       skipped: skipped.length,
       sessions: resumed.map(r => r.sessionName),
@@ -179,7 +182,7 @@ export async function resumeSessionsOnLaunch({ resumeTrackedSessions, reconcileI
     return { resumed, skipped, reconciliation };
   } catch (error) {
     consoleImpl.error(`[telegram-bot] Failed to resume tracked sessions: ${error.message}`);
-    logger.error('Failed to resume tracked sessions', { error: error.message });
+    logger?.error?.('Failed to resume tracked sessions', { error: error.message });
     return { resumed: [], skipped: [], reconciliation, error };
   }
 }

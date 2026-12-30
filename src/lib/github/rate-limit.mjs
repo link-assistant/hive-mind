@@ -258,10 +258,10 @@ export const computeRateLimitWait = (reset, now = Date.now()) => {
  * @param {number} ms
  * @param {(msg: string) => Promise<void>|void} [log]
  */
-const sleepWithCountdown = async (ms, log) => {
+const sleepWithCountdown = async (ms, log, signal) => {
   if (ms <= 0) return;
   if (!log || ms <= 60_000) {
-    await interruptibleDelay(ms);
+    await interruptibleDelay(ms, { signal });
     return;
   }
   let remaining = ms;
@@ -273,7 +273,7 @@ const sleepWithCountdown = async (ms, log) => {
     }
   }, 60_000);
   try {
-    await interruptibleDelay(ms);
+    await interruptibleDelay(ms, { signal });
   } finally {
     clearInterval(timer);
   }
@@ -382,7 +382,7 @@ export const ghWithRateLimitRetry = async (fn, options = {}) => {
     signal: options.signal,
     delayMs: transientDelay,
     backoff: transientBackoff,
-    sleep: ms => sleepWithCountdown(ms, log),
+    sleep: ms => sleepWithCountdown(ms, log, options.signal),
     afterAttempt: async ({ failed, error, outcome, attempt }) => {
       if (failed && global.verboseMode) {
         const detail = (error || outcome)?.stderr?.toString().trim();
@@ -400,7 +400,9 @@ export const ghWithRateLimitRetry = async (fn, options = {}) => {
         const waitMinutes = Math.round(waitMs / 60_000);
         const resetSummary = reset ? `reset at ${reset.toISOString()}` : 'reset time unknown (using buffer + jitter only)';
         await Promise.resolve(log(`⏳ ${label}: GitHub API rate limit hit (attempt ${attempt}/${maxAttempts}). Waiting ${waitMinutes} min (${resetSummary}; buffer ${Math.round(bufferMs / 60_000)} min + jitter ${Math.round(jitterMs / 1000)}s) until ${deadline.toISOString()}.`));
-        await sleepWithCountdown(waitMs, log);
+        await options.onRateLimitWait?.(waitMs);
+        await sleepWithCountdown(waitMs, log, options.signal);
+        await options.afterRateLimitWait?.();
       },
     },
     log: (message, { kind, threw, diagnostics } = {}) => {

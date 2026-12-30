@@ -17,7 +17,8 @@ if (typeof globalThis.use === 'undefined') {
 const use = globalThis.use;
 
 // Use command-stream for consistent $ behavior; wrap with rate-limit retry (#1726)
-import { wrapDollarWithGhRetry } from '../rate-limit.mjs';
+import { routeClone } from '../../git-hosting/routing.mjs';
+import { ghWithRateLimitRetry, wrapDollarWithGhRetry } from '../rate-limit.mjs';
 const { QUIET_PROBE } = await import('../../runtime/quiet-probe.mjs'); // issue #2130: keep read-only probe payloads out of the attached log
 const $ = wrapDollarWithGhRetry((await use('command-stream')).$);
 const os = (await use('os')).default;
@@ -962,15 +963,46 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
     if (Object.values(result.captureStatus || {}).some(status => status !== 'complete')) return { ...result, stderr: (result.stderr?.toString() ?? '') + '\n' + tail };
     return result;
   };
-  const clone = options.clone ?? wrapDollarWithGhRetry(run, { log, transientMaxAttempts: 1, beforeRateLimitRetry: preserve });
+  let transfer = 0;
+  let betweenTransfers = false;
+  const begin = async () => {
+    try {
+      options.signal?.throwIfAborted();
+      await assertEmptyCloneTarget(tempDir);
+      options.signal?.throwIfAborted();
+    } catch (error) {
+      if (transfer) progress.failed(options.signal?.aborted ? 'CANCELLED' : 'INVALID_DESTINATION');
+      throw error;
+    }
+    betweenTransfers = false;
+    progress.begin(++transfer);
+  };
+  const clone =
+    options.clone ??
+    ((strings, ...values) =>
+      ghWithRateLimitRetry(() => routeClone(run, strings, values), {
+        label: '$gh (gh repo clone)',
+        log,
+        transientMaxAttempts: 1,
+        beforeRateLimitRetry: async () => {
+          betweenTransfers = true;
+          try {
+            await preserve();
+          } catch (error) {
+            progress.failed('PRESERVATION_FAILED');
+            throw error;
+          }
+        },
+        signal: options.signal,
+        onRateLimitWait: delay => progress.retry('RATE_LIMIT', delay),
+        afterRateLimitWait: begin,
+      }));
   const window = createNetworkRetryWindow(options);
   const details = [];
   await log(`\n${formatAligned('📥', 'Cloning repository:', sanitizeCredentialText(repoToClone))}`);
   for (let attempt = 1; ; attempt++) {
-    await assertEmptyCloneTarget(tempDir);
     if (attempt > 1) await log(formatAligned('⏳', 'Clone attempt:', String(attempt)));
-    options.signal?.throwIfAborted();
-    progress.begin(attempt);
+    await begin();
     let cloneResult;
     try {
       // network-retry-ok: cloneRepository validates and preserves partial work. github-retry-ok: cloneRepository owns retries.
@@ -978,12 +1010,18 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
     } catch (error) {
       // Some runners reject instead of resolving a non-zero command result.
       const failure = describeTransientError(error, { truncatedReplyIsTransient: true });
-      if (error?.name === 'AbortError') {
+      if (error?.name === 'AbortError' || options.signal?.aborted) {
         progress.failed('CANCELLED');
-        await preserve();
+        if (!betweenTransfers) await preserve();
         throw error;
       }
+      if (betweenTransfers) throw error;
       cloneResult = { code: 1, stderr: failure.text };
+    }
+    if (options.signal?.aborted) {
+      progress.failed('CANCELLED');
+      await preserve();
+      options.signal.throwIfAborted();
     }
     // Issue #1957: `gh repo clone` (and the `git clone` it wraps) can exit 0 even when
     // the underlying transfer was interrupted — e.g. "fetch-pack: unexpected disconnect
@@ -1039,6 +1077,7 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
     try {
       await preserve();
     } catch (error) {
+      progress.failed('PRESERVATION_FAILED');
       return exit(1, repositoryFailure('clone - could not move partial checkout, inspect the working directory', diagnostic + '\n' + sanitizeCredentialText(error.message), false));
     }
     if (argv.verbose) await log(`[clone] attempt=${attempt} type=${errorClassification.type} remainingMs=${window.remaining()} partial=${partial} ${diagnostic}`, { verbose: true });
@@ -1063,7 +1102,7 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
     await log(`${formatAligned('❌', 'CLONE FAILED', '')}`, { level: 'error' });
     await log('');
     await log('  🔍 What happened:');
-    await log(`     Failed to clone repository ${repoToClone}`);
+    await log(`     Failed to clone repository ${sanitizeCredentialText(repoToClone)}`);
     if (!errorClassification.retryable) {
       await log(`     Error type: ${errorClassification.description} (not retryable)`);
     } else {
@@ -1107,7 +1146,7 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
       await log('     1. Check authentication: gh auth status');
       await log('     2. Login if needed: gh auth login');
       await log(`     3. Verify access: gh repo view ${owner}/${repo}`);
-      if (argv.fork) await log(`     4. Check fork: gh repo view ${repoToClone}`);
+      if (argv.fork) await log(`     4. Check fork: gh repo view ${sanitizeCredentialText(repoToClone)}`);
       if (errorClassification.type === 'TRANSIENT') await log('     5. Wait and retry / check: https://www.githubstatus.com');
       if (errorClassification.type === 'RATE_LIMIT') await log('     5. Wait for rate limit to reset or use --token with different token');
       if (errorClassification.type === 'ANONYMOUS_RATE_LIMIT') {

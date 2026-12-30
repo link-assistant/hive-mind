@@ -159,16 +159,21 @@
     "reason": "A failed daemon query or a malformed ID cannot confirm an idle queue. Propagate failure to admission.",
     "test": "tests/issue-2917-docker.test.mjs"
   },
+  "src/lib/git-hosting/routing.mjs": {
+    "digest": "cece14591bc9daab1900517a",
+    "reason": "Keep native gh fallback detection and validate provider project paths before direct Git transfers. Stream stderr for counters and empty remotes.",
+    "test": "tests/issue-4461-checkout.test.mjs"
+  },
   "src/lib/github/automation/fixtures/pages.mjs": {
     "digest": "0bfcb2eb85d4248d46d7e1bd",
     "reason": "Reduce each list page inside gh before buffering. Invalid pages, missing identifiers and incomplete ownership data must stop cleanup.",
     "test": "tests/issue-4441-preview.test.mjs"
   },
   "src/lib/github/repositories/repository.mjs": {
-    "digest": "0ded9c12859b0870f9bdacf6",
-    "reason": "The match is guidance for a fork of a fork.",
+    "digest": "77e2250af89b9e82ecd83c11",
+    "reason": "The existing workaround describes guidance for a fork of a fork. Preserve partial clones, validate destinations again before rate retries, report cancelled transfers and verify the root and HEAD before completing.",
     "localPolicy": true,
-    "test": "tests/git-hosting-forks.test.mjs"
+    "test": "tests/issue-4461-checkout.test.mjs"
   },
   "src/lib/logging/sanitize/token-sanitization.mjs": {
     "digest": "1422ba9c3a8b04c1dda8a98c",

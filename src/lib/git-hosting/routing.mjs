@@ -2,7 +2,8 @@
 // commands at the shared execution boundary without changing PATH, the shell,
 // the retry classifier, or interpolated (user-controlled) argument values.
 import { fileURLToPath } from 'node:url';
-import { currentHost, currentTarget } from './context.mjs';
+import { validPath, parseCloudUrl } from './hosts.mjs';
+import { currentHost, currentTarget, repositoryUrl as hostingRepositoryUrl } from './context.mjs';
 import { missingFeature } from './transport.mjs';
 
 const adapter = fileURLToPath(new URL('./adapter.mjs', import.meta.url));
@@ -61,4 +62,19 @@ export function runTemplate(dollar, strings, ...values) {
       return dollar(template, ...values);
     }
   );
+}
+
+export function routeClone(run, strings, values) {
+  const [repoToClone, tempDir] = values;
+  // The API adapter buffers Git stderr, including progress and the only
+  // evidence of a successful empty clone. Keep one transfer and retry owner
+  // for every host, including GitHub when gh is unavailable.
+  const fallback = () => {
+    const target = parseCloudUrl(repoToClone);
+    const slug = target?.valid && target.provider === currentHost().name && target.type === 'repo' ? target.owner + '/' + target.repo : repoToClone;
+    if (!validPath(slug) || !slug.includes('/') || (currentHost().name !== 'gitlab' && slug.split('/').length !== 2)) throw new Error('Invalid clone repository');
+    // network-retry-ok: cloneRepository validates and preserves partial work.
+    return run`git clone --progress -- ${hostingRepositoryUrl(slug) + '.git'} ${tempDir} 2>&1`;
+  };
+  return route(() => run(strings, ...values), fallback);
 }

@@ -62,3 +62,80 @@ test('arbitrary Git text and remote credentials cannot enter phase output', () =
   assert.doesNotMatch(JSON.stringify(events), /secret/);
   assert.match(formatSolveProgressStatus(events.at(-1)), /PERMISSION/);
 });
+
+test('provider clones stream Git counters before verification and accept an empty remote', async t => {
+  const { withTarget } = await import('../src/lib/git-hosting/context.mjs');
+  const { cloneRepository } = await import('../src/lib/github/repositories/repository.mjs');
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const { mkdtemp, rm, writeFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { pathToFileURL } = await import('node:url');
+  const root = await mkdtemp(join(tmpdir(), 'clone fixture '));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const remote = join(root, 'origin');
+  const git = (...args) => promisify(execFile)('git', args, { cwd: remote });
+  await promisify(execFile)('git', ['init', '--quiet', remote]);
+  const env = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(root, 'no-global'), GIT_ALLOW_PROTOCOL: 'file', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'url.' + pathToFileURL(remote).href + '.insteadOf', GIT_CONFIG_VALUE_0: '' };
+  for (const key of Object.keys(env)) {
+    const old = process.env[key];
+    t.after(() => {
+      if (old === undefined) delete process.env[key];
+      else process.env[key] = old;
+    });
+    process.env[key] = env[key];
+  }
+  for (const [provider, owner] of [
+    ['gitlab', 'group/sub'],
+    ['bitbucket', 'workspace'],
+  ]) {
+    process.env.GIT_CONFIG_VALUE_0 = 'https://' + (provider === 'gitlab' ? 'gitlab.com' : 'bitbucket.org') + '/' + owner + '/repo.git';
+    for (const empty of [true, false]) {
+      if (empty && provider === 'bitbucket') continue;
+      if (!empty) {
+        await writeFile(join(remote, 'file'), provider);
+        await git('add', 'file');
+        await git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'test');
+      }
+      const events = [];
+      await withTarget({ provider, owner, repo: 'repo' }, () => cloneRepository(owner + '/repo', join(root, provider + ' destination ' + empty), {}, owner, 'repo', { progress: e => events.push(e), log: async () => {}, exit: (_, reason) => assert.fail(reason), networkRetryBudgetMs: 0 }));
+      assert.equal(events[0].phase, 'cloning');
+      assert.equal(events.at(-1).phase, 'checkout');
+      if (!empty)
+        assert.ok(
+          events.some(event => event.step),
+          JSON.stringify(events)
+        );
+    }
+  }
+});
+
+test('cancelling a rate-limited checkout prevents another transfer', { timeout: 5000 }, async () => {
+  const { ghWithRateLimitRetry } = await import('../src/lib/github/rate-limit.mjs');
+  const events = [];
+  const progress = checkoutProgress({ repository: 'one/two', emit: e => events.push(e) });
+  const controller = new AbortController();
+  let calls = 0;
+  await assert.rejects(
+    ghWithRateLimitRetry(
+      () => {
+        progress.begin(++calls);
+        return { code: 1, stderr: 'HTTP 403: API rate limit exceeded\nretry-after: 80' };
+      },
+      {
+        signal: controller.signal,
+        log: async () => {},
+        onRateLimitWait: ms => {
+          progress.retry('RATE_LIMIT', ms);
+          controller.abort();
+        },
+        afterRateLimitWait: assert.fail,
+      }
+    ),
+    { name: 'AbortError' }
+  );
+  assert.equal(calls, 1);
+  assert.equal(events.at(-1).phase, 'clone-retry');
+  assert.equal(events.at(-1).reason, 'RATE_LIMIT');
+});

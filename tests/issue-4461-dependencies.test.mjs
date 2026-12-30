@@ -108,3 +108,26 @@ test('equal popularity rank can reorder the same issue evidence without a review
   }
   assert.equal(previous.owner.issues[0][0], 3);
 });
+
+test('Telegram cutover remains isolated, integrity pinned and exercised before upstream review', async () => {
+  const dir = 'experiments/issue-4461/anygram';
+  const pkg = '@link-foundation/anygram';
+  const lock = JSON.parse(await readFile(dir + '/package-lock.json', 'utf8'));
+  const manifest = JSON.parse(await readFile(dir + '/package.json', 'utf8'));
+  const entry = lock.packages['node_modules/' + pkg];
+  assert.equal(entry.version, '0.6.1');
+  assert.equal(manifest.dependencies[pkg], entry.version);
+  assert.match(entry.integrity, /^sha512-/);
+  const workflow = await readFile('.github/workflows/release.yml', 'utf8');
+  const step = workflow.split('      - name: Rehearse offline Telegram receipt handoff and rollback\n')[1]?.split('      - name:')[0];
+  assert.ok(step);
+  assert.match(step, /^ {8}run: \|\n/);
+  assert.deepEqual(
+    step
+      .trim()
+      .split('\n')
+      .slice(1)
+      .map(line => line.trim()),
+    ['node scripts/npm-install-with-retry.mjs ci --prefix ' + dir + ' --ignore-scripts --no-audit --no-fund', 'node ' + dir + '/cutover.mjs']
+  );
+});

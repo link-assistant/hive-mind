@@ -213,6 +213,10 @@ jobs:
           echo "Running secretlint credential scan..."
           npm run check:secrets
           echo "Secret scan passed"
+      - name: Rehearse offline Telegram receipt handoff and rollback
+        run: |
+          node scripts/npm-install-with-retry.mjs ci --prefix experiments/issue-4461/anygram --ignore-scripts --no-audit --no-fund
+          node experiments/issue-4461/anygram/cutover.mjs
       - name: Compare dependency sources, upstream release notes and popular issues
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

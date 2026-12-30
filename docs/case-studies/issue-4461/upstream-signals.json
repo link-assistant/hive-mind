@@ -1842,6 +1842,19 @@
       [720, "ba6b37d35ac4883ea898"]
     ]
   },
+  "link-foundation/anygram": {
+    "releases": [
+      ["v0.6.1", "1aab57bd75b5f34c3908"],
+      ["v0.6.0", "077d72938aabec14a6d4"]
+    ],
+    "issues": [
+      [13, "748fb25c99569fc1ab37"],
+      [15, "dc8570924284217b89ee"],
+      [14, "e3efc215d4a4eb1e10cb"],
+      [12, "db345c55e4484ef3717f"],
+      [16, "801ebf1ea38d031aeacd"]
+    ]
+  },
   "link-foundation/box": {
     "releases": [
       ["v2.10.7", "b9ab59d26223c5f18422"],

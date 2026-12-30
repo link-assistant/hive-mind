@@ -971,3 +971,90 @@ test('a matching token and sender from another topic or business cannot acknowle
   await acknowledge(card);
   assert.equal(consumer.health().events.acknowledgements[0].state, 'acknowledged');
 });
+
+test('business commands with equal chat and message IDs survive independent edits and restart', async t => {
+  const state = await fixture(t);
+  const commands = [undefined, 'one', 'two'].map((connection, i) => {
+    const event = update(21 + i, '/limits');
+    event.message.message_id = 7;
+    if (connection) event.message.business_connection_id = connection;
+    return event;
+  });
+  assert.deepEqual(state.store.capture(10, commands), [21, 22, 23]);
+  const reopened = await state.open();
+  reopened.capture(10, [{ update_id: 24, edited_message: { ...commands[1].message, edit_date: 101, text: 'removed' } }]);
+  assert.equal(reopened.begin(10, commands[1]), false);
+  assert.ok(reopened.begin(10, commands[0]).claim());
+  assert.ok(reopened.begin(10, commands[2]).claim());
+});
+
+test('Telegraf replies inherit only the originating business route for normalized message updates', async t => {
+  const state = await fixture(t);
+  const bot = await state.boot();
+  bot.on('message', async ctx => {
+    await ctx.reply('message');
+    await ctx.telegram.sendMessage(99, 'separate');
+    await ctx.reply('explicit', { business_connection_id: 'other' });
+  });
+  for (const event of [update(31), update(32, '/limits')]) {
+    event.message.business_connection_id = 'one';
+    await bot.handleUpdate(event);
+  }
+  assert.deepEqual(
+    state.writes.map(([, payload]) => payload.business_connection_id),
+    ['one', undefined, 'other', 'one', undefined, 'other']
+  );
+});
+
+test('business edits cannot suppress archive recovery for a different connection', async t => {
+  const { store } = await fixture(t);
+  const event = update(1);
+  event.message.business_connection_id = 'one';
+  store.capture(10, [event, { update_id: 2, edited_message: { ...event.message, edit_date: 100 } }]);
+  const missing = update(3, '/limits');
+  missing.message.message_id = 1;
+  await store.history(
+    10,
+    'test_bot',
+    async () => [missing],
+    () => true
+  );
+  assert.ok(store.begin(10, missing).claim());
+  await assert.rejects(
+    store.history(
+      10,
+      'test_bot',
+      async () => [{ ...missing, update_id: 1 }],
+      () => true
+    ),
+    /identity changed/
+  );
+});
+
+test('opening an old receipt journal migrates the connection once without replaying edits', async t => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const state = await fixture(t);
+  const db = new DatabaseSync(join(state.dir, 'telegram-intake.sqlite'));
+  try {
+    db.exec(`DROP INDEX original;
+ DROP TRIGGER retire_command;
+ DROP TRIGGER retire_edit;
+ DROP TABLE edits;
+ CREATE TABLE edits(bot INTEGER,chat INTEGER,msg INTEGER,received INTEGER,PRIMARY KEY(bot,chat,msg));
+ ALTER TABLE receipts DROP COLUMN connection;
+ CREATE UNIQUE INDEX original ON receipts(bot,chat,msg,revision);
+ INSERT INTO edits VALUES(10,42,8,100000);
+ INSERT INTO receipts(bot,id,chat,msg,revision,state) VALUES(10,42,42,7,0,'handled');
+ INSERT INTO telegram_routes VALUES(10,42,NULL,'one');`);
+  } finally {
+    db.close();
+  }
+  const store = await state.open();
+  const duplicate = update(43, '/limits');
+  duplicate.message.business_connection_id = 'one';
+  duplicate.message.message_id = 7;
+  assert.deepEqual(store.capture(10, [duplicate, update(7, '/limits'), update(8, '/limits')]), [7, 8]);
+  const second = await state.open();
+  assert.ok(second.begin(10, update(7, '/limits')).claim());
+  assert.equal(second.begin(10, update(8, '/limits')), false);
+});

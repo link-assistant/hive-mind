@@ -331,10 +331,20 @@
     "reason": "Require verified RAM, CPU and disk before restarting a memory casualty without changing normal admission defaults.",
     "test": "tests/issue-3530-recovery-admission.test.mjs"
   },
+  "src/lib/telegram/state/history.mjs": {
+    "digest": "8408aecb53bc04775283f96e",
+    "reason": "Check archive and retired identities by business connection and preserve legacy tombstones whose connection was never recorded.",
+    "test": "tests/issue-4452-traffic.test.mjs"
+  },
+  "src/lib/telegram/state/intake-client.mjs": {
+    "digest": "6bc1e2ff5d0262480d538396",
+    "reason": "Restore omitted Telegraf business routing before journaling replies for a normalized message. Keep explicit routes and unrelated chats independent.",
+    "test": "tests/issue-4452-traffic.test.mjs"
+  },
   "src/lib/telegram/state/intake.mjs": {
-    "digest": "3f70697c5cfa89345ab2fa3b",
-    "reason": "Allow a delayed preflight to hand off only its own lease. Never replay an ambiguous launch. Bind each target to a unique local receipt so restoring or cancelling a sibling cannot replace its reservation.",
-    "test": "tests/issue-4461-intake.test.mjs"
+    "digest": "9023b059bc4166de8ef716ab",
+    "reason": "Allow delayed preflight only on its lease and never replay ambiguous launches. Preserve per-target reservations. Scope receipt uniqueness, edits and migration to their business connection so separate conversations cannot cancel or suppress work.",
+    "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/recovery/evidence-file.mjs": {
     "digest": "bd6021ff01eb34071c189d44",

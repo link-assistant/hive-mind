@@ -8,6 +8,14 @@ import { sqliteCode } from '../../runtime/sqlite-code.mjs';
 import { openBackgroundIntake } from './intake-background.mjs';
 const retryDelay = attempt => Math.round(Math.min(300000, 3000 * 2 ** Math.min(7, attempt)) * (1 + Math.random() / 4));
 const messageOf = update => update.message || update.edited_message;
+// Telegraf 4 does not forward the connection on ctx.reply. Restore it
+// before recording the intent so retries use exactly the same destination.
+function replyRoute(message, method, payload) {
+  if (!message?.business_connection_id || payload?.chat_id !== message.chat.id || payload.business_connection_id != null) return payload;
+  if (!method.startsWith('send') && !method.startsWith('editMessage')) return payload;
+  return { ...payload, business_connection_id: message.business_connection_id };
+}
+
 export const installIntake = (bot, options) => installIntakeWithStore(bot, options, openBackgroundIntake);
 
 async function sendWithReceipt(receipt, api, method, payload, args, durable = true) {
@@ -144,7 +152,7 @@ export async function installIntakeWithStore(bot, { dir, startedAt, allowed, log
     if (ctx.update.edited_message || !parseTelegramCommandPrefix(m?.text) || m.from?.is_bot || !m.from) {
       await capture([ctx.update]);
       const native = adapter ? call : ctx.telegram.callApi.bind(ctx.telegram);
-      ctx.telegram.callApi = (method, ...args) => store.events.send(botId, ctx.update.update_id, native, method, ...args);
+      ctx.telegram.callApi = (method, payload, ...args) => store.events.send(botId, ctx.update.update_id, native, method, replyRoute(m, method, payload), ...args);
       const acknowledgement = ctx.callbackQuery?.message && ctx.callbackQuery.data?.startsWith('hm:');
       return store.events.handle(botId, ctx.update, ctx, acknowledgement ? () => store.acknowledgements.receive(ctx) : next, replyPolicy);
     }
@@ -222,6 +230,7 @@ export async function installIntakeWithStore(bot, { dir, startedAt, allowed, log
       },
     };
     ctx.telegram.callApi = async (method, payload, ...args) => {
+      payload = replyRoute(m, method, payload);
       if (payload?.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data?.startsWith('hm:')) return store.events.send(botId, ctx.update.update_id, api, method, payload, ...args);
       if (!['sendMessage', 'editMessageText'].includes(method) || payload?.chat_id !== m.chat.id) return store.events.send(botId, ctx.update.update_id, api, method, payload, ...args);
       const original = { kind: 'message', chat: m.chat.id, topic: m.message_thread_id ?? 0, msg: m.message_id, business: m.business_connection_id ?? null, notice: await receipt.notice() };

@@ -110,7 +110,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
  CREATE TABLE IF NOT EXISTS receipts(bot INTEGER,id INTEGER,chat INTEGER,topic INTEGER,sender INTEGER,msg INTEGER,revision INTEGER,received INTEGER,intent TEXT,body TEXT,state TEXT,reason TEXT,attempts INTEGER DEFAULT 0,next INTEGER DEFAULT 0,queue TEXT,session TEXT,delivery TEXT,PRIMARY KEY(bot,id));
  CREATE INDEX IF NOT EXISTS due ON receipts(bot,state,next);
  CREATE INDEX IF NOT EXISTS intent ON receipts(bot,chat,topic,sender,intent);
- CREATE UNIQUE INDEX IF NOT EXISTS original ON receipts(bot,chat,msg,revision);
+
  CREATE TABLE IF NOT EXISTS transitions(receipt INTEGER,state TEXT,delivery TEXT,at INTEGER);
  CREATE INDEX IF NOT EXISTS by_receipt ON transitions(receipt);
  CREATE TRIGGER IF NOT EXISTS received AFTER INSERT ON receipts BEGIN
@@ -175,6 +175,24 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
   }
   const peers = peerOwnership(db, transaction);
   const events = createEvents(db, transaction, now, retentionDays, readReceipt);
+  // Telegram Business messages can reuse a personal chat's message IDs.
+  // Keep the update ID global to the bot, but scope revisions and edits.
+  transaction(() => {
+    if (db.prepare("SELECT 1 FROM pragma_table_info('receipts') WHERE name='connection'").get()) return;
+    db.exec(`ALTER TABLE receipts ADD COLUMN connection TEXT NOT NULL DEFAULT '';
+      UPDATE receipts SET connection=coalesce((SELECT business FROM telegram_routes r WHERE r.bot=receipts.bot AND r.id=receipts.id),'');
+      DROP INDEX IF EXISTS original;
+      CREATE UNIQUE INDEX original ON receipts(bot,chat,msg,revision,connection);
+      ALTER TABLE edits RENAME TO unscoped_edits;
+      CREATE TABLE edits(bot INTEGER,chat INTEGER,msg INTEGER,received INTEGER,connection TEXT NOT NULL DEFAULT '',PRIMARY KEY(bot,chat,msg,connection));
+      INSERT OR IGNORE INTO edits
+        SELECT e.bot,e.chat,e.msg,e.received,coalesce(r.business,'') FROM unscoped_edits e
+        LEFT JOIN telegram_events t ON t.bot=e.bot AND t.chat=e.chat AND t.msg=e.msg AND t.kind='edited_message'
+        LEFT JOIN telegram_routes r ON t.bot=r.bot AND t.id=r.id;
+      DROP TABLE unscoped_edits;
+      DROP TRIGGER IF EXISTS retire_message;
+      DROP TRIGGER IF EXISTS retire_command;`);
+  });
   const poll = pollingState(db, now, transaction);
   const results = createResultQueue({ db, transaction, now, readReceipt });
   const issues = taskIssues({ db, transaction, now, issueProvider, results });
@@ -206,15 +224,17 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
         if (!Number.isSafeInteger(update.update_id)) throw new Error('Invalid Telegram update ID');
         const m = messageOf(update);
         const prefix = parseTelegramCommandPrefix(m?.text);
+        const connection = m?.business_connection_id ?? '';
+        if (m?.business_connection_id != null && (typeof connection !== 'string' || !connection)) throw new Error('Invalid Telegram business connection');
         events.capture(bot, update, Boolean(prefix && m.from && !m.from.is_bot && m.chat && !update.edited_message));
         if (update.edited_message && m?.chat) {
           // Even an edit removing the command can arrive first.
-          run('INSERT OR REPLACE INTO edits VALUES(?,?,?,?)', bot, m.chat.id, m.message_id, now());
-          run("UPDATE receipts SET state='cancelled',reason='edited',body=NULL WHERE bot=? AND chat=? AND msg=? AND state IN ('pending','routing','queued','claimed')", bot, m.chat.id, m.message_id);
+          run('INSERT OR REPLACE INTO edits VALUES(?,?,?,?,?)', bot, m.chat.id, m.message_id, now(), connection);
+          run("UPDATE receipts SET state='cancelled',reason='edited',body=NULL WHERE bot=? AND chat=? AND msg=? AND connection=? AND state IN ('pending','routing','queued','claimed')", bot, m.chat.id, m.message_id, connection);
         }
         if (!prefix || m.from?.is_bot || !m.chat || !m.from) continue;
         const revision = m.edit_date || 0;
-        const edited = db.prepare('SELECT 1 FROM edits WHERE bot=? AND chat=? AND msg=?').get(bot, m.chat.id, m.message_id);
+        const edited = db.prepare('SELECT 1 FROM edits WHERE bot=? AND chat=? AND msg=? AND connection=?').get(bot, m.chat.id, m.message_id, connection);
         const ignored = Boolean(edited || update.edited_message || m.forward_origin || m.forward_from || m.forward_date || m.is_automatic_forward || (!reviewed && m.date < startedAt && (!checkpoint || m.date * 1000 < Math.floor(checkpoint / 1000) * 1000 || now() - m.date * 1000 > replayLifetime)));
         const mention = prefix.botMention?.toLowerCase();
         const recipient = mention === username?.toLowerCase() ? '' : mention || '';
@@ -229,8 +249,8 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
         const rejected = ignored || refuseAuth;
         const envelope = rejected ? null : sensitive ? (buffered ? authEnvelope(update, prefix.botMention) : null) : update;
         const inserted = run(
-          `INSERT OR IGNORE INTO receipts(bot,id,chat,topic,sender,msg,revision,received,intent,body,state,reason)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+          `INSERT OR IGNORE INTO receipts(bot,id,chat,topic,sender,msg,revision,connection,received,intent,body,state,reason)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
           bot,
           update.update_id,
           m.chat.id,
@@ -238,6 +258,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
           m.from.id,
           m.message_id,
           revision,
+          connection,
           now(),
           intent,
           envelope && JSON.stringify(envelope),
@@ -419,8 +440,8 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
           const lease = row.attempts + 1;
           if (!run(`UPDATE receipts SET state='handled',reason='batch',body=NULL WHERE bot=? AND id=? AND queue IS NULL AND attempts=? AND ${admission}`, ...key, lease, lease).changes) throw new Error('Batch admission lease lost');
           run(
-            `INSERT INTO receipts(bot,id,chat,topic,sender,msg,revision,received,intent,state,next)
-        SELECT bot,?,chat,topic,sender,msg,?,received,?,'claimed',? FROM receipts WHERE bot=? AND id=?`,
+            `INSERT INTO receipts(bot,id,chat,topic,sender,msg,revision,connection,received,intent,state,next)
+        SELECT bot,?,chat,topic,sender,msg,?,connection,received,?,'claimed',? FROM receipts WHERE bot=? AND id=?`,
             id,
             id,
             id,

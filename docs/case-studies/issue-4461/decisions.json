@@ -2081,6 +2081,11 @@
     "reason": "Use the resolved upstream executable for catalogue probes, preserving unavailable status on failed lookup.",
     "test": "tests/model-catalogue-freshness-4162.test.mjs"
   },
+  "src/lib/models/public-model-inventories.mjs": {
+    "digest": "52ed2deba23eb0235a4db5b8",
+    "reason": "Both catalogue refresh and CI reject incomplete Qwen preset sets and ambiguous or empty Gemini inventories. Walk aliases iteratively with cycle detection and reuse resolved suffixes. Unsupported syntax requires parser review before updating bundled IDs.",
+    "test": "tests/model-catalogue-freshness-4162.test.mjs"
+  },
   "src/lib/network/operations.mjs": {
     "digest": "0bc7f9981304c7c6042d65ca",
     "reason": "Limit paced destinations before acquiring the service slot. The existing attempt deadline, lease check and verification still fence the write.",

@@ -1,6 +1,7 @@
 /** @hive-mind-test-suite default */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readGeminiModelIds, readQwenModelIds } from '../src/lib/models/public-model-inventories.mjs';
 import { checkBundledModelCatalogues } from '../scripts/lib/model-catalogue-freshness.mjs';
 import { fetchPublishedCliCatalogue, fetchPublicProviderCatalogue } from '../src/lib/models/catalogue-fetch.mjs';
 import { AGENT_PROVIDER_MODEL_OVERLAYS } from '../src/lib/agents/model-overlay.mjs';
@@ -106,4 +107,18 @@ test('both tool catalogues include the December 30 Zen addition without changing
     }
   }
   assert.equal(defaultModels.opencode, 'big-pickle');
+});
+
+test('published inventories reject missing presets and empty or cyclic Gemini catalogues', () => {
+  for (const sources of [[], [qwen, qwen], Array(3), [qwen, qwen, qwen, qwen]]) assert.throws(() => readQwenModelIds(sources), /Qwen/);
+  const valid = 'export const VALID_GEMINI_MODELS = new Set([A]);';
+  assert.throws(() => readGeminiModelIds("export const A = 'none';\n" + valid), /Gemini/);
+  assert.throws(() => readGeminiModelIds('export const A = B;\nexport const B = A;\n' + valid), /Cannot resolve Gemini/);
+  assert.throws(() => readGeminiModelIds("export const A = 'a';\nexport const A = 'b';\n" + valid), /Gemini/);
+});
+
+test('published Gemini aliases resolve without recursive calls', () => {
+  const chain = Array.from({ length: 4000 }, (_, index) => 'export const A' + index + ' = A' + (index + 1) + ';').join('\n');
+  const source = chain + "\nexport const A4000 = 'gemini-fixture';\nexport const VALID_GEMINI_MODELS = new Set([A0, A1]);";
+  assert.deepEqual(readGeminiModelIds(source), ['gemini-fixture', 'gemini-fixture']);
 });

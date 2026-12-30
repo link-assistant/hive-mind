@@ -251,6 +251,9 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
           if (outcome === 'stale') return;
           if (outcome === 'wait') return intake.defer(after, true);
           if (outcome === 'other') return intake.reject('peer owns command');
+          // A peer receipt can settle ownership. Partial membership evidence
+          // alone cannot, even when the same lookup failed on the last attempt.
+          if (decision === 'unknown') return intake.defer(after);
           if (outcome === 'external') return intake.reject('external peer');
           if (intake.eligible?.() === false) return intake.reject('policy');
           if (known !== knownPeers.get(chatId)) return intake.defer(after);

@@ -386,6 +386,11 @@
     "reason": "An absent event journal provides no route. Propagate other read errors to inventory.",
     "test": "tests/issue-2917-docker.test.mjs"
   },
+  "src/lib/telegram/messages/telegram-command-routing.mjs": {
+    "digest": "cf592b70cadd5f3aa43a0f38",
+    "reason": "A peer receipt can determine ownership, but a partial membership lookup must retain the command through the server retry deadline.",
+    "test": "tests/issue-4452-membership.test.mjs"
+  },
   "src/lib/telegram/progress.mjs": {
     "digest": "5218e501a28daf08aa09f2af",
     "reason": "Classify interim edits as progress so a preflight card cannot settle an intake receipt. Record a replacement card only on a verified response.",
@@ -417,9 +422,9 @@
     "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/lib/telegram/state/intake-client.mjs": {
-    "digest": "6bc1e2ff5d0262480d538396",
-    "reason": "Restore omitted Telegraf business routing before journaling replies for a normalized message. Keep explicit routes and unrelated chats independent.",
-    "test": "tests/issue-4452-traffic.test.mjs"
+    "digest": "5e8514710a3a0be0026733e9",
+    "reason": "Keep business reply routing independent. Finish prior notices after peer discovery and report withheld authentication input even on silent deferral.",
+    "test": "tests/issue-4452-membership.test.mjs"
   },
   "src/lib/telegram/state/intake.mjs": {
     "digest": "9023b059bc4166de8ef716ab",

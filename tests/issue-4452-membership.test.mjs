@@ -33,17 +33,18 @@ async function fixture(t) {
       if (method === 'getChatAdministrators' && state.throttle) throw Object.assign(new Error('slow down'), { response: { error_code: 429, parameters: { retry_after: 90 } } });
       if (state.offline) throw Object.assign(new Error('membership deadline'), { name: 'AbortError' });
       if (method === 'getChatAdministrators' && state.admins) return state.admins;
+      if (method === 'getChatMember' && state.member) return { user: { id: payload.user_id, is_bot: true }, status: state.member };
       if (method === 'getChatAdministrators') return state.peer ? [{ user: { id: 45, is_bot: true, username: 'hive_mind_bot' } }] : [];
       return state.peer ? 2 : 1;
     }
     state.writes.push([method, payload]);
     return { message_id: payload.message_id || 600 + state.writes.length, chat: { id: payload.chat_id }, message_thread_id: payload.message_thread_id, reply_to_message: { message_id: payload.reply_to_message_id } };
   });
-  state.boot = async (id = 10) => {
+  state.boot = async (id = 10, storeDir = dir) => {
     const bot = new Telegraf('fixture');
     bot.botInfo = { id, username: 'test_bot', is_bot: true };
-    state.start = await installIntake(bot, options);
-    installTelegramCommandRouting(bot, { identity: { startedAt: 90, getVersion: () => '1.0.0' } });
+    state.start = await installIntake(bot, { ...options, dir: storeDir });
+    installTelegramCommandRouting(bot, { configuredPeers: state.configuredPeers, identity: { startedAt: 90, getVersion: () => '1.0.0' } });
     registerSolveQueueCommand(bot, { isOldMessage: () => false, isForwardedOrReply: () => false, isGroupChat: () => true, isTopicAuthorized: options.allowed, addBreadcrumb: async () => {}, getSolveQueue: () => ({ formatDetailedStatus: async () => 'Test queue' }) });
     bot.command('codex', async ctx => {
       assert.ok(ctx.intake.queue('job').changes);
@@ -61,12 +62,12 @@ async function fixture(t) {
     await Promise.all(batch.map(entry => state.bot.handleUpdate(entry)));
     await setImmediate();
   };
-  state.drain = async () => {
-    const store = await openIntake(dir, options);
+  state.drain = async (id = 10, storeDir = dir) => {
+    const store = await openIntake(storeDir, options);
     try {
-      await Promise.all(store.due(10).map(entry => state.bot.handleUpdate(entry)));
+      await Promise.all(store.due(id).map(entry => state.bot.handleUpdate(entry)));
       await setImmediate();
-      await store.deliver(10, state.bot.telegram.callApi.bind(state.bot.telegram));
+      await store.deliver(id, state.bot.telegram.callApi.bind(state.bot.telegram));
     } finally {
       store.close();
     }
@@ -285,4 +286,78 @@ test('a successful count cannot override an administrator 429 or shorten its dea
   assert.equal(state.launches.length, 1);
   assert.equal(state.writes.length, 1);
   assert.equal(state.writes[0][1].text, 'Running');
+});
+
+for (const peer of [5, 45])
+  test('a partial 429 with known peer ' + peer + ' retains the command until membership is certain', async t => {
+    const state = await fixture(t);
+    state.offline = false;
+    state.admins = [{ user: { id: peer, is_bot: true, username: 'hive_mind_bot' } }];
+    state.configuredPeers = [{ source: -1, target: peer }];
+    await state.boot();
+    state.throttle = true;
+    state.member = 'administrator';
+    await state.poll(update(111));
+    state.time += 95000;
+    await state.drain();
+    assert.equal(
+      intakeHealth(state.dir).preview.some(r => r.attempts === 2),
+      true
+    );
+    assert.equal(state.launches.length, 0);
+    state.throttle = false;
+    state.member = 'left';
+    state.configuredPeers = [];
+    state.admins = [];
+    state.time += 89000;
+    await state.drain();
+    assert.equal(state.launches.length, 0);
+    state.time += 2000;
+    await state.boot();
+    await state.drain();
+    assert.deepEqual(state.launches, [update(111).message]);
+  });
+
+test('independent journals resolve a pending command without independently dispatching it', async t => {
+  const state = await fixture(t);
+  const input = update(112);
+  state.offline = false;
+  state.admins = [5, 10].map(id => ({ user: { id, is_bot: true, username: 'hive_mind_' + id } }));
+  state.member = 'administrator';
+  state.throttle = true;
+  state.configuredPeers = [{ source: -1, target: 5 }];
+  await state.boot();
+  await state.poll(input);
+  state.time += 91000;
+  await state.drain();
+  assert.match(state.writes.at(-1)[1].text, /pending/i);
+  state.throttle = false;
+  state.time += 91000;
+  await state.boot();
+  await state.drain();
+  assert.equal(intakeHealth(state.dir).pending, 0);
+  assert.equal(state.writes.at(-1)[0], 'editMessageText');
+  assert.match(state.writes.at(-1)[1].text, /not dispatched/i);
+
+  const other = await mkdtemp(join(tmpdir(), 'peer-'));
+  t.after(() => rm(other, { recursive: true, force: true }));
+  state.configuredPeers = [{ source: -1, target: 10 }];
+  await state.boot(5, other);
+  await state.poll({ ...input, update_id: 9100 });
+  state.time += 20000;
+  await state.boot(5, other);
+  await state.drain(5, other);
+  assert.equal(intakeHealth(other).pending, 0);
+  assert.match(state.writes.at(-1)[1].text, /ownership could not be verified/);
+  assert.equal(state.launches.length, 0);
+});
+
+test('a missing journal cannot silently defer unsaved authentication input', async t => {
+  const state = await fixture(t);
+  state.offline = false;
+  state.peer = true;
+  await state.poll(update(113, '/auth private-input'));
+  assert.equal(intakeHealth(state.dir).pending, 0);
+  assert.match(state.writes.at(-1)[1].text, /input was not saved/);
+  assert.doesNotMatch(JSON.stringify(state.writes), /private-input/);
 });

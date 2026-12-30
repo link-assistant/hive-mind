@@ -205,23 +205,23 @@ export async function installIntakeWithStore(bot, { dir, startedAt, allowed, log
       eligible: () => allowed(ctx),
       defer: async (after, silent = false) => {
         if (!allowed(ctx)) return receipt.reject('policy');
-        if (silent) return receipt.defer(after);
         if (parseTelegramCommandPrefix(m.text)?.command === 'auth') {
           // This command may contain credentials. Its body is never journaled.
           if (!(await receipt.reject('authentication input withheld')).changes) return;
           return sendWithReceipt(receipt, api, 'sendMessage', { ...route, message_thread_id: m.message_thread_id, reply_to_message_id: m.message_id, text: 'Authentication command not dispatched. Membership could not be verified. Authentication input was not saved.' }, []).catch(error => console.warn('[intake] Authentication disposition pending', error.response?.error_code || 'network'));
         }
+        if (silent) return receipt.defer(after);
         const pending = !notice ? { ...route, message_thread_id: m.message_thread_id, reply_to_message_id: m.message_id, text: 'Command pending. Retrying bot membership checks.' } : null;
         const changed = await receipt.defer(after, pending);
         if (changed && pending) recover?.();
         return changed;
       },
       reject: async reason => {
-        if (!(await receipt.reject(reason)).changes || !allowed(ctx) || reason !== 'peer present') return;
+        if (!(await receipt.reject(reason)).changes || !allowed(ctx) || (reason !== 'peer present' && !(notice && reason === 'external peer'))) return;
         if (!notice) {
           return sendWithReceipt(receipt, api, 'sendMessage', { ...route, message_thread_id: m.message_thread_id, reply_to_message_id: m.message_id, text: 'Command not dispatched. Multiple bots are present and ownership could not be verified.' }, []).catch(error => console.warn('[intake] Routing notice unavailable', error.response?.error_code || 'network'));
         }
-        const payload = { ...route, message_id: notice, text: 'Command not dispatched. Multiple bots are present.' };
+        const payload = { ...route, message_id: notice, text: 'Command not dispatched by this bot. Multiple bots are present.' };
         try {
           await sendWithReceipt(receipt, api, 'editMessageText', payload, []);
         } catch (error) {

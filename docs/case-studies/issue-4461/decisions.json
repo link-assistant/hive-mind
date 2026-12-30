@@ -389,9 +389,9 @@
     "test": "tests/issue-4091-unstarted-ci-runs.test.mjs"
   },
   "src/cli/cleanup.mjs": {
-    "digest": "792e540cc742e23127d9fff7",
-    "reason": "Cleanup passes the original checkout classification and user dirty override through confirmation, rechecks publication markers and records failed removals separately. Dry runs and cancelled prompts never authorize deletion.",
-    "test": "tests/issue-4461-workspace-removal.test.mjs"
+    "digest": "cd193d09093c900fbf930560",
+    "reason": "Cleanup passes the original checkout classification and user dirty override through confirmation, rechecks publication markers and records failed removals separately. Dry runs and cancelled prompts never authorize deletion. Pass the entire Docker selection to removal. An uncertain removal warns with the task identity and is excluded from the success count.",
+    "test": "tests/issue-4461-selective-cleanup.test.mjs"
   },
   "src/cli/fix.mjs": {
     "digest": "e6a862c0107c5d29e5802bec",
@@ -889,10 +889,15 @@
     "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup.",
     "test": "tests/bot-import-closure-3206.test.mjs"
   },
+  "src/lib/cli/cleanup/index.mjs": {
+    "digest": "5ea8a7e6294588d4cef1ce26",
+    "reason": "Docker selection requires an exited full ID and Docker exit evidence. Stale successful session records cannot select created tasks. Explicit all mode still includes failed exits for preservation checks.",
+    "test": "tests/issue-4461-selective-cleanup.test.mjs"
+  },
   "src/lib/cli/cleanup/os.mjs": {
-    "digest": "f489fbe87a69d1a2126c6a3a",
-    "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup. Recompute checkout protection before removal. A failed Git read, detached unpublished work and pending publication must survive default cleanup. Explicit dirty override still respects retained evidence.",
-    "test": "tests/issue-4461-workspace-removal.test.mjs"
+    "digest": "b4bb06b36e30a7424cdc744a",
+    "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup. Recompute checkout protection before removal. A failed Git read, detached unpublished work and pending publication must survive default cleanup. Explicit dirty override still respects retained evidence. Read full IDs and verify unchanged stopped execution around diff. Recheck retention and require a matching non-forced removal receipt. Preserve task and resumed names during system prune.",
+    "test": "tests/issue-4461-selective-cleanup.test.mjs"
   },
   "src/lib/cli/fix/all.mjs": {
     "digest": "2355ae167ce1572c07f3bbcd",
@@ -1849,9 +1854,9 @@
     "test": "tests/snapshot-cleanup-2889.test.mjs"
   },
   "src/lib/sessions/monitor/docker-preservation.mjs": {
-    "digest": "b935c553859af8917931183c",
-    "reason": "Only a matching, exited, unchanged Docker writable layer can be discarded automatically. Truncated diff, name reuse and unavailable history require backup. At most one layer scan may run in this monitor process. Keep competing containers and release the guard on daemon error. Share one bounded Docker diff walk across terminal and snapshot cleanup. Always release its slot on probe errors. Reject changed generations.",
-    "test": "tests/issue-4461-monitor.test.mjs"
+    "digest": "4b63fba32fd48ed603bdb592",
+    "reason": "Only a matching, exited, unchanged Docker writable layer can be discarded automatically. Truncated diff, name reuse and unavailable history require backup. At most one layer scan may run in this monitor process. Keep competing containers and release the guard on daemon error. Share one bounded Docker diff walk across terminal and snapshot cleanup. Always release its slot on probe errors. Reject changed generations. Selective CLI cleanup also verifies execution labels and stable exit timestamps around a serialized diff. Nonzero, signalled, malformed or noisy replies preserve the layer.",
+    "test": "tests/issue-4461-selective-cleanup.test.mjs"
   },
   "src/lib/sessions/monitor/docker-terminal.mjs": {
     "digest": "174324f716ab7c1536bdbc25",

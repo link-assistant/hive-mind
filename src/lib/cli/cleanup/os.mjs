@@ -23,7 +23,9 @@ import os from 'node:os';
 import { extractTaskRefsFromCommand, isDockerIsolationSessionName, parseDockerContainerExitCode, parseRemoteUrl } from './index.mjs';
 import { correlateProcesses, parseStartCommandLogMetadata, redactProcessText } from '../../runtime/process-debug.mjs';
 import { buildSystemCleanupPlan, estimateSystemCleanupPlan, formatSystemCleanupEstimateLine, formatSystemCleanupTotalLine } from '../../resources/system-cleanup-estimates.mjs';
-import { containerEvidencePending, evidencePending } from '../../github/logs/retention.mjs';
+import { verifyStoppedLayer } from '../../sessions/monitor/docker-preservation.mjs';
+import { removeStoppedContainer } from '../../docker/isolation/snapshot-proof.mjs';
+import { evidencePending } from '../../github/logs/retention.mjs';
 import { getProtectedTaskContainerNames } from '../../sessions/store.mjs';
 
 import { execFileAsync, tryExecAsync } from './active-tasks.mjs';
@@ -338,9 +340,12 @@ export function parseDockerPsJsonLines(output) {
 export async function listDockerIsolationContainers() {
   let out;
   try {
-    out = (await execFileAsync('docker', ['ps', '-a', '--format', '{{json .}}'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000, maxBuffer: 64 * 1024 * 1024 })).stdout;
+    out = (await execFileAsync('docker', ['ps', '-a', '--no-trunc', '--format', '{{json .}}'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000, maxBuffer: 64 * 1024 * 1024 })).stdout;
   } catch (error) {
-    if (error.code === 'ENOENT') return [];
+    if (error.code === 'ENOENT') {
+      console.warn('Docker CLI unavailable. Skipping container cleanup.');
+      return [];
+    }
     throw new Error('Cannot list Docker containers. Check Docker socket access or use hive-manager deploy cleanup. ' + String(error.stderr || error.message).trim(), { cause: error });
   }
   if (!out) return [];
@@ -598,19 +603,20 @@ export async function removePath(targetPath, { keepDirty = true, requireCheckout
   }
 }
 
-/**
- * Remove a Docker-isolation task container by session UUID. Returns false for
- * invalid names, missing docker, missing containers, or docker errors.
- *
- * @param {string} containerName
- * @returns {Promise<boolean>}
- */
-export async function removeDockerContainer(containerName) {
-  if (!isDockerIsolationSessionName(containerName)) return false;
-  if ((await getProtectedTaskContainerNames()).has(containerName)) return false;
-  const state = await tryExecAsync('docker', ['inspect', '--format', '{{.State.Paused}}', containerName], { timeout: 30000 });
-  if (!state || state.trim() !== 'false' || (await containerEvidencePending(containerName))) return false;
-  return (await tryExecAsync('docker', ['rm', '--', containerName], { timeout: 180000, stdio: ['ignore', 'pipe', 'pipe'] })) !== null;
+// The preview identifies the container. Immediately before removal require
+// a stopped, unchanged layer and a matching execution on both inspections.
+export async function removeDockerContainer(item, { run = execFileAsync, protectedNames = getProtectedTaskContainerNames } = {}) {
+  const { name, id, exitCode, state, reason, session } = item || {};
+  if (!isDockerIsolationSessionName(name) || state !== 'exited' || item.running || item.retainForResume) return false;
+  if (reason !== 'finished-container' && !(reason === 'successful-container' && exitCode === 0)) return false;
+  try {
+    if ((await protectedNames()).has(name)) return false;
+    const proof = await verifyStoppedLayer({ id, name, uuid: session?.sessionId || name, exitCode, run });
+    if (!proof || (await protectedNames()).has(name)) return false;
+    return await removeStoppedContainer(proof.id, run);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -634,7 +640,7 @@ export async function runSystemCleanup(options = {}) {
   const containerNames = docker && (!dryRun || protectedNames.size) ? await execFn('docker', ['ps', '-a', '--format', '{{.Names}}']) : '';
   let protectedContainer = containerNames == null;
   for (const name of containerNames?.split('\n') ?? []) {
-    if (protectedNames.has(name) || (isDockerIsolationSessionName(name) && (await containerEvidencePending(name)))) {
+    if (protectedNames.has(name) || isDockerIsolationSessionName(name.replace(/(?:-resume-\d+)+$/u, ''))) {
       protectedContainer = true;
       break;
     }

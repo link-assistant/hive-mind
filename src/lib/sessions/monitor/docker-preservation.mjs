@@ -15,12 +15,24 @@ export async function verifyDisposableLayer({ sessionInfo, statusResult, exitCod
   const id = statusResult?.processIds?.containerId;
   const uuid = sessionInfo.executionUuid;
   if (!name || !uuid || (sessionInfo.observedContainerId && sessionInfo.observedContainerId !== id) || uuid !== statusResult?.uuid || !/^[a-f0-9]{64}$/u.test(id) || statusResult.dockerState !== 'exited' || statusResult.exitCode !== exitCode || statusResult.unobservedExit || statusResult.containerRemoved) return;
+  if (!statusResult.endTime) return;
+  return verifyStoppedLayer({ id, name, uuid, exitCode, endTime: statusResult.endTime, run, verbose });
+}
+
+function confirmed(result) {
+  return typeof result?.stdout === 'string' && !result.stderr && !result.signal && (result.code === undefined || result.code === 0);
+}
+
+export async function verifyStoppedLayer({ id, name, uuid, exitCode, endTime, run = docker, verbose }) {
+  if (!name || !uuid || !/^[a-f0-9]{64}$/u.test(id) || !Number.isSafeInteger(exitCode) || exitCode < 0) return;
   const options = { timeout: 5000, maxBuffer: 65536 };
   const inspect = async () => {
-    const { stdout } = await run('docker', ['container', 'inspect', '--format', '[' + format + ']', '--', id], options);
+    const result = await run('docker', ['container', 'inspect', '--format', '[' + format + ']', '--', id], options);
+    if (!confirmed(result)) return;
+    const { stdout } = result;
     const [actual, container, state, code, started, finished, execution, session, image] = JSON.parse(stdout);
     if (actual !== id || container !== '/' + name || state !== 'exited' || code !== exitCode || execution !== uuid || session !== name || !image || image.includes('start-command-resume/')) return;
-    if (!(Date.parse(started) <= Date.parse(finished)) || Date.parse(finished) !== Date.parse(statusResult.endTime)) return;
+    if (!(Date.parse(started) <= Date.parse(finished)) || (endTime !== undefined && Date.parse(finished) !== Date.parse(endTime))) return;
     return stdout;
   };
   try {
@@ -37,8 +49,8 @@ export async function unchangedDockerLayer(id, run, revalidate) {
   if (inspectingLayer) return false;
   inspectingLayer = true;
   try {
-    const { stdout, stderr } = await run('docker', ['container', 'diff', '--', id], { timeout: 5000, maxBuffer: 65536 });
-    return stdout === '' && !stderr && (await revalidate());
+    const result = await run('docker', ['container', 'diff', '--', id], { timeout: 5000, maxBuffer: 65536 });
+    return confirmed(result) && result.stdout === '' && (await revalidate());
   } finally {
     inspectingLayer = false;
   }

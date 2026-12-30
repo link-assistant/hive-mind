@@ -494,13 +494,13 @@ async function main() {
       let removed = 0;
       let failed = 0;
       for (const item of dockerIsolationPlan.remove) {
-        const ok = await removeDockerContainer(item.name);
+        const ok = await removeDockerContainer(item);
         if (ok) {
           removed++;
           await log(`   ✓ ${item.command}`);
         } else {
           failed++;
-          await log(`   ⚠️  failed: ${item.command}`, { level: 'warn' });
+          await log(`   ⚠️  Removal unconfirmed for ${item.name}. Check retention, identity and changes before cleanup.`, { level: 'warn' });
         }
       }
       await log(`\n✅ Removed ${removed} Docker isolation containers${failed ? `, ${failed} failed` : ''}.`);

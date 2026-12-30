@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { reportGitHubDelivery } from '../../sessions/delivery.mjs';
+import { hasNetworkEof } from '../../runtime/errors/transient-errors.mjs';
 import { retryNetwork } from '../../network/retry.mjs';
 import { quietProbe } from '../../runtime/quiet-probe.mjs';
 import { isCommentByCurrentIdentity, resolveCommentAuthorLogins } from '../auth/identity.mjs';
@@ -530,7 +531,7 @@ const sendTrackedComment = async ({ $, owner, repo, targetNumber, targetType = '
     result = await $({ stdin: payload, mirror: false, signal: AbortSignal.timeout(GH_COMMENT_TIMEOUT_MS) })`gh api ${apiPath} -X ${method} --input -`;
   } catch (err) {
     if (!requireReceipt) return { ok: false, commentId: null, stderr: err && err.message ? err.message : String(err) };
-    result = { code: 1 };
+    result = { code: 1, stderr: err?.message };
   }
 
   // A lost acknowledgement is not authorization for a second POST.
@@ -546,7 +547,10 @@ const sendTrackedComment = async ({ $, owner, repo, targetNumber, targetType = '
     }
     if (!validCommentId(id)) {
       id = await findPostedComment({ $, apiPath, body: sanitizedBody, since: startedAt, existingCommentId: updating ? existingCommentId : null });
-      if (!id) return { ok: false, commentId: null, stderr: verifyReceipt ? 'Comment receipt could not be verified' : 'Summary receipt could not be verified' };
+      if (!id) {
+        const eof = hasNetworkEof(result.stderr?.toString() || '');
+        return { ok: false, commentId: null, stderr: verifyReceipt ? 'Comment receipt could not be verified' + (eof ? ' (EOF)' : '') : 'Summary receipt could not be verified' };
+      }
       result = { code: 0, stdout: JSON.stringify({ id }) };
     }
   }

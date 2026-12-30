@@ -110,3 +110,13 @@ test('head drift, stale target, malformed issue and provider errors suppress rea
     Array(3).fill('issue_unverified')
   );
 });
+
+test('the next decision replaces a preflight stop instead of leaving stale instructions', async () => {
+  const api = fixture();
+  const { buildManualMergeNotice } = await import('../src/lib/github/merge/auto-merge-preflight.mjs');
+  api.row.body = buildManualMergeNotice('permission is unknown.') + log;
+  assert.equal((await report(api)).posted, true);
+  assert.deepEqual(api.writes, ['gh api repos/example/r/issues/comments/717 -X PATCH --input -']);
+  assert.match(api.row.body, /Dependency #12 is open/);
+  assert.ok(api.row.body.endsWith(log));
+});

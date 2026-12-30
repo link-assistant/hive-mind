@@ -74,7 +74,8 @@ test('PR #154: retry verification and permissions, report a lost notice and atta
 cd "${dir}" || exit 1
 echo "$*" >> calls
 case "$*" in
-  *" -X POST "*) cat >> posts; if test -f accept; then echo '{"id":154}'; exit 0; fi; echo 'Post "https://api.github.com/comments": EOF' >&2; exit 1 ;;
+  *" -X POST "*) tee -a posts > latest; if test -f accept; then sed 's@^{@{"id":154,@' latest; exit 0; fi; if test -f stale; then echo '{"id":154,"body":"old"}'; exit 0; fi; echo 'Post "https://api.github.com/comments": EOF' >&2; exit 1 ;;
+  *"comments"*" --paginate --slurp") echo '[[]]' ;;
   "api user "*|"api repos/o/r --jq .permissions")
     if test -f permissions; then cat permissions; exit 0; fi
     echo "Get \\"https://api.github.com/$2\\": EOF" >&2
@@ -145,6 +146,10 @@ esac
     assert.equal((await runAutoMergePreflight({ ...params, ...overrides })).result.reason, reason);
     assert.equal(monitoringFollowsSession(argv), false);
   }
+  writeFileSync(file('stale'), '');
+  const stale = await runAutoMergePreflight({ ...params, argv: { autoMerge: true, fork: true } });
+  assert.equal(stale.result.notice.posted, false);
+  assert.match(stale.result.notice.error, /receipt/);
   writeFileSync(file('accept'), '');
   const { attemptAutoMerge } = await import('../src/lib/github/merge/auto-merge-attempt.mjs');
   const oneShot = await attemptAutoMerge(params);

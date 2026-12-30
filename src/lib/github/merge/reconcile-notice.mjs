@@ -3,7 +3,7 @@ import { quietProbe } from '../../runtime/quiet-probe.mjs';
 import { isCommentByCurrentIdentity, resolveCommentAuthorLogins } from '../auth/identity.mjs';
 import { AUTO_MERGE_BLOCKED_MARKER, READY_FOR_REVIEW_MARKER, READY_TO_MERGE_MARKER, SOLUTION_DRAFT_LOG_MARKER, readCommentPages } from '../comments/tool-comments.mjs';
 
-const headings = [`## ⚠️ ${AUTO_MERGE_BLOCKED_MARKER}: this pull request is ready`, `## ⚠️ ${AUTO_MERGE_BLOCKED_MARKER}: resolve the blockers below`, `## 🟡 ${READY_FOR_REVIEW_MARKER} — blocked by `, `## ✅ ${READY_TO_MERGE_MARKER}\n\nThis pull request is now ready to be merged`];
+const headings = [`## ⚠️ ${AUTO_MERGE_BLOCKED_MARKER}\n\nAuto-merge (\`--auto-merge\`) cannot merge this pull request because `, `## ⚠️ ${AUTO_MERGE_BLOCKED_MARKER}: this pull request is ready`, `## ⚠️ ${AUTO_MERGE_BLOCKED_MARKER}: resolve the blockers below`, `## 🟡 ${READY_FOR_REVIEW_MARKER} — blocked by `, `## ✅ ${READY_TO_MERGE_MARKER}\n\nThis pull request is now ready to be merged`];
 const generated = row => headings.some(prefix => row.body.startsWith(prefix));
 function attachedLog(body) {
   const start = body.search(/\r?\n\r?\n## [^\n]*Solution Draft Log/);

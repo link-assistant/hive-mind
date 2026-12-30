@@ -25,9 +25,12 @@ const $ = wrapDollarWithGhRetry(__rawDollar$);
 const lib = await import('../../../lib.mjs');
 const { log, formatAligned } = lib;
 
+import { reconcileNotice } from './reconcile-notice.mjs';
+import { networkFailure } from '../../network/policy.mjs';
+import { hasNetworkEof } from '../../runtime/errors/transient-errors.mjs';
 import { checkMergePermissions } from './merge.mjs';
 import { reportAutomationStop } from '../../automation/automation-stop-reporting.mjs';
-const { AUTO_MERGE_BLOCKED_MARKER, markMonitoringEnded } = await import('../comments/tool-comments.mjs');
+const { AUTO_MERGE_BLOCKED_MARKER, markMonitoringEnded, postTrackedComment } = await import('../comments/tool-comments.mjs');
 import { ensurePullRequestBaseBranch } from '../pulls/pr-base-guard.mjs';
 
 /**
@@ -43,7 +46,9 @@ export const buildManualMergeNotice = reason => `## ⚠️ ${AUTO_MERGE_BLOCKED_
  */
 const stopAutoMerge = async ({ owner, repo, prNumber, argv }, reason, message) => {
   const body = buildManualMergeNotice(message);
-  const notice = await reportAutomationStop({ $, owner, repo, targetNumber: prNumber, reason, mode: 'auto-merge', message, body, signature: body, verbose: argv.verbose, log });
+  const prior = await reconcileNotice(postTrackedComment, { $, owner, repo, targetNumber: prNumber, body });
+  if (prior?.ok === false) await log('Could not verify the existing preflight notice. Check the PR conversation before retrying.', { level: 'warning' });
+  const notice = prior ? { posted: prior.ok && !prior.skipped, reason, ...(prior.skipped && { skipped: prior.skipped }), ...(!prior.ok && { error: 'notice_unverified' }) } : await reportAutomationStop({ $, owner, repo, targetNumber: prNumber, verifyReceipt: true, reason, mode: 'auto-merge', message, body, signature: body, verbose: argv.verbose, log });
   return { success: false, reason, error: message, mergeBlockers: [{ reason, message }], notice };
 };
 
@@ -51,7 +56,12 @@ export const checkAutoMergeAccess = async params => {
   const { owner, repo, argv } = params;
   const { canMerge, permission, error } = await checkMergePermissions(owner, repo, argv.verbose);
   if (canMerge) return null;
-  if (error) return stopAutoMerge(params, 'permission_check_unavailable', `the permission check is temporarily unavailable. Retry once GitHub responds. ${error}`);
+  if (error) {
+    const failure = networkFailure(new Error(error), { cli: true });
+    const detail = hasNetworkEof(error) ? 'EOF' : failure.code;
+    const action = failure.retry ? 'temporarily unavailable. Retry once the provider responds.' : 'unavailable. Check repository access and retry.';
+    return stopAutoMerge(params, 'permission_check_unavailable', `the permission check is ${action} (${detail})`);
+  }
   return stopAutoMerge(params, 'insufficient_permissions', `the authenticated user lacks write access to \`${owner}/${repo}\` (current permission: \`${permission}\`). A maintainer has to merge it.`);
 };
 
@@ -84,7 +94,7 @@ export const runAutoMergePreflight = async params => {
     await ensurePullRequestBaseBranch({ owner, repo, prNumber, argv, log, formatAligned, $, onMismatch: isAutoMerge ? 'throw' : 'restore', operation: isAutoMerge ? 'auto-merge' : 'auto-restart-until-mergeable' });
   } catch (error) {
     if (!isAutoMerge) throw error;
-    return { stop: true, result: await stopAutoMerge(params, 'base_branch_guard_failed', `the base branch check failed. ${error.message}`) };
+    return { stop: true, result: await stopAutoMerge(params, 'base_branch_guard_failed', `the base branch check failed (${networkFailure(error, { cli: true }).code}). Confirm the requested branch and repository access before retrying.`) };
   }
 
   if (isAutoMerge) {

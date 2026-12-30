@@ -2761,8 +2761,8 @@
     "test": "tests/issue-3433-submodules.test.mjs"
   },
   "src/lib/github/comments/tool-comments.mjs": {
-    "digest": "161d1cf06d394e0285e8c4b6",
-    "reason": "Compare only actionable feedback against the attempt boundary and ignore historical termination notices. Check every page and resolve the author before accepting one recent matching ID after a lost POST. Reject invalid bodies and ambiguous results. Reconcile a truncated PATCH against its exact target without creating a replacement. The issue-2571 suite covers that separate path. Readiness and merge callers request the same content and identity verification used for summaries. Inconclusive readback stops without a second write.",
+    "digest": "dc64d9bd359c893f28376bc8",
+    "reason": "Compare only actionable feedback against the attempt boundary and ignore historical termination notices. Check every page and resolve the author before accepting one recent matching ID after a lost POST. Reject invalid bodies and ambiguous results. Reconcile a truncated PATCH against its exact target without creating a replacement. The issue-2571 suite covers that separate path. Readiness and merge callers request the same content and identity verification used for summaries. Inconclusive readback stops without a second write. If readback cannot verify the receipt after EOF, retain that diagnosis without reflecting the submitted body or CLI error in a preflight notice. See issue-4317-auto-merge-eof.",
     "test": "tests/issue-4461-comments.test.mjs"
   },
   "src/lib/github/entity-validation.mjs": {
@@ -2891,6 +2891,11 @@
     "reason": "Preserve independent feedback and sanitized causes on failed or malformed pages. GitLab approvals do not represent dated feedback events. Bound runner waits and distinguish capacity errors as covered by issue-4258-merge-blockers. Failed Actions reads propagate. Incomplete triggers and history stay pending past the grace period. Passing external checks cannot override failed or inconclusive PR workflows. The merge driver exercises both paths with fake gh. Both failed and cancelled checks bind billing evidence to the inspected head. Missing evidence without confirmed billing blocks rerun and restart, with inaccessible GitHub entities stopping the watch. See test-billing-limit-detection and issue-4258-ci-waiters.",
     "test": "tests/issue-4461-review-reads.test.mjs"
   },
+  "src/lib/github/merge/auto-merge-preflight.mjs": {
+    "digest": "6d56ab3e3feeb10b34077eb6",
+    "reason": "Stop on missing PR, unverified base, fork or failed permission checks before monitoring starts. Distinguish denial from transient access errors without publishing raw CLI text. Verify the existing authored notice or a single new post and leave failed or stale receipts unresolved. Exercise EOF, recovery, stale content and read-only access.",
+    "test": "tests/issue-4317-auto-merge-eof.test.mjs"
+  },
   "src/lib/github/merge/auto-merge-ready-comment.mjs": {
     "digest": "175bb72930c8098ba3a04aed",
     "reason": "Readiness depends on the current holds, status post acknowledgement and session state. A failed receipt leaves the state available for reconciliation. An uncertain notice after a verified merge emits a warning and never repeats the write. Reconcile readiness and merged notices by current author before writing. A failed receipt keeps readiness unconfirmed and warns after a verified merge without repeating the merge. Refresh after CI. Provider head drift starts a new check and invalid pull request evidence stops readiness. Unknown issue state becomes a hold. Compare the whole hold and CI result before suppressing a notice.",
@@ -2948,7 +2953,7 @@
   },
   "src/lib/github/merge/reconcile-notice.mjs": {
     "digest": "e7fc3a1ac63b76450601928e",
-    "reason": "Merge reporting owns the scoped paginated read, identity check and bounded reread. Unknown authors, moved targets, changed bodies or lost edit receipts stop the write path. Keep the attached log and never fall back to a second send after an uncertain update. A restart only updates an existing notice for a matching merged PR with a valid head, without claiming automatic merge or issue closure.",
+    "reason": "Merge reporting owns the scoped paginated read, identity check and bounded reread. Unknown authors, moved targets, changed bodies or lost edit receipts stop the write path. Keep the attached log and never fall back to a second send after an uncertain update. A restart only updates an existing notice for a matching merged PR with a valid head, without claiming automatic merge or issue closure. Recognize the generated preflight prefix so the next verified decision replaces stale permissions or base-branch advice under the same identity safeguards.",
     "test": "tests/issue-4461-merge-notice.test.mjs"
   },
   "src/lib/github/merge/repo-actions.mjs": {

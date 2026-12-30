@@ -656,7 +656,7 @@
   "src/lib/github/merge/merge-prerequisites.mjs": "6c4e6a731bc3ef51 agent=1 hosting=1 http=10",
   "src/lib/github/merge/merge.mjs": "0fc0c503e657b1b2 agent=1 attachment=3 automation=2 bot=1 checks=61 dependency=2 hosting=26 http=13 identity=5 process=24",
   "src/lib/github/merge/ready-sync.mjs": "af87768e22d10a7c dependency=2 hosting=5 http=2 identity=2 process=9",
-  "src/lib/github/merge/reconcile-notice.mjs": "b66088b7db0e172a hosting=3 http=3 identity=5",
+  "src/lib/github/merge/reconcile-notice.mjs": "249e5f37b066eb79 hosting=3 http=3 identity=5",
   "src/lib/github/merge/repo-actions.mjs": "c8d4343977487076 checks=24 hosting=3 http=5 identity=3",
   "src/lib/github/merge/targets.mjs": "399d14de56b8db77 dependency=2 hosting=2 http=7 identity=3 process=6",
   "src/lib/github/merge/unsafe-merge.mjs": "5b07694650f8a649 checks=1 hosting=1 http=1",

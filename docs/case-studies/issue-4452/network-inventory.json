@@ -771,7 +771,7 @@
   "src/lib/resources/resource-scope.mjs": "d78804a1e8a19ddf dependency=1 identity=5 image=12 manager=3",
   "src/lib/resources/system-cleanup-estimates.mjs": "5c129f0ff524e669 dependency=2 identity=5 image=9 package=11 process=1",
   "src/lib/router/auth-guard.mjs": "298cba898fb1a0a8 agent=1 checks=2 dependency=5 hosting=3 identity=41",
-  "src/lib/router/command-stream.mjs": "9605c7cae35c28f6 agent=4 bot=3 dependency=1 identity=13",
+  "src/lib/router/command-stream.mjs": "5130c382e4334d0f agent=4 bot=3 dependency=1 identity=13",
   "src/lib/router/hosting.mjs": "781fc22befd3445f dependency=2 hosting=1",
   "src/lib/router/isolation.mjs": "afa7ccb25abfd163 agent=4 attachment=1 hosting=6 http=2 identity=3 manager=1",
   "src/lib/router/logs.mjs": "4e043a17a36af650 bot=3 dependency=4 http=3 identity=1 image=5 process=3",

@@ -16,7 +16,7 @@ export function createRouterConnectionRunner({ $, tool, useRouter = false, log, 
     const nativeEnv = { ...(env ? env() : process.env), ...(useRouter ? { HIVE_MIND_USE_ROUTER: '1' } : {}) };
     assertRouterTaskAuthentication({ tool, env: nativeEnv });
     const selected = isRouterAuthGuardRequired(nativeEnv);
-    const launch = $({ env: nativeEnv, captureLimit: 1024 * 1024 });
+    const launch = $({ env: nativeEnv, captureLimit: 1024 * 1024, cleanupWorkers: tool === 'opencode' });
     const command = launch(strings, ...values);
     const completed = async () => {
       const reply = await command;
@@ -76,6 +76,18 @@ export function resolveRouterAuthenticationError(error, options) {
     return authenticationError;
   }
   return null;
+}
+
+async function streamFailure(command, cause) {
+  let childExit;
+  let observationError;
+  try {
+    childExit = await command.waitForExit?.();
+  } catch (error) {
+    observationError = error;
+  }
+  const code = Number.isInteger(childExit?.code) ? childExit.code : 'unknown';
+  return Object.assign(new Error(`Command stream failed (child exit ${code})`, { cause }), { code: 'COMMAND_STREAM_FAILED', childExit, observationError });
 }
 
 /** Arm before any post-command await; close also covers unconsumed output. */
@@ -141,13 +153,15 @@ export function streamWithRouterAuthenticationGuard({ command, tool, env, cwd, l
         }
         completed = true;
         const failure = await completion;
-        if (failure) {
-          const childExit = await command.waitForExit?.();
-          const code = Number.isInteger(childExit?.code) ? childExit.code : 'unknown';
-          throw Object.assign(new Error(`Command stream failed (child exit ${code})`, failure), { code: 'COMMAND_STREAM_FAILED', childExit });
-        }
+        if (failure) throw await streamFailure(command, failure.cause);
         if (terminal) yield terminal;
       }
+    } catch (cause) {
+      // In 4.1 capture can reject the iterator itself after native exit.
+      // Preserve the OS result without cancelling a completed child.
+      if (cause?.name !== 'CaptureError' || !cause.result) throw cause;
+      completed = true;
+      throw await streamFailure(command, cause);
     } finally {
       // Cancel before returning the underlying iterator. command-stream can
       // kill the shell on return, reparenting any still-live PTY subprocesses.

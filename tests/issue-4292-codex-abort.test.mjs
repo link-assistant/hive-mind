@@ -69,3 +69,32 @@ test('capture failure cannot masquerade as a child exit or escape as an unhandle
     assert.deepEqual(events, []);
   }
 });
+
+test('the installed capture decoder preserves the real exit through the router guard', { timeout: 10000 }, async t => {
+  const { ProcessRunner } = await import('command-stream/process-runner');
+  const concat = Buffer.concat;
+  t.mock.method(Buffer, 'concat', function (chunks, ...rest) {
+    if (chunks[0]?.toString() === 'bounded-fixture') throw Object.assign(new RangeError('injected'), { code: 'ERR_STRING_TOO_LONG' });
+    return concat.call(this, chunks, ...rest);
+  });
+  for (const [fd, code, capture] of [
+    ['stdout', 0, true],
+    ['stderr', 7, true],
+    ['stdout', 0, false],
+  ]) {
+    const command = new ProcessRunner({ mode: 'exec', file: process.execPath, args: ['-e', `process.${fd}.write('bounded-fixture');process.exitCode=${code}`] }, { capture, mirror: false, stdin: 'ignore' });
+    const events = [];
+    const consume = async () => {
+      for await (const chunk of streamWithRouterAuthenticationGuard({ command, tool: 'codex', env: {} })) events.push(chunk.type);
+    };
+    if (capture) {
+      await assert.rejects(consume, error => error.code === 'COMMAND_STREAM_FAILED' && error.childExit?.code === code && error.cause?.code === 'ERR_STRING_TOO_LONG');
+      assert.deepEqual(events, [fd]);
+      assert.equal(command.result.captureStatus[fd], 'failed');
+    } else {
+      await consume();
+      assert.deepEqual(events, [fd, 'exit']);
+    }
+    assert.equal(command.result.code, code);
+  }
+});

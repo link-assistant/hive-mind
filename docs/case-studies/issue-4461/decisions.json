@@ -256,6 +256,11 @@
     "reason": "Missing PSI is diagnostic only. CPU admission still uses measured busy ticks and excludes I/O wait.",
     "test": "tests/issue-3048-cpu-admission.test.mjs"
   },
+  "src/lib/router/command-stream.mjs": {
+    "digest": "a8bdea5fa81bed44f57a2657",
+    "reason": "Preserve native exit and decoder errors whether the iterator or completion promise fails first. Clean up worker groups for standalone OpenCode probes.",
+    "test": "tests/issue-4292-codex-abort.test.mjs"
+  },
   "src/lib/sessions/kill/admission.mjs": {
     "digest": "e02ea544541e2a23bd705ecd",
     "reason": "Two distinct safe memory readings and a queue reservation precede recovery. Probe errors leave the wait pending, while a policy floor is terminal.",

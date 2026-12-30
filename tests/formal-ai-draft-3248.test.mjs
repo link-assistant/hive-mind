@@ -332,7 +332,7 @@ test('dispatched check results are reported on the draft head with the permissio
 test('every translation documents the reuse, the pinned image and the reported checks', () => {
   for (const suffix of ['', '.ru', '.zh', '.hi']) {
     const doc = readFileSync(`docs/FORMAL-AI-DRAFTS${suffix}.md`, 'utf8');
-    for (const term of ['workflow_call', 'formal_ai_binary_artifact', '--no-auto-restart-on-uncommitted-changes', 'konard/hive-mind:<version>', 'report-checks', 'FORMAL_AI_CACHE_DIR']) {
+    for (const term of ['workflow_call', 'formal_ai_binary_artifact', '--no-auto-restart-on-uncommitted-changes', 'konard/hive-mind:<version>', 'report-checks', 'FORMAL_AI_CACHE_DIR', 'DRAFT_IMAGE_RECEIPT_UNCONFIRMED', 'DRAFT_IMAGE_ACCESS_DENIED', 'repository-operations', 'can-delete-repositories']) {
       assert.ok(doc.includes(term), `docs/FORMAL-AI-DRAFTS${suffix}.md mentions ${term}`);
     }
   }

@@ -97,7 +97,8 @@ function makeHarness(statusProvider) {
       const editing = args.includes('--input');
       const payload = await fs.readFile(args[args.indexOf(editing ? '--input' : '--body-file') + 1], 'utf8');
       comments.push(editing ? JSON.parse(payload).body : payload);
-      return { code: 0, stdout: `${PR_URL}#issuecomment-1`, stderr: '' };
+      const commentId = args.includes('--input') ? args[1].split('/').at(-1) : comments.length;
+      return { code: 0, stdout: `${PR_URL}#issuecomment-` + commentId, stderr: '' };
     },
   };
   return { bot, edits, comments, launches, options };

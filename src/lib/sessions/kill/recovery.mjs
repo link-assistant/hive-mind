@@ -25,9 +25,10 @@
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { spawn } from 'child_process';
 import { describeChildExit } from '../../runtime/child-exit.mjs';
-import { parseCloudUrl, validPath } from '../../git-hosting/hosts.mjs';
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
+import { parseCloudUrl, validPath, commentIdFor } from '../../git-hosting/hosts.mjs';
 import { withTarget } from '../../git-hosting/context.mjs';
-import { publishRecoveryNotice, findRecoveryComment } from '../../github/comments/recovery.mjs';
+import { publishRecoveryNotice, findRecoveryComment, recoveryOutput } from '../../github/comments/recovery.mjs';
 import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs'; // issue #2156: this body is published to a pull request
 import { SURVIVED_TITLE, SURVIVED_DETAIL, KILL_CAUSE_DISK_QUOTA, KILL_CAUSE_DISK_FULL, KILL_CAUSE_FORCED_KILL, KILL_CAUSE_OUT_OF_MEMORY } from './diagnostics.mjs';
 import { ON_SESSION_KILL_RESUME } from './policy.mjs';
@@ -190,12 +191,22 @@ export function spawnCapture(command, args, options = {}) {
 
 const defaultWriteFile = async (filePath, content) => {
   const fs = (await import('fs')).promises;
-  await fs.writeFile(filePath, content, 'utf8');
+  const file = await fs.open(filePath, 'wx', 0o600);
+  try {
+    await file.writeFile(content, 'utf8');
+  } catch (error) {
+    await fs.unlink(filePath).catch(cleanup => {
+      throw new AggregateError([error, cleanup], 'Recovery body write and cleanup failed');
+    });
+    throw error;
+  } finally {
+    await file.close();
+  }
 };
 
 const defaultUnlink = async filePath => {
   const fs = (await import('fs')).promises;
-  await fs.unlink(filePath).catch(() => {});
+  await fs.unlink(filePath);
 };
 
 /**
@@ -216,7 +227,7 @@ const defaultUnlink = async filePath => {
  * @param {string} options.body
  * @param {Function} options.runCommand - async (cmd, args) => { code, stdout, stderr }
  * @param {string} [options.tempDir=/tmp]
- * @param {string} [options.fileSuffix] - Deterministic suffix for the temp file
+ * @param {string} [options.fileSuffix] - Descriptive suffix for the private temporary file
  * @param {Function} [options.writeFile]
  * @param {Function} [options.unlink]
  * @param {boolean} [options.verbose]
@@ -226,39 +237,48 @@ export async function postKillRecoveryNotice({ pullRequestUrl, commentUrl = null
   if (!pullRequestUrl) return { posted: false, url: null, error: 'no pull request url' };
   if (typeof runCommand !== 'function') return { posted: false, url: null, error: 'no command runner' };
 
+  if (receipt !== undefined && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(receipt)) return { posted: false, url: null, error: 'Invalid recovery receipt' };
+  fileSuffix =
+    String(fileSuffix)
+      .replace(/[^a-z0-9_-]/gi, '-')
+      .slice(0, 80) +
+    '-' +
+    globalThis.crypto.randomUUID();
+  let written = false;
   const bodyFile = `${tempDir.replace(/\/$/, '')}/hive-mind-kill-notice-${fileSuffix}.md`;
   try {
     // Issue #2630: a session started from an issue that has no pull request yet
     // is reported on the issue itself (`gh issue comment`).
     const cloud = parseCloudUrl(pullRequestUrl);
     const target = cloud ? [pullRequestUrl, cloud.owner, cloud.repo, cloud.type === 'pull' ? 'pull' : 'issues', String(cloud.number)] : /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(pull|issues)\/(\d+)$/.exec(pullRequestUrl);
+    if (!target || (cloud && !cloud.valid) || !validPath(target[1]) || !validPath(target[2]) || !/^[1-9]\d*$/.test(target[4]) || !Number.isSafeInteger(Number(target[4]))) throw new Error('Invalid session target');
     if (reconcile && !commentUrl) commentUrl = await withTarget(pullRequestUrl, () => findRecoveryComment(runCommand, target, receipt));
-    const previous = parseCloudUrl(commentUrl);
-    if (cloud && (!cloud.valid || !cloud.number)) throw new Error('Invalid session target');
-    const id = cloud?.provider === 'gitlab' ? /#note_(\d+)$/.exec(commentUrl)?.[1] : /#comment-(\d+)$/.exec(commentUrl)?.[1];
-    const comment = cloud ? (id && previous?.canonical === cloud.canonical ? [commentUrl, cloud.owner, cloud.repo, cloud.type === 'pull' ? 'pull' : 'issues', String(cloud.number), id] : null) : /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(pull|issues)\/(\d+)#issuecomment-(\d+)$/.exec(commentUrl || '');
-    const canEdit = comment && target && comment[1] === target[1] && comment[2] === target[2] && comment[3] === target[3] && comment[4] === target[4];
+    const id = commentIdFor(pullRequestUrl, commentUrl);
+    const canEdit = Boolean(id && /^[1-9]\d*$/.test(id));
+    const comment = canEdit ? [commentUrl, ...target.slice(1), id] : null;
     if (receipt && commentUrl && !canEdit) throw new Error('Receipt comment target mismatch');
     const sanitizedBody = (await sanitizeForPublication(body)) + (receipt ? '\n\n<!-- hive-receipt ' + receipt + ' -->' : '');
     await writeFile(bodyFile, canEdit ? JSON.stringify({ body: sanitizedBody }) : sanitizedBody);
-    // Issue #3552: retried on transient GitHub faults (idempotent if the caller already wrapped it).
+    written = true;
     const action = canEdit ? (reconcile ? 'reconcile-edit' : 'edit') : 'create';
     if (verbose) console.log('[VERBOSE] Session outcome notice attempt ' + action);
     const result = await withTarget(pullRequestUrl, () => publishRecoveryNotice({ runCommand, canEdit, comment, target, pullRequestUrl, bodyFile, receipt }));
     if (result?.code === 0) {
-      const url = String(result.stdout?.toString() || '').trim() || null;
+      const url = recoveryOutput(result);
+      if (!/^[1-9]\d*$/.test(commentIdFor(pullRequestUrl, url)) || (canEdit && url !== commentUrl)) throw new Error('Unconfirmed recovery comment receipt');
       if (verbose) console.log(`[VERBOSE] Confirmed session outcome notice ${action} on ${pullRequestUrl}${url ? ` (${url})` : ''}`);
       return { posted: true, url, error: null };
     }
-    const error = String(commandOutput(result) || describeChildExit({ command: 'gh pr comment', code: result?.code, signal: result?.signal })).trim();
+    const error = diagnoseFailure('Session outcome notice', commandOutput(result) || describeChildExit({ command: 'gh pr comment', code: result?.code, signal: result?.signal })).causes[0].detail;
     if (verbose) console.log(`[VERBOSE] Failed to post session outcome notice: ${error}`);
     return { posted: false, url: null, error };
   } catch (error) {
-    if (verbose) console.log(`[VERBOSE] Failed to post session outcome notice: ${error?.message || error}`);
-    return { posted: false, url: null, error: error?.message || String(error) };
+    const diagnosis = diagnoseFailure('Session outcome notice', error);
+    if (verbose) console.log('[VERBOSE] ' + diagnosis.message);
+    return { posted: false, url: null, error: diagnosis.causes[0]?.detail || diagnosis.publicMessage };
   } finally {
     try {
-      await unlink(bodyFile);
+      if (written) await unlink(bodyFile);
     } catch (error) {
       if (verbose) console.warn('Recovery notice temporary file cleanup failed', error.code || error.name);
     }

@@ -1,3 +1,4 @@
+import { commentIdFor } from '../git-hosting/hosts.mjs';
 import { formatWorker, workerEvidence } from './worker-progress.mjs';
 import { diagnoseFailure } from '../runtime/errors/diagnosis.mjs';
 import { postKillRecoveryNotice } from './kill/recovery.mjs';
@@ -91,7 +92,21 @@ export function memoryCount(session) {
   return (session.memoryReports || []).reduce((sum, item) => sum + (item.delta ?? item.kills ?? 0), 0);
 }
 
-export async function publishMemoryReports(session, { pullRequestUrl, runCommand, verbose, persist = () => {}, publish = postKillRecoveryNotice } = {}) {
+// A simultaneous pass must observe its predecessor's committed handles before
+// deciding whether a create is necessary. Always re-evaluate the latest state.
+const publishing = new WeakMap();
+export async function publishMemoryReports(session, options) {
+  while (publishing.has(session)) await publishing.get(session);
+  const pass = publishInOrder(session, options);
+  publishing.set(session, pass);
+  try {
+    return await pass;
+  } finally {
+    publishing.delete(session);
+  }
+}
+
+async function publishInOrder(session, { pullRequestUrl, runCommand, verbose, persist = () => {}, publish = postKillRecoveryNotice } = {}) {
   const target = pullRequestUrl || session.resolvedPullRequestUrl || (session.urlContext?.type === 'pull' ? session.urlContext.normalized : null);
   if (!target) {
     for (const item of session.memoryReports || []) if (!item.suppressed && (!item.warningUrl || (item.startedAt && !item.startUrl))) item.pending = true;
@@ -124,11 +139,12 @@ export async function publishMemoryReports(session, { pullRequestUrl, runCommand
         }
       }
       const posted = await publish({ receipt, reconcile, pullRequestUrl: target, commentUrl, body, runCommand, verbose, fileSuffix: 'memory-' + globalThis.crypto.randomUUID() }).catch(error => ({ posted: false, error }));
-      const url = posted.url || commentUrl;
-      if (!posted.posted || !url?.startsWith(target + '#')) {
+      const url = posted?.url;
+      const other = kind === 'warning' ? item.startUrl : item.warningUrl;
+      if (posted?.posted !== true || posted.error || !/^[1-9]\d*$/.test(commentIdFor(target, url)) || (commentUrl && url !== commentUrl) || url === other) {
         item.pending = true;
         item.target = target;
-        if (verbose) console.warn(diagnoseFailure('Memory ' + kind + ' publication', posted.error, { attempt: item.number }).message);
+        if (verbose) console.warn(diagnoseFailure('Memory ' + kind + ' publication', posted?.error, { attempt: item.number }).message);
         await persist();
         return false;
       }

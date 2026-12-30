@@ -4,6 +4,7 @@ export function monitorDockerWork(runner, verbose) {
 }
 import { buildSessionNotificationOptions } from '../delivery.mjs';
 import { startMemoryTrace, finishMemoryTrace } from './memory-trace.mjs';
+import { retryRecoveryNotices } from '../recovery-notice.mjs';
 import { remainingDelivery, reconcileDeliveries } from './delivery.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { observeMemory, publishMemoryReports, reconcileReadyWarning, memoryCount } from '../memory-report.mjs';
@@ -623,6 +624,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     }
   }
   if (sessionInfo.retainedForResume) {
+    if (sessionInfo.recoveryNotices?.length) await retryRecoveryNotices(sessionInfo, { ...options, persist: () => persistSessionSnapshot(sessionName, sessionInfo), verbose });
     if (sessionInfo.stopOutcome) {
       try {
         await reconcileStop(sessionInfo, stopDeliveryOptions(bot, sessionName, sessionInfo, options, verbose));
@@ -1211,6 +1213,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
                 sessionInfo,
                 ...killReport,
                 attemptLog,
+                persist: publicMemory.persist,
                 exitCode: finalExitCode,
                 recovered: killReport.survived,
                 resumed: killRecovery.resumed,

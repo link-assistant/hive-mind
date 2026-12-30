@@ -1335,6 +1335,11 @@
     "reason": "Keep independent provider conversations and the last valid snapshot on incomplete reads. Bound comment, metadata and status probes, coalesce status polls and discard cancelled generations. Isolate failures in optional logging from the input channel.",
     "test": "tests/issue-4461-live-comments.test.mjs"
   },
+  "src/lib/github/comments/recovery.mjs": {
+    "digest": "6330cf7d5a3190ff43e61743",
+    "reason": "Recovery handles provider reads through the retry wrapper. A paginated lookup must conclude without a signal, error or partial result and identify a single authored receipt before edit. A create goes through the outbox once and waits for reconciliation on acknowledgement loss.",
+    "test": "tests/issue-4461-notice-receipts.test.mjs"
+  },
   "src/lib/github/comments/session-changes.mjs": {
     "digest": "4fec8d76a394aa3e764b9e30",
     "reason": "Inspect nested workspaces before accepting parent changes. A rejected child push must preserve the pending work.",
@@ -1834,9 +1839,9 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/kill/recovery.mjs": {
-    "digest": "af53c062eed0f897300c0d67",
-    "reason": "Name quota refusals separately from capacity failures in the original and recovered notices. PR kill facts separate the exit from first detection and skip delay under clock skew. Validate pull targets and explicit uploader replies. Missing acknowledgements, invalid links and errors cannot establish publication or disclose private diagnostics. Validate each part of multi-link traces.",
-    "test": "tests/issue-4461-attempt-log.test.mjs"
+    "digest": "c13772f5ffd1b171234ef566",
+    "reason": "Name quota refusals separately from capacity failures in the original and recovered notices. PR kill facts separate the exit from first detection and skip delay under clock skew. Validate pull targets and explicit uploader replies. Missing acknowledgements, invalid links and errors cannot establish publication or disclose private diagnostics. Validate each part of multi-link traces. Resolve the provider and target before staging a private exclusive body. Check receipt and edited handle against the target and sanitize diagnostics. A silent exit leaves the operation unconfirmed.",
+    "test": "tests/issue-4461-notice-receipts.test.mjs"
   },
   "src/lib/sessions/kill/resume.disk-retry.mjs": {
     "digest": "72b3ecc80cdb027999aaffc3",
@@ -1869,9 +1874,9 @@
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/sessions/memory-report.mjs": {
-    "digest": "e016c3d3e4b3c0991374b012",
-    "reason": "Keep attempt deltas for Telegram. Suppress only a late surviving event on verified readiness and reopen on interruption.",
-    "test": "tests/issue-2408-oom-recovery-reporting.test.mjs"
+    "digest": "1c22f6a87843ff6e413a2530",
+    "reason": "Keep attempt deltas for Telegram. Suppress only a late surviving event on verified readiness and reopen on interruption. Serialize concurrent warning updates, verify distinct provider handles for the warning and the confirmed restart, and retain pending delivery on absent or inconsistent acknowledgements.",
+    "test": "tests/issue-4461-notice-receipts.test.mjs"
   },
   "src/lib/sessions/monitor/codex-sqlite-cleanup.mjs": {
     "digest": "47052a777f96ce386eaf4c2f",
@@ -1925,8 +1930,8 @@
   },
   "src/lib/sessions/monitor/index.mjs": {
     "digest": "a43ca7b45afd7e25d3b29185",
-    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available.",
-    "test": "tests/issue-4461-attempt-log.test.mjs"
+    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped.",
+    "test": "tests/issue-4461-notice-receipts.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
     "digest": "5258c2144ec2820ae28c3f5b",
@@ -1934,9 +1939,9 @@
     "test": "tests/issue-2917-docker.test.mjs"
   },
   "src/lib/sessions/monitor/kill-sections.mjs": {
-    "digest": "bb53c35807fd5d2bce4d2090",
-    "reason": "Known infrastructure exits use the last heartbeat or exit time and keep survived OOMs separate. The detection clock is independent of the launcher and any earlier heartbeat. Missing or observational exit times never imply a measured lag. Require verified byte boundaries for direct notice uploads as well as monitor handoffs.",
-    "test": "tests/issue-4461-attempt-log.test.mjs"
+    "digest": "375ec1d3d667163fcea66a14",
+    "reason": "Known infrastructure exits use the last heartbeat or exit time and keep survived OOMs separate. The detection clock is independent of the launcher and any earlier heartbeat. Missing or observational exit times never imply a measured lag. Require verified byte boundaries for direct notice uploads as well as monitor handoffs. Terminal kill notices use the durable lifecycle outbox so the same authored marker can reconcile a lost create response across restarts.",
+    "test": "tests/issue-4461-notice-receipts.test.mjs"
   },
   "src/lib/sessions/monitor/launch-state.mjs": {
     "digest": "fa8a697f3456b3f7a625e46b",

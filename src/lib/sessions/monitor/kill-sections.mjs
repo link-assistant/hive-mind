@@ -30,7 +30,8 @@ import { getOomEventObservedAt } from './oom.mjs';
 import { resolveOnSessionKillPolicy } from '../kill/policy.mjs';
 import { describeObservedHostDisk } from './host-disk.mjs';
 import { detectDeliberateSolveStop } from '../kill/attribution.mjs';
-import { buildKillRecoveryNotice, postKillRecoveryNotice, attachIntermediateSessionLog, spawnCapture } from '../kill/recovery.mjs';
+import { sendRecoveryNotice } from '../recovery-notice.mjs';
+import { buildKillRecoveryNotice, attachIntermediateSessionLog, spawnCapture } from '../kill/recovery.mjs';
 
 /**
  * `--attach-logs` as it reaches the bot: a raw CLI argument array recorded on
@@ -276,7 +277,7 @@ export async function uploadSessionLog(options) {
  * @param {Object} options
  * @returns {Promise<{posted: boolean, url: string|null, skipped: string|null, logUploaded: boolean}>}
  */
-export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, sessionInfo, diagnosis, exitCode = null, observedAt = null, detectedAt = null, endedAt = null, detectionDelayMs = null, policy = null, recovered = false, oomEventOnly = false, deliberateStop = null, resumed = false, recoverySessionId = null, attempt = null, maxAttempts = null, resumeCommand = null, runCommand = spawnCapture, attachLog = defaultAttachLog, attemptLog = undefined, attachOptions = {}, verbose = false } = {}) {
+export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, sessionInfo, diagnosis, exitCode = null, observedAt = null, detectedAt = null, endedAt = null, detectionDelayMs = null, policy = null, recovered = false, oomEventOnly = false, deliberateStop = null, resumed = false, recoverySessionId = null, attempt = null, maxAttempts = null, resumeCommand = null, persist = () => {}, runCommand = spawnCapture, attachLog = defaultAttachLog, attemptLog = undefined, attachOptions = {}, verbose = false } = {}) {
   const skip = reason => ({ posted: false, url: null, skipped: reason, logUploaded: false });
   // Issue #2301: a session started on a pull request URL has no *linked* pull
   // request to look up — the pull request is the one it was started on.
@@ -335,15 +336,9 @@ export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, s
     logAttached: upload.uploaded,
   });
 
-  const result = await postKillRecoveryNotice({
-    pullRequestUrl,
-    body,
-    runCommand,
-    fileSuffix: String(sessionName || 'session').replace(/[^A-Za-z0-9._-]/g, '-'),
-    verbose,
-  });
-
-  return { posted: result.posted, url: result.url, skipped: result.posted ? null : result.error, logUploaded: upload.uploaded };
+  const state = { kind: 'terminal', attempt: attempt ?? sessionInfo?.killRecoveryAttempts ?? 0 };
+  const posted = await sendRecoveryNotice(sessionInfo || {}, { state, target: pullRequestUrl, body, persist, runCommand, verbose });
+  return { posted, url: state.commentUrl || null, skipped: posted ? null : 'unconfirmed-notice', logUploaded: upload.uploaded };
 }
 
 export { KILL_CAUSE_FORCED_KILL, KILL_CAUSE_OUT_OF_MEMORY };

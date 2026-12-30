@@ -68,7 +68,8 @@ test('the monitor keeps an OOM-recovered session in progress on its pull request
       const inputFlag = args.includes('--input') ? '--input' : '--body-file';
       const body = await fs.readFile(args[args.indexOf(inputFlag) + 1], 'utf8');
       comments.push(inputFlag === '--input' ? JSON.parse(body).body : body);
-      return { code: 0, stdout: `${PR_URL}#issuecomment-1`, stderr: '' };
+      const commentId = args.includes('--input') ? args[1].split('/').at(-1) : comments.length;
+      return { code: 0, stdout: `${PR_URL}#issuecomment-` + commentId, stderr: '' };
     },
   });
   resetSessionMonitorForTests();

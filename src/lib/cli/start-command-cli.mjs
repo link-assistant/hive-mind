@@ -54,14 +54,14 @@ export async function findStartCommandBinary() {
     const $ = await getCommandStreamDollar();
     const result = await probeCommand($, { mirror: false })`which $`;
     const resolved = result.stdout?.toString().trim() || '';
-    return resolved || null;
+    return result.code === 0 && resolved && !/[\r\n\0]/.test(resolved) ? resolved : null;
   } catch {
     return null;
   }
 }
 
 const VERSION_PROBE_TIMEOUT_MS = 30_000;
-let startCommandVersionPromise = null;
+let versionProbe = null;
 
 /**
  * Parse the first line of `$ --version` (`start-command version: 0.35.0`).
@@ -88,24 +88,25 @@ export function parseStartCommandVersion(output) {
  * @returns {Promise<string|null>}
  */
 export async function getStartCommandVersion({ verbose = false, binary } = {}) {
-  if (!startCommandVersionPromise) {
-    startCommandVersionPromise = (async () => {
-      const binPath = binary ?? (await findStartCommandBinary());
-      if (!binPath) return null;
-      const { execFile } = await import('node:child_process');
-      const stdout = await new Promise(resolve => {
-        execFile(binPath, ['--version'], { timeout: VERSION_PROBE_TIMEOUT_MS, encoding: 'utf8' }, (error, out) => resolve(error && !out ? '' : out || ''));
-      });
-      return parseStartCommandVersion(stdout);
-    })();
+  const binPath = binary ?? (await findStartCommandBinary());
+  if (!binPath) return null;
+  if (versionProbe?.binary !== binPath) {
+    const { execFile } = await import('node:child_process');
+    versionProbe = {
+      binary: binPath,
+      promise: new Promise(resolve => {
+        execFile(binPath, ['--version'], { timeout: VERSION_PROBE_TIMEOUT_MS, encoding: 'utf8' }, (error, out) => resolve(error ? null : parseStartCommandVersion(out)));
+      }),
+    };
   }
-  const version = await startCommandVersionPromise;
-  if (!version) startCommandVersionPromise = null;
+  const probe = versionProbe;
+  const version = await probe.promise;
+  if (!version && versionProbe === probe) versionProbe = null;
   if (verbose) console.log(`[VERBOSE] start-command: installed $ version ${version || '(unknown)'}`);
   return version;
 }
 
 /** Forget the cached version (tests, and after an in-process upgrade). */
 export function resetStartCommandVersionCacheForTests() {
-  startCommandVersionPromise = null;
+  versionProbe = null;
 }

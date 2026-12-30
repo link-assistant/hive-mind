@@ -41,6 +41,11 @@ async function controlDockerPause(verb, identifier, { requestedBy, reason, verbo
   try {
     const { stdout } = await run(binary, args, { timeout: CONTROL_TIMEOUT_MS });
     const result = JSON.parse(stdout);
+    const pause = verb === '--pause';
+    const statuses = pause ? ['paused', 'already-paused'] : ['unpaused', 'not-paused'];
+    if (result?.success === false || result?.error || result?.backend !== 'docker' || result.action !== verb.slice(2) || result.identifier !== identifier || !result.uuid || !result.sessionName || ![result.uuid, result.sessionName].includes(identifier) || result.paused !== pause || result.dockerState !== (pause ? 'paused' : 'running') || !statuses.includes(result.status)) {
+      return { success: false, error: 'The launcher did not confirm the requested Docker state. Check /status before retrying.' };
+    }
     return { ...result, success: true };
   } catch (error) {
     const diagnostic = error.stderr?.trim() || error.message;

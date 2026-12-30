@@ -229,6 +229,10 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
     if (!inPlace.resumed) {
       if (inPlace.reason === 'stopped-by-user') return stopped();
       if (sessionInfo.stopRequestedByUser) return stopped();
+      if (inPlace.reason === 'resume-unconfirmed') {
+        await notify({ phase: 'failed', attempt: plan.attempt, reason: inPlace.error });
+        return fail(inPlace.reason);
+      }
       if (plan.command.retainedFix) {
         await notify({ phase: 'failed', attempt: plan.attempt, reason: 'The /fix checkpoint requires the original container. ' + (inPlace.error || inPlace.reason) });
         return fail('fix-container-required');

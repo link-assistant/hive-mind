@@ -96,6 +96,7 @@ export const RESUME_MODES = Object.freeze({
 export const RESUME_ALL_ACTIONS = Object.freeze({
   REATTACHED: 'reattached',
   RUNNING: 'running',
+  PAUSED: 'paused',
   RECONCILED: 'reconciled',
   UNKNOWN: 'unknown',
 });
@@ -134,7 +135,9 @@ export function parseExecutionResumeOutput(output) {
   const str = value => (typeof value === 'string' && value.trim() ? value.trim() : null);
   try {
     const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length !== 1) return empty;
     const data = Array.isArray(parsed) ? parsed[0] : parsed;
+    if (data?.success === false || data?.error) return empty;
     return {
       uuid: str(data?.uuid),
       mode: str(data?.mode),
@@ -175,31 +178,33 @@ export function parseExecutionResumeOutput(output) {
  * @returns {Array<{uuid: string|null, backend: string|null, sessionName: string|null, state: string|null, action: string|null, exitCode: number|null, message: string|null}>}
  */
 export function parseExecutionResumeAllOutput(output) {
-  const raw = (output || '').trim();
-  if (!raw) return [];
+  return confirmedInventory(output) ?? [];
+}
+
+function confirmedInventory(output) {
   let parsed;
   try {
-    parsed = JSON.parse(raw);
+    parsed = JSON.parse(output);
   } catch {
-    return [];
+    return null;
   }
-  const records = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.executions) ? parsed.executions : [];
+  const records = Array.isArray(parsed) ? parsed : parsed?.executions;
+  if (!Array.isArray(records) || parsed.error || parsed.success === false || (parsed.count !== undefined && parsed.count !== records.length)) return null;
+  const seen = new Set();
+  for (const entry of records) {
+    if (entry?.error || entry?.success === false || typeof entry?.uuid !== 'string' || !entry.uuid.trim() || seen.has(entry.uuid.trim()) || !Object.values(RESUME_ALL_ACTIONS).includes(entry.action) || (entry.exitCode != null && !Number.isSafeInteger(entry.exitCode))) return null;
+    seen.add(entry.uuid.trim());
+  }
   const str = value => (typeof value === 'string' && value.trim() ? value.trim() : null);
-  return records
-    .map(entry => {
-      if (!entry || typeof entry !== 'object') return null;
-      const exitCode = entry.exitCode === null || entry.exitCode === undefined ? null : Number(entry.exitCode);
-      return {
-        uuid: str(entry.uuid),
-        backend: str(entry.backend),
-        sessionName: str(entry.sessionName),
-        state: str(entry.state),
-        action: str(entry.action),
-        exitCode: Number.isFinite(exitCode) ? exitCode : null,
-        message: str(entry.message),
-      };
-    })
-    .filter(Boolean);
+  return records.map(entry => ({
+    uuid: entry.uuid.trim(),
+    backend: str(entry.backend),
+    sessionName: str(entry.sessionName),
+    state: str(entry.state),
+    action: entry.action,
+    exitCode: entry.exitCode ?? null,
+    message: str(entry.message),
+  }));
 }
 
 /**
@@ -219,8 +224,8 @@ function interpretStartCommandResult(result, error = null) {
   const source = error || result || {};
   const stdout = source.stdout?.toString?.().trim() || '';
   const stderr = source.stderr?.toString?.().trim() || '';
-  const code = error ? (Number.isFinite(source.code) ? source.code : 1) : Number.isFinite(source.code) ? source.code : 0;
-  if (!error && code === 0) return { ok: true, stdout, message: null, unsupported: false };
+  const code = Number.isFinite(source.code) ? source.code : 1;
+  if (!error && code === 0 && !source.signal) return { ok: true, stdout, message: null, unsupported: false };
   // describeChildExit is the repository's single vocabulary for "how a child
   // ended" (issue #2135); command-stream has already normalized a signalled
   // exit to 128+signum by this point, so the code is all there is to say.
@@ -267,7 +272,7 @@ export async function resumeIsolatedSession(identifier, { command = null, verbos
       env.PATH = dockerGuard + delimiter + env.PATH;
       env.START_DOCKER_BIN = join(dockerGuard, 'docker');
       const args = ['--resume', identifier, '--output-format', 'json', ...(command ? ['--', command] : [])];
-      raw = await execFileAsync(binPath, args, { env });
+      raw = { code: 0, ...(await execFileAsync(binPath, args, { env })) };
     } else {
       const $ = await getCommandStreamDollar();
       raw = command ? await $({ mirror: false, stdin: 'ignore', interactive: false })`${binPath} --resume ${identifier} --output-format json -- ${command}` : await $({ mirror: false, stdin: 'ignore', interactive: false })`${binPath} --resume ${identifier} --output-format json`;
@@ -275,11 +280,14 @@ export async function resumeIsolatedSession(identifier, { command = null, verbos
     const { ok, stdout, message, unsupported } = interpretStartCommandResult(raw);
     if (!ok) {
       if (verbose) console.log(`[VERBOSE] isolation-runner: $ --resume ${identifier} refused${unsupported ? ' (verb not supported by this $ build)' : ''}: ${message}`);
-      return { ...base, unsupported, output: stdout, error: message };
+      return { ...base, unsupported, uncertain: !unsupported, output: stdout, error: message };
     }
     const parsed = parseExecutionResumeOutput(stdout);
+    if (!parsed.uuid || !parsed.sessionName || ![parsed.uuid, parsed.sessionName, parsed.previousSessionName].includes(identifier) || !Object.values(RESUME_MODES).includes(parsed.mode) || (parsed.mode !== RESUME_MODES.RELAUNCH && parsed.backend !== 'docker')) {
+      return { ...base, uncertain: true, output: stdout, error: 'Missing or inconsistent start-command resume receipt. Inspect the execution before retrying.' };
+    }
     if (requireRetained && ![RESUME_MODES.DOCKER_START, RESUME_MODES.DOCKER_SNAPSHOT].includes(parsed.mode)) {
-      return { ...base, output: stdout, error: 'start-command did not confirm a retained-container resume.' };
+      return { ...base, uncertain: true, output: stdout, error: 'start-command did not confirm a retained-container resume.' };
     }
     if (verbose) {
       console.log(`[VERBOSE] isolation-runner: $ --resume ${identifier} → mode=${parsed.mode || '(unknown)'} session=${parsed.sessionName || '(unknown)'} uuid=${parsed.uuid || '(unknown)'}`);
@@ -288,7 +296,7 @@ export async function resumeIsolatedSession(identifier, { command = null, verbos
   } catch (error) {
     const { stdout, message, unsupported } = interpretStartCommandResult(null, error);
     if (verbose) console.log(`[VERBOSE] isolation-runner: $ --resume ${identifier} failed${unsupported ? ' (verb not supported by this $ build)' : ''}: ${message}`);
-    return { ...base, unsupported, output: stdout, error: message };
+    return { ...base, unsupported, uncertain: !unsupported, output: stdout, error: message };
   }
 }
 
@@ -330,7 +338,8 @@ export async function resumeAllIsolationSessions({ verbose = false } = {}) {
       if (verbose) console.log(`[VERBOSE] isolation-runner: $ --resume-all refused${unsupported ? ' (verb not supported by this $ build)' : ''}: ${message}`);
       return { ...base, unsupported, output: stdout, error: message };
     }
-    const executions = parseExecutionResumeAllOutput(stdout);
+    const executions = confirmedInventory(stdout);
+    if (!executions) return { ...base, output: stdout, error: 'The start-command execution inventory is incomplete or invalid.' };
     if (verbose) {
       const summary = executions.map(entry => `${entry.action}:${entry.sessionName || entry.uuid}`).join(', ') || '(none)';
       console.log(`[VERBOSE] isolation-runner: $ --resume-all reconciled ${executions.length} execution(s): ${summary}`);

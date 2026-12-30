@@ -177,7 +177,7 @@ for (const credentialState of ['valid', 'dangling', 'inline OpenCode override'])
           options =>
           async (strings, ...args) => {
             commands.push([String.raw(strings, ...args), options.stdin]);
-            if (strings[0] === 'which $') return { stdout: '/synthetic/start-command' };
+            if (strings[0] === 'which $') return { code: 0, stdout: '/synthetic/start-command' };
             return { code: 0, stdout: '' };
           },
       });

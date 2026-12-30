@@ -7,7 +7,8 @@ const DOCKER_DAEMON_CHECK_TIMEOUT_MS = 5_000;
 /** Ask the server through the same Docker CLI environment used for mounts. */
 export async function checkDockerDaemonReachability(env) {
   try {
-    await execute('docker', ['version', '--format', '{{.Server.Version}}'], { env, timeout: DOCKER_DAEMON_CHECK_TIMEOUT_MS, killSignal: 'SIGKILL', maxBuffer: 16 * 1024 });
+    const { stdout } = await execute('docker', ['version', '--format', '{{.Server.Version}}'], { env, timeout: DOCKER_DAEMON_CHECK_TIMEOUT_MS, killSignal: 'SIGKILL', maxBuffer: 16 * 1024 });
+    if (!/^v?\d+\.\d+(?:[.\-+][\w.+-]+)?$/u.test(stdout.trim())) return 'Docker daemon returned no usable server version. Run docker version as the bot user.';
     return null;
   } catch (error) {
     if (error.code === 'ENOENT') return 'Docker CLI was not found. Install Docker in the bot environment or use the hive-mind-dind image with its entrypoint.';

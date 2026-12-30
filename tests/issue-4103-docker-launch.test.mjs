@@ -24,7 +24,7 @@ test('a Docker bot with no daemon reports the cause and keeps the failed launch 
   const errors = [];
   t.mock.method(console, 'error', message => errors.push(message));
   const originalUse = globalThis.use;
-  globalThis.use = async () => ({ $: () => async strings => (strings[0] === 'which $' ? { stdout: '/synthetic/start-command' } : assert.fail('start-command must not launch')) });
+  globalThis.use = async () => ({ $: () => async strings => (strings[0] === 'which $' ? { code: 0, stdout: '/synthetic/start-command' } : assert.fail('start-command must not launch')) });
   t.after(() => {
     globalThis.use = originalUse;
   });

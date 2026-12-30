@@ -981,9 +981,9 @@
     "test": "tests/issue-4461-terminal.test.mjs"
   },
   "src/lib/cli/start-command-cli.mjs": {
-    "digest": "a7c43df5b1cc8d628c2e596d",
-    "reason": "Probe the resolved launcher used by the task once, preserving the conservative unknown-version fallback and independent lookups for other callers.",
-    "test": "tests/issue-3785-mount-namespace.test.mjs"
+    "digest": "ceb88745acde7b7cdc74f08b",
+    "reason": "Probe the resolved launcher used by the task once, preserving the conservative unknown-version fallback and independent lookups for other callers. Launcher lookup accepts a single path only on exit zero. Never use partial --version output on failure or share capabilities across two launcher paths. Missing versions remain unknown and the next caller retries the bounded probe.",
+    "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/cli/start-screen-exit-marker.mjs": {
     "digest": "fd3a03fb066f95cd48201a57",
@@ -1000,6 +1000,11 @@
     "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry.",
     "test": "tests/startup-4446.test.mjs"
   },
+  "src/lib/docker/container-control.mjs": {
+    "digest": "4710b82fb887fbb9a1347136",
+    "reason": "Pause and unpause require a consistent action, identity, status and Docker state. A negative or ambiguous receipt returns failure for the session controller to re-inspect. Stop markers are staged separately, kill commands have a bounded observation and failures do not permit deletion.",
+    "test": "tests/issue-4461-docker.test.mjs"
+  },
   "src/lib/docker/container-resource-limits.mjs": {
     "digest": "c1b5b178b3f603f7320b7771",
     "reason": "Calculate capacity asynchronously and verify the applied Docker limit. Keep recovery within operator policy on failure.",
@@ -1010,10 +1015,20 @@
     "reason": "Use measured CPU consumption and admission history to limit monopolization while preserving independent queues.",
     "test": "tests/issue-3048-cpu-admission.test.mjs"
   },
+  "src/lib/docker/daemon-preflight.mjs": {
+    "digest": "8c4c258cbb7b3d3f94372e84",
+    "reason": "A bounded read-only Docker version probe requires positive server evidence. Distinguish a missing client, inaccessible socket, timeout and malformed response. Return safe setup guidance without exposing custom endpoints.",
+    "test": "tests/issue-4461-docker.test.mjs"
+  },
   "src/lib/docker/disk-space.mjs": {
     "digest": "4f2d7f1be442d89a42669653",
     "reason": "Distinguish host samples, Docker storage and local fallback readings. Missing samples cannot establish admission on a different filesystem.",
     "test": "tests/resource-scope-4313.test.mjs"
+  },
+  "src/lib/docker/isolation/docker-cp.mjs": {
+    "digest": "e299684afccd4de3ffa9b77a",
+    "reason": "Docker recovery copies into a unique temporary directory. A timeout, signal, missing status or nonzero code cannot authorize publishing partial Codex history. The caller still verifies the requested thread and checks publication conflicts. A signal overrides even a contradictory zero exit.",
+    "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/failed-launch-cleanup.mjs": {
     "digest": "fd25ed2b110be1041a83dbe3",
@@ -1051,9 +1066,9 @@
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/lib/docker/isolation/resume.mjs": {
-    "digest": "d750c40116a716b6eaf8b7a9",
-    "reason": "Docker startup observations distinguish a current short shell failure from a later task exit or unavailable inspection. Verify failed replacement and original independently. Remove only by immutable IDs in order with explicit receipts and no destructive retries. Failed or missing receipts report the retained pair. A start-command launch response is distinct from successful task completion.",
-    "test": "tests/issue-2630-resume-startup.test.mjs"
+    "digest": "c8fb30459ab297cb73c6e7a0",
+    "reason": "Docker startup observations distinguish a current short shell failure from a later task exit or unavailable inspection. Verify failed replacement and original independently. Remove only by immutable IDs in order with explicit receipts and no destructive retries. Failed or missing receipts report the retained pair. A start-command launch response is distinct from successful task completion. Check the resume target and mode, then preserve uncertain acceptance across the launch boundary. Reject incomplete, malformed and duplicate resume-all records instead of treating them as zero unsupervised executions. Parser compatibility for raw display is separate from caller success.",
+    "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/snapshot-proof.mjs": {
     "digest": "1c03d68bb1f421fb392e1317",
@@ -1644,13 +1659,13 @@
     "test": "tests/issue-3785-codex-rollout-preservation.test.mjs"
   },
   "src/lib/sessions/kill/resume.in-place.mjs": {
-    "digest": "dedb60bd1b30fdcd2de9ad26",
-    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Recheck the pending stop and admission signal at both launch paths. An explicit retained resume can override the previous stop only. A reporting error cannot release the next snapshot. Pass independent recorded IDs to both cleanup paths. Synchronous removal errors retain the original without replaying the accepted launch.",
-    "test": "tests/snapshot-cleanup-2889.test.mjs"
+    "digest": "981d0a5efd752d1972d7f191",
+    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Recheck the pending stop and admission signal at both launch paths. An explicit retained resume can override the previous stop only. A reporting error cannot release the next snapshot. Pass independent recorded IDs to both cleanup paths. Synchronous removal errors retain the original without replaying the accepted launch. Propagate an uncertain launch separately from a known refusal.",
+    "test": "tests/snapshot-serial-2889.test.mjs"
   },
   "src/lib/sessions/kill/resume.mjs": {
-    "digest": "ca9df3ff8b5a1c464c6467fb",
-    "reason": "Only a successful launch consumes a recovery. Pending admission and cancellation yield the monitor and release the queue reservation on every path. Only the temporary plan discounts a launch that never ran. Advance the deferral on successful registration without exposing a reduced counter to snapshots. Forward cancellation through the queue and prevent a cancelled snapshot from falling through to fresh execution.",
+    "digest": "87169e7e457f88f48c13ff17",
+    "reason": "Only a successful launch consumes a recovery. Pending admission and cancellation yield the monitor and release the queue reservation on every path. Only the temporary plan discounts a launch that never ran. Advance the deferral on successful registration without exposing a reduced counter to snapshots. Forward cancellation through the queue and prevent a cancelled snapshot from falling through to fresh execution. An unknown resume effect requires execution inspection and must not lead to a fresh launch.",
     "test": "tests/snapshot-serial-2889.test.mjs"
   },
   "src/lib/sessions/kill/resume.start-failure.mjs": {

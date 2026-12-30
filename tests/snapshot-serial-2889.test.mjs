@@ -219,3 +219,19 @@ test('a partial Docker layer size is unknown', () => {
   for (const value of ['123oops', '1\n2', '99999999999999999', '-1', '0.5']) assert.equal(parseDockerContainerWritableLayerSizeOutput(value), null);
   assert.equal(parseDockerContainerWritableLayerSizeOutput('0\n'), 0);
 });
+
+test('an uncertain resume receipt cannot trigger a second launch', async () => {
+  let launches = 0;
+  const runner = {
+    ...fakeRunner({ freeGiB: 100 }),
+    resumeIsolatedSession: async () => ({ success: false, uncertain: true, error: 'incomplete receipt' }),
+    generateSessionId: () => 'fresh',
+    executeWithIsolation: async () => {
+      launches++;
+      return { success: true };
+    },
+  };
+  const result = await recoverKilledSession({ sessionName: 'x', sessionInfo: info('x', 1), runner, killed: true, env: { HIVE_MIND_SESSION_KILL_RESUME_DELAY: '0' }, readLastSessionId: () => 'thread', trackSession: () => {} });
+  assert.equal(launches, 0);
+  assert.equal(result.reason, 'resume-unconfirmed');
+});

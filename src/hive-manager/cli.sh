@@ -419,7 +419,7 @@ task_backup_identity() {
   inventory=$(docker container inspect --format "$fields" -- "$1") || fail "Cannot inspect task container: $1"
   IFS='|' read -r id name status code started finished uuid session <<<"$inventory"
   [[ $id =~ ^[a-f0-9]{64}$ && $name =~ ^/[a-zA-Z0-9][a-zA-Z0-9_.-]*$ && $inventory != *$'\n'* ]] || fail "Invalid Docker container identity"
-  [[ $status == exited && $code =~ ^[1-9][0-9]*$ ]] || fail "Only stopped task containers with a nonzero exit code can be backed up or cleaned up"
+  [[ $status == exited && $code =~ ^(0|[1-9][0-9]*)$ ]] || fail "Only stopped task containers with a known exit code can be backed up or cleaned up"
   if [[ $uuid ]]; then
     [[ $uuid =~ $uuid_pattern && $session == "${name#/}" && ( ! $2 || $uuid == "$2" ) ]] || fail "Docker task labels do not match the execution"
   else
@@ -430,7 +430,7 @@ task_backup_identity() {
       .uuid == $uuid and .options.isolated == "docker" and (
         (.status == "executed" and .exitCode == $code and .options.containerId == $id and .options.sessionName == $name)
         or any(.attemptHistory[]?; .exitCode == $code and .containerId == $id and .sessionName == $name)
-      )' >/dev/null || fail "The stored execution does not match this failed container"
+      )' >/dev/null || fail "The stored execution does not match this stopped container"
     uuid=$2
   fi
   printf '%s|%s|%s|%s|%s|%s\n' "$id" "$name" "$uuid" "$code" "$started" "$finished"

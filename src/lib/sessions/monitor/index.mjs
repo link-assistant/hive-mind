@@ -77,6 +77,7 @@ import { applyDockerTaskContainerCompletionAction, buildDockerTaskContainerCompl
 import { finishCodexTask } from '../../../codex-state/forks.mjs';
 import { reconcileLaunchGate } from '../../docker/isolation/gate-control.mjs';
 import { settleRemovedForks, writerMayBeAlive } from '../../docker/isolation/failed-launch-cleanup.mjs';
+import { verifyDisposableLayer } from './docker-preservation.mjs';
 import { prepareCodexForkCompletionCleanup } from './codex-sqlite-cleanup.mjs';
 export { applyDockerTaskContainerCompletionAction, buildDockerTaskContainerCompletionAction, DEFAULT_DOCKER_TASK_CONTAINER_KEEP_POLICY, DOCKER_TASK_CONTAINER_KEEP_POLICIES, resolveDockerTaskContainerKeepPolicy } from './docker-completion.mjs';
 export { formatSessionCompletionMessage, getSessionCompletionExitCode } from '../../logging/work-session-formatting.mjs';
@@ -840,6 +841,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         sessionInfo,
         exitCode: finalExitCode,
         status: resolvedStatus,
+        preservation: sessionInfo.isolationBackend === 'docker' && (finalExitCode === 0 || finalExitCode === 5) ? await verifyDisposableLayer({ sessionInfo, statusResult, exitCode: finalExitCode, verbose, run: options.dockerPreservationRun }) : undefined,
         env: options.env || process.env,
         verbose,
         containerRemoved: Boolean(statusResult?.unobservedExit || statusResult?.containerRemoved),

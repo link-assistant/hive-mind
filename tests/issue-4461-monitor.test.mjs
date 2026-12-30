@@ -146,3 +146,60 @@ test('a late removal receipt cannot complete a replacement launch', { timeout: 1
   await monitor({});
   assert.deepEqual(deliveries, ['worker']);
 });
+
+test('a missing footer, changed Docker identity, edits or unpushed commits prevent automatic removal', async () => {
+  const { verifyDisposableLayer } = await import('../src/lib/sessions/monitor/docker-preservation.mjs');
+  const { buildDockerTaskContainerCompletionAction: build, applyDockerTaskContainerCompletionAction: apply } = await import('../src/lib/sessions/monitor/docker-completion.mjs');
+  const { describeKillCause } = await import('../src/lib/sessions/kill/diagnostics.mjs');
+  const sessionInfo = { sessionId: 'worker', executionUuid: 'exec', isolationBackend: 'docker', command: 'solve' };
+  const base = { sessionInfo, status: 'executed', dockerState: 'exited', env: {} };
+  for (const status of ['executed', 'completed']) {
+    const action = build({ ...base, status, exitCode: null });
+    assert.equal(action.successful, false);
+    assert.equal(action.shouldRemove, false);
+  }
+  const id = 'a'.repeat(64);
+  const endTime = '2026-12-29T12:00:00Z';
+  const statusResult = { uuid: 'exec', exitCode: 0, dockerState: 'exited', endTime, processIds: { containerId: id } };
+  const identity = [id, '/worker', 'exited', 0, '2026-12-29T11:00:00Z', endTime, 'exec', 'worker', 'image'];
+  let observed = identity;
+  let diff = '';
+  const run = async (_cmd, args) => ({ stdout: args[1] === 'inspect' ? JSON.stringify(observed) : diff });
+  const check = () => verifyDisposableLayer({ sessionInfo, statusResult, exitCode: 0, run });
+  for (const [i, value] of [
+    [0, 'b'.repeat(64)],
+    [1, '/other'],
+    [2, 'running'],
+    [6, 'another'],
+    [7, 'other'],
+    [8, 'start-command-resume/worker:1'],
+  ]) {
+    observed = [...identity];
+    observed[i] = value;
+    assert.equal(await check(), undefined);
+  }
+  observed = identity;
+  for (diff of ['A /tmp/repo/untracked', 'C /tmp/repo/.git/refs/heads/branch']) {
+    assert.equal(await check(), undefined);
+  }
+  diff = '';
+  const preservation = await check();
+  const action = build({ ...base, exitCode: 0, preservation });
+  assert.equal(action.shouldRemove, true);
+  for (const worker of [{ dirty: true }, { ahead: 2 }, { untracked: 1 }]) assert.equal(build({ ...base, exitCode: 0, preservation, sessionInfo: { ...sessionInfo, worker } }).shouldRemove, false);
+  const removed = [];
+  const removeDockerContainer = async target => {
+    removed.push(target);
+    return { success: true };
+  };
+  observed = [...identity];
+  observed[4] = '2026-12-29T11:30:00Z';
+  await apply(action, { removeDockerContainer });
+  assert.deepEqual(removed, []);
+  observed = identity;
+  await apply(action, { removeDockerContainer });
+  assert.deepEqual(removed, [id]);
+  const cause = describeKillCause({ exitCode: 137, mainOom: true });
+  assert.equal(cause.stoppedByOperator, false);
+  assert.match(cause.evidence.join(' '), /Auto-commit and push are unconfirmed/);
+});

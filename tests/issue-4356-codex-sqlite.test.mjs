@@ -112,7 +112,7 @@ test('a snapshot recovery keeps its SQLite mount until the last writer has merge
   const work = await prepareTaskDatabases(task('killed'));
   execute(work, state, "CREATE TABLE threads(id TEXT PRIMARY KEY); INSERT INTO threads VALUES('before')");
   const complete = async (containerName, killRecoveryContainerName, success = true) => {
-    const action = { applies: true, shouldRemove: true, containerName };
+    const action = { applies: true, successful: true, preservation: { id: 'a'.repeat(64), current: async () => true }, shouldRemove: true, containerName };
     assert.ok(
       await finishCodexTask({
         homeDir,

@@ -408,9 +408,9 @@
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/hive-manager/cli.sh": {
-    "digest": "5a0273833ed92a17ede6b87f",
-    "reason": "Read the bundled command as a literal heredoc for macOS Bash 3.2, tolerating EOF with no NUL. Keep host snapshots distinct from Docker storage and local fallbacks. Missing samples cannot establish admission on another filesystem.",
-    "test": "tests/resource-scope-4313.test.mjs"
+    "digest": "1ca4785f9da7ce0c094ca86c",
+    "reason": "Read the bundled command as a literal heredoc for macOS Bash 3.2, tolerating EOF with no NUL. Keep host snapshots distinct from Docker storage and local fallbacks. Missing samples cannot establish admission on another filesystem. Allow preservation of stopped exit-zero tasks. Retain generation, archive, checkpoint and execution checks before explicit removal.",
+    "test": "tests/hive-manager-4095.test.mjs"
   },
   "src/hive-manager/index.d.mts": {
     "digest": "309248992dd3bd456cc35a47",
@@ -1458,9 +1458,9 @@
     "test": "tests/issue-3530-recovery-admission.test.mjs"
   },
   "src/lib/sessions/kill/diagnostics.mjs": {
-    "digest": "d84db1b39e13d238131fc1fa",
-    "reason": "Only use normalized refusal markers from abnormal runs. Exclude quoted command output, redact file operands and distinguish quota errors from exhausted volume space.",
-    "test": "tests/task-memory-4446.test.mjs"
+    "digest": "e7b3324da69309c1a074019b",
+    "reason": "Only use normalized refusal markers from abnormal runs. Exclude quoted command output, redact file operands and distinguish quota errors from exhausted volume space. Warn about missing push confirmation after SIGKILL even without an operator stop marker.",
+    "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/kill/recovery.mjs": {
     "digest": "6c64aa84ebd6913e8fec0a72",
@@ -1492,6 +1492,16 @@
     "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery.",
     "test": "tests/issue-4461-notices.test.mjs"
   },
+  "src/lib/sessions/monitor/docker-completion.mjs": {
+    "digest": "308bfb7105b7c45c8f9c87a8",
+    "reason": "Require explicit terminal success and preservation, recheck the stopped generation after notification and remove only by full ID.",
+    "test": "tests/issue-4461-monitor.test.mjs"
+  },
+  "src/lib/sessions/monitor/docker-preservation.mjs": {
+    "digest": "b76d4a1c2ed3571ac87e2ed1",
+    "reason": "Only a matching, exited, unchanged Docker writable layer can be discarded automatically. Truncated diff, name reuse and unavailable history require backup.",
+    "test": "tests/issue-4461-monitor.test.mjs"
+  },
   "src/lib/sessions/monitor/docker-work.mjs": {
     "digest": "8462aae218d559497a11738e",
     "reason": "Count untrusted orphans without using any label for a Telegram route. Ambiguous inventory prevents admission.",
@@ -1503,9 +1513,9 @@
     "test": "tests/issue-3533-host-interruption.test.mjs"
   },
   "src/lib/sessions/monitor/index.mjs": {
-    "digest": "e7b9078e3a8b6ba027037d63",
-    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation.",
-    "test": "tests/issue-4461-storage.test.mjs"
+    "digest": "8e20f74d7227b60de5a8c436",
+    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup.",
+    "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
     "digest": "5258c2144ec2820ae28c3f5b",

@@ -153,23 +153,23 @@ test('snapshot images of a finished task are derived from the container chain an
 
 test('the completion action lists the snapshot images to remove with the container', () => {
   const action = buildDockerTaskContainerCompletionAction({ sessionName: 'abc', sessionInfo: { isolationBackend: 'docker', sessionId: 'abc-resume-1', command: 'solve', killRecoverySnapshotImages: ['start-command-resume/old:1'] }, exitCode: 0, status: 'executed', env: {} });
-  assert.equal(action.shouldRemove, true);
+  assert.equal(action.shouldRemove, false, 'unverified snapshot chain');
   assert.deepEqual(action.snapshotImages, ['start-command-resume/abc:1', 'start-command-resume/old:1']);
 });
 
 test('the container is removed before its snapshot images, and never while its docker start recovery runs in it', async () => {
-  const action = buildDockerTaskContainerCompletionAction({ sessionName: 'abc', sessionInfo: { isolationBackend: 'docker', sessionId: 'abc-resume-1', command: 'solve' }, exitCode: 0, status: 'executed', env: {} });
+  const action = buildDockerTaskContainerCompletionAction({ sessionName: 'abc', sessionInfo: { isolationBackend: 'docker', sessionId: 'abc-resume-1', command: 'solve', executionUuid: 'exec' }, exitCode: 0, status: 'executed', dockerState: 'exited', preservation: { name: 'abc-resume-1', id: 'a'.repeat(64), uuid: 'exec', exitCode: 0, current: async () => true }, env: {} });
   const calls = [];
   const removeDockerContainer = async name => (calls.push(`rm ${name}`), { success: true });
   const removeImages = async images => calls.push(`rmi ${images.join(' ')}`);
   await applyDockerTaskContainerCompletionAction(action, { removeDockerContainer, removeImages });
-  assert.deepEqual(calls, ['rm abc-resume-1', 'rmi start-command-resume/abc:1']);
+  assert.deepEqual(calls, ['rm ' + 'a'.repeat(64), 'rmi start-command-resume/abc:1']);
   calls.length = 0;
   await applyDockerTaskContainerCompletionAction(action, { removeDockerContainer, removeImages, sessionInfo: { killRecoveryContainerName: 'abc-resume-1' } });
   assert.deepEqual(calls, []);
 });
 
-test('a container start-command already removed still has its snapshot images removed, unless the policy keeps it', async () => {
+test('retain snapshot images on missing exit evidence even if start-command already removed the container', async () => {
   const sessionInfo = { isolationBackend: 'docker', sessionId: 'abc-resume-1', command: 'solve' };
   const action = buildDockerTaskContainerCompletionAction({ sessionName: 'abc', sessionInfo, exitCode: null, status: 'executed', env: {}, containerRemoved: true });
   assert.equal(action.extraSection, '', 'a removed container is not advertised as kept');
@@ -177,7 +177,7 @@ test('a container start-command already removed still has its snapshot images re
   const removeDockerContainer = async name => (calls.push(`rm ${name}`), { success: true });
   const removeImages = async images => calls.push(`rmi ${images.join(' ')}`);
   await applyDockerTaskContainerCompletionAction(action, { removeDockerContainer, removeImages });
-  assert.deepEqual(calls, ['rmi start-command-resume/abc:1'], 'nothing to remove but the images');
+  assert.deepEqual(calls, [], 'snapshot may be the only remaining copy');
   calls.length = 0;
   const kept = buildDockerTaskContainerCompletionAction({ sessionName: 'abc', sessionInfo, exitCode: null, status: 'executed', env: { HIVE_MIND_KEEP_TASK_CONTAINER: 'always' }, containerRemoved: true });
   await applyDockerTaskContainerCompletionAction(kept, { removeDockerContainer, removeImages });

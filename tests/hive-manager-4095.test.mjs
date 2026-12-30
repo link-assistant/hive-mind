@@ -65,6 +65,11 @@ test('failed Docker task cleanup checks the exact verified backup and protects c
 esac`
   );
 
+  writeFileSync(join(cwd, 'inventory'), inventory.replace('|27|', '|0|') + '\n');
+  const zero = standalone(['tasks', 'backup-container', 'failed', '--output', 'zero']);
+  assert.equal(zero.status, 0, zero.stderr);
+  assert.match(readFileSync(join(cwd, 'zero', 'receipt.txt'), 'utf8'), /\|0\|/);
+  writeFileSync(join(cwd, 'inventory'), inventory + '\n');
   const backup = standalone(['tasks', 'backup-container', 'failed', '--output', 'preserved folder']);
   assert.equal(backup.status, 0, backup.stderr);
   assert.match(backup.stderr, /staged=1 unstaged=1 untracked=1/);

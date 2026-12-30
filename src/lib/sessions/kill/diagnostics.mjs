@@ -428,12 +428,10 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   const cgroupEvidence = mainOom || oomKilled || taskCgroupOomObserved || cgroupOomKills > 0 || victims.length > 0;
   const stoppedByOperator = Boolean(stopRequestedByUser || (interrupt && !cgroupEvidence && [null, 130, 137, 143].includes(exitCode)));
   if (wrapped) evidence.unshift(`${child.tool} exited 137 (SIGKILL${cgroupEvidence ? ', cgroup OOM evidence' : ''}). The solve wrapper exited 1.`);
-  if (stoppedByOperator) {
-    if (interrupt) evidence.unshift('The solve interrupt handler ran.');
-    if (exitCode === 137) {
-      if (autoCommit === 'start' || (interrupt && !autoCommit)) evidence.unshift('⚠️ SIGKILL interrupted shutdown. Auto-commit and push are unconfirmed. Edits may exist only in the stopped container. Preserve it until you verify the PR branch.');
-      if (logUpload === 'start' || (!logUpload && lastPhase?.includes('uploading-log'))) evidence.unshift('SIGKILL may have cut off the log upload.');
-    }
+  if (stoppedByOperator && interrupt) evidence.unshift('The solve interrupt handler ran.');
+  if (exitCode === 137 || wrapped) {
+    if (!autoCommit || autoCommit === 'start') evidence.unshift('⚠️ SIGKILL interrupted shutdown. Auto-commit and push are unconfirmed. Edits may exist only in the stopped container. Preserve it until you verify the PR branch.');
+    if (logUpload === 'start' || (!logUpload && lastPhase?.includes('uploading-log'))) evidence.unshift('SIGKILL may have cut off the log upload.');
   }
   const fatalMemoryMarker = abnormalExit && (!cgroupEvidence || exitCode === 134) && !stoppedByOperator ? findFatalMemoryMarker(logText) : null;
   const diskFullMarker = abnormalExit ? findDiskFullMarker(logText) : null;

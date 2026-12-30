@@ -9,3 +9,5 @@ Keep Telegram task updates on one status message, verify completion receipts, an
 Verify queued launch receipts and retry records, preserve command IDs through restarts, and reconcile interrupted memory reports with their original attempt.
 
 Verify Git status, branch identity and remote publication across agent and recovery paths. Respect configured Codex executables and preserve legacy settings when version detection fails.
+
+Reject incomplete provider settings and unverified workflow evidence. Preserve the sanitized cause when Claude credential parsing fails.

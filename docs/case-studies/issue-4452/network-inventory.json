@@ -426,7 +426,7 @@
   "src/lib/cli/solve/interrupt.mjs": "cfea58d90aad9e4f attachment=15 http=2",
   "src/lib/cli/solve/issue-completion.mjs": "9942308ef677b1ba dependency=2 git=2 http=1 identity=1 manager=1 process=2",
   "src/lib/cli/solve/linux-budget.mjs": "7ed900d8766b50c3 dependency=1 identity=2",
-  "src/lib/cli/solve/log-dir.mjs": "4e710dca83c4464d dependency=2",
+  "src/lib/cli/solve/log-dir.mjs": "e1c5d58a9e7f61e0 dependency=2",
   "src/lib/cli/solve/mode.mjs": "4e8674cc4223b6cf agent=7 attachment=2 http=2 identity=3",
   "src/lib/cli/solve/models.mjs": "2b62527a2ff91e9b hosting=1",
   "src/lib/cli/solve/pre-pr-failure-notifier.mjs": "e615a7a9a23a17d9 agent=3 attachment=10 hosting=2 http=8 manager=4",

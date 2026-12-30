@@ -1036,8 +1036,8 @@
     "test": "tests/issue-4452-controller.test.mjs"
   },
   "src/hive-manager/maintenance/update-dependencies.mjs": {
-    "digest": "9eb0c6f63554474d7bb9d2bc",
-    "reason": "Use an exclusive apply lock, bounded regular file reads, backup and manifest comparison. Return nonzero on failed Bun or changed preview and report before and after versions for inspection. A command exit alone cannot establish the selected packages still exist.",
+    "digest": "7ead275db0721ca22cd314d2",
+    "reason": "Use an exclusive apply lock, bounded regular file reads, backup and manifest comparison. Return nonzero on failed Bun or changed preview and report before and after versions for inspection. A command exit alone cannot establish the selected packages still exist. Reject missing installed versions and mismatched exact pins on apply. Map a signal without an exit code to failure in the JSON receipt and keep all rollback copies.",
     "test": "tests/hive-manager-maintenance-4117.test.mjs"
   },
   "src/hive-manager/proxy/legacy.mjs": {

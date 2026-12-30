@@ -105,7 +105,7 @@ async function update(dir, backupRoot, names, all, apply) {
       timeout: 30 * 60 * 1000,
       maxBuffer: 1024 * 1024,
     }).catch(error => error);
-    receipt.exitCode = result.code ?? 0;
+    receipt.exitCode = result.code ?? (result instanceof Error ? 1 : 0);
     if (typeof receipt.exitCode !== 'number') receipt.exitCode = 1;
     receipt.error = result instanceof Error ? (result.killed ? 'Bun exceeded the time or output limit.' : 'Bun update failed.') : null;
     receipt.output = sanitizeCredentialText([result.stdout, result.stderr].filter(Boolean).join('\n'));
@@ -114,6 +114,16 @@ async function update(dir, backupRoot, names, all, apply) {
     const observed = [...new Set([...declared, ...Object.keys(current.dependencies)])].sort();
     receipt.after = await versions(dir, current.dependencies, observed);
     receipt.changed = observed.filter(name => JSON.stringify(before[name]) !== JSON.stringify(receipt.after[name]));
+    if (
+      apply &&
+      !receipt.error &&
+      selected.some(name => {
+        const record = receipt.after[name];
+        return !record?.declared || typeof record.installed !== 'string' || !record.installed.trim() || (/^\d+\.\d+\.\d+$/.test(record.declared) && record.declared !== record.installed);
+      })
+    ) {
+      receipt.error = 'Could not confirm a selected package after the update. Review the rollback files.';
+    }
     if (receipt.changed.some(name => !apply || (!all && !selected.includes(name)))) {
       receipt.error = apply ? 'Bun changed an unselected top-level dependency. Review the rollback files.' : 'Bun changed a top-level dependency during preview.';
     }

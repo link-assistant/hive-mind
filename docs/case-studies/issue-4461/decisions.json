@@ -509,7 +509,7 @@
     "test": "tests/validate-changeset-stacked-pr-4248.test.mjs"
   },
   "scripts/native-codex-packages.mjs": {
-    "digest": "31e05c880684dc2af47f3c57",
+    "digest": "23dfa658582267c5eba58350",
     "removed": true,
     "reason": "Remove custom package selection and fallback resolution. Verify stock package identity before admission.",
     "test": "tests/upstream-agents.mjs"
@@ -660,7 +660,7 @@
     "test": "tests/upstream-agents.mjs"
   },
   "scripts/verify-native-codex-publish.mjs": {
-    "digest": "844a23add88eeba8ad8745b4",
+    "digest": "f151997de117c99395390835",
     "removed": true,
     "reason": "Remove custom registry publication checks and validate upstream provenance instead.",
     "test": "tests/upstream-agents.mjs"
@@ -1345,13 +1345,13 @@
     "test": "tests/resource-scope-4313.test.mjs"
   },
   "src/install-native-codex.mjs": {
-    "digest": "6464ec5d67c156b759844a03",
+    "digest": "6a88a0999c5690525deeafcf",
     "removed": true,
     "reason": "Remove custom Codex installation and fallback artifacts. Preserve the CLI adapter for stock Codex.",
     "test": "tests/upstream-agents.mjs"
   },
   "src/install-native-gemini.mjs": {
-    "digest": "a521f4f28bffb02455085a96",
+    "digest": "2aa8df4578c883e46fe5554f",
     "removed": true,
     "reason": "Remove bundle reconstruction and repair of modified Gemini installations. Verify original Gemini package and external adapter.",
     "test": "tests/upstream-agents.mjs"

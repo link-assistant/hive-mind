@@ -263,6 +263,21 @@
     "reason": "Keep registry size rejection permanent. Direct remediation toward external tool installation without retrying an unchanged archive.",
     "test": "tests/upstream-agents.mjs"
   },
+  "scripts/check-package-manager.mjs": {
+    "digest": "2739dc1e7cc025725d378b4e",
+    "reason": "Release preinstall reads the local manifest once. Missing, linked or malformed inputs fail before npm. Avoid echoing JSON source and use only known lock names in annotations. Correct the checkout before retrying.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
+  },
+  "scripts/check-source-layout.mjs": {
+    "digest": "08089b2d32395fa2edd23e60",
+    "reason": "Lint traverses real directories synchronously on a dedicated process. Reject links and special files, propagate listing errors and fail on legacy suffixes or over 50 files. The lower threshold is advisory. Fix the tree before rerunning.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
+  },
+  "scripts/check-tracked-files.mjs": {
+    "digest": "badaa1fabd772b03d8e47532",
+    "reason": "Source CI rejects malformed or empty NUL inventories, git failures, nonregular paths and invalid line limits. Syntax errors and child timeouts fail before further checks. Oversized files set failure while remaining findings are reported. No mutation or retry.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
+  },
   "scripts/check-upstream-agents.mjs": {
     "digest": "2b4dcb5718ae425b3573e2dd",
     "reason": "Reject direct and indirect CLI writes, source builds, Docker overlays and substitutions. Preserve stock reads and adapters. Require reviewed agent versions and digests, scripts and aliases for npm locks and shrinkwrap in each checkout. Follow only tracked regular link targets and inspect interpreter scripts regardless of mode. Check the reserved codec alias against the reviewed name and version before allowing its exact registry integrity. Reject same-name substitutions and altered archives without installing them.",
@@ -342,6 +357,11 @@
     "digest": "6ed6eb5596945149824f2944",
     "reason": "Build only with signed Ubuntu sources. Apt retries downloads three times. Refuse partial metadata and propagate update or install failure before the next image step.",
     "test": "tests/ci-apt-4350.test.mjs"
+  },
+  "scripts/lib/check-package-manager.mjs": {
+    "digest": "fc3ad61944c0f1cecaee6fd6",
+    "reason": "The npm guard runs before installing Changesets so its lock order must match package-manager-detector 1.11.0 including upm and vlt. A required installed-table comparison detects drift. Retire the copy if this moves after dependency installation. Missing, unknown or conflicting declarations fail without printing arbitrary agent names.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "scripts/lib/docker-pr-daemon-ready.mjs": {
     "digest": "113d1d2d181c41003ee14c47",

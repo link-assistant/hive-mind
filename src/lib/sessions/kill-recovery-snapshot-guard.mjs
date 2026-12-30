@@ -163,8 +163,9 @@ export async function runGuardedSnapshotResume({ sessionName, sessionInfo, conta
         typeof prune === 'function'
           ? await Promise.resolve()
               .then(prune)
-              .catch(error => ({ pruned: false, freedBytes: 0, reason: error?.message || String(error) }))
+              .catch(error => ({ uncertain: true, reason: error?.code || error?.name }))
           : null;
+      if (prune && (!pruned || pruned.uncertain)) return { skipped: true, uncertain: true, detail: 'Cache cleanup did not confirm a stopped container. Verify Docker before restarting.' };
       const prunedBytes = pruned?.pruned && Number.isFinite(pruned.freedBytes) ? pruned.freedBytes : 0;
       if (prunedBytes > 0) await say(formatSnapshotPrune(pruned, containerName));
       else if (pruned?.reason && verbose) console.log(`[VERBOSE] In-place resume of ${sessionName}: caches not pruned: ${pruned.reason}`);

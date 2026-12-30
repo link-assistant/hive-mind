@@ -4,6 +4,7 @@
  * snapshot images, and Telegram notices for every stage.
  * @hive-mind-test-suite default
  */
+import { buildDockerStartGatedCommand } from '../src/lib/docker/isolation/start-gate.mjs';
 import { snapshotDocker, originalId } from './helpers/snapshot-docker.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -229,14 +230,71 @@ test('the prune script removes only tagged caches and node_modules/.cache, never
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test('pruning holds the container in its closed gate, then kills it, even when the prune fails', async () => {
+test('partial gate text or a gate in task arguments never authorizes pruning', () => {
+  assert.equal(describeDockerTaskLaunch(['sh', '-c', buildDockerStartGatedCommand('solve', 'c1', { failClosed: true })]).startGate, 'fail-closed');
+  for (const argv of [
+    ['sh', '-c', buildDockerStartGatedCommand('solve', 'c1', { failClosed: true, token: 'once' })],
+    ['sh', '-c', FAIL_CLOSED_GATE.split(';')[0]],
+    ['sh', '-c', TIMED_GATE + ' || exit 124'],
+    ['echo', FAIL_CLOSED_GATE],
+    ['sh', '-c', 'exec solve', FAIL_CLOSED_GATE],
+  ])
+    assert.notEqual(describeDockerTaskLaunch(argv).startGate, 'fail-closed');
+});
+
+function pruneFixture({ source = {}, gateMissing = true, killLost = false, restarted = false } = {}) {
   const calls = [];
-  const run = async (cmd, args) => {
+  let status = 'exited',
+    start = '2026-12-30T01:00:01Z';
+  const run = async (cmd, args, options) => {
+    if (args[1] === 'inspect') {
+      const data = { id: originalId, name: '/c1', uuid: 'exec', status, start, end: status === 'exited' ? (calls.length ? '2026-12-30T01:01:05Z' : '2026-12-30T01:01:01Z') : '', entry: null, command: ['sh', '-c', FAIL_CLOSED_GATE], auto: false, policy: 'no', mounts: [], ...source };
+      if (restarted && status === 'running' && calls.includes('exec')) data.start = '2026-12-30T01:01:04Z';
+      return { stdout: JSON.stringify(Object.values(data)) };
+    }
+    if (args[0] === 'cp') {
+      if (!gateMissing) return { stdout: 'gate' };
+      throw Object.assign(new Error('absent'), { code: 1, stderr: 'Error response from daemon: Could not find the file /tmp/hive-mind-disk-baseline-c1 in container ' + originalId });
+    }
     calls.push(args[0]);
+    if (args[1] !== originalId || !options?.timeout) calls.push('unbound');
+    if (args[0] === 'start') {
+      status = 'running';
+      start = '2026-12-30T01:01:03Z';
+    }
     if (args[0] === 'exec') throw Object.assign(new Error('exit 3'), { stdout: 'gate-open\n' });
-    return { stdout: '' };
+    if (args[0] === 'kill' && !killLost) status = 'exited';
+    return { stdout: originalId + '\n' };
   };
-  const result = await pruneStoppedContainerCaches('c1', { launch: { commandHandoff: false, startGate: 'fail-closed' }, run });
+  return { calls, options: { run, launch: describeDockerTaskLaunch(['sh', '-c', FAIL_CLOSED_GATE]), originalId, executionUuid: 'exec' } };
+}
+
+test('pruning cannot start another execution, a released gate or an auto-removed container', async () => {
+  for (const scenario of [{ source: { uuid: 'other' } }, { source: { status: 'running' } }, { source: { id: 'f'.repeat(64) } }, { source: { auto: true } }, { source: { policy: 'always' } }, { source: { mounts: [{ Destination: '/tmp' }] } }, { gateMissing: false }]) {
+    const { calls, options } = pruneFixture(scenario);
+    await pruneStoppedContainerCaches('c1', options);
+    assert.deepEqual(calls, []);
+  }
+});
+
+test('unconfirmed stops after pruning block both snapshot and fresh fallback', async () => {
+  for (const scenario of [{ killLost: true }, { restarted: true }, { thrown: true }]) {
+    const { calls, options } = pruneFixture(scenario);
+    const runner = fakeRunner({ launch: options.launch });
+    runner.pruneStoppedContainerCaches = async () => {
+      if (scenario.thrown) throw new Error('socket reset');
+      return pruneStoppedContainerCaches('c1', options);
+    };
+    const result = await resumeKilledSessionInPlace({ sessionName: 'c1', sessionInfo: info('c1'), plan, runner, snapshotGuard: { queue: createSnapshotQueue() } });
+    assert.equal(result.reason, 'container-unverified');
+    assert.ok(!runner.calls.includes('resume c1-uuid'));
+    if (scenario.restarted) assert.ok(!calls.includes('kill'));
+  }
+});
+
+test('pruning holds the container in its closed gate, then kills it, even when the prune fails', async () => {
+  const { calls, options } = pruneFixture();
+  const result = await pruneStoppedContainerCaches('c1', options);
   assert.deepEqual(calls, ['start', 'exec', 'kill']);
   assert.equal(result.pruned, false);
   assert.match(result.reason, /gate/);

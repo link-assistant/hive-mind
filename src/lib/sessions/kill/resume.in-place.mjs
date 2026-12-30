@@ -262,10 +262,11 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   } else {
     // Legacy containers behind a fail-closed start gate shed their build
     // caches first, so the commit copies less.
-    const prune = !requireRetained && canPruneStoppedContainer(launch) && typeof runner?.pruneStoppedContainerCaches === 'function' ? () => runner.pruneStoppedContainerCaches(decision.containerName, { launch, verbose }) : null;
+    const prune = !requireRetained && canPruneStoppedContainer(launch) && typeof runner?.pruneStoppedContainerCaches === 'function' ? () => runner.pruneStoppedContainerCaches(decision.containerName, { launch, verbose, originalId: sessionInfo.observedContainerId, executionUuid: sessionInfo.executionUuid, cancelled }) : null;
     guarded = await runGuardedSnapshotResume({ sessionName, sessionInfo, containerName: decision.containerName, runner, notify, attempt: plan?.attempt ?? null, prune, verbose, ...snapshotGuard, cancelled }, resume);
   }
   if (guarded.cancelled || guarded.result?.cancelled) return miss('stopped-by-user');
+  if (guarded.uncertain) return { ...miss('container-unverified'), error: guarded.detail };
   if (guarded.skipped) return { ...miss(IN_PLACE_SKIP_REASONS.INSUFFICIENT_DISK), error: guarded.detail, unverifiedDisk: !guarded.evaluation.known };
   const result = guarded.result;
   if (result?.uncertain) return { ...miss('resume-unconfirmed'), error: 'The previous resume may have started. Check the execution before retrying.' };

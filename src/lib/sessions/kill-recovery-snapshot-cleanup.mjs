@@ -28,6 +28,7 @@
  * @see https://bford.info/cachedir/
  */
 
+import { beginPrune, legacyGate } from '../docker/isolation/prune-proof.mjs';
 import { verifySnapshotCleanup, snapshotImageName } from '../docker/isolation/snapshot-proof.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -54,16 +55,16 @@ const SNAPSHOT_IMAGE_PATTERN = /^start-command-resume\/[a-z0-9._-]+:\d+$/;
  */
 export function describeDockerTaskLaunch(argv) {
   if (!Array.isArray(argv) || argv.length === 0) return null;
-  const index = argv.indexOf(HANDOFF_ARGV0);
-  const commandHandoff = index > 0 && String(argv[index - 1]).includes('exec sh "$p"');
-  const gate = argv.find(part => typeof part === 'string' && part.startsWith('gate=') && part.includes(GATE_MARKER));
-  return { commandHandoff, startGate: gate ? (gate.includes('"$i" -lt') && !gate.includes('|| exit 124') ? 'timed' : 'fail-closed') : null };
+  const commandHandoff = ['sh', '/bin/sh'].includes(argv[0]) && argv[1] === '-c' && argv[3] === HANDOFF_ARGV0 && typeof argv[2] === 'string' && argv[2].includes('exec sh "$p"') && argv[2].includes('exec "$@"');
+  const command = commandHandoff ? argv.slice(5) : argv;
+  const timed = typeof command[2] === 'string' && command[2].startsWith('gate=') && command[2].includes(GATE_MARKER) && command[2].includes('"$i" -lt');
+  return { commandHandoff, startGate: legacyGate(command) ? 'fail-closed' : timed ? 'timed' : null };
 }
 
 /** `docker inspect` the container's launch command; null when unavailable. */
 export async function inspectDockerTaskLaunch(containerName, { run = execFileAsync, verbose = false } = {}) {
   try {
-    const { stdout } = await run('docker', ['inspect', '--format', '{{json .Config}}', containerName]);
+    const { stdout } = await run('docker', ['container', 'inspect', '--format', '{{json .Config}}', '--', containerName], { timeout: 5000, maxBuffer: 65536 });
     const config = JSON.parse(stdout);
     const launch = describeDockerTaskLaunch([...(config?.Entrypoint || []), ...(config?.Cmd || [])]);
     if (verbose) console.log(`[VERBOSE] Launch of ${containerName}: ${JSON.stringify(launch)}`);
@@ -147,29 +148,35 @@ export function parseSnapshotCachePruneOutput(output) {
  * while the gate holds it idle, and kill it again. Never throws.
  * @returns {Promise<{pruned: boolean, freedBytes: number, paths: string[], reason: string|null}>}
  */
-export async function pruneStoppedContainerCaches(containerName, { launch = null, run = execFileAsync, roots = SNAPSHOT_PRUNE_ROOTS, timeoutMs = SNAPSHOT_PRUNE_TIMEOUT_MS, verbose = false } = {}) {
+export async function pruneStoppedContainerCaches(containerName, { launch = null, originalId, executionUuid, cancelled = () => false, run = execFileAsync, roots = SNAPSHOT_PRUNE_ROOTS, timeoutMs = SNAPSHOT_PRUNE_TIMEOUT_MS, verbose = false } = {}) {
   const skip = reason => ({ pruned: false, freedBytes: 0, paths: [], reason });
   if (!canPruneStoppedContainer(launch)) {
     if (launch?.commandHandoff) return skip('the container has a start-command handoff and resumes without a snapshot');
     return skip(launch?.startGate === 'timed' ? 'starting the container would run its original task once the start gate times out' : 'the container was not started behind a fail-closed Hive Mind start gate');
   }
+  const unknown = { ...skip('Docker did not confirm the end of cache cleanup'), uncertain: true };
+  let active;
   try {
-    await run('docker', ['start', containerName]);
+    active = await beginPrune(containerName, { originalId, executionUuid, run, cancelled });
   } catch (error) {
-    return skip(`docker start failed: ${error?.message || error}`);
+    return skip('Could not verify the stopped container: ' + (error?.code || error?.name));
   }
+  if (!active) return skip('The stopped container, launch gate or execution could not be verified.');
+  if (active.uncertain) return unknown;
   let parsed;
   let failure = null;
   try {
-    const { stdout } = await run('docker', ['exec', containerName, 'sh', '-c', buildSnapshotCachePruneScript({ roots })], { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
+    if (cancelled()) throw new Error('Stop requested before pruning');
+    const { stdout } = await run('docker', ['exec', active.id, 'sh', '-c', buildSnapshotCachePruneScript({ roots })], { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
     parsed = parseSnapshotCachePruneOutput(stdout);
   } catch (error) {
     parsed = parseSnapshotCachePruneOutput(error?.stdout);
-    failure = error?.message || String(error);
-  } finally {
-    await run('docker', ['kill', containerName]).catch(error => {
-      console.warn(`[session-kill-resume] Could not stop ${containerName} after pruning its caches: ${error?.message || error}`);
-    });
+    failure = error?.code || error?.name || 'Docker execution failed';
+  }
+  try {
+    if (!(await active.stop())) return unknown;
+  } catch {
+    return unknown;
   }
   if (parsed.gateOpen) return skip('the start gate was already open, so the container was stopped without pruning');
   if (verbose) console.log(`[VERBOSE] Pruned ${parsed.paths.length} cache director${parsed.paths.length === 1 ? 'y' : 'ies'} (${parsed.freedBytes} bytes) from ${containerName}${failure ? ` before an error: ${failure}` : ''}`);
@@ -185,7 +192,7 @@ export async function removeReplacedResumeOriginal(result, { originalName, origi
   try {
     const proof = await verifySnapshotCleanup(result, { originalName, originalId, executionUuid, run });
     if (!proof) return { removed: false, error: `Kept ${originalName || '(unknown)'}: snapshot identity or preservation unverified.` };
-    const { stdout } = await run('docker', ['rm', '--', proof.id]);
+    const { stdout } = await run('docker', ['rm', '--', proof.id], { timeout: 10000 });
     if (stdout.trim() !== proof.id) return { removed: false, error: `Removal of ${originalName} unconfirmed.` };
     if (verbose) console.log(`[VERBOSE] Removed ${originalName}; its files continue in ${result.sessionName}`);
     return { removed: true, error: null };

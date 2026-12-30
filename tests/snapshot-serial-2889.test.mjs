@@ -179,6 +179,7 @@ test('stop during queueing or launch notice prevents cache mutation or resume', 
     let prunes = 0;
     runner.pruneStoppedContainerCaches = () => {
       prunes++;
+      return { pruned: false, freedBytes: 0 };
     };
     const gate = Promise.withResolvers();
     const first = queue.run(() => gate.promise);

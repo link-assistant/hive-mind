@@ -103,7 +103,7 @@ test('a sidecar pull still running in the background is a timeout without the co
   const continuing = image => Object.assign(new Error(`docker pull ${image} did not finish in time; it continues in the background (pid 42)`), { code: 'ETIMEDOUT', continuesInBackground: true, pid: 42, stdout: '', stderr: '' });
   const run = async (command, args) => {
     if (args[0] === 'pull') throw continuing(args[args.length - 1]);
-    throw Object.assign(new Error('No such image'), { stderr: 'Error: No such image' });
+    throw Object.assign(new Error('No such image'), { code: 1, stderr: `Error: No such image: ${args[2]}` });
   };
   const logs = [];
   const error = await ensureFormalAiSidecarImage({ env, run, timeoutMs: 600_000, log: async line => logs.push(line) }).catch(caught => caught);

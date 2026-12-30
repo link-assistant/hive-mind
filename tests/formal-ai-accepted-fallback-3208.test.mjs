@@ -57,7 +57,7 @@ const stubDocker = ({ local = {}, versions = {} } = {}) => {
     assert.equal(command, 'docker', 'only docker is shelled out to');
     calls.push(args.join(' '));
     if (args[0] === 'image' && args[1] === 'inspect') {
-      if (!(args[2] in local)) throw Object.assign(new Error(`No such image: ${args[2]}`), { stderr: `Error: No such image: ${args[2]}` });
+      if (!(args[2] in local)) throw Object.assign(new Error(`No such image: ${args[2]}`), { code: 1, stderr: `Error: No such image: ${args[2]}` });
       return { stdout: `${local[args[2]]}\n` };
     }
     if (args[0] === 'run' && args.includes('--version')) {

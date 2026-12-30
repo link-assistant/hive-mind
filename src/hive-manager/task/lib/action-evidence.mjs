@@ -15,7 +15,7 @@ function operation(item) {
   if (typeof command !== 'string') return 'shell';
   // Only simple standalone searches have a defined "no match" exit 1.
   // A pipeline, missing stderr or shell wrapper is insufficient evidence.
-  if (item.exit_code === 1 && item.aggregated_output === '' && !item.stderr && !item.error && /^(?:rg|grep|git grep) [\w/. -]+$/.test(command) && !/ (?:-q|--quiet)\b/.test(command)) return 'searchNonmatch';
+  if (item.exit_code === 1 && item.aggregated_output === '' && (item.stderr == null || item.stderr === '') && !item.error && /^(?:rg|grep|git grep) [\w/. -]+$/.test(command) && !/ (?:-q|--quiet)\b/.test(command)) return 'searchNonmatch';
   if (/^(?:(?:npm|bun|yarn|pnpm|cargo|go) test|node --test|pytest)(?: |$)/.test(command)) return 'test';
   return 'shell';
 }

@@ -44,7 +44,7 @@
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure. Issue #4221: `$(QUIET_PROBE)` calls were invisible to the rule until then and are counted too."
   },
   "src/lib/github/index.mjs": {
-    "count": 8,
+    "count": 7,
     "reason": "checkFileInBranch, checkGitHubPermissions, checkRepositoryWritePermission, checkMaintainerCanModifyPR, attachLogToGitHubOnce and fetchProjectIssues run only in solve/hive; the bot imports this module for parseGitHubUrl, validateGitHubEntityExistence (ghPrView, ghIssueView) and detectRepositoryVisibility, whose calls carry a signal (issue #4221)."
   },
   "src/lib/prompts/handoff-skill.mjs": {

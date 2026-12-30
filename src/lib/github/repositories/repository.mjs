@@ -17,8 +17,8 @@ if (typeof globalThis.use === 'undefined') {
 const use = globalThis.use;
 
 // Use command-stream for consistent $ behavior; wrap with rate-limit retry (#1726)
-import { routeClone } from '../../git-hosting/routing.mjs';
-import { ghWithRateLimitRetry, wrapDollarWithGhRetry } from '../rate-limit.mjs';
+import { cloneTransfer } from './clone-transfer.mjs';
+import { wrapDollarWithGhRetry } from '../rate-limit.mjs';
 const { QUIET_PROBE } = await import('../../runtime/quiet-probe.mjs'); // issue #2130: keep read-only probe payloads out of the attached log
 const $ = wrapDollarWithGhRetry((await use('command-stream')).$);
 const os = (await use('os')).default;
@@ -932,7 +932,7 @@ Thank you!`;
 // Re-exported so importers keep working.
 import { createNetworkRetryWindow } from '../../network/retry-window.mjs';
 import { checkSetupTransfer, checkSetupFetch, repositoryFailure, setupDiagnostic, RepositorySetupError } from '../../runtime/errors/repository-setup-failure.mjs';
-import { assertEmptyCloneTarget, preservePartialClone } from '../../git/fresh-clone.mjs';
+import { preservePartialClone } from '../../git/fresh-clone.mjs';
 const wait = interruptibleDelay;
 import { commandOutput, describeTransientError } from '../../runtime/errors/transient-errors.mjs';
 import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
@@ -950,59 +950,14 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
   // Only this loop may retry a broken transfer. A rate limit may also
   // interrupt a checkout, so its independent wait uses the same safeguard.
   const progress = checkoutProgress({ repository: /^[\w.-]+(?:\/[\w.-]+)+$/u.test(repoToClone) ? repoToClone : owner + '/' + repo, emit: options.progress || emitSolveProgress });
-  const run = async (strings, ...values) => {
-    let tail = '';
-    const command = $.raw({ mirror: false, captureLimit: 1024 * 1024, ...(options.signal && { signal: options.signal }) })(strings, ...values);
-    const observe = chunk => {
-      tail = (tail + String(chunk)).slice(-8192);
-      progress.data(chunk);
-    };
-    command.on?.('stdout', observe);
-    command.on?.('stderr', observe);
-    const result = await command;
-    if (Object.values(result.captureStatus || {}).some(status => status !== 'complete')) return { ...result, stderr: (result.stderr?.toString() ?? '') + '\n' + tail };
-    return result;
-  };
-  let transfer = 0;
-  let betweenTransfers = false;
-  const begin = async () => {
-    try {
-      options.signal?.throwIfAborted();
-      await assertEmptyCloneTarget(tempDir);
-      options.signal?.throwIfAborted();
-    } catch (error) {
-      if (transfer) progress.failed(options.signal?.aborted ? 'CANCELLED' : 'INVALID_DESTINATION');
-      throw error;
-    }
-    betweenTransfers = false;
-    progress.begin(++transfer);
-  };
-  const clone =
-    options.clone ??
-    ((strings, ...values) =>
-      ghWithRateLimitRetry(() => routeClone(run, strings, values), {
-        label: '$gh (gh repo clone)',
-        log,
-        transientMaxAttempts: 1,
-        beforeRateLimitRetry: async () => {
-          betweenTransfers = true;
-          try {
-            await preserve();
-          } catch (error) {
-            progress.failed('PRESERVATION_FAILED');
-            throw error;
-          }
-        },
-        signal: options.signal,
-        onRateLimitWait: delay => progress.retry('RATE_LIMIT', delay),
-        afterRateLimitWait: begin,
-      }));
+  const transfer = cloneTransfer({ $, progress, signal: options.signal, tempDir, log, preserve });
+  const clone = options.clone ?? transfer.clone;
   const window = createNetworkRetryWindow(options);
   const details = [];
   await log(`\n${formatAligned('📥', 'Cloning repository:', sanitizeCredentialText(repoToClone))}`);
   for (let attempt = 1; ; attempt++) {
     if (attempt > 1) await log(formatAligned('⏳', 'Clone attempt:', String(attempt)));
-    await begin();
+    await transfer.begin();
     let cloneResult;
     try {
       // network-retry-ok: cloneRepository validates and preserves partial work. github-retry-ok: cloneRepository owns retries.
@@ -1012,10 +967,10 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
       const failure = describeTransientError(error, { truncatedReplyIsTransient: true });
       if (error?.name === 'AbortError' || options.signal?.aborted) {
         progress.failed('CANCELLED');
-        if (!betweenTransfers) await preserve();
+        if (!transfer.betweenTransfers) await preserve();
         throw error;
       }
-      if (betweenTransfers) throw error;
+      if (transfer.betweenTransfers) throw error;
       cloneResult = { code: 1, stderr: failure.text };
     }
     if (options.signal?.aborted) {

@@ -51,7 +51,7 @@
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
   },
   "src/hive-manager/task/lib/action-evidence.mjs": {
-    "digest": "677d7e20f7e40ebf02d99ff3",
+    "digest": "77389a8b01f2241de71d53d2",
     "reason": "Keep fixed labels and excerpt line numbers for failed actions. Unknown arguments cannot establish recovery. Limit exported records and separate expected outcomes.",
     "test": "tests/issue-4461-actions.test.mjs"
   },
@@ -214,9 +214,14 @@
     "reason": "A bounded read must return exactly one recognized visibility before public upload is possible. Unknown values stay private.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
   },
+  "src/lib/github/repositories/clone-transfer.mjs": {
+    "digest": "c380b96fb13964a3254476a7",
+    "reason": "Keep a bounded tail on truncated capture, publish counters only and preserve interrupted destinations before the next transfer. Propagate cancellation across rate waits.",
+    "test": "tests/issue-4461-checkout.test.mjs"
+  },
   "src/lib/github/repositories/repository.mjs": {
-    "digest": "77e2250af89b9e82ecd83c11",
-    "reason": "The existing workaround describes guidance for a fork of a fork. Preserve partial clones, validate destinations again before rate retries, report cancelled transfers and verify the root and HEAD before completing.",
+    "digest": "75326bb07c8890c4e8f6ec5c",
+    "reason": "Keep the existing guidance for a fork of a fork. Validate the checkout root and HEAD after the bounded transfer and preserve partial work on cancellation or interruption.",
     "localPolicy": true,
     "test": "tests/issue-4461-checkout.test.mjs"
   },

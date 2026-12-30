@@ -87,7 +87,7 @@
   "scripts/lib/docker-pr-daemon-ready.mjs": "48a412dcb0029db3 dependency=1 image=5 process=2",
   "scripts/lib/helm-release.mjs": "25ee4dce7ae719e1 dependency=1 git=4 hosting=2 http=2 image=4 manager=3 process=4",
   "scripts/lib/model-catalogue-freshness.mjs": "e52fed4a69f1ef50 agent=17 checks=6 hosting=1 http=12",
-  "scripts/lib/mounted-native-runtime.mjs": "a5c75ffdbfab334c agent=2 dependency=7 image=3 process=2",
+  "scripts/lib/mounted-native-runtime.mjs": "4c08b1304b294b77 agent=2 dependency=7 image=5 process=2",
   "scripts/lib/npm-installable.mjs": "6d6efbfce45796f7 http=4 package=3",
   "scripts/lib/preflight-credentials.mjs": "1522820f13f5922e attachment=11 http=4 image=1 package=1",
   "scripts/lib/registry-probe.mjs": "1abad7a6f940f0ca attachment=35 http=19 identity=9 image=10 package=2",

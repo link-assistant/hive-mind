@@ -198,6 +198,11 @@
     "reason": "Compare model data to the upstream release tag. Report unavailable upstream data separately from catalogue drift.",
     "test": "tests/model-catalogue-freshness-4162.test.mjs"
   },
+  "scripts/lib/mounted-native-runtime.mjs": {
+    "digest": "2538bddc97748cbf2b279af0",
+    "reason": "Package, copy, hash and loader errors abort the gate. The bounded memory probe permits only the recognized nested cgroup refusal with a data limit, after removal or exact absence. All three Claude gates must surface cleanup failure even if launch also failed.",
+    "test": "tests/issue-4461-peer-memory.test.mjs"
+  },
   "scripts/native-codex-packages.mjs": {
     "digest": "31e05c880684dc2af47f3c57",
     "removed": true,

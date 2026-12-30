@@ -63,14 +63,26 @@ const DELEGATED_CGROUP_REFUSAL = /cannot enter cgroupv2 "[^"]*" with domain cont
 export async function peerMemoryArgs({ docker, image, bytes, experimental = false, log = message => console.log(message) }) {
   if (experimental) return ['--cgroup-parent', '/'];
   const name = `hive-memory-probe-${randomUUID()}`;
+  let launchFailure;
   try {
     await docker(['run', '--pull', 'never', '--name', name, '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--memory', String(bytes), '--entrypoint', 'sh', image, '-c', 'exit 0']);
-    return ['--memory', String(bytes)];
   } catch (error) {
-    if (!DELEGATED_CGROUP_REFUSAL.test(String(error.stderr ?? ''))) throw error;
-    log('INFO: this daemon has no delegated cgroup v2 memory domain (nested box-dind); peers keep their finite data ulimit instead of --memory.');
-    return [];
-  } finally {
-    await docker(['rm', '--force', name]).catch(() => {});
+    launchFailure = error ?? new Error('Docker memory probe failed without a diagnostic.');
   }
+  // A failed run can still have created the container. Only accept absence
+  // when the daemon identifies this exact disposable peer.
+  try {
+    await docker(['rm', '--force', name]);
+  } catch (error) {
+    const diagnostic = String(error?.stderr ?? '').trim();
+    if (diagnostic !== `Error response from daemon: No such container: ${name}` && diagnostic !== `No such container: ${name}`) {
+      const message = `Docker memory probe cleanup unconfirmed for ${name}.`;
+      if (launchFailure !== undefined) throw new AggregateError([launchFailure, error], message, { cause: error });
+      throw new Error(message, { cause: error });
+    }
+  }
+  if (launchFailure === undefined) return ['--memory', String(bytes)];
+  if (!DELEGATED_CGROUP_REFUSAL.test(String(launchFailure.stderr ?? ''))) throw launchFailure;
+  log('INFO: this daemon has no delegated cgroup v2 memory domain (nested box-dind); peers keep their finite data ulimit instead of --memory.');
+  return [];
 }

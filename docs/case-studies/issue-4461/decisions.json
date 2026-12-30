@@ -795,14 +795,14 @@
     "test": "tests/issue-4461-probe-evidence.test.mjs"
   },
   "src/hive-manager/task/lib/read-execution-store.mjs": {
-    "digest": "4cb35eec9ab018646a2c2047",
-    "reason": "Deployment task evidence uses a bounded regular-file descriptor and checks the identity and timestamps again at completion. Invalid UTF-8 is rejected before JSON or the installed Lino codec. The empty store convention remains valid and missing storage is optional only when requested without companion files.",
+    "digest": "0fbecf5788212fa0c50de830",
+    "reason": "Deployment task evidence uses a bounded regular-file descriptor and checks the identity and timestamps again at completion. Invalid UTF-8 is rejected before JSON or the installed Lino codec. The empty store convention remains valid and missing storage is optional only when requested without companion files. An explicit path lets repair preview apply the same guards to a selected start-command installation.",
     "test": "tests/hive-manager-storage-4109.test.mjs"
   },
   "src/hive-manager/task/lib/record-repair.mjs": {
-    "digest": "f02b97b20d8010410b2fa0eb",
-    "reason": "Keep launcher record repairs limited to known releases. A new package needs separate version review. Load the execution UUID validator from its dependency-free definition so the image preflight can inspect repair versions before package installation. The 1.2.2 store passed the same observed repair, identity and timestamp probes as the retained fallbacks.",
-    "test": "tests/test-issue-2187-current-dependency-pins.mjs"
+    "digest": "2332b32dcfad61a9888bbbba",
+    "reason": "Keep launcher record repairs limited to known releases. A new package needs separate version review. Load the execution UUID validator from its dependency-free definition so the image preflight can inspect repair versions before package installation. The 1.2.2 store passed the same observed repair, identity and timestamp probes as the retained fallbacks. Read-only preview shares the bounded deployment store reader. Reject malformed or repeated IDs before inspection and require a running state, attributed command, newer start and matching snapshot before adoption.",
+    "test": "tests/hive-manager-library-4116.test.mjs"
   },
   "src/hive-manager/task/lib/recovery-command.mjs": {
     "digest": "adf4594688a54a850cdad139",
@@ -838,6 +838,11 @@
     "digest": "a7f45f40e09f339d1bdf4b12",
     "reason": "Expose uncertain URL and identity matches separately, match cancellations by queue ID and exclude unrelated authentication commands from the local preview.",
     "test": "tests/recovery-4446.test.mjs"
+  },
+  "src/hive-manager/task/repair-records.mjs": {
+    "digest": "b8f0b5202ec165c8d4b5ed1c",
+    "reason": "Under the repair lock recheck the live identity and reservation. Use the same full ID and attempt for watcher ownership as resume-all. A declined patch, uncertain attachment or missing timestamp on readback stops further repairs and requires reconciliation before retry.",
+    "test": "tests/hive-manager-library-4116.test.mjs"
   },
   "src/hive-manager/task/report.mjs": {
     "digest": "12532473e802f57a5756be63",

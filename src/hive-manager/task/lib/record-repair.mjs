@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { readExecutionStore } from './read-execution-store.mjs';
 import { HiveManagerError } from '../../lib/error.mjs';
 import { taskUuidPattern } from '../../../lib/cli/tasks/launch-failure.mjs';
 
@@ -60,7 +61,7 @@ export function repairPlan(record, container, start, protectPaused = false) {
   const count = Number(labels['start-command.resume-count']);
   const started = Date.parse(State?.StartedAt);
   const finished = Date.parse(record.endTime);
-  if (!State?.Running || State.Paused || State.Restarting || !root || !containerIdPattern.test(Id) || !Number.isFinite(finished) || started <= finished || !Number.isFinite(started)) return null;
+  if (State?.Running !== true || State.Paused || State.Restarting || !root || !containerIdPattern.test(Id) || !Number.isFinite(finished) || started <= finished || !Number.isFinite(started)) return null;
   if (labels['start-command.uuid'] !== record.uuid || labels['start-command.root-session'] !== root || labels['start-command.session'] !== name) return null;
   if (!Number.isSafeInteger(count) || count !== (Number(options.resumeCount) || 0) + 1 || name !== start.buildResumedSessionName(options.sessionName, count)) return null;
   const image = start.buildSnapshotImageName(options.sessionName, count);
@@ -86,14 +87,24 @@ export function repairSelection(uuids = []) {
 }
 
 export async function findRepairCandidates(records, selected, start, protectPaused) {
-  const byUuid = new Map(records.filter(record => taskUuidPattern.test(record.uuid) && (!selected.size || selected.has(record.uuid.toLowerCase()))).map(record => [record.uuid, record]));
+  const byUuid = new Map();
+  for (const record of records) {
+    if (typeof record?.uuid !== 'string' || !taskUuidPattern.test(record.uuid) || byUuid.has(record.uuid.toLowerCase())) {
+      throw new HiveManagerError('TASK_RECORDS_UNAVAILABLE', 'Invalid or duplicate task identity.');
+    }
+    byUuid.set(record.uuid.toLowerCase(), record);
+  }
   const listing = await docker(['ps', '-q', '--no-trunc', '--filter', 'label=start-command.snapshot-image', '--filter', 'status=running']);
-  const ids = listing.split('\n').filter(id => containerIdPattern.test(id));
+  const ids = listing ? listing.split(/\r?\n/) : [];
+  if (ids.some(id => !containerIdPattern.test(id)) || new Set(ids).size !== ids.length) {
+    throw new HiveManagerError('DOCKER_INSPECTION_FAILED', 'Invalid or duplicate Docker task identity.');
+  }
   const candidates = new Map();
   for (const id of ids) {
     const container = await inspectRepairContainer(id);
     const uuid = container.Config?.Labels?.['start-command.uuid'];
-    const record = byUuid.get(uuid);
+    if (typeof uuid !== 'string' || (selected.size && !selected.has(uuid.toLowerCase()))) continue;
+    const record = byUuid.get(uuid.toLowerCase());
     const plan = record && repairPlan(record, container, start, protectPaused);
     if (!plan) continue;
     const matches = candidates.get(uuid) ?? [];
@@ -107,18 +118,8 @@ async function readRepairRecords(start, appFolder) {
   try {
     // ExecutionStore creates an app directory and getAll persists a decoded cache.
     // Decode the same pinned store format directly so a preview only reads it.
-    const content = await readFile(join(appFolder || start.DEFAULT_APP_FOLDER, start.LINO_DB_FILE), 'utf8').catch(error => {
-      if (error.code === 'ENOENT') return '';
-      throw error;
-    });
-    if (!content.trim()) return [];
-    let records;
-    try {
-      records = start.require('lino-objects-codec').decode({ notation: content });
-    } catch {
-      records = JSON.parse(content);
-    }
-    if (!Array.isArray(records) || records.some(record => !record || typeof record !== 'object' || Array.isArray(record))) throw new Error();
+    const records = await readExecutionStore({ allowMissing: true, appFolder: appFolder || start.DEFAULT_APP_FOLDER });
+    if (records.some(record => typeof record?.uuid !== 'string' || !taskUuidPattern.test(record.uuid))) throw new Error();
     return records.map(record => start.ExecutionRecord.fromObject(record));
   } catch {
     throw new HiveManagerError('TASK_RECORDS_UNAVAILABLE', 'Could not read start-command task records.');

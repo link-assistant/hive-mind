@@ -1,11 +1,11 @@
 // Self-contained so callers can run it inside a deployment with its installed codec.
-export async function readExecutionStore({ allowMissing = false } = {}) {
+export async function readExecutionStore({ allowMissing = false, appFolder } = {}) {
   const { accessSync, closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync, statSync } = await import('node:fs');
   const { TextDecoder } = await import('node:util');
   const { createRequire } = await import('node:module');
   const { homedir } = await import('node:os');
   const { delimiter, join, resolve } = await import('node:path');
-  const folder = process.env.START_APP_FOLDER || join(homedir(), '.start-command');
+  const folder = appFolder || process.env.START_APP_FOLDER || join(homedir(), '.start-command');
   let fd;
   try {
     fd = openSync(join(folder, 'executions.lino'), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);

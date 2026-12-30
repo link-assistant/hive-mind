@@ -35,9 +35,26 @@ export async function applyTaskRecordRepair(uuids, { expected, hasWatcher } = {}
       attempt.launchAcceptedAt = attempt.startedAt;
       const updated = start.applyResumeToRecord(record, plan, id, attempt);
       store.reserveLaunch(updated, current);
-      const attached = start.startDetachedDockerCompletionWatcher(name, start.getDockerContainerCleanupPolicy(updated.options), updated.logPath, uuid, { since: attempt.startedAt, attemptNumber: attempt.number, recoverOnKill: false });
-      if (attached) start.patchAttempt(store, updated, { watcherAttachedAt: new Date().toISOString() });
-      outcomes.push({ uuid, container: name, state: attached ? 'repaired' : 'watcher-unconfirmed' });
+      const sameAttempt = saved => saved?.uuid === uuid && saved.options?.containerId === id && saved.attempt?.number === attempt.number && saved.attempt.startedAt === attempt.startedAt;
+      const saved = store.get(uuid);
+      let confirmed = false;
+      if (sameAttempt(saved) && saved.status === 'executing') {
+        const attached = start.startDetachedDockerCompletionWatcher(name, start.getDockerContainerCleanupPolicy(updated.options), updated.logPath, uuid, {
+          since: attempt.startedAt,
+          attemptNumber: attempt.number,
+          ownerAttempt: attempt.number,
+          containerId: id,
+          recoverOnKill: false,
+        });
+        if (attached === true || attached === 'running') {
+          const watcherAttachedAt = new Date().toISOString();
+          const patched = start.patchAttempt(store, updated, { watcherAttachedAt });
+          const observed = store.get(uuid);
+          confirmed = sameAttempt(patched) && sameAttempt(observed) && observed.attempt.watcherAttachedAt === watcherAttachedAt;
+        }
+      }
+      outcomes.push({ uuid, container: name, state: confirmed ? 'repaired' : 'watcher-unconfirmed' });
+      if (!confirmed) break;
     }
     return outcomes;
   };

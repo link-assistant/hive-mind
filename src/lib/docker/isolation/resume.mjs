@@ -299,7 +299,7 @@ export async function resumeIsolatedSession(identifier, { command = null, verbos
       env.PATH = dockerGuard + delimiter + env.PATH;
       env.START_DOCKER_BIN = join(dockerGuard, 'docker');
       const args = ['--resume', identifier, '--output-format', 'json', ...(command ? ['--', command] : [])];
-      raw = { code: 0, ...(await execFileAsync(binPath, args, { env })) };
+      raw = { code: 0, ...(await execFileAsync(binPath, args, { env, timeout: 120_000, maxBuffer: 1024 * 1024 })) };
     } else {
       const $ = await getCommandStreamDollar();
       raw = command ? await $({ mirror: false, stdin: 'ignore', interactive: false })`${binPath} --resume ${identifier} --output-format json -- ${command}` : await $({ mirror: false, stdin: 'ignore', interactive: false })`${binPath} --resume ${identifier} --output-format json`;

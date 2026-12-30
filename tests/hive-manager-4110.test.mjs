@@ -55,7 +55,7 @@ function recoveryFixture(t) {
     '$',
     `case "$1" in
   --list) if [[ -s invoked && -f completed ]]; then cat completed; else cat records; fi ;;
-  --resume) printf '%s\\n' "$@" > invoked ;;
+  --resume) printf '%s\\n' "$@" > invoked; cat "receipt-$2" ;;
   *) exit 1 ;;
 esac`
   );
@@ -87,6 +87,7 @@ printf 'fixture 20971520 4096 %s 33%% /\\n' "$available"`
     env.write('records', { executions });
     for (const { uuid, options, exitCode } of executions) {
       const { sessionName, rootSession } = options;
+      env.write(`receipt-${uuid}`, { uuid, mode: 'docker-start', sessionName, backend: 'docker' });
       env.write(`inspect-${sessionName}`, { id: 'a'.repeat(64), name: `/${sessionName}`, state: 'exited', exitCode, size: gib, labels: { 'start-command.uuid': uuid, 'start-command.root-session': rootSession } });
     }
   };
@@ -108,6 +109,26 @@ test('persisted terminal Docker session history permits recovery while active at
   snapshot({ paused: true });
   write('active', `task-1-resume-1\ttask-1\t${id(1)}\n`);
   assert.deepEqual(preview(argv).candidates, []);
+});
+
+test('recovery cannot claim a launch on zero exit with absent, stale or wrong-family receipts', { timeout: 15000 }, t => {
+  const { run, read, setRecords, executable } = recoveryFixture(t);
+  setRecords(task(1));
+  executable(
+    '$',
+    `case "$1" in
+    --list) cat records ;;
+    --resume) echo "$2" >> invoked; printf '%s' "$RECEIPT" ;;
+    *) exit 1 ;;
+  esac`
+  );
+  for (const receipt of ['', { uuid: id(1), mode: 'docker-start', sessionName: 'task-1', backend: 'docker' }, { uuid: id(1), mode: 'relaunch', sessionName: 'task-1', backend: 'docker' }, { uuid: id(2), mode: 'docker-start', sessionName: 'task-1', backend: 'docker' }, { uuid: id(1), mode: 'docker-start', sessionName: 'task-2', backend: 'docker' }]) {
+    const result = run([...recover, '--apply'], { RECEIPT: receipt && JSON.stringify(receipt) });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /could not be confirmed/);
+    assert.equal(JSON.parse(result.stdout).outcomes[0].state, 'resume-failed');
+  }
+  assert.deepEqual(read('invoked').trim().split('\n'), Array(5).fill(id(1)));
 });
 
 test('review and resume a known Telegram alias and a policy-approved later OOM attempt', { timeout: 20_000 }, t => {
@@ -132,6 +153,8 @@ test('review and resume a known Telegram alias and a policy-approved later OOM a
   assert.doesNotMatch(JSON.stringify(aliasReview), /latest-session|prompt|fixture|github.com/);
   assert.throws(() => read('invoked'), { code: 'ENOENT' });
 
+  write(`receipt-${id(3)}`, { uuid: id(3), mode: 'docker-snapshot', sessionName: 'task-3-resume-1', previousSessionName: 'task-3', snapshotImage: 'start-command-resume/task-3:1', backend: 'docker' });
+  write('completed', { executions: [{ ...alias, status: 'executing', attempt: { number: 2 }, options: { ...alias.options, sessionName: 'task-3-resume-1' } }] });
   const aliasApply = preview([...select(3, 1), '--apply']);
   assert.equal(aliasApply.outcomes[0].state, 'resumed');
   assert.deepEqual(read('invoked').trim().split('\n'), ['--resume', id(3), '--output-format', 'json', '--', `'solve' '${target(3)}' '--prompt' 'it'\\''s a $fixture' '--tool' 'codex' '--resume' 'latest-session'`]);

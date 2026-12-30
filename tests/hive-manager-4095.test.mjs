@@ -568,10 +568,14 @@ test('failed-task recovery previews only confirmed memory failures with an idle 
   const records = [task(1), task(2), task(3, 2, { exitCode: 0, oomKilled: false }), task(4), task(5, 5, { oomKilled: false }), task(6, 6, { options: { ...task(6).options, resumeCount: 1 } }), task(7), task(8, 7, { status: 'executing', command: 'solve https://github.com/Test/Repo/issues/7' })];
   executable(
     '$',
-    `if [[ $1 == --resume ]]; then printf '%s\n' "$2" >> invoked; exit; fi
+    `if [[ $1 == --resume ]]; then printf '%s\n' "$2" >> invoked; echo '${JSON.stringify({ uuid: id(1), mode: 'docker-start', sessionName: 'task-1', backend: 'docker' })}'; exit; fi
 [[ "$*" == '--list --output-format json' ]]
 if [[ \${COMPLETE_RETRY:-false} == true && -f invoked ]]; then
   printf '%s\\n' '${JSON.stringify({ executions: [{ ...records[0], attempt: { number: 3 }, attemptHistory: [{ number: 2, status: 'executed', exitCode: 0 }] }] })}'
+  exit
+fi
+if [[ -s invoked ]]; then
+  printf '%s\\n' '${JSON.stringify({ executions: [{ ...records[0], status: 'executing', attempt: { number: 2 }, options: { ...records[0].options, sessionName: 'task-1' } }] })}'
   exit
 fi
 cat <<'RECORDS'

@@ -13,6 +13,8 @@ import { launchAutoFix } from '../src/hive-manager/auto-fix/index.mjs';
 import { autoFixPolicy } from '../src/hive-manager/auto-fix/lib/policy.mjs';
 import { receiptStatus } from '../src/hive-manager/auto-fix/lib/receipts.mjs';
 import { test } from 'node:test';
+import { installMemoryFixture } from '../experiments/issue-4461/auto-fix-memory.mjs';
+const memoryFixture = new URL('../experiments/issue-4461/auto-fix-memory.mjs', import.meta.url);
 
 const manager = fileURLToPath(new URL('../src/hive-manager/cli.sh', import.meta.url));
 const ids = [1, 2, 3, 4, 5].map(n => `0000000${n}-0000-4000-8000-00000000000${n}`);
@@ -109,6 +111,7 @@ const records = JSON.parse(readFileSync(path, 'utf8'));
 const record = records.find(record => record.uuid === id);
 record.status = 'executing';
 record.options.resumeCount = 1;
+console.log(JSON.stringify({ uuid: id, mode: 'docker-start', backend: 'docker', sessionName: record.options.sessionName }));
 writeFileSync(path, JSON.stringify(records));
 appendFileSync(dir + '/resumed', id + '\\n');
 `
@@ -138,7 +141,9 @@ appendFileSync(dir + '/resumed', id + '\\n');
   const options = { name: 'fixture-hive', stateDir: directory, minMemoryMiB: 128, recovery: { limit: 3 } };
   const profile = join(directory, 'deploy.profile');
   writeFileSync(profile, 'name=fixture-hive\nstate-dir=.\n');
+  t.after(installMemoryFixture());
   const changes = {
+    NODE_OPTIONS: [process.env.NODE_OPTIONS, '--import=' + memoryFixture.href].filter(Boolean).join(' '),
     PATH: `${bin}:${process.env.PATH}`,
     AUTO_FIX_FIXTURE: directory,
     AUTO_FIX_MANAGER: manager,
@@ -178,6 +183,7 @@ test('CLI previews the selected profile and protects running and paused families
   assert.equal(result.status, 0, result.stderr);
   const plan = JSON.parse(result.stdout);
   assert.equal(plan.target.name, 'fixture-hive');
+  assert.deepEqual(plan.blockers, []);
   assert.deepEqual(
     plan.phases.map(phase => phase.name),
     ['host-diagnostics', 'docker', 'preflight', 'instance', 'task-inventory', 'scoped-cleanup', 'record-repair', 'recovery']
@@ -200,6 +206,15 @@ test('CLI previews the selected profile and protects running and paused families
   assert.equal(existsSync(join(directory, 'resumed')), false);
   assert.equal(existsSync(join(directory, 'executions.decoded.js.json')), false);
   assert.equal(existsSync(join(directory, 'unexpected')), false);
+});
+
+test('low cgroup headroom retains inventory and withholds recovery approval', { timeout: 10000 }, async t => {
+  const { options } = fixture(t);
+  const plan = await previewAutoFix({ ...options, minMemoryMiB: 257 });
+  assert.equal(plan.approval, null);
+  assert.equal(plan.phases.find(p => p.name === 'task-inventory').details.availableMemoryMiB, 256);
+  assert.ok(plan.blockers.some(b => b.phase === 'preflight' && b.reason.includes('256 MiB')));
+  assert.deepEqual(plan.actions, []);
 });
 
 test('an unavailable daemon and low snapshot space are reported before any mutation', { timeout: 15000 }, async t => {

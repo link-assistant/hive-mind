@@ -764,6 +764,11 @@
     "reason": "Separate turns, drops, quota recovery and command results by private thread key. Use independent scopes for unnamed threads and report only segment offsets, counts and fixed labels.",
     "test": "tests/issue-4461-actions.test.mjs"
   },
+  "src/hive-manager/task/recover-failed.mjs": {
+    "digest": "6b9160087e3c173aecc5d8a0",
+    "reason": "Select an idle attributed family only within the attempt cap. Refuse changed failures and low snapshot space. A retained resume needs a matching launcher receipt and a unique successor in history. Do not replay on a lost acknowledgement. A bounded follow can report the exact exit separately from launch.",
+    "test": "tests/hive-manager-4110.test.mjs"
+  },
   "src/hive-manager/task/recover-queue.mjs": {
     "digest": "a7f45f40e09f339d1bdf4b12",
     "reason": "Expose uncertain URL and identity matches separately, match cancellations by queue ID and exclude unrelated authentication commands from the local preview.",
@@ -1520,8 +1525,8 @@
     "test": "tests/recovery-4446.test.mjs"
   },
   "src/lib/docker/isolation/resume.mjs": {
-    "digest": "f54ed4ceee622d18c20019e2",
-    "reason": "Docker startup observations distinguish a current short shell failure from a later task exit or unavailable inspection. Verify failed replacement and original independently. Remove only by immutable IDs in order with explicit receipts and no destructive retries. Failed or missing receipts report the retained pair. A start-command launch response is distinct from successful task completion. Check the resume target and mode, then preserve uncertain acceptance across the launch boundary. Reject incomplete, malformed and duplicate resume-all records instead of treating them as zero unsupervised executions. Parser compatibility for raw display is separate from caller success. Validate the original identifier, UUID, derived name and image together. Treat unrelated argument errors as uncertain effects. Only an unsupported resume verb authorizes the compatibility fallback. Bound startup inspection and tie terminal 126/127 to one name, full ID, execution label and generation. An uncertain probe may only keep monitoring. Abort cleanup on an incomplete removal acknowledgement or if the tag now identifies a different snapshot. Reject incomplete or contradictory inspection output before considering another launch.",
+    "digest": "ffd66ff350231c4a8c556690",
+    "reason": "Docker startup observations distinguish a current short shell failure from a later task exit or unavailable inspection. Verify failed replacement and original independently. Remove only by immutable IDs in order with explicit receipts and no destructive retries. Failed or missing receipts report the retained pair. A start-command launch response is distinct from successful task completion. Check the resume target and mode, then preserve uncertain acceptance across the launch boundary. Reject incomplete, malformed and duplicate resume-all records instead of treating them as zero unsupervised executions. Parser compatibility for raw display is separate from caller success. Validate the original identifier, UUID, derived name and image together. Treat unrelated argument errors as uncertain effects. Only an unsupported resume verb authorizes the compatibility fallback. Bound startup inspection and tie terminal 126/127 to one name, full ID, execution label and generation. An uncertain probe may only keep monitoring. Abort cleanup on an incomplete removal acknowledgement or if the tag now identifies a different snapshot. Reject incomplete or contradictory inspection output before considering another launch. Bound retained launches to the manager recovery deadline. A timeout leaves an uncertain effect and never authorizes a fresh launch.",
     "test": "tests/issue-2630-resume-startup.test.mjs"
   },
   "src/lib/docker/isolation/snapshot-proof.mjs": {

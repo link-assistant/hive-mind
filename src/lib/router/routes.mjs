@@ -165,7 +165,7 @@ export function resolveRouterRouteDialect({ image = null, env = process.env } = 
     .trim()
     .toLowerCase();
   if (explicit) {
-    const chosen = ROUTER_ROUTE_DIALECTS[explicit];
+    const chosen = Object.hasOwn(ROUTER_ROUTE_DIALECTS, explicit) && ROUTER_ROUTE_DIALECTS[explicit];
     if (chosen) return { dialect: chosen, source: 'env', error: null };
     return {
       dialect: ROUTER_ROUTE_DIALECTS[ROUTER_DEFAULT_UNKNOWN_DIALECT],
@@ -201,7 +201,7 @@ export function buildRouterRouteUrl(baseUrl, path) {
  * @returns {string|null} null when the dialect does not serve it.
  */
 export function buildRouterServiceUrl({ baseUrl, dialect, service } = {}) {
-  if (!dialect || !service) return null;
+  if (!service || !Object.hasOwn(dialect?.services ?? {}, service)) return null;
   const path = dialect.services?.[service];
   if (path === null || path === undefined) return null;
   return buildRouterRouteUrl(baseUrl, path);

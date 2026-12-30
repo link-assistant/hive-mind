@@ -25,7 +25,7 @@ import { acquireFormalAiSidecarForTask, attachFormalAiTaskContainer, buildFormal
 import { getDockerIsolationImage } from '../../cli/hive/mind-image.mjs';
 // Issue #2247 (H1): refresh a mutable task image before launch and record which one ran.
 import { buildTaskImageProvenanceEnv, refreshTaskImage } from '../../cli/tasks/image-refresh.mjs';
-import { buildRouterGitConfigEntries, buildRouterTaskEnv, hasUseRouterFlag, isRouterEnabled, resolveRouterGitHubRouting, resolveRouterTaskRoute } from '../../router/isolation.mjs';
+import { validRouterToken, buildRouterGitConfigEntries, buildRouterTaskEnv, hasUseRouterFlag, isRouterEnabled, resolveRouterGitHubRouting, resolveRouterTaskRoute } from '../../router/isolation.mjs';
 import { acquireRouterForTask, attachRouterTaskContainer, registerFormalAiWithRouter, releaseRouterForTask, watchRouterTaskContainer } from '../../router/task-isolation.mjs';
 import { buildGitConfigEnv, GIT_PUSH_GUARD_CONTAINER_DIR, GIT_PUSH_GUARD_ESCAPE_ENV, hasForcePushOptIn, installGitPushGuard } from '../../git/push-guard.mjs';
 import { managedMemory } from '../task-memory.mjs';
@@ -187,7 +187,7 @@ export async function prepareDockerIsolationStart(command, args, options) {
   const grant = routerActive ? await routerHostingGrant(target, env, options.routerGrant) : null;
   if (grant?.modelToken && grant.modelToken !== routerToken) throw new Error('Router task token does not match the selected hosting grant.');
   const routeEnv = routerHostingEnv(env, grant);
-  if (routerActive && !routerToken) throw new Error('Router isolation requires an issued task token; native credential fallback is prohibited.');
+  if (routerActive && !validRouterToken(routerToken)) throw new Error('Router isolation requires an issued task token; native credential fallback is prohibited.');
   const routerEndpoint = routerActive ? resolveRouterTaskRoute({ tool, env: routeEnv }) : { baseUrl: null, external: false };
   if (routerEndpoint.error) throw new Error(routerEndpoint.error);
   const routerBaseUrl = routerEndpoint.baseUrl;

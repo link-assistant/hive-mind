@@ -1199,9 +1199,9 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/index.mjs": {
-    "digest": "753ea43d11e33bf315daf062",
-    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history.",
-    "test": "tests/issue-3530-identity.test.mjs"
+    "digest": "5ef01252c14af8c8ed5ec2d0",
+    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts.",
+    "test": "tests/issue-4461-router-grants.test.mjs"
   },
   "src/lib/docker/isolation/inventory.mjs": {
     "digest": "b0d39fca4ba18808a43fed9b",
@@ -1987,10 +1987,25 @@
     "reason": "Require complete Docker output and distinguish explicit absence from an unavailable lookup. Check name, role, state and durable storage before pinning copies to a container ID. Malformed output leaves archive ownership unknown.",
     "test": "tests/issue-4461-router-archive.test.mjs"
   },
+  "src/lib/router/auth-guard.mjs": {
+    "digest": "d9f35aedf3147170efb6cf53",
+    "reason": "The native launch guard checks the task directory for relative selectors. Unreadable stores, unexpected credentials and changed provider settings stop the session once. ENOENT is normal for absent optional stores. Partially written Claude onboarding state is polled again because Claude updates it nonatomically. The required Codex pin and active settings must remain readable. Polling cannot establish what existed between checks.",
+    "test": "tests/issue-4461-router-grants.test.mjs"
+  },
   "src/lib/router/command-stream.mjs": {
     "digest": "a8bdea5fa81bed44f57a2657",
     "reason": "Preserve native exit and decoder errors whether the iterator or completion promise fails first. Clean up worker groups for standalone OpenCode probes.",
     "test": "tests/issue-4292-codex-abort.test.mjs"
+  },
+  "src/lib/router/hosting.mjs": {
+    "digest": "0c16fba2d49254d480755638",
+    "reason": "The launcher reads a bounded UTF-8 grant file and refuses ambiguous, changed, missing or unreadable project authority before a lease and before container preparation. Report only the selected provider. Rotate or repair the operator file and start a new attempt. This check cannot revoke a provider token already given to a running task.",
+    "test": "tests/issue-4461-router-grants.test.mjs"
+  },
+  "src/lib/router/isolation.mjs": {
+    "digest": "e3aa757eb3968fd293d1e70c",
+    "reason": "The launcher selects the last explicit boolean before the positional boundary and independently honors the deployment default. Refuse malformed model origins or configured GitHub endpoints before credentials or mounts are prepared. Unsupported services produce an admission error. Coverage warnings remain visible for known routing limits.",
+    "test": "tests/issue-4461-router-grants.test.mjs"
   },
   "src/lib/router/logs.mjs": {
     "digest": "b23765a8fff2e4c841628d40",
@@ -2002,25 +2017,40 @@
     "reason": "Tick failures retain a sanitized diagnostic separately from sink failures and never assert a successful stop on exception. The next scheduled reconciliation must recheck ownership.",
     "test": "tests/issue-4461-sidecar-removal.test.mjs"
   },
+  "src/lib/router/native-auth-paths.mjs": {
+    "digest": "96333afef310c68e7390da66",
+    "reason": "Native CLI path policy covers both conventional and selected stores for Agent, OpenCode, Gemini and Qwen. Resolve relative directories at the task cwd and reject unsafe reserved auth roots. Missing optional stores are normal. Guard admission and lifetime checks preserve a detected violation even after removal.",
+    "test": "tests/issue-3785-router-additional-auth-stores.test.mjs"
+  },
+  "src/lib/router/routes.mjs": {
+    "digest": "aaed70c99b610ef7b68372c0",
+    "reason": "Router dialect selection is a local policy. Only named tables and their own service entries provide endpoints. Missing, invalid or unsupported routes stop task admission without querying an alternative host. Image tags with unknown versions retain the documented canonical default.",
+    "test": "tests/issue-4461-router-grants.test.mjs"
+  },
   "src/lib/router/session-drain.mjs": {
     "digest": "01891998141ee3d0119f869e",
     "reason": "Only the exact missing source response permits omission. Keep ownership failures, missing readback and cleanup errors visible to lease finalization. Create a private per-session archive exclusively, verify entries and read the manifest back. Do not retry uncertain writes or keep a sidecar lease solely on a reporting error.",
     "test": "tests/issue-4461-router-archive.test.mjs"
   },
   "src/lib/router/sidecar.mjs": {
-    "digest": "10c511bd910c2c8d296a3f2f",
-    "reason": "Validate shared history under the storage lock and retain unverified data on failure. Stop only a labelled and idle router, recheck by ID before removal and preserve conflicting launches. Require attachment before issuing a task credential. Storage, health and token failures abort issuance. Keep the audit volume during recovery.",
-    "test": "tests/issue-4461-sidecar-removal.test.mjs"
+    "digest": "e33727632718fbbf62cce962",
+    "reason": "Validate shared history under the storage lock and retain unverified data on failure. Stop only a labelled and idle router, recheck by ID before removal and preserve conflicting launches. Require attachment before issuing a task credential. Storage, health and token failures abort issuance. Keep the audit volume during recovery. Issuance requires one formatted token with a usable subject for revocation. An unrecognized or lost reply stops launch with no credential in diagnostics. Check for a surviving lease before retry. Logged success is optional and a rejected sink cannot suppress the issued token. External tokens have no local revocation guarantee.",
+    "test": "tests/issue-4461-router-grants.test.mjs"
   },
   "src/lib/router/storage-contract.mjs": {
     "digest": "86ba8a578b549cd28ec2cf86",
     "reason": "Admission accepts only the documented resource overrides. Reject conflicting mounts, credentials, identities, malformed inspect data and uncertain storage without echoing raw environment values. Reuse the same mount proof for contract admission and later evidence access.",
     "test": "tests/issue-3785-router-storage.test.mjs"
   },
+  "src/lib/router/task-auth.mjs": {
+    "digest": "bcb77da6a1fabc2340fba3e2",
+    "reason": "Native admission compares the routed tool environment with the declared lease and dialect. Missing, malformed and mismatched credentials or alternate native stores stop admission without retry or any credential values in diagnostics. The caller also polls file settings while the process runs.",
+    "test": "tests/issue-4461-router-grants.test.mjs"
+  },
   "src/lib/router/task-isolation.mjs": {
-    "digest": "f5723d11a167e25f0a491ae6",
-    "reason": "Router launch checks grants, registration, wiring and attachment. Only a validated wait or exact absence starts revocation, authenticated to the token ID. Daemon errors, cancellation and unconfirmed revocation leave maintenance responsible and never report a verified release.",
-    "test": "tests/issue-4461-docker.test.mjs"
+    "digest": "e8adc8acbb6380f9c23b4c0f",
+    "reason": "Router launch checks grants, registration, wiring and attachment. Only a validated wait or exact absence starts revocation, authenticated to the token ID. Daemon errors, cancellation and unconfirmed revocation leave maintenance responsible and never report a verified release. Revalidate project approval before requesting the lease. Refuse unusable credentials and preserve successful lease handoff even if its notification fails. Failed logging falls back to stderr.",
+    "test": "tests/issue-4461-router-grants.test.mjs"
   },
   "src/lib/runtime/exec-receipt.mjs": {
     "digest": "b5d8d490bd6a7d92dd093bce",

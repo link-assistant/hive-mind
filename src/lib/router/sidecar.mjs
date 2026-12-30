@@ -38,7 +38,7 @@ import { promisify } from 'node:util';
 
 import { attachDockerNetwork, DEFAULT_IMAGE_TIMEOUT_MS, describeLeaseLauncher, dockerErrorMessage, dockerOk, dockerText, ensureDockerVolume, ensureInternalDockerNetwork, inspectDockerContainer, readDockerImageDigest, readSidecarState, reconcileSidecarLeases, resolveSidecarStatePath, sleep, writeSidecarState } from '../docker/sidecar.mjs';
 import { drainTaskSessionData } from './session-drain.mjs';
-import { buildRouterTaskWiringScript, getInternalRouterBaseUrl, resolveRouterBaseUrl, resolveRouterDialect, resolveRouterSidecarImage, ROUTER_CREDENTIAL_MOUNTS, ROUTER_DATA_MOUNT, ROUTER_DATA_VOLUME_NAME, ROUTER_GH_CONFIG_MOUNT, ROUTER_SIDECAR_CONTAINER_NAME, ROUTER_SIDECAR_LABEL, ROUTER_SIDECAR_NETWORK_ALIAS, ROUTER_SIDECAR_NETWORK_NAME, ROUTER_SIDECAR_PORT, ROUTER_TLS_DNS_NAMES } from './isolation.mjs';
+import { validRouterToken, buildRouterTaskWiringScript, getInternalRouterBaseUrl, resolveRouterBaseUrl, resolveRouterDialect, resolveRouterSidecarImage, ROUTER_CREDENTIAL_MOUNTS, ROUTER_DATA_MOUNT, ROUTER_DATA_VOLUME_NAME, ROUTER_GH_CONFIG_MOUNT, ROUTER_SIDECAR_CONTAINER_NAME, ROUTER_SIDECAR_LABEL, ROUTER_SIDECAR_NETWORK_ALIAS, ROUTER_SIDECAR_NETWORK_NAME, ROUTER_SIDECAR_PORT, ROUTER_TLS_DNS_NAMES } from './isolation.mjs';
 import { withStateLock } from '../runtime/state-lock.mjs';
 import { routerSidecarExtraArgs, verifyRouterSidecarStorage } from './storage-contract.mjs';
 import { ensureCodexHistory } from '../../codex-state/storage-lock.mjs';
@@ -77,6 +77,16 @@ export const ROUTER_SIDECAR_UPSTREAM_NETWORK = 'bridge';
  * script exists to prevent.
  */
 export const ROUTER_SIDECAR_BIND_COMMAND = [`addr=$(getent hosts ${ROUTER_SIDECAR_NETWORK_ALIAS} | head -n 1 | cut -d ' ' -f 1)`, `[ -n "$addr" ] || { echo "hive-mind-router: '${ROUTER_SIDECAR_NETWORK_ALIAS}' does not resolve on the internal network; refusing to bind 0.0.0.0" >&2; exit 1; }`, `exec router serve --host "$addr" --port ${ROUTER_SIDECAR_PORT}`].join('; ');
+
+// Diagnostics must not turn an issued token or a completed mutation into
+// an apparent failure. Preserve the original warning if the sink rejects.
+export async function routerDiagnostic(log, message) {
+  try {
+    await log?.(message);
+  } catch {
+    console.warn(message);
+  }
+}
 
 /**
  * Default limits stamped onto every task token.
@@ -285,12 +295,12 @@ export const waitForRouterSidecarHealth = async ({ containerName = ROUTER_SIDECA
   const routes = dialect || resolveRouterDialect({ env }).dialect;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     if (await checkRouterSidecarHealth({ containerName, run, env, dialect: routes })) {
-      if (verbose && log) await log(`[VERBOSE] ${LOG_PREFIX}: healthy after ${attempt} attempt(s)`);
+      if (verbose && log) await routerDiagnostic(log, `[VERBOSE] ${LOG_PREFIX}: healthy after ${attempt} attempt(s)`);
       return { healthy: true, attempts: attempt };
     }
     if (attempt < attempts) await sleepImpl(delayMs);
   }
-  if (log) await log(`⚠️ Router sidecar did not become healthy after ${attempts} attempt(s)`);
+  if (log) await routerDiagnostic(log, `⚠️ Router sidecar did not become healthy after ${attempts} attempt(s)`);
   return { healthy: false, attempts };
 };
 
@@ -338,12 +348,14 @@ export const issueRouterTaskToken = async ({ sessionId, containerName = ROUTER_S
   try {
     // `tokens issue` prints the token and nothing else on stdout.
     const token = await dockerText(run, issueArgs, { timeoutMs });
-    if (!token.startsWith('la_sk_')) return { token: null, tokenId: null, error: `unexpected token format from router: ${token.slice(0, 24)}…` };
-    const tokenId = decodeRouterTokenId(token);
-    if (verbose && log) await log(`[VERBOSE] ${LOG_PREFIX}: issued token ${tokenId || '(id unknown)'} for '${sessionId}'`);
+    const tokenId = /^la_sk_[\w-]+\.[\w-]+\.[\w-]+$/u.test(token) && decodeRouterTokenId(token);
+    if (!tokenId || !/^[\w-]+$/u.test(tokenId)) return { token: null, tokenId: null, error: 'Unexpected token format from router. Check issuance before retrying.' };
+    if (verbose && log) await routerDiagnostic(log, `[VERBOSE] ${LOG_PREFIX}: issued token ${tokenId || '(id unknown)'} for '${sessionId}'`);
     return { token, tokenId, error: null };
   } catch (error) {
-    return { token: null, tokenId: null, error: dockerErrorMessage(error) };
+    // The launcher can echo the entire issued credential on either stream.
+    const cause = Number.isInteger(error?.code) ? 'exit ' + error.code : ['ENOENT', 'EACCES', 'ETIMEDOUT'].includes(error?.code) ? error.code : 'unknown outcome';
+    return { token: null, tokenId: null, error: 'Router token issuance failed (' + cause + '). Check issuance before retrying.' };
   }
 };
 
@@ -357,7 +369,7 @@ export const issueRouterTaskToken = async ({ sessionId, containerName = ROUTER_S
 export const revokeRouterTaskToken = async ({ tokenId, containerName = ROUTER_SIDECAR_CONTAINER_NAME, run = execFileAsync, timeoutMs, log = null, verbose = false } = {}) => {
   if (!tokenId) return { revoked: false };
   const revoked = await dockerOk(run, ['exec', containerName, 'router', 'tokens', 'revoke', tokenId], { timeoutMs });
-  if (verbose && log) await log(`[VERBOSE] ${LOG_PREFIX}: revoke ${tokenId} → ${revoked ? 'ok' : 'failed (token still expires on its own)'}`);
+  if (verbose && log) await routerDiagnostic(log, `[VERBOSE] ${LOG_PREFIX}: revoke ${tokenId} → ${revoked ? 'ok' : 'failed (token still expires on its own)'}`);
   return { revoked };
 };
 
@@ -370,7 +382,7 @@ export const revokeRouterTaskToken = async ({ tokenId, containerName = ROUTER_SI
  */
 export const finalizeEndedLease = async ({ lease, env = process.env, run = execFileAsync, timeoutMs, log = null, verbose = false, drain = drainTaskSessionData } = {}) => {
   const drained = await drain({ sessionId: lease?.sessionId, env, run, timeoutMs, log, verbose });
-  if (drained?.error && log) await log(`⚠️ Could not archive session data for '${lease?.sessionId}': ${drained.error}`);
+  if (drained?.error && log) await routerDiagnostic(log, `⚠️ Could not archive session data for '${lease?.sessionId}': ${drained.error}`);
   const revoked = await revokeRouterTaskToken({ tokenId: lease?.tokenId, run, timeoutMs, log, verbose });
   return { drained, ...revoked };
 };
@@ -411,10 +423,10 @@ export const stopRouterSidecar = async ({ env = process.env, fsImpl = fs, run = 
   const outcome = await removeSidecar(options);
   const networkWarning = await removeSidecarNetwork(options);
   const warnings = [...(outcome.warnings ?? []), networkWarning].filter(Boolean);
-  for (const warning of warnings) if (log) await log('⚠️ Sidecar cleanup: ' + warning);
+  for (const warning of warnings) if (log) await routerDiagnostic(log, '⚠️ Sidecar cleanup: ' + warning);
   await writeRouterSidecarState({ ...state, startedAt: null, leases: [] }, { env, fsImpl });
-  if (log) await log(`🛑 Router sidecar stopped (${reason}); data volume '${ROUTER_DATA_VOLUME_NAME}' preserved for audit`);
-  if (verbose && log) await log(`[VERBOSE] ${LOG_PREFIX}: removed container=${outcome.stopped} checked network='${ROUTER_SIDECAR_NETWORK_NAME}'`);
+  if (log) await routerDiagnostic(log, `🛑 Router sidecar stopped (${reason}); data volume '${ROUTER_DATA_VOLUME_NAME}' preserved for audit`);
+  if (verbose && log) await routerDiagnostic(log, `[VERBOSE] ${LOG_PREFIX}: removed container=${outcome.stopped} checked network='${ROUTER_SIDECAR_NETWORK_NAME}'`);
   return { stopped: outcome.stopped, warnings };
 };
 
@@ -452,8 +464,8 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool,
     // An operator-run router is not ours to start, and we hold no admin
     // credential for it, so the token has to be supplied alongside the URL.
     const token = String(env?.HIVE_MIND_ROUTER_TOKEN || '').trim();
-    if (!token) return { baseUrl: null, token: null, tokenId: null, leaseCount: 0, external: true, error: 'HIVE_MIND_ROUTER_URL is set but HIVE_MIND_ROUTER_TOKEN is empty; an external router must be given a token to use' };
-    if (log) await log('⚠️ Using an external router: the token is shared by every task, so per-task attribution (issue #2164, R6) does not apply');
+    if (!validRouterToken(token)) return { baseUrl: null, token: null, tokenId: null, leaseCount: 0, external: true, error: 'HIVE_MIND_ROUTER_URL is set but HIVE_MIND_ROUTER_TOKEN is empty or invalid' };
+    if (log) await routerDiagnostic(log, '⚠️ Using an external router: the token is shared by every task, so per-task attribution (issue #2164, R6) does not apply');
     return { baseUrl: endpoint.baseUrl, token, tokenId: decodeRouterTokenId(token), leaseCount: 0, external: true, error: null };
   }
 
@@ -489,7 +501,7 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool,
     const removeIdle = async (allowStop = true) => {
       if (state.leases.length) throw new Error('Router removal refused while leases remain');
       const outcome = await removeSidecar({ name: ROUTER_SIDECAR_CONTAINER_NAME, label: ROUTER_SIDECAR_LABEL, run, timeoutMs, allowStop });
-      for (const warning of outcome.warnings ?? []) await log?.('⚠️ Sidecar cleanup: ' + warning);
+      for (const warning of outcome.warnings ?? []) await routerDiagnostic(log, '⚠️ Sidecar cleanup: ' + warning);
       return outcome;
     };
     const verifyStorage = () => verifyRouterSidecarStorage({ run, timeoutMs, codexMounts: resolvedCodexMounts, recordConversations: env.HIVE_MIND_ROUTER_RECORD_CONVERSATIONS === '1', user });
@@ -502,11 +514,11 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool,
       const primaryNetwork = await readRouterSidecarPrimaryNetwork({ run, timeoutMs });
       if (primaryNetwork && primaryNetwork !== ROUTER_SIDECAR_NETWORK_NAME) {
         if (state.leases.length === 0) {
-          if (log) await log(`🔀 Router sidecar was created on '${primaryNetwork}' and listens beyond the internal network; restarting it bound to '${ROUTER_SIDECAR_NETWORK_NAME}' only (issue #2190)`);
+          if (log) await routerDiagnostic(log, `🔀 Router sidecar was created on '${primaryNetwork}' and listens beyond the internal network; restarting it bound to '${ROUTER_SIDECAR_NETWORK_NAME}' only (issue #2190)`);
           await removeIdle();
           container = { exists: false, running: false, image: null, imageDigest: null };
         } else if (log) {
-          await log(`⚠️ Router sidecar was created on '${primaryNetwork}' and is reachable from it; it will be restarted on the internal network once its ${state.leases.length} lease(s) end (issue #2190)`);
+          await routerDiagnostic(log, `⚠️ Router sidecar was created on '${primaryNetwork}' and is reachable from it; it will be restarted on the internal network once its ${state.leases.length} lease(s) end (issue #2190)`);
         }
       }
     }
@@ -521,7 +533,7 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool,
     if (!container.running) {
       if (container.exists) await removeIdle(false);
       if (!(await readDockerImageDigest(image, { run, timeoutMs }))) {
-        if (log) await log(`📦 Pulling router image ${image}…`);
+        if (log) await routerDiagnostic(log, `📦 Pulling router image ${image}…`);
         if (!(await dockerOk(run, ['pull', image], { timeoutMs: imageTimeoutMs }))) {
           return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: `could not pull router image ${image}` };
         }
@@ -549,7 +561,7 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool,
         return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: dockerErrorMessage(error) };
       }
       startedAt = now().toISOString();
-      if (log) await log(`🔀 Router sidecar started with ${credentialMounts.length} credential mount(s); tasks will not receive vendor credentials directly`);
+      if (log) await routerDiagnostic(log, `🔀 Router sidecar started with ${credentialMounts.length} credential mount(s); tasks will not receive vendor credentials directly`);
     }
 
     // The upstream route. Additive, and a no-op when already attached, so it is
@@ -644,7 +656,7 @@ export const registerRouterProvider = async ({ providerArgs, containerName = ROU
   } catch (error) {
     return { registered: false, error: dockerErrorMessage(error) };
   }
-  if (verbose && log) await log(`[VERBOSE] ${LOG_PREFIX}: registered provider '${providerArgs[providerArgs.indexOf('--name') + 1]}'`);
+  if (verbose && log) await routerDiagnostic(log, `[VERBOSE] ${LOG_PREFIX}: registered provider '${providerArgs[providerArgs.indexOf('--name') + 1]}'`);
   return { registered: true, error: null };
 };
 
@@ -691,7 +703,7 @@ export const wireRouterTaskContainer = async ({ sessionId, tool = 'claude', base
   } catch (error) {
     return { wired: false, error: dockerErrorMessage(error) };
   }
-  if (verbose && log) await log(`[VERBOSE] ${LOG_PREFIX}: wired '${sessionId}' (CA installed, github=${githubMode}${routerIp ? ` via ${routerIp}` : ''})`);
+  if (verbose && log) await routerDiagnostic(log, `[VERBOSE] ${LOG_PREFIX}: wired '${sessionId}' (CA installed, github=${githubMode}${routerIp ? ` via ${routerIp}` : ''})`);
   return { wired: true, error: null };
 };
 
@@ -717,7 +729,7 @@ export const releaseRouterSidecar = async ({ sessionId, expectedTokenId, env = p
     await writeRouterSidecarState({ ...state, leases: remaining }, { env, fsImpl });
 
     if (remaining.length > 0) {
-      if (verbose && log) await log(`[VERBOSE] ${LOG_PREFIX}: '${sessionId}' released; ${remaining.length} lease(s) still hold the sidecar up`);
+      if (verbose && log) await routerDiagnostic(log, `[VERBOSE] ${LOG_PREFIX}: '${sessionId}' released; ${remaining.length} lease(s) still hold the sidecar up`);
       return { leaseCount: remaining.length, stopped: false, revoked };
     }
 

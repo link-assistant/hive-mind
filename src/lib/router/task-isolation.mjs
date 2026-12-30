@@ -20,8 +20,8 @@ import { dockerContainerAbsent, confirmedDockerResult } from '../docker/receipt.
 import { routerHostingEnv, routerHostingGrant, NO_GITHUB_REPO } from './hosting.mjs';
 import { spawn as spawnChild } from 'node:child_process';
 import { FORMAL_AI_SIDECAR_NETWORK_NAME, resolveFormalAiSidecarBaseUrl } from '../formal-ai/sidecar.mjs';
-import { buildRouterFormalAiProviderArgs, describeRouterCoverageGaps, isRouterEnabled, resolveRouterBaseUrl, resolveRouterGitHubRouting, resolveRouterTaskRoute, ROUTER_FORMAL_AI_PROVIDER_NAME } from './isolation.mjs';
-import { acquireRouterSidecar, attachRouterToNetwork, attachTaskToRouterNetwork, registerRouterProvider, releaseRouterSidecar, wireRouterTaskContainer } from './sidecar.mjs';
+import { validRouterToken, buildRouterFormalAiProviderArgs, describeRouterCoverageGaps, isRouterEnabled, resolveRouterBaseUrl, resolveRouterGitHubRouting, resolveRouterTaskRoute, ROUTER_FORMAL_AI_PROVIDER_NAME } from './isolation.mjs';
+import { routerDiagnostic, acquireRouterSidecar, attachRouterToNetwork, attachTaskToRouterNetwork, registerRouterProvider, releaseRouterSidecar, wireRouterTaskContainer } from './sidecar.mjs';
 import { getDockerIsolationImage } from '../cli/hive/mind-image.mjs';
 import { resolveDockerIsolationMountSources } from '../docker/mount-namespace.mjs';
 
@@ -56,7 +56,7 @@ export const acquireRouterForTask = async ({ backend, useRouter = false, model =
   } catch (error) {
     acquired = { error: error?.message || String(error) };
   }
-  if (!confirmedDockerResult(acquired) || typeof acquired.token !== 'string' || !acquired.token.trim()) {
+  if (!confirmedDockerResult(acquired) || !validRouterToken(acquired.token)) {
     const message = `Router isolation was requested but the router is unavailable, so the task was not launched rather than being given direct access to the subscription (issue #2164): ${acquired?.error || 'no token was issued'}`;
     console.error(`[router-isolation] Session ${sessionId}: ${message}`);
     return { router: null, error: message };
@@ -64,9 +64,9 @@ export const acquireRouterForTask = async ({ backend, useRouter = false, model =
 
   const { mode: githubMode } = resolveRouterGitHubRouting({ env, external: Boolean(acquired.external) });
   if (log) {
-    await log(`🔀 [EXPERIMENTAL] Task '${sessionId}' routed through the router; vendor credentials stay in the sidecar (issue #2164)`);
+    await routerDiagnostic(log, `🔀 [EXPERIMENTAL] Task '${sessionId}' routed through the router; vendor credentials stay in the sidecar (issue #2164)`);
     for (const gap of describeRouterCoverageGaps({ model, tool, githubMode, hosting: target?.provider, dialect: route.dialect })) {
-      await log(`⚠️ ${gap}`);
+      await routerDiagnostic(log, `⚠️ ${gap}`);
     }
   }
   // The mode and tool travel with the lease so the attach step, which runs
@@ -100,7 +100,7 @@ export const registerFormalAiWithRouter = async ({ router, sidecar, verbose = fa
   const providerArgs = buildRouterFormalAiProviderArgs({ baseUrl: sidecar.dnsBaseUrl || sidecar.baseUrl || resolveFormalAiSidecarBaseUrl() });
   const registered = await register({ providerArgs, verbose, log });
   if (!confirmedDockerResult(registered) || registered.registered !== true) return `Router isolation was requested for a Formal AI task, but the router refused to store it as a provider (issue #2164): ${registered?.error || 'unknown error'}`;
-  if (log) await log(`🧮 [EXPERIMENTAL] Formal AI is registered on the router as '${ROUTER_FORMAL_AI_PROVIDER_NAME}', so '--model formal-ai' is mediated and logged like every other model (issue #2164)`);
+  if (log) await routerDiagnostic(log, `🧮 [EXPERIMENTAL] Formal AI is registered on the router as '${ROUTER_FORMAL_AI_PROVIDER_NAME}', so '--model formal-ai' is mediated and logged like every other model (issue #2164)`);
   return null;
 };
 

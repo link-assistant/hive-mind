@@ -1669,7 +1669,7 @@
   "src/lib/agents/claude/runtime/model-utils.mjs": {
     "digest": "05eb93e0c2e3551f1ce0ea9d",
     "reason": "Explicit selectors retain their spelling and native rolling aliases remain rolling. A router outage warns before a bundled fallback, whereas a verified catalogue without the family rejects selection. Unknown image support cannot authorize a vision-only request.",
-    "test": "tests/issue-2290-dynamic-model-support.test.mjs"
+    "test": "tests/pricing-tier-2771.test.mjs"
   },
   "src/lib/agents/claude/runtime/print-turn.mjs": {
     "digest": "a8137938101bd75f4a836544",
@@ -2565,7 +2565,7 @@
     "test": "tests/issue-4461-formal-images.test.mjs"
   },
   "src/lib/formal-ai/index.mjs": {
-    "digest": "ea4c92547058b2f83adfe1b2",
+    "digest": "8e5af3ed61e8036b3b8bfb2a",
     "reason": "Dispatch rejects malformed origins without repeating secrets. Version and registry probes are bounded and read-only. Empty responses or nonzero exits cannot confirm readiness.",
     "test": "tests/issue-4461-formal-evidence.test.mjs"
   },

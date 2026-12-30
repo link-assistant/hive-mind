@@ -13,7 +13,9 @@ env:
   GIT_CONFIG_VALUE_0: main
 jobs:
   native-host-metrics:
-    runs-on: macos-15
+    # Keep the same native tests on macOS 15 during ARM runner shortages.
+    # Manual runs retain the Apple Silicon probe.
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7

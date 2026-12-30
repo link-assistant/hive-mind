@@ -87,7 +87,7 @@
   },
   ".github/workflows/upstream-agents.yml": {
     "digest": "18d35333a7e71ca5012fea72",
-    "reason": "Exercise actual macOS resource probes alongside Linux coverage. Check distribution integrity before CLI tests, preserve failed fetch outcomes and require explicit schema fixture review. The upstream-agents suite checks the distribution rules.",
+    "reason": "Exercise actual macOS resource probes alongside Linux coverage. Check distribution integrity before CLI tests, preserve failed fetch outcomes and require explicit schema fixture review. The upstream-agents suite checks the distribution rules. Keep the macOS 15 probe on Intel for automatic checks while ARM runners fail to acquire jobs. Exercise the ARM runner on manual dispatch and test both page sizes in every run.",
     "test": "tests/resource-scope-4313.test.mjs"
   },
   ".github/workflows/workflows.yml": {

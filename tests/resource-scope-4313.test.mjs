@@ -58,7 +58,8 @@ test('APFS and Docker writable layer remain independent in both display modes', 
   assert.match(formatUsageMessage(null, missing), /Disk reading unavailable/);
 });
 
-test('native Apple Silicon pages and load averages', () => {
+test('macOS Intel and Apple Silicon pages and load averages', () => {
+  assert.equal(macAvailable('page size of 4096 bytes\nPages free: 3.\nPages inactive: 2.\nPages speculative: 1.'), 6 * 4096);
   const available = macAvailable('page size of 16384 bytes\nPages free: 3457.\nPages inactive: 201505.\nPages speculative: 1781.');
   const memory = { ...storage(18 * GiB, 18 * GiB - available, available), scope: 'host' };
   assert.match(formatUsageMessage(null, null, null, null, memory), /RAM \(host\)[\s\S]*82\.5%/);

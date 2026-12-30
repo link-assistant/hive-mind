@@ -25,6 +25,7 @@
  * @see https://github.com/link-foundation/start/issues/162
  */
 
+import { confirmedDockerOutput } from '../receipt.mjs';
 import { removeStoppedContainer, removeOwnedSnapshot, verifySnapshotCleanup, snapshotImageName } from './snapshot-proof.mjs';
 import { probeCommand } from '../../runtime/probe-deadline.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
@@ -52,7 +53,7 @@ export async function checkResumedDockerStartup(containerName, { executionUuid, 
     while (true) {
       const options = { timeout: Math.max(250, Math.min(5000, deadline - now())), maxBuffer: 65536 };
       const receipt = await run('docker', ['container', 'inspect', '--format', format, '--', containerName], options);
-      if (receipt.stderr || receipt.signal || (receipt.code ?? 0) !== 0) throw new Error('Incomplete Docker inspection');
+      if (!confirmedDockerOutput(receipt)) throw new Error('Incomplete Docker inspection');
       const [actual, name, uuid, state] = JSON.parse(receipt.stdout);
       if (!executionUuid || uuid !== executionUuid || name !== '/' + containerName || !/^[a-f0-9]{64}$/u.test(actual) || (id && id !== actual)) throw new Error('Unverified resume identity');
       id = actual;

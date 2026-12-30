@@ -1061,8 +1061,8 @@
     "test": "tests/formal-ai-draft-3248.test.mjs"
   },
   "src/lib/docker/image-reclaim.mjs": {
-    "digest": "82bca342fecc25f6582f1677",
-    "reason": "Docker image cleanup refuses incomplete daemon listings, retains pinned and referenced images and checks current replacement, tags and immutable ID before nonforced removal. Missing or conflicting deletion receipts remain unconfirmed. Report listed sizes separately from actual disk measurements.",
+    "digest": "b883c813c172ac7eda7ec018",
+    "reason": "Docker image cleanup refuses incomplete daemon listings, retains pinned and referenced images and checks current replacement, tags and immutable ID before nonforced removal. Missing or conflicting deletion receipts remain unconfirmed. Report listed sizes separately from actual disk measurements. Require complete command output before interpreting inventories and removals.",
     "test": "tests/issue-4461-image-reclaim.test.mjs"
   },
   "src/lib/docker/isolation/docker-cp.mjs": {
@@ -1116,8 +1116,8 @@
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/lib/docker/isolation/prune-proof.mjs": {
-    "digest": "b5d8223c428eaa5704ae6521",
-    "reason": "Allow a legacy cache-prune start only with the observed ID, owner, exited generation, known gate code and an absent release file. Reject auto-removal, restart policy and gate mounts. Keep an uncertain launch for reconciliation. Recheck its start timestamp before stopping and require a confirmed exit.",
+    "digest": "8d4ac737462b71310dcdaa26",
+    "reason": "Allow a legacy cache-prune start only with the observed ID, owner, exited generation, known gate code and an absent release file. Reject auto-removal, restart policy and gate mounts. Keep an uncertain launch for reconciliation. Recheck its start timestamp before stopping and require a confirmed exit. Validate both inspections and the start acknowledgement with the shared output check. A failed start receipt leaves the running state uncertain.",
     "test": "tests/snapshot-cleanup-2889.test.mjs"
   },
   "src/lib/docker/isolation/resume-watchers.mjs": {
@@ -1126,13 +1126,13 @@
     "test": "tests/recovery-4446.test.mjs"
   },
   "src/lib/docker/isolation/resume.mjs": {
-    "digest": "55304b7e41fc70de2d59d447",
-    "reason": "Docker startup observations distinguish a current short shell failure from a later task exit or unavailable inspection. Verify failed replacement and original independently. Remove only by immutable IDs in order with explicit receipts and no destructive retries. Failed or missing receipts report the retained pair. A start-command launch response is distinct from successful task completion. Check the resume target and mode, then preserve uncertain acceptance across the launch boundary. Reject incomplete, malformed and duplicate resume-all records instead of treating them as zero unsupervised executions. Parser compatibility for raw display is separate from caller success. Validate the original identifier, UUID, derived name and image together. Treat unrelated argument errors as uncertain effects. Only an unsupported resume verb authorizes the compatibility fallback. Bound startup inspection and tie terminal 126/127 to one name, full ID, execution label and generation. An uncertain probe may only keep monitoring. Abort cleanup on an incomplete removal acknowledgement or if the tag now identifies a different snapshot.",
+    "digest": "f54ed4ceee622d18c20019e2",
+    "reason": "Docker startup observations distinguish a current short shell failure from a later task exit or unavailable inspection. Verify failed replacement and original independently. Remove only by immutable IDs in order with explicit receipts and no destructive retries. Failed or missing receipts report the retained pair. A start-command launch response is distinct from successful task completion. Check the resume target and mode, then preserve uncertain acceptance across the launch boundary. Reject incomplete, malformed and duplicate resume-all records instead of treating them as zero unsupervised executions. Parser compatibility for raw display is separate from caller success. Validate the original identifier, UUID, derived name and image together. Treat unrelated argument errors as uncertain effects. Only an unsupported resume verb authorizes the compatibility fallback. Bound startup inspection and tie terminal 126/127 to one name, full ID, execution label and generation. An uncertain probe may only keep monitoring. Abort cleanup on an incomplete removal acknowledgement or if the tag now identifies a different snapshot. Reject incomplete or contradictory inspection output before considering another launch.",
     "test": "tests/issue-2630-resume-startup.test.mjs"
   },
   "src/lib/docker/isolation/snapshot-proof.mjs": {
-    "digest": "d3d282f1a4d8b52dbb0ffa7c",
-    "reason": "Docker recovery checks previous immutable ID, launch UUID, names, states, chronology and image digest. Reinspect after an empty diff before returning any removal authority. A missing, dirty or racing object stays. Failed launches additionally require a bounded 126/127 startup exit. No mutation in the verifier. Both cleanup paths use bounded non-forced ID removals. Check owner and unique tag first and require the full ID on the deletion receipt.",
+    "digest": "c8d51675cb2b76d923655039",
+    "reason": "Docker recovery checks previous immutable ID, launch UUID, names, states, chronology and image digest. Reinspect after an empty diff before returning any removal authority. A missing, dirty or racing object stays. Failed launches additionally require a bounded 126/127 startup exit. No mutation in the verifier. Both cleanup paths use bounded non-forced ID removals. Check owner and unique tag first and require the full ID on the deletion receipt. Use the shared command receipt for reads and removal confirmation.",
     "test": "tests/snapshot-cleanup-2889.test.mjs"
   },
   "src/lib/docker/isolation/start-gate.mjs": {
@@ -1156,9 +1156,9 @@
     "test": "tests/docker-pull-detached-3207.test.mjs"
   },
   "src/lib/docker/receipt.mjs": {
-    "digest": "f0695c595ac938f8eabf8575",
-    "reason": "Shared Docker adapters require direct absence for the exact object with no partial output or signal. Conflicting ok, success or error fields veto state changes.",
-    "test": "tests/issue-4461-docker.test.mjs"
+    "digest": "d432332747fd624a3328389f",
+    "reason": "Shared Docker adapters require direct absence for the exact object with no partial output or signal. Conflicting ok, success or error fields veto state changes. Require resolved text, empty diagnostics and no error, signal, kill or nonzero status before using Docker command output. The snapshot tests exercise empty buffers and incomplete results.",
+    "test": "tests/snapshot-cleanup-2889.test.mjs"
   },
   "src/lib/docker/recovery-volumes.mjs": {
     "digest": "3be03641ec255cea8d419398",
@@ -1854,8 +1854,8 @@
     "test": "tests/snapshot-cleanup-2889.test.mjs"
   },
   "src/lib/sessions/monitor/docker-preservation.mjs": {
-    "digest": "4b63fba32fd48ed603bdb592",
-    "reason": "Only a matching, exited, unchanged Docker writable layer can be discarded automatically. Truncated diff, name reuse and unavailable history require backup. At most one layer scan may run in this monitor process. Keep competing containers and release the guard on daemon error. Share one bounded Docker diff walk across terminal and snapshot cleanup. Always release its slot on probe errors. Reject changed generations. Selective CLI cleanup also verifies execution labels and stable exit timestamps around a serialized diff. Nonzero, signalled, malformed or noisy replies preserve the layer.",
+    "digest": "a1a99f17ae8c60a8f3aaedcc",
+    "reason": "Only a matching, exited, unchanged Docker writable layer can be discarded automatically. Truncated diff, name reuse and unavailable history require backup. At most one layer scan may run in this monitor process. Keep competing containers and release the guard on daemon error. Share one bounded Docker diff walk across terminal and snapshot cleanup. Always release its slot on probe errors. Reject changed generations. Selective CLI cleanup also verifies execution labels and stable exit timestamps around a serialized diff. Nonzero, signalled, malformed or noisy replies preserve the layer. Require confirmed text output for both diff and inspection.",
     "test": "tests/issue-4461-selective-cleanup.test.mjs"
   },
   "src/lib/sessions/monitor/docker-terminal.mjs": {

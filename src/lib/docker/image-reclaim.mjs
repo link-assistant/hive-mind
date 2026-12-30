@@ -24,6 +24,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2187
  */
 
+import { confirmedDockerOutput } from './receipt.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -305,8 +306,7 @@ const fullImageId = /^sha256:[0-9a-f]{64}$/u;
 const runDocker = async (exec, args) => {
   try {
     const result = await exec('docker', args, { timeout: DOCKER_COMMAND_TIMEOUT_MS });
-    if (result?.signal || result?.stderr || (result?.code !== undefined && result.code !== 0)) return null;
-    return typeof result?.stdout === 'string' ? result.stdout : null;
+    return confirmedDockerOutput(result) ? result.stdout : null;
   } catch {
     return null;
   }

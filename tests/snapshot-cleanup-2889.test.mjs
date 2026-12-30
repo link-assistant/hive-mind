@@ -350,3 +350,22 @@ test('cache discovery treats newline-containing paths as indivisible names', t =
   execFileSync('sh', ['-c', script], { cwd: root });
   assert.ok(fs.existsSync(path.join(root, 'changes', 'untracked')));
 });
+
+test('prune checks the contents of stderr and rejects incomplete Docker receipts', async () => {
+  for (const [step, receipt, expected] of [
+    ['start', { stderr: Buffer.alloc(0) }, ['start', 'exec', 'kill']],
+    ['start', { stderr: Buffer.from('warning') }, ['start']],
+    ['start', { signal: 'SIGKILL' }, ['start']],
+    ['start', { code: null }, ['start']],
+    ['inspect', { code: 1 }, []],
+    ['inspect', { killed: true }, []],
+  ]) {
+    const { calls, options } = pruneFixture();
+    const run = async (file, args, opts) => {
+      const result = await options.run(file, args, opts);
+      return (args[0] === 'container' ? args[1] : args[0]) === step ? { ...result, ...receipt } : result;
+    };
+    await pruneStoppedContainerCaches('c1', { ...options, run });
+    assert.deepEqual(calls, expected);
+  }
+});

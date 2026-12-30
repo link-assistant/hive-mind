@@ -1,3 +1,4 @@
+import { confirmedDockerOutput } from '../receipt.mjs';
 import { buildDockerStartGatePath, buildDockerStartGatedCommand } from './start-gate.mjs';
 
 const fields = ['.Id', '.Name', '(index .Config.Labels "start-command.uuid")', '.State.Status', '.State.StartedAt', '.State.FinishedAt', '.Config.Entrypoint', '.Config.Cmd', '.HostConfig.AutoRemove', '.HostConfig.RestartPolicy.Name', '.Mounts'];
@@ -30,9 +31,9 @@ async function absent(run, id, path) {
 export async function beginPrune(name, { originalId: id, executionUuid, run, cancelled }) {
   if (!executionUuid || !/^[a-f0-9]{64}$/.test(id)) return null;
   const read = async () => {
-    const { stdout, stderr } = await run('docker', ['container', 'inspect', '--format', format, '--', id], options);
-    if (stderr) return null;
-    const [actual, label, uuid, status, start, end, entry, cmd, auto, policy, mounts] = JSON.parse(stdout);
+    const inspection = await run('docker', ['container', 'inspect', '--format', format, '--', id], options);
+    if (!confirmedDockerOutput(inspection)) return null;
+    const [actual, label, uuid, status, start, end, entry, cmd, auto, policy, mounts] = JSON.parse(inspection.stdout);
     if (actual !== id || label !== '/' + name || uuid !== executionUuid || auto !== false || !['no', ''].includes(policy) || !Array.isArray(mounts)) return null;
     if (mounts.some(m => !m?.Destination || ['/', '/tmp'].includes(m.Destination) || m.Destination.startsWith('/tmp/'))) return null;
     const gate = legacyGate([...(entry || []), ...(cmd || [])]);
@@ -46,7 +47,7 @@ export async function beginPrune(name, { originalId: id, executionUuid, run, can
   const unknown = { uncertain: true };
   try {
     const started = await run('docker', ['start', id], options);
-    if (started.stderr || started.stdout.trim() !== id) return unknown;
+    if (!confirmedDockerOutput(started) || started.stdout.trim() !== id) return unknown;
     const active = await read();
     if (active?.status !== 'running' || !(Date.parse(active.start) > Date.parse(before.end))) return unknown;
     return {

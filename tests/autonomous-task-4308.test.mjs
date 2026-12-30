@@ -81,7 +81,7 @@ with patch.dict(scan.__globals__, owned=lambda pid,marker: next(states)), patch.
   ]);
 });
 
-test('missing cleanup runtime preserves success and reports incomplete ownership checks', { skip: process.platform !== 'linux' }, async () => {
+test('missing cleanup runtime preserves success and reports incomplete ownership checks', async () => {
   const messages = [];
   const path = process.env.PATH;
   try {
@@ -90,7 +90,7 @@ test('missing cleanup runtime preserves success and reports incomplete ownership
       return 42;
     });
     assert.equal(result, 42);
-    assert.match(messages.join(' '), /cleanup unverified.*ENOENT/);
+    assert.match(messages.join(' '), process.platform === 'linux' ? /cleanup unverified.*ENOENT/ : /cleanup unavailable without Linux procfs/);
   } finally {
     process.env.PATH = path;
   }

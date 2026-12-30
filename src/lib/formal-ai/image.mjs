@@ -51,6 +51,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2207
  */
 
+import { readDockerImageDigest as inspectLocalImage } from '../docker/sidecar.mjs';
 import { commandOutput } from '../runtime/errors/transient-errors.mjs';
 import { dockerExecFileAsync, pullDockerImage } from '../docker/pull-detached.mjs';
 import { FORMAL_AI_BOOTSTRAP_VERSION, isFormalAiVersionAtLeast, parseFormalAiVersion } from './version.mjs';
@@ -307,15 +308,6 @@ export const resolveFormalAiSidecarImageCandidates = (env = process.env, { accep
 /** The preferred image, kept for callers and logs that only need the headline reference. */
 export const resolveFormalAiSidecarImage = (env = process.env, options = {}) => resolveFormalAiSidecarImageCandidates(env, options)[0].image;
 
-const inspectLocalImage = async (image, { run, timeoutMs }) => {
-  try {
-    const result = await run('docker', ['image', 'inspect', image, '--format', '{{.Id}}'], { encoding: 'utf8', timeout: timeoutMs });
-    return String(result?.stdout ?? '').trim() || null;
-  } catch {
-    return null;
-  }
-};
-
 /**
  * Render the aggregated failure so an operator reading the Telegram reply or the
  * bot log knows the cause and the fix without opening a shell.
@@ -469,6 +461,10 @@ export const ensureFormalAiSidecarImage = async ({ env = process.env, run = exec
     }
 
     const digest = await inspectLocalImage(candidate.image, { run, timeoutMs });
+    if (!digest) {
+      record(candidate, { kind: 'unconfirmed', reason: 'pull returned without a local image', error: null, remediation: [] });
+      continue;
+    }
     if (candidate.expectDigest && digest !== candidate.expectDigest) {
       mismatch(candidate, digest);
       if (log) await log(`⚠️ ${candidate.image} no longer resolves to the accepted digest ${candidate.expectDigest}; refusing to boot it.`);

@@ -45,7 +45,7 @@ const stubDocker = ({ local = {}, versions = {}, pulls = {}, entrypoints = {} } 
     calls.push(args.join(' '));
     if (args[0] === 'image' && args[1] === 'inspect') {
       const reference = args[2];
-      if (!images.has(reference)) throw Object.assign(new Error(`No such image: ${reference}`), { stderr: `Error: No such image: ${reference}` });
+      if (!images.has(reference)) throw Object.assign(new Error(`No such image: ${reference}`), { code: 1, stderr: `Error: No such image: ${reference}` });
       const format = args[args.indexOf('--format') + 1];
       if (format.includes('Entrypoint')) return { stdout: `${JSON.stringify(entrypoints[reference] ?? ['/usr/local/bin/entrypoint.sh'])}\n` };
       return { stdout: `${images.get(reference)}\n` };

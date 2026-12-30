@@ -2554,6 +2554,16 @@
     "reason": "Receipt creation propagates write failure to the solve logger. Missing, truncated, incorrectly typed or incompatible records cannot prove work. Planner text is a hint after an independent no-change check.",
     "test": "tests/issue-4461-formal-evidence.test.mjs"
   },
+  "src/lib/formal-ai/image-store.mjs": {
+    "digest": "e01cbad027fe09520ab44ce6",
+    "reason": "Docker listing, protection and removal require complete identities, matching tags and exact missing-image responses. Denial, partial output and changed tags stop cleanup. No blind deletion retries. Verify absence by ID and label disk estimates separately.",
+    "test": "tests/issue-4461-formal-images.test.mjs"
+  },
+  "src/lib/formal-ai/image.mjs": {
+    "digest": "8884baf164a2dd5374144378",
+    "reason": "Resolve by inspected Docker ID. Only confirmed absence permits pulling. Check the digest after pull, keep registry failure attempts and label unconfirmed version fallbacks before the runtime compatibility gate.",
+    "test": "tests/issue-4461-formal-images.test.mjs"
+  },
   "src/lib/formal-ai/index.mjs": {
     "digest": "ea4c92547058b2f83adfe1b2",
     "reason": "Dispatch rejects malformed origins without repeating secrets. Version and registry probes are bounded and read-only. Empty responses or nonzero exits cannot confirm readiness.",
@@ -2563,6 +2573,11 @@
     "digest": "3f20a1c441208f1a9173d5f5",
     "reason": "Formal AI launch requires a positive endpoint and network receipt. Acquisition failures refuse launch, and release errors return null to the cleanup owner for reconciliation.",
     "test": "tests/issue-4461-docker.test.mjs"
+  },
+  "src/lib/formal-ai/maintenance.mjs": {
+    "digest": "f08bb6b1b2100f3fb5edccf1",
+    "reason": "Tick stages own their lease checks and can fail independently. Retain returned failures, cleanup errors and sanitized exceptions with their stage, then allow the next scheduled tick.",
+    "test": "tests/issue-4461-formal-images.test.mjs"
   },
   "src/lib/formal-ai/model.mjs": {
     "digest": "744cea03e2ea816c5d9740b7",
@@ -2593,6 +2608,11 @@
     "digest": "99a201276185159d2eb7950f",
     "reason": "Respect disable, prefetch, active leases and recent usage under the lifecycle lock. Abandon an incomplete container inventory before image removal. Require checked container IDs and report network, log and image failures separately from retained volumes.",
     "test": "tests/test-issue-2305-formal-ai-unload.mjs"
+  },
+  "src/lib/formal-ai/updater.mjs": {
+    "digest": "8e0c744d79b6e61995947298",
+    "reason": "Persisted-memory migration must use the pulled ID and confirm status, paths, schemas and backup hash before acceptance. Unknown writes require inspection. Restore only checked copies through a staged file and read back the hash. Test refusal on exit zero, wrong receipt, changed backup and successful restore.",
+    "test": "tests/issue-4461-formal-images.test.mjs"
   },
   "src/lib/formal-ai/usage.mjs": {
     "digest": "e53c70a57d63cff49a12f31e",

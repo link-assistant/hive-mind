@@ -28,7 +28,7 @@ import { isFormalAiAutoUpdateEnabled, parseJsonBlock, resolveFormalAiUpdateImage
 import { createDockerSimulator } from './formal-ai-docker-simulator.mjs';
 
 const UPDATE_IMAGE = 'ghcr.io/link-assistant/formal-ai:latest';
-const ORIGINAL_SHA = 'a1b2c3d4e5f6';
+const ORIGINAL_SHA = 'a'.repeat(64);
 const stateDirs = [];
 
 const makeEnv = (extra = {}) => {
@@ -114,6 +114,7 @@ assert.deepEqual(await updateFormalAiSidecarWhenIdle({ env: makeEnv({ HIVE_MIND_
     images: { [UPDATE_IMAGE]: 'sha256:old' },
     pull: { [UPDATE_IMAGE]: 'sha256:new' },
     memory: { 'upgrade-status': preflight, migrate: receipt },
+    memorySha256: ORIGINAL_SHA,
     health: healthyOn('0.338.0'),
   });
   docker.volumes.add(FORMAL_AI_MEMORY_VOLUME_NAME);
@@ -162,7 +163,7 @@ assert.deepEqual(await updateFormalAiSidecarWhenIdle({ env: makeEnv({ HIVE_MIND_
   assert.equal(result.status, 'rolled-back');
   assert.equal(result.stage, 'verify');
   assert.deepEqual(result.rollback, { restored: true, verified: true, sha256: ORIGINAL_SHA, error: null });
-  assert.equal(docker.ran(/--entrypoint sh .*cp -- '\/home\/box\/\.formal-ai\/memory\.lino\.schema-1\.bak'/), true, 'the receipt names the file the rollback restores');
+  assert.equal(docker.ran(/--entrypoint sh .* sh \/home\/box\/\.formal-ai\/memory\.lino\.schema-1\.bak /), true, 'the checked backup path is passed separately from the restore script');
   assert.equal((await readFormalAiSidecarState({ env })).imageDigest, 'sha256:old', 'the previous image stays in service');
   assert.equal((await readFormalAiSidecarState({ env })).lastUpdate, null);
 }
@@ -180,9 +181,9 @@ assert.deepEqual(await updateFormalAiSidecarWhenIdle({ env: makeEnv({ HIVE_MIND_
   await seedRunningSidecar(env, 'sha256:old');
 
   const result = await updateFormalAiSidecarWhenIdle({ env, run: docker.run, ...fastUpdate });
-  assert.equal(result.status, 'rolled-back');
-  assert.equal(result.stage, 'preflight-side-effect');
-  assert.equal(result.rollback.verified, true);
+  assert.equal(result.status, 'failed');
+  assert.equal(result.stage, 'migration-receipt');
+  assert.equal(docker.ran(/cp --/), false, 'a conflicting hash cannot authorize a restore');
 }
 
 {

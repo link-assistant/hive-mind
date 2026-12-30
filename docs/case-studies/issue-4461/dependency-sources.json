@@ -231,7 +231,7 @@
   "npm:bare-events": ["holepunchto/bare-events", "2.10.3"],
   "npm:bare-fs": ["holepunchto/bare-fs", "4.10.0"],
   "npm:bare-path": ["holepunchto/bare-path", "3.1.3"],
-  "npm:bare-stream": ["holepunchto/bare-stream", "2.13.4"],
+  "npm:bare-stream": ["holepunchto/bare-stream", "2.13.5"],
   "npm:bare-url": ["holepunchto/bare-url", "2.7.0"],
   "npm:base64-js": ["beatgammit/base64-js", "1.5.1"],
   "npm:big-integer": ["peterolson/BigInteger.js", "1.6.52"],

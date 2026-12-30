@@ -1215,9 +1215,9 @@
   },
   "holepunchto/bare-stream": {
     "releases": [
+      ["v2.13.5", null],
       ["v2.13.4", null],
-      ["v2.13.3", null],
-      ["v2.13.2", null]
+      ["v2.13.3", null]
     ],
     "issues": []
   },

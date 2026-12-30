@@ -1,3 +1,4 @@
+import { actionObservations } from './action-evidence.mjs';
 import { reconnectEvent, reconnectMessage } from '../../../recovery/event-index.mjs';
 import { checkoutPhases } from '../../../lib/cli/solve/checkout-progress.mjs';
 import { latestWorker } from '../../../lib/sessions/worker-progress.mjs';
@@ -71,12 +72,9 @@ function streamActivity(lines) {
   const provider = providerObservations();
   let turns = 0;
   let reconnects = 0;
-  let failedCommands = 0;
-  let failedTools = 0;
+  const actions = actionObservations();
   let splitEvents = 0;
   let incompleteEvents = 0;
-  const unresolved = new Set();
-  let recoveredActions = 0;
   let turnOpen = false;
   let assistantMessages = 0;
   let reportedTurns = 0;
@@ -87,9 +85,10 @@ function streamActivity(lines) {
     const line = lines[index];
     const message = line.replace(/^\[STDOUT\]\s*/i, '');
     if (!message.startsWith('{')) {
-      provider.diagnostic(line);
+      provider.diagnostic(line, index + 1);
       continue;
     }
+    const recordLine = index + 1;
     let event;
     try {
       event = JSON.parse(message);
@@ -110,17 +109,11 @@ function streamActivity(lines) {
         continue;
       }
     }
-    provider.stream(event);
+    provider.stream(event, recordLine);
     if (!(typeof event.type === 'string' && event.type.startsWith('item.')) && /"(?:command|cmd)"\s*:/.test(message)) legacy.push(message);
     if (reconnectEvent(event)) reconnects++;
     if (event.type === 'item.completed' && ['command_execution', 'mcp_tool_call'].includes(event.item?.type)) {
-      const item = event.item;
-      const key = item.command ? JSON.stringify(item.command) : item.tool ? JSON.stringify([item.server, item.tool, item.arguments]) : null;
-      if (item.status === 'failed' || (Number.isInteger(item.exit_code) && item.exit_code !== 0)) {
-        if (item.type === 'command_execution') failedCommands++;
-        else failedTools++;
-        if (key && unresolved.size < 4096) unresolved.add(key);
-      } else if (key && (item.exit_code === 0 || item.status === 'completed') && unresolved.delete(key)) recoveredActions++;
+      actions.observe(event.item, recordLine);
     }
     if (event.type === 'assistant') assistantMessages++;
     if (Number.isSafeInteger(event.num_turns)) reportedTurns = Math.max(reportedTurns, event.num_turns);
@@ -151,7 +144,8 @@ function streamActivity(lines) {
   // Other tools emit unpaired commands. Keep their existing threshold.
   const unpaired = repeatedCount(legacy.join('\n'), /"(?:command|cmd)"\s*:\s*("(?:[^"\\\n]|\\.){1,500}"|\[[^\n]{1,500}?\])/g, 20);
   const repeatedCommands = [...mostRepeated(commands, 2), ...unpaired].sort((a, b) => b - a).slice(0, 3);
-  return { provider: provider.summary(), turns: Math.max(turns, assistantMessages, reportedTurns), repeatedCommands, reconnects, failedCommands, diagnostics: { failedTools, splitEvents, incompleteEvents, recoveredActions, unconfirmedActions: unresolved.size } };
+  const { diagnostics, ...observations } = actions.summary();
+  return { provider: provider.summary(), droppedItems: provider.droppedItems(), turns: Math.max(turns, assistantMessages, reportedTurns), repeatedCommands, reconnects, ...observations, diagnostics: { ...diagnostics, splitEvents, incompleteEvents } };
 }
 
 export function summarizeTaskEvidence({ available, bounded, text = '', initialLimit }, attempt) {
@@ -182,6 +176,8 @@ export function summarizeTaskEvidence({ available, bounded, text = '', initialLi
     if (limit) launch.codexAgentLimit = limit;
   }
   const activity = streamActivity(lines);
+  if (activity.actionEvidence) launch.actionEvidence = activity.actionEvidence;
+  if (activity.droppedItems.length) launch.droppedItems = activity.droppedItems;
   if (Object.keys(activity.provider).length) launch.providerEvidence = activity.provider;
   const output = lines.filter(line => !/^\s*(?:[[{}"\]]|[-+]\s)|"\w+"\s*:/.test(line));
   const plainTurns = output.reduce((maximum, line) => Math.max(maximum, Number(/Session num_turns:\s*(\d{1,8})\b/.exec(line)?.[1] ?? 0)), 0);

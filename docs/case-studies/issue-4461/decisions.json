@@ -45,6 +45,21 @@
     "test": "experiments/issue-4461/start-compat.sh",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
   },
+  "src/hive-manager/task/lib/action-evidence.mjs": {
+    "digest": "677d7e20f7e40ebf02d99ff3",
+    "reason": "Keep fixed labels and excerpt line numbers for failed actions. Unknown arguments cannot establish recovery. Limit exported records and separate expected outcomes.",
+    "test": "tests/issue-4461-actions.test.mjs"
+  },
+  "src/hive-manager/task/lib/evidence.mjs": {
+    "digest": "0789f4b33caddff8eb931f2d",
+    "reason": "Use top-level observed results for action recovery and dropped-turn diagnostics without changing terminal task decisions.",
+    "test": "tests/issue-4461-actions.test.mjs"
+  },
+  "src/hive-manager/task/lib/worker-observations.mjs": {
+    "digest": "196b185c138b94bbd534f89d",
+    "reason": "Report router errors and correlate dropped records with original turns only when the same thread and turn are present. Omit raw IDs and arguments.",
+    "test": "tests/issue-4461-actions.test.mjs"
+  },
   "src/hive-manager/task/start-command-0.48.0-store.patch": {
     "digest": "2bfc62ec2abf89e7edd41fff",
     "upstream": "https://github.com/link-foundation/start/issues/300",

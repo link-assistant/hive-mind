@@ -106,16 +106,36 @@ export function providerObservations() {
     resumed = false;
   const count = key => (counts[key] = (counts[key] || 0) + 1);
 
-  function diagnostic(line) {
+  const turnLines = new Map(),
+    drops = new Map();
+  function diagnostic(line, number) {
     const record = /^(?:\[STDERR\]\s*)?(?:\d{4}-\d\d-\d\dT[\d:.]+Z\s+)?(?:WARN|ERROR)\s+(?:codex[_:][^ ]*|statsig[^ ]*)\s+(.+)/i.exec(line);
     if (!record) return;
     if (/dropping turn-scoped item for unknown turn id/i.test(line)) {
       count('unknownTurnDrops');
       if (resumed || /thread\/resume/.test(line)) count('dropsDuringResume');
-      const id = /\bturn[_ ]id[=: ]+["']?([\w-]+)/i.exec(line)?.[1];
+      const id = /\bturn_id[=: ]+["']?([\w-]+)/i.exec(line)?.[1] ?? /\bturn[_ ]id[=: ]+["']?([\w-]+)/i.exec(line)?.[1];
       const item = /\bitem[_ ]id[=: ]+["']?([\w-]+)/i.exec(line)?.[1];
-      if (id) turns.add(id);
+      if (id) {
+        turns.add(id);
+        const key = JSON.stringify([thread, id, item || number]);
+        let entry = drops.get(key);
+        if (!entry && drops.size < 128) {
+          const turnLine = turnLines.get(JSON.stringify([thread, id]));
+          entry = { firstLine: number, ...(turnLine && { turnLine }), records: 0 };
+          drops.set(key, entry);
+        }
+        if (entry) entry.records++;
+        else count('omittedDropRecords');
+      }
       if (id && item) pairs.add(JSON.stringify([id, item]));
+    } else if (/tool[_: -]?router/i.test(line)) {
+      const detail = record[1];
+      if (/invalid arguments|invalid tool (?:input|arguments)/i.test(detail)) count('invalidToolArguments');
+      else if (/unknown process|process .*not found/i.test(detail)) count('unknownProcess');
+      else if (/patch.*(?:context|failed|mismatch)|failed to find expected lines/i.test(detail)) count('patchMismatch');
+      else if (/reject|denied|not allowed/i.test(detail)) count('rejectedCommands');
+      else count('otherRouterDiagnostics');
     } else if (/statsig/i.test(line)) count('statsigWarnings');
     else if (/analytics/i.test(line)) count('analyticsWarnings');
     else if (/model.*cache.*ttl|cache.*ttl.*model/i.test(line)) count('invalidCacheTtl');
@@ -128,7 +148,7 @@ export function providerObservations() {
     }
   }
 
-  function stream(event) {
+  function stream(event, number) {
     if (event.type === 'thread.started') {
       thread = event.thread_id;
       resumed = event.resumed === true;
@@ -136,6 +156,10 @@ export function providerObservations() {
     }
     if (event.type === 'turn.started') {
       turn = event.turn_id;
+      if (typeof turn === 'string' && turnLines.size < 4096) {
+        const key = JSON.stringify([thread, turn]);
+        if (!turnLines.has(key)) turnLines.set(key, number);
+      }
       quota = undefined;
     }
     if (event.type === 'error' || event.type === 'turn.failed') {
@@ -160,5 +184,5 @@ export function providerObservations() {
     if (waits.size) counts.distinctQuotaFailures = waits.size;
     return counts;
   }
-  return { diagnostic, stream, summary };
+  return { diagnostic, stream, summary, droppedItems: () => [...drops.values()] };
 }

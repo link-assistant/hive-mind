@@ -2382,6 +2382,11 @@
     "reason": "Repository issue creation errors update the creation notice. Invalid task options or models must return before admission. A task with a session gets a bounded initial card with its original route, separate from the repository issue result.",
     "test": "tests/issue-4452-recovery.test.mjs"
   },
+  "src/lib/telegram/delivery.mjs": {
+    "digest": "ae04d3bbcf03f6257caec1ad",
+    "reason": "The delivery logger scopes opaque correlations and reports only known codes. Even an unsent continuation cannot authorize replay of an acknowledged edit or earlier send. Tests distinguish partial, refused and pre-connect outcomes.",
+    "test": "tests/issue-4461-multipart.test.mjs"
+  },
   "src/lib/telegram/isolation.mjs": {
     "digest": "5ecc14a6491ba1a9fa0f93db",
     "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup. Track both the original command ID and its status edit target through pending and completed queue launch snapshots on every isolation backend. Neither identity authorizes sending a replacement status. A requested backend cannot fall through to an unisolated launch on import failure. Keep the pending monitor entry when the runner throws or returns a contradictory identity. Only a matching explicit refusal ends tracking.",
@@ -2417,10 +2422,20 @@
     "reason": "Defer bare commands on unreadable peer snapshots or incomplete membership, even with a prior failure. Retry pending writes and preserve the server retry floor (also tests/issue-4452-membership.test.mjs). Serialize the optional mirror with one pending snapshot.",
     "test": "tests/issue-4461-peer-state.test.mjs"
   },
+  "src/lib/telegram/messages/telegram-context-safety.mjs": {
+    "digest": "334e4c5e5b411aa5bb1553f4",
+    "reason": "Telegraf creates a new Telegram client per update. The middleware installs idempotent formatting and rate-limit guards before calling downstream code, propagating installation failures. Wrapped edit and send tests exercise refusal without double fallback. Retire the per-update installer if Telegraf reuses the instrumented client.",
+    "test": "tests/issue-4461-multipart.test.mjs"
+  },
   "src/lib/telegram/messages/telegram-markdown-validator.mjs": {
     "digest": "afb5929fdfca8f7f63a90cbd",
     "reason": "For progress MarkdownV2, compare the rendered text and UTF-16 spans for the subset emitted by merge and invitation handlers. Incomplete delimiters do not certify a result.",
     "test": "tests/issue-4452-recovery.test.mjs"
+  },
+  "src/lib/telegram/messages/telegram-safe-reply.mjs": {
+    "digest": "f27fd7e72dbb307a23159fc6",
+    "reason": "The formatting adapter handles preflight, bounded text and caption fallback and sequential delivery. Explicit non-400 responses take precedence. A later refusal, network failure or missing inline destination surfaces partial delivery and cannot reapply the original edit. The direct caller owns receipt matching and recovery. Keep the per-part guard until Telegram offers atomic multipart sends.",
+    "test": "tests/issue-4461-multipart.test.mjs"
   },
   "src/lib/telegram/progress.mjs": {
     "digest": "34b3aba2a05714078a682130",
@@ -2446,6 +2461,11 @@
     "digest": "a152369d128e1df441102745",
     "reason": "Show pending authorized requests and durable intake state independently of worker counts.",
     "test": "tests/issue-4461-intake.test.mjs"
+  },
+  "src/lib/telegram/solve/queue-status-split.mjs": {
+    "digest": "01ae686df9195de78a0c7e03",
+    "reason": "Queue presentation carries tool and list context over line breaks and delegates pathological lines to bounded UTF-16 splitting. No transport or retry here. The queue-status-2823 and multipart tests cover oversized lines and preserved headers.",
+    "test": "tests/issue-4461-multipart.test.mjs"
   },
   "src/lib/telegram/solve/queue.item.mjs": {
     "digest": "1493fe88f762bf1bded3ca72",

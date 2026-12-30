@@ -900,7 +900,7 @@
   "src/lib/telegram/messages/telegram-markdown-validator.mjs": "d40b750c5a5d057a http=1",
   "src/lib/telegram/messages/telegram-markdown.mjs": "13d8b48d4c808772 process=1",
   "src/lib/telegram/messages/telegram-message-filters.mjs": "923183bed65910f7 bot=4 identity=1",
-  "src/lib/telegram/messages/telegram-safe-reply.mjs": "f0726dc014a305fc attachment=1 bot=44 http=2 process=1",
+  "src/lib/telegram/messages/telegram-safe-reply.mjs": "c253d68e60809271 attachment=1 bot=46 http=2 process=1",
   "src/lib/telegram/messages/telegram-ui-messages.mjs": "ce56bcbe1087df84 bot=64 identity=11",
   "src/lib/telegram/overrides-validation.mjs": "90729822555e5a0a image=1",
   "src/lib/telegram/peer-discovery.mjs": "dec967644f3ffeb0 bot=8 dependency=1 http=6 process=1",

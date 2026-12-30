@@ -24,10 +24,17 @@ function splitOptions(options = {}) {
 }
 
 function getTelegramErrorMessage(error) {
-  return error?.description || error?.message || String(error || '');
+  return error?.response?.description || error?.description || error?.message || String(error || '');
+}
+
+// Explicit Bot API status takes precedence over diagnostic text.
+function contradictsBadRequest(error) {
+  const code = error?.response?.error_code ?? error?.error_code ?? error?.response?.status ?? error?.status;
+  return error?.partialDelivery || (code != null && code !== 400);
 }
 
 export function isTelegramFormattingError(error) {
+  if (contradictsBadRequest(error)) return false;
   const message = getTelegramErrorMessage(error);
   return /can't parse entities/i.test(message) || /can't find end of/i.test(message) || /entity.*parse/i.test(message) || /parse.*entity/i.test(message) || /character .* is reserved/i.test(message) || /unsupported start tag/i.test(message);
 }
@@ -38,6 +45,7 @@ export function isTelegramFormattingError(error) {
 // plain-text fallback that replaces a correct message with a false formatting
 // warning (issue #2301: 1462 of the 1474 fallbacks in one production bot log).
 export function isTelegramMessageNotModifiedError(error) {
+  if (contradictsBadRequest(error)) return false;
   return /message is not modified/i.test(getTelegramErrorMessage(error));
 }
 
@@ -52,6 +60,7 @@ export function isTelegramTargetBadRequestError(error) {
 }
 
 export function isTelegramMessageTooLongError(error) {
+  if (contradictsBadRequest(error)) return false;
   const message = getTelegramErrorMessage(error);
   return /message is too long/i.test(message) || /message text is too long/i.test(message) || /text is too long/i.test(message) || /message_too_long/i.test(message) || (/bad request/i.test(message) && /too long/i.test(message) && /(message|text|caption)/i.test(message));
 }
@@ -124,6 +133,10 @@ function splitLongLine(line, limit) {
       splitAt = limit;
       piece = remaining.slice(0, splitAt);
     }
+    if (/[\uD800-\uDBFF]$/.test(piece) && /[\uDC00-\uDFFF]/.test(remaining[splitAt])) {
+      splitAt--;
+      piece = remaining.slice(0, splitAt);
+    }
     pieces.push(piece);
     remaining = remaining.slice(splitAt);
   }
@@ -148,65 +161,41 @@ function splitLongLine(line, limit) {
  */
 export function splitTelegramMessageText(text, limit = TELEGRAM_TEXT_LIMIT) {
   const source = String(text ?? '');
+  if (!Number.isSafeInteger(limit) || limit < 2) throw new RangeError('Invalid Telegram chunk limit');
   if (source.length <= limit) return [source];
-
-  // Reserve headroom on each physical line for a possible fence reopen/close
-  // pair so re-wrapping a code block never pushes a chunk past the limit.
-  const FENCE_HEADROOM = 16;
-  const lineLimit = Math.max(1, limit - FENCE_HEADROOM);
-
-  // Expand into physical lines, pre-splitting any line that alone exceeds the
-  // budget so the chunker below only ever deals with lines that fit.
-  const lines = [];
-  for (const raw of source.split('\n')) {
-    if (raw.length <= lineLimit) lines.push(raw);
-    else lines.push(...splitLongLine(raw, lineLimit));
-  }
 
   const chunks = [];
   let current = '';
-  let openFence = null; // { indent, marker, info } while inside a code block
+  let opening = '';
+  let closing = '';
 
-  const closeFenceLine = () => `${openFence.indent}${openFence.marker}`;
-  const reopenFenceLine = () => `${openFence.indent}${openFence.marker}${openFence.info}`;
-
-  const flush = () => {
-    let chunk = current;
-    if (openFence) {
-      // Close the still-open code block at the end of this chunk.
-      chunk = chunk.length ? `${chunk}\n${closeFenceLine()}` : closeFenceLine();
+  for (const raw of source.split('\n')) {
+    const fence = parseCodeFence(raw);
+    const closes = closing && fence && !fence.info && fence.marker.startsWith(closing.trim());
+    const nextClosing = !closing && fence ? fence.indent + fence.marker : '';
+    // A pathological info string could leave only a character or two
+    // per message. Fall back to ordinary splitting and markup preflight.
+    const opens = nextClosing && raw.length + nextClosing.length + 2 <= limit / 2;
+    const reserve = closes ? 0 : opens ? nextClosing.length + 1 : closing ? closing.length + 1 : 0;
+    const available = limit - reserve - (opening ? opening.length + 1 : 0);
+    if (closes && raw.length > available) return splitLongLine(source, limit);
+    const lines = raw.length > available ? splitLongLine(raw, available) : [raw];
+    for (const [index, line] of lines.entries()) {
+      if (current && (index > 0 || current.length + 1 + line.length + reserve > limit)) {
+        chunks.push(closing ? current + '\n' + closing : current);
+        current = opening;
+      }
+      current = current ? current + '\n' + line : line;
     }
-    chunks.push(chunk);
-    // Re-open the fence at the start of the next chunk so the code block (and
-    // its language) continues seamlessly.
-    current = openFence ? reopenFenceLine() : '';
-  };
-
-  for (const line of lines) {
-    const separatorLength = current.length ? 1 : 0;
-    const closeReserve = openFence ? closeFenceLine().length + 1 : 0;
-    const projected = current.length + separatorLength + line.length + closeReserve;
-
-    if (current.length > 0 && projected > limit) {
-      flush();
-    }
-
-    current = current.length ? `${current}\n${line}` : line;
-
-    const fence = parseCodeFence(line);
-    if (fence) {
-      // A fence line toggles code-block state: open when outside, close when
-      // already inside.
-      openFence = openFence ? null : fence;
+    if (closes) {
+      opening = closing = '';
+    } else if (opens) {
+      opening = raw;
+      closing = nextClosing;
     }
   }
-
-  // Defensive: close any fence left open by unbalanced input.
-  if (openFence && current.length) {
-    current = `${current}\n${closeFenceLine()}`;
-  }
-  if (current.length || chunks.length === 0) chunks.push(current);
-
+  if (closing) current += '\n' + closing;
+  if (current || !chunks.length) chunks.push(current);
   return chunks;
 }
 
@@ -273,6 +262,7 @@ function sendOnce(id, fn) {
  * for rejections this module does not recognise yet.
  */
 export function isTelegramBadRequestError(error) {
+  if (contradictsBadRequest(error)) return false;
   if (error?.response?.error_code === 400 || error?.error_code === 400) return true;
   return /^\s*400:/.test(getTelegramErrorMessage(error)) || /bad request/i.test(getTelegramErrorMessage(error));
 }
@@ -281,24 +271,42 @@ function getPlainTextOptions(telegramOptions) {
   return { ...telegramOptions, parse_mode: undefined, entities: undefined };
 }
 
+// A failure describes only the current request. Once a prior part
+// succeeded, even a definitive refusal cannot authorize replay of the batch.
+function partialDelivery(cause) {
+  return Object.assign(new Error('Partial Telegram delivery', { cause }), { partialDelivery: true });
+}
+
+async function sendInOrder(chunks, send, afterEdit = false) {
+  let first;
+  for (const [index, chunk] of chunks.entries()) {
+    try {
+      const result = await send(chunk);
+      if (index === 0) first = result;
+    } catch (cause) {
+      if ((!index && !afterEdit) || cause?.partialDelivery) throw cause;
+      throw partialDelivery(cause);
+    }
+  }
+  return first;
+}
+
 async function sendPlainTextChunks({ text, telegramOptions, scope, verbose, sendChunk, target }) {
   const plainOptions = getPlainTextOptions(telegramOptions);
   const chunks = splitTelegramMessageText(text);
   logChunking(`${scope}:plainText`, text, chunks, verbose);
 
-  let firstResult;
-  for (const chunk of chunks) {
+  return sendInOrder(chunks, async chunk => {
     const id = logSendAttempt({ scope: `${scope}:plainText`, target, text: chunk, options: plainOptions, verbose });
     try {
       const result = await sendOnce(id, () => sendChunk(chunk, plainOptions));
       logSendSuccess({ id, scope: `${scope}:plainText`, result });
-      if (firstResult === undefined) firstResult = result;
+      return result;
     } catch (error) {
       logSendRejected({ id, scope: `${scope}:plainText`, error });
       throw error;
     }
-  }
-  return firstResult;
+  });
 }
 
 /**
@@ -324,11 +332,10 @@ async function sendTelegramTextChunks({ text, telegramOptions, fallbackLocale, v
   const chunks = splitTelegramMessageText(text);
   logChunking(scope, text, chunks, verbose);
 
-  let firstResult;
-  for (const chunk of chunks) {
+  return sendInOrder(chunks, async chunk => {
     const preflight = preflightChunk({ scope, chunk, telegramOptions, fallbackLocale, verbose });
     if (!preflight.valid) {
-      const result = await sendPlainTextChunks({
+      return sendPlainTextChunks({
         text: preflight.fallbackText,
         telegramOptions,
         scope: `${scope}:preflight`,
@@ -336,15 +343,13 @@ async function sendTelegramTextChunks({ text, telegramOptions, fallbackLocale, v
         sendChunk,
         target,
       });
-      if (firstResult === undefined) firstResult = result;
-      continue;
     }
 
     const id = logSendAttempt({ scope, target, text: chunk, options: telegramOptions, verbose });
     try {
       const result = await sendOnce(id, () => sendChunk(chunk, telegramOptions));
       logSendSuccess({ id, scope, result });
-      if (firstResult === undefined) firstResult = result;
+      return result;
     } catch (error) {
       logSendRejected({ id, scope, error });
       if (isTelegramTargetBadRequestError(error)) throw error;
@@ -364,7 +369,7 @@ async function sendTelegramTextChunks({ text, telegramOptions, fallbackLocale, v
         throw error;
       }
 
-      const result = await sendPlainTextChunks({
+      return sendPlainTextChunks({
         text: fallbackText,
         telegramOptions,
         scope,
@@ -372,46 +377,14 @@ async function sendTelegramTextChunks({ text, telegramOptions, fallbackLocale, v
         sendChunk,
         target,
       });
-      if (firstResult === undefined) firstResult = result;
     }
-  }
-
-  return firstResult;
-}
-
-async function sendRemainingEditChunks({ chunks, telegramOptions, fallbackLocale, verbose, scope, sendFollowUpChunk, target }) {
-  if (chunks.length === 0) return undefined;
-  if (!sendFollowUpChunk) {
-    console.error(`[telegram-bot] ${scope}: cannot send ${chunks.length} remaining chunk(s) after edit because chat_id is unavailable.`);
-    return undefined;
-  }
-
-  return await sendTelegramTextChunks({
-    text: chunks.join('\n'),
-    telegramOptions,
-    fallbackLocale,
-    verbose,
-    scope: `${scope}:followUp`,
-    sendChunk: sendFollowUpChunk,
-    target,
   });
 }
 
-async function sendPlainRemainingEditChunks({ chunks, telegramOptions, verbose, scope, sendFollowUpChunk, target }) {
-  if (chunks.length === 0) return undefined;
-  if (!sendFollowUpChunk) {
-    console.error(`[telegram-bot] ${scope}: cannot send ${chunks.length} plain-text fallback chunk(s) after edit because chat_id is unavailable.`);
-    return undefined;
-  }
-
-  return await sendPlainTextChunks({
-    text: chunks.join('\n'),
-    telegramOptions,
-    scope: `${scope}:followUp`,
-    verbose,
-    sendChunk: sendFollowUpChunk,
-    target,
-  });
+function sendRemainingEditChunks({ chunks, sendFollowUpChunk, scope, plain, ...options }) {
+  if (chunks.length && !sendFollowUpChunk) throw Object.assign(new Error('Partial Telegram edit, chat_id unavailable'), { partialDelivery: true });
+  const send = plain ? sendPlainTextChunks : sendTelegramTextChunks;
+  return sendInOrder(chunks, text => send({ ...options, text, scope: scope + ':followUp', sendChunk: sendFollowUpChunk }), true);
 }
 
 async function editTelegramTextChunks({ text, telegramOptions, followUpTelegramOptions = telegramOptions, fallbackLocale, verbose, scope, editChunk, sendFollowUpChunk, target }) {
@@ -423,9 +396,22 @@ async function editTelegramTextChunks({ text, telegramOptions, followUpTelegramO
   let editError = null;
   if (preflight.valid) {
     const id = logSendAttempt({ scope, target, text: firstChunk, options: telegramOptions, verbose });
+    let result;
     try {
-      const result = await sendOnce(id, () => editChunk(firstChunk, telegramOptions));
+      result = await sendOnce(id, () => editChunk(firstChunk, telegramOptions));
       logSendSuccess({ id, scope, result });
+    } catch (error) {
+      if (isTelegramMessageNotModifiedError(error)) {
+        if (remainingChunks.length) throw partialDelivery(error);
+        console.log(`[telegram-send] ${id} ${scope} = unchanged (the message already shows this text)`);
+        throw error;
+      }
+      logSendRejected({ id, scope, error });
+      if (isTelegramTargetBadRequestError(error)) throw error;
+      if (error == null) throw new Error('Missing Telegram edit error', { cause: error });
+      editError = error;
+    }
+    if (editError === null) {
       await sendRemainingEditChunks({
         chunks: remainingChunks,
         telegramOptions: followUpTelegramOptions,
@@ -436,14 +422,6 @@ async function editTelegramTextChunks({ text, telegramOptions, followUpTelegramO
         target,
       });
       return result;
-    } catch (error) {
-      if (isTelegramMessageNotModifiedError(error)) {
-        console.log(`[telegram-send] ${id} ${scope} = unchanged (the message already shows this text)`);
-        throw error;
-      }
-      logSendRejected({ id, scope, error });
-      if (isTelegramTargetBadRequestError(error)) throw error;
-      editError = error;
     }
   }
 
@@ -476,9 +454,11 @@ async function editTelegramTextChunks({ text, telegramOptions, followUpTelegramO
       logSendSuccess({ id: plainId, scope: `${scope}:plainText`, result });
     } catch (plainError) {
       logSendRejected({ id: plainId, scope: `${scope}:plainText`, error: plainError });
+      if ((remainingFallbackChunks.length || remainingChunks.length) && isTelegramMessageNotModifiedError(plainError)) throw partialDelivery(plainError);
       throw plainError;
     }
-    await sendPlainRemainingEditChunks({
+    await sendRemainingEditChunks({
+      plain: true,
       chunks: [...remainingFallbackChunks, ...remainingChunks.map(stripTelegramMarkdown)],
       telegramOptions: followUpTelegramOptions,
       verbose,
@@ -587,10 +567,13 @@ export function buildSafeCaptionOptions(options = {}, { scope = 'caption', verbo
 
   if (text.length > TELEGRAM_CAPTION_LIMIT) {
     console.warn(`[telegram-send] ${scope}: caption is ${text.length} chars, truncating to ${TELEGRAM_CAPTION_LIMIT} (Telegram limit).`);
-    text = `${stripTelegramMarkdown(text).slice(0, TELEGRAM_CAPTION_LIMIT - 1)}…`;
+    text = `${stripTelegramMarkdown(text)
+      .slice(0, TELEGRAM_CAPTION_LIMIT - 1)
+      .replace(/[\uD800-\uDBFF]$/, '')}…`;
     parseMode = undefined;
   }
 
+  if (caption !== text) delete telegramOptions.caption_entities;
   return { ...telegramOptions, caption: text, parse_mode: parseMode };
 }
 
@@ -603,7 +586,7 @@ async function sendMediaWithCaptionFallback({ scope, target, options, verbose, s
     return result;
   } catch (error) {
     logSendRejected({ id, scope, error });
-    if (!safeOptions.parse_mode || !isTelegramBadRequestError(error)) throw error;
+    if (!safeOptions.parse_mode || !isTelegramBadRequestError(error) || isTelegramTargetBadRequestError(error)) throw error;
     const plainOptions = { ...safeOptions, parse_mode: undefined, caption: typeof safeOptions.caption === 'string' ? stripTelegramMarkdown(safeOptions.caption) : safeOptions.caption };
     logFormattingFailure(scope, error, safeOptions.caption, verbose, plainOptions.caption);
     const retryId = logSendAttempt({ scope: `${scope}:plainText`, target, text: plainOptions.caption ?? '', options: plainOptions, verbose });

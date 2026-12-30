@@ -16,6 +16,7 @@ export function deliveryCode(error) {
   return error?.name === 'AbortError' || error?.name === 'TimeoutError' ? error.name : 'unknown';
 }
 export function deliveryOutcome(error) {
+  if (error?.partialDelivery) return 'partial';
   const code = deliveryCode(error);
   if (code === 429) return 'throttled';
   if (code === 400 && /message is not modified/i.test(error.response?.description || error.message)) return 'unchanged';

@@ -55,8 +55,8 @@ try {
   // Check that old pattern (tempDir, 'codex_prompt.txt') is NOT present
   assert(!codexLibContent.includes("tempDir, 'codex_prompt.txt'"), 'lib/agents/tools/codex.mjs does NOT use repository workspace for prompt file');
 
-  // Check that prompt file has unique name (timestamp + pid)
-  assert(codexLibContent.includes('Date.now()') && codexLibContent.includes('process.pid'), 'lib/agents/tools/codex.mjs creates unique prompt filename');
+  // Check that prompt file has a private per-attempt directory
+  assert(codexLibContent.includes('withCodexAttemptFiles(') && codexLibContent.includes("flag: 'wx'"), 'lib/agents/tools/codex.mjs creates unique prompt filename');
 
   // OpenCode streams the prompt directly, including strings that happen
   // to be command-stream mode names.

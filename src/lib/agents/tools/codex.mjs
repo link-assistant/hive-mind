@@ -44,7 +44,7 @@ import { buildCodexRunDiagnostics, codexRunAlreadyFailed, describeCodexLastMessa
 import { abortCodexCommand, buildCodexMemoryBudgetPrompt, buildCodexProcessFailure, findCodexStderrError, normalizeCodexExit } from '../codex/runtime/process-exit.mjs';
 import { monitorProcessMemory } from '../../cli/solve/process-memory.mjs';
 import { readCgroupMemory, currentCgroupMemory, detectExecutionContext } from '../../cli/solve/resource-diagnostics.mjs';
-import { readCodexLastMessage } from '../codex/runtime/last-message.mjs';
+import { readCodexLastMessage, withCodexAttemptFiles } from '../codex/runtime/last-message.mjs';
 import { createInteractiveHandler } from '../../github/comments/interactive-mode.mjs';
 import { initProgressMonitoring } from '../../github/solve/progress-monitoring.mjs';
 import { ensureCodexPlaywrightMcpServer, getCodexPlaywrightMcpDisableConfigArgs } from '../../playwright/mcp.mjs';
@@ -587,7 +587,8 @@ const runTask = async (params, taskEnv) => {
   let codexContinuationPrompt = null;
   // Issue #2888: a recovery run may resume a thread whose rollout is not here.
   const resumeRolloutExists = createCodexResumeRolloutCheck();
-  const executeWithRetry = async () => {
+  const executeWithRetry = () => withCodexAttemptFiles(path.join(os.tmpdir(), 'codex_prompt_'), executeAttempt, log);
+  const executeAttempt = async ({ promptFile, lastMessageFile }) => {
     // Execute codex command from the cloned repository directory
     if (retryCount === 0) {
       await log(`\n${formatAligned('🤖', 'Executing Codex:', argv.model.toUpperCase())}`);
@@ -664,11 +665,7 @@ const runTask = async (params, taskEnv) => {
     await log(`📈 Codex cgroup memory before execution: ${JSON.stringify(cgroupBefore)}`, { verbose: true });
     const memoryAwareSystem = process.env.HIVE_MIND_PARENT_SESSION_ID ? withTaskMemory(systemPrompt, cgroupBefore) : [systemPrompt, buildCodexMemoryBudgetPrompt(cgroupBefore)].filter(Boolean).join('\n\n');
     const combinedPrompt = [memoryAwareSystem, promptForAttempt].filter(Boolean).join('\n\n');
-    // Write the combined prompt to a file for stdin redirection
-    // Use OS temporary directory instead of repository workspace to avoid polluting the repo
-    const promptFile = path.join(os.tmpdir(), `codex_prompt_${Date.now()}_${process.pid}.txt`);
-    const lastMessageFile = path.join(os.tmpdir(), `codex_last_message_${Date.now()}_${process.pid}.txt`);
-    await fs.writeFile(promptFile, combinedPrompt);
+    await fs.writeFile(promptFile, combinedPrompt, { mode: 0o600, flag: 'wx' });
     await logFinalPrompts({ log, tool: 'codex', prompts: [{ kind: 'combined', text: combinedPrompt, delivery: `stdin from file ${promptFile}`, keepEmpty: true }] }); // PR #4083 feedback
     await log(`   Resolved model ID: ${mappedModel}`, { verbose: true });
     await log(`   Execution mode: ${isResumeMode ? 'resume' : 'new exec'}`, { verbose: true });
@@ -1187,10 +1184,6 @@ const runTask = async (params, taskEnv) => {
     } finally {
       await stopSampling?.();
       await trace?.cleanup();
-      await log(`🧹 Removing temporary Codex prompt file: ${promptFile}`, { verbose: true });
-      await fs.rm(promptFile, { force: true }).catch(() => {});
-      await log(`🧹 Removing temporary Codex last-message file: ${lastMessageFile}`, { verbose: true });
-      await fs.rm(lastMessageFile, { force: true }).catch(() => {});
     }
   };
 

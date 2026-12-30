@@ -15,6 +15,10 @@ process.env.HIVE_MIND_STATE_DIR = path.join(workspace, 'state');
 const events = [{ type: 'thread.started', thread_id: 'effort-regression' }, { type: 'turn.started' }, { type: 'item.completed', item: { type: 'agent_message', text: 'Done.' } }, { type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } }].map(event => JSON.stringify(event)).join('\n');
 
 try {
+  const binDir = path.join(workspace, 'bin');
+  const capturedArgs = path.join(workspace, 'connection-args.json');
+  fs.mkdirSync(binDir);
+  fs.writeFileSync(path.join(binDir, 'codex'), `#!${process.execPath}\nconst fs = require('node:fs');\nconst args = process.argv.slice(2);\nif (args[0] === 'debug') console.log(JSON.stringify({ models: [{ slug: 'future-connection', supported_reasoning_levels: [{ effort: 'ultra' }] }] }));\nelse if (args[0] === '--version') console.log('codex-cli 0.160.0');\nelse { fs.writeFileSync(${JSON.stringify(capturedArgs)}, JSON.stringify(args)); console.log('ok'); }\n`, { mode: 0o755 });
   const run = { tool: 'codex', model: 'gpt-6.3-astra', _thinking: {} };
   for (const [model, resume, expected, think] of [
     ['gpt-6.3-astra', null, 'low', 'default'],
@@ -48,7 +52,7 @@ try {
       formatAligned: (icon, label, value = '') => `${icon} ${label} ${value}`,
       getResourceSnapshot: async () => ({ memory: 'Mem:\n  available', load: '0.00' }),
       feedbackLines: [],
-      codexPath: 'codex',
+      codexPath: path.join(binDir, 'codex'),
       $: fakeDollar,
       calculatePricing: async () => null,
     });
@@ -59,10 +63,6 @@ try {
     else assert.ok(!commands[0].includes('model_reasoning_effort='));
     if (resume) assert.ok(commands[0].includes(`exec -C "${workspace}" resume "${resume}"`));
   }
-  const binDir = path.join(workspace, 'bin');
-  const capturedArgs = path.join(workspace, 'connection-args.json');
-  fs.mkdirSync(binDir);
-  fs.writeFileSync(path.join(binDir, 'codex'), `#!${process.execPath}\nconst fs = require('node:fs');\nconst args = process.argv.slice(2);\nif (args[0] === 'debug') console.log(JSON.stringify({ models: [{ slug: 'future-connection', supported_reasoning_levels: [{ effort: 'ultra' }] }] }));\nelse if (args[0] === '--version') console.log('codex-cli 0.160.0');\nelse { fs.writeFileSync(${JSON.stringify(capturedArgs)}, JSON.stringify(args)); console.log('ok'); }\n`, { mode: 0o755 });
   process.env.HIVE_MIND_MODELS_HOT_LOAD = '1';
   process.env.PATH = `${binDir}${path.delimiter}${previousPath}`;
   const codexProvider = { model: null, models: [{ id: 'gpt-6.2-sol' }, { id: 'gpt-6.3-astra' }] };

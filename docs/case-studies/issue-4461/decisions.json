@@ -655,9 +655,9 @@
     "test": "tests/issue-4461-probe-evidence.test.mjs"
   },
   "src/hive-manager/task/lib/record-repair.mjs": {
-    "digest": "b85eabdb3827a18ead919af0",
-    "reason": "Keep launcher record repairs limited to known releases. A new package needs separate version review.",
-    "test": "tests/hive-manager-library-4116.test.mjs"
+    "digest": "f02b97b20d8010410b2fa0eb",
+    "reason": "Keep launcher record repairs limited to known releases. A new package needs separate version review. Load the execution UUID validator from its dependency-free definition so the image preflight can inspect repair versions before package installation.",
+    "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "src/hive-manager/task/lib/worker-observations.mjs": {
     "digest": "cec7756282fc2c8d5dd70b9f",

@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { HiveManagerError } from '../../lib/error.mjs';
-import { taskUuidPattern } from './inspection.mjs';
+import { taskUuidPattern } from '../../../lib/cli/tasks/launch-failure.mjs';
 
 const run = promisify(execFile);
 const containerIdPattern = /^[a-f\d]{64}$/;

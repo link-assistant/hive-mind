@@ -25,7 +25,7 @@ import { formatSubscriptionHeading, formatSubscriptionLines, getCachedClaudeSubs
 import { getSelectedRouterLimits } from './router.mjs';
 import { getAntigravityLimits } from './antigravity.mjs';
 import { getClaudeMonthlyPlanUsd, getCodexMonthlyPlanUsd } from './plan-size.mjs';
-import { isTemporaryLimitsHttpStatus, limitsFetchErrorCause, temporaryLimitsFailure } from './unavailable.mjs';
+import { limitsPayloadFailure, isTemporaryLimitsHttpStatus, limitsFetchErrorCause, temporaryLimitsFailure } from './unavailable.mjs';
 import { getDisplayableCodexMeters, hasPositiveCreditBalance, hasPrimaryCodexLimits } from './visibility.mjs';
 import { calculateTimePassedPercentage, formatLimitWindowSection, formatThresholdProgress, getLocalizedRelativeReset, getLocalizedResetTime, hasLimitPercentage } from './window-format.mjs';
 export { getProgressBar } from '../logging/progress-bar.mjs';
@@ -561,6 +561,8 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
 
     readingResponse = false;
     if (!(await checkAuthentication())) return changedLimitsAuthentication();
+    const rejected = limitsPayloadFailure(data, 'claude', authExpiresAt);
+    if (rejected) return rejected;
     if (verbose) {
       console.log('[VERBOSE] /limits Claude usage windows:', JSON.stringify({ session: Boolean(data.five_hour), weekly: Boolean(data.seven_day), sonnet: Boolean(data.seven_day_sonnet) }));
     }
@@ -733,6 +735,8 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
     }
     readingResponse = false;
     if (!(await checkAuthentication())) return changedLimitsAuthentication();
+    const rejected = limitsPayloadFailure(data, 'codex', authExpiresAt);
+    if (rejected) return rejected;
     const subscriptionMonthlyUsd = getCodexMonthlyPlanUsd(data?.plan_type, accessPlan, idPlan);
 
     if (verbose) {

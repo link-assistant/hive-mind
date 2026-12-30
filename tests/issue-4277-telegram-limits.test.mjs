@@ -263,3 +263,13 @@ test('fresh Router recovery bypasses a prior display read and a late response ca
   assert.equal(quotaUsable(after), false);
   assert.equal(quotaUsable(await getSelectedRouterLimits('codex', { env })), false);
 });
+
+test('Antigravity network disruption keeps recently confirmed authentication until explicit logout', async () => {
+  const query = run => getCachedAntigravityLimits(false, { env: { HOME: '/test/4461-interruption' }, run });
+  const lost = async () => ({ stderr: 'read ECONNRESET' });
+  assert.equal((await query(async () => ({ stdout: 'Gemini Models\tWeekly Limit Remaining\t0%\t2099-12-14T12:19:51Z' }))).success, true);
+  assert.equal((await query(lost)).authenticated, true);
+  const denied = await query(async () => ({ stderr: 'HTTP 401: sign in required' }));
+  assert.equal(denied.failureKind, 'auth');
+  assert.equal((await query(lost)).authenticated, false);
+});

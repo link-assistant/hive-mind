@@ -16,7 +16,7 @@ import { CACHE_TTL, claudeLimitsAuthAdmission, codexLimitsAuthAdmission, decodeJ
 import { formatLocalizedRelativeTime, formatLocalizedResetTime, formatSubscriptionEnds, formatSubscriptionStatus, formatTrialEnds, lt, resolveLimitLocale } from './i18n.mjs';
 import { captureLimitsAuthentication, changedLimitsAuthentication, getCachedUsageLimits } from './usage-limits-cache.mjs';
 import { getSelectedRouterLimits } from './router.mjs';
-import { isTemporaryLimitsHttpStatus, limitsFetchErrorCause, temporaryLimitsFailure } from './unavailable.mjs';
+import { limitsPayloadFailure, isTemporaryLimitsHttpStatus, limitsFetchErrorCause, temporaryLimitsFailure } from './unavailable.mjs';
 
 const PROFILE_API_ENDPOINT = 'https://api.anthropic.com/api/oauth/profile';
 
@@ -163,6 +163,10 @@ export async function getClaudeSubscriptionInfo({ verbose = false, credentialsPa
     }
 
     if (!(await authenticationUnchanged())) return changedLimitsAuthentication();
+    const rejected = limitsPayloadFailure(data, 'claude');
+    if (rejected) return rejected;
+    const hasProfile = [data.account, data.organization].some(value => value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length);
+    if (!hasProfile) return { success: false, failureKind: 'metadata', error: 'Claude returned no account or organization profile.' };
     const organization = data?.organization || {};
     const account = data?.account || {};
     // Entitlements from an authenticated profile take precedence over a label

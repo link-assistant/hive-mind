@@ -1201,6 +1201,11 @@
     "reason": "Require confirmed absence through the final page before auto attachment. Retain uncertain outcomes on failed reads or lost receipts.",
     "test": "tests/issue-4461-comments.test.mjs"
   },
+  "src/lib/limits/antigravity.mjs": {
+    "digest": "cf9ac9a26b27a08ebaa2dd55",
+    "reason": "A temporary transport interruption retains recent sign-in evidence, while missing binaries and explicit sign-out invalidate it. Only valid quota rows count for queue admission.",
+    "test": "tests/issue-4277-telegram-limits.test.mjs"
+  },
   "src/lib/limits/budget-stats-policy.mjs": {
     "digest": "03ea43f573ab2bef4c2e2cce",
     "reason": "Unset arguments or a missing opt-in suppress cost publication. Only explicit attachment and budget flags together allow log statistics.",
@@ -1212,9 +1217,9 @@
     "test": "tests/issue-2917-docker.test.mjs"
   },
   "src/lib/limits/index.mjs": {
-    "digest": "3f38761deec3735345871ea8",
-    "reason": "Discard malformed and failed API payloads before caching. Keep zero remaining quota distinct from an unavailable account and omit response bodies from diagnostics.",
-    "test": "tests/issue-4461-github-quota.test.mjs"
+    "digest": "fc37edc4d33de22d1e04a132",
+    "reason": "Reject malformed and failed API payloads before caching quota. Keep zero remaining quota distinct from an unavailable account and omit response bodies from diagnostics. GitHub fixtures also cover missing core counters.",
+    "test": "tests/issue-3785-limits.test.mjs"
   },
   "src/lib/limits/plan-size.mjs": {
     "digest": "9027db27f3aca1b320830e93",
@@ -1231,10 +1236,15 @@
     "reason": "Malformed snapshots yield no previous samples. Only bounded sanitized history is retained for diagnosis and cannot establish active authorization.",
     "test": "tests/issue-4461-limits.test.mjs"
   },
+  "src/lib/limits/subscription.mjs": {
+    "digest": "05686c5d2860b6047f231d3d",
+    "reason": "Trust a Claude profile only after verifying identity and a nonempty account or organization without an error envelope. Codex stored claims are metadata only and a storage failure must remain visible.",
+    "test": "tests/issue-3785-limits.test.mjs"
+  },
   "src/lib/limits/unavailable.mjs": {
-    "digest": "0491836ac405a535377ae9a4",
-    "reason": "Treat transient service failures separately from invalid credentials. Expose temporary messages only for authenticated requests with unexpired evidence.",
-    "test": "tests/issue-4053-retryable-auth-and-limits.test.mjs"
+    "digest": "6103b416d1bf3c2df76edaea",
+    "reason": "Keep provider rejections distinct from transient overload, invalid credentials and transport failures. Limit temporary messages to recent authenticated usage and omit provider bodies.",
+    "test": "tests/issue-3785-limits.test.mjs"
   },
   "src/lib/limits/usage-limit.mjs": {
     "digest": "138cdcdbb625cf485115b920",

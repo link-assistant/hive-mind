@@ -462,7 +462,7 @@
   "npm:smol-toml": ["squirrelchat/smol-toml", "1.9.1"],
   "npm:socks": ["JoshGlazebrook/socks", "2.8.11"],
   "npm:source-map-generator": ["hildjj/source-map-generator", "2.0.6"],
-  "npm:start-command": ["link-foundation/start", "1.2.1"],
+  "npm:start-command": ["link-foundation/start", "1.2.2"],
   "npm:statuses": ["jshttp/statuses", "2.0.2"],
   "npm:streamx": ["mafintosh/streamx", "2.28.1"],
   "npm:string-argv": ["mccormicka/string-argv", "0.4.0"],

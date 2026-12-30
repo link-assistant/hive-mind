@@ -29,6 +29,7 @@ export PATH="$test_prefix/node_modules/.bin:$PATH"
 # Exercise the image's repair check even when PR Docker builds are disabled.
 bun experiments/issue-4452-start.mjs "$test_prefix/node_modules/start-command"
 bun experiments/issue-4271/start-command-list.mjs "$test_prefix/node_modules/start-command" "$PWD/src/hive-manager/task/repair-records.mjs"
+node experiments/issue-4461/start-watchers.mjs "$test_prefix/node_modules/start-command"
 bash experiments/issue-4461/start-compat.sh
 node experiments/issue-4289/start-command-terminal-evidence.mjs "$test_prefix/node_modules/start-command"
 node experiments/issue-2530-pause-resume.mjs

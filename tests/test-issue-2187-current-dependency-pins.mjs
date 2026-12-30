@@ -37,7 +37,7 @@ const expected = {
   qwenCode: '0.35.0',
   sentry: '11.30.0',
   sentryProfiler: '2.5.0',
-  startCommand: '1.2.1',
+  startCommand: '1.2.2',
   useM: '8.19.0',
 };
 

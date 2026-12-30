@@ -473,7 +473,7 @@
   "src/lib/docker/isolation/mounts.mjs": "2f01eff83fd9e018 dependency=3 hosting=2 identity=42 image=11",
   "src/lib/docker/isolation/parsers.mjs": "cbfb16f56c6057be dependency=1 image=2 process=3",
   "src/lib/docker/isolation/prune-proof.mjs": "d3ad53172b50cd47 image=6 process=2",
-  "src/lib/docker/isolation/resume-watchers.mjs": "6ed62fd8187d00af dependency=3 image=2",
+  "src/lib/docker/isolation/resume-watchers.mjs": "9f2e53365bd4caf4 dependency=3 image=2",
   "src/lib/docker/isolation/resume.mjs": "e8c8d35a87f8ccf6 agent=1 attachment=1 dependency=4 image=6 process=5",
   "src/lib/docker/isolation/snapshot-proof.mjs": "377f9ffeee2e413f image=8 process=1",
   "src/lib/docker/isolation/start-gate.mjs": "cdd96c956cebcdca dependency=1 identity=1 image=3 process=2",

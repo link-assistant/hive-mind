@@ -109,21 +109,21 @@
     "test": "tests/upstream-agents.mjs"
   },
   "Dockerfile": {
-    "digest": "9cd8b820a193c7e02ec91fb7",
-    "reason": "Pin the stock Qwen release alongside the other image agents. Missing distribution metadata cannot trigger a source build.",
+    "digest": "74fa26ebb295d331eb827184",
+    "reason": "Pin the stock Qwen release alongside the other image agents. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "Dockerfile.dind": {
-    "digest": "082ab188f1b990c75ad9651c",
+    "digest": "6963e2c3b76c10ec165b3772",
     "upstream": "https://github.com/link-foundation/box/issues/133",
     "affected": "box-dind snapshots with stale pid files",
-    "reason": "Use the reviewed stock Qwen release. Only remove stale daemon PID records before boot, with the separate dind-stale-pid-cleanup-3214 regression.",
+    "reason": "Use the reviewed stock Qwen release. Only remove stale daemon PID records before boot, with the separate dind-stale-pid-cleanup-3214 regression. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs",
     "removeWhen": "Verify the pinned base restarts a committed snapshot unaided and preserves live owners."
   },
   "Dockerfile.e2e": {
-    "digest": "4f23e3f3e78d5821af9f7d57",
-    "reason": "Install stock packages across image variants. Missing distribution metadata cannot trigger a source build.",
+    "digest": "01e5740382e487b57d875a15",
+    "reason": "Install stock packages across image variants. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed.",
     "test": "tests/upstream-agents.mjs"
   },
   "Dockerfile.formal-ai": {
@@ -132,8 +132,8 @@
     "test": "tests/upstream-agents.mjs"
   },
   "coolify/Dockerfile": {
-    "digest": "b51408eb30cb97d849c94d78",
-    "reason": "Check the same reviewed Qwen distribution as standard and DinD. Missing distribution metadata cannot trigger a source build.",
+    "digest": "cccfc6899675ab1fee9ca303",
+    "reason": "Check the same reviewed Qwen distribution as standard and DinD. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "eslint-rules/bot-import-closure.mjs": {
@@ -361,7 +361,7 @@
   },
   "scripts/test-docker-task-pause.sh": {
     "digest": "aacf328df777fb1134601134",
-    "reason": "Check installed launcher compatibility during the Docker pause exercise and propagate probe failure.",
+    "reason": "Check installed launcher compatibility during the Docker pause exercise and propagate probe failure. Run the published watcher plan and negative receipt controls against the installed pin and each supported backport before Docker scenarios.",
     "test": "experiments/issue-4461/start-compat.sh"
   },
   "scripts/upload-sourcemaps.mjs": {
@@ -692,10 +692,10 @@
     "test": "tests/hive-manager-storage-4109.test.mjs"
   },
   "src/hive-manager/task/apply-start-command-fixes.sh": {
-    "digest": "36eb94220b673e5cf1c3bdf4",
+    "digest": "6b082b6dafc605dcdc17cf0f",
     "upstream": "https://github.com/link-foundation/start/issues/313",
     "affected": "0.48.0, 1.0.0–1.0.2, 1.0.4, 1.1.0–1.1.2, 1.2.1",
-    "reason": "Only apply the listed backports on recognized launcher versions.",
+    "reason": "Only apply the listed backports on recognized launcher versions. Stock 1.2.2 passes the recovered timestamp probe without patching.",
     "test": "experiments/issue-4461/start-compat.sh",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
   },
@@ -746,7 +746,7 @@
   },
   "src/hive-manager/task/lib/record-repair.mjs": {
     "digest": "f02b97b20d8010410b2fa0eb",
-    "reason": "Keep launcher record repairs limited to known releases. A new package needs separate version review. Load the execution UUID validator from its dependency-free definition so the image preflight can inspect repair versions before package installation.",
+    "reason": "Keep launcher record repairs limited to known releases. A new package needs separate version review. Load the execution UUID validator from its dependency-free definition so the image preflight can inspect repair versions before package installation. The 1.2.2 store passed the same observed repair, identity and timestamp probes as the retained fallbacks.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "src/hive-manager/task/lib/worker-observations.mjs": {
@@ -1505,8 +1505,8 @@
     "test": "tests/snapshot-cleanup-2889.test.mjs"
   },
   "src/lib/docker/isolation/resume-watchers.mjs": {
-    "digest": "f86a896996183bc7883b9f37",
-    "reason": "Probe every stored execution. On Linux check the Docker output and matching pipe reader, attempt timestamp, number and log before suppressing a duplicate watcher. Vanished or inaccessible unrelated descriptors supply no evidence. Reject duplicate input and unknown effects, preserve disabled tracking and older CLI paths. Remove the intervention when link-foundation/start#314 and the duplicate-follower control pass in the supported launcher.",
+    "digest": "b180172ecd3294da5f7f9451",
+    "reason": "Probe every stored execution. On Linux check the Docker output and matching pipe reader, attempt timestamp, number and log before suppressing a duplicate watcher. Vanished or inaccessible unrelated descriptors supply no evidence. Reject duplicate input and unknown effects, preserve disabled tracking and older CLI paths. Remove the intervention when link-foundation/start#314 and the duplicate-follower control pass in the supported launcher. Delegate ownership to the pinned 1.2.2 marker and lock. Preserve the pre-1.2.2 interception until those installations retire.",
     "test": "tests/recovery-4446.test.mjs"
   },
   "src/lib/docker/isolation/resume.mjs": {

@@ -84,7 +84,7 @@ test('bounded audit separates warnings and missing evidence from execution outco
   assert.equal(attempts[0].coverage, 'missing or unreadable');
 });
 
-import { activeFollowers, isFollowed, reconcileWatchers } from '../src/lib/docker/isolation/resume-watchers.mjs';
+import { activeFollowers, isFollowed, reconcileInstalled, reconcileWatchers } from '../src/lib/docker/isolation/resume-watchers.mjs';
 import { mkdir, symlink } from 'node:fs/promises';
 test('bot restart keeps an existing detached watcher with a matching task log', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'watcher-'));
@@ -494,6 +494,21 @@ test('an existing follower cannot hide a stopped task, a pause or an unconfirmed
     result.executions.map(item => item.action),
     ['reconciled', 'paused', 'running', 'unknown']
   );
+});
+
+test('the pinned launcher verifies watcher ownership even with a matching log reader', async () => {
+  const task = { uuid: 'task', options: { isolated: 'docker', sessionName: 'runner' }, logPath: '/logs/task' };
+  const store = { getExecuting: () => [task] };
+  const scan = () => new Map([['runner', [{ output: task.logPath }]]]);
+  const resume = (_, { startWatcher }) => {
+    const receipt = startWatcher('runner', 'keep', task.logPath, task.uuid, {});
+    return { success: true, output: JSON.stringify({ executions: [{ uuid: task.uuid, action: receipt ? 'reattached' : 'unknown' }] }) };
+  };
+  const start = () => false;
+  const run = version => reconcileInstalled({ name: 'start-command', version }, store, resume, start, scan);
+  assert.equal((await run('1.2.1')).executions[0].action, 'running');
+  assert.equal((await run('1.2.2')).executions[0].action, 'unknown');
+  await assert.rejects(reconcileInstalled({ name: 'other' }, store, resume, start, scan), /Unexpected launcher/);
 });
 
 test('startup reports unknown watcher outcomes without dropping the durable session replay', async () => {

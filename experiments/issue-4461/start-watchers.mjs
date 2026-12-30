@@ -3,15 +3,51 @@
 import assert from 'node:assert/strict';
 import process from 'node:process';
 import console from 'node:console';
-import { execFile } from 'node:child_process';
+import { once } from 'node:events';
+import { tmpdir } from 'node:os';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { execFile, spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { URL, fileURLToPath, pathToFileURL } from 'node:url';
-import { reconcileWatchers } from '../../src/lib/docker/isolation/resume-watchers.mjs';
+import { reconcileInstalled } from '../../src/lib/docker/isolation/resume-watchers.mjs';
 
+const pkg = JSON.parse(await readFile(resolve(process.argv[2], 'package.json'), 'utf8'));
+const native = pkg.version === '1.2.2';
 const load = name => import(pathToFileURL(resolve(process.argv[2], 'src/lib', name + '.js')));
 const { resumeAllExecutions } = await load('execution-resume-all');
 const { buildResumePlan } = await load('execution-resume');
+// Exercise the installed lock and marker against a real surviving shell.
+if (native) {
+  const { ensureDockerWatcher } = await load('docker-watcher');
+  const scratch = await mkdtemp(resolve(tmpdir(), 'hive-watcher-'));
+  const previous = process.env.START_APP_FOLDER;
+  process.env.START_APP_FOLDER = scratch;
+  let child;
+  try {
+    const check = (attempt, id, path, launch = () => false) => ensureDockerWatcher('task', attempt, id, path, launch);
+    assert.equal(
+      check(2, 'id', '/log', marker => {
+        child = spawn('sh', ['-c', 'read -r stop', marker]);
+        return child.pid;
+      }),
+      true
+    );
+    assert.equal(check(2, 'id', '/log'), 'running');
+    assert.equal(check(3, 'id', '/log'), false);
+    assert.equal(check(2, 'replacement', '/log'), false);
+    assert.equal(check(2, 'id', '/different'), false);
+  } finally {
+    if (child) {
+      const done = once(child, 'close');
+      child.stdin.end('stop\n');
+      await done;
+    }
+    if (previous === undefined) delete process.env.START_APP_FOLDER;
+    else process.env.START_APP_FOLDER = previous;
+    await rm(scratch, { recursive: true, force: true });
+  }
+}
 const since = '2026-12-30T00:00:00Z';
 const records = ['retained', 'paused', 'stopped', 'new', 'failed'].map(uuid => ({
   uuid,
@@ -34,15 +70,15 @@ for (let i = 0; i < 2; i++) {
       },
     }
   );
-  assert.equal(JSON.parse(result.output).executions[0].action, 'reattached');
+  assert.equal(JSON.parse(result.output).executions[0].action, native ? 'unknown' : 'reattached');
 }
 assert.equal(attempts, 2);
-console.log('Stock control reported reattached twice despite both spawns returning false.');
+console.log(pkg.version, 'negative spawn receipts checked twice');
 const saved = [];
 const spawned = [];
-const summary = reconcileWatchers(
+const summary = await reconcileInstalled(
+  pkg,
   { getExecuting: () => records, save: r => saved.push(r.uuid) },
-  followers,
   (store, deps) =>
     resumeAllExecutions(store, {
       ...deps,
@@ -50,8 +86,13 @@ const summary = reconcileWatchers(
       reconcile: r => ({ ...r, status: 'executed', exitCode: 0 }),
     }),
   name => {
+    if (name === 'retained' && native) return 'running';
     spawned.push(name);
     return name === 'new';
+  },
+  () => {
+    assert.equal(native, false);
+    return followers;
   }
 );
 assert.deepEqual(

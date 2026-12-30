@@ -67,6 +67,7 @@ export function reconcileWatchers(store, followers, resumeAllExecutions, startWa
       startWatcher(name, policy, logPath, uuid, options) {
         const record = byUuid.get(uuid);
         if (!record || record.options?.sessionName !== name || (record.logPath || null) !== logPath) throw new Error('Inconsistent watcher identity');
+        if (followers === null) return startWatcher(name, policy, logPath, uuid, options);
         if (isFollowed(record, followers)) {
           outcomes.set(uuid, { action: 'running', message: 'Existing log follower retained' });
           return true;
@@ -83,6 +84,14 @@ export function reconcileWatchers(store, followers, resumeAllExecutions, startWa
   return summary;
 }
 
+export async function reconcileInstalled(pkg, store, resumeAllExecutions, startWatcher, scan = activeFollowers) {
+  if (pkg.name !== 'start-command') throw new Error('Unexpected launcher package');
+  // start#314 serializes watcher creation and verifies the shell marker for
+  // this execution, attempt, container and log. A log reader alone cannot.
+  const followers = pkg.version === '1.2.2' ? null : await scan();
+  return reconcileWatchers(store, followers, resumeAllExecutions, startWatcher);
+}
+
 async function reconcile(binary) {
   const file = await realpath(binary);
   const dir = join(dirname(file), '..', 'lib');
@@ -96,12 +105,12 @@ async function reconcile(binary) {
     process.exitCode = 78;
     return;
   }
-  const followers = await activeFollowers();
+  const pkg = JSON.parse(await readFile(join(dir, '..', '..', 'package.json'), 'utf8'));
   const { ExecutionStore } = await import(pathToFileURL(join(dir, 'execution-store.js')));
   const { resumeAllExecutions } = await import(pathToFileURL(join(dir, 'execution-resume-all.js')));
   const { startDetachedDockerCompletionWatcher } = await import(pathToFileURL(join(dir, 'docker-cleanup.js')));
   const store = new ExecutionStore({ appFolder: process.env.START_APP_FOLDER });
-  console.log(JSON.stringify(reconcileWatchers(store, followers, resumeAllExecutions, startDetachedDockerCompletionWatcher)));
+  console.log(JSON.stringify(await reconcileInstalled(pkg, store, resumeAllExecutions, startDetachedDockerCompletionWatcher)));
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) await reconcile(process.argv[2]);

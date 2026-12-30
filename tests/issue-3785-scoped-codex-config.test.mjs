@@ -159,3 +159,47 @@ test('unavailable shared sessions refuse native discovery instead of creating pr
   assert.equal(f.calls.length, 0);
   assert.equal(await fs.readFile(path.join(f.baseCodexHome, 'sessions'), 'utf8'), 'synthetic-obstruction');
 });
+
+test('Codex capability discovery checks later comment pages and refuses incomplete results', async () => {
+  const { collectCodexCapabilityRequirements } = await import('../src/lib/agents/codex/capability-preflight.mjs');
+  const calls = [];
+  const options = { owner: 'example', repo: 'project', issueNumber: 42, env: {} };
+  const discover = comments =>
+    collectCodexCapabilityRequirements({
+      ...options,
+      runCommand: async ({ args }) => {
+        calls.push(args);
+        return { code: 0, stdout: JSON.stringify(args.includes('--paginate') ? comments : { title: 'Task', body: '', comments: 2, number: 42 }) };
+      },
+    });
+  const first = [{ id: 1, body: 'first' }];
+  const second = [{ id: 2, body: 'This task requires missing:workflow. The required `renderer` skill must be used.' }];
+  const required = await discover([first, second]);
+  assert.ok(required.sources.includes('2 comments'));
+  assert.ok(required.skills.includes('missing:workflow'));
+  assert.ok(calls.at(-1).includes('--slurp'));
+  for (const invalid of [[first], [first, first], [first, { message: 'private-canary' }], { message: 'private-canary' }]) {
+    await assert.rejects(discover(invalid), error => /comment discovery/.test(error.message) && !error.message.includes('private-canary'));
+  }
+});
+
+test('Codex capability checks execute the configured path with spaces, and suppress native excerpts', async t => {
+  const f = await fixture(t, '');
+  const codexPath = path.join(f.baseCodexHome, 'cli folder/codex');
+  const options = { owner: 'fixture', repo: 'task', baseCodexHome: f.baseCodexHome, projectDir: path.join(f.baseCodexHome, '../checkout'), env: {}, codexPath };
+  const logs = [];
+  let command;
+  await assert.rejects(
+    runCodexCapabilityPreflight({
+      ...options,
+      log: async line => logs.push(line),
+      runCommand: async invocation => {
+        command = invocation.command;
+        return { code: 1, stderr: 'private-canary' };
+      },
+    }),
+    error => /Could not verify/.test(error.message) && !error.message.includes('private-canary')
+  );
+  assert.equal(command, codexPath);
+  assert.doesNotMatch(logs.join(' '), /private-canary/);
+});

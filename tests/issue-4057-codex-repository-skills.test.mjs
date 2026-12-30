@@ -153,7 +153,7 @@ test('disableScopedCodexSkills writes per-task entries idempotently as the last 
 const fakeCodex = ({ candidates, honourConfig = true }) => {
   const probes = [];
   const runCommand = async ({ command, args, env }) => {
-    if (command === 'gh' && args[1]?.endsWith('/comments')) return { stdout: '[]', stderr: '', code: 0 };
+    if (command === 'gh' && args.some(arg => arg.endsWith('/comments'))) return { stdout: '[]', stderr: '', code: 0 };
     if (command === 'gh') return { stdout: JSON.stringify({ title: 'Task', body: 'Routine maintenance.' }), stderr: '', code: 0 };
     if (args[0] === 'debug' && args[1] === 'prompt-input') {
       let disabled = new Set();

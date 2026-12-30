@@ -1156,6 +1156,11 @@
     "reason": "Admit only selected storage or the deliberate operator link. Revalidate authority and identity on read, distinguishing absent, incomplete, transient and unsafe storage without revealing content or choosing a fallback.",
     "test": "tests/issue-3785-codex-preflight-authority.test.mjs"
   },
+  "src/lib/agents/codex/capability-preflight.mjs": {
+    "digest": "dbdb9574b33541a8c6c5e46c",
+    "reason": "Hive checks instruction provenance before execution and rechecks the scoped skills after any payload repair. Bound subprocess duration and instruction reads, preserve argv paths containing spaces, report skipped files and sanitize command failures. Reject invalid discovery payloads. Strict, explicit and provenance failures stop the run per policy. Advisory failures enter a fresh scoped catalog and legacy unsupported prompt probes retain a warning.",
+    "test": "tests/issue-3785-scoped-codex-config.test.mjs"
+  },
   "src/lib/agents/codex/cli-flags.mjs": {
     "digest": "81a011d7db980307dde60d82",
     "reason": "A bounded local probe accepts only complete Codex CLI version responses. A missing executable, timeout or malformed response emits a verbose warning and retains legacy arguments. Only numeric versions reach the connection log.",
@@ -2120,6 +2125,11 @@
     "digest": "7fd89602f2518d853dbce372",
     "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence.",
     "test": "tests/merged-pr-sweeper-3356.test.mjs"
+  },
+  "src/lib/github/issues/requirements.mjs": {
+    "digest": "c997719e599e8f1eb9038ac0",
+    "reason": "Use the requested issue and all slurped comment pages. Check issue identity, totals, unique IDs and complete bodies before collecting requirements. CLI, API and partial results go to capability policy without copying issue text.",
+    "test": "tests/issue-3785-scoped-codex-config.test.mjs"
   },
   "src/lib/github/logs/development-log.mjs": {
     "digest": "3eb8dc830b739347541d1ab9",

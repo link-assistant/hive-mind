@@ -87,7 +87,7 @@ const makeGhRunCommand = ({ title = ISSUE_TITLE, body = ISSUE_BODY, comments = [
     calls.push(invocation);
     const { command, args } = invocation;
     if (command !== 'gh') throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
-    if (args.some(arg => arg.endsWith('/comments'))) return { stdout: JSON.stringify(comments.map(comment => ({ body: comment }))), stderr: '', code: 0 };
+    if (args.some(arg => arg.endsWith('/comments'))) return { stdout: JSON.stringify([comments.map((comment, index) => ({ id: index + 1, body: comment }))]), stderr: '', code: 0 };
     return { stdout: JSON.stringify({ title, body }), stderr: '', code: 0 };
   };
   return { calls, runCommand };
@@ -301,7 +301,7 @@ const makeCodexRunCommand = (fixture, { catalogHasPlugin = true } = {}) => {
   const runCommand = async invocation => {
     calls.push(invocation);
     const { command, args, env } = invocation;
-    if (command === 'gh' && args.some(arg => arg.endsWith('/comments'))) return { stdout: JSON.stringify([{ body: ISSUE_COMMENT }]), stderr: '', code: 0 };
+    if (command === 'gh' && args.some(arg => arg.endsWith('/comments'))) return { stdout: JSON.stringify([[{ id: 1, body: ISSUE_COMMENT }]]), stderr: '', code: 0 };
     if (command === 'gh') return { stdout: JSON.stringify({ title: ISSUE_TITLE, body: ISSUE_BODY }), stderr: '', code: 0 };
     if (command !== 'codex') throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
 

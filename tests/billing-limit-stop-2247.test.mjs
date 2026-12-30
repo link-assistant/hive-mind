@@ -43,10 +43,11 @@ const harness = ({ isPrivate, postComment } = {}) => {
         postComment ||
         (async body => {
           comments.push(body);
+          return { ok: true, commentId: '1' };
         }),
       reportError: (error, context) => errors.push([error.message, context.context]),
       backoffSeconds: 60,
-      getRepoVisibility: async () => ({ isPrivate }),
+      getRepoVisibility: async () => ({ isPrivate, visibility: isPrivate ? 'private' : 'public' }),
     },
   };
 };

@@ -58,29 +58,28 @@ export const isAutoResumeOnUncommittedChangesEnabled = (argv = {}) => {
  * for the model that has the smallest remaining headroom.
  *
  * @param {Object|null} tokenUsage - shape returned by calculateSessionTokens
- * @returns {{peak: number, limit: number, contextLimit: number, ratio: number}|null} null when no model with verified usage and a known limit was found
+ * @returns {{peak: number, limit: number, contextLimit: number, ratio: number}|null} null unless every model has verified usage and a known limit
  */
 export const pickWorstContextUtilisation = (tokenUsage, argv = {}) => {
   if (!tokenUsage || !tokenUsage.modelUsage) return null;
   let worst = null;
   for (const usage of Object.values(tokenUsage.modelUsage)) {
     const contextLimit = usage?.modelInfo?.limit?.context;
-    if (!contextLimit || contextLimit <= 0) continue;
+    if (!Number.isSafeInteger(contextLimit) || contextLimit <= 0) return null;
     let limit = contextLimit;
     try {
       const configured = argv.subSessionSize ?? argv['sub-session-size'];
       const subSession = parseSubSessionSize(configured, { contextWindow: contextLimit });
-      if (subSession.kind === 'tokens' && subSession.tokens > 0) {
-        limit = Math.min(contextLimit, subSession.tokens);
-      } else if (subSession.kind === 'percent' && subSession.tokens > 0) {
+      if (subSession.kind !== 'default') {
+        if (!Number.isSafeInteger(subSession.tokens) || subSession.tokens <= 0) return null;
         limit = Math.min(contextLimit, subSession.tokens);
       }
     } catch {
-      // Invalid values are reported by normal CLI validation. Programmatic
-      // callers still get a conservative decision against the model limit.
+      // An invalid override gives no reliable upper bound for a resume.
+      return null;
     }
     const peak = usage.peakContextUsage;
-    if (!Number.isFinite(peak) || peak <= 0) continue;
+    if (!Number.isSafeInteger(peak) || peak <= 0) return null;
     const ratio = peak / limit;
     if (!worst || ratio > worst.ratio) worst = { peak, limit, contextLimit, ratio };
   }
@@ -111,7 +110,7 @@ export const decideAutoResumeOnUncommittedChanges = ({ argv = {}, sessionId = nu
   if (!isAutoResumeOnUncommittedChangesEnabled(argv)) {
     return { resume: false, reason: 'disabled', threshold, usedPercent: null, peak: null, limit: null };
   }
-  if (!sessionId) {
+  if (typeof sessionId !== 'string' || !sessionId.trim()) {
     return { resume: false, reason: 'no_session_id', threshold, usedPercent: null, peak: null, limit: null };
   }
   const worst = pickWorstContextUtilisation(tokenUsage, argv);

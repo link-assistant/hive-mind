@@ -41,7 +41,7 @@ Once the billing issue is resolved, you can re-run the CI checks or push a new c
 *Detected by hive-mind with --auto-restart-until-mergeable flag. This is NOT a code issue - human intervention is required.*`;
 
 /** Public repositories have free CI, so a limit there is odd; wait it out. */
-export const nextBillingBackoffSeconds = (seconds, max = 3600) => Math.min((Number(seconds) || 1) * 2, max);
+export const nextBillingBackoffSeconds = (seconds, max = 3600) => Math.min(Math.max(1, Number(seconds) || 1) * 2, Number.isFinite(max) && max > 0 ? max : 3600);
 
 /**
  * Report a billing-limit blocker and decide whether the loop can continue.
@@ -69,21 +69,27 @@ export const handleBillingLimitBlocker = async ({ blocker, owner, repo, prNumber
   await log('');
 
   const repoInfo = await getRepoVisibility(owner, repo, verbose);
-  if (!repoInfo?.isPrivate) {
+  if (repoInfo?.isPrivate === false && repoInfo.visibility === 'public') {
+    const next = nextBillingBackoffSeconds(backoffSeconds);
     await log(formatAligned('⏳', 'Public repository with billing limit (unusual)', 'Applying exponential backoff'));
-    await log(formatAligned('', 'Next check in:', `${backoffSeconds} seconds`, 2));
+    await log(formatAligned('', 'Next check in:', `${next} seconds`, 2));
     // No AI restart: the backoff at the end of the loop is the whole response.
-    return { stopped: false, backoffSeconds: nextBillingBackoffSeconds(backoffSeconds) };
+    return { stopped: false, backoffSeconds: next };
   }
 
-  await log(formatAligned('🛑', 'STOPPING', 'Private repository - billing limit requires human intervention'));
+  await log(formatAligned('🛑', 'STOPPING', repoInfo?.visibility ? 'Non-public repository - billing limit requires human intervention' : 'Repository visibility unknown - check billing and repository access'));
   await log(formatAligned('', 'Action required:', "Check the 'Billing & plans' section in your GitHub settings", 2));
   try {
-    await postComment({ $: command, owner, repo, targetNumber: prNumber, body: buildBillingLimitComment(blocker) });
+    const result = await postComment({ $: command, verifyReceipt: true, owner, repo, targetNumber: prNumber, body: buildBillingLimitComment(blocker) });
+    if (result?.ok !== true || !result.commentId) throw new Error('Billing comment receipt unverified');
     await log(formatAligned('', '💬 Posted billing limit notification to PR', '', 2));
   } catch (commentError) {
-    reportError(commentError, { context: 'post_billing_limit_comment', owner, repo, prNumber, operation: 'comment_on_pr' });
-    await log(formatAligned('', '⚠️  Could not post comment to PR', '', 2));
+    try {
+      await reportError(commentError, { context: 'post_billing_limit_comment', owner, repo, prNumber, operation: 'comment_on_pr' });
+    } catch {
+      await log(formatAligned('', '⚠️  Could not report billing notification failure', '', 2));
+    }
+    await log(formatAligned('', '⚠️  Could not confirm billing comment on PR', '', 2));
   }
   return { stopped: true, backoffSeconds };
 };

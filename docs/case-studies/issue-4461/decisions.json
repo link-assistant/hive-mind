@@ -1877,10 +1877,20 @@
     "reason": "An explicit zero opts out of the normal five-attempt limit. Reset invalid counters to zero and default invalid limits. Suppress branch sync while changes are pending to prevent conflicts before restart.",
     "test": "tests/test-auto-restart-limits-1664.mjs"
   },
+  "src/lib/automation/auto-restart-budget.mjs": {
+    "digest": "6c31d9d92209284035c2ecf0",
+    "reason": "Watch and merge share one process-local claim counter. A synchronous exhausted claim throws before starting a session or increasing the count. Zero is unlimited. The caller retains recovery responsibility. See also test-auto-restart-budget-2119.",
+    "test": "tests/issue-4461-automation.test.mjs"
+  },
   "src/lib/automation/auto-restart-exhaustion.mjs": {
     "digest": "139688f4beeb0a50646392de",
     "reason": "Bound restart attempts after unstarted checks and avoid suggesting a code repair for runner capacity failures.",
     "test": "tests/issue-4258-ci-waiters.test.mjs"
+  },
+  "src/lib/automation/auto-resume-uncommitted.mjs": {
+    "digest": "5244cbe30ab9306a2e4bf5e3",
+    "reason": "A missing session ID, invalid sub-session bound or incomplete model usage cannot establish headroom. No remote operation or retry here. Watch falls back without resuming. test-auto-resume-uncommitted-1056 covers threshold and flag variants.",
+    "test": "tests/issue-4461-automation.test.mjs"
   },
   "src/lib/automation/automation-failure.mjs": {
     "digest": "5ef74da2815a89c8d5c12fd0",
@@ -1891,6 +1901,11 @@
     "digest": "48b3507cda7eb075b6a50fcb",
     "reason": "Bound restart attempts after unstarted checks and avoid suggesting a code repair for runner capacity failures.",
     "test": "tests/issue-4258-ci-waiters.test.mjs"
+  },
+  "src/lib/automation/billing-limit-stop.mjs": {
+    "digest": "547d5ead5a3926ba3c17260a",
+    "reason": "Only explicit public visibility uses capped backoff. Unknown visibility stops and warns. A single tracked write requires a verified comment ID and failed reporting preserves the stop without publishing raw stderr. billing-limit-stop-2247 covers both visibility policies.",
+    "test": "tests/issue-4461-automation.test.mjs"
   },
   "src/lib/cli/args-overrides.mjs": {
     "digest": "1f112d2c23bbbcd264363aae",
@@ -2776,8 +2791,8 @@
     "test": "tests/issue-completion-2406.test.mjs"
   },
   "src/lib/github/merge/auto-merge-helpers.mjs": {
-    "digest": "e781edf720d91d9c61a672a5",
-    "reason": "Preserve independent feedback and sanitized causes on failed or malformed pages. GitLab approvals do not represent dated feedback events. Bound runner waits and distinguish capacity errors as covered by issue-4258-merge-blockers. Failed Actions reads propagate. Incomplete triggers and history stay pending past the grace period. Passing external checks cannot override failed or inconclusive PR workflows. The merge driver exercises both paths with fake gh.",
+    "digest": "e177452bbe776b94e21e5476",
+    "reason": "Preserve independent feedback and sanitized causes on failed or malformed pages. GitLab approvals do not represent dated feedback events. Bound runner waits and distinguish capacity errors as covered by issue-4258-merge-blockers. Failed Actions reads propagate. Incomplete triggers and history stay pending past the grace period. Passing external checks cannot override failed or inconclusive PR workflows. The merge driver exercises both paths with fake gh. Both failed and cancelled checks bind billing evidence to the inspected head. Missing evidence without confirmed billing blocks rerun and restart, with inaccessible GitHub entities stopping the watch. See test-billing-limit-detection and issue-4258-ci-waiters.",
     "test": "tests/issue-4461-review-reads.test.mjs"
   },
   "src/lib/github/merge/auto-merge-ready-comment.mjs": {
@@ -2821,8 +2836,8 @@
     "test": "tests/issue-4452-review.test.mjs"
   },
   "src/lib/github/merge/merge.mjs": {
-    "digest": "e33e8d0cd969577b66d82a76",
-    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression. Require complete workflow inventories for branch and revision lookups, escape the branch filter and propagate failed default-branch reads to strict gate callers. Reject a changed CI revision before writing. A failed reply, queued merge or mismatched head, base or merge commit requires a fresh host read before closing issues. A confirmed write wins over reply loss with a diagnostic. Validate paginated Actions inventory before filtering active rows. The merge driver tests repository workflow and external check interaction.",
+    "digest": "10fb6bbad2cda65c9a8e7996",
+    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression. Require complete workflow inventories for branch and revision lookups, escape the branch filter and propagate failed default-branch reads to strict gate callers. Reject a changed CI revision before writing. A failed reply, queued merge or mismatched head, base or merge commit requires a fresh host read before closing issues. A confirmed write wins over reply loss with a diagnostic. Validate paginated Actions inventory before filtering active rows. The merge driver tests repository workflow and external check interaction. test-billing-limit-detection exercises bounded argv reads for repository visibility and paged Actions jobs and annotation evidence. Denial, stale run or head, and incomplete pages cannot establish public visibility or full billing coverage. Non-GitHub hosts skip this Actions-specific probe.",
     "test": "tests/issue-4258-merge-blockers.test.mjs"
   },
   "src/lib/github/merge/unsafe-merge.mjs": {

@@ -605,6 +605,11 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
   // Use detailed CI status to distinguish between all possible states
   const ciStatus = await getDetailedCIStatus(owner, repo, prNumber, verbose);
   const unknownWorkflow = message => ({ blockers: [{ type: 'ci_pending', message, details: [] }], ciStatus, noCiConfigured: false, noCiTriggered: false });
+  const missingBillingEvidence = diagnosis => {
+    const message = 'Cannot verify billing evidence. Check Actions and Checks access and confirm the current PR head.';
+    if (!/HTTP (401|403|404|410)\b/i.test(diagnosis?.message) || /rate limit/i.test(diagnosis.message)) return unknownWorkflow(message);
+    return { blockers: [{ type: 'terminal_github_entity_error', message, details: [] }], ciStatus, noCiConfigured: false, noCiTriggered: false };
+  };
   const stopForCapacity = details => ({ blockers: [{ type: 'ci_runner_capacity', terminal: true, message: 'GitHub Actions reported constrained runner capacity. Queued jobs retain their place.', details }], ciStatus, noCiConfigured: false, noCiTriggered: false });
   const capacity = ciStatus.checks?.filter(check => check.runnerCapacity && check.sha === ciStatus.sha);
   if (capacity?.length) return stopForCapacity(capacity.map(check => check.name));
@@ -984,7 +989,8 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
   } else if (ciStatus.status === 'cancelled') {
     // All non-passed checks are cancelled or stale (no genuine failures)
     // First check if this is actually a billing limit issue (billing-limited jobs may appear as cancelled)
-    const billingCheck = await checkForBillingLimitError(owner, repo, prNumber, verbose);
+    const billingCheck = await checkForBillingLimitError(owner, repo, prNumber, verbose, ciStatus.sha);
+    if (billingCheck.coverage === 'unavailable' && !billingCheck.isBillingLimitError) return missingBillingEvidence(billingCheck.diagnosis);
     if (billingCheck.runnerCapacity && billingCheck.sha === ciStatus.sha) return stopForCapacity([billingCheck.runnerCapacity]);
     if (billingCheck.isBillingLimitError) {
       blockers.push({
@@ -1052,7 +1058,8 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
     }
   } else if (ciStatus.status === 'failure') {
     // Some checks genuinely failed - check if it's billing limits first
-    const billingCheck = await checkForBillingLimitError(owner, repo, prNumber, verbose);
+    const billingCheck = await checkForBillingLimitError(owner, repo, prNumber, verbose, ciStatus.sha);
+    if (billingCheck.coverage === 'unavailable' && !billingCheck.isBillingLimitError) return missingBillingEvidence(billingCheck.diagnosis);
     if (billingCheck.runnerCapacity && billingCheck.sha === ciStatus.sha) return stopForCapacity([billingCheck.runnerCapacity]);
 
     if (billingCheck.isBillingLimitError) {

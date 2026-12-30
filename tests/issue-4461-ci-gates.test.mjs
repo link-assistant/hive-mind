@@ -165,3 +165,23 @@ test('security workflow enforces both audit exits and runs the detector against 
   assert.match(workflow, /CI_CALLER_WORKFLOW_REF: \$\{\{ inputs.caller-workflow-ref \}\}/u);
   assert.match(workflow, /run: node scripts\/detect-code-changes.mjs/u);
 });
+
+test('the merge check verifies the branch just fetched when tracking refs are stale', { timeout: 15000 }, async t => {
+  const root = await fixture(t);
+  const env = { ...process.env, HOME: root, GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.invalid', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid' };
+  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_CONFIG_COUNT']) delete env[key];
+  const git = async (cwd, ...args) => (await execute('git', args, { cwd, env })).stdout.trim();
+  await git(root, 'init', '--initial-branch=main', 'base');
+  const base = join(root, 'base'),
+    preview = join(root, 'preview');
+  await git(base, 'commit', '--allow-empty', '-m', 'initial');
+  await git(root, 'clone', '-q', base, preview);
+  await git(preview, 'config', '--unset-all', 'remote.origin.fetch');
+  await git(base, 'commit', '--allow-empty', '-m', 'latest');
+  const run = BASE_REF => execute('bash', [resolve('scripts/simulate-fresh-merge.sh')], { cwd: preview, env: { ...env, BASE_REF } });
+  await run('main');
+  assert.equal(await git(preview, 'rev-parse', 'HEAD'), await git(base, 'rev-parse', 'HEAD'));
+  assert.match((await run('main')).stdout, /up-to-date/u);
+  await assert.rejects(run('main:refs/heads/unintended'));
+  await assert.rejects(run('main~1'));
+});

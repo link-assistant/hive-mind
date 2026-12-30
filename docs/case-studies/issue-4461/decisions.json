@@ -490,6 +490,11 @@
     "reason": "Mask the selected token before writing step outputs. Missing default and unavailable output files stop the credential step. Use the capability result separately from token presence for repository cleanup.",
     "test": "tests/optional-automation-2324.test.mjs"
   },
+  "scripts/simulate-fresh-merge.sh": {
+    "digest": "b03ae67ecccebfd7dbb9aba7",
+    "reason": "CI verifies the base ref, explicitly refreshes the tracking ref even without default fetch mappings and compares it with FETCH_HEAD. Git failures and missing ancestry after a merge stop the job. Only fetch uses the shared network retry.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
+  },
   "scripts/test-docker-task-pause.sh": {
     "digest": "aacf328df777fb1134601134",
     "reason": "Check installed launcher compatibility during the Docker pause exercise and propagate probe failure. Run the published watcher plan and negative receipt controls against the installed pin and each supported backport before Docker scenarios.",

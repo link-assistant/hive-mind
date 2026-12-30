@@ -109,7 +109,7 @@
   "scripts/run-tests.mjs": "68d4d210a1435cf8 dependency=3 identity=1 process=3",
   "scripts/sanitize-npm-userconfig.mjs": "6660ada38f2e54e2 dependency=3 identity=7 package=3",
   "scripts/setup-npm.mjs": "0baa49a1fa07d30c dependency=1 package=11 process=3",
-  "scripts/simulate-fresh-merge.sh": "978d619b2aef7592 checks=1 git=1 http=2",
+  "scripts/simulate-fresh-merge.sh": "7873566f515dc567 checks=1 git=1 http=5 manager=2",
   "scripts/source-test-profile.mjs": "a47fed4d74abe5b2 dependency=3 http=3 package=1 process=2",
   "scripts/test-auto-fork-option.sh": "5ff8090d7a8996da dependency=1 hosting=2",
   "scripts/test-docker-task-pause.sh": "db386a02ddbab567 http=1 image=3 manager=2",

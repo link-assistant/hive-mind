@@ -6,7 +6,8 @@
  */
 import { boundedProbe } from '../../runtime/probe-deadline.mjs';
 import { performance } from 'node:perf_hooks';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createLinksStore } from '../state/state-links.mjs';
 import { runInBackground } from '../background-task.mjs';
@@ -26,27 +27,35 @@ function isMember(member) {
   return member.status === 'member' || member.status === 'administrator' || member.status === 'creator' || (member.status === 'restricted' && member.is_member);
 }
 
+function hasLeft(member) {
+  return member.status === 'left' || member.status === 'kicked' || (member.status === 'restricted' && member.is_member === false);
+}
+
 function samePeers(previous, current) {
   return current.size === (previous?.size ?? 0) && [...current].every(id => previous?.has(id));
 }
 
-async function loadKnownPeers(file, log, links) {
-  try {
-    let snapshot = await readFile(file, 'utf8').catch(error => {
-      if (error.code !== 'ENOENT') throw error;
-      return null;
-    });
-    if (!snapshot && links) snapshot = (await links.read())?.snapshot;
-    const chats = JSON.parse(snapshot || '[]');
-    return new Map(chats.map(([chatId, ids]) => [chatId, new Set(ids)]));
-  } catch (error) {
-    if (error.code !== 'ENOENT') log(`Could not read peer IDs (${error.code || error.name})`);
-    return new Map();
+async function loadKnownPeers(file, links) {
+  const snapshot = await readFile(file, 'utf8').catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+    return null;
+  });
+  const mirror = snapshot === null && links ? await links.read() : null;
+  if (snapshot === null && !mirror) return new Map();
+  const rows = JSON.parse(snapshot ?? mirror.snapshot);
+  const chats = new Map();
+  if (!Array.isArray(rows)) throw new Error('Invalid peer store');
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length !== 2) throw new Error('Invalid peer entry');
+    const [chatId, ids] = row;
+    if (!Number.isSafeInteger(chatId) || chatId >= 0 || chats.has(chatId) || !Array.isArray(ids) || !ids.every(id => Number.isSafeInteger(id) && id > 0)) throw new Error('Invalid peer IDs');
+    chats.set(chatId, new Set(ids));
   }
+  return chats;
 }
 
 /** Known peers are scoped to the chat and to the bot receiving the update. */
-export function installTelegramCommandRouting(bot, { stateDir, configuredPeers = [], verbose = false, identity, onError }) {
+export function installTelegramCommandRouting(bot, { stateDir, configuredPeers = [], verbose = false, identity, onError, linksStore }) {
   const log = message => {
     if (verbose) console.log(`[VERBOSE] Telegram command routing: ${message}`);
   };
@@ -58,9 +67,10 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
 
   let knownPeers;
   let stateFile;
-  let links;
+  let links = linksStore;
   let loading;
   let writeTail = Promise.resolve();
+  let dirty;
   const checks = new Map();
   const discovery = identity && createTelegramPeerDiscovery(bot.telegram, { ...identity, log });
   const isPeer = user => isBrandedBot(user) || (user?.is_bot && discovery?.isIdentified(user));
@@ -74,7 +84,11 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
     }
     stateFile ??= join(stateDir, `telegram-peers-${selfId}.json`);
     if (discovery) links ??= createLinksStore({ dbPath: stateFile.replace(/\.json$/, '.links'), log });
-    loading ??= loadKnownPeers(stateFile, log, links).then(peers => (knownPeers = peers));
+    loading ??= loadKnownPeers(stateFile, links)
+      .then(peers => (knownPeers = peers))
+      .finally(() => {
+        loading = undefined;
+      });
     await loading;
   }
 
@@ -84,16 +98,61 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
     if (!stateFile) return;
     // Telegraf confirms updates after middleware returns. Queue atomic
     // snapshots in membership order and await each change before confirming it.
-    const snapshot = JSON.stringify([...knownPeers].map(([id, peers]) => [id, [...peers]]));
+    dirty = { snapshot: JSON.stringify([...knownPeers].map(([id, peers]) => [id, [...peers]])) };
+    return persistPeers();
+  }
+
+  // One active mirror write and only the newest complete snapshot waiting.
+  // The primary file owns recovery even if the process exits during a write.
+  let mirroring = false;
+  let nextMirror;
+  function mirrorPeers(snapshot) {
+    if (!links) return;
+    if (mirroring) {
+      nextMirror = snapshot;
+      return;
+    }
+    mirroring = true;
+    void runInBackground(
+      async () => {
+        try {
+          if (!(await links.write({ snapshot }))) log('Peer database unavailable. Saved peer snapshot to disk.');
+        } finally {
+          mirroring = false;
+          const next = nextMirror;
+          nextMirror = undefined;
+          if (next) mirrorPeers(next);
+        }
+      },
+      { label: 'Telegram peer mirror', onError: error => log(`Could not mirror peer IDs (${error.code || error.name})`) }
+    );
+  }
+
+  function persistPeers() {
+    if (!dirty) return;
+    const pending = dirty;
+    if (pending.writing) return pending.writing;
+    const { snapshot } = pending;
     writeTail = writeTail
       .then(async () => {
         await mkdir(stateDir, { recursive: true, mode: 0o700 });
-        const temporary = `${stateFile}.${process.pid}.tmp`;
-        await writeFile(temporary, snapshot, { mode: 0o600 });
-        await rename(temporary, stateFile);
-        if (links && !(await links.write({ snapshot }))) log('Peer database unavailable. Saved peer snapshot to disk.');
+        const temporary = `${stateFile}.${randomUUID()}.tmp`;
+        try {
+          await writeFile(temporary, snapshot, { mode: 0o600 });
+          await rename(temporary, stateFile);
+        } finally {
+          await rm(temporary, { force: true }).catch(error => log(`Peer snapshot cleanup failed (${error.code || error.name})`));
+        }
+        // The JSON rename commits a snapshot. A slow or unavailable optional
+        // mirror cannot undo it or make a newer unsaved snapshot clean.
+        if (dirty === pending) dirty = undefined;
+        mirrorPeers(snapshot);
       })
-      .catch(error => log(`Could not save peer IDs (${error.code || error.name})`));
+      .catch(error => log(`Could not save peer IDs (${error.code || error.name})`))
+      .finally(() => {
+        pending.writing = undefined;
+      });
+    pending.writing = writeTail;
     return writeTail;
   }
 
@@ -140,7 +199,7 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
         for (const [index, id] of ids.entries()) {
           const member = members[index].status === 'fulfilled' ? members[index].value : null;
           if (member?.user?.id !== id) uncertain = true;
-          else if (member.status === 'left' || member.status === 'kicked' || (member.status === 'restricted' && !member.is_member)) next.delete(id);
+          else if (hasLeft(member)) next.delete(id);
           else if (member.user.is_bot && isMember(member)) {
             peerPresent = true;
             next.add(id);
@@ -198,7 +257,7 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
 
     const member = ctx.update?.chat_member?.new_chat_member;
     const joined = message?.new_chat_members ?? (member && isMember(member) ? [member.user] : []);
-    const departed = message?.left_chat_member ?? (member && !isMember(member) ? member.user : null);
+    const departed = message?.left_chat_member ?? (member && hasLeft(member) ? member.user : null);
     const myMembership = ctx.update?.my_chat_member;
     const membershipUpdate = joined.length || departed || message?.migrate_from_chat_id || message?.migrate_to_chat_id || myMembership;
     const visible = [message?.from, message?.reply_to_message?.from].filter(user => user?.is_bot && user.id !== selfId && user.id !== departed?.id);
@@ -210,7 +269,18 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
 
     const chatId = ctx.chat.id;
     if (!stateDir) knownPeers ??= new Map();
-    else if (!knownPeers) await initialize(selfId);
+    else if (!knownPeers) {
+      try {
+        await initialize(selfId);
+      } catch (error) {
+        log(`Peer snapshot unavailable (${error.code || error.name})`);
+        if (addressedElsewhere) return ctx.intake?.reject('other bot');
+        if (bareCommand) return ctx.intake?.defer();
+        if (membershipUpdate || authors.length) throw new Error('Peer snapshot unavailable', { cause: error });
+        return dispatch();
+      }
+    }
+    if (dirty) await persistPeers();
     if (discovery && (joined.some(u => u.is_bot) || departed?.is_bot || myMembership || message?.migrate_from_chat_id || message?.migrate_to_chat_id)) {
       checks.delete(chatId);
       discovery.resetProbes(chatId);
@@ -238,8 +308,10 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
     if (command && message.from?.is_bot) return discovery.reply(ctx);
     if (!bareCommand) return dispatch();
     async function routeBare() {
+      if (dirty) return ctx.intake?.defer();
       const began = performance.now();
       const membership = await requiresAddress(ctx, chatId, selfId);
+      if (dirty) return ctx.intake?.defer();
       log('update=' + ctx.update.update_id + ' membership=' + (membership?.unknown ? 'unknown' : membership) + ' elapsedMs=' + Math.round(performance.now() - began));
       const route = async (decision, after) => {
         const known = knownPeers.get(chatId);

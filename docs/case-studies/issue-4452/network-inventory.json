@@ -878,7 +878,7 @@
   "src/lib/telegram/messages/telegram-after-command.mjs": "7a7a1745f44d6187 bot=13 identity=1",
   "src/lib/telegram/messages/telegram-command-args.mjs": "21b04bd8f95a69bf bot=1 hosting=1 process=1",
   "src/lib/telegram/messages/telegram-command-execution.mjs": "3995eca30af9f298 bot=3 dependency=3 identity=6 image=1 package=1 process=5",
-  "src/lib/telegram/messages/telegram-command-routing.mjs": "c6342f4953656626 bot=12 checks=9 dependency=3 identity=6",
+  "src/lib/telegram/messages/telegram-command-routing.mjs": "80fdf9504b26346f bot=13 checks=9 dependency=4 identity=7",
   "src/lib/telegram/messages/telegram-context-safety.mjs": "1b7269e8df8e31a2 bot=8",
   "src/lib/telegram/messages/telegram-handler-watchdog.mjs": "502476784259c0cf attachment=4 bot=2",
   "src/lib/telegram/messages/telegram-markdown-validator.mjs": "d40b750c5a5d057a http=1",

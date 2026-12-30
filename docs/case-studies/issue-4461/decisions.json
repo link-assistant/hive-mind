@@ -1352,9 +1352,9 @@
     "test": "tests/issue-4461-gate.test.mjs"
   },
   "src/lib/telegram/messages/telegram-command-routing.mjs": {
-    "digest": "cf592b70cadd5f3aa43a0f38",
-    "reason": "A peer receipt can determine ownership, but a partial membership lookup must retain the command through the server retry deadline.",
-    "test": "tests/issue-4452-membership.test.mjs"
+    "digest": "01ecd2e59b611866f4ae6028",
+    "reason": "Defer bare commands on unreadable peer snapshots or incomplete membership, even with a prior failure. Retry pending writes and preserve the server retry floor (also tests/issue-4452-membership.test.mjs). Serialize the optional mirror with one pending snapshot.",
+    "test": "tests/issue-4461-peer-state.test.mjs"
   },
   "src/lib/telegram/progress.mjs": {
     "digest": "5218e501a28daf08aa09f2af",

@@ -139,3 +139,38 @@ test('require a reviewed version and archive for each locked agent', async () =>
     assert.deepEqual(inspectLock(lock), [key]);
   }
 });
+
+test('runtime-discovered agent paths cannot be rewritten or replaced', () => {
+  const lookup = 'const receipt = await $`which claude`;\nconst cli = receipt.stdout.toString().trim();\n';
+  assert.equal(prohibited('tool.mjs', lookup + 'await fs.readFile(cli);'), false);
+  assert.equal(prohibited('tool.mjs', lookup + 'await fs.writeFile(cli, content);'), true);
+  assert.equal(prohibited('tool.sh', 'bin=$(command -v codex)\ncp backup "$bin"'), true);
+  assert.equal(prohibited('tool.sh', 'sed -i s/a/b/ "$(which agy)"'), true);
+});
+
+test('Claude status reads a bounded header and legacy runtime flags leave installation and backup untouched', async t => {
+  const { mkdtemp, writeFile, readFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join, delimiter } = await import('node:path');
+  const { spawnSync } = await import('node:child_process');
+  const home = await mkdtemp(join(tmpdir(), 'claude runtime-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const bin = join(home, 'claude');
+  const original = '#!/usr/bin/env node\nthrow Error("must not execute");';
+  await writeFile(bin, original, { mode: 0o700 });
+  await writeFile(bin + '.nodejs-backup', 'existing');
+  const run = arg => spawnSync(process.execPath, ['claude-runtime.mjs', arg], { encoding: 'utf8', env: { HOME: home, PATH: home + delimiter + process.env.PATH } });
+  for (const option of ['--to-bun', '--to-node']) {
+    const result = run(option);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /unmodified upstream/);
+    assert.equal(await readFile(bin, 'utf8'), original);
+    assert.equal(await readFile(bin + '.nodejs-backup', 'utf8'), 'existing');
+  }
+  assert.match(run('--status').stdout, /Node.js/);
+  await writeFile(bin, '\x7fELFbinary-canary');
+  const status = run('--status');
+  assert.equal(status.status, 0);
+  assert.match(status.stdout, /native/i);
+  assert.doesNotMatch(status.stdout, /canary/);
+});

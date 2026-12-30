@@ -28,7 +28,6 @@ import { beginAnthropicCostScope, seedCumulativeAnthropicCost, addAnthropicRunCo
 import { buildSolveResumeCommand, resumeTarget } from '../../cli/solve/resume-command.mjs'; // Issue #942
 import { postTrackedComment } from '../../github/comments/tool-comments.mjs'; // Issue #1625
 import { buildSessionForceKilledComment } from '../../sessions/force-killed-comment.mjs'; // Issue #1510/#2492
-import { handleClaudeRuntimeSwitch } from '../claude/runtime/runtime-switch.mjs'; // see issue #1141
 import { CLAUDE_MODELS as availableModels, mapClaudeSubAgentModelToEnvValue } from '../../../models/index.mjs'; // Issue #1221, #1978
 import { applyServedModelPricing } from '../../formal-ai/pricing.mjs'; // Issue #2119, #3279
 import { createToolAttribution } from '../../formal-ai/attribution.mjs'; // Issue #3279
@@ -66,7 +65,6 @@ import { extractClaudeEventModelIds, getLatestObservedModelFor, recordObservedMo
 export { availableModels, fetchModelInfo }; // Re-export for backward compatibility
 export { formatNumber, mapModelToId, checkModelVisionCapability };
 export { getClaudeVersion, resolveThinkingSettings, setClaudeVersion, validateClaudeConnection };
-export { handleClaudeRuntimeSwitch };
 export const checkPlaywrightMcpAvailability = ensureClaudePlaywrightMcpServer;
 export const executeClaude = async params => {
   const { issueUrl, issueNumber, prNumber, prUrl, branchName, tempDir, workspaceTmpDir, isContinueMode, mergeStateStatus, forkedRepo, feedbackLines, cloneStatusLines, forkActionsUrl, owner, repo, argv, log, setLogFile, getLogFile, formatAligned, getResourceSnapshot, claudePath, $ } = params;
@@ -1346,4 +1344,4 @@ const runTask = async (params, taskEnv) => {
 };
 // Export all functions as default object too
 // prettier-ignore
-export default { validateClaudeConnection, handleClaudeRuntimeSwitch, executeClaude, executeClaudeCommand, checkForUncommittedChanges, calculateSessionTokens, getClaudeVersion, setClaudeVersion, resolveThinkingSettings, checkModelVisionCapability };
+export default { validateClaudeConnection, executeClaude, executeClaudeCommand, checkForUncommittedChanges, calculateSessionTokens, getClaudeVersion, setClaudeVersion, resolveThinkingSettings, checkModelVisionCapability };

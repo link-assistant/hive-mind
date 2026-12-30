@@ -195,9 +195,9 @@ runTest('hive.mjs script loads', () => {
 runTest('hive.mjs no runtime switching', () => {
   const output = normalizeOutput(execCommand(`"$HIVE_PATH" 2>&1`));
 
-  // Verify runtime switching options have been removed (they're now in claude-runtime.mjs)
+  // Verify runtime switching options have been removed
   if (output.includes('--force-claude-bun-run') || output.includes('--force-claude-nodejs-run')) {
-    throw new Error('Runtime switching options should not be in hive.mjs (moved to claude-runtime.mjs)');
+    throw new Error('Runtime switching options should not be in hive.mjs');
   }
 });
 

@@ -11,3 +11,5 @@ Verify queued launch receipts and retry records, preserve command IDs through re
 Verify Git status, branch identity and remote publication across agent and recovery paths. Respect configured Codex executables and preserve legacy settings when version detection fails.
 
 Reject incomplete provider settings and unverified workflow evidence. Preserve the sanitized cause when Claude credential parsing fails.
+
+Keep Claude runtime inspection read-only. The obsolete runtime switching options now refuse to modify the installed Claude executable. Existing user backups stay in place.

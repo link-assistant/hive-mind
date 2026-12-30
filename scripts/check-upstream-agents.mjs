@@ -43,11 +43,23 @@ const replacements = [/\b(?:npm|pnpm|bun)\s+pack\s+(?:\S*\/)?node_modules\/(?:@(
 // Inspect the destination, since reading a stock installation for verification
 // is allowed. Track literal assignments across lines within the same script.
 const installation = /(?:node_modules\/(?:@(?:anthropic-ai\/claude-code|openai\/codex(?:-[\w-]+)?|google\/gemini-cli|qwen-code\/qwen-code)|opencode-ai)|\/bin\/(?:agy|claude|codex|gemini|qwen|opencode))(?=[/"'\x60)\s\]]|$)/iu;
+// PATH lookups also target installed files, including command-stream
+// receipts whose stdout is trimmed and assigned to a second variable.
+const lookup = /\b(?:which|command\s+-v|type\s+-P)\s+["']?(?:claude|codex|gemini|qwen|agy|opencode)\b/iu;
 function writesInstallation(source) {
-  if (!installation.test(source)) return false;
+  if (!installation.test(source) && !lookup.test(source)) return false;
   const targets = new Set();
-  const installed = value => installation.test(value) || targets.has(value.trim().match(/^["']?\$?\{?([\w$]+)/u)?.[1]);
+  const installed = value =>
+    installation.test(value) ||
+    lookup.test(value) ||
+    targets.has(
+      value
+        .trim()
+        .replace(/^await\s+/u, '')
+        .match(/^["']?\$?\{?([\w$]+)/u)?.[1]
+    );
   for (const line of source.split('\n')) {
+    if (lookup.test(line) && /(?:\bsed\s+-i\S*\s+[^;&|]*\s+|\b(?:cp|mv|install|tee)\s+[^;&|]*\s+|>>?\s*)["']?\$\((?:which|command|type)\s/u.test(line)) return true;
     const assignment = line.match(/^\s*(?:(?:const|let|var|export|local|ENV|ARG)\s+)?([\w$]+)\s*=\s*(.+)$/u);
     if (assignment) {
       if (installed(assignment[2])) targets.add(assignment[1]);

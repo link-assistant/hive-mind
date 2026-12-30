@@ -38,7 +38,7 @@ test('install scripts, replacements and native aliases need reviewed lock identi
     { ...entry('fixture'), link: true },
   ])
     assert.deepEqual(check('nested/node_modules/fixture', bad), ['node_modules/nested/node_modules/fixture']);
-  assert.deepEqual(check('@openai/codex-linux-x64', { ...entry('@openai/codex', '1.0.0-linux-x64'), name: '@openai/codex' }), []);
+  assert.deepEqual(check('@openai/codex-linux-x64', { ...entry('@openai/codex', '1.0.0-linux-x64'), name: '@openai/codex' }), ['node_modules/@openai/codex-linux-x64']);
   assert.ok(check('@openai/codex-linux-x64', { ...entry('substitute', '1.0.0-linux-x64'), name: 'substitute' }).length);
 });
 
@@ -114,4 +114,26 @@ test('a separate checkout enforces locks and inspects scripts run through interp
   }
   git('add', '--all');
   assert.deepEqual(await inspect(root), expected.sort());
+});
+
+test('require a reviewed version and archive for each locked agent', async () => {
+  const { inspectLock } = await import('../scripts/check-upstream-agents.mjs');
+  const { readFile } = await import('node:fs/promises');
+  for (const [dir, name] of [
+    ['.', 'agent-commander'],
+    ['experiments/issue-4461/stock-cli', '@openai/codex-linux-x64'],
+    ['experiments/issue-3785/native-codex/stock-cli', '@openai/codex-linux-x64'],
+    ['experiments/issue-3785/native-qwen/stock-cli', '@qwen-code/qwen-code'],
+    ['experiments/issue-3785/native-gemini/stock-cli', '@google/gemini-cli'],
+  ]) {
+    const lock = JSON.parse(await readFile(dir + '/package-lock.json', 'utf8'));
+    const key = 'node_modules/' + name;
+    assert.deepEqual(inspectLock(lock), []);
+    const item = lock.packages[key];
+    item.integrity = 'sha512-' + Buffer.alloc(64).toString('base64');
+    assert.deepEqual(inspectLock(lock), [key]);
+    item.resolved = item.resolved.replace(item.version, '987.654.321');
+    item.version = '987.654.321';
+    assert.deepEqual(inspectLock(lock), [key]);
+  }
 });

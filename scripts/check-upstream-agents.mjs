@@ -11,6 +11,8 @@ const paths = /(?:^|\/)(?:(?:assemble|install|publish|build|apply|verify)[-_](?:
 const operations = [/\b(?:HIVE_MIND_BUILD_CUSTOM_CODEX|build_custom_codex|installNative(?:Gemini|Codex)|patch-package|patchedDependencies)\b/iu, /(?:git\s+clone|curl|wget)[^\n]*github\.com\/(?:openai\/codex|google-gemini\/gemini-cli|qwenlm\/qwen-code)(?:\.git|\/archive|\s|$)/imu, /(?:cargo (?:build|install)|npm run build|go build|git apply|patch -p|sed -i|writeFile(?:Sync)?\(|write_text\(|write_bytes\()[^\n]{0,240}(?:codex-rs|node_modules\/(?:@openai\/codex|@google\/gemini-cli|@qwen-code\/qwen-code|@anthropic-ai\/claude-code)|\/bundle\/gemini\.js|\/bin\/agy\b)/iu, /(?:codex-rs|@google\/gemini-cli|@qwen-code\/qwen-code)[^\n]{0,180}(?:cargo build|git apply|apply_(?:reads|coordination)|make .*patch)/iu, /^(?:diff --git|\+\+\+ |--- ).*(?:codex-rs\/|bundle\/gemini\.js|chunks\/chunk-.*\.js)/imu];
 // Optional binary aliases use the vendor package with a platform suffix.
 // Other substitutions need an explicit review before installation.
+const agentPackages = new Set(['@openai/codex', '@openai/codex-linux-x64', '@google/gemini-cli', '@qwen-code/qwen-code', '@anthropic-ai/claude-code', 'opencode-ai', 'agent-commander']);
+
 export function inspectLock(lock) {
   if (!lock.packages?.['']) throw new Error('Missing npm lock packages');
   const violations = [];
@@ -21,6 +23,10 @@ export function inspectLock(lock) {
     const { version, integrity, resolved } = record;
     const alias = requested === '@openai/codex-linux-x64' && name === '@openai/codex' && /^\d+\.\d+\.\d+-linux-x64$/.test(version);
     const decision = reviewed[name + '@' + version];
+    if (agentPackages.has(name) && !decision) {
+      violations.push(key);
+      continue;
+    }
     const expected = decision?.source ?? 'https://registry.npmjs.org/' + name + '/-/' + name.split('/').at(-1) + '-' + version + '.tgz';
     if (record.link || !key.startsWith('node_modules/') || (requested !== name && !alias) || !version || resolved !== expected || !/^sha512-[A-Za-z0-9+/]{86}==$/.test(integrity) || (decision && decision.integrity !== integrity) || Boolean(record.hasInstallScript) !== Boolean(decision?.script)) violations.push(key);
   }

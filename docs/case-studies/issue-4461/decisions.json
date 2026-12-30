@@ -107,6 +107,21 @@
     "reason": "Reject references to blocking operations in the polling closure, including aliased primitives. Only the restricted exit flush may synchronously drain pending writes.",
     "test": "tests/lint-enforcement-3278.test.mjs"
   },
+  "experiments/issue-3785/native-codex/stock-cli/package-lock.json": {
+    "digest": "ce8c3390cefa517aa9429023",
+    "reason": "The historical Linux fixture aliases only the upstream 0.164.0 platform archive. Reject unknown versions, aliases and checksums before mixed-version schema probes. Installation failure prevents the probe.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "experiments/issue-3785/native-gemini/stock-cli/package-lock.json": {
+    "digest": "73d993b4c1ce5f0756643493",
+    "reason": "The Gemini 0.65.0 read and rotation probes omit optional keytar and node-pty and disable install scripts. Require a reviewed distribution digest even when the lock contains valid SHA-512 syntax.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "experiments/issue-3785/native-qwen/stock-cli/package-lock.json": {
+    "digest": "a03ac4a5da2324c81896bebc",
+    "reason": "The Qwen 0.26.1 ownership probe omits optional audio capture and disables install scripts. Reject unreviewed registry versions, altered digests and newly enabled installers before exercising the locked package.",
+    "test": "tests/upstream-agents.mjs"
+  },
   "experiments/issue-4461/stock-cli/package-lock.json": {
     "digest": "f630af70a66879edaba063d1",
     "reason": "Check distribution integrity before CLI tests. Preserve a separate outcome for a failed fetch and require explicit schema fixture review.",
@@ -140,7 +155,7 @@
   },
   "scripts/check-upstream-agents.mjs": {
     "digest": "b147f36fb275e6601ff85158",
-    "reason": "Reject direct and indirect CLI writes, source builds, Docker overlays and manifest substitutions even outside locked packages. Preserve stock reads and separate adapters. Require audited install scripts and aliases for npm locks and shrinkwrap in every checkout. Follow only tracked regular link targets and inspect interpreter scripts regardless of mode.",
+    "reason": "Reject direct and indirect CLI writes, source builds, Docker overlays and substitutions. Preserve stock reads and adapters. Require reviewed agent versions and digests, scripts and aliases for npm locks and shrinkwrap in each checkout. Follow only tracked regular link targets and inspect interpreter scripts regardless of mode.",
     "localPolicy": true,
     "test": "tests/upstream-agents.mjs"
   },

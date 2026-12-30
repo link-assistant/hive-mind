@@ -22,5 +22,20 @@
   "node-pty@1.0.0": {
     "integrity": "sha512-wtBMWWS7dFZm/VgqElrTvtfMq4GzJ6+edFI0Y0zyzygUSZMgZdraDUMUhCIvkjhJjme15qWmbyJbtAx4ot4uZA==",
     "script": true
+  },
+  "agent-commander@0.26.0": {
+    "integrity": "sha512-dkoe9Wt5CTwDApHB+sfCKDf7DjcTFm39lrn6e1Wn3Xksy9CKn3eeE6i0kJJONwFIHCKWe02h1ge2mP4A1Pa5Zg=="
+  },
+  "@openai/codex@0.164.0-linux-x64": {
+    "integrity": "sha512-XLAoaWsGOT2khzl+P4FYDPTkzAr9W0VFXFaVkqlFdkM0soa1gH/4S0wSD57Ek3HHwkirAEGz2/Mwehseh+l5Mg=="
+  },
+  "@google/gemini-cli@0.65.0": {
+    "integrity": "sha512-B+flaYBNqX2zO71I5/gu7ZsnI38NlpOl654HWz+bK8I/P5sGILQsbkTOQ5a9V+w1Q6QO3wf9PlqtuMsl7XxpNQ=="
+  },
+  "@qwen-code/qwen-code@0.26.1": {
+    "integrity": "sha512-4kpIzrlrgmawivim0yCZjr1AP5cfHTanyL7eL1g2R8WYU6QDBq7j9fiAye7REXL4EEXkRIq45D7+ngTw5n3GqQ=="
+  },
+  "@openai/codex@0.180.0-linux-x64": {
+    "integrity": "sha512-J4NDVus5omTCK+onN+a8KFUcXmP2ddc3FB/FPikrGQfIU5eJyMZ/5gu5bvp49+9pbbvx2YwO6VDMqmT+arcyQg=="
   }
 }

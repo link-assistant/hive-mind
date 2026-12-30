@@ -684,7 +684,7 @@
   "src/lib/github/pulls/session-own-pr.mjs": "97c64e8dc2764b1f process=1",
   "src/lib/github/rate-limit.mjs": "e4b8a5c1d66f28d5 agent=1 dependency=2 git=1 hosting=6 http=9 identity=32 process=6",
   "src/lib/github/repositories/accept-invite.mjs": "02bd486b2e6d0d5b hosting=1 identity=2",
-  "src/lib/github/repositories/branch-divergence.mjs": "2a11b1f2a99c3f3f agent=7 git=8 hosting=1 http=19 identity=12 manager=58",
+  "src/lib/github/repositories/branch-divergence.mjs": "02d58b743ba7cc4a agent=9 git=9 hosting=1 http=22 identity=13 manager=70 process=1",
   "src/lib/github/repositories/branch-errors.mjs": "91934158f37979d4 git=2 hosting=10 http=4 identity=4 manager=6 telemetry=1",
   "src/lib/github/repositories/branch.mjs": "dd60d8522a137edc agent=6 git=4 http=5 manager=10 process=1",
   "src/lib/github/repositories/clone-transfer.mjs": "0ffaf80dc627a454 git=1 hosting=1",

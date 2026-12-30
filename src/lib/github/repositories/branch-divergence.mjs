@@ -1,13 +1,29 @@
+import { completeGitOutput, gitObjectId } from '../../git/verified-output.mjs';
+import { sanitizeTerminalText } from '../../logging/sanitize/credential-sanitization-core.mjs';
+import { setupDiagnostic } from '../../runtime/errors/repository-setup-failure.mjs';
+import { QUIET_PROBE } from '../../runtime/quiet-probe.mjs';
+import { validPath } from '../../git-hosting/hosts.mjs';
+import { shellQuote } from '../../runtime/shell-command.mjs';
 import { namespaceOf } from './repository-names.mjs';
 import { branchUrlFor, currentHost, repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { commandOutput, isGitHubServerError } from '../../runtime/errors/transient-errors.mjs';
 
-const toCount = value => {
-  const parsed = Number.parseInt(String(value || '').trim(), 10);
-  return Number.isFinite(parsed) ? parsed : null;
+const probe = cwd => ({ ...QUIET_PROBE, cwd, signal: AbortSignal.timeout(120000) });
+const countOf = result => {
+  const value = completeGitOutput(result) && result.stdout.toString().trim();
+  return /^(?:0|[1-9]\d*)$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
 };
+const outputOf = result => setupDiagnostic(commandOutput(result));
+const displayArg = value => (/^[a-zA-Z0-9_./-]+$/.test(value) ? value : shellQuote(value));
+const completeCount = value => Number.isSafeInteger(value) && value >= 0;
+const completeSha = value => typeof value === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value);
 
-const outputOf = result => (result?.code === 0 ? result.stdout?.toString().trim() || '' : commandOutput(result));
+async function compareHeads($, tempDir, localSha, remoteSha) {
+  const ahead = countOf(await $(probe(tempDir))`git rev-list --count ${remoteSha}..${localSha}`);
+  const behind = countOf(await $(probe(tempDir))`git rev-list --count ${localSha}..${remoteSha}`);
+  if (ahead === null || behind === null || (ahead === 0 && behind === 0) !== (localSha === remoteSha)) throw new Error('Inconsistent branch comparison');
+  return { ahead, behind };
+}
 
 const shortSha = sha => (sha ? String(sha).slice(0, 12) : null);
 
@@ -65,8 +81,8 @@ const normalizeForkDivergenceSnapshot = (snapshot = {}) => {
     upstreamRef,
     compareUrl,
     uniqueCommits,
-    forkUniqueCount: Number.isFinite(snapshot.forkUniqueCount) ? snapshot.forkUniqueCount : null,
-    upstreamUniqueCount: Number.isFinite(snapshot.upstreamUniqueCount) ? snapshot.upstreamUniqueCount : null,
+    forkUniqueCount: completeCount(snapshot.forkUniqueCount) ? snapshot.forkUniqueCount : null,
+    upstreamUniqueCount: completeCount(snapshot.upstreamUniqueCount) ? snapshot.upstreamUniqueCount : null,
   };
 };
 
@@ -92,7 +108,7 @@ const buildActorLine = ({ currentUser, taskRequester }) => {
 
 const buildManualForkRepairCommands = ({ snapshot, solveCommand }) => {
   const { branchName, forkedRepo, upstreamRef } = snapshot;
-  const commands = ['```bash', `gh repo delete ${forkedRepo} --yes`, `${solveCommand || 'solve <issue-url>'}`, '', '# Manual branch repair after preserving any fork-only commits:', 'git fetch upstream', `git reset --hard ${upstreamRef}`, `git push --force-with-lease origin ${branchName}`, '```'];
+  const commands = ['```bash', `gh repo delete ${displayArg(forkedRepo)} --yes`, `${solveCommand || 'solve <issue-url>'}`, '', '# Manual branch repair after preserving any fork-only commits:', 'git fetch upstream', `git reset --hard ${displayArg(upstreamRef)}`, `git push --force-with-lease origin ${displayArg(branchName)}`, '```'];
   return commands.join('\n');
 };
 
@@ -101,76 +117,31 @@ export async function getForkDefaultBranchDivergenceSnapshot({ $, tempDir, branc
   const upstreamRef = `upstream/${branchName}`;
   const compareUrl = buildForkCompareUrl({ upstreamRepo, forkedRepo, branchName });
 
-  const forkFetchResult = await $({ cwd: tempDir, mirror: false })`git fetch origin refs/heads/${branchName}:refs/remotes/origin/${branchName} 2>&1`;
-  if (forkFetchResult.code !== 0) {
-    return {
-      branchName,
-      forkedRepo,
-      upstreamRepo,
-      forkRef,
-      upstreamRef,
-      compareUrl,
-      forkUniqueCount: null,
-      upstreamUniqueCount: null,
-      uniqueCommits: [],
-      fetchError: outputOf(forkFetchResult) || `failed to fetch ${forkRef}`,
-    };
+  const snapshot = { branchName, forkedRepo, upstreamRepo, forkRef, upstreamRef, compareUrl, forkUniqueCount: null, upstreamUniqueCount: null, uniqueCommits: [] };
+  try {
+    const forkFetch = await $(probe(tempDir))`git fetch origin refs/heads/${branchName}:refs/remotes/origin/${branchName}`;
+    if (!completeGitOutput(forkFetch)) return { ...snapshot, fetchError: outputOf(forkFetch) || 'Incomplete fork fetch' };
+    const upstreamFetch = await $(probe(tempDir))`git fetch upstream refs/heads/${branchName}:refs/remotes/upstream/${branchName}`;
+    if (!completeGitOutput(upstreamFetch)) return { ...snapshot, fetchError: outputOf(upstreamFetch) || 'Incomplete upstream fetch' };
+    const forkHead = gitObjectId(await $(probe(tempDir))`git rev-parse refs/remotes/${forkRef}`, 'fork head');
+    const upstreamHead = gitObjectId(await $(probe(tempDir))`git rev-parse refs/remotes/${upstreamRef}`, 'upstream head');
+    const { ahead, behind } = await compareHeads($, tempDir, forkHead, upstreamHead);
+    const commits = await $(probe(tempDir))`git log --format=%H%x09%an%x09%s --max-count=20 ${upstreamHead}..${forkHead}`;
+    if (!completeGitOutput(commits)) return { ...snapshot, inspectError: 'Incomplete fork commit listing' };
+    const uniqueCommits = commits.stdout
+      .toString()
+      .split('\n')
+      .filter(Boolean)
+      .map(line => {
+        const [sha, author, ...subject] = line.split('\t');
+        if (!completeSha(sha) || !author || !subject.length) throw new Error('Invalid fork commit record');
+        return { sha, shortSha: shortSha(sha), author: setupDiagnostic(author), subject: setupDiagnostic(subject.join(' ')) };
+      });
+    if (uniqueCommits.length !== Math.min(20, ahead) || new Set(uniqueCommits.map(c => c.sha)).size !== uniqueCommits.length) return { ...snapshot, inspectError: 'Inconsistent fork commit listing' };
+    return { ...snapshot, forkHead, upstreamHead, forkUniqueCount: ahead, upstreamUniqueCount: behind, uniqueCommits, inspectError: null };
+  } catch {
+    return { ...snapshot, inspectError: 'Could not verify both branch tips and their histories' };
   }
-
-  const upstreamFetchResult = await $({ cwd: tempDir, mirror: false })`git fetch upstream refs/heads/${branchName}:refs/remotes/upstream/${branchName} 2>&1`;
-  if (upstreamFetchResult.code !== 0) {
-    return {
-      branchName,
-      forkedRepo,
-      upstreamRepo,
-      forkRef,
-      upstreamRef,
-      compareUrl,
-      forkUniqueCount: null,
-      upstreamUniqueCount: null,
-      uniqueCommits: [],
-      fetchError: outputOf(upstreamFetchResult) || `failed to fetch ${upstreamRef}`,
-    };
-  }
-
-  const forkUniqueResult = await $({ cwd: tempDir, mirror: false })`git rev-list --count ${upstreamRef}..${forkRef} 2>&1`;
-  const upstreamUniqueResult = await $({ cwd: tempDir, mirror: false })`git rev-list --count ${forkRef}..${upstreamRef} 2>&1`;
-  const forkHeadResult = await $({ cwd: tempDir, mirror: false })`git rev-parse ${forkRef} 2>&1`;
-  const upstreamHeadResult = await $({ cwd: tempDir, mirror: false })`git rev-parse ${upstreamRef} 2>&1`;
-  const commitsResult = await $({ cwd: tempDir, mirror: false })`git log --format=%H%x09%an%x09%s --max-count=20 ${upstreamRef}..${forkRef} 2>&1`;
-
-  const uniqueCommits =
-    commitsResult.code === 0
-      ? commitsResult.stdout
-          .toString()
-          .trim()
-          .split('\n')
-          .filter(Boolean)
-          .map(line => {
-            const [sha, author, ...subjectParts] = line.split('\t');
-            return {
-              sha,
-              shortSha: shortSha(sha),
-              author,
-              subject: subjectParts.join('\t'),
-            };
-          })
-      : [];
-
-  return {
-    branchName,
-    forkedRepo,
-    upstreamRepo,
-    forkRef,
-    upstreamRef,
-    compareUrl,
-    forkUniqueCount: forkUniqueResult.code === 0 ? toCount(forkUniqueResult.stdout) : null,
-    upstreamUniqueCount: upstreamUniqueResult.code === 0 ? toCount(upstreamUniqueResult.stdout) : null,
-    forkHead: forkHeadResult.code === 0 ? firstLine(forkHeadResult.stdout) : null,
-    upstreamHead: upstreamHeadResult.code === 0 ? firstLine(upstreamHeadResult.stdout) : null,
-    uniqueCommits,
-    inspectError: commitsResult.code === 0 ? null : outputOf(commitsResult),
-  };
 }
 
 export function buildForkDivergenceBlockedReason({ snapshot }) {
@@ -201,7 +172,7 @@ export function buildForkDivergenceFailureActionSection({ snapshot = {}, current
   const details = normalizeForkDivergenceSnapshot(snapshot);
   const actorLine = buildActorLine({ currentUser, taskRequester });
   const sameUser = sameLogin(currentUser, taskRequester);
-  const hasInspectionError = Boolean(details.fetchError || details.inspectError);
+  const hasInspectionError = Boolean(details.fetchError || details.inspectError || details.forkUniqueCount === null || details.upstreamUniqueCount === null);
   const forkUniqueCount = details.forkUniqueCount;
   const upstreamUniqueCount = details.upstreamUniqueCount;
 
@@ -211,7 +182,7 @@ export function buildForkDivergenceFailureActionSection({ snapshot = {}, current
   }
 
   if (hasInspectionError) {
-    header.push(`- The safety inspection failed: ${details.fetchError || details.inspectError}`);
+    header.push(`- The safety inspection failed: ${details.fetchError || details.inspectError || 'missing commit counts'}`);
     return `${header.join('\n')}
 
 ### What you can do
@@ -221,7 +192,7 @@ export function buildForkDivergenceFailureActionSection({ snapshot = {}, current
   }
 
   if (forkUniqueCount === 0) {
-    const rerunLine = sameUser ? `Rerun with \`${FORK_DIVERGENCE_RESOLUTION_OPTION}\` to let Hive Mind update \`${details.forkedRepo}\` using \`git push --force-with-lease origin ${details.branchName}\`.` : `Ask a Hive Mind administrator to rerun with \`${FORK_DIVERGENCE_RESOLUTION_OPTION}\` so Hive Mind can update \`${details.forkedRepo}\` using \`git push --force-with-lease origin ${details.branchName}\`.`;
+    const rerunLine = sameUser ? `Rerun with \`${FORK_DIVERGENCE_RESOLUTION_OPTION}\` to let Hive Mind update \`${details.forkedRepo}\` using \`git push --force-with-lease origin ${displayArg(details.branchName)}\`.` : `Ask a Hive Mind administrator to rerun with \`${FORK_DIVERGENCE_RESOLUTION_OPTION}\` so Hive Mind can update \`${details.forkedRepo}\` using \`git push --force-with-lease origin ${displayArg(details.branchName)}\`.`;
 
     return `${header.join('\n')}
 - GitHub inspection found 0 commit(s) unique to \`${details.forkRef}\`; \`${details.forkRef}\` is ${upstreamUniqueCount ?? 'an unknown number of'} commit(s) behind \`${details.upstreamRef}\`.
@@ -312,20 +283,10 @@ export function isPermissionDeniedPushError(errorOutput = '') {
  * @returns {{ shouldPush: boolean, reason: string, forkOwner: string|null }}
  */
 export function shouldPushDefaultBranchToFork({ currentUser, forkedRepo } = {}) {
-  const forkOwner = forkedRepo && forkedRepo.includes('/') ? namespaceOf(forkedRepo) : null;
-
+  const forkOwner = validPath(forkedRepo) && forkedRepo.includes('/') ? namespaceOf(forkedRepo) : null;
   if (currentHost().name === 'bitbucket') return { shouldPush: false, reason: 'workspace-owned', forkOwner };
-
-  if (!forkOwner) {
-    // Without a parseable fork owner we cannot prove ownership; fall back to the
-    // historical behaviour of attempting the push so nothing regresses.
-    return { shouldPush: true, reason: 'fork-owner-unknown', forkOwner: null };
-  }
-
-  if (!currentUser) {
-    // Could not resolve the current user; attempt the push and let git report.
-    return { shouldPush: true, reason: 'current-user-unknown', forkOwner };
-  }
+  if (!forkOwner) return { shouldPush: false, reason: 'fork-owner-unknown', forkOwner: null };
+  if (!validPath(currentUser) || currentUser.includes('/')) return { shouldPush: false, reason: 'current-user-unknown', forkOwner };
 
   if (currentUser.toLowerCase() === forkOwner.toLowerCase()) {
     return { shouldPush: true, reason: 'owns-fork', forkOwner };
@@ -335,15 +296,7 @@ export function shouldPushDefaultBranchToFork({ currentUser, forkedRepo } = {}) 
 }
 
 export function shouldTreatPushRejectionAsRemoteSynchronized(divergence = null) {
-  if (!divergence?.remoteExists || divergence.ahead !== 0 || divergence.behind !== 0) {
-    return false;
-  }
-
-  if (divergence.localSha && divergence.remoteSha) {
-    return divergence.localSha === divergence.remoteSha;
-  }
-
-  return true;
+  return divergence?.remoteExists === true && !divergence.fetchError && divergence.ahead === 0 && divergence.behind === 0 && completeSha(divergence.localSha) && divergence.localSha === divergence.remoteSha;
 }
 
 export function buildBranchSubjectLinks({ owner, repo, branchName, defaultBranch, forkedRepo = null }) {
@@ -425,7 +378,9 @@ export function buildPushRejectionExplanation({ branchName, isContinueMode, prNu
     lines.push('     GitHub rejected the push while creating or updating the remote ref because that ref already exists.');
   } else if (classification === 'github-server-error') {
     lines.push('     GitHub reported an internal error while updating the remote ref; this is a GitHub-side failure, not a branch divergence.');
-  } else if (divergence && !divergence.remoteExists) {
+  } else if (divergence?.remoteExists === null) {
+    lines.push('     The remote branch state remains unverified. Check access before retrying.');
+  } else if (divergence?.remoteExists === false) {
     // Issue #3552: with no remote branch there is nothing the push could have
     // diverged from, so do not claim the remote changed.
     lines.push('     The push was rejected, but the remote branch does not exist, so this is not a history divergence.');
@@ -455,7 +410,7 @@ export function buildPushRejectionExplanation({ branchName, isContinueMode, prNu
     }
   } else if (divergence?.fetchError) {
     lines.push(`     Could not inspect origin/${branchName}: ${divergence.fetchError}`);
-    if (isMissingRemoteRefError(divergence.fetchError)) {
+    if (divergence.remoteExists === false && isMissingRemoteRefError(divergence.fetchError)) {
       lines.push(`     The remote branch ${branchName} does not exist, so no remote commit is involved.`);
     }
   }
@@ -496,14 +451,17 @@ export async function logBlockingPushRejection({ log, formatAligned, branchName,
   const links = buildBranchSubjectLinks({ owner, repo, branchName, defaultBranch, forkedRepo });
   const isRefCollision = classification === 'remote-ref-already-exists';
   // Issue #3552: without a remote branch there are no two histories to differ.
-  const remoteMissing = !isRefCollision && Boolean(divergence) && !divergence.remoteExists;
-  const headline = isRefCollision ? 'Remote ref already exists and differs from local branch' : remoteMissing ? 'Remote did not accept the branch' : 'Local and remote branch histories differ';
+  const remoteMissing = !isRefCollision && divergence?.remoteExists === false;
+  const unknown = divergence?.remoteExists == null;
+  const headline = unknown ? 'Unable to verify the remote branch' : isRefCollision ? 'Remote ref already exists and differs from local branch' : remoteMissing ? 'Remote did not accept the branch' : 'Local and remote branch histories differ';
 
   await log('');
   await log(formatAligned('❌', isRefCollision ? 'REMOTE BRANCH COLLISION:' : 'PUSH REJECTED:', headline), { level: 'error' });
   await log('');
   await log('  🔍 What happened:');
-  if (isRefCollision) {
+  if (unknown) {
+    await log('     The push failed and the remote could not be verified. Check access and compare the branch tips.');
+  } else if (isRefCollision) {
     await log(`     GitHub rejected creation or update of ${links.headBranchRef} because that remote ref already exists.`);
     await log('     The existing remote branch does not match this local branch, so hive-mind cannot assume it is safe to continue.');
   } else if (remoteMissing) {
@@ -537,11 +495,11 @@ export async function logBlockingPushRejection({ log, formatAligned, branchName,
   await log('     3. Clone the repository and checkout the branch:');
   await log(`        git clone ${hostingRepositoryUrl(links.headRepository)}.git`);
   await log(`        cd ${links.headRepository.split('/').at(-1)}`);
-  await log(`        git checkout ${branchName}`);
+  await log(`        git checkout ${displayArg(branchName)}`);
   await log('');
   await log('     4. Merge the remote branch state, resolve conflicts if any, then push:');
-  await log(`        git pull origin ${branchName}`);
-  await log(`        git push origin ${branchName}`);
+  await log(`        git pull origin ${displayArg(branchName)}`);
+  await log(`        git push origin ${displayArg(branchName)}`);
   await log('');
   await log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
   await log('');
@@ -561,7 +519,10 @@ export async function logGitHubServerPushFailure({ log, formatAligned, branchNam
   await log('  🔍 What happened:');
   await log(`     GitHub could not update ${links.headBranchRef}, and the automatic push retries did not get past it.`);
   await log('     GitHub output:');
-  for (const line of String(errorOutput || '')
+  for (const line of sanitizeTerminalText(errorOutput)
+    .replaceAll('~~~', '~ ~ ~')
+    .replaceAll('```', '` ` `')
+    .slice(0, 2000)
     .split('\n')
     .map(line => line.trimEnd())
     .filter(Boolean)) {
@@ -669,29 +630,20 @@ export async function handleRejectedPushForAutoPr({ errorOutput, $, tempDir, log
 }
 
 export async function getRemoteBranchDivergenceSnapshot({ $, tempDir, branchName }) {
-  const fetchResult = await $({ cwd: tempDir, mirror: false })`git fetch origin refs/heads/${branchName}:refs/remotes/origin/${branchName} 2>&1`;
-  if (fetchResult.code !== 0) {
-    return {
-      remoteExists: false,
-      ahead: null,
-      behind: null,
-      fetchError: outputOf(fetchResult) || 'remote branch not found',
-    };
+  const unavailable = { remoteExists: null, ahead: null, behind: null };
+  try {
+    const fetchResult = await $(probe(tempDir))`git fetch origin refs/heads/${branchName}:refs/remotes/origin/${branchName}`;
+    if (!completeGitOutput(fetchResult)) {
+      const missing = fetchResult?.code === 128 && completeGitOutput({ ...fetchResult, code: 0 }) && isMissingRemoteRefError(commandOutput(fetchResult));
+      return { ...unavailable, remoteExists: missing ? false : null, fetchError: outputOf(fetchResult) || 'Incomplete remote fetch' };
+    }
+    const localSha = gitObjectId(await $(probe(tempDir))`git rev-parse HEAD`, 'local branch');
+    const remoteSha = gitObjectId(await $(probe(tempDir))`git rev-parse refs/remotes/origin/${branchName}`, 'remote branch');
+    const comparison = await compareHeads($, tempDir, localSha, remoteSha);
+    return { remoteExists: true, ...comparison, localSha, remoteSha, fetchError: null };
+  } catch {
+    return { ...unavailable, fetchError: 'Could not verify the local and remote branch history' };
   }
-
-  const aheadResult = await $({ cwd: tempDir, mirror: false })`git rev-list --count origin/${branchName}..HEAD 2>&1`;
-  const behindResult = await $({ cwd: tempDir, mirror: false })`git rev-list --count HEAD..origin/${branchName} 2>&1`;
-  const localShaResult = await $({ cwd: tempDir, mirror: false })`git rev-parse HEAD 2>&1`;
-  const remoteShaResult = await $({ cwd: tempDir, mirror: false })`git rev-parse origin/${branchName} 2>&1`;
-
-  return {
-    remoteExists: aheadResult.code === 0 && behindResult.code === 0,
-    ahead: aheadResult.code === 0 ? toCount(aheadResult.stdout) : null,
-    behind: behindResult.code === 0 ? toCount(behindResult.stdout) : null,
-    localSha: localShaResult.code === 0 ? outputOf(localShaResult) : null,
-    remoteSha: remoteShaResult.code === 0 ? outputOf(remoteShaResult) : null,
-    fetchError: aheadResult.code === 0 && behindResult.code === 0 ? null : outputOf(aheadResult) || outputOf(behindResult) || 'could not compare local and remote branch',
-  };
 }
 
 export async function synchronizeExistingIssueBranchBeforeAutoPrCreation({ tempDir, branchName, isContinueMode, prNumber, log, formatAligned, $ }) {
@@ -703,6 +655,7 @@ export async function synchronizeExistingIssueBranchBeforeAutoPrCreation({ tempD
   const divergence = await getRemoteBranchDivergenceSnapshot({ $, tempDir, branchName });
   if (!divergence.remoteExists) {
     await log(`   ⚠️ Could not inspect origin/${branchName}: ${divergence.fetchError || 'unknown error'}`, { level: 'warning' });
+    if (divergence.remoteExists === null) throw new Error('Cannot verify existing issue branch before PR creation');
     return divergence;
   }
 
@@ -710,15 +663,19 @@ export async function synchronizeExistingIssueBranchBeforeAutoPrCreation({ tempD
 
   if (divergence.behind > 0 && divergence.ahead === 0) {
     await log(`   Fast-forwarding ${branchName} to origin/${branchName} before creating the PR bootstrap commit...`);
-    const mergeResult = await $({ cwd: tempDir })`git merge --ff-only origin/${branchName} 2>&1`;
-    if (mergeResult.code !== 0) {
+    const current = await $(probe(tempDir))`git branch --show-current`;
+    if (!completeGitOutput(current) || current.stdout.toString().trim() !== branchName) throw new Error('Cannot verify local branch before fast-forward');
+    const mergeResult = await $(probe(tempDir))`git merge --ff-only ${divergence.remoteSha}`;
+    if (!completeGitOutput(mergeResult)) {
       await log(`   ⚠️ Fast-forward failed: ${outputOf(mergeResult) || 'unknown error'}`, {
         level: 'warning',
       });
       throw new Error('Existing issue branch could not be fast-forwarded before PR creation');
     }
+    const after = await getRemoteBranchDivergenceSnapshot({ $, tempDir, branchName });
+    if (!shouldTreatPushRejectionAsRemoteSynchronized(after) || after.localSha !== divergence.remoteSha) throw new Error('Cannot verify fast-forward before PR creation');
     await log(`   ✅ Branch fast-forwarded to origin/${branchName}`);
-    return await getRemoteBranchDivergenceSnapshot({ $, tempDir, branchName });
+    return after;
   }
 
   if (divergence.behind > 0 && divergence.ahead > 0) {

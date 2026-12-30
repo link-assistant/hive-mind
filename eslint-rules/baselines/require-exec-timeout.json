@@ -87,10 +87,6 @@
     "count": 22,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
-  "src/lib/github/repositories/branch-divergence.mjs": {
-    "count": 13,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
   "src/lib/github/repositories/branch-errors.mjs": {
     "count": 6,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."

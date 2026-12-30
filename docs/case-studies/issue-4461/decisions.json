@@ -3196,6 +3196,11 @@
     "reason": "Check only the named repository and owner. Installation tokens skip invitations. An unavailable list cannot establish absence. Preserve the other independent lookup, report failed verification and keep mutations out of automatic retry loops.",
     "test": "tests/issue-4461-invitations.test.mjs"
   },
+  "src/lib/github/repositories/branch-divergence.mjs": {
+    "digest": "6516c9ad0470ec5b181068a5",
+    "reason": "Git comparison resolves both full object IDs before counting, rejects interrupted captures, malformed counts and contradictory history, and distinguishes a missing ref from an unreadable one. A rejected push can recover only when both verified tips match. An attempted fast-forward is checked against the same remote commit after merging. Incomplete fork ownership or inspection cannot authorize publication. Read failures retain sanitized guidance without changing the worktree.",
+    "test": "tests/issue-4461-divergence.test.mjs"
+  },
   "src/lib/github/repositories/branch.mjs": {
     "digest": "ae83dab0b5591324973b145d",
     "reason": "Branch creation and verification use bounded quiet Git commands and reject partial results. Copy an absent fork base by full commit ID with a create-only lease and verify the exact ref after any push outcome. A stale local tracking ref, missing source or unreadable acknowledgement cannot justify resetting local work or a second write. The real repository fixture in test-issue-1772-fork-custom-base-branch also checks an unpublished same-name commit.",

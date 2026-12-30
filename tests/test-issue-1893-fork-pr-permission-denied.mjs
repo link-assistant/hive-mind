@@ -98,21 +98,21 @@ test('shouldPushDefaultBranchToFork is case-insensitive on the owner comparison'
   assert.equal(decision.reason, 'owns-fork');
 });
 
-test('shouldPushDefaultBranchToFork falls back to pushing when user is unknown', () => {
+test('shouldPushDefaultBranchToFork skips the push when user is unknown', () => {
   const decision = shouldPushDefaultBranchToFork({
     currentUser: null,
     forkedRepo: 'skulidropek/formal-ai',
   });
-  assert.equal(decision.shouldPush, true);
+  assert.equal(decision.shouldPush, false);
   assert.equal(decision.reason, 'current-user-unknown');
 });
 
-test('shouldPushDefaultBranchToFork falls back to pushing when fork owner cannot be parsed', () => {
+test('shouldPushDefaultBranchToFork skips the push when fork owner cannot be parsed', () => {
   const decision = shouldPushDefaultBranchToFork({
     currentUser: 'konard',
     forkedRepo: 'not-a-slug',
   });
-  assert.equal(decision.shouldPush, true);
+  assert.equal(decision.shouldPush, false);
   assert.equal(decision.reason, 'fork-owner-unknown');
 });
 

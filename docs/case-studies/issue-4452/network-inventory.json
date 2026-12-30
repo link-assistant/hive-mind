@@ -619,7 +619,7 @@
   "src/lib/github/issues/close-completed-parents.mjs": "9b9ccde41980215f hosting=6 http=5 identity=2 process=1",
   "src/lib/github/issues/close-linked-issues.mjs": "fbf8275950b47a8d dependency=1 http=7 identity=3",
   "src/lib/github/issues/completion.mjs": "da8084688608ee38 http=5",
-  "src/lib/github/issues/description-edits.mjs": "eb691dbdbdf71f58 hosting=3 http=8 identity=5",
+  "src/lib/github/issues/description-edits.mjs": "05dfa61a0baa08ae hosting=3 http=8 identity=5 process=1",
   "src/lib/github/issues/issue-auto-close.mjs": "585466862fa59e65 attachment=1",
   "src/lib/github/issues/issue-link-verification.mjs": "2febfc304602df11 agent=1 dependency=2 hosting=9 http=22 identity=2 process=2",
   "src/lib/github/issues/issue-pr-ownership.mjs": "36a34e174d20a8be hosting=1",

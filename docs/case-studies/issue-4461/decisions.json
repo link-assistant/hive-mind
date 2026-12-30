@@ -3446,10 +3446,25 @@
     "reason": "Check identity, counts, dependency states, reopen events and parent requirements before closure. Send a single mutation and require observed state or matching comment before recording the result and walking further. Report uncertain writes without replay.",
     "test": "tests/close-completed-parents-3359.test.mjs"
   },
+  "src/lib/github/issues/close-linked-issues.mjs": {
+    "digest": "0d306b1dca385acc747ee010",
+    "reason": "The closing CLI rejects missing selections, invalid URLs and dates, separates usage status from failed sweep status and aggregates individual pull failures so partial closure is visible on rerun.",
+    "test": "tests/close-linked-issues-workflow-3356.test.mjs"
+  },
   "src/lib/github/issues/completion.mjs": {
     "digest": "c9337f28401c1b01c8673f2f",
     "reason": "Read paged feedback with bounded issue concurrency. A missing page, anonymous or repeated row or provider failure blocks acceptance. Expose the classified cause without returning stderr. The report remains opt-in.",
     "test": "tests/issue-4461-registry.test.mjs"
+  },
+  "src/lib/github/issues/description-edits.mjs": {
+    "digest": "008e22bbda0dc05e970b22ca",
+    "reason": "Edit discovery requires completed reads, both connections and distinct advancing cursors. A missing timestamp or GraphQL error invalidates the whole read before classifying human feedback. Session windows and bot filtering only classify complete edits.",
+    "test": "tests/description-edit-false-positive-2293.test.mjs"
+  },
+  "src/lib/github/issues/issue-auto-close.mjs": {
+    "digest": "4d10c687cc372f20a759decc",
+    "reason": "The branch classifier returns no link on unknown or ambiguous input. It infers an issue reference for the caller and cannot establish issue closure.",
+    "test": "tests/github/issue-auto-close.test.mjs"
   },
   "src/lib/github/issues/issue-link-verification.mjs": {
     "digest": "66e2e8d4996bf836ddc75f3d",
@@ -3482,14 +3497,19 @@
     "test": "tests/issue-3785-scoped-codex-config.test.mjs"
   },
   "src/lib/github/issues/youtrack-sync.mjs": {
-    "digest": "bf9490ab8959449015bbbc55",
-    "reason": "Enumerate the complete destination once per Hive scan before mutation. Denial, duplicate matches and unknown receipts fail the scan. Skip closed matches and verify open content, label and target URL.",
+    "digest": "e40a37cf374f12f52d7b6ee3",
+    "reason": "Enumerate the complete destination once per Hive scan before mutation. Denial, duplicate matches and unknown receipts fail the scan. Skip closed matches and verify open content, label and target URL. Hive formatting uses the same help wanted label as publication.",
     "test": "tests/issue-4461-youtrack.test.mjs"
   },
   "src/lib/github/linking.mjs": {
     "digest": "48dbed9e3b30194419ac10a6",
     "reason": "Review discovery rejects unsafe closing numbers and retains only representable endpoints of mentions. Bound range expansion by offset to prevent non-advancing increments, and distinguish negated phrases from provider effects.",
     "test": "tests/issue-4452-links.test.mjs"
+  },
+  "src/lib/github/logs/development-log.finalize.mjs": {
+    "digest": "104cf77ea7e0577aad2c7549",
+    "reason": "Session finalization serializes collection with a rejection handler only on the queue tail. Callers retain the original result and explicit skip or error. An unavailable optional repository path disables the branch fallback without asserting publication.",
+    "test": "tests/log-upload-failure-location-3248.test.mjs"
   },
   "src/lib/github/logs/development-log.mjs": {
     "digest": "3eb8dc830b739347541d1ab9",

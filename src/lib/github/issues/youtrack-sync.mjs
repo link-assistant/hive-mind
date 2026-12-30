@@ -158,7 +158,7 @@ export function formatIssuesForHive(githubIssues) {
     number: issue.number,
     title: issue.title,
     html_url: issue.html_url,
-    labels: issue.labels || [{ name: 'help-wanted' }],
+    labels: issue.labels || [{ name: 'help wanted' }],
     youtrackId: issue.youtrackId,
     youtrackUrl: issue.youtrackUrl,
   }));

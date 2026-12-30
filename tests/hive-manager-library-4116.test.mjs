@@ -36,7 +36,14 @@ function jsonOutput(result) {
 }
 
 test('task inspection shares report summaries, attempt windows and bounded evidence with the CLI', { timeout: 15000 }, async t => {
-  const { cwd, cli } = fixture(t);
+  const { cwd, env, cli } = fixture(t);
+  const previous = process.env.HIVE_MIND_LOG_DIR;
+  t.after(() => {
+    if (previous === undefined) delete process.env.HIVE_MIND_LOG_DIR;
+    else process.env.HIVE_MIND_LOG_DIR = previous;
+  });
+  env.HIVE_MIND_LOG_DIR = join(cwd, 'logs');
+  process.env.HIVE_MIND_LOG_DIR = env.HIVE_MIND_LOG_DIR;
   const logPath = join(cwd, 'attempt.log');
   writeFileSync(logPath, 'no rollout found for thread id (private detail)\n');
   const tasks = [{ uuid, status: 'executed', options: { isolated: 'docker' }, startTime: startedAt, endTime: finishedAt, exitCode: 137, logPath }];

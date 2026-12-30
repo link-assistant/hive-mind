@@ -128,7 +128,13 @@ const credentialFile = async (target, io, tighten = false) => {
   return { path: target, info, raw, parsed, usable: Boolean(oauth && typeof oauth === 'object' && (typeof oauth.refreshToken === 'string' ? oauth.refreshToken : oauth.accessToken)) };
 };
 
-export const readClaudeCredentialRecord = async target => (await credentialFile(target, fs))?.parsed ?? null;
+// Migration needs the raw record even when parsing failed. The limits reader
+// must distinguish that case from a missing file without quoting its contents.
+export const readClaudeCredentialRecord = async target => {
+  const record = await credentialFile(target, fs);
+  if (record && (!record.parsed || typeof record.parsed !== 'object' || Array.isArray(record.parsed))) throw new SyntaxError('Invalid Claude credential record');
+  return record?.parsed ?? null;
+};
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 

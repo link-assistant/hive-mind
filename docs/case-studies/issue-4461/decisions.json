@@ -813,8 +813,8 @@
     "test": "tests/antigravity-4243.test.mjs"
   },
   "src/lib/agents/claude/auth/authority.mjs": {
-    "digest": "70ffc6a04de4d655805b4cd6",
-    "reason": "Claude refresh respects the native lock deadline, checks directory generations and removes only empty locks. Bound reads to single-link regular files and verify moves by identity, content and source absence before accepting even a lost acknowledgement. Conflicts keep both copies, same-time backups are unique. Quota lookup may reuse an established authority on conflict or contention only. Other failures stop selection and require repair. Filesystem checks assume cooperating native writers.",
+    "digest": "e0c8aa2cd37d6c8fe20e37b5",
+    "reason": "Claude refresh respects the native lock deadline, checks directory generations and removes only empty locks. Bound reads to single-link regular files and verify moves by identity, content and source absence before accepting even a lost acknowledgement. Conflicts keep both copies, same-time backups are unique. Quota lookup may reuse an established authority on conflict or contention only. Other failures stop selection and require repair. Filesystem checks assume cooperating native writers. The standalone limits reader distinguishes an absent record from an invalid one by throwing a constant SyntaxError on malformed content. The issue-3739 sanitization regression verifies that verbose logs expose the error class alone.",
     "test": "tests/issue-3785-claude-default-authority.test.mjs"
   },
   "src/lib/agents/claude/auth/docker.mjs": {

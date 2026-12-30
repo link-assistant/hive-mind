@@ -27,8 +27,8 @@ export const SERVER_TOOL_PRICING_USD = Object.freeze({
 });
 
 /**
- * Returns the per-request USD price for a server-side tool, or 0 if unknown.
+ * Returns the per-request USD price for a server-side tool, or null if unknown.
  * @param {string} tool - canonical tool name (e.g. "web_search")
  * @returns {number} per-request price in USD
  */
-export const getServerToolPrice = tool => SERVER_TOOL_PRICING_USD[tool]?.costPerRequest || 0;
+export const getServerToolPrice = tool => SERVER_TOOL_PRICING_USD[tool]?.costPerRequest ?? null;

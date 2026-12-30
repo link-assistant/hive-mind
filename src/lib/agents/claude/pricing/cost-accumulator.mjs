@@ -144,6 +144,10 @@ export const hasCumulativeAnthropicCost = () => cumulativeAnthropicCostUSD > 0;
 export const captureAnthropicResultCost = async ({ data, model, log }) => {
   const cost = data?.total_cost_usd;
   if (cost === undefined || cost === null) return null;
+  if (!Number.isFinite(cost) || cost < 0) {
+    await log('Anthropic returned an invalid cost. The charge is unverified.', { level: 'warn' });
+    return null;
+  }
   const servedPrice = lookupServedModelPrice(model); // Issue #3279: the served model's price, not the client's
   if (servedPrice) {
     await log(`💰 Ignoring Anthropic cost $${cost.toFixed(6)} reported for ${model} (served by ${servedPrice.provider}${servedPrice.free ? ', free' : ''})`, { verbose: true });

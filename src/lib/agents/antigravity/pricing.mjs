@@ -69,6 +69,7 @@ export const calculateAntigravityPricing = async (selector, usage) => {
 
   const modelId = antigravityModelId(selector);
   if (usage.inputTokens == null || usage.outputTokens == null) return { modelId, tokenUsage: usage, totalCostUSD: null, error: 'Incomplete token usage' };
+  if ([usage.inputTokens, usage.outputTokens, tokenUsage.thinkingTokens, tokenUsage.cacheReadTokens].some(count => !Number.isSafeInteger(count) || count < 0)) return { modelId, tokenUsage: usage, totalCostUSD: null, error: 'Invalid token usage' };
   const modelInfo = modelId === 'auto' ? null : await fetchModelInfo(modelId, { preferredProviderIds: ['google'] });
   const base = {
     modelId: modelInfo?.canonical_model_id || modelInfo?.id || modelId,
@@ -89,14 +90,14 @@ export const calculateAntigravityPricing = async (selector, usage) => {
     cacheRead: [tokenUsage.cacheReadTokens, cost.cache_read],
     reasoning: [reasoning, cost.reasoning ?? cost.output],
   };
-  if (Object.values(components).some(([tokens, rate]) => tokens > 0 && !Number.isFinite(rate))) {
+  if (Object.values(components).some(([tokens, rate]) => tokens > 0 && (!Number.isFinite(rate) || rate < 0))) {
     return { ...base, error: 'A reported token type has no rate in models.dev' };
   }
   const breakdown = Object.fromEntries(
     Object.entries(components).map(([key, [tokens, rate]]) => [
       key,
       new Decimal(tokens)
-        .mul(rate ?? 0)
+        .mul(tokens ? rate : 0)
         .div(1_000_000)
         .toNumber(),
     ])

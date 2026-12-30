@@ -2,19 +2,18 @@
 
 /**
  * Issue #1710: Per-model cost calculation extracted from lib/agents/tools/claude.mjs to
- * keep that file under the 1500-line repo cap. Behaviour is unchanged from
- * the previous in-place implementation.
+ * keep that file under the 1500-line repo cap. Unpriced usage has no total.
  */
 import Decimal from 'decimal.js-light';
 import { SERVER_TOOL_PRICING_USD } from '../pricing/server-tool-pricing.mjs';
 
-const getCacheWrite5mPrice = cost => cost.cache_write_5m ?? cost.cache_write ?? 0;
+const getCacheWrite5mPrice = cost => cost.cache_write_5m ?? cost.cache_write;
 
 const getCacheWrite1hPrice = (cost, cacheWrite5mPrice) => {
   if (cost.cache_write_1h !== undefined && cost.cache_write_1h !== null) return cost.cache_write_1h;
-  if (cost.input) return new Decimal(cost.input).mul(2).toNumber();
-  if (cacheWrite5mPrice) return new Decimal(cacheWrite5mPrice).mul(1.6).toNumber();
-  return 0;
+  if (Number.isFinite(cost.input)) return new Decimal(cost.input).mul(2).toNumber();
+  if (Number.isFinite(cacheWrite5mPrice)) return new Decimal(cacheWrite5mPrice).mul(1.6).toNumber();
+  return null;
 };
 
 /**
@@ -31,13 +30,32 @@ const getCacheWrite1hPrice = (cost, cacheWrite5mPrice) => {
  * @param {Object} usage - per-model usage entry
  * @param {Object|null} modelInfo - model-info shape (includes `cost` map)
  * @param {boolean} [includeBreakdown=false] - return `{ total, breakdown }` when true
- * @returns {number|{total: number, breakdown: Object}}
+ * @returns {number|null|{total: number|null, breakdown: Object|null}}
  */
 export const calculateModelCost = (usage, modelInfo, includeBreakdown = false) => {
-  if (!modelInfo || !modelInfo.cost) {
-    return includeBreakdown ? { total: 0, breakdown: null } : 0;
-  }
+  const unknown = includeBreakdown ? { total: null, breakdown: null } : null;
+  if (!modelInfo?.cost || !usage) return unknown;
+  const counts = [usage.inputTokens, usage.outputTokens, usage.cacheReadTokens, usage.cacheCreationTokens, usage.cacheCreation5mTokens, usage.cacheCreation1hTokens, usage.webSearchRequests];
+  if (counts.some(value => value != null && (!Number.isSafeInteger(value) || value < 0))) return unknown;
   const cost = modelInfo.cost;
+  const explicitCacheWrite5mTokens = usage.cacheCreation5mTokens || 0;
+  const explicitCacheWrite1hTokens = usage.cacheCreation1hTokens || 0;
+  const explicitCacheWriteTokens = explicitCacheWrite5mTokens + explicitCacheWrite1hTokens;
+  const cacheWriteTokens = Math.max(usage.cacheCreationTokens || 0, explicitCacheWriteTokens);
+  const hasCacheWriteTtlSplit = explicitCacheWriteTokens > 0;
+  const unsplitCacheWriteTokens = hasCacheWriteTtlSplit ? Math.max(0, cacheWriteTokens - explicitCacheWriteTokens) : cacheWriteTokens;
+  const cacheWrite5mTokens = hasCacheWriteTtlSplit ? explicitCacheWrite5mTokens + unsplitCacheWriteTokens : cacheWriteTokens;
+  const cacheWrite1hTokens = hasCacheWriteTtlSplit ? explicitCacheWrite1hTokens : 0;
+  const cacheWrite5mPrice = getCacheWrite5mPrice(cost);
+  const cacheWrite1hPrice = getCacheWrite1hPrice(cost, cacheWrite5mPrice);
+  const rates = [
+    [usage.inputTokens, cost.input],
+    [usage.outputTokens, cost.output],
+    [usage.cacheReadTokens, cost.cache_read],
+    [cacheWrite5mTokens, cacheWrite5mPrice],
+    [cacheWrite1hTokens, cacheWrite1hPrice],
+  ];
+  if (rates.some(([tokens, rate]) => tokens > 0 && (!Number.isFinite(rate) || rate < 0))) return unknown;
   const million = new Decimal(1000000);
   const breakdown = {
     input: { tokens: 0, costPerMillion: 0, cost: 0 },
@@ -59,19 +77,15 @@ export const calculateModelCost = (usage, modelInfo, includeBreakdown = false) =
       cost: new Decimal(usage.inputTokens).div(million).mul(new Decimal(cost.input)).toNumber(),
     };
   }
-  const explicitCacheWrite5mTokens = usage.cacheCreation5mTokens || 0;
-  const explicitCacheWrite1hTokens = usage.cacheCreation1hTokens || 0;
-  const explicitCacheWriteTokens = explicitCacheWrite5mTokens + explicitCacheWrite1hTokens;
-  const cacheWriteTokens = Math.max(usage.cacheCreationTokens || 0, explicitCacheWriteTokens);
-  const hasCacheWriteTtlSplit = explicitCacheWriteTokens > 0;
-  const unsplitCacheWriteTokens = hasCacheWriteTtlSplit ? Math.max(0, cacheWriteTokens - explicitCacheWriteTokens) : cacheWriteTokens;
-  const cacheWrite5mTokens = hasCacheWriteTtlSplit ? explicitCacheWrite5mTokens + unsplitCacheWriteTokens : cacheWriteTokens;
-  const cacheWrite1hTokens = hasCacheWriteTtlSplit ? explicitCacheWrite1hTokens : 0;
-  const cacheWrite5mPrice = getCacheWrite5mPrice(cost);
-  const cacheWrite1hPrice = getCacheWrite1hPrice(cost, cacheWrite5mPrice);
-  if (cacheWriteTokens && (cacheWrite5mPrice || cacheWrite1hPrice)) {
-    const cacheWrite5mCost = new Decimal(cacheWrite5mTokens).div(million).mul(new Decimal(cacheWrite5mPrice)).toNumber();
-    const cacheWrite1hCost = new Decimal(cacheWrite1hTokens).div(million).mul(new Decimal(cacheWrite1hPrice)).toNumber();
+  if (cacheWriteTokens) {
+    const cacheWrite5mCost = new Decimal(cacheWrite5mTokens)
+      .div(million)
+      .mul(new Decimal(cacheWrite5mTokens ? cacheWrite5mPrice : 0))
+      .toNumber();
+    const cacheWrite1hCost = new Decimal(cacheWrite1hTokens)
+      .div(million)
+      .mul(new Decimal(cacheWrite1hTokens ? cacheWrite1hPrice : 0))
+      .toNumber();
     const cacheWriteCost = new Decimal(cacheWrite5mCost).plus(new Decimal(cacheWrite1hCost)).toNumber();
     breakdown.cacheWrite = {
       tokens: cacheWriteTokens,
@@ -114,6 +128,7 @@ export const calculateModelCost = (usage, modelInfo, includeBreakdown = false) =
     };
   }
   const totalCost = new Decimal(breakdown.input.cost).plus(breakdown.cacheWrite.cost).plus(breakdown.cacheRead.cost).plus(breakdown.output.cost).plus(breakdown.webSearch.cost).toNumber();
+  if (!Number.isFinite(totalCost)) return unknown;
   if (includeBreakdown) {
     return {
       total: totalCost,

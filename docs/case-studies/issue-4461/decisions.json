@@ -1591,6 +1591,11 @@
     "reason": "Keep supported headless event framing, provider settings and quota detection. Failed requests and missing usage cannot manufacture a successful assistant response.",
     "test": "tests/antigravity-4243.test.mjs"
   },
+  "src/lib/agents/antigravity/pricing.mjs": {
+    "digest": "49f1bf0c990af16e7c8970b8",
+    "reason": "Use completed step deltas after cumulative snapshots. Missing plan or worker usage, an invalid count or rate, or an unknown selector yields an unknown estimate. Only the served model registry establishes free service independently of usage.",
+    "test": "tests/issue-4461-pricing.test.mjs"
+  },
   "src/lib/agents/antigravity/runtime.mjs": {
     "digest": "79ee92ac932008e95ceacff3",
     "reason": "Keep supported headless event framing, provider settings and quota detection. Failed requests and missing usage cannot manufacture a successful assistant response.",
@@ -1621,6 +1626,16 @@
     "reason": "Resolve native NFC configuration and credential selectors independently. A present empty selector pins the conventional store. An admitted identity without its selector refuses before reuse.",
     "test": "tests/issue-3785-router-claude-paths.test.mjs"
   },
+  "src/lib/agents/claude/pricing/cost-accumulator.mjs": {
+    "digest": "9ea1f2c187ac29f4e26a659d",
+    "reason": "Seed prior Anthropic cost once per resume scope. A missing or invalid result supplies no charge. Warn for invalid values. Preserve failed-turn fallback separately from success and ignore the vendor report for a registered served model.",
+    "test": "tests/issue-4461-pricing.test.mjs"
+  },
+  "src/lib/agents/claude/pricing/server-tool-pricing.mjs": {
+    "digest": "17c0ee3c10421ff493cda9fd",
+    "reason": "Only explicitly priced server tools have a known rate. Unknown tools return null. Keep an explicit zero for web fetch and bill searches separately from tokens.",
+    "test": "tests/issue-4461-pricing.test.mjs"
+  },
   "src/lib/agents/claude/prompt-cache.mjs": {
     "digest": "bdf9aa6e1bc7fbe2438ad598",
     "reason": "Claude launch accepts only native 5m and 1h TTLs independently. Invalid optional values use the documented one-hour default and the global five-minute opt-out is forwarded.",
@@ -1642,9 +1657,19 @@
     "test": "tests/issue-3785-repository-agent-config.test.mjs"
   },
   "src/lib/agents/claude/runtime/budget-stats.mjs": {
-    "digest": "a36cce79c414bf49253847bc",
-    "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup.",
+    "digest": "5763b8ab0715b2a5cab53d5a",
+    "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup. Warn about unreadable session records. Preserve the provider observation for tracing but prevent a partial turn from pricing the full transcript.",
     "test": "tests/bot-import-closure-3206.test.mjs"
+  },
+  "src/lib/agents/claude/runtime/cost.mjs": {
+    "digest": "48090501defd6039c807e9cd",
+    "reason": "Decimal estimates require a nonnegative price for each used component. Retain documented TTL conversion and explicit free rates. Invalid counts, missing prices and overflow return null without a misleading breakdown.",
+    "test": "tests/issue-4461-pricing.test.mjs"
+  },
+  "src/lib/agents/claude/runtime/model-utils.mjs": {
+    "digest": "05eb93e0c2e3551f1ce0ea9d",
+    "reason": "Explicit selectors retain their spelling and native rolling aliases remain rolling. A router outage warns before a bundled fallback, whereas a verified catalogue without the family rejects selection. Unknown image support cannot authorize a vision-only request.",
+    "test": "tests/issue-2290-dynamic-model-support.test.mjs"
   },
   "src/lib/agents/claude/runtime/print-turn.mjs": {
     "digest": "a8137938101bd75f4a836544",
@@ -1661,6 +1686,11 @@
     "removed": true,
     "reason": "The standalone shebang rewrite and restoration copied or changed the upstream executable resolved from PATH. Retire both writes and leave existing backups untouched. The public status command remains read-only.",
     "test": "tests/upstream-agents.mjs"
+  },
+  "src/lib/agents/claude/runtime/session-tokens.mjs": {
+    "digest": "45836984c9fa57aace2f13d4",
+    "reason": "Optional missing transcripts return null. Access, stream or parsing failures cannot authorize a complete bill. Track damaged records separately from duplicates. A missing price keeps totals unknown unless a valid provider observation covers the same usage.",
+    "test": "tests/issue-4461-pricing.test.mjs"
   },
   "src/lib/agents/claude/runtime/session-transcript-repair.mjs": {
     "digest": "5f9475e25894f095eb798e49",

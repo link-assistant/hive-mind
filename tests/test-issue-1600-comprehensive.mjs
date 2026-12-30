@@ -189,14 +189,14 @@ test('PR#1621 Haiku cost matches $0.238188', () => {
   assert.strictEqual(new Decimal(result.total).toFixed(6), expected.toFixed(6));
 });
 
-test('calculateModelCost returns 0 when no model info', () => {
+test('calculateModelCost returns null when no model info', () => {
   const result = calculateModelCost({ inputTokens: 1000 }, null);
-  assert.strictEqual(result, 0);
+  assert.strictEqual(result, null);
 });
 
-test('calculateModelCost returns 0 when no cost data', () => {
+test('calculateModelCost returns null when no cost data', () => {
   const result = calculateModelCost({ inputTokens: 1000 }, { name: 'test' });
-  assert.strictEqual(result, 0);
+  assert.strictEqual(result, null);
 });
 
 test('calculateModelCost handles all-zero usage', () => {

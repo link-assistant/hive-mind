@@ -197,7 +197,7 @@ export async function resumeSessionsOnLaunch({ resumeTrackedSessions, reconcileI
  *
  * @returns {(signal: string) => Promise<void>}
  */
-export function createShutdownHandler({ logger, getActiveSessionCount, verbose = false, onShutdown, cleanup, bot, processImpl = process, consoleImpl = console } = {}) {
+export function createShutdownHandler({ logger, getActiveSessionCount, verbose = false, onShutdown, cleanup, strictCleanup = false, bot, processImpl = process, consoleImpl = console } = {}) {
   return async function handleShutdownSignal(signal) {
     if (typeof onShutdown === 'function') onShutdown();
     try {
@@ -212,20 +212,12 @@ export function createShutdownHandler({ logger, getActiveSessionCount, verbose =
       /* a logging failure must never block shutdown */
     }
     if (verbose) consoleImpl.log(`[VERBOSE] Signal: ${signal}, PID: ${processImpl.pid}, PPID: ${processImpl.ppid}`);
-    let cleanupResult;
-    try {
-      if (typeof cleanup === 'function') cleanupResult = cleanup();
-    } catch {
-      /* cleanup is best-effort during shutdown */
-    }
-    try {
-      if (bot && typeof bot.stop === 'function') bot.stop(signal);
-    } finally {
-      try {
-        await cleanupResult;
-      } catch {
-        /* asynchronous cleanup is best-effort too */
-      }
-    }
+    // Start both immediately. Even a synchronous checkpoint failure must
+    // leave the poller stopped, and a poll failure must not abandon a write.
+    const flush = async () => typeof cleanup === 'function' && cleanup();
+    const stop = async () => typeof bot?.stop === 'function' && bot.stop(signal);
+    const [checkpoint, polling] = await Promise.allSettled([flush(), stop()]);
+    if (polling.status === 'rejected') throw polling.reason;
+    if (strictCleanup && checkpoint.status === 'rejected') throw checkpoint.reason;
   };
 }

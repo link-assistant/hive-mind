@@ -43,9 +43,9 @@
     "test": "tests/issue-2838-container-budget.test.mjs"
   },
   "src/cli/telegram-bot.mjs": {
-    "digest": "815d74a7664b5f2b45b88f8f",
-    "reason": "Acknowledge all solve aliases before slow preflight and preserve the Docker inventory selection tested in issue-2917-docker. Only confirmed queue receipts move to queue handling.",
-    "test": "tests/issue-4193-admission.test.mjs"
+    "digest": "0139f2049de4b87a84b03a06",
+    "reason": "Acknowledge aliases before slow admission and retain Docker selection. On supervised shutdown report a failed final queue checkpoint to the controller. The checkpoint is exercised by test-issue-4143-state-recovery.test.mjs.",
+    "test": "tests/issue-4452-controller.test.mjs"
   },
   "src/codex-state/limit-recovery.mjs": {
     "digest": "d4ab8290faa670d8e2f54413",
@@ -66,6 +66,11 @@
     "digest": "69ffefccaaee25c4d6cbee95",
     "reason": "Allow host-only secondary lookup indexes. Refuse missing or modified constraints, unknown ledger fields and unfinished SQLx migrations.",
     "test": "tests/issue-4461-index.test.mjs"
+  },
+  "src/hive-manager/maintenance/controller.mjs": {
+    "digest": "0d6f188f771b801d2a2343ab",
+    "reason": "Treat a crash during drain as a failed transfer and restore the selected release after the old poller exits.",
+    "test": "tests/issue-4452-controller.test.mjs"
   },
   "src/hive-manager/task/apply-start-command-fixes.sh": {
     "digest": "36eb94220b673e5cf1c3bdf4",
@@ -441,6 +446,11 @@
     "reason": "Check archive and retired identities by business connection and preserve legacy tombstones whose connection was never recorded.",
     "test": "tests/issue-4452-traffic.test.mjs"
   },
+  "src/lib/telegram/state/instance-state.mjs": {
+    "digest": "3de98822b13dd210c6764374",
+    "reason": "Require the final queue write to succeed on a supervised transfer and retain best-effort shutdown for standalone bots.",
+    "test": "tests/test-issue-4143-state-recovery.test.mjs"
+  },
   "src/lib/telegram/state/intake-client.mjs": {
     "digest": "5e8514710a3a0be0026733e9",
     "reason": "Keep business reply routing independent. Finish prior notices after peer discovery and report withheld authentication input even on silent deferral.",
@@ -450,6 +460,11 @@
     "digest": "9023b059bc4166de8ef716ab",
     "reason": "Allow delayed preflight only on its lease and never replay ambiguous launches. Preserve per-target reservations. Scope receipt uniqueness, edits and migration to their business connection so separate conversations cannot cancel or suppress work.",
     "test": "tests/issue-4452-traffic.test.mjs"
+  },
+  "src/lib/telegram/state/lifecycle.mjs": {
+    "digest": "95eede559988ba690d316a12",
+    "reason": "Start poll shutdown even on a failed checkpoint and observe both promises before returning the result to the supervisor.",
+    "test": "tests/test-issue-4143-state-recovery.test.mjs"
   },
   "src/recovery/evidence-file.mjs": {
     "digest": "bd6021ff01eb34071c189d44",

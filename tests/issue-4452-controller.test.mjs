@@ -302,3 +302,37 @@ test('private helpers expose only selected exact versions and verify their packa
     /mismatch/
   );
 });
+
+test('a controller that exits unsuccessfully while draining cannot authorize a candidate', { timeout: 15000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'drain-'));
+  await writeFile(dir + '/package.json', '{"version":"1.0.0"}');
+  await writeFile(dir + '/state', JSON.stringify({ active: ['worker'], queue: ['waiting'], failCheckpoint: true }));
+  const controller = createController({
+    dir,
+    base: dir,
+    deadline: 4000,
+    install: async (_, version) => version,
+    check: async () => {},
+    launch: file => fork(new URL('../experiments/issue-4452-controller.mjs', import.meta.url), [dir, file.startsWith(dir) ? '1.0.0' : file.split('/')[0]], { execArgv: [] }),
+  });
+  t.after(async () => {
+    await controller.shutdown();
+    await rm(dir, { recursive: true, force: true });
+  });
+  await controller.boot();
+  await assert.rejects(controller.operate('apply', '2.0.0'), /draining/);
+  const status = controller.status();
+  assert.equal(status.diagnosis.causes[0].exitCode, 75);
+  assert.equal(status.diagnosis.restored, '1.0.0');
+  assert.equal(status.running.version, '1.0.0');
+  assert.equal(status.healthy, true);
+  const owners = (await readFile(dir + '/owners', 'utf8'))
+    .trim()
+    .split('\n')
+    .map(line => JSON.parse(line));
+  assert.deepEqual(
+    owners.map(o => o.version),
+    ['1.0.0', '1.0.0']
+  );
+  assert.deepEqual(owners[1], owners[0]);
+});

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { diagnoseFailure } from '../lib/runtime/errors/diagnosis.mjs';
 import { taskKey, taskOperation } from '../lib/sessions/task-operation.mjs';
 import { buildUrl } from '../lib/git-hosting/hosts.mjs';
 import { loadTelegramConfiguration, moveTelegramSecretsOffArgv } from '../lib/telegram/private-configuration.mjs';
@@ -1288,6 +1289,7 @@ const stopSolveQueue = () => {
 // in lib/telegram/state/lifecycle.mjs; the timer/flag mutations stay here via the closures
 // (issue #1240: still abort the retry loop on the way out).
 const handleShutdownSignal = createShutdownHandler({
+  strictCleanup: supervised,
   logger: botLogger,
   getActiveSessionCount,
   verbose: VERBOSE,
@@ -1303,12 +1305,15 @@ const handleShutdownSignal = createShutdownHandler({
     mergedPullRequestSweeper?.stop();
     heartbeat.stop();
     stopSolveQueue();
-    return instanceState?.stop(); // #4143: queued tasks stay for the next instance
+    return instanceState?.stop({ strict: supervised }); // #4143: queued tasks stay for the next instance
   },
 });
 const stopBot = signal => {
   if (isShuttingDown) return;
-  return handleShutdownSignal(signal).catch(error => console.error(`[telegram-bot] Could not stop polling: ${error.message}`));
+  return handleShutdownSignal(signal).catch(error => {
+    if (supervised) process.exitCode = 1;
+    console.error(diagnoseFailure('Telegram shutdown', error).message);
+  });
 };
 
 process.once('SIGINT', () => {

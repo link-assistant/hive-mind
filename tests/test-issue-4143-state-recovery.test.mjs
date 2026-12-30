@@ -444,3 +444,25 @@ test('corrupt codec references and unsupported state versions fail closed', asyn
   );
   assert.match(await fs.readFile(store.paths.lino, 'utf8'), /version 99/);
 });
+
+test('supervised shutdown reports failed final writes after stopping polling', { timeout: 10000 }, async t => {
+  const { store } = await setup(t);
+  let fail = false;
+  const instance = createBotInstanceState({
+    store: {
+      ...store,
+      async update(...args) {
+        if (fail) throw new Error('checkpoint store unavailable');
+        return store.update(...args);
+      },
+    },
+    intervalMs: 60000,
+    log: quiet,
+  });
+  await instance.start({});
+  fail = true;
+  let stopped;
+  const handle = createShutdownHandler({ logger: { event: quiet }, strictCleanup: true, cleanup: () => instance.stop({ strict: true }), bot: { stop: signal => (stopped = signal) } });
+  await assert.rejects(handle('SIGTERM'), /checkpoint store unavailable/);
+  assert.equal(stopped, 'SIGTERM');
+});

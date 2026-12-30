@@ -65,7 +65,7 @@ export function createController({ dir, base, args = [], install = stage, check 
     await rename(journal + '.tmp', journal);
     selection = next;
   };
-  const wait = (worker, ready) =>
+  const wait = (worker, ready, handover = false) =>
     new Promise((resolve, reject) => {
       const finish = reason => {
         clearTimeout(timer);
@@ -77,7 +77,11 @@ export function createController({ dir, base, args = [], install = stage, check 
       };
       const timer = setTimeout(() => finish('Controller deadline exceeded'), deadline);
       const failed = cause => finish(new Error('Controller process failed', { cause }));
-      const exit = (exitCode, signal) => finish(ready ? Object.assign(new Error('Controller exited during startup'), { exitCode, signal }) : null);
+      const exit = (exitCode, signal) => {
+        if (ready || (handover && exitCode !== 0)) {
+          finish(Object.assign(new Error(ready ? 'Controller exited during startup' : 'Controller exited before a clean handover'), { exitCode, signal }));
+        } else finish();
+      };
       const message = m => {
         if (m?.type === 'busy') finish(m.reason ? 'Controller retained ownership. ' + m.reason : 'Controller busy. Retry after dispatch or monitoring settles.');
         else if (ready && healthy(worker)) finish();
@@ -111,7 +115,7 @@ export function createController({ dir, base, args = [], install = stage, check 
     if (!child) return;
     const worker = child;
     if (handover && !worker.connected) throw new Error('Controller disconnected');
-    const exited = wait(worker, false);
+    const exited = wait(worker, false, handover);
     if (handover && worker.connected)
       worker.send('handover', err => {
         if (err && child === worker) worker.emit('error', err);
@@ -164,7 +168,9 @@ export function createController({ dir, base, args = [], install = stage, check 
     } catch (e) {
       diagnosis = diagnoseFailure('Controller ' + phase, e);
       error = diagnosis.message;
-      if (switched && !closing) {
+      // A failed drain can leave the selected release without a poll owner.
+      // A busy or disconnected worker that is still alive retains ownership.
+      if (!closing && (switched || (phase === 'draining' && !child))) {
         phase = 'restoring';
         try {
           await stop();

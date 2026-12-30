@@ -428,12 +428,17 @@ export function createBotInstanceState({ store, env = process.env, verbose = fal
     tick,
     checkpointCurrent: () => ready && !stopped && collect().signature === lastSignature,
     /** Final write with `stoppedAt`; queued tasks stay for the next instance. */
-    async stop() {
+    async stop({ strict = false } = {}) {
       stopped = true;
       stopListening?.();
       if (timer) clearInterval(timer);
       timer = null;
       if (running) await running;
+      if (strict) {
+        const result = await publish({ final: true });
+        if (!result?.state) throw new Error('Final queue checkpoint unavailable');
+        return result;
+      }
       return publish({ final: true }).catch(error => log(`⚠️ Could not write the final instance state: ${error.message}`));
     },
     /** Wrap the chat-stop checks so a draining instance rejects new tasks in every chat. */

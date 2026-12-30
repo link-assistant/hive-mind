@@ -10,6 +10,7 @@ await appendFile(dir + '/owners', JSON.stringify({ version, ...state }) + '\n');
 process.on('message', async msg => {
   if (msg === 'handover') {
     await unlink(owner);
+    if (state.failCheckpoint) process.exitCode = 75;
     process.disconnect();
   }
 });

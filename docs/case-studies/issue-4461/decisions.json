@@ -1970,8 +1970,8 @@
   },
   "src/lib/automation/automation-stop-reporting.mjs": {
     "digest": "48b3507cda7eb075b6a50fcb",
-    "reason": "Bound restart attempts after unstarted checks and avoid suggesting a code repair for runner capacity failures. Keep reopening instructions specific to verified closure and separate dependency evidence from labels.",
-    "test": "tests/issue-4461-merge.test.mjs"
+    "reason": "Bound restart attempts after unstarted checks and avoid suggesting a code repair for runner capacity failures. Keep reopening instructions specific to verified closure and separate dependency evidence from labels. After the caller reconciles held notices, verify the new write against the target and text. Return failed delivery separately from the original stop and never retry an ambiguous write blindly.",
+    "test": "tests/issue-4461-merge-notice.test.mjs"
   },
   "src/lib/automation/billing-limit-stop.mjs": {
     "digest": "547d5ead5a3926ba3c17260a",
@@ -2877,9 +2877,9 @@
     "test": "tests/hive-manager-auth-4095.test.mjs"
   },
   "src/lib/github/merge/auto-merge-attempt.mjs": {
-    "digest": "1150ae560526f2afeb3eea44",
-    "reason": "A CI stop or unverified revision blocks the attempt. Restore a rejected draft once only after a definite refusal. Check the same revision again, stop on uncertain results and warn if the merge notice fails. Merge notice verification is shared with the watch loop. Use post-CI issue state and propagate the prerequisite option through draft recovery.",
-    "test": "tests/issue-4461-merge.test.mjs"
+    "digest": "d8c8cd54ef8584465fe27c1c",
+    "reason": "A CI stop or unverified revision blocks the attempt. Restore a rejected draft once only after a definite refusal. Check the same revision again, stop on uncertain results and warn if the merge notice fails. Merge notice verification is shared with the watch loop. Use post-CI issue state and propagate the prerequisite option through draft recovery. Check all pages before attaching a new held notice. A prior matching status is reconciled by ID. On ambiguity log a warning and stop without another write.",
+    "test": "tests/issue-4461-merge-notice.test.mjs"
   },
   "src/lib/github/merge/auto-merge-helpers.mjs": {
     "digest": "e177452bbe776b94e21e5476",
@@ -2887,9 +2887,9 @@
     "test": "tests/issue-4461-review-reads.test.mjs"
   },
   "src/lib/github/merge/auto-merge-ready-comment.mjs": {
-    "digest": "c1f3e2bd777d41fa90e8ab78",
-    "reason": "Readiness depends on the current holds, status post acknowledgement and session state. A failed receipt leaves the state available for reconciliation. An uncertain notice after a verified merge emits a warning and never repeats the write.",
-    "test": "tests/issue-4082-review-gate.test.mjs"
+    "digest": "4efd374a1525ad35db97cf28",
+    "reason": "Readiness depends on the current holds, status post acknowledgement and session state. A failed receipt leaves the state available for reconciliation. An uncertain notice after a verified merge emits a warning and never repeats the write. Reconcile readiness and merged notices by current author before writing. A failed receipt keeps readiness unconfirmed and warns after a verified merge without repeating the merge.",
+    "test": "tests/issue-4461-merge-notice.test.mjs"
   },
   "src/lib/github/merge/auto-merge-review-gate.mjs": {
     "digest": "d79abec530e6a71aadff3fd9",
@@ -2930,6 +2930,11 @@
     "digest": "9eb36240c5d366ffce362901",
     "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression. Require complete workflow inventories for branch and revision lookups, escape the branch filter and propagate failed default-branch reads to strict gate callers. Reject a changed CI revision before writing. A failed reply, queued merge or mismatched head, base or merge commit requires a fresh host read before closing issues. A confirmed write wins over reply loss with a diagnostic. Validate paginated Actions inventory before filtering active rows. The merge driver tests repository workflow and external check interaction. test-billing-limit-detection exercises bounded argv reads for repository visibility and paged Actions jobs and annotation evidence. Denial, stale run or head, and incomplete pages cannot establish public visibility or full billing coverage. Non-GitHub hosts skip this Actions-specific probe. Recheck orders against the issue snapshot and paginated session summaries before the pinned write. Unverified orders prevent mutation.",
     "test": "tests/issue-4461-merge.test.mjs"
+  },
+  "src/lib/github/merge/reconcile-notice.mjs": {
+    "digest": "3d808b68ff76cf202145bec5",
+    "reason": "Merge reporting owns the scoped paginated read, identity check and bounded reread. Unknown authors, moved targets, changed bodies or lost edit receipts stop the write path. Keep the attached log and never fall back to a second send after an uncertain update.",
+    "test": "tests/issue-4461-merge-notice.test.mjs"
   },
   "src/lib/github/merge/unsafe-merge.mjs": {
     "digest": "c345bf2edd3e637f163d5a63",

@@ -1,0 +1,44 @@
+import { conversationPath, currentHost } from '../../git-hosting/context.mjs';
+import { quietProbe } from '../../runtime/quiet-probe.mjs';
+import { isCommentByCurrentIdentity, resolveCommentAuthorLogins } from '../auth/identity.mjs';
+import { AUTO_MERGE_BLOCKED_MARKER, READY_FOR_REVIEW_MARKER, READY_TO_MERGE_MARKER, SOLUTION_DRAFT_LOG_MARKER, readCommentPages } from '../comments/tool-comments.mjs';
+
+const headings = [`## ⚠️ ${AUTO_MERGE_BLOCKED_MARKER}: this pull request is ready`, `## ⚠️ ${AUTO_MERGE_BLOCKED_MARKER}: resolve the blockers below`, `## 🟡 ${READY_FOR_REVIEW_MARKER} — blocked by `, `## ✅ ${READY_TO_MERGE_MARKER}\n\nThis pull request is now ready to be merged`];
+const generated = row => headings.some(prefix => row.body.startsWith(prefix));
+function attachedLog(body) {
+  const start = body.search(/\r?\n\r?\n## [^\n]*Solution Draft Log/);
+  if (start < 0) return '';
+  const suffix = body.slice(start);
+  return suffix.includes(SOLUTION_DRAFT_LOG_MARKER) ? suffix : '';
+}
+
+// null is a confirmed absence. A failed or raced edit must never cause a
+// second notification. The list endpoint scopes IDs to this PR, then read
+// the individual target again before replacing its generated status.
+export async function reconcileNotice(post, options) {
+  const { $, owner, repo, targetNumber, body } = options;
+  if (!$ || !targetNumber) return null;
+  try {
+    const rows = await readCommentPages($, probe => probe`gh api ${conversationPath(owner, repo, targetNumber)} --paginate --slurp`);
+    if (rows.some(row => typeof row.body !== 'string' || row.errors || row.error)) throw new Error('Incomplete comment history');
+    if (!rows.some(generated)) return null;
+    const authors = await resolveCommentAuthorLogins({ $, env: {} });
+    if (!authors?.length) throw new Error('Unknown author');
+    const previous = rows.findLast(row => generated(row) && isCommentByCurrentIdentity(row, authors));
+    if (!previous) return null;
+    const { id } = previous;
+    if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) throw new Error('Invalid comment ID');
+    const path = conversationPath(owner, repo, targetNumber, 'pull', id);
+    const read = await quietProbe($, { signal: AbortSignal.timeout(10000) })`gh api ${path}`;
+    if (read.code !== 0) throw new Error('Comment unreadable');
+    const row = JSON.parse(read.stdout.toString());
+    if (row?.id !== id || row.body !== previous.body || row.errors || row.error || !isCommentByCurrentIdentity(row, authors)) throw new Error('Comment changed');
+    if (currentHost().name === 'github' && row.issue_url?.toLowerCase() !== `https://api.github.com/repos/${owner}/${repo}/issues/${targetNumber}`.toLowerCase()) throw new Error('Wrong target');
+    const replacement = body + attachedLog(row.body);
+    if (row.body.trim() === replacement.trim()) return { ok: true, skipped: 'duplicate' };
+    const result = await post({ ...options, body: replacement, commentId: id, verifyReceipt: true });
+    return { ok: result?.ok === true && String(result.commentId) === String(id) };
+  } catch {
+    return { ok: false };
+  }
+}

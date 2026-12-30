@@ -371,7 +371,7 @@ export const buildAutoMergeBlockedComment = ({ blockers = [], issueNumber = null
  * @param {boolean|null} [options.failureReported] whether a "Solution Draft Failed" comment for this session reached the target (issue #4087)
  * @returns {Promise<{posted: boolean, reason: string, skipped?: string, error?: string}>}
  */
-export const reportAutomationStop = async ({ $, owner, repo, targetNumber, reason, mode = null, message = null, details = [], verbose = false, log = null, body = null, signature = null, noticeAuthor = null, logAttached = null, failureReported = null }) => {
+export const reportAutomationStop = async ({ $, owner, repo, targetNumber, reason, mode = null, message = null, details = [], verbose = false, log = null, body = null, signature = null, verifyReceipt = false, noticeAuthor = null, logAttached = null, failureReported = null }) => {
   const description = describeStopReason(reason);
   const write = async text => {
     if (typeof log === 'function') await log(text);
@@ -401,13 +401,13 @@ export const reportAutomationStop = async ({ $, owner, repo, targetNumber, reaso
 
   try {
     const { checkForExistingComment } = await import('../github/merge/auto-merge-helpers.mjs');
-    const alreadyPosted = await checkForExistingComment(owner, repo, targetNumber, dedupSignature, verbose, undefined, noticeAuthor);
+    const alreadyPosted = !verifyReceipt && (await checkForExistingComment(owner, repo, targetNumber, dedupSignature, verbose, undefined, noticeAuthor));
     if (alreadyPosted) {
       await write(`   ℹ️  Stop reason already reported on #${targetNumber} (${description.reason})`);
       return { posted: false, reason: description.reason, skipped: 'duplicate' };
     }
 
-    const result = await postTrackedComment({ $, owner, repo, targetNumber, body: commentBody });
+    const result = await postTrackedComment({ $, owner, repo, targetNumber, verifyReceipt, body: commentBody });
     if (!result.ok) {
       await write(`   ⚠️  Could not post stop reason comment on #${targetNumber}: ${result.stderr?.toString() || 'unknown error'}`);
       return { posted: false, reason: description.reason, error: result.stderr?.toString() || 'post_failed' };

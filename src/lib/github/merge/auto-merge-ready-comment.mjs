@@ -13,6 +13,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/4082
  */
 
+import { reconcileNotice } from './reconcile-notice.mjs';
 import { READY_TO_MERGE_MARKER } from '../comments/tool-comments.mjs';
 import { READY_FOR_REVIEW_BLOCKED_SIGNATURE, buildReadyForReviewBlockedComment } from './auto-merge-review-gate.mjs';
 
@@ -35,9 +36,17 @@ export const postReadyStatusComment = async ({ $, owner, repo, prNumber, holds =
       // Issue #4082 (case 6): "Ready for review — blocked by …" instead of "Ready to merge",
       // posted again only when the holds change.
       if (holdsKey === state.blockedCommentKey) return 'skipped';
-      const alreadyPosted = state.blockedCommentKey === null && (await checkForExistingComment(owner, repo, prNumber, READY_FOR_REVIEW_BLOCKED_SIGNATURE, verbose));
+      const body = buildReadyForReviewBlockedComment({ holds, ciLine });
+      const prior = await reconcileNotice(postTrackedComment, { $, owner, repo, targetNumber: prNumber, body });
+      if (prior) {
+        if (!prior.ok) return 'failed';
+        state.blockedCommentKey = holdsKey;
+        state.readyToMergeCommentPosted = false;
+        return prior.skipped ? 'skipped' : 'blocked';
+      }
+      const alreadyPosted = !$ && state.blockedCommentKey === null && (await checkForExistingComment(owner, repo, prNumber, READY_FOR_REVIEW_BLOCKED_SIGNATURE, verbose));
       if (!alreadyPosted) {
-        const result = await postTrackedComment({ $, owner, repo, verifyReceipt: true, targetNumber: prNumber, body: buildReadyForReviewBlockedComment({ holds, ciLine }) });
+        const result = await postTrackedComment({ $, owner, repo, verifyReceipt: true, targetNumber: prNumber, body });
         if (result?.ok !== true) return 'failed';
       }
       state.blockedCommentKey = holdsKey;
@@ -47,7 +56,7 @@ export const postReadyStatusComment = async ({ $, owner, repo, prNumber, holds =
       await log(formatAligned('', `Skipping duplicate "${READY_TO_MERGE_MARKER}" comment (already posted this session)`, '', 2));
       return 'skipped';
     }
-    if (await checkForExistingComment(owner, repo, prNumber, `## ✅ ${READY_TO_MERGE_MARKER}`, verbose)) {
+    if (!$ && (await checkForExistingComment(owner, repo, prNumber, `## ✅ ${READY_TO_MERGE_MARKER}`, verbose))) {
       await log(formatAligned('', `Skipping duplicate "${READY_TO_MERGE_MARKER}" comment (already posted by another process)`, '', 2));
       state.readyToMergeCommentPosted = true;
       return 'skipped';
@@ -64,10 +73,11 @@ export const postReadyStatusComment = async ({ $, owner, repo, prNumber, holds =
     // Issue #2492: "uncommitted" is what was checked, and the comment states checked facts only.
     const body = `## ✅ ${READY_TO_MERGE_MARKER}\n\nThis pull request is now ready to be merged:\n${ciLine}\n- No merge conflicts\n- No uncommitted changes${issueLine}`;
     // Issue #1625: a tracked comment cannot count as an AI-authored comment.
-    const result = await postTrackedComment({ $, owner, repo, verifyReceipt: true, targetNumber: prNumber, body });
+    const result = (await reconcileNotice(postTrackedComment, { $, owner, repo, targetNumber: prNumber, body })) ?? (await postTrackedComment({ $, owner, repo, verifyReceipt: true, targetNumber: prNumber, body }));
     if (result?.ok !== true) return 'failed';
     state.readyToMergeCommentPosted = true;
-    return 'ready';
+    state.blockedCommentKey = null;
+    return result.skipped ? 'skipped' : 'ready';
   } catch {
     return 'failed';
   }
@@ -78,7 +88,8 @@ export default { buildReadyCiLine, createReadyCommentState, resetReadyCommentSta
 /** A lost notification must never trigger a second merge. */
 export async function postMergedNotice(postTrackedComment, options, warn = console.warn) {
   try {
-    if ((await postTrackedComment({ ...options, verifyReceipt: true }))?.ok === true) return true;
+    const result = (await reconcileNotice(postTrackedComment, options)) ?? (await postTrackedComment({ ...options, verifyReceipt: true }));
+    if (result?.ok === true) return true;
   } catch {
     // The diagnostic below excludes the command and private comment text.
   }

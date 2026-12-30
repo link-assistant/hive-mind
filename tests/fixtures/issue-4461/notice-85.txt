@@ -1,0 +1,16 @@
+## ⚠️ Auto-merge blocked: this pull request is ready, but it was not merged automatically
+
+All merge requirements are satisfied — CI passed, there are no conflicts, and there are no pending changes.
+
+Auto-merge (`--auto-merge`) was requested but is being held back:
+
+- **1 declared merge prerequisite(s) are not met yet.
+- Declared in the pull request description: "- **Runner recovery (#83)**. Pair an annotated runner shortage with a failed unit test or omit the test while retaining total_count=2. Both previously allowed a [failed-jobs replay](https://docs.githu..." — [link-foundation/cpp-ai-driven-development-pipeline-template#83](https://github.com/link-foundation/cpp-ai-driven-development-pipeline-template/issues/83) is open** (`merge_prerequisite`)
+  - ➡️ Merge or close the prerequisites first (or remove the declaration if it no longer applies), then merge this pull request.
+
+**What to do next:**
+- Reopen issue #84 and re-run the command so auto-merge can complete.
+- Or merge this pull request manually — it is ready.
+
+---
+*Reported automatically by hive-mind with the --auto-merge flag.*

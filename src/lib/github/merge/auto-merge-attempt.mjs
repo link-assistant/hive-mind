@@ -45,9 +45,10 @@ const toolComments = await import('../comments/tool-comments.mjs');
 const { AUTO_MERGED_MARKER, postTrackedComment } = toolComments;
 
 const stopReporting = await import('../../automation/automation-stop-reporting.mjs');
-const { AUTO_MERGE_BLOCKED_MARKER, buildAutoMergeBlockedComment, reportAutomationStop } = stopReporting;
+const { buildAutoMergeBlockedComment, reportAutomationStop } = stopReporting;
 
 // Issues #3354/#3355: mergePullRequest closes (or reports) the intended issues GitHub leaves open.
+import { reconcileNotice } from './reconcile-notice.mjs';
 import { postMergedNotice } from './auto-merge-ready-comment.mjs';
 import { appendIssueClosingSection, formatIssueClosingReport, issueClosingOptions } from '../issues/post-merge-issue-closing.mjs';
 // Issue #2306: never auto-merge a pull request that leaves required issues open.
@@ -101,6 +102,15 @@ export const reportAutoMergeBlockedByIssue = async ({ owner, repo, prNumber, iss
   }
 
   const body = buildAutoMergeBlockedComment({ blockers, issueNumber });
+  const prior = await reconcileNotice(postTrackedComment, { $: commandRunner, owner, repo, targetNumber: prNumber, body });
+  if (prior) {
+    const reason = blockers[0].reason;
+    if (!prior.ok) {
+      await log('Could not verify the existing merge notice. Check the PR conversation before retrying.', { level: 'warning' });
+      return { posted: false, reason, error: 'notice_unverified' };
+    }
+    return prior.skipped ? { posted: false, reason, skipped: prior.skipped } : { posted: true, reason };
+  }
   if (attachLogWithNotice && !isLatestAiWorkAttached(globalState)) {
     await log('📎 Attaching the latest session log together with the auto-merge held-back notice...');
     const combined = await attachLogWithNotice(body).catch(async error => {
@@ -120,8 +130,8 @@ export const reportAutoMergeBlockedByIssue = async ({ owner, repo, prNumber, iss
     verbose,
     log,
     body,
-    // Issue #2492: the pre-flight manual-merge notice shares the marker, so match this heading only.
-    signature: blockers.some(blocker => blocker.reason === 'issue_closed') ? body : `${AUTO_MERGE_BLOCKED_MARKER}: this pull request is ready`,
+    signature: body,
+    verifyReceipt: true,
   });
 };
 

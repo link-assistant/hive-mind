@@ -104,7 +104,21 @@ test('the held-back notice and new AI work are published as one comment', async 
   const globalState = {};
   recordAiSessionFinished(sessionResult, globalState);
   const notices = [];
-  const result = await reportAutoMergeBlockedByIssue({ owner: 'link-foundation', repo: 'command-stream', prNumber: 206, issueNumber: '205', mergeBlockers: blockers, globalState, commandRunner: () => assert.fail('no separate comment is posted'), attachLogWithNotice: async notice => notices.push(notice) > 0 });
+  const result = await reportAutoMergeBlockedByIssue({
+    owner: 'link-foundation',
+    repo: 'command-stream',
+    prNumber: 206,
+    issueNumber: '205',
+    mergeBlockers: blockers,
+    globalState,
+    commandRunner:
+      () =>
+      async (strings, ...values) => {
+        assert.match(String.raw(strings, ...values), /comments --paginate --slurp$/);
+        return { code: 0, stdout: '[[]]' };
+      },
+    attachLogWithNotice: async notice => notices.push(notice) > 0,
+  });
   assert.deepEqual(result, { posted: true, reason: 'issue_unavailable', combinedWithLog: true });
   assert.equal(notices.length, 1);
   assert.match(notices[0], /Auto-merge blocked: resolve the blockers below/);

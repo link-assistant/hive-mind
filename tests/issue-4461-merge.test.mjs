@@ -74,6 +74,8 @@ test('merge, squash and rebase use the checked Template revision and re-evaluate
   const data = { [root]: { default_branch: 'main' }, [root + '/pulls/85']: pr, [root + '/issues/85/comments']: [[]], [root + '/issues/84/sub_issues']: [children.map(issue)], graphql: [{ data: { repository: { pullRequest: { closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [84, ...children].map(number => ({ number, repository: { nameWithOwner: repo } })) } } } } }] };
   for (const n of [84, ...children, 12]) data[root + '/issues/' + n] = issue(n);
   for (const n of children) data[root + '/issues/' + n + '/sub_issues'] = [[]];
+  data.afterMerge = { [root + '/pulls/85']: { ...pr, state: 'closed', merged: true, merge_commit_sha: 'b'.repeat(40) } };
+  for (const n of [84, ...children]) data.afterMerge[root + '/issues/' + n] = { ...issue(n), state: 'closed', state_reason: 'completed' };
   try {
     await symlink(new URL('../experiments/issue-2335/gh-fixture.mjs', import.meta.url), join(dir, 'gh'));
     Object.assign(process.env, { PATH: dir + ':' + before.PATH, ISSUE_2335_GH_FIXTURE: join(dir, 'fixture'), ISSUE_2335_GH_CALLS: join(dir, 'calls') });
@@ -91,6 +93,8 @@ test('merge, squash and rebase use the checked Template revision and re-evaluate
     for (const mergeMethod of ['merge', 'squash', 'rebase']) {
       const { result, merges } = await invoke({ mergeMethod });
       assert.equal(result.success, true, JSON.stringify(result));
+      assert.equal(result.issueClosing.alreadyClosed.length, 5);
+      assert.deepEqual(result.unclosedIssues, []);
       assert.equal(merges.length, 1);
       assert.ok(merges[0].includes('--' + mergeMethod));
       assert.ok(merges[0].includes(sha));

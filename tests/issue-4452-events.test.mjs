@@ -169,3 +169,19 @@ test('short topic IDs and container labels correlate without overriding conflict
   );
   assert.doesNotMatch(JSON.stringify(report), /execution-a|-12345/);
 });
+
+test('structured delivery failures retain the transport reason without recording IDs or treating unchanged edits as errors', async t => {
+  const { recordDelivery } = await import('../src/lib/telegram/delivery.mjs');
+  const alerts = [];
+  t.mock.method(console, 'log', chunk => observeRootOutput({ event: (name, data) => alerts.push([name, data]) }, chunk));
+  recordDelivery('editMessageText', 'uncertain', { error: { code: 'ECONNRESET' }, id: 'secret' });
+  recordDelivery('sendMessage', 'throttled', { error: { response: { error_code: 429 } }, id: 'secret' });
+  recordDelivery('sendMessage', 'acknowledged', { verbose: true, id: 'ECONNRESET' });
+  recordDelivery('editMessageText', 'unchanged', { error: { response: { error_code: 400 } } });
+  console.log('[telegram-delivery] {"operation":"getUpdates","outcome":"uncertain","code":"ECONNRESET private"}');
+  console.log('[telegram-delivery] {"operation":"getUpdates",');
+  assert.deepEqual(alerts, [
+    ['transport_warning', { operation: 'editMessageText', reason: 'ECONNRESET' }],
+    ['transport_warning', { operation: 'sendMessage', reason: '429' }],
+  ]);
+});

@@ -1903,6 +1903,11 @@
     "reason": "Keep business reply routing independent. Finish prior notices after peer discovery and report withheld authentication input even on silent deferral.",
     "test": "tests/issue-4452-membership.test.mjs"
   },
+  "src/lib/telegram/state/intake-log.mjs": {
+    "digest": "00fb51ce5cafeb179d0ba5c6",
+    "reason": "The intake reconciler retries a bounded scan every 30 seconds. Missing files can rotate away, while unsafe or unreadable files mark the scan incomplete after processing safe files. Missing receipts produce diagnostic clues alone. Only independent capture can authorize replay.",
+    "test": "tests/intake-4446.test.mjs"
+  },
   "src/lib/telegram/state/intake-wire.mjs": {
     "digest": "8ec582cb6f2f1d85f52d8aaa",
     "reason": "Persist before polling advances. Preserve distinct request identities, surface worker failure and keep queued recovery independent of membership stalls.",
@@ -1947,6 +1952,11 @@
     "digest": "38db6be70a8631f8feeb8968",
     "reason": "Namespace delivery by launch and correction. Replay a pending legacy receipt after upgrade and keep trace timestamps out of Telegram payloads. One durable edit per task. Quarantine old continuation sends, require matching content and retry formatting on the same target.",
     "test": "tests/issue-4452-recovery.test.mjs"
+  },
+  "src/lib/telegram/state/root-events.mjs": {
+    "digest": "893afb10064faf3ec0989722",
+    "reason": "The controller records allowlisted operations and transport failures. Incomplete structured messages, unchanged edits, successes and quoted previews cannot establish failures. Correlation IDs and payloads stay out of event fields. Delivery owners independently verify effects before retry.",
+    "test": "tests/issue-4452-events.test.mjs"
   },
   "src/lib/telegram/state/state-links.mjs": {
     "digest": "464f411ec5dc6dd3491abed1",

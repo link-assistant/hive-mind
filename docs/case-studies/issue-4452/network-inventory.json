@@ -930,7 +930,7 @@
   "src/lib/telegram/state/polling.mjs": "db68b136249b8603 bot=8 dependency=1 http=5 image=9 process=4",
   "src/lib/telegram/state/receipt-proof.mjs": "be46a8b363bad89d bot=11 dependency=1 image=2",
   "src/lib/telegram/state/results.mjs": "611c745901cd8777 bot=11 dependency=1 image=7 process=1",
-  "src/lib/telegram/state/root-events.mjs": "fcdcb018f89d7c34 bot=1 image=1 process=3",
+  "src/lib/telegram/state/root-events.mjs": "0a956be08952a5f9 bot=2 image=1 process=3",
   "src/lib/telegram/state/state-links.mjs": "acd8d65fa7db4610 dependency=5 process=3",
   "src/lib/telegram/state/state-lino.mjs": "0947517c1f40832e package=3",
   "src/lib/telegram/state/state-migrations.mjs": "93203c0dade7e32a dependency=1",

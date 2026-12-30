@@ -10,14 +10,24 @@ export async function scanIntakeLog(db, bot, dir = resolveBotLogDir()) {
   const names = retainedBotLogs(await readdir(dir));
   const cursor = db.prepare('SELECT position,stamp FROM scans WHERE bot=? AND file=?');
   const advance = db.prepare('INSERT OR REPLACE INTO scans VALUES(?,?,?,?)');
+  let unreadable = 0;
   let budget = 256 * 1024;
   for (const name of names.slice(0, 128)) {
     if (!budget) break;
-    const file = await open(join(dir, name), constants.O_NOFOLLOW | constants.O_RDONLY | constants.O_NONBLOCK).catch(() => null);
-    if (!file) continue;
+    let file;
+    try {
+      file = await open(join(dir, name), constants.O_NOFOLLOW | constants.O_RDONLY | constants.O_NONBLOCK);
+    } catch (error) {
+      // Rotation can legitimately move a file after the directory listing.
+      if (error.code !== 'ENOENT') unreadable++;
+      continue;
+    }
     try {
       const stat = await file.stat();
-      if (!stat.isFile() || (process.getuid && stat.uid !== process.getuid()) || stat.mode & 0o022) continue;
+      if (!stat.isFile() || (process.getuid && stat.uid !== process.getuid()) || stat.mode & 0o022) {
+        unreadable++;
+        continue;
+      }
       const key = stat.dev + '-' + stat.ino;
       const prior = cursor.get(bot, key);
       const start = prior && prior.position <= stat.size && prior.stamp <= stat.mtimeMs ? prior.position : 0;
@@ -42,4 +52,5 @@ export async function scanIntakeLog(db, bot, dir = resolveBotLogDir()) {
     }
   }
   db.prepare('DELETE FROM clues WHERE bot=? AND EXISTS(SELECT 1 FROM receipts r WHERE r.bot=clues.bot AND r.id=clues.id)').run(bot);
+  if (unreadable) throw Object.assign(new Error('Unreadable or unsafe receipt logs (' + unreadable + ')'), { code: 'INCOMPLETE_LOG_SCAN' });
 }

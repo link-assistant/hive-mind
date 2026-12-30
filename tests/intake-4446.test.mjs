@@ -696,3 +696,20 @@ test('an outbox send cannot race a second worker or replay a lost acknowledgemen
   assert.equal(other.health().outgoing, 0);
   assert.equal(other.health().recent[0].delivery, 'uncertain');
 });
+
+test('the receipt scanner reports an unsafe file and continues with verified rotated logs', async t => {
+  const { symlink } = await import('node:fs/promises');
+  const dir = directory(t);
+  const store = await openIntake(dir);
+  t.after(() => store.close());
+  const target = join(dir, 'private-data');
+  await writeFile(target, '2026 INFO  EVENT intake_received {"bot":10,"update":40}\n');
+  await symlink(target, join(dir, 'telegram-bot.log'));
+  await writeFile(join(dir, 'telegram-bot-2026-01-01.log'), '2026 INFO  EVENT intake_received {"bot":10,"update":41}\n');
+  await assert.rejects(store.scan(10, dir), error => error.code === 'INCOMPLETE_LOG_SCAN' && !error.message.includes(target));
+  assert.equal(store.health().gaps.length, 1);
+  assert.deepEqual(store.due(10), []);
+  store.capture(10, [update(41)]);
+  await assert.rejects(store.scan(10, dir), { code: 'INCOMPLETE_LOG_SCAN' });
+  assert.equal(store.health().gaps.length, 0);
+});

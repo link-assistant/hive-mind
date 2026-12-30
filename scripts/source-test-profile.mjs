@@ -35,7 +35,10 @@ export function runSourceTestSuite(env = process.env, run = spawnSync) {
   appendFileSync(env.GITHUB_OUTPUT, 'suite=' + suite + '\n');
   appendFileSync(env.GITHUB_ENV, 'TEST_SUITE=' + suite + '\n');
   const { command, args } = sourceTestCommand(suite);
-  const result = run(command, args, { stdio: 'inherit', env: { ...env, TEST_SUITE: suite } });
+  const childEnv = { ...env, TEST_SUITE: suite };
+  delete childEnv.HIVE_MIND_TEST_NODE;
+  delete childEnv.HIVE_MIND_RUN_INTEGRATION;
+  const result = run(command, args, { stdio: 'inherit', env: childEnv });
   if (result?.error) throw result.error;
   if (result?.signal || !Number.isInteger(result?.status) || result.status < 0 || result.status > 255) throw new Error('Source test child did not exit normally');
   return result.status;

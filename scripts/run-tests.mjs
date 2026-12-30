@@ -33,9 +33,9 @@ const INTEGRATION_SUITE = 'integration';
 // prefix, then the marker, then end-of-comment punctuation (newline, `*/`,
 // or backtick). This keeps prose about the markers (e.g. backtick-quoted
 // references in docstrings) from being treated as marker declarations.
-const SUITE_MARKER_PATTERN = /(?:^|\n)\s*(?:\*|\/\/)\s*@hive-mind-test-suite\s+([A-Za-z0-9][A-Za-z0-9_,-]*)\s*(?:\n|\*\/|$)/g;
-const INTEGRATION_MARKER_PATTERN = /(?:^|\n)\s*(?:\*|\/\/)\s*@hive-mind-integration\s*(?:\n|\*\/|$)/;
-const SKIP_MARKER_PATTERN = /(?:^|\n)\s*(?:\*|\/\/)\s*@hive-mind-test-skip\s*(?:\n|\*\/|$)/;
+const SUITE_MARKER_PATTERN = /(?:^|\n)[ \t]*(?:\*|\/\*\*?|\/\/)[ \t]*@hive-mind-test-suite\s+([A-Za-z0-9][A-Za-z0-9_,-]*)[ \t]*(?=\r?\n|\*\/|$)/g;
+const INTEGRATION_MARKER_PATTERN = /(?:^|\n)[ \t]*(?:\*|\/\*\*?|\/\/)[ \t]*@hive-mind-integration\s*(?:\n|\*\/|$)/;
+const SKIP_MARKER_PATTERN = /(?:^|\n)[ \t]*(?:\*|\/\*\*?|\/\/)[ \t]*@hive-mind-test-skip\s*(?:\n|\*\/|$)/;
 const TEST_FILE_PATTERN = /\.(test\.mjs|test\.js|mjs)$/;
 
 function parseArgs(argv) {
@@ -50,20 +50,18 @@ function parseArgs(argv) {
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
 
-    if (arg === '--suite') {
-      options.suite = argv[++index] || DEFAULT_SUITE;
-    } else if (arg.startsWith('--suite=')) {
-      options.suite = arg.slice('--suite='.length) || DEFAULT_SUITE;
+    if (arg === '--suite' || arg.startsWith('--suite=') || arg === '--node-bin' || arg.startsWith('--node-bin=')) {
+      const flag = arg.split('=')[0];
+      const value = arg === flag ? argv[++index] : arg.slice(flag.length + 1);
+      if (!value?.trim() || value.startsWith('--')) throw new Error('Missing argument for ' + flag);
+      if (flag === '--suite') options.suite = value;
+      else options.nodeBin = value;
     } else if (arg === '--list') {
       options.list = true;
     } else if (arg === '--all') {
       options.all = true;
     } else if (arg === '--continue-on-failure') {
       options.continueOnFailure = true;
-    } else if (arg === '--node-bin') {
-      options.nodeBin = argv[++index] || options.nodeBin;
-    } else if (arg.startsWith('--node-bin=')) {
-      options.nodeBin = arg.slice('--node-bin='.length) || options.nodeBin;
     } else if (arg === '--help' || arg === '-h') {
       printHelp();
       process.exit(0);

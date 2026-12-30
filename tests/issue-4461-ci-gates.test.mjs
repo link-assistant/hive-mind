@@ -245,3 +245,32 @@ fi
   await run({ AMD: index(platforms[0], attestation), BOTH: index(...platforms, attestation) });
   await run({ AMD: JSON.stringify({ schemaVersion: 2, config: { digest: 'sha256:' + digests[1] } }), PLATFORM: JSON.stringify(platforms[0].platform) });
 });
+
+test('the CI source profile cannot inherit a substitute runner or enable integration effects', async t => {
+  const { runSourceTestSuite } = await import('../scripts/source-test-profile.mjs');
+  const root = await fixture(t);
+  const env = { GITHUB_EVENT_NAME: 'pull_request', GITHUB_EVENT_PATH: join(root, 'event'), GITHUB_OUTPUT: join(root, 'out'), GITHUB_ENV: join(root, 'env'), HIVE_MIND_TEST_NODE: '/bin/true', HIVE_MIND_RUN_INTEGRATION: '1' };
+  await writeFile(env.GITHUB_EVENT_PATH, JSON.stringify({ repository: { default_branch: 'main' } }));
+  assert.equal(
+    runSourceTestSuite(env, (cmd, args, { env: child }) => {
+      assert.equal(child.HIVE_MIND_TEST_NODE, undefined);
+      assert.equal(child.HIVE_MIND_RUN_INTEGRATION, undefined);
+      return { status: 0 };
+    }),
+    0
+  );
+});
+
+test('runner honors inline and consecutive suite declarations and refuses missing arguments', async t => {
+  const cwd = await fixture(t);
+  const { mkdir } = await import('node:fs/promises');
+  await mkdir(join(cwd, 'tests'));
+  const run = (...args) => execute(process.execPath, [resolve('scripts/run-tests.mjs'), '--list', ...args], { cwd });
+  const marker = '@hive-mind-test-suite ';
+  await writeFile(join(cwd, 'tests', 'one.mjs'), '/** ' + marker + 'default,extra */');
+  await writeFile(join(cwd, 'tests', 'two.mjs'), '// ' + marker + 'other\n// ' + marker + 'extra\n');
+  await writeFile(join(cwd, 'tests', 'three.mjs'), '/** ' + marker + 'other */');
+  assert.equal((await run()).stdout, 'tests/one.mjs\n');
+  assert.equal((await run('--suite', 'extra')).stdout, 'tests/one.mjs\ntests/two.mjs\n');
+  for (const flag of ['--suite', '--suite=', '--node-bin', '--node-bin=']) await assert.rejects(run(flag));
+});

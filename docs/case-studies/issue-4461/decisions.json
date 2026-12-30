@@ -530,6 +530,11 @@
     "reason": "Mask the selected token before writing step outputs. Missing default and unavailable output files stop the credential step. Use the capability result separately from token presence for repository cleanup.",
     "test": "tests/optional-automation-2324.test.mjs"
   },
+  "scripts/run-tests.mjs": {
+    "digest": "74f724452ee463ba94aa43c3",
+    "reason": "Test discovery recognizes inline and adjacent suite declarations. Missing arguments, read failures, no selection, abnormal termination and nonzero child exits fail the requested lane. Continue-on-failure retains each failed file. The default selection is compared in the inventory tests.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
+  },
   "scripts/sanitize-npm-userconfig.mjs": {
     "digest": "533fa72bf68a64557380b470",
     "reason": "Release cleanup treats only ENOENT as absent, rejects nonregular files, stages a private flushed replacement and validates unchanged input and final content. Read, write and cleanup failures block publication. Retire when supported runner versions no longer set always-auth.",
@@ -543,6 +548,11 @@
   "scripts/simulate-fresh-merge.sh": {
     "digest": "b03ae67ecccebfd7dbb9aba7",
     "reason": "CI verifies the base ref, explicitly refreshes the tracking ref even without default fetch mappings and compares it with FETCH_HEAD. Git failures and missing ancestry after a merge stop the job. Only fetch uses the shared network retry.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
+  },
+  "scripts/source-test-profile.mjs": {
+    "digest": "0ea2c85a240725028e29029f",
+    "reason": "Actions selects a fixed command from event and default branch. Child environment drops overrides for runner and integration effects. Missing context, failed output writes, signals, invalid status and launch errors block the job. Ordinary exits propagate.",
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "scripts/test-docker-task-pause.sh": {

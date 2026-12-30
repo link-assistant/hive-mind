@@ -209,3 +209,48 @@ test('a service retry cannot start after its budget expires in backoff', async t
     assert.equal(requests, 1);
   }
 });
+
+test('npm retries require a safe command and a transient cause', async () => {
+  const { installWithRetry } = await import('../scripts/npm-install-with-retry.mjs');
+  const { isRetryableNpmError } = await import('../scripts/preinstall-use-m-packages.mjs');
+  for (const stderr of ['npm error code E403\nnetwork ECONNRESET', 'npm error code E404\nlog /logs/503.log', 'npm error code EACCES\n/logs/429984.log', 'npm error code ERESOLVE\npackage@1.503.1']) assert.equal(isRetryableNpmError({ stderr }), false, stderr);
+  for (const stderr of ['npm error code E429', 'npm ERR! 503 Service Unavailable', 'npm error code E502', 'npm error code E504']) assert.equal(isRetryableNpmError({ stderr }), true, stderr);
+  const interrupted = { signal: 'SIGTERM', code: 1, stderr: 'npm error code ECONNRESET' };
+  assert.equal(isRetryableNpmError(interrupted), false);
+  assert.equal((await installWithRetry({ args: ['ci'], attempts: 2, sleeper: quiet, runner: async () => interrupted })).attempt, 1);
+  for (const args of [['publish'], ['run', 'deploy']]) {
+    const result = await installWithRetry({ args, attempts: 2, sleeper: quiet, runner: async () => ({ code: 1, stderr: 'npm error code ECONNRESET' }) });
+    assert.equal(result.attempt, 1);
+  }
+});
+
+test('npm preinstall checks the pinned identity on success, collision and repair', async t => {
+  const { mkdtemp, mkdir, rm, writeFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { installWithRetry } = await import('../scripts/preinstall-use-m-packages.mjs');
+  const globalRoot = await mkdtemp(join(tmpdir(), 'preinstall-4461-'));
+  t.after(() => rm(globalRoot, { recursive: true, force: true }));
+  const alias = 'example-v-1.0.0';
+  await mkdir(join(globalRoot, alias));
+  const install = stderr =>
+    installWithRetry({
+      packageName: 'example',
+      alias,
+      version: '1.0.0',
+      globalRoot,
+      attempts: 1,
+      runner: async () => {
+        if (stderr) throw Object.assign(new Error('npm failed'), { stderr });
+      },
+      repairBinLinkConflict: async () => {},
+    });
+  for (const contents of ['{', '{"name":"example","version":"1.0.1"}', '{"name":"other","version":"1.0.0"}']) {
+    await writeFile(join(globalRoot, alias, 'package.json'), contents);
+    for (const cause of ['ENOTEMPTY', 'EEXIST', '']) assert.equal((await install(cause)).ok, false, contents);
+  }
+  await writeFile(join(globalRoot, alias, 'package.json'), '{"name":"example","version":"1.0.0"}');
+  assert.equal((await install('npm error code E403')).ok, false);
+  assert.equal((await install('ENOTEMPTY')).recovered, true);
+  assert.equal((await install('')).ok, true);
+});

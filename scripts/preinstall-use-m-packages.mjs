@@ -11,7 +11,7 @@
 
 import { exec, execSync } from 'node:child_process';
 import { promisify } from 'node:util';
-import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createNetworkRetryWindow } from '../src/lib/network/retry-window.mjs';
 import { describeTransientError } from '../src/lib/runtime/errors/transient-errors.mjs';
@@ -38,9 +38,11 @@ const debug = (message, ...rest) => {
 export const aliasForPackage = (packageName, version = USE_M_PACKAGE_VERSIONS[packageName] ?? 'latest') => `${packageName.replace('@', '').replace('/', '-')}-v-${version}`;
 
 function npmFailureKind(error) {
+  if (error?.signal || error?.killed) return null;
   const { text, category } = describeTransientError(error);
+  if (/\b(?:E40[0134]|EACCES|ERESOLVE|ENOSPC|EROFS|EDQUOT|EINTEGRITY|ETARGET|EAUTH|EOTP)\b|permission denied|authentication failed/i.test(text)) return null;
   if (category === 'network' || category === 'git-transport') return 'network';
-  if (/ENOTEMPTY|EBUSY|EPERM|ENOENT.*rmdir|429|503/i.test(text)) return 'temporary';
+  if (/\b(?:ENOTEMPTY|EBUSY|EPERM|ENOENT.*rmdir|E(?:429|50[0234]))\b|(?:npm (?:error|ERR!)|HTTP) (?:429|50[0234])\b/i.test(text)) return 'temporary';
   return null;
 }
 
@@ -68,6 +70,10 @@ export function createNpmRetry({ attempts, fallbackAttempts, networkRetryBudgetM
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export const installWithRetry = async ({ packageName, version = USE_M_PACKAGE_VERSIONS[packageName] ?? 'latest', alias, globalRoot, runner = execAsync, repairBinLinkConflict = installAliasWithoutBinLinks, attempts, networkRetryBudgetMs, baseDelayMs = BASE_DELAY_MS, sleeper = sleep }) => {
+  const verifyAlias = async () => {
+    const manifest = JSON.parse(await readFile(join(globalRoot, alias, 'package.json'), 'utf8'));
+    if (manifest.name !== packageName || !manifest.version || (version !== 'latest' && manifest.version !== version)) throw new Error('Unexpected npm alias identity');
+  };
   const specifier = `${packageName}@${version}`;
   // use-m imports modules and never needs their global CLI links. Disabling
   // bin links lets pinned aliases coexist with an older `-v-latest` alias
@@ -78,25 +84,31 @@ export const installWithRetry = async ({ packageName, version = USE_M_PACKAGE_VE
     try {
       debug(`attempt ${attempt}: ${command}`);
       await runner(command);
+      if (globalRoot) await verifyAlias();
       log(`✅ installed ${specifier} as ${alias} (attempt ${attempt})`);
       return { ok: true, attempt };
     } catch (error) {
-      const installed = globalRoot && existsSync(join(globalRoot, alias, 'package.json'));
       log(`⚠️  attempt ${attempt} failed for ${packageName}: ${error.message?.split('\n')[0] || error}`);
       debug('stderr:', error.stderr || '(none)');
       debug('stdout:', error.stdout || '(none)');
-      if (/\bEEXIST\b/.test(`${error.stderr || ''}${error.message || ''}`)) {
+      if (!error.signal && !error.killed && /\bEEXIST\b/.test(`${error.stderr || ''}${error.message || ''}`)) {
         try {
           await repairBinLinkConflict({ specifier, globalRoot, error });
+          await verifyAlias();
           log(`✅ installed ${specifier} as ${alias} without replacing an unrelated package binary`);
           return { ok: true, attempt, recovered: true };
         } catch (repairError) {
           debug(`safe bin-link repair was not applicable: ${repairError.message}`);
         }
       }
-      if (installed) {
-        log(`ℹ️  ${alias} already present in ${globalRoot}; treating as success despite npm error`);
-        return { ok: true, attempt, recovered: true };
+      if (globalRoot && npmFailureKind(error) === 'temporary' && /\b(?:ENOTEMPTY|EBUSY|ENOENT.*rmdir)\b/i.test(describeTransientError(error).text)) {
+        try {
+          await verifyAlias();
+          log(`ℹ️  ${alias} already present in ${globalRoot}; treating as success despite npm error`);
+          return { ok: true, attempt, recovered: true };
+        } catch (verificationError) {
+          debug('alias verification failed:', verificationError.code ?? verificationError.name);
+        }
       }
       if (!(await retry(error, attempt))) {
         log(`❌ giving up on ${specifier} after ${attempt} attempt(s)`);
@@ -121,7 +133,8 @@ const main = async () => {
     return;
   }
   const globalRoot = getNpmGlobalRoot();
-  log(`global root: ${globalRoot || '(unknown)'}`);
+  if (!globalRoot) throw new Error('Cannot verify pinned npm packages without the global root');
+  log(`global root: ${globalRoot}`);
   const failures = [];
   for (const [packageName, version] of PACKAGES) {
     const alias = aliasForPackage(packageName, version);

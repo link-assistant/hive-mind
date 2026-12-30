@@ -469,10 +469,20 @@
     "reason": "Remove custom package selection and fallback resolution. Verify stock package identity before admission.",
     "test": "tests/upstream-agents.mjs"
   },
+  "scripts/npm-install-with-retry.mjs": {
+    "digest": "d4d29677be48a5e9e1cd81f4",
+    "reason": "CI replays only install and ci commands after classified transient failure. Spawn failures, signals, permanent npm errors and arbitrary subcommands fail without replay. Output stays live and wrapper logs omit arguments. Callers verify package contents in subsequent checks.",
+    "test": "tests/network-window-4419.test.mjs"
+  },
   "scripts/preflight-credentials.mjs": {
     "digest": "5a5014a1bb0a9b7e84767681",
     "reason": "The release script emits annotation, verified count and summary before failing on definite credential failures. A failed step output write aborts the command. Missing optional output files still allow a local report.",
     "test": "tests/release-preflight-2221.test.mjs"
+  },
+  "scripts/preinstall-use-m-packages.mjs": {
+    "digest": "e0541f79b716685a2cec51b8",
+    "reason": "CI reads back each pinned alias after npm, verified bin repair or a file race. Unknown roots, invalid metadata and denials stop setup. Only recognized registry responses and local contention get short retries, with a separate network deadline. Cancelled installs stop.",
+    "test": "tests/network-window-4419.test.mjs"
   },
   "scripts/publish-custom-codex.sh": {
     "digest": "9dfba96ce6dcdc2469388727",

@@ -6,8 +6,8 @@
  * it only when the container starts again (daemon/container/state.go,
  * `SetRunning`). Once any child is OOM-killed it stays `true`, so every later
  * exit of the container carries it. Issue #2301 resumes a session that exits with an
- * ordinary failure after such an event, because the lost child usually *is* why
- * the work failed.
+ * ordinary failure after such an event only with a child interruption marker
+ * and no superseding solver verdict.
  *
  * Issue #2408 showed the exception. The first session of link-foundation/
  * meta-language#196 survived an OOM event at 22:47 and then worked for another
@@ -23,6 +23,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2408
  */
 
+import { attemptInterruption } from '../../cli/tasks/failure-signature.mjs';
 import { readLogTailText } from '../../logging/bounded-read.mjs';
 
 /** How much of the log end to scan; the markers are within the last few KB. */
@@ -77,7 +78,9 @@ export function findDeliberateSolveStop(tailText) {
  * @param {boolean} [options.verbose]
  * @returns {Promise<{reason: string, line: string}|null>}
  */
-export async function detectDeliberateSolveStop(logPath, { readFile = null, verbose = false, minByteOffset = 0 } = {}) {
+export async function detectDeliberateSolveStop(logPath, { readFile = null, verbose = false, minByteOffset = 0, attempt, onChild } = {}) {
+  const receipt = attemptInterruption('', attempt);
+  if (receipt.mergeStop) return { reason: receipt.mergeStop, line: 'Solver stopped at a merge prerequisite.' };
   if (!logPath) return null;
   try {
     const text = readFile
@@ -86,6 +89,9 @@ export async function detectDeliberateSolveStop(logPath, { readFile = null, verb
           .toString('utf8')
           .slice(-DELIBERATE_STOP_TAIL_BYTES)
       : await readLogTailText(logPath, { maxBytes: DELIBERATE_STOP_TAIL_BYTES, minByteOffset });
+    const { child, mergeStop } = attemptInterruption(text, attempt);
+    onChild?.(child);
+    if (mergeStop) return { reason: mergeStop, line: 'Solver stopped at a merge prerequisite.' };
     const stop = findDeliberateSolveStop(text);
     if (verbose) {
       console.log(`[VERBOSE] Deliberate-stop scan of ${logPath}: ${stop ? `${stop.reason} ("${stop.line}")` : 'none found'} (issue #2408)`);

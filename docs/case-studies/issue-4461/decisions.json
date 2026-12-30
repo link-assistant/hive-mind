@@ -1176,9 +1176,9 @@
     "test": "tests/hive-manager-4311.test.mjs"
   },
   "src/hive-manager/index.d.mts": {
-    "digest": "57440e3ece57e91c990f0d74",
-    "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics. IncidentBatchEntry.laterSucceeded only reports a later executed attempt with a zero launcher exit. The manager must retain failures and separate delivery and merge evidence.",
-    "test": "tests/hive-manager-4132.test.mjs"
+    "digest": "47beac6167386730bfade17e",
+    "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics. IncidentBatchEntry.laterSucceeded only reports a later executed attempt with a zero launcher exit. The manager must retain failures and separate delivery and merge evidence. Expose the two precise prerequisite stop categories returned during task inspection.",
+    "test": "tests/issue-4461-terminal.test.mjs"
   },
   "src/hive-manager/index.mjs": {
     "digest": "816cfab6cc18f950dacffa74",
@@ -1399,9 +1399,9 @@
     "test": "tests/hive-manager-4132.test.mjs"
   },
   "src/hive-manager/task/lib/inspection.mjs": {
-    "digest": "ea93ef5fe18356ae5efde848",
-    "reason": "Only promote an observed success after a matching decision receipt. Unreadable or mismatched evidence stays incomplete. Refuse contradictory current and historical attempt identities before selecting log offsets, grouping or publishing. Missing attempt numbers require repair of the input evidence.",
-    "test": "tests/hive-manager-4132.test.mjs"
+    "digest": "2672fa8ae96c5cdaab258e04",
+    "reason": "Only promote an observed success after a matching decision receipt. Unreadable or mismatched evidence stays incomplete. Refuse contradictory current and historical attempt identities before selecting log offsets, grouping or publishing. Missing attempt numbers require repair of the input evidence. Consult the matching attempt receipt during grouping as well as inspection so a prior child failure cannot displace a merge decision.",
+    "test": "tests/issue-4461-terminal.test.mjs"
   },
   "src/hive-manager/task/lib/launch-failures.mjs": {
     "digest": "0b454d0e0ec3cb4e85d662ba",
@@ -1474,9 +1474,9 @@
     "test": "tests/issue-4439-task-control.test.mjs"
   },
   "src/hive-manager/task/recover-failed.mjs": {
-    "digest": "f99a9bfa1d5e46144008771a",
-    "reason": "Select an idle attributed family only within the attempt cap. Refuse changed failures and low snapshot space. A retained resume needs a matching launcher receipt and a unique successor in history. Do not replay on a lost acknowledgement. A bounded follow can report the exact exit separately from launch.",
-    "test": "tests/hive-manager-4110.test.mjs"
+    "digest": "0c626c18ad7432f8688a3aaa",
+    "reason": "Select an idle attributed family only within the attempt cap. Refuse changed failures and low snapshot space. A retained resume needs a matching launcher receipt and a unique successor in history. Do not replay on a lost acknowledgement. A bounded follow can report the exact exit separately from launch. Recovery planning requires terminal memory evidence before resuming. A positive sticky counter with exit one cannot authorize a retry.",
+    "test": "tests/issue-4461-memory-evidence.test.mjs"
   },
   "src/hive-manager/task/recover-queue.mjs": {
     "digest": "475dfc46942caee7f1384a4a",
@@ -2590,8 +2590,8 @@
     "test": "tests/issue-4461-task-controls.test.mjs"
   },
   "src/lib/cli/tasks/failure-signature.mjs": {
-    "digest": "abdb34abf9be4635f86cbfe1",
-    "reason": "Prefer independent host and daemon evidence over sticky memory flags in task failure groups. Task attribution requires positive integer counters for sampled OOM evidence.",
+    "digest": "7af8b1e9e540b6acea34400c",
+    "reason": "Prefer independent host and daemon evidence over sticky memory flags in task failure groups. Task attribution requires positive integer counters for sampled OOM evidence. Separate the child interruption from subsequent solver decisions within the execution interval. Preserve the merge stop category after a survived OOM.",
     "test": "tests/issue-4461-memory-evidence.test.mjs"
   },
   "src/lib/cli/tasks/image-languages.mjs": {
@@ -4504,9 +4504,9 @@
     "test": "tests/issue-3530-recovery-admission.test.mjs"
   },
   "src/lib/sessions/kill/attribution.mjs": {
-    "digest": "895afcbf02c6b2b41d6eee7c",
-    "reason": "Bound the tail to the current attempt and require a line-anchored deliberate stop. Read failures or quoted output cannot establish such a verdict.",
-    "test": "tests/issue-2408-oom-recovery-reporting.test.mjs"
+    "digest": "d73d1178420ce0942fd92108",
+    "reason": "Bound the tail to the current attempt and require a line-anchored deliberate stop. Read failures or quoted output cannot establish such a verdict. Prefer the validated decision, scan only this attempt for a killed child and veto recovery on a later merge stop or unavailable evidence.",
+    "test": "tests/issue-4461-memory-evidence.test.mjs"
   },
   "src/lib/sessions/kill/diagnostics.mjs": {
     "digest": "98f028a4c83e821adb027519",
@@ -4619,9 +4619,9 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/index.mjs": {
-    "digest": "3b7d8aedb931075ab8eb28cb",
-    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log.",
-    "test": "tests/issue-4461-attempt-log.test.mjs"
+    "digest": "7172f38355377788eed0ab6c",
+    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log. Save the matched PR with the bounded terminal receipt before lookup. Only a confirmed interruption spends a restart. Retain the existing blocker notice.",
+    "test": "tests/issue-4461-memory-evidence.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
     "digest": "5258c2144ec2820ae28c3f5b",
@@ -4630,8 +4630,8 @@
   },
   "src/lib/sessions/monitor/kill-sections.mjs": {
     "digest": "375ec1d3d667163fcea66a14",
-    "reason": "Known infrastructure exits use the last heartbeat or exit time and keep survived OOMs separate. The detection clock is independent of the launcher and any earlier heartbeat. Missing or observational exit times never imply a measured lag. Require verified byte boundaries for direct notice uploads as well as monitor handoffs. Terminal kill notices use the durable lifecycle outbox so the same authored marker can reconcile a lost create response across restarts.",
-    "test": "tests/issue-4461-notice-receipts.test.mjs"
+    "reason": "Known infrastructure exits use the last heartbeat or exit time and keep survived OOMs separate. The detection clock is independent of the launcher and any earlier heartbeat. Missing or observational exit times never imply a measured lag. Require verified byte boundaries for direct notice uploads as well as monitor handoffs. Terminal kill notices use the durable lifecycle outbox so the same authored marker can reconcile a lost create response across restarts. Propagate child exit evidence separately from container memory observations so an ordinary failure alone never authorizes recovery.",
+    "test": "tests/issue-4461-memory-evidence.test.mjs"
   },
   "src/lib/sessions/monitor/launch-state.mjs": {
     "digest": "fa8a697f3456b3f7a625e46b",

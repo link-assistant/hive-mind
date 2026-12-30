@@ -100,3 +100,35 @@ test('a second failed warning save cannot authorize the start comment', async ()
   assert.ok(await publishMemoryReports(session, { ...options, persist: () => true }));
   assert.equal(calls, 2);
 });
+
+import { buildKillCompletionSections } from '../src/lib/sessions/monitor/kill-sections.mjs';
+import { classifyTaskFailure, memoryFailure } from '../src/lib/cli/tasks/failure-signature.mjs';
+const attempt = { startTime: '2026-12-30T11:15:00Z', endTime: '2026-12-30T18:18:06Z', exitCode: 1, oomKilled: true, cgroupMemory: sample(1) };
+const event = { phase: 'finished', decision: 'stopped', reason: 'merge_prerequisite', at: '2026-12-30T18:18:03Z' };
+const progress = data => '[HIVE-MIND SOLVE] ' + JSON.stringify(data);
+const interrupted = '❌ Codex command failed with exit code 137';
+const report = (text, solveDecision) => buildKillCompletionSections({ sessionName: 'b3b490aa', sessionInfo: { startTime: attempt.startTime, logPath: 'fixture', solveDecision, oomEventObservedAt: '2026-12-30T11:31:40Z' }, statusResult: attempt, exitCode: 1, readFile: async () => text });
+
+test('a later merge stop supersedes a survived child interruption and sticky cgroup flag', async () => {
+  for (const marker of [event, { ...event, decision: 'incomplete', reason: undefined, mergeStop: event.reason }]) {
+    const text = interrupted + '\n' + progress(marker);
+    assert.equal(classifyTaskFailure(attempt, text), 'merge-prerequisite');
+    assert.equal((await report(text)).deliberateStop?.reason, 'merge-prerequisite');
+  }
+  assert.equal((await report('[STDOUT] 🛑 Automation stopped [merge_prerequisite]: Merge prerequisites')).deliberateStop?.reason, 'merge-prerequisite');
+  assert.equal((await report(interrupted, event)).deliberateStop?.reason, 'merge-prerequisite');
+  assert.equal(memoryFailure(attempt), false);
+  for (const kills of [2, 2, 3]) assert.equal(memoryFailure({ ...attempt, exitCode: 0, cgroupMemory: sample(kills) }), false);
+});
+
+test('a cgroup observation alone cannot restart the task, a killed child can', async () => {
+  assert.equal((await report('')).childInterrupted, false);
+  assert.equal((await report(interrupted)).childInterrupted, true);
+  assert.equal((await report(interrupted + '\n' + progress({ phase: 'watch', at: event.at }))).childInterrupted, false);
+  for (const at of ['2026-12-30T11:00:00Z', '2026-12-30T18:19:00Z']) {
+    assert.equal((await report(at + ' ' + interrupted)).childInterrupted, false);
+    const stale = progress({ ...event, at }) + '\n' + interrupted;
+    assert.equal((await report(stale)).deliberateStop, null);
+    assert.equal(classifyTaskFailure(attempt, stale), 'codex-oom');
+  }
+});

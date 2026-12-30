@@ -165,6 +165,16 @@ export async function buildKillCompletionSections({ detectedAtMs = Date.now(), s
     const locale = sessionInfo?.locale || null;
     const logPath = statusResult?.logPath || sessionInfo?.logPath || null;
     const minByteOffset = sessionLogStartBytes(sessionInfo);
+    let childInterrupted = false;
+    const attribution = {
+      readFile: readFile === fs.readFile ? null : readFile,
+      verbose,
+      minByteOffset,
+      attempt: { startTime: sessionInfo?.startTime, endTime: timing.endedAt, solveDecision: sessionInfo?.solveDecision },
+      onChild: child => {
+        childInterrupted = child?.code === 137;
+      },
+    };
     if (infrastructure && !stop) {
       const host = statusResult.hostInterruption;
       const summary = host ? (infrastructure === 'host-reset' ? 'Host hard reset (no shutdown recorded)' : 'Host rebooted') + '. Monitoring resumed for ' + host.count + ' running task' + (host.count === 1 ? '' : 's') + '. Last heartbeat at ' + sessionInfo.hostHeartbeat.at + '.' : 'Killed by Docker daemon restart.' + (statusResult.exitEvidence?.daemonRestartSource === 'api' ? ' Docker reported multiple containers ending together.' : '');
@@ -172,7 +182,7 @@ export async function buildKillCompletionSections({ detectedAtMs = Date.now(), s
       if (host?.survivedVictim) evidence.push('Earlier OOM kill of ' + host.survivedVictim.task + ' at ' + host.survivedVictim.at + ', survived.');
       else if (event) evidence.push(observedAt && Date.parse(observedAt) < Date.parse(sessionInfo.hostHeartbeat?.at) ? 'Earlier container OOM observed at ' + observedAt + ', survived.' : 'A container OOM was recorded during this attempt. The victim is unknown.');
       const policy = resolveOnSessionKillPolicy({ argv: argvFromSessionArgs(sessionInfo?.args), env, sessionInfo, verbose });
-      const deliberateStop = await detectDeliberateSolveStop(logPath, { readFile: readFile === fs.readFile ? null : readFile, verbose, minByteOffset });
+      const deliberateStop = await detectDeliberateSolveStop(logPath, attribution);
       return { ...empty, diagnosis: { cause: infrastructure, summary, evidence }, infrastructure, killed, policy, deliberateStop, ...timing, sections: [summary, ...timestamps, ...evidence] };
     }
     const { section, diagnosis } = await buildKillDiagnosticsSection(logPath, {
@@ -207,7 +217,7 @@ export async function buildKillCompletionSections({ detectedAtMs = Date.now(), s
     // failure an OOM casualty — solve may have stopped on purpose. A SIGKILL
     // after that verdict (e.g. while the final log upload runs) ends a run that
     // was already over, so a kill is checked too.
-    const deliberateStop = !stop && (oomEventOnly || killed) ? await detectDeliberateSolveStop(logPath, { readFile: readFile === fs.readFile ? null : readFile, verbose, minByteOffset }) : null;
+    const deliberateStop = !stop && (oomEventOnly || killed) ? await detectDeliberateSolveStop(logPath, attribution) : null;
 
     const sections = [];
     if (survived) {
@@ -226,7 +236,7 @@ export async function buildKillCompletionSections({ detectedAtMs = Date.now(), s
     if (verbose) {
       console.log(`[VERBOSE] Session ${sessionName} kill reporting: killed=${killed} survived=${survived} oomEventOnly=${oomEventOnly} deliberateStop=${deliberateStop?.reason || 'none'} cause=${diagnosis?.cause || 'n/a'} policy=${policy}`);
     }
-    return { sections: sections.filter(Boolean), diagnosis, ...timing, killed, survived, recovered: false, stopped: stop || diagnosis?.stoppedByOperator, oomEventOnly, deliberateStop, policy, observedAt };
+    return { sections: sections.filter(Boolean), diagnosis, ...timing, childInterrupted, killed, survived, recovered: false, stopped: stop || diagnosis?.stoppedByOperator, oomEventOnly, deliberateStop, policy, observedAt };
   } catch (error) {
     if (verbose) {
       console.log(`[VERBOSE] Could not build kill sections for ${sessionName}: ${error?.message || error}`);

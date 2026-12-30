@@ -122,7 +122,7 @@ test('the monitor resumes an exit-1 session after a child OOM event and reports 
   const toolSessionId = '85671f31-4459-422e-8fef-04ee03fd3aa0';
   const recoverySessionId = 'c33ee381-7113-4c12-ad33-82b3409209f0';
   const logPath = path.join(os.tmpdir(), `hive-mind-issue-2301-${process.pid}.log`);
-  await fs.writeFile(logPath, `📌 Session ID: ${toolSessionId}\n📈 [RESOURCES] phase=before-agent memAvailableBytes=7000000000 memTotalBytes=12500000000\n`);
+  await fs.writeFile(logPath, `📌 Session ID: ${toolSessionId}\n📈 [RESOURCES] phase=before-agent memAvailableBytes=7000000000 memTotalBytes=12500000000\n❌ Claude command failed with exit code 137\n`);
   const info = {
     chatId: 4242,
     messageId: 77,

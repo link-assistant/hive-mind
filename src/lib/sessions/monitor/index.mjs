@@ -815,9 +815,10 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     const { detectedAtMs: observedAt, endedAt, detectedAt, detectionDelayMs } = sessionInfo.terminalObservation;
     console.log(`Session ${sessionName} has finished. Sending notification to chat ${sessionInfo.chatId}`);
     try {
-      const decision = await (await import('../../../recovery/terminal.mjs')).readDecision({ ...sessionInfo, sessionName }, { home: options.homeDir });
+      const decision = await (await import('../../../recovery/terminal.mjs')).readDecision({ ...sessionInfo, sessionName, finishedAt: endedAt || detectedAt }, { home: options.homeDir });
       if (decision) {
         sessionInfo.solveDecision = decision;
+        sessionInfo.resolvedPullRequestUrl = decision.prUrl;
         persistSessionSnapshot(sessionName, sessionInfo);
       }
       const finalExitCode = getSessionCompletionExitCode({ exitCode, statusResult });
@@ -1015,7 +1016,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       // Launch before formatting so Telegram and GitHub name the same replacement (#2134).
       let killRecovery = { resumed: false, sessionId: null, attempt: 0, maxAttempts: 0 };
       const canRecover = !sessionInfo.stopRequestedByUser && !killReport.stopped;
-      const shouldAttemptKillRecovery = canRecover && (killReport.killed || killReport.oomEventOnly) && !killReport.deliberateStop && !sessionInfo?.containerResourceLimitExceeded;
+      const shouldAttemptKillRecovery = canRecover && (killReport.killed || (killReport.oomEventOnly && killReport.childInterrupted)) && !killReport.deliberateStop && !sessionInfo?.containerResourceLimitExceeded;
       const previousRecovery = (sessionInfo.memoryToolAttempts || 0) + (sessionInfo.killRecoveryAttempts || 0) - (sessionInfo.killRecoverySessionId ? 1 : 0);
       const memory = killReport.infrastructure ? null : observeMemory(sessionInfo, statusResult, { logEvent, exitCode: finalExitCode, attach: argsIncludeAttachLogs(sessionInfo.args) && finalExitCode !== 0 });
       const publicMemory = { ...options, pullRequestUrl: pullRequestUrl || startedPullRequestUrl(sessionInfo), persist: () => persistSessionSnapshot(sessionName, sessionInfo), verbose };
@@ -1032,6 +1033,12 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           if (killReport.diagnosis?.evidence?.some(line => line.includes('Edits may exist only'))) memory.stopReason += ' Edits may exist only in the stopped container. Verify preservation before cleanup.';
         } else if (killReport.deliberateStop) {
           memory.stopReason = killReport.deliberateStop.line.includes('Authentication expired — re-login required') ? 'Authentication expired — re-login required' : 'The solver stopped independently (' + killReport.deliberateStop.reason + ').';
+        }
+        // The solver owns the prerequisite notice. Finalize an existing
+        // warning, but never open a second incident for the same blocker.
+        if (killReport.deliberateStop?.reason.startsWith('merge-prerequisite') && !memory.warningUrl) {
+          memory.suppressed = 'merge-prerequisite';
+          delete memory.pending;
         }
         if (memory.attachment === 'pending' && !memory.range && finalExitCode === 0) memory.attachment = 'unconfirmed';
         memory.stopped = !shouldAttemptKillRecovery && finalExitCode !== 0;
@@ -1057,7 +1064,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       if (killReport.killed || killReport.oomEventOnly) {
         // Issue #2408: one durable line per kill/OOM decision, so "why was this
         // (not) restarted?" can be answered from the session log afterwards.
-        const decision = { executionUuid: sessionInfo.executionUuid, recoveryAttempt: sessionInfo.killRecoveryAttempts || 0, cause: killReport.diagnosis?.cause, mainOom: statusResult?.exitEvidence?.mainOom, cgroupMemory: statusResult?.cgroupMemory, exitCode: finalExitCode, status: resolvedStatus, killed: killReport.killed, oomEventOnly: killReport.oomEventOnly, deliberateStop: killReport.deliberateStop?.reason || null };
+        const decision = { executionUuid: sessionInfo.executionUuid, recoveryAttempt: sessionInfo.killRecoveryAttempts || 0, cause: killReport.diagnosis?.cause, mainOom: statusResult?.exitEvidence?.mainOom, cgroupMemory: statusResult?.cgroupMemory, exitCode: finalExitCode, status: resolvedStatus, killed: killReport.killed, childInterrupted: killReport.childInterrupted, oomEventOnly: killReport.oomEventOnly, deliberateStop: killReport.deliberateStop?.reason || null };
         logEvent('session_kill_recovery_decision', { sessionName, ...decision, diskLimitExceeded: Boolean(sessionInfo?.containerResourceLimitExceeded), attemptRecovery: shouldAttemptKillRecovery });
       }
       // If Telegram delivery failed after launch, the shared file already

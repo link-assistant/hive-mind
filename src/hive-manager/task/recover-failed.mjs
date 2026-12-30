@@ -1,4 +1,4 @@
-import { hasMainOom } from '../../recovery/oom.mjs';
+import { memoryFailure } from '../../lib/cli/tasks/failure-signature.mjs';
 import { resumeIsolatedSession } from '../../lib/docker/isolation/resume.mjs';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
@@ -45,7 +45,7 @@ function eligible({ task, container, attempt, resumes, alias, knownAlias }, poli
   if (!Number.isSafeInteger(resumes) || resumes < 0 || !Number.isSafeInteger(attempt) || attempt <= resumes || attempt > policy.maxResumes) return false;
   if (policy.execution && (task.uuid !== policy.execution || attempt !== policy.attempt)) return false;
   if (alias) return Boolean(policy.execution && knownAlias && task.exitCode === 127);
-  return task.oomKilled === true || task.memoryExhausted === true || hasMainOom(task);
+  return memoryFailure(task);
 }
 
 function belongsTo(name, family) {

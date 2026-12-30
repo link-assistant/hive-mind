@@ -100,7 +100,7 @@ export async function attemptEvidence(task, attempts, attempt, maxBytes) {
   const context = taskLink(task.url || task.issueUrl || task.prUrl);
   const links = context && excerpt.available ? discoverTaskLinks(excerpt.text, context) : {};
   const decision = await readDecision({ ...attempt, prUrl: attempt.prUrl || task.prUrl, issueUrl: attempt.issueUrl || task.issueUrl, url: attempt.url || task.url });
-  const result = { ...summarizeTaskEvidence(excerpt, attempt), ...links };
+  const result = { ...summarizeTaskEvidence(excerpt, { ...attempt, solveDecision: decision }), ...links };
   Object.assign(result, await reconnectCoverage(task, attempt, excerpt, result.reconnects));
   if (decision) {
     result.solveDecision = decision;
@@ -219,7 +219,8 @@ export async function groupTaskFailuresBySignature(tasks, { limit = 25 } = {}) {
       continue;
     }
     const { text } = await readSelectedAttempt(task, attempts, attempt, 512 * 1024);
-    const signature = classifyTaskFailure(attempt, text);
+    const decision = await readDecision({ ...attempt, prUrl: attempt.prUrl || task.prUrl, issueUrl: attempt.issueUrl || task.issueUrl, url: attempt.url || task.url });
+    const signature = classifyTaskFailure({ ...attempt, solveDecision: decision }, text);
     if (signature !== 'operator-stop') addFailureGroup(groups, task, attempt, signature);
   }
   return sortedGroups(groups, limit);

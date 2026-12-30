@@ -51,7 +51,7 @@ export interface TaskFailureGroups {
   }[];
 }
 
-export type TaskFailureSignature = 'launch-failed' | 'launch-persistence-failed' | 'docker-mount-backing' | 'router-sidecar-launch' | 'alias-127' | 'codex-thread-history-corrupt' | 'codex-thread-history-notadb' | 'codex-no-rollout' | 'stream-close-timeout' | 'operator-stop' | 'memory-exhaustion' | 'cgroup-oom' | 'claude-oom' | 'agent-oom' | 'gemini-oom' | 'opencode-oom' | 'qwen-code-oom' | 'codex-oom' | 'repository-empty' | 'repository-network' | 'repository-tls' | 'repository-early-eof' | 'repository-invalid-index-pack' | 'repository-incomplete' | 'repository-clone' | 'repository-permission' | 'checkout-dirty' | 'auto-restart-limit' | 'no-progress' | 'same-ci-failure' | 'authentication' | 'codex-max-output-tokens' | 'tool-content-policy' | 'tool-sanitization' | 'tool-failure';
+export type TaskFailureSignature = 'merge-prerequisite' | 'merge-prerequisite-unverified' | 'launch-failed' | 'launch-persistence-failed' | 'docker-mount-backing' | 'router-sidecar-launch' | 'alias-127' | 'codex-thread-history-corrupt' | 'codex-thread-history-notadb' | 'codex-no-rollout' | 'stream-close-timeout' | 'operator-stop' | 'memory-exhaustion' | 'cgroup-oom' | 'claude-oom' | 'agent-oom' | 'gemini-oom' | 'opencode-oom' | 'qwen-code-oom' | 'codex-oom' | 'repository-empty' | 'repository-network' | 'repository-tls' | 'repository-early-eof' | 'repository-invalid-index-pack' | 'repository-incomplete' | 'repository-clone' | 'repository-permission' | 'checkout-dirty' | 'auto-restart-limit' | 'no-progress' | 'same-ci-failure' | 'authentication' | 'codex-max-output-tokens' | 'tool-content-policy' | 'tool-sanitization' | 'tool-failure';
 
 export interface TaskSelection {
   uuid: string;

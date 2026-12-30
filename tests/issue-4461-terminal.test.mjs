@@ -135,3 +135,12 @@ test('a delayed output callback belongs to the original run after a new decision
   assert.equal((await readDecision(task)).output, 'flushed');
   assert.equal((await readDecision({ ...task, sessionName: session })).output, undefined);
 });
+
+test('a persisted prerequisite stop outweighs stale child evidence when stdout trails the terminal decision', async t => {
+  const { task, evidence } = await fixture(t);
+  await writeFile(task.logPath, '❌ Codex command failed with exit code 137');
+  await persistDecision({ success: false, reason: 'merge_prerequisite', checkedHeadSha });
+  const item = await evidence({ exitCode: 1, oomKilled: true });
+  assert.equal(item.signature, 'merge-prerequisite');
+  assert.equal(item.solveDecision.prUrl, prUrl);
+});

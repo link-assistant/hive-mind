@@ -1,11 +1,14 @@
 // A child can have exited while its stream pumps are still waiting. Bound
 // observation separately. Never retry a mutation merely because it timed out.
+const operations = new Set(['Telegram poll', 'Telegram authorized history', 'Telegram channel updates', 'Telegram account updates', 'stage Telegram upload', 'getChatAdministrators', 'getChatMemberCount', 'getChatMember', 'GitHub quota', 'verify Telegram notice', 'deliver notice', 'verify effect', 'apply effect', 'verify receipt', 'docker container', 'docker run', 'disk limit snapshot', 'probe', 'monitor', 'stop scan', 'stop visit', 'stop inventory', 'stop status', 'session status', 'layer size', 'consumer', 'admission', 'GitHub read', 'gh pr', 'gh issue', 'gh api', 'df -Pk', 'which $', '--status', '--list', '--stop', '--terminate', '--resume-all', 'screen -ls', 'tmux has-session', 'docker image', 'docker info', 'docker inspect', 'docker exec', 'docker cp', 'docker ps', 'docker kill']);
+export const knownProbeOperation = name => operations.has(name);
 const active = new Map();
 const last = new Map();
 const failures = [];
 export const staleProbeMs = 120000;
 
 export function observeWork(operation, session) {
+  if (!knownProbeOperation(operation)) operation = 'probe';
   const token = Symbol();
   const since = Date.now();
   active.set(token, { operation, session, since });

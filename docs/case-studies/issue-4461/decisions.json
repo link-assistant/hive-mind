@@ -591,6 +591,11 @@
     "reason": "Only promote an observed success after a matching decision receipt. Unreadable or mismatched evidence stays incomplete.",
     "test": "tests/issue-4461-terminal.test.mjs"
   },
+  "src/hive-manager/task/lib/probe-health.mjs": {
+    "digest": "a6e28ad6b3d08f4decf0ddba",
+    "reason": "Manager inspection re-ages pending observations, rejects malformed documents and marks impossible sample clocks degraded. Keep only known operation, resource, outcome and provider fields. A missing snapshot remains unknown until the next heartbeat.",
+    "test": "tests/issue-4461-probe-evidence.test.mjs"
+  },
   "src/hive-manager/task/lib/record-repair.mjs": {
     "digest": "b85eabdb3827a18ead919af0",
     "reason": "Keep launcher record repairs limited to known releases. A new package needs separate version review.",
@@ -1683,6 +1688,11 @@
     "reason": "Sizing validates du output and the requested path before trusting a measurement. The bounded fallback marks unreadable entries and bad sizes partial and counts linked files once. Recheck before relying on an estimate for cleanup.",
     "test": "tests/issue-4461-reclaim-estimates.test.mjs"
   },
+  "src/lib/resources/health.mjs": {
+    "digest": "1f505a27754734c4ed2c42eb",
+    "reason": "Keep probe failures and recoveries independent across CPU, memory, load and daemon operations. The bot retains bounded labels, counts repeated outages and only emits sanitized verbose diagnostics for transitions and periodic updates. A later successful read of the same probe clears the warning.",
+    "test": "tests/issue-4461-probe-evidence.test.mjs"
+  },
   "src/lib/resources/reclaimable-space.mjs": {
     "digest": "9af235b718954b940234ef39",
     "reason": "Disk reporting excludes workspaces retained by publication or Git checks. Failure of one source is recorded independently and Docker daemon estimates are not added twice. Record incomplete snapshot, workspace and toolchain inventories even when no actionable items remain. Keep independent lower bounds and omit unsafe diagnostic paths.",
@@ -1752,6 +1762,11 @@
     "digest": "eda6a3e81e08b17971b96a89",
     "reason": "Bound module loading and abort stalled responses. Propagate failed installs and preserve an already usable module.",
     "test": "tests/issue-4461-use-m.test.mjs"
+  },
+  "src/lib/runtime/probe-deadline.mjs": {
+    "digest": "cdc2658206a060bf1d193258",
+    "reason": "The bot records bounded observations separately from command effects. Aborted observers remove listeners, late replies cannot settle them twice and no timeout replays a mutation. Persist known operation labels so the manager can identify delivery failures. The probes-4446 tests also cover hangs, cancellations and late settlement.",
+    "test": "tests/issue-4461-probe-evidence.test.mjs"
   },
   "src/lib/runtime/quiet-probe.mjs": {
     "digest": "fbf0f1f15a2c87bd401fe35e",

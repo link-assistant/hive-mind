@@ -1167,7 +1167,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         stoppedByOperator: killReport.stopped,
         killCause: killReport.survived ? null : killReport.diagnosis?.cause || null,
       });
-      // Update the original reply message if messageId is available, otherwise send new message
+      // Only the original task card can receive a completion edit.
       let notifyFromChatId = null;
       let notifyMessageId = null;
       const notificationOptions = buildSessionNotificationOptions(sessionInfo, verbose);

@@ -153,11 +153,24 @@ test('external termination of a paused task retains its files without starting r
   const { state } = setup({}, { docker: 'paused' });
   const store = createSessionStore({ dir: await temporary(t) });
   monitor.setSessionStore(store);
-  monitor.trackSession(SESSION, info());
+  monitor.trackSession(SESSION, info({ messageId: 19, replyToMessageId: 18 }));
   await monitor.monitorSessions({});
   state.docker = 'exited';
   const notices = [];
-  await monitor.monitorSessions({ telegram: { sendMessage: async (_chat, message) => notices.push(message) } }, false, { lookupLinkedPullRequest: async () => null });
+  await monitor.monitorSessions(
+    {
+      telegram: {
+        sendMessage: async () => assert.fail('continuation'),
+        editMessageText: async (chat, id, inline, message) => {
+          assert.equal(chat, -100);
+          assert.equal(id, 19);
+          notices.push(message);
+        },
+      },
+    },
+    false,
+    { lookupLinkedPullRequest: async () => null }
+  );
   const [saved] = await store.load();
   assert.equal(saved.sessionInfo.paused, undefined);
   assert.equal(saved.sessionInfo.retainedForResume, true);

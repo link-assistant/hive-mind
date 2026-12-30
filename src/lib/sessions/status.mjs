@@ -31,9 +31,8 @@ function norm(status) {
  * @returns {number|null}
  */
 export function normalizeExitCode(value) {
-  if (value === null || value === undefined || value === '') return null;
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? numeric : null;
+  if (typeof value === 'string' && /^-?\d+$/.test(value.trim())) value = Number(value);
+  return Number.isSafeInteger(value) ? value : null;
 }
 
 // A session that is still executing. start-command emits `executing`; hive-mind

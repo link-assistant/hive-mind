@@ -113,11 +113,12 @@ export function selectLastSessionId(text) {
  * scanned backwards in bounded chunks: this normally stops after the tail
  * chunk, while still finding a valid marker that precedes a long tool trace.
  * Adjacent chunks overlap so a marker split at a chunk boundary is not lost.
- * Never throws — a missing/unreadable log yields `null`.
+ * A missing/unreadable log yields `null` unless the caller needs to distinguish a failed read.
  *
  * @param {string} logPath
  * @param {Object} [options]
  * @param {Object} [options.fsImpl=fs] - Injectable fs (for tests)
+ * @param {boolean} [options.throwOnReadError=false] Preserve read errors for cache owners.
  * @param {number} [options.tailBytes=262144] - Bytes per backwards scan chunk
  * @param {boolean} [options.verbose]
  * @returns {Promise<string|null>}
@@ -158,6 +159,7 @@ export async function readLastSessionIdFromLog(logPath, options = {}) {
       await handle.close();
     }
   } catch (error) {
+    if (options.throwOnReadError) throw error;
     if (verbose) {
       console.log(`[VERBOSE] session-resume: could not read session id from ${logPath}: ${error.message}`);
     }

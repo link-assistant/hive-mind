@@ -1457,6 +1457,11 @@
     "reason": "Check namespace and process evidence asynchronously before reclaiming a lock. A failed probe alone cannot authorize takeover.",
     "test": "tests/test-issue-4143-state-recovery.test.mjs"
   },
+  "src/lib/sessions/completion-state.mjs": {
+    "digest": "f550837219e3d002449d261c",
+    "reason": "The monitor persists delivery once and caches only completed scans, including a verified empty result. A missing path, open failure or read failure leaves the ID unresolved until another poll.",
+    "test": "tests/issue-4461-monitor.test.mjs"
+  },
   "src/lib/sessions/delivery.mjs": {
     "digest": "cebc73cad55ad69d8676f4cd",
     "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery.",
@@ -1527,6 +1532,11 @@
     "reason": "Use uptime if proc is absent, reboot if the previous journal is unavailable and omit victims without matching boot, container and time evidence.",
     "test": "tests/issue-3533-host-interruption.test.mjs"
   },
+  "src/lib/sessions/monitor/host-disk.mjs": {
+    "digest": "e5bc08deeeee3681ce2af3ea",
+    "reason": "A failed statfs call or inconsistent sample cannot replace the minimum or prove a full log volume. Repeat sampling on the next tick. Keep zero available distinct from unavailable data.",
+    "test": "tests/issue-4461-monitor.test.mjs"
+  },
   "src/lib/sessions/monitor/index.mjs": {
     "digest": "8e20f74d7227b60de5a8c436",
     "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup.",
@@ -1567,10 +1577,20 @@
     "reason": "Correlate restart evidence with the worker lifetime. Do not infer a reboot or an OOM from stale data.",
     "test": "tests/issue-3533-host-interruption.test.mjs"
   },
+  "src/lib/sessions/monitor/status-query.mjs": {
+    "digest": "6b41ea90a02a749275444726",
+    "reason": "On a failed status query the monitor retains the streak and retries. Verify a stopped Docker exit with a finish time and integer code before reporting it. Preserve OOM evidence separately and keep tracking on uncertain Docker liveness.",
+    "test": "tests/status-query-failure-2303.test.mjs"
+  },
   "src/lib/sessions/monitor/stop-watch.mjs": {
     "digest": "5c9fb61baec513b80d0f09dc",
     "reason": "Reconcile persisted stop requests after restart and protect a replacement from an old stop acknowledgement.",
     "test": "tests/issue-4439-task-control.test.mjs"
+  },
+  "src/lib/sessions/monitor/unobserved-exit.mjs": {
+    "digest": "c6dc645751e8923e6074ff77",
+    "reason": "The monitor demotes watcher loss or an observed-at success to an unknown code and retains the original status for investigation. Only terminal Docker events qualify. The following recovery policy checks ownership separately.",
+    "test": "tests/unobserved-docker-exit-2303.test.mjs"
   },
   "src/lib/sessions/pause.mjs": {
     "digest": "f293c2742a95a924e11d7303",
@@ -1593,9 +1613,14 @@
     "test": "tests/issue-4461-resume.test.mjs"
   },
   "src/lib/sessions/resume.mjs": {
-    "digest": "5369377cf1761b4878574f68",
-    "reason": "Reconstruct the original mode and target from a verified handoff. Do not replay an accepted preparation stage.",
-    "test": "tests/issue-4461-fix.test.mjs"
+    "digest": "c27d73ed8621bd72083d54ba",
+    "reason": "Reconstruct the original mode and target from a verified handoff. Do not replay an accepted preparation stage. Log readers keep the optional null contract for callers without a cache. Cache owners request a read error so a late or denied log can be retried.",
+    "test": "tests/issue-4461-monitor.test.mjs"
+  },
+  "src/lib/sessions/status.mjs": {
+    "digest": "48538b3510807b4921f716f1",
+    "reason": "The status classifier accepts an integer or decimal string, preserving zero and negative sentinels. Reject absent, boolean, nonnumeric or fractional input as unknown. Signal decoding describes an exit convention and cannot identify an OOM victim.",
+    "test": "tests/status-query-failure-2303.test.mjs"
   },
   "src/lib/sessions/stop-request.mjs": {
     "digest": "ee558a1ef235819fd7d95353",

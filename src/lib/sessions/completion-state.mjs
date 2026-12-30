@@ -106,12 +106,13 @@ export async function resolveCachedLastToolSessionId({ sessionInfo = null, logPa
     }
     return { id: cached || null, cached: true, scanned: false };
   }
+  if (!logPath) return { id: null, cached: false, scanned: false };
   let id;
   try {
-    id = (await readLastSessionId(logPath, { verbose })) || null;
+    id = (await readLastSessionId(logPath, { verbose, throwOnReadError: true })) || null;
   } catch (error) {
     if (verbose) {
-      console.log(`[VERBOSE] session-completion-state: could not read last tool session id from ${logPath}: ${error?.message || error}`);
+      console.log(`[VERBOSE] session-completion-state: could not read last tool session id (${error?.code || error?.name})`);
     }
     // A read error is not an answer — leave the cache unset so a later poll,
     // once the log is readable again, can still find the id.

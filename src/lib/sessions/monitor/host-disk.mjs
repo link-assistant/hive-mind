@@ -57,11 +57,12 @@ export async function observeHostDiskForSession(sessionInfo, { statusResult = nu
   const target = resolveHostDiskPath(sessionInfo, statusResult);
   try {
     const stats = await statfs(target);
-    const blockSize = Number(stats?.bsize);
+    if (!(stats?.bsize > 0) || stats.bavail == null || stats.bavail < 0 || stats.bavail > stats.blocks) return null;
+    const blockSize = Number(stats.bsize);
     const availableBytes = Math.round(Number(stats?.bavail) * blockSize);
     const totalBytes = Math.round(Number(stats?.blocks) * blockSize);
-    if (!Number.isFinite(availableBytes) || !Number.isFinite(totalBytes) || totalBytes <= 0) return null;
-    const previous = sessionInfo[HOST_DISK_MIN_AVAILABLE_FIELD];
+    if (!Number.isFinite(availableBytes) || !Number.isFinite(totalBytes) || totalBytes <= 0 || availableBytes < 0 || availableBytes > totalBytes) return null;
+    const previous = describeObservedHostDisk(sessionInfo)?.availableBytes;
     const changed = !Number.isFinite(previous) || availableBytes < previous;
     // Persist the first reading and real drops, not every few-kilobyte wobble.
     const significant = changed && (!Number.isFinite(previous) || previous - availableBytes >= totalBytes * SIGNIFICANT_DROP_RATIO);
@@ -91,7 +92,7 @@ export async function observeHostDiskForSession(sessionInfo, { statusResult = nu
 export function describeObservedHostDisk(sessionInfo) {
   const availableBytes = sessionInfo?.[HOST_DISK_MIN_AVAILABLE_FIELD];
   const totalBytes = sessionInfo?.[HOST_DISK_TOTAL_FIELD];
-  if (!Number.isFinite(availableBytes) || !Number.isFinite(totalBytes) || totalBytes <= 0) return null;
+  if (!Number.isFinite(availableBytes) || !Number.isFinite(totalBytes) || totalBytes <= 0 || availableBytes < 0 || availableBytes > totalBytes) return null;
   const usedPercent = Math.min(100, Math.max(0, ((totalBytes - availableBytes) / totalBytes) * 100));
   return { availableBytes, totalBytes, usedPercent, observedAt: sessionInfo?.[HOST_DISK_MIN_AVAILABLE_AT_FIELD] || null, path: sessionInfo?.[HOST_DISK_PATH_FIELD] || '/' };
 }

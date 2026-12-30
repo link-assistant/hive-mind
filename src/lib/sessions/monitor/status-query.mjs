@@ -55,7 +55,7 @@ export function parseDockerContainerState(output) {
   }
   if (typeof state?.Running !== 'boolean') return null;
   const running = state.Running === true;
-  const finishedAt = typeof state.FinishedAt === 'string' && state.FinishedAt && !DOCKER_ZERO_TIME.test(state.FinishedAt) ? state.FinishedAt : null;
+  const finishedAt = typeof state.FinishedAt === 'string' && state.FinishedAt && !DOCKER_ZERO_TIME.test(state.FinishedAt) && Number.isFinite(Date.parse(state.FinishedAt)) ? state.FinishedAt : null;
   // A running container, or one docker never saw finish, carries the zero ExitCode — no result.
   const exitCode = !running && finishedAt && Number.isInteger(state.ExitCode) ? state.ExitCode : null;
   return { exists: true, running, exitCode, oomKilled: state.OOMKilled === true, finishedAt };
@@ -163,8 +163,9 @@ export async function resolveStatusQueryFailure(sessionName, sessionInfo, error,
       if (verbose) console.log(`[VERBOSE] Session ${sessionName}: ${failure}, but docker reports the container running; keeping it tracked (issue #2303)`);
       return { running: true, exitCode: null, status: null, statusResult: null, statusQueryError: error };
     }
-    if (state?.exists && state.exitCode !== null) {
-      const status = state.oomKilled ? 'killed' : classifyExitStatus(state.exitCode) || 'failed';
+    if (state?.exists && Number.isInteger(state.exitCode) && Number.isFinite(Date.parse(state.finishedAt)) && !DOCKER_ZERO_TIME.test(state.finishedAt)) {
+      // A child OOM remains relevant evidence even after a successful exit.
+      const status = classifyExitStatus(state.exitCode);
       console.log(`Session ${sessionName}: ${failure}; docker reports the container exited with ${state.exitCode} at ${state.finishedAt} (${status})`);
       return terminal(state.exitCode, status, { ...base, endTime: state.finishedAt, oomKilled: state.oomKilled, statusQueryFailure: `${failure}; docker reports exit ${state.exitCode}${state.oomKilled ? ' with OOMKilled=true' : ''}` });
     }

@@ -216,3 +216,33 @@ test('a missing footer, changed Docker identity, edits or unpushed commits preve
   assert.equal(cause.stoppedByOperator, false);
   assert.match(cause.evidence.join(' '), /Auto-commit and push are unconfirmed/);
 });
+
+test('the real session scanner retries an unavailable log but caches a verified empty scan', async t => {
+  const { resolveCachedLastToolSessionId } = await import('../src/lib/sessions/completion-state.mjs');
+  const { mkdtemp, rm, writeFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = await mkdtemp(join(tmpdir(), 'late log-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const logPath = join(dir, 'working.log');
+  const sessionInfo = {};
+  const scan = () => resolveCachedLastToolSessionId({ sessionInfo, logPath });
+  assert.equal((await scan()).scanned, false);
+  assert.equal(sessionInfo.lastToolSessionId, undefined);
+  await writeFile(logPath, 'Session ID: actual-session-id');
+  assert.equal((await scan()).id, 'actual-session-id');
+  await writeFile(logPath, '');
+  assert.equal((await scan()).cached, true);
+  assert.equal((await resolveCachedLastToolSessionId({ sessionInfo: {}, logPath })).scanned, true);
+});
+
+test('impossible disk readings cannot diagnose an out-of-space kill or replace a valid sample', async () => {
+  const { describeObservedHostDisk, observeHostDiskForSession } = await import('../src/lib/sessions/monitor/host-disk.mjs');
+  const info = {};
+  const sample = bavail => observeHostDiskForSession(info, { statfs: async () => ({ bsize: 512, blocks: 4, bavail }) });
+  await sample(2);
+  for (const count of [null, -1, 5, NaN]) assert.equal(await sample(count), null);
+  assert.equal(describeObservedHostDisk(info).availableBytes, 1024);
+  assert.equal(describeObservedHostDisk({ ...info, hostDiskMinAvailableBytes: 2049 }), null);
+  assert.equal((await sample(0)).availableBytes, 0);
+});

@@ -20,10 +20,10 @@ function operation(item) {
   return 'shell';
 }
 
-function identity(item) {
+function identity(item, thread) {
   try {
-    if (item.type === 'command_execution') return item.command && JSON.stringify([item.type, item.cwd, item.command]);
-    if (item.server && item.tool) return JSON.stringify([item.type, item.server, item.tool, item.arguments]);
+    if (item.type === 'command_execution') return item.command && JSON.stringify([thread, item.type, item.cwd, item.command]);
+    if (item.server && item.tool) return JSON.stringify([thread, item.type, item.server, item.tool, item.arguments]);
   } catch {
     // Deeply nested arguments are not safe to compare.
   }
@@ -89,12 +89,12 @@ export function actionObservations() {
     failedCommands = 0,
     failedTools = 0,
     recoveredActions = 0;
-  function observe(item, line) {
+  function observe(item, line, thread) {
     const command = item.type === 'command_execution';
     if (command && requestsBypass(item.command)) hookBypassRequests++;
     const failed = item.status === 'failed' || Boolean(item.error) || item.result?.isError === true || item.result?.is_error === true || (Number.isSafeInteger(item.exit_code) && item.exit_code !== 0);
-    if (!failed && !(command ? item.exit_code === 0 : item.status === 'completed')) return;
-    const key = identity(item);
+    if (!failed && !(command ? item.exit_code === 0 && (!item.status || item.status === 'completed') : item.status === 'completed')) return;
+    const key = identity(item, thread);
     const previous = key && pending.get(key);
     if (!failed) {
       if (previous) {

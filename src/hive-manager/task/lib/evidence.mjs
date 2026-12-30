@@ -75,11 +75,11 @@ function streamActivity(lines) {
   const actions = actionObservations();
   let splitEvents = 0;
   let incompleteEvents = 0;
-  let turnOpen = false;
+  const openTurns = new Set();
   let assistantMessages = 0;
   let reportedTurns = 0;
   const legacy = [];
-  const pending = new Set();
+  const pending = new Map();
   const commands = new Map();
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
@@ -109,24 +109,23 @@ function streamActivity(lines) {
         continue;
       }
     }
-    provider.stream(event, recordLine);
+    const thread = provider.stream(event, recordLine);
     if (!(typeof event.type === 'string' && event.type.startsWith('item.')) && /"(?:command|cmd)"\s*:/.test(message)) legacy.push(message);
     if (reconnectEvent(event)) reconnects++;
     if (event.type === 'item.completed' && ['command_execution', 'mcp_tool_call'].includes(event.item?.type)) {
-      actions.observe(event.item, recordLine);
+      actions.observe(event.item, recordLine, thread);
     }
     if (event.type === 'assistant') assistantMessages++;
     if (Number.isSafeInteger(event.num_turns)) reportedTurns = Math.max(reportedTurns, event.num_turns);
     if (event.type === 'thread.started') {
-      turnOpen = false;
-      pending.clear();
+      openTurns.delete(thread);
+      pending.delete(thread);
     } else if (event.type === 'turn.started') {
       turns++;
-      turnOpen = true;
+      openTurns.add(thread);
     } else if (event.type === 'turn.completed' || event.type === 'turn.failed') {
       // The excerpt may start halfway through a turn.
-      if (!turnOpen) turns++;
-      turnOpen = false;
+      if (!openTurns.delete(thread)) turns++;
     }
     if (event.type !== 'item.started' && event.type !== 'item.completed') continue;
     const { command, id, type } = event.item || {};
@@ -135,9 +134,11 @@ function streamActivity(lines) {
     // A killed command can have only a start. Without an ID, count the
     // completion so a start/completion pair still counts just once.
     if (event.type === 'item.started') {
-      if (!id || pending.has(id)) continue;
-      pending.add(id);
-    } else if (pending.delete(id)) continue;
+      if (!id || pending.get(thread)?.has(id)) continue;
+      if (!pending.has(thread)) pending.set(thread, new Set());
+      pending.get(thread).add(id);
+    } else if (pending.get(thread)?.delete(id)) continue;
+    // Frequency spans the whole attempt. Only recovery requires a matching thread.
     const key = JSON.stringify(command);
     if (commands.size < 4096 || commands.has(key)) commands.set(key, (commands.get(key) || 0) + 1);
   }

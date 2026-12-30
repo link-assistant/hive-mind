@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { summarizeTaskEvidence } from '../src/hive-manager/task/lib/evidence.mjs';
+import { auditSegment } from '../src/hive-manager/task/lib/incident-audit.mjs';
 
 const event = item => JSON.stringify({ type: 'item.completed', item });
 const shell = (command, exitCode, extra = {}) => event({ type: 'command_execution', command, exit_code: exitCode, ...extra });
@@ -52,4 +53,60 @@ test('explicit hook bypass evidence survives successful commands without quoting
   const result = evidence([shell('git commit --no-verify -m "private-message"', 0), shell(['git', 'commit', '-n', '-m', 'private-message'], 1), shell("git commit -m 'text --no-verify'", 0), shell('echo "git commit --no-verify"', 0), shell('git push -n', 0), shell("/bin/bash -lc 'git add . && git push --no-verify'", 0), shell(['git', '-c', 'core.hooksPath=/dev/null', 'commit', '-m', 'test'], 0), shell('HUSKY=0 git commit -m test', 0), shell('git commit -m --no-verify', 0), shell('git commit -- --no-verify', 0)]);
   assert.equal(result.toolEvidence.hookBypassRequests, 5);
   assert.equal(result.failedCommands, 1);
+});
+
+const start = threadId => JSON.stringify({ type: 'thread.started', thread_id: threadId });
+const drop = 'WARN codex_core::thread_history: dropping turn-scoped item for unknown turn id turn_id=private-turn item_id=private-item';
+const turn = '{"type":"turn.started","turn_id":"private-turn"}';
+const quota = '{"type":"turn.failed","error":{"message":"quota exceeded"}}';
+
+test('reused ids and commands in another thread are independent, including anonymous runs', () => {
+  for (const [a, b] of [
+    ['private-a', 'private-b'],
+    [undefined, undefined],
+  ]) {
+    const lines = [start(a), turn, drop, shell('npm test', 1), browser('browser_navigate', { status: 'failed' }), quota, start(b), turn, drop, shell('npm test', 0), browser('browser_navigate'), '{"type":"turn.completed"}'];
+    const result = evidence(lines);
+    assert.equal(result.toolEvidence.unconfirmedActions, 2);
+    assert.equal(result.providerEvidence.laterTurnCompleted, false);
+    assert.equal(result.providerEvidence.distinctDroppedTurns, 2);
+    assert.equal(result.providerEvidence.distinctDroppedPairs, 2);
+    assert.deepEqual(
+      result.droppedItems.map(row => row.turnLine),
+      [2, 8]
+    );
+    assert.deepEqual(result.repeatedCommands, [2]);
+  }
+});
+
+test('an explicit thread can recover its own action and quota after another thread starts', () => {
+  const done = threadId => JSON.stringify({ type: 'turn.completed', thread_id: threadId });
+  const pass = threadId => JSON.stringify({ ...JSON.parse(shell('npm test', 0)), thread_id: threadId });
+  const lines = [start('private-a'), turn, quota, shell('npm test', 1), start('private-b'), turn, quota, shell('npm test', 1), pass('private-a'), done('private-a')];
+  const partial = evidence(lines);
+  assert.equal(partial.toolEvidence.unconfirmedActions, 1);
+  assert.equal(partial.actionEvidence[0].recoveredLine, 9);
+  assert.equal(partial.providerEvidence.laterTurnCompleted, false);
+  const resumed = evidence([...lines, start('private-b'), shell('npm test', 0), done('private-b')]);
+  assert.equal(resumed.toolEvidence.recoveredActions, 2);
+  assert.equal(resumed.providerEvidence.laterTurnCompleted, true);
+});
+
+test('worker audit deduplicates replay and matches later passes only within a thread', () => {
+  const failed = shell('private-test', 1, { id: 'item_1' });
+  const lines = [start('private-a'), failed, failed, start('private-b'), failed, shell('private-test', 0, { id: 'item_2' })];
+  const audit = auditSegment({ available: true, text: lines.join('\n') }, 'worker');
+  assert.equal(audit.repeated, 1);
+  assert.deepEqual(
+    audit.commands.map(entry => entry.laterPassLine),
+    [undefined, 6]
+  );
+  assert.doesNotMatch(JSON.stringify(audit), /private-/);
+});
+
+test('a cancelled zero exit is inconclusive in both reports', () => {
+  const lines = [shell('npm test', 1), shell('npm test', 0, { status: 'cancelled' })];
+  assert.equal(evidence(lines).toolEvidence.unconfirmedActions, 1);
+  const audit = auditSegment({ available: true, text: lines.map(line => '[STDOUT] ' + line).join('\n') }, 'worker');
+  assert.equal(audit.commands[0].laterPassLine, undefined);
 });

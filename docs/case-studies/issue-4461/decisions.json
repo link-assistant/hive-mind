@@ -326,8 +326,8 @@
     "test": "tests/issue-4446-recheck.test.mjs"
   },
   "src/hive-manager/task/lib/action-evidence.mjs": {
-    "digest": "b95a22f09132ccf511cdb743",
-    "reason": "Record command or tool failures separately from recovered outcomes and explicit hook bypass requests. Omit raw arguments and avoid matching quoted output.",
+    "digest": "496f9b0fd7487e07fdded5e6",
+    "reason": "Correlate failed actions with matching thread, workspace and arguments. Cancelled commands cannot clear failures. Expose hook bypass requests without raw data.",
     "test": "tests/issue-4461-actions.test.mjs"
   },
   "src/hive-manager/task/lib/correlated-events.mjs": {
@@ -336,8 +336,8 @@
     "test": "tests/issue-4461-notices.test.mjs"
   },
   "src/hive-manager/task/lib/evidence.mjs": {
-    "digest": "0789f4b33caddff8eb931f2d",
-    "reason": "Use top-level observed results for action recovery and dropped-turn diagnostics without changing terminal task decisions.",
+    "digest": "323bce142ec87b1c10a9c76c",
+    "reason": "Count starts and completions within each thread, retaining attempt-wide frequency. Only top-level results can corroborate recovery.",
     "test": "tests/issue-4461-actions.test.mjs"
   },
   "src/hive-manager/task/lib/incident-audit.mjs": {
@@ -361,8 +361,8 @@
     "test": "tests/hive-manager-library-4116.test.mjs"
   },
   "src/hive-manager/task/lib/worker-observations.mjs": {
-    "digest": "196b185c138b94bbd534f89d",
-    "reason": "Report router errors and correlate dropped records with original turns only when the same thread and turn are present. Omit raw IDs and arguments.",
+    "digest": "cec7756282fc2c8d5dd70b9f",
+    "reason": "Separate turns, drops, quota recovery and command results by private thread key. Use independent scopes for unnamed threads and report only segment offsets, counts and fixed labels.",
     "test": "tests/issue-4461-actions.test.mjs"
   },
   "src/hive-manager/task/recover-queue.mjs": {

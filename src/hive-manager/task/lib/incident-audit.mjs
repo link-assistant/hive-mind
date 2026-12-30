@@ -1,5 +1,5 @@
 import { stoppedAttempt } from '../../../lib/cli/tasks/failure-signature.mjs';
-import { segmentObservations, workerEvent } from './worker-observations.mjs';
+import { segmentObservations, threadScope, workerEvent } from './worker-observations.mjs';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { resolveBotLogDir, retainedBotLogs } from '../../../lib/telegram/state/logger.mjs';
@@ -30,23 +30,25 @@ const categories = {
 export function auditSegment({ available, bounded, text = '' }, source, seen = new Set()) {
   if (!available) return { source, coverage: 'missing or unreadable' };
   const observations = segmentObservations();
+  const scope = threadScope();
   const counts = {};
   let repeated = 0;
   let lineNumber = 0;
   for (const line of text.split('\n')) {
     lineNumber++;
     const event = source === 'worker' && workerEvent(line);
+    const thread = scope(event);
     if (event?.type === 'item.started' || ['agent_message', 'reasoning'].includes(event?.item?.type)) continue;
     const item = event?.type === 'item.completed' ? event.item : undefined;
     // Match repeated follower records even if their outer timestamps differ.
-    const key = item?.id ? JSON.stringify(item) : line;
+    const key = item?.id ? JSON.stringify([thread, item]) : event ? JSON.stringify([thread, line]) : line;
     if (seen.has(key)) {
       repeated++;
       continue;
     }
     if (item?.id) seen.add(key);
     const output = item?.type === 'command_execution' ? String(item.aggregated_output || '') : line;
-    const kind = observations.record(output, lineNumber, item);
+    const kind = observations.record(output, lineNumber, item, thread);
     const category = Object.keys(categories).find(name => categories[name].test(output)) ?? kind;
     if (!category) continue;
     seen.add(key);

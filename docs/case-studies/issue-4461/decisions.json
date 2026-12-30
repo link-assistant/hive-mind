@@ -1802,8 +1802,8 @@
     "test": "tests/issue-4461-attempt-log.test.mjs"
   },
   "src/lib/github/task/children.mjs": {
-    "digest": "6014aa9c9dcbb363f3ba2ee8",
-    "reason": "The task splitter checks parent identity, confirms its pending batch by readback before each child creation and reconciles attempted slots by exact sanitized text and project. An ambiguous or missing receipt stops the batch. Verify child IDs and native attachment pages or reciprocal Bitbucket bodies before completing. Re-read the saved parent and uniquely tagged announcement after single-shot mutations. Simultaneous writers can still race a read and edit. A different model plan on an incomplete batch requires reconciliation.",
+    "digest": "0eafbfd2dd9ab49ea2ffba05",
+    "reason": "The task splitter checks parent identity, confirms its pending batch by readback before each child creation and reconciles attempted slots by exact sanitized text and project. An ambiguous or missing receipt stops the batch. Verify child IDs and native attachment pages or reciprocal Bitbucket bodies before completing. Re-read the saved parent and uniquely tagged announcement after single-shot mutations. Simultaneous writers can still race a read and edit. A different model plan on an incomplete batch requires reconciliation. Standalone helpers retain their call boundaries and use the same child receipt and link checks.",
     "test": "tests/issue-4461-split.test.mjs"
   },
   "src/lib/github/task/issue-creation.mjs": {

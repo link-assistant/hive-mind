@@ -706,7 +706,7 @@
   "src/lib/github/solve/results.mjs": "07f4627a15a0dc4a agent=1 attachment=26 dependency=1 git=6 hosting=10 http=20 identity=29 manager=2 package=1 process=1 telemetry=1",
   "src/lib/github/solve/session-comments.mjs": "53dd7e35280a1de6 hosting=4 http=1 identity=8 telemetry=1",
   "src/lib/github/solve/watch.mjs": "791c0e59e357a1b4 agent=1 attachment=27 hosting=2 http=2 identity=22 manager=2 package=1 process=1 telemetry=1",
-  "src/lib/github/task/children.mjs": "9d104fc1e8784157 bot=1 checks=1 dependency=1 hosting=1 http=1 process=6",
+  "src/lib/github/task/children.mjs": "4d41cad4c1c6c41c bot=1 checks=1 dependency=1 hosting=1 http=1 process=9",
   "src/lib/github/task/issue-creation.mjs": "3bff1ebefa92ee3c bot=4 dependency=3 hosting=6 process=8",
   "src/lib/github/task/issue-receipts.mjs": "c30206d71571c59e hosting=1 http=1",
   "src/lib/github/task/split.mjs": "bb237b0b3e8d993d process=1",

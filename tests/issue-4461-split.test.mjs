@@ -129,3 +129,17 @@ for (const host of ['github', 'gitlab', 'bitbucket'])
       assert.ok(f.parent.body.startsWith('Original'));
     })
   );
+
+test('standalone child, link and parent helpers keep their original call boundaries', async () => {
+  const f = hostFixture('github');
+  const [task] = normalizeSplitTasks(tasks, 2);
+  const child = await children.createChildIssue(f.parent, task, 0, 2, { run: f.run });
+  assert.equal(child.restId, 102);
+  assert.doesNotMatch(f.issues[0].body, /hive-split-batch/);
+  await children.linkChildIssue(f.parent, child, f.run);
+  await children.linkChildIssue(f.parent, child, f.run);
+  assert.equal(f.posts, 1);
+  await children.updateParentIssue(f.parent, [child], { run: f.run });
+  assert.equal(f.comments.length, 1);
+  assert.equal(parseParentSplitSection(f.parent.body)[0].number, child.number);
+});

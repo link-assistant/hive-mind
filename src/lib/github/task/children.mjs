@@ -106,14 +106,12 @@ async function once(run, args) {
   }
 }
 
-async function attach(parent, children, run) {
+export async function linkChildIssue(parent, child, run = runCommand) {
   // Bitbucket uses reciprocal body links instead of native sub-issues.
   if (currentHost().name === 'bitbucket') return;
-  for (const child of children) {
-    if (await linked(parent, child, run)) continue;
-    await once(run, buildAddSubIssueApiArgs({ parentIssue: parent, subIssueId: child.restId }));
-    if (!(await linked(parent, child, run))) throw new Error('Cannot verify split child attachment for #' + child.number);
-  }
+  if (await linked(parent, child, run)) return;
+  await once(run, buildAddSubIssueApiArgs({ parentIssue: parent, subIssueId: child.restId }));
+  if (!(await linked(parent, child, run))) throw new Error('Cannot verify split child attachment for #' + child.number);
 }
 
 async function announce(parent, children, batch, run) {
@@ -125,6 +123,23 @@ async function announce(parent, children, batch, run) {
   if (comments.filter(row => Number.isSafeInteger(row.id) && row.id > 0 && typeof row.body === 'string' && text(row.body) === comment).length !== 1) throw new Error('Split saved. Cannot verify the parent issue comment.');
 }
 
+async function childContent(parentIssue, task, index, splitCount, batch) {
+  const body = formatChildIssueBody({ parentIssue, task, index, splitCount });
+  return { title: await sanitizeForPublication(task.title), body: text(await sanitizeForPublication(batch ? body + '\n' + batchTag(batch) : body)) };
+}
+
+export async function createChildIssue(parent, task, index, splitCount, { run = runCommand, log, batch } = {}) {
+  const content = await childContent(parent, task, index, splitCount, batch);
+  const created = await createTaskIssue({ repository: project(parent), ...content, labels: parent.labels, run, log });
+  return readChild(parent, created, content, run);
+}
+
+export async function updateParentIssue(parent, children, { run = runCommand, log, batch = randomUUID() } = {}) {
+  const body = appendOrReplaceParentSplitSection(splitSource(parent).body, children);
+  await changeParent({ ...parent }, body, run, log);
+  await announce(parent, children, batch, run);
+}
+
 // Reserve each slot before creating it. On restart we must find exactly one
 // matching issue for every attempted slot, even when the create reply was lost.
 export async function publishSplit(parentIssue, tasks, { run = runCommand, log } = {}) {
@@ -133,12 +148,8 @@ export async function publishSplit(parentIssue, tasks, { run = runCommand, log }
   const source = splitSource(parent);
   if (parseParentSplitSection(source.body) || parent.state !== 'OPEN') throw new Error('Expected an open, unsplit parent issue');
   const batch = source.batch ?? randomUUID();
-  const tag = batchTag(batch);
   const plan = [];
-  for (const [index, task] of tasks.entries()) {
-    const body = formatChildIssueBody({ parentIssue: parent, task, index, splitCount: tasks.length });
-    plan.push({ title: await sanitizeForPublication(task.title), body: text(await sanitizeForPublication(body + '\n' + tag)) });
-  }
+  for (const [index, task] of tasks.entries()) plan.push(await childContent(parent, task, index, tasks.length, batch));
   const digest = fingerprint(plan);
   const children = [];
   if (source.batch) {
@@ -157,8 +168,7 @@ export async function publishSplit(parentIssue, tasks, { run = runCommand, log }
     children.push(await readChild(parent, created, plan[i], run));
   }
   if (new Set(children.map(child => child.restId)).size !== children.length || new Set(children.map(child => child.number)).size !== children.length) throw new Error('Duplicate split child identity');
-  await attach(parent, children, run);
-  await changeParent(parent, appendOrReplaceParentSplitSection(source.body, children), run, log);
-  await announce(parent, children, batch, run);
+  for (const child of children) await linkChildIssue(parent, child, run);
+  await updateParentIssue(parent, children, { run, log, batch });
   return children;
 }

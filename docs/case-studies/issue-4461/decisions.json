@@ -172,6 +172,11 @@
     "reason": "Check the same reviewed Qwen distribution as standard and DinD. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.1 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
+  "do.mjs": {
+    "digest": "fe001bdddf4b5104a7f513be",
+    "reason": "Send the prompt as a single argv item. Stream formatted JSON once and require both the direct Claude exit and a complete main-thread success with no interrupted background tasks. Fail on malformed or trailing partial records. Forward cancellation with bounded escalation and avoid printing prompts on spawn failure. No automatic repeat.",
+    "test": "tests/issue-4461-do.test.mjs"
+  },
   "docker-restore-auth.sh": {
     "digest": "d14b6bf5f4cf6dc675570c6b",
     "reason": "Absent optional mounts allow env-only operation. Supplied GitHub and Claude Code data require verified copies and GitHub authentication. Claude profile failure propagates. One-shot restoration avoids blocking solve on a watcher.",
@@ -1540,6 +1545,11 @@
     "digest": "a36cce79c414bf49253847bc",
     "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup.",
     "test": "tests/bot-import-closure-3206.test.mjs"
+  },
+  "src/lib/agents/claude/runtime/print-turn.mjs": {
+    "digest": "a8137938101bd75f4a836544",
+    "reason": "Record the last result and stopped tasks separately. A later assistant turn clears obsolete stops. System kills or the reported print wait ceiling invalidate success and any continuation needs a session ID and remaining attempts. The caller checks the process and stream.",
+    "test": "tests/issue-2301-print-bg-ceiling.test.mjs"
   },
   "src/lib/agents/claude/runtime/resume-output.mjs": {
     "digest": "83c2a14cb8dd50799ccabdfe",
@@ -3477,6 +3487,11 @@
     "digest": "28dc422b6a9e31f8a1a63786",
     "reason": "Move journal work off the polling loop. Keep saved cursors and cooldowns across worker restarts. Distinguish absent environment files from other failures.",
     "test": "tests/x-bot.test.mjs"
+  },
+  "src/lib/runtime/json-stream.mjs": {
+    "digest": "f57ce9a0c1a3c77a97c807c0",
+    "reason": "The incremental parser keeps incomplete structures across chunks and exposes malformed, oversized pending or truncated data as text. The structured-only convenience API deliberately omits text and cannot establish completion. The direct Claude path checks both events and the flushed tail.",
+    "test": "tests/issue-4461-do.test.mjs"
   },
   "src/lib/runtime/modules/use-m-bootstrap.mjs": {
     "digest": "3885758d43437f29cfa606d9",

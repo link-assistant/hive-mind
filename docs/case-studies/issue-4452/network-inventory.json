@@ -30,7 +30,7 @@
   "coolify/Dockerfile": "d6738033194f39ce agent=8 attachment=2 dependency=1 hosting=5 http=8 identity=1 image=9 manager=10 package=28",
   "coolify/docker-compose.yml": "0e5c9b12f9313bdd hosting=1 identity=1 image=1",
   "coolify/start.sh": "296b8484f7f04633 hosting=3 identity=6 manager=3 package=1 process=1",
-  "do.mjs": "1ca871ed3e1ad1b9 agent=2 identity=1 package=1 process=1",
+  "do.mjs": "825683f68893678b agent=2 dependency=5 identity=1 process=2",
   "docker-compose.yml": "cdb048313dfaa934 hosting=1 http=1 identity=1 image=2 process=1",
   "docker-restore-auth.sh": "0c4b55c7747fd21b hosting=3 identity=2 image=1 process=1",
   "docker-solve.sh": "60f554390f12f305 hosting=1 identity=3 image=9 process=1",

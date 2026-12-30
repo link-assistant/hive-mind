@@ -5,7 +5,7 @@ Each row identifies the decision under test and a regression file in `tests/` (o
 | Issue | Decision checked | Revision and regression |
 | --- | --- | --- |
 | #4193 | A checking state can be shown during GitHub admission delay | 20bb89c83, da44bd39c · issue-4193-admission.test |
-| #2747 | Route queued fix work through task control and admission | 0070f488c · issue-4439-task-control.test, issue-4461-intake.test |
+| #2747 | Route queued fix work through task control and admission | d1fb24743, da44bd39c · issue-4439-task-control.test, issue-4461-intake.test |
 | #2917 | Count isolated workers after restart for display and dispatch | e9cf11345 · issue-2917-docker.test |
 | #4267 | Match a repository URL when stopping tasks | d1fb24743 · test-issue-1871-stop-running-session-by-url |
 | #3689 | Address repository-wide work and avoid stopping unrelated tasks | d1fb24743 · issue-4439-telegram-links.test, issue-4439-task-control.test |

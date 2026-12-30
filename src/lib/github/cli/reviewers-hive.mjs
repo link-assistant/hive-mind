@@ -7,11 +7,7 @@ import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 // Use use-m to dynamically import modules for cross-runtime compatibility
 const use = await ensureUseM();
 
-// Use command-stream for consistent $ behavior across runtimes
-const { $: __rawDollar$ } = await use('command-stream');
-import { wrapDollarWithGhRetry, execGhWithRetry } from '../rate-limit.mjs';
-import { quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #4221: keep read-only probe answers out of the attached log
-const $ = wrapDollarWithGhRetry(__rawDollar$);
+import { approved, discover, runReviewer } from './review-evidence.mjs';
 const { getLinoYargsFactory, hideBin, parseCliArgumentsWithLino } = await import('../../cli/arguments.mjs');
 const path = (await use('path')).default;
 const fs = (await use('fs')).promises;
@@ -31,7 +27,10 @@ const log = async (message, options = {}) => {
   // Write to file if log file is set
   if (logFile) {
     const logMessage = `[${new Date().toISOString()}] [${level.toUpperCase()}] ${message}`;
-    await fs.appendFile(logFile, logMessage + '\n').catch(() => {});
+    await fs.appendFile(logFile, logMessage + '\n').catch(error => {
+      logFile = null;
+      console.warn('Review log unavailable. Continuing on console.', error.code);
+    });
   }
 
   // Write to console based on level
@@ -157,6 +156,9 @@ const argv = parseCliArgumentsWithLino({
   positionalAliases: ['github-url'],
 });
 
+for (const key of ['concurrency', 'reviewsPerPr', 'interval', 'maxPrs']) {
+  if (!Number.isSafeInteger(argv[key]) || argv[key] < (key === 'maxPrs' ? 0 : 1)) throw new Error('Invalid review option ' + key);
+}
 const githubUrl = argv['github-url'] || argv.githubUrl || argv._[0];
 
 // Set global verbose mode
@@ -188,21 +190,15 @@ const host = selectCliTarget(urlMatch);
 owner = urlMatch.owner;
 repo = urlMatch.repo || null;
 
-// Determine scope
+const provider = getProvider();
 if (!repo) {
-  // Check if it's an organization or user
-  try {
-    const typeResult = await quietProbe($)`gh api users/${owner} --jq .type`;
-    const accountType = typeResult.stdout.toString().trim();
-    scope = accountType === 'Organization' ? 'organization' : 'user';
-  } catch {
-    // Default to user if API call fails
-    scope = 'user';
+  scope = 'namespace';
+  if (host.name === 'github') {
+    const account = await provider.client.request('users/' + owner);
+    if (!['Organization', 'User'].includes(account.type)) throw new Error('Invalid GitHub account type');
+    scope = account.type === 'Organization' ? 'organization' : 'user';
   }
-} else {
-  scope = 'repository';
 }
-
 await log('🎯 PR Review Monitoring Configuration:');
 await log(`   📍 Target: ${scope.charAt(0).toUpperCase() + scope.slice(1)} - ${owner}${repo ? `/${repo}` : ''}`);
 if (argv.allPrs) {
@@ -248,7 +244,7 @@ class PRQueue {
 
   // Add PR to queue if not already processed or in queue
   enqueue(prUrl) {
-    if (this.completed.has(prUrl) || this.processing.has(prUrl) || this.queue.includes(prUrl)) {
+    if (this.failed.has(prUrl) || this.completed.has(prUrl) || this.processing.has(prUrl) || this.queue.includes(prUrl)) {
       return false;
     }
     this.queue.push(prUrl);
@@ -313,50 +309,22 @@ async function reviewer(reviewerId) {
 
     // Review the PR multiple times if needed (for diverse perspectives)
     for (let reviewNum = 1; reviewNum <= argv.reviewsPerPr; reviewNum++) {
+      if (!prQueue.isRunning) {
+        prQueue.markFailed(prUrl);
+        break;
+      }
       if (argv.reviewsPerPr > 1) {
         await log(`   📝 Creating review ${reviewNum}/${argv.reviewsPerPr} for PR`);
       }
 
       try {
         if (argv.dryRun) {
-          await log(`   🧪 [DRY RUN] Would execute: ../../../review.mjs "${prUrl}" --model ${argv.model} --focus ${argv.focus}${argv.autoApprove ? ' --approve' : ''}`);
+          await log(`   🧪 [DRY RUN] Would execute: review.mjs "${prUrl}" --model ${argv.model} --focus ${argv.focus}${argv.autoApprove ? ' --approve' : ''}`);
           await interruptibleDelay(2000); // Simulate work
         } else {
-          // Execute review.mjs using command-stream
-          await log(`   🚀 Executing review.mjs for ${prUrl}...`);
-
           const startTime = Date.now();
-          let reviewCommand = $`../../../review.mjs ${prUrl} --model ${argv.model} --focus ${argv.focus}`;
-
-          if (argv.autoApprove) {
-            reviewCommand = $`../../../review.mjs ${prUrl} --model ${argv.model} --focus ${argv.focus} --approve`;
-          }
-
-          // Stream output and capture result
-          let exitCode = 0;
-          for await (const chunk of reviewCommand.stream()) {
-            if (chunk.type === 'stdout') {
-              const output = chunk.data.toString().trim();
-              if (output) {
-                await log(`   [review.mjs] ${output}`, { verbose: true });
-              }
-            } else if (chunk.type === 'stderr') {
-              const error = chunk.data.toString().trim();
-              if (error) {
-                await log(`   [review.mjs ERROR] ${error}`, { level: 'error', verbose: true });
-              }
-            } else if (chunk.type === 'exit') {
-              exitCode = chunk.code;
-            }
-          }
-
-          const duration = Math.round((Date.now() - startTime) / 1000);
-
-          if (exitCode === 0) {
-            await log(`   ✅ Reviewer ${reviewerId} completed ${prUrl} (${duration}s)`);
-          } else {
-            throw new Error(`review.mjs exited with code ${exitCode}`);
-          }
+          await runReviewer(prUrl, argv);
+          await log(`   ✅ Reviewer ${reviewerId} completed ${prUrl} (${Math.round((Date.now() - startTime) / 1000)}s)`);
         }
 
         // Small delay between multiple reviews for same PR
@@ -370,7 +338,7 @@ async function reviewer(reviewerId) {
       }
     }
 
-    prQueue.markCompleted(prUrl);
+    if (!prQueue.failed.has(prUrl)) prQueue.markCompleted(prUrl);
 
     // Show queue stats
     const stats = prQueue.getStats();
@@ -380,192 +348,70 @@ async function reviewer(reviewerId) {
   await log(`🔍 Reviewer ${reviewerId} stopped`, { verbose: true });
 }
 
-// Function to check if a PR already has approvals
-async function hasApprovals(prUrl) {
-  try {
-    // Extract owner, repo, and PR number from URL
-    const parsed = parseUrl(prUrl);
-    if (!parsed.valid || parsed.type !== 'pull' || (parsed.provider || 'github') !== host.name) return false;
-    const { owner: prOwner, repo: prRepo, number: prNumber } = parsed;
-
-    // Check for reviews using GitHub API (#1756: retry on transient 5xx + rate-limit)
-    const cmd = `gh api repos/${prOwner}/${prRepo}/pulls/${prNumber}/reviews --paginate --jq '[.[] | select(.state == "APPROVED")] | length'`;
-
-    const { stdout } = await execGhWithRetry(cmd, {
-      execOptions: { encoding: 'utf8', env: process.env },
-      label: `gh api reviews (PR #${prNumber})`,
-    });
-    const approvalCount = parseInt(stdout.trim()) || 0;
-
-    if (approvalCount > 0) {
-      await log(`      ↳ Skipping (has ${approvalCount} approval${approvalCount > 1 ? 's' : ''})`, { verbose: true });
-      return true;
-    }
-
-    return false;
-  } catch (error) {
-    // If we can't check, assume no approvals
-    await log(`      ↳ Could not check for approvals: ${error.message.split('\n')[0]}`, { verbose: true });
-    return false;
-  }
-}
-
-// Function to fetch pull requests from GitHub
 async function fetchPullRequests() {
-  if (argv.allPrs) {
-    await log('\n🔍 Fetching ALL open pull requests...');
-  } else {
-    await log(`\n🔍 Fetching pull requests with label "${argv.reviewLabel}"...`);
-  }
-
-  try {
-    let prs = [];
-
-    if (host.name !== 'github') {
-      const p = getProvider();
-      const projects = repo ? [{ owner: { login: owner }, name: repo }] : await p.listProjects(owner);
-      for (const project of projects) prs.push(...(await p.listPullRequests({ owner: project.owner.login, repo: project.name, label: argv.allPrs ? undefined : argv.reviewLabel })));
-    } else if (argv.allPrs) {
-      // Fetch all open PRs without label filter
-      let searchCmd;
-      if (scope === 'repository') {
-        searchCmd = `gh pr list --repo ${owner}/${repo} --state open --limit 100 --json url,title,number,isDraft`;
-      } else if (scope === 'organization') {
-        searchCmd = `gh search prs org:${owner} is:open --limit 100 --json url,title,number,repository,isDraft`;
-      } else {
-        // User scope
-        searchCmd = `gh search prs user:${owner} is:open --limit 100 --json url,title,number,repository,isDraft`;
-      }
-
-      await log(`   🔎 Command: ${searchCmd}`, { verbose: true });
-
-      // #1756: route through execGhWithRetry to retry transient 5xx + rate-limit
-      const { stdout } = await execGhWithRetry(searchCmd, {
-        execOptions: { encoding: 'utf8', env: process.env },
-        label: 'gh search prs (all PRs)',
-      });
-      prs = JSON.parse(stdout || '[]');
-    } else {
-      // For repositories, use gh pr list which works better
-      if (scope === 'repository') {
-        const listCmd = `gh pr list --repo ${owner}/${repo} --state open --label "${argv.reviewLabel}" --limit 100 --json url,title,number,isDraft`;
-        await log(`   🔎 Command: ${listCmd}`, { verbose: true });
-
-        try {
-          // #1756: retry on transient 5xx + rate-limit
-          const { stdout } = await execGhWithRetry(listCmd, {
-            execOptions: { encoding: 'utf8', env: process.env },
-            label: 'gh pr list (label filter)',
-          });
-          prs = JSON.parse(stdout || '[]');
-        } catch (listError) {
-          await log(`   ⚠️  List failed: ${listError.message.split('\n')[0]}`, { verbose: true });
-          prs = [];
-        }
-      } else {
-        // For organizations and users, use search
-        let baseQuery;
-        if (scope === 'organization') {
-          baseQuery = `org:${owner} is:pr is:open`;
-        } else {
-          baseQuery = `user:${owner} is:pr is:open`;
-        }
-
-        // Handle label with potential spaces
-        let searchQuery;
-        let searchCmd;
-
-        if (argv.reviewLabel.includes(' ')) {
-          searchQuery = `${baseQuery} label:"${argv.reviewLabel}"`;
-          searchCmd = `gh search prs '${searchQuery}' --limit 100 --json url,title,number,repository,isDraft`;
-        } else {
-          searchQuery = `${baseQuery} label:${argv.reviewLabel}`;
-          searchCmd = `gh search prs '${searchQuery}' --limit 100 --json url,title,number,repository,isDraft`;
-        }
-
-        await log(`   🔎 Search query: ${searchQuery}`, { verbose: true });
-        await log(`   🔎 Command: ${searchCmd}`, { verbose: true });
-
-        try {
-          // #1756: retry on transient 5xx + rate-limit
-          const { stdout } = await execGhWithRetry(searchCmd, {
-            execOptions: { encoding: 'utf8', env: process.env },
-            label: 'gh search prs (label filter)',
-          });
-          prs = JSON.parse(stdout || '[]');
-        } catch (searchError) {
-          await log(`   ⚠️  Search failed: ${searchError.message.split('\n')[0]}`, { verbose: true });
-          prs = [];
-        }
-      }
-    }
-
-    if (prs.length === 0) {
-      if (argv.allPrs) {
-        await log('   ℹ️  No open pull requests found');
-      } else {
-        await log(`   ℹ️  No pull requests found with label "${argv.reviewLabel}"`);
-      }
-      return [];
-    }
-
+  let prs = await discover(provider, owner, repo, argv, scope);
+  if (prs.length === 0) {
     if (argv.allPrs) {
-      await log(`   📋 Found ${prs.length} open pull request(s)`);
+      await log('   ℹ️  No open pull requests found');
     } else {
-      await log(`   📋 Found ${prs.length} pull request(s) with label "${argv.reviewLabel}"`);
+      await log(`   ℹ️  No pull requests found with label "${argv.reviewLabel}"`);
     }
-
-    // Filter out draft PRs if option is enabled
-    if (argv.skipDraft) {
-      const nonDraftPrs = prs.filter(pr => !pr.isDraft);
-      const draftCount = prs.length - nonDraftPrs.length;
-      if (draftCount > 0) {
-        await log(`   ⏭️  Filtered out ${draftCount} draft PR(s)`);
-      }
-      prs = nonDraftPrs;
-    }
-
-    // Apply max PRs limit if set
-    let prsToProcess = prs;
-    if (argv.maxPrs > 0 && prs.length > argv.maxPrs) {
-      prsToProcess = prs.slice(0, argv.maxPrs);
-      await log(`   🔢 Limiting to first ${argv.maxPrs} PRs`);
-    }
-
-    // Filter out PRs with approvals if option is enabled
-    if (argv.skipApproved) {
-      await log('   🔍 Checking for existing approvals...');
-      const filteredPrs = [];
-
-      for (const pr of prsToProcess) {
-        const hasApproval = await hasApprovals(pr.url);
-        if (hasApproval) {
-          await log(`      ⏭️  Skipping (approved): ${pr.title || 'Untitled'} (${pr.url})`, { verbose: true });
-        } else {
-          filteredPrs.push(pr);
-        }
-      }
-
-      const skippedCount = prsToProcess.length - filteredPrs.length;
-      if (skippedCount > 0) {
-        await log(`   ⏭️  Skipped ${skippedCount} PR(s) with existing approvals`);
-      }
-      prsToProcess = filteredPrs;
-    }
-
-    // In dry-run mode, show the PRs that would be reviewed
-    if (argv.dryRun && prsToProcess.length > 0) {
-      await log('\n   📝 PRs that would be reviewed:');
-      for (const pr of prsToProcess) {
-        await log(`      - ${pr.title || 'Untitled'} (${pr.url})`);
-      }
-    }
-
-    return prsToProcess.map(pr => pr.url);
-  } catch (error) {
-    await log(`   ❌ Error fetching pull requests: ${error.message}`, { level: 'error' });
     return [];
   }
+
+  if (argv.allPrs) {
+    await log(`   📋 Found ${prs.length} open pull request(s)`);
+  } else {
+    await log(`   📋 Found ${prs.length} pull request(s) with label "${argv.reviewLabel}"`);
+  }
+
+  // Filter out draft PRs if option is enabled
+  if (argv.skipDraft) {
+    const nonDraftPrs = prs.filter(pr => !pr.isDraft);
+    const draftCount = prs.length - nonDraftPrs.length;
+    if (draftCount > 0) {
+      await log(`   ⏭️  Filtered out ${draftCount} draft PR(s)`);
+    }
+    prs = nonDraftPrs;
+  }
+
+  // Apply max PRs limit if set
+  let prsToProcess = prs;
+  if (argv.maxPrs > 0 && prs.length > argv.maxPrs) {
+    prsToProcess = prs.slice(0, argv.maxPrs);
+    await log(`   🔢 Limiting to first ${argv.maxPrs} PRs`);
+  }
+
+  // Filter out PRs with approvals if option is enabled
+  if (argv.skipApproved) {
+    await log('   🔍 Checking for existing approvals...');
+    const filteredPrs = [];
+
+    for (const pr of prsToProcess) {
+      const hasApproval = await approved(provider, parseUrl(pr.url), pr.headRefOid);
+      if (hasApproval) {
+        await log(`      ⏭️  Skipping (approved): ${pr.title || 'Untitled'} (${pr.url})`, { verbose: true });
+      } else {
+        filteredPrs.push(pr);
+      }
+    }
+
+    const skippedCount = prsToProcess.length - filteredPrs.length;
+    if (skippedCount > 0) {
+      await log(`   ⏭️  Skipped ${skippedCount} PR(s) with existing approvals`);
+    }
+    prsToProcess = filteredPrs;
+  }
+
+  // In dry-run mode, show the PRs that would be reviewed
+  if (argv.dryRun && prsToProcess.length > 0) {
+    await log('\n   📝 PRs that would be reviewed:');
+    for (const pr of prsToProcess) {
+      await log(`      - ${pr.title || 'Untitled'} (${pr.url})`);
+    }
+  }
+
+  return prsToProcess.map(pr => pr.url);
 }
 
 // Main monitoring loop
@@ -585,7 +431,18 @@ async function monitor() {
     await log(`\n🔄 Monitoring iteration ${iteration} at ${new Date().toISOString()}`);
 
     // Fetch PRs
-    const prUrls = await fetchPullRequests();
+    let prUrls;
+    try {
+      prUrls = await fetchPullRequests();
+    } catch (error) {
+      await log('Review discovery failed: ' + error.message, { level: 'error' });
+      if (argv.once) {
+        process.exitCode = 1;
+        break;
+      }
+      await interruptibleDelay(argv.interval * 1000);
+      continue;
+    }
 
     // Add new PRs to queue
     let newPrs = 0;
@@ -623,7 +480,8 @@ async function monitor() {
         Object.assign(stats, currentStats);
       }
 
-      await log('\n✅ All PRs reviewed!');
+      if (stats.failed) process.exitCode = 1;
+      await log(stats.failed ? 'Review queue finished with failures.' : argv.dryRun ? 'Dry run complete.' : '✅ All PRs reviewed!');
       await log(`   Completed: ${stats.completed}`);
       await log(`   Failed: ${stats.failed}`);
       break;
@@ -646,14 +504,14 @@ process.on('SIGINT', async () => {
   await log('\n\n🛑 Received interrupt signal, shutting down gracefully...');
   prQueue.stop();
   await Promise.all(prQueue.workers);
-  process.exit(0);
+  process.exit(130);
 });
 
 process.on('SIGTERM', async () => {
   await log('\n\n🛑 Received termination signal, shutting down gracefully...');
   prQueue.stop();
   await Promise.all(prQueue.workers);
-  process.exit(0);
+  process.exit(143);
 });
 
 // Start monitoring

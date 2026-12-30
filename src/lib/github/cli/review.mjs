@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { baseline, submitted } from './review-evidence.mjs';
+import { getProvider } from '../../git-hosting/index.mjs';
+import { confirmedCommand } from '../../runtime/exec-receipt.mjs';
 import { selectCliTarget } from '../../git-hosting/context.mjs';
 import { parseUrl } from '../../git-hosting/urls.mjs';
 import { SHARE_GEOLOCATION_OPTION } from '../../prompts/geolocation-policy.mjs';
@@ -189,41 +192,11 @@ const claudePath = argv.executeToolWithBun ? 'bunx claude' : process.env.CLAUDE_
 const host = selectCliTarget(target);
 const { owner, repo, number: prNumber } = target;
 
-// Create or find temporary directory for cloning the repository
-let tempDir;
-let isResuming = argv.resume;
-
-if (isResuming) {
-  // When resuming, try to find existing directory or create a new one
-  const scriptDir = path.dirname(process.argv[1]);
-  const sessionLogPattern = path.join(scriptDir, `${argv.resume}.log`);
-
-  try {
-    // Check if session log exists to verify session is valid
-    await fs.access(sessionLogPattern);
-    await log(`🔄 Resuming session ${argv.resume} (session log found)`);
-
-    // For resumed sessions, create new temp directory since old one may be cleaned up
-    tempDir = path.join(os.tmpdir(), `gh-pr-reviewer-resume-${argv.resume}-${Date.now()}`);
-    await fs.mkdir(tempDir, { recursive: true });
-    await log(`Creating new temporary directory for resumed session: ${tempDir}`);
-  } catch (err) {
-    reportError(err, {
-      context: 'resume_session_lookup',
-      sessionId: argv.resume,
-    });
-    await log(`Warning: Session log for ${argv.resume} not found, but continuing with resume attempt`);
-    tempDir = path.join(os.tmpdir(), `gh-pr-reviewer-resume-${argv.resume}-${Date.now()}`);
-    await fs.mkdir(tempDir, { recursive: true });
-    await log(`Creating temporary directory for resumed session: ${tempDir}`);
-  }
-} else {
-  tempDir = path.join(os.tmpdir(), `gh-pr-reviewer-${Date.now()}`);
-  await fs.mkdir(tempDir, { recursive: true });
-  await log(`Creating temporary directory: ${tempDir}\n`);
-}
-
-let limitReached = false;
+const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gh-pr-reviewer-'));
+await log(`Creating temporary directory: ${tempDir}`);
+if (argv.resume) await log('Resuming the requested session in a fresh checkout.');
+let verified = false;
+const originalDirectory = process.cwd();
 
 try {
   // Get PR details first
@@ -232,9 +205,9 @@ try {
   // description and every changed file - it is written to a file for the AI
   // tool and summarised in words below, so echoing it into the log only grew
   // the log that is later attached to the pull request.
-  const prDetailsResult = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(90_000) })`gh pr view ${prUrl} --json title,body,headRefName,baseRefName,author,number,state,files`;
+  const prDetailsResult = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(90_000) })`gh pr view ${prUrl} --json title,body,headRefName,headRefOid,baseRefName,author,number,state,files`;
 
-  if (prDetailsResult.code !== 0) {
+  if (!confirmedCommand(prDetailsResult)) {
     await log('Error: Failed to get PR details', { level: 'error' });
     await log(prDetailsResult.stderr?.toString() ? prDetailsResult.stderr.toString() : 'Unknown error', { level: 'error' });
     process.exit(1);
@@ -260,7 +233,7 @@ try {
 
   // Set up git authentication using gh
   const authSetupResult = host.name === 'github' ? await $({ cwd: tempDir, signal: AbortSignal.timeout(30_000) })`gh auth setup-git 2>&1` : { code: 0 };
-  if (authSetupResult.code !== 0) {
+  if (!confirmedCommand(authSetupResult)) {
     await log('Note: gh auth setup-git had issues, continuing anyway\n');
   }
 
@@ -268,12 +241,14 @@ try {
   await log(`🔀 Fetching and checking out PR branch: ${prDetails.headRefName}`);
   const fetchResult = await $({ cwd: tempDir, signal: AbortSignal.timeout(180_000) })`gh pr checkout ${prNumber}`;
 
-  if (fetchResult.code !== 0) {
+  if (!confirmedCommand(fetchResult)) {
     await log('Error: Failed to checkout PR branch', { level: 'error' });
     await log(fetchResult.stderr?.toString() ? fetchResult.stderr.toString() : 'Unknown error', { level: 'error' });
     process.exit(1);
   }
 
+  const checkout = await $({ ...QUIET_PROBE, cwd: tempDir, signal: AbortSignal.timeout(30_000) })`git rev-parse HEAD`;
+  if (!confirmedCommand(checkout) || !/^[a-f\d]{40}$/i.test(prDetails.headRefOid) || checkout.stdout.toString().trim() !== prDetails.headRefOid || prDetails.number !== Number(prNumber)) throw new Error('Cannot verify checked out review head');
   await log('✅ Successfully checked out PR branch\n');
 
   // Get the diff for the PR
@@ -284,7 +259,7 @@ try {
   // an out-of-memory abort.
   const diffResult = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(90_000) })`gh pr diff ${prUrl}`;
 
-  if (diffResult.code !== 0) {
+  if (!confirmedCommand(diffResult)) {
     await log('Error: Failed to get PR diff', { level: 'error' });
     await log(diffResult.stderr?.toString() ? diffResult.stderr.toString() : 'Unknown error', { level: 'error' });
     process.exit(1);
@@ -298,9 +273,11 @@ try {
   await fs.writeFile(diffFile, prDiff);
   await log(`📄 Diff saved to: ${diffFile}\n`);
 
+  const provider = getProvider();
+  const proof = argv.dryRun ? null : await baseline(provider, target, prDetails.headRefOid);
   const prompt = promptText('prompt.templates.review.prompt.text1', { prUrl: String(prUrl), prNumber: String(prNumber), owner: String(owner), repo: String(repo), tempDir: String(tempDir), diffFile: String(diffFile), value7: String(argv.focus), value8: String(argv.approve) });
 
-  const systemPrompt = promptText('prompt.system.templates.review.systemPrompt.text4', { prUrl: String(prUrl), diffFile: String(diffFile), prNumber: String(prNumber), tempDir: String(tempDir), value6: String(argv.focus === 'all' ? promptText('prompt.system.templates.review.systemPrompt.text2') : promptText('prompt.system.templates.review.systemPrompt.text3', { value1: String(argv.focus) })), value10: String(argv.approve ? 'approve' : 'comment'), owner: String(owner), repo: String(repo) });
+  const systemPrompt = promptText('prompt.system.templates.review.systemPrompt.text4', { reviewMarker: proof?.marker ?? '', prUrl: String(prUrl), diffFile: String(diffFile), prNumber: String(prNumber), tempDir: String(tempDir), value6: String(argv.focus === 'all' ? promptText('prompt.system.templates.review.systemPrompt.text2') : promptText('prompt.system.templates.review.systemPrompt.text3', { value1: String(argv.focus) })), value10: String(argv.approve ? 'approve' : 'comment'), owner: String(owner), repo: String(repo) });
 
   // Execute claude command from the cloned repository directory
   await log(`\n🤖 Executing Claude (${argv.model.toUpperCase()}) for PR review...`);
@@ -336,7 +313,6 @@ try {
   });
 
   const { success: commandSuccess, sessionId, limitReached: limitReachedResult } = result;
-  limitReached = limitReachedResult;
 
   // Handle command failure
   if (!commandSuccess) {
@@ -350,50 +326,17 @@ try {
   // Show summary of session and log file
   await log('\n=== Review Summary ===');
 
-  if (sessionId) {
-    await log(`✅ Session ID: ${sessionId}`);
-    await log(`✅ Complete log file: ${getLogFile()}`);
-
-    if (limitReached) {
-      await log('\n⏰ LIMIT REACHED DETECTED!');
-      await log('\n🔄 To resume when limit resets, use:\n');
-      await log(`../../../review.mjs "${prUrl}" --resume ${sessionId}`);
-      await log('\n   This will continue from where it left off with full context.\n');
-    } else {
-      // Check if review was submitted
-      await log('\n🔍 Checking for submitted review...');
-
-      try {
-        // Get reviews for the PR
-        const me = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(90_000) })`gh api user --jq .login`;
-        const filter = '.[] | select(.user.login == ' + JSON.stringify(me.stdout.toString().trim()) + ') | {state, submitted_at}';
-        const reviewsResult = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(90_000) })`gh api repos/${owner}/${repo}/pulls/${prNumber}/reviews --paginate --jq ${filter}`;
-
-        if (reviewsResult.code === 0 && reviewsResult.stdout.toString().trim()) {
-          await log(`✅ Review has been submitted to PR #${prNumber}`);
-          await log(`📍 View at: ${prUrl}`);
-        } else {
-          await log('ℹ️  Review may be pending or saved as draft');
-        }
-      } catch (error) {
-        reportError(error, {
-          context: 'verify_review_status',
-          prNumber,
-          level: 'warning',
-        });
-        await log('⚠️  Could not verify review status');
-      }
-
-      // Show command to resume session in interactive mode
-      await log('\n💡 To continue this session in Claude Code interactive mode:\n');
-      await log(`   (cd ${tempDir} && claude --resume ${sessionId})`);
-      await log('');
-    }
-  } else {
-    await log('❌ No session ID extracted');
-    await log(`📁 Log file available: ${getLogFile()}`);
+  if (sessionId) await log(`Session ID: ${sessionId}`);
+  else await log('⚠️ No session ID extracted. Session resume is unavailable.');
+  await log(`📁 Log file: ${getLogFile()}`);
+  if (limitReachedResult) {
+    if (sessionId) await log(`After checking the PR for existing submissions, resume with review "${prUrl}" --resume ${sessionId}`);
+    throw new Error('Review interrupted by usage limit');
   }
-
+  await submitted(provider, target, proof);
+  verified = true;
+  await log('✅ Verified review summary on the checked-out commit.');
+  if (sessionId) await log(`To continue in Claude Code, use claude --resume ${sessionId}`);
   await log('\n✨ Review process complete. Check the PR for review comments.');
   await log(`📍 Pull Request: ${prUrl}`);
 } catch (error) {
@@ -401,11 +344,12 @@ try {
     context: 'review_execution',
     prUrl: prUrl,
   });
-  await log('Error executing review:', error.message, { level: 'error' });
-  process.exit(1);
+  await log('Error executing review: ' + error.message, { level: 'error' });
+  process.exitCode = 1;
 } finally {
   // Clean up temporary directory (but not when resuming or when limit reached)
-  if (!argv.resume && !limitReached) {
+  process.chdir(originalDirectory);
+  if (!argv.resume && verified) {
     try {
       process.stdout.write('\n🧹 Cleaning up...');
       await fs.rm(tempDir, { recursive: true, force: true });
@@ -420,7 +364,7 @@ try {
     }
   } else if (argv.resume) {
     await log(`\n📁 Keeping directory for resumed session: ${tempDir}`);
-  } else if (limitReached) {
+  } else {
     await log(`\n📁 Keeping directory for future resume: ${tempDir}`);
   }
 }

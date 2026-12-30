@@ -3305,6 +3305,21 @@
     "reason": "GitHub test utilities require verified branch identity and policy, remote SHA, issue URL scope, immutable cleanup identity and an explicit deletion receipt. Do not replay ambiguous writes or infer successful deletion from inaccessibility.",
     "test": "tests/issue-4461-repository-operations.test.mjs"
   },
+  "src/lib/github/cli/review-evidence.mjs": {
+    "digest": "e1b1b657befc4778ed2777bf",
+    "reason": "Bind summary to an attempt marker, authenticated actor and unchanged head. GitHub additionally requires a submitted review on that commit. Reject partial approvals or untrusted PR URLs. Spawn once using literal argv and require a clean exit.",
+    "test": "tests/issue-4461-review-evidence.test.mjs"
+  },
+  "src/lib/github/cli/review.mjs": {
+    "digest": "dfe4f178b8972c2443e307b8",
+    "reason": "Reject missing command or checkout evidence and require the provider to confirm this session’s summary. Retain a private temporary checkout on interruption. Auth setup and session hints are advisory, cleanup failure is visible.",
+    "test": "tests/issue-4461-review-evidence.test.mjs"
+  },
+  "src/lib/github/cli/reviewers-hive.mjs": {
+    "digest": "bfa0c3cacc99722d8b5df243",
+    "reason": "Use paginated host discovery. A denied scan is a failed single run or a visible polling error. A failed child leaves the queue once without completing or resubmitting. Console logging survives a file failure.",
+    "test": "tests/issue-4461-review-evidence.test.mjs"
+  },
   "src/lib/github/command-retry.mjs": {
     "digest": "28f25aca33db83a49e14c0d9",
     "reason": "Git and GitHub wrappers share the attempt and outage policy, preserving thrown versus resolved failures and avoiding uncertain writes. Sanitize stderr. Respect cancellation before identity repair, during quota sleep and before new requests. Only the owning runner may resume after a verified refusal.",

@@ -42,6 +42,8 @@ en
                    ```
 
               4. Review submission.
+                 - Include the following exact marker once at the end of the submitted summary body so the caller can verify this review.
+                   {{reviewMarker}}
                  - When review is complete, submit it using gh pr review {{prNumber}} --{{value10}} --body "review summary".
                  - When requesting changes, use gh pr review {{prNumber}} --request-changes --body "summary of required changes".
                  - When approving, only do so if code meets all quality standards.

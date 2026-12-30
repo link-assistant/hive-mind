@@ -1456,6 +1456,16 @@
     "reason": "Namespace delivery by launch and correction. Replay a pending legacy receipt after upgrade and keep trace timestamps out of Telegram payloads.",
     "test": "tests/issue-4452-recovery.test.mjs"
   },
+  "src/lib/telegram/state/state-links.mjs": {
+    "digest": "8b9a88c11c9639e2a78b5449",
+    "reason": "Only ENOENT permits first use. Fail on denied probes and missing replacements before retiring committed data. Retry a failed binary probe and report temporary cleanup failures without private paths.",
+    "test": "tests/issue-4461-state-recovery.test.mjs"
+  },
+  "src/lib/telegram/state/state-store.mjs": {
+    "digest": "a1a93bd954a315f8f27de952",
+    "reason": "Keep read errors distinct from missing or unparsable text. Refuse a write from a possibly stale mirror after a primary I/O failure. A failed optional mirror write leaves the text commit authoritative.",
+    "test": "tests/issue-4461-state-recovery.test.mjs"
+  },
   "src/memory-check.mjs": {
     "digest": "5801ef54ca9961ee4b52e2bb",
     "reason": "Report effective memory and headroom subject to inherited limits and sibling usage.",

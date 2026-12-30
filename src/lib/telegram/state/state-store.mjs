@@ -98,12 +98,13 @@ export function createBotStateStore({ env = process.env, dir = resolveBotStateDi
   const links = linksStore ?? createLinksStore({ env, fsImpl, dbPath: path.join(dir, `${BOT_STATE_BASENAME}.links`), log: trace });
   const lockPath = path.join(dir, `${BOT_STATE_LOCK_NAME}.lock`);
 
-  async function readLino() {
+  async function readLino(onReadError) {
     let text;
     try {
       text = await fsp.readFile(linoPath, 'utf8');
     } catch (error) {
       if (error.code === 'ENOENT') return null;
+      onReadError?.(error);
       throw error;
     }
     const { rootKey, tree } = await parseLinoTree(text, { parser });
@@ -125,12 +126,18 @@ export function createBotStateStore({ env = process.env, dir = resolveBotStateDi
     let linksResult = await readLinks();
     let linoTree = null;
     let linoError = null;
+    let readFailure;
     try {
-      linoTree = await readLino();
+      linoTree = await readLino(error => {
+        readFailure = error;
+      });
     } catch (error) {
       linoError = error;
       trace(`.lino read failed: ${error.message}`);
     }
+    // A failed filesystem read may hide a newer commit than the mirror.
+    // Only absence or a confirmed parse failure permits text reconstruction.
+    if (repair && readFailure) throw readFailure;
     // Only the writer can replay the journal. If text is unreadable, the
     // journal may contain a committed update absent from the plain export.
     if (repair && !linoTree && linksResult.available) linksResult = await readLinks({ replayJournal: true });
@@ -185,7 +192,7 @@ export function createBotStateStore({ env = process.env, dir = resolveBotStateDi
       await fsp.writeFile(temporary, text, { mode: 0o600 });
       await fsp.rename(temporary, linoPath);
     } finally {
-      await fsp.rm(temporary, { force: true }).catch(() => {});
+      await fsp.rm(temporary, { force: true }).catch(error => trace(`Temporary state cleanup failed (${error.code || error.name})`));
     }
     trace(`Wrote ${linoPath} (${text.length} bytes)`);
     let binary = false;

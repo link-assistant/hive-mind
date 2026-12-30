@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { checkBundledModelCatalogues } from '../scripts/lib/model-catalogue-freshness.mjs';
 import { fetchPublishedCliCatalogue, fetchPublicProviderCatalogue } from '../src/lib/models/catalogue-fetch.mjs';
 import { AGENT_PROVIDER_MODEL_OVERLAYS } from '../src/lib/agents/model-overlay.mjs';
-import { CODEX_CURRENT_MODELS, CODEX_HIDDEN_MODELS, GEMINI_CURRENT_MODELS, OPENCODE_ZEN_FREE_MODELS, QWEN_CURRENT_MODELS, claudeModels, defaultModels } from '../src/models/catalog.mjs';
+import { AGENT_MODELS, OPENCODE_MODELS, CODEX_CURRENT_MODELS, CODEX_HIDDEN_MODELS, GEMINI_CURRENT_MODELS, OPENCODE_ZEN_FREE_MODELS, QWEN_CURRENT_MODELS, claudeModels, defaultModels } from '../src/models/catalog.mjs';
 
 const codex = CODEX_CURRENT_MODELS.map(slug => ({ slug, visibility: CODEX_HIDDEN_MODELS.includes(slug) ? 'hide' : 'list' }));
 const qwenEntries = QWEN_CURRENT_MODELS.filter(id => id !== 'coder-model')
@@ -95,4 +95,15 @@ test('malformed upstream payloads fail instead of passing an empty check', async
     errors.map(error => error.name),
     ['Codex', 'OpenCode Zen', 'Anthropic', 'Kilo Gateway', 'Gemini CLI', 'Qwen Code']
   );
+});
+
+test('both tool catalogues include the December 30 Zen addition without changing defaults', () => {
+  assert.ok(OPENCODE_ZEN_FREE_MODELS.includes('crux-alpha-free'));
+  for (const models of [AGENT_MODELS, OPENCODE_MODELS]) {
+    for (const id of OPENCODE_ZEN_FREE_MODELS) {
+      assert.equal(models[id], 'opencode/' + id);
+      assert.equal(models['opencode/' + id], 'opencode/' + id);
+    }
+  }
+  assert.equal(defaultModels.opencode, 'big-pickle');
 });

@@ -33,8 +33,6 @@ Hive-mind दो providers के free models का समर्थन कर�
 
 2026-12-09 को OpenCode Zen के सार्वजनिक कैटलॉग में `muse-ember-1.1-free` के इनपुट और आउटपुट की कीमत शून्य थी। `tinsel-alpha-free` अब कैटलॉग में नहीं था।
 
-2026-12-09 को OpenCode Zen के सार्वजनिक कैटलॉग में `muse-ember-1.1-free` के इनपुट और आउटपुट की कीमत शून्य थी। `tinsel-alpha-free` अब कैटलॉग में नहीं था।
-
 ## OpenCode Zen की पुरानी मॉडल सूची
 
 ### 2. opencode/minimax-m2.5-free
@@ -75,10 +73,11 @@ Hive-mind दो providers के free models का समर्थन कर�
 
 ### 5. अन्य free OpenCode Zen models (Issue #2591)
 
-2026-12-09 को live OpenCode Zen catalogue द्वारा free में उपलब्ध। हर short alias `--tool agent` और `--tool opencode` दोनों के लिए `opencode/<alias>` पर map होता है:
+2026-12-30 को live OpenCode Zen catalogue द्वारा free में उपलब्ध। हर short alias `--tool agent` और `--tool opencode` दोनों के लिए `opencode/<alias>` पर map होता है:
 
 | Short Alias                   | Model ID                               |
 | ----------------------------- | -------------------------------------- |
+| `crux-alpha-free`             | `opencode/crux-alpha-free`             |
 | `deepseek-v4.1-flash-free`    | `opencode/deepseek-v4.1-flash-free`    |
 | `flint-v1.1-free`             | `opencode/flint-v1.1-free`             |
 | `hy4-flash-free`              | `opencode/hy4-flash-free`              |

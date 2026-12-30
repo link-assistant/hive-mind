@@ -1,28 +1,8 @@
 #!/usr/bin/env bash
-# Restore backup of auth data after stopped workspace is restarted (to not login again all the time)
-
-# --- GitHub restore ---
-mkdir -p ~/.config
-mkdir -p /workspace/.persisted-configs/gh # To not fail on missing folder
-
-# Show backup files before restore
-echo "📦 GitHub files available in backup:"
-ls -R -a /workspace/.persisted-configs/gh 2>/dev/null || echo "(none)"
-
-cp -r /workspace/.persisted-configs/gh ~/.config/ 2>/dev/null || true
-
-GH_CONFIG=~/.config/gh/hosts.yml
-[ -f "$GH_CONFIG" ] && echo "✅ GitHub credentials restored" || echo "❌ GitHub credentials missing"
-
-# Show restored files (same style as backup)
-echo "📂 GitHub files in ~/.config/gh after restore:"
-ls -R -a ~/.config/gh 2>/dev/null || echo "(none)"
-
-# --- Verify GitHub login status ---
-echo "🔄 Verify GitHub login status"
-# github-retry-ok: interactive status report for the person at the terminal, who sees any failure
-gh auth status
-
-# --- Claude restore ---
-# Restore from Gist and start watching for local changes, to reupload them if they exist
-claude-profiles --restore gitpod --watch gitpod --skip-projects --verbose --log
+set -euo pipefail
+umask 077
+bash "$(dirname -- "$0")/scripts/copy-auth-config.sh" "/workspace/.persisted-configs/gh" "$HOME/.config/gh" hosts.yml
+# github-retry-ok: do not start the profile watcher until the restored configuration authenticates
+env -u GH_TOKEN -u GITHUB_TOKEN GH_CONFIG_DIR="$HOME/.config/gh" gh auth status
+echo "✅ GitHub credentials restored"
+exec claude-profiles --restore gitpod --watch gitpod --skip-projects --verbose --log

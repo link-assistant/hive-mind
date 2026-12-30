@@ -123,6 +123,11 @@
     "reason": "Run workflow analysis on the updated action and remove exceptions for deleted custom build paths.",
     "test": "tests/upstream-agents.mjs"
   },
+  ".gitpod.Dockerfile": {
+    "digest": "c693eea537e89d182dd1133a",
+    "reason": "Gitpod owns installation. Brew, Bun, Elan and repository setup must succeed. A Rocq installation failure reports the compatibility fallback and only a working Coq executable can admit it. Test injects repository, installer and probe errors. Revisit when dropping Coq support.",
+    "test": "tests/issue-4461-workspace.test.mjs"
+  },
   "Dockerfile": {
     "digest": "c1bdffd223c3d25b6d3f9eca",
     "reason": "Pin the stock Qwen release alongside the other image agents. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.1 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release.",
@@ -151,6 +156,16 @@
     "digest": "4ba0feceb9bde36d69f7436d",
     "reason": "Check the same reviewed Qwen distribution as standard and DinD. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.1 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
+  },
+  "docker-restore-auth.sh": {
+    "digest": "d14b6bf5f4cf6dc675570c6b",
+    "reason": "Absent optional mounts allow env-only operation. Supplied GitHub and Claude Code data require verified copies and GitHub authentication. Claude profile failure propagates. One-shot restoration avoids blocking solve on a watcher.",
+    "test": "tests/issue-4461-workspace.test.mjs"
+  },
+  "docker-solve.sh": {
+    "digest": "349cb6c2931822fc968bb1ec",
+    "reason": "Docker daemon and image listing errors stop execution. Build only on explicit request or empty successful listing. Mount restoration scripts into the image, keep credentials out of printed arguments and invoke installed solve with literal argv only after restoration. Propagate run failures without replay.",
+    "test": "tests/issue-4461-workspace.test.mjs"
   },
   "eslint-rules/bot-import-closure.mjs": {
     "digest": "02ce0d1affb69ef78525e917",
@@ -231,6 +246,16 @@
     "digest": "f630af70a66879edaba063d1",
     "reason": "Check distribution integrity before CLI tests. Preserve a separate outcome for a failed fetch and require explicit schema fixture review.",
     "test": "tests/upstream-agents.mjs"
+  },
+  "gitpod-backup-auth.sh": {
+    "digest": "90918ca6f3364b943107ba39",
+    "reason": "A failed local GitHub identity check or an unverified private copy stops before the single Claude profile store attempt. A store error propagates and must be reconciled before retrying.",
+    "test": "tests/issue-4461-workspace.test.mjs"
+  },
+  "gitpod-restore-auth.sh": {
+    "digest": "7606e0a761b540608e59fa55",
+    "reason": "Missing, failed and stale copies cannot start a watcher. The local restored configuration must authenticate independently of ambient tokens. Claude owns restore and watch status.",
+    "test": "tests/issue-4461-workspace.test.mjs"
   },
   "package-lock.json": {
     "digest": "04008bb5279de1bd179e8ec8",
@@ -323,6 +348,11 @@
     "digest": "8350a1d63d427bdfe868fd81",
     "reason": "Compare actual top-level versions at the merge base and checkout with argv Git reads. Fail on unresolvable refs, parse errors, removed versions or manual changes. The existing manual changeset branch exemption is separate from the required changeset gate.",
     "test": "tests/validate-changeset-stacked-pr-4248.test.mjs"
+  },
+  "scripts/copy-auth-config.sh": {
+    "digest": "286b29e0f92661921e9c5b84",
+    "reason": "Linux workspace transfer rejects missing, special or linked inputs. Verify a private staged tree and each file after rename. Existing unrelated settings are preserved and credentials are replaced last. A failed multi-file transfer can leave earlier settings copied and must be checked before retrying.",
+    "test": "tests/issue-4461-workspace.test.mjs"
   },
   "scripts/create-manifest-list.sh": {
     "digest": "6db4a6018c317670a3d686c2",

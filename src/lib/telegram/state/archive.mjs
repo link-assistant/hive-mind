@@ -3,7 +3,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { open, constants, lstat, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { matchesMessage, receiptRequest } from './receipt-proof.mjs';
+import { matchesMessage, renderedPayload, receiptRequest } from './receipt-proof.mjs';
 
 async function privateFile(path, limit) {
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -134,7 +134,7 @@ export function trustedArchive(env = process.env, now = Date.now) {
     if (proof?.unique !== true || proof.key !== key || !Array.isArray(proof.messages) || proof.messages.length !== count) throw new Error('Unverified receipt');
     const messages = proof.messages.map(m => {
       // Independent evidence must include the full route even for copyMessage.
-      if (!matchesMessage(m, payload, false, 'sendMessage', bot, { independent: true })) throw new Error('Invalid receipt route');
+      if (!matchesMessage(m, renderedPayload(payload, query.checkpoint), false, 'sendMessage', bot, { independent: true })) throw new Error('Invalid receipt route');
       return m.message_id;
     });
     if (new Set(messages).size !== count) throw new Error('Duplicate receipt');

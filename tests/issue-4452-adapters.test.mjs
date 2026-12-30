@@ -1,4 +1,5 @@
 // @hive-mind-test-suite default,pr-essential
+import { receiptText } from './helpers/telegram-receipt.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -36,7 +37,7 @@ for (const kind of bots)
       async bot(method, payload) {
         calls.push(method);
         if (method === 'getUpdates') return [event];
-        return { message_id: 99, chat: { id: payload.chat_id } };
+        return { ...receiptText(payload), message_id: 99, chat: { id: payload.chat_id } };
       },
     };
     const bot = new Telegraf('fixture');
@@ -404,7 +405,7 @@ for (const [provider, repository, path] of [
       clock.time += 300000;
       await recovered.deliver(10, async (method, payload) => {
         replies.push(payload.text);
-        return { chat: request.message.chat, message_id: 50, reply_to_message: request.message };
+        return { ...receiptText(payload), chat: request.message.chat, message_id: 50, reply_to_message: request.message };
       });
       assert.equal(reads.length, i);
       assert.equal(replies.length, i === 3 ? 1 : 0);

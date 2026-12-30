@@ -48,7 +48,7 @@ import { promisify } from 'util';
 import { heartbeat, applyHostEvidence } from './host-boot.mjs';
 import { formatSessionCompletionMessage, getSessionCompletionExitCode, classifySessionOutcome } from '../../logging/work-session-formatting.mjs';
 import { notifySubscribers, getSubscriberCount } from '../../telegram/subscribers.mjs';
-import { safeSendMessage, safeEditMessageText } from '../../telegram/messages/telegram-safe-reply.mjs';
+import { editTaskStatus } from '../../telegram/messages/task-status.mjs';
 import { buildResumeCommand, formatResumeSection } from '../resume.mjs';
 import { reconcileStop } from '../stop-outcome.mjs';
 import { resolvePullRequestState, resolveFailedSessionPullRequestState } from '../../github/pulls/pr-state.mjs';
@@ -526,7 +526,7 @@ function stopDeliveryOptions(bot, sessionName, sessionInfo, options, verbose) {
     record: stopOutcome => notifySessionCompletionListeners({ sessionName, rootSessionName: sessionInfo.rootSessionName, stopOutcome, reconciled: true }),
     edit: async text => {
       try {
-        await safeEditMessageText(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, text, { locale: sessionInfo.locale, verbose });
+        await editTaskStatus(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, text, { locale: sessionInfo.locale, verbose });
       } catch (error) {
         if (!isMessageAlreadyUpdatedError(error)) throw error;
       }
@@ -1188,13 +1188,12 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           notifyFromChatId = sessionInfo.chatId;
           notifyMessageId = result.message_id;
         } else if (sessionInfo.messageId) {
-          await safeEditMessageText(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, notificationOptions);
+          await editTaskStatus(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, notificationOptions);
           notifyFromChatId = sessionInfo.chatId;
           notifyMessageId = sessionInfo.messageId;
         } else {
-          const sent = await safeSendMessage(bot.telegram, sessionInfo.chatId, message, notificationOptions);
-          notifyFromChatId = sent?.chat?.id || sessionInfo.chatId;
-          notifyMessageId = sent?.message_id || null;
+          delivered = false;
+          logEvent('session_completion_pending', { sessionName, state: 'missing task card' });
         }
       } catch (error) {
         if (!isMessageAlreadyUpdatedError(error)) {

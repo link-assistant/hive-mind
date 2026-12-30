@@ -2,8 +2,33 @@
 // verified receipt can resolve an ambiguous send, never authorize a resend.
 import { createHash } from 'node:crypto';
 
+import { parseTelegramLegacyMarkdown } from '../messages/telegram-markdown-validator.mjs';
+import { stripTelegramMarkdown } from '../messages/telegram-safe-reply.mjs';
+
+export function renderedPayload(payload, checkpoint) {
+  if (!checkpoint?.plain) return payload;
+  const plain = { ...payload };
+  const field = typeof plain.caption === 'string' ? 'caption' : 'text';
+  plain[field] = stripTelegramMarkdown(plain[field]);
+  for (const key of ['parse_mode', 'entities', 'caption_entities']) delete plain[key];
+  return plain;
+}
+
+function matchesText(message, payload) {
+  if (typeof payload.text !== 'string') return true;
+  const expected = payload.parse_mode === 'Markdown' ? parseTelegramLegacyMarkdown(payload.text) : payload;
+  if (expected.ok === false || typeof message.text !== 'string' || message.text !== expected.text) return false;
+  const entities = message.entities ?? [];
+  if (!Array.isArray(entities) || !Array.isArray(expected.entities ?? []) || entities.some(entity => !entity) || expected.entities?.some(entity => !entity)) return false;
+  const same = (a, b) => a.type === b.type && a.offset === b.offset && a.length === b.length && a.url === b.url && a.user?.id === b.user?.id && a.custom_emoji_id === b.custom_emoji_id;
+  // Telegram adds automatic URL/mention entities. Hidden destinations,
+  // however, must match in both directions, even when labels are equal.
+  return (expected.entities ?? []).every(want => entities.some(got => same(want, got))) && entities.every(got => !['text_link', 'text_mention'].includes(got.type) || expected.entities?.some(want => same(want, got)));
+}
+
 export function matchesMessage(message, payload, edit = false, method, bot, { independent = false } = {}) {
   if (!Number.isSafeInteger(message?.message_id) || message.message_id <= 0) return false;
+  if (!matchesText(message, payload)) return false;
   if (edit && message.message_id !== payload.message_id) return false;
   const idOnly = method === 'copyMessage';
   if ((!idOnly || message.chat) && (payload.chat_id == null || message.chat?.id !== payload.chat_id)) return false;

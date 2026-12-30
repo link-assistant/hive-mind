@@ -1,4 +1,5 @@
 /** @hive-mind-test-suite default,pr-essential */
+import { receiptText } from './helpers/telegram-receipt.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
@@ -76,7 +77,7 @@ test('Dec 29 — stalled merge, detached launcher and membership leave polling, 
       return method === 'getChatAdministrators' ? [] : 1;
     }
     writes.push([method, payload]);
-    return { message_id: payload.message_id || 600 + writes.length, chat: { id: payload.chat_id }, message_thread_id: 33, reply_to_message: { message_id: payload.reply_to_message_id ?? writes[payload.message_id - 601][1].reply_to_message_id } };
+    return { ...receiptText(payload), message_id: payload.message_id || 600 + writes.length, chat: { id: payload.chat_id }, message_thread_id: 33, reply_to_message: { message_id: payload.reply_to_message_id ?? writes[payload.message_id - 601][1].reply_to_message_id } };
   });
   let bot, controller;
   async function boot() {

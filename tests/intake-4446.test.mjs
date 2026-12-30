@@ -1,4 +1,5 @@
 // @hive-mind-test-suite default
+import { receiptText } from './helpers/telegram-receipt.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
@@ -364,7 +365,7 @@ test('an addressed resend resolves the bare pending card in the same topic after
   store.capture(10, [original, peer, different, solve, ci], botInfo.username);
   const first = store.begin(10, original);
   first.defer(0, { chat_id: 1, message_thread_id: 33, text: 'Pending' });
-  await store.deliver(10, async () => ({ chat: { id: 1 }, message_thread_id: 33, message_id: 400 }));
+  await store.deliver(10, async () => ({ text: 'Pending', chat: { id: 1 }, message_thread_id: 33, message_id: 400 }));
   assert.equal(first.notice(), 400);
   store.close();
 
@@ -387,7 +388,7 @@ test('an addressed resend resolves the bare pending card in the same topic after
     telegram: {
       callApi: async (method, payload) => {
         sent.push({ method, payload });
-        return { chat: { id: 1 }, message_thread_id: 33, message_id: payload.message_id };
+        return { ...receiptText(payload), chat: { id: 1 }, message_thread_id: 33, message_id: payload.message_id };
       },
     },
   };

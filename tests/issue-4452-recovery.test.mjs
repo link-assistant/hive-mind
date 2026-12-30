@@ -1,4 +1,5 @@
 // @hive-mind-test-suite default,pr-essential
+import { receiptText } from './helpers/telegram-receipt.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -51,7 +52,7 @@ test('persist the computed result through a prolonged outage, restart and failed
     calls.push([method, payload]);
     if (calls.length <= 3) throw interrupted('EAI_AGAIN');
     remote.push(payload);
-    return { message_id: 71, ...route };
+    return { ...receiptText(payload), message_id: 71, ...route };
   };
   assert.equal(
     await lookup(store, api, () => {
@@ -104,7 +105,7 @@ test('an accepted edit converges on the same message after a lost receipt and ne
     }
     const messageId = 17 + remote.size;
     remote.set(messageId, payload.text);
-    return { message_id: messageId, ...route };
+    return { ...receiptText(payload), message_id: messageId, ...route };
   };
   const text = 'a'.repeat(4096) + 'b'.repeat(800);
   assert.equal(await lookup(store, send, () => text), false);
@@ -155,7 +156,7 @@ test('an unavailable read releases the handler and reuses its progress ID on rec
   const methods = [];
   const send = async (method, payload) => {
     methods.push(method);
-    return { message_id: payload.message_id || 72, ...route };
+    return { ...receiptText(payload), message_id: payload.message_id || 72, ...route };
   };
   await lookup(store, send, () => {
     throw interrupted();
@@ -279,7 +280,7 @@ test('retain membership, edit and ambiguous send evidence beyond a day and twent
   assert.equal(store.health().outgoing, 0);
 });
 
-test('session completion keeps a frozen result through monitor restart, deletion and reply fallback', async t => {
+test('session completion keeps a frozen result through monitor restart, and deletion without sending another reply', async t => {
   const dir = folder(t);
   let now = 5000;
   const open = () => openIntake(dir, { now: () => now });
@@ -302,14 +303,14 @@ test('session completion keeps a frozen result through monitor restart, deletion
   store = await open();
   t.after(() => store.close());
   await store.deliver(9, send);
-  assert.deepEqual(await store.results.completion(9, send, 'task', info, 'later'), { message_id: 29 });
-  assert.equal(store.health().results.length, 0);
+  assert.deepEqual(await store.results.completion(9, send, 'task', info, 'later'), { pending: 'blocked' });
+  assert.equal(store.results.summary(9).blocked, 1);
   assert.deepEqual(
     calls.map(([method]) => method),
-    ['editMessageText', 'editMessageText', 'sendMessage']
+    ['editMessageText', 'editMessageText']
   );
   assert.equal(calls[0][1].message_thread_id, undefined);
-  assert.deepEqual(calls[2][1], { chat_id: 12, reply_to_message_id: 18, message_thread_id: 22, text: 'original', parse_mode: 'Markdown' });
+  assert.deepEqual(calls[1][1], { chat_id: 12, message_id: 19, text: 'original', parse_mode: 'Markdown' });
 });
 
 test('a restart preserves the original write fault, the verification fault and the HTTP retry floor', async t => {
@@ -380,6 +381,7 @@ test('business route survives queue and session persistence and cannot complete 
   );
   await invoke(restored[0]);
   assert.equal(info.businessConnectionId, 'branch');
+  info.messageId = 13;
   const calls = [];
   const send = async (method, payload) => {
     calls.push(payload);
@@ -402,7 +404,7 @@ test('completion delivery distinguishes attempts at the same timestamp and survi
     assert.equal(method, 'editMessageText');
     assert.equal(payload.timing, undefined);
     calls.push(payload.text);
-    return { message_id: 19, chat: { id: 12 } };
+    return { text: payload.text, message_id: 19, chat: { id: 12 } };
   };
   for (const launchAttempt of [1, 2, 2]) {
     assert.deepEqual(await store.results.completion(9, send, 'worker', { ...info, launchAttempt }, 'attempt ' + launchAttempt), { message_id: 19 });
@@ -422,7 +424,7 @@ test('opt-in completion timeline links the monitor, queue and API without privat
   });
   const store = await openIntake(folder(t), { now: () => 5000 });
   t.after(() => store.close());
-  const telegram = installTelegramRateLimitTracker({ callApi: async (_method, payload) => ({ message_id: payload.message_id, chat: { id: payload.chat_id } }) }, { tracker: new TelegramRateLimitTracker() });
+  const telegram = installTelegramRateLimitTracker({ callApi: async (_method, payload) => ({ ...receiptText(payload), message_id: payload.message_id, chat: { id: payload.chat_id } }) }, { tracker: new TelegramRateLimitTracker() });
   const lines = [];
   t.mock.method(console, 'info', (...args) => lines.push(args));
   const info = { chatId: 12345, messageId: 19, startTime: 100, observedAt: 3000, endedAt: new Date(1000).toISOString() };
@@ -450,7 +452,7 @@ test('an obsolete unknown-exit receipt cannot acknowledge the corrected result a
   const calls = [];
   const send = async (_method, payload) => {
     calls.push(payload.text);
-    return { message_id: 19, chat: { id: 12 } };
+    return { text: payload.text, message_id: 19, chat: { id: 12 } };
   };
   const complete = (session, text) => store.results.completion(9, send, 'worker', session, text);
   await complete(info, 'unknown');
@@ -460,4 +462,57 @@ test('an obsolete unknown-exit receipt cannot acknowledge the corrected result a
   await complete(live, 'verified');
   await complete(live, 'replay');
   assert.deepEqual(calls, ['unknown', 'verified']);
+});
+
+test('oversized and Markdown-refused task outcomes only edit the original command reply', async t => {
+  const store = await openIntake(folder(t));
+  t.after(() => store.close());
+  const info = { chatId: 12, messageId: 19, replyToMessageId: 18 };
+  const calls = [];
+  const send = async (method, payload) => {
+    calls.push([method, payload.message_id]);
+    assert.ok(payload.text.length <= 4096);
+    assert.equal(payload.reply_to_message_id, undefined);
+    if (payload.parse_mode) throw Object.assign(new Error("can't parse entities"), { response: { error_code: 400 } });
+    return { chat: { id: 12 }, message_id: 19, reply_to_message: { message_id: 18 }, text: payload.text };
+  };
+  assert.deepEqual(await store.results.completion(9, send, 'long', info, 'a'.repeat(3931) + '\n' + 'b'.repeat(774)), { message_id: 19 });
+  assert.deepEqual(await store.results.completion(9, send, 'broken', info, '*unfinished'), { message_id: 19 });
+  assert.deepEqual(await store.results.completion(9, send, 'missing', { ...info, messageId: null }, 'result'), { pending: 'missing' });
+  assert.deepEqual(calls, Array(3).fill(['editMessageText', 19]));
+});
+
+test('Telegram acknowledgement without the complete rendered text and link is insufficient', async () => {
+  const { matchesMessage } = await import('../src/lib/telegram/state/receipt-proof.mjs');
+  const payload = { chat_id: 12, message_id: 19, text: 'new text' };
+  const message = { chat: { id: 12 }, message_id: 19 };
+  for (const text of [undefined, 'old text', 'new']) assert.equal(matchesMessage({ ...message, text }, payload, true), false);
+  assert.equal(matchesMessage({ ...message, text: 'new text' }, payload, true), true);
+  const link = { ...payload, text: '🔎 [PR](https://example.org/1)', parse_mode: 'Markdown' };
+  const rendered = { ...message, text: '🔎 PR', entities: [{ type: 'text_link', offset: 3, length: 2, url: 'https://example.org/1' }] };
+  assert.equal(matchesMessage(rendered, link, true), true);
+  rendered.entities[0].url = 'https://example.org/2';
+  assert.equal(matchesMessage(rendered, link, true), false);
+});
+
+test('global formatting wrappers never turn a recovery card edit into a continuation send', async () => {
+  const { editTaskStatus } = await import('../src/lib/telegram/messages/task-status.mjs');
+  const { installTelegramFormattingFallback } = await import('../src/lib/telegram/messages/telegram-safe-reply.mjs');
+  const edits = [];
+  const telegram = {
+    sendMessage: () => assert.fail('continuation'),
+    editMessageText: async (chat, id, inline, text, options) => {
+      assert.equal(id, 19);
+      assert.equal(options.message_thread_id, undefined);
+      edits.push(text);
+      if (options.parse_mode) throw Object.assign(new Error("can't parse entities"), { response: { error_code: 400 } });
+      return { message_id: id, text, chat: { id: chat } };
+    },
+  };
+  installTelegramFormattingFallback(telegram);
+  for (const text of ['*bad', 'Exhausted\n' + '😀'.repeat(2400) + '\n/resume abc']) await editTaskStatus(telegram, 12, 19, undefined, text, { message_thread_id: 7 });
+  assert.equal(edits.length, 3);
+  assert.ok(edits[2].length <= 4096 && edits[2].isWellFormed());
+  assert.match(edits[2], /^Exhausted[\s\S]+\/resume abc$/);
+  await assert.rejects(editTaskStatus(telegram, 12, null, undefined, 'status'), /Missing/);
 });

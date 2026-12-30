@@ -1,4 +1,5 @@
 /** @hive-mind-test-suite default,pr-essential */
+import { receiptText } from './helpers/telegram-receipt.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -59,7 +60,7 @@ test('receipt worker keeps timers moving during a competing SQLite writer and de
   const call = async (method, payload, { signal }) => {
     assert.equal(signal.aborted, false);
     replies.push(payload.reply_to_message_id);
-    return { message_id: replies.length, chat: { id: 21 }, reply_to_message: { message_id: payload.reply_to_message_id } };
+    return { ...receiptText(payload), message_id: replies.length, chat: { id: 21 }, reply_to_message: { message_id: payload.reply_to_message_id } };
   };
   for (const update of await store.due(10)) {
     const receipt = await store.begin(10, update);

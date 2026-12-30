@@ -92,7 +92,7 @@ test('a trusted writer checks the original operation, business connection and re
   };
   await store.deliver(10, lost);
   const [request] = store.pendingReview(10);
-  const message = { message_id: 55, chat: { id: 42 }, from: { id: 10, is_bot: true }, message_thread_id: 2, business_connection_id: 'business', reply_to_message: { message_id: 9 } };
+  const message = { text: 'private', message_id: 55, chat: { id: 42 }, from: { id: 10, is_bot: true }, message_thread_id: 2, business_connection_id: 'business', reply_to_message: { message_id: 9 } };
   const prove = (overrides = {}) => ({ unique: true, key: request.key, messages: [{ ...message, ...overrides }] });
   for (const change of [{ business_connection_id: 'other' }, { business_connection_id: undefined }, { reply_to_message: { message_id: 99 } }, { reply_to_message: undefined }, { reply_to_message: { message_id: 9, chat: { id: 43 } } }]) {
     await assert.rejects(

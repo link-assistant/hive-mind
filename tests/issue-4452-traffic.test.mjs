@@ -1,4 +1,5 @@
 // @hive-mind-test-suite default,pr-essential
+import { receiptText } from './helpers/telegram-receipt.mjs';
 import { registerAuthCommand } from '../src/lib/telegram/commands/telegram-auth-command.mjs';
 import { createHmac, randomBytes } from 'node:crypto';
 import { receiptRequest } from '../src/lib/telegram/state/receipt-proof.mjs';
@@ -35,7 +36,7 @@ async function fixture(t) {
     t.mock.method(Telegram.prototype, 'callApi', async function (method, payload) {
       assert.equal(this.webhookReply, false);
       state.writes.push([method, payload]);
-      return method === 'answerCallbackQuery' ? true : { message_id: payload.message_id || 500, chat: { id: payload.chat_id }, business_connection_id: payload.business_connection_id, message_thread_id: payload.message_thread_id, reply_to_message: { message_id: payload.reply_parameters?.message_id ?? payload.reply_to_message_id } };
+      return method === 'answerCallbackQuery' ? true : { ...receiptText(payload), message_id: payload.message_id || 500, chat: { id: payload.chat_id }, business_connection_id: payload.business_connection_id, message_thread_id: payload.message_thread_id, reply_to_message: { message_id: payload.reply_parameters?.message_id ?? payload.reply_to_message_id } };
     });
     const bot = new Telegraf('fixture');
     bot.botInfo = { id: 10, is_bot: true, username: 'test_bot' };
@@ -186,7 +187,7 @@ test('native JSON sends preserve routing, flood waits, lost responses and refusa
   const payload = { chat_id: 42, business_connection_id: 'private', message_thread_id: 2, reply_parameters: { message_id: 8 }, parse_mode: 'HTML', text: 'private' };
   const send = async (_method, data) => {
     effects.push(data);
-    return { message_id: 42, chat: { id: 42 }, message_thread_id: 2, business_connection_id: 'private', reply_to_message: { message_id: 8 } };
+    return { ...receiptText(data), message_id: 42, chat: { id: 42 }, message_thread_id: 2, business_connection_id: 'private', reply_to_message: { message_id: 8 } };
   };
   for (const [id, error] of [
     [1, { code: 'EAI_AGAIN' }],
@@ -283,7 +284,7 @@ test('ordered follow-ups and a handler interrupted after its first reply remain 
   const call = async (method, payload) => {
     calls.push(payload.text);
     if (calls.length === 1) throw Object.assign(new Error('offline'), { code: 'ENOTFOUND' });
-    return { message_id: calls.length, chat: { id: 42 } };
+    return { ...receiptText(payload), message_id: calls.length, chat: { id: 42 } };
   };
   const reply = text => store.events.send(10, 42, call, 'sendMessage', { chat_id: 42, text });
   await assert.rejects(
@@ -506,7 +507,7 @@ test('a second command reply cannot erase or overtake an unconfirmed first part 
       bot: async (method, payload) => {
         effects.push(payload.text);
         if (payload.text === 'first') throw Object.assign(new Error('lost response'), { code: 'ECONNRESET' });
-        return { message_id: 2, chat: { id: payload.chat_id } };
+        return { ...receiptText(payload), message_id: 2, chat: { id: payload.chat_id } };
       },
     },
   });
@@ -526,7 +527,7 @@ test('a second command reply cannot erase or overtake an unconfirmed first part 
   const reopened = await state.open({ readReceipt: async query => (query.key === probe.key ? evidence : undefined) });
   const send = async (method, payload) => {
     effects.push(payload.text);
-    return { message_id: 2, chat: { id: payload.chat_id } };
+    return { ...receiptText(payload), message_id: 2, chat: { id: payload.chat_id } };
   };
   const drain = async () => {
     state.time += hour;
@@ -554,7 +555,7 @@ test('a side notification cannot settle a command and a refused parse mode keeps
       bot: async (method, payload) => {
         calls.push([payload.chat_id, payload.text]);
         if (payload.parse_mode) throw Object.assign(new Error('Bad Request'), { response: { error_code: 400, description: 'Bad Request' } });
-        return { message_id: calls.length, chat: { id: payload.chat_id } };
+        return { ...receiptText(payload), message_id: calls.length, chat: { id: payload.chat_id } };
       },
     },
   });
@@ -585,7 +586,7 @@ test('a blocked notification to another chat cannot block the required reply or 
       bot: async (method, payload) => {
         calls.push(payload.text);
         if (payload.text === 'blocked') throw Object.assign(new Error('forbidden'), { response: { error_code: 403 } });
-        return { message_id: calls.length, chat: { id: payload.chat_id } };
+        return { ...receiptText(payload), message_id: calls.length, chat: { id: payload.chat_id } };
       },
     },
   });
@@ -618,7 +619,7 @@ test('claiming a command does not establish completion or move the processed cur
 test('explicit replies in another topic or to a different message cannot clear an outstanding response', async t => {
   const { store } = await fixture(t);
   let sent = 0;
-  const call = async (_, payload) => ({ message_id: ++sent, chat: { id: 42 }, message_thread_id: payload.message_thread_id, reply_to_message: { message_id: payload.reply_to_message_id ?? payload.reply_parameters?.message_id } });
+  const call = async (_, payload) => ({ ...receiptText(payload), message_id: ++sent, chat: { id: 42 }, message_thread_id: payload.message_thread_id, reply_to_message: { message_id: payload.reply_to_message_id ?? payload.reply_parameters?.message_id } });
   for (const [id, options] of [
     [1, { message_thread_id: 999 }],
     [2, { reply_parameters: { message_id: 500 } }],
@@ -658,7 +659,7 @@ test('only an answer to the captured callback or a response in the captured topi
   const reopened = await state.open();
   await reopened.events.send(10, 2, async () => true, 'answerCallbackQuery', { callback_query_id: 'A' });
   assert.equal(reopened.health().events.pending, 1);
-  await reopened.events.send(10, 1, async () => ({ message_id: 56, chat: { id: 42 }, message_thread_id: 12 }), 'sendMessage', { chat_id: 42, message_thread_id: 12, text: 'right' });
+  await reopened.events.send(10, 1, async () => ({ text: 'right', message_id: 56, chat: { id: 42 }, message_thread_id: 12 }), 'sendMessage', { chat_id: 42, message_thread_id: 12, text: 'right' });
   assert.equal(reopened.health().events.pending, 0);
 });
 
@@ -732,7 +733,7 @@ test('private archive producer publishes only freshly reviewed scoped history an
   assert.deepEqual(await archive(query), [message]);
   const entry = { service: 'telegram', owner: 10, operation: 7, part: 0, intent: { chat_id: 42, text: 'reply' } };
   const request = { ...entry, ...receiptRequest(entry) };
-  const proof = { key: request.key, unique: true, messages: [{ message_id: 29, chat: { id: 42 }, from: { id: 10, is_bot: true } }] };
+  const proof = { key: request.key, unique: true, messages: [{ text: 'reply', message_id: 29, chat: { id: 42 }, from: { id: 10, is_bot: true } }] };
   await assert.rejects(
     archive.publishReceipt(request, async () => ({ ...proof, unique: false })),
     /receipt/
@@ -800,7 +801,7 @@ test('a verified progress card owns its final edit through a contradictory ackno
   const writes = [];
   Telegram.prototype.callApi = async (method, payload) => {
     writes.push([method, payload]);
-    return method === 'sendMessage' ? card : { ...card, message_thread_id: 99 };
+    return method === 'sendMessage' ? { ...card, text: payload.text } : { ...card, text: payload.text, message_thread_id: 99 };
   };
   bot.use(async ctx => {
     const receipt = await beginProgress(ctx, 'working');
@@ -817,13 +818,13 @@ test('a verified progress card owns its final edit through a contradictory ackno
   const retries = [];
   await restarted.deliver(10, (method, payload) => {
     retries.push([method, payload]);
-    return { ...card, reply_to_message: { message_id: 72 } };
+    return { ...card, text: payload.text, reply_to_message: { message_id: 72 } };
   });
   assert.equal(restarted.health().outgoing, 1);
   state.time += 180000;
   await restarted.deliver(10, (method, payload) => {
     retries.push([method, payload]);
-    return card;
+    return { ...card, text: payload.text };
   });
   assert.deepEqual(retries, JSON.parse(JSON.stringify([writes[1], writes[1]])));
   assert.equal(restarted.health().outgoing, 0);
@@ -859,7 +860,7 @@ for (const [host, repo, path] of [
     const delivered = [];
     const send = async (method, payload) => {
       delivered.push([method, payload]);
-      return { chat: request.message.chat, message_id: 90, reply_to_message: request.message };
+      return { ...receiptText(payload), chat: request.message.chat, message_id: 90, reply_to_message: request.message };
     };
     state.time += 180000;
     assert.deepEqual(first.due(10), []);
@@ -905,7 +906,7 @@ test('the authorized task handler commits the created issue and edits its verifi
   bot.use(handleTaskCommand);
   Telegram.prototype.callApi.mock.mockImplementation(async (method, payload) => {
     state.writes.push([method, payload]);
-    return { chat: request.message.chat, message_id: 81, reply_to_message: request.message };
+    return { ...receiptText(payload), chat: request.message.chat, message_id: 81, reply_to_message: request.message };
   });
   await bot.handleUpdate(request);
   await bot.handleUpdate(request);
@@ -1070,7 +1071,7 @@ test('paced replies for one chat cannot monopolize the shared Bot API slots', { 
   const send = async (_, payload) => {
     sent.push(payload.chat_id);
     if (payload.chat_id === 42) await gate.promise;
-    return { message_id: Number(payload.text), chat: { id: payload.chat_id } };
+    return { ...receiptText(payload), message_id: Number(payload.text), chat: { id: payload.chat_id } };
   };
   const post = (chat, n) => store.events.send(10, null, send, 'sendMessage', { chat_id: chat, text: String(n) });
   const pending = Array.from({ length: 8 }, (_, i) => post(42, i + 1));

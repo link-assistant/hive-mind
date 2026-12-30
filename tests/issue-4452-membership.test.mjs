@@ -1,4 +1,5 @@
 // @hive-mind-test-suite default,pr-essential
+import { receiptText } from './helpers/telegram-receipt.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -38,7 +39,7 @@ async function fixture(t) {
       return state.peer ? 2 : 1;
     }
     state.writes.push([method, payload]);
-    return { message_id: payload.message_id || 600 + state.writes.length, chat: { id: payload.chat_id }, message_thread_id: payload.message_thread_id, reply_to_message: { message_id: payload.reply_to_message_id } };
+    return { ...receiptText(payload), message_id: payload.message_id || 600 + state.writes.length, chat: { id: payload.chat_id }, message_thread_id: payload.message_thread_id, reply_to_message: { message_id: payload.reply_to_message_id } };
   });
   state.boot = async (id = 10, storeDir = dir) => {
     const bot = new Telegraf('fixture');

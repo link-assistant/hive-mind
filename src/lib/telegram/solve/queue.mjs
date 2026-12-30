@@ -29,7 +29,8 @@ import { formatLaunchedFixMessage } from '../../cli/fix/progress.mjs';
 import { classifySessionOutcome, formatExecutingWorkSessionMessage, formatFailedLaunchMessage, formatStartingWorkSessionMessage } from '../../logging/work-session-formatting.mjs';
 import { canonicalizeGitHubUrl as canonicalizeQueueUrl } from '../../github/urls/url-parser.mjs';
 import { t } from '../../i18n/i18n.mjs';
-import { isTelegramMessageNotModifiedError, safeEditMessageText } from '../messages/telegram-safe-reply.mjs';
+import { isTelegramMessageNotModifiedError } from '../messages/telegram-safe-reply.mjs';
+import { editTaskStatus } from '../messages/task-status.mjs';
 import { isTelegramRateLimitError, TELEGRAM_PRIORITY_LOW, withTelegramRequestPriority } from '../rate-limit.mjs';
 import { lt } from '../../limits/i18n.mjs';
 import { SolveDependencyTracker } from './dependencies.mjs';
@@ -709,15 +710,10 @@ export class SolveQueue {
     }
     try {
       const { chatId, messageId } = item.messageInfo;
-      if (!messageId) {
-        const receipt = { chat: item.ctx.chat };
-        if (!(await updateProgress(item.ctx, receipt, text, buildQueueItemTelegramOptions(item, this.verbose)))) return 'failed';
-        item.messageInfo.messageId = receipt.message_id;
-      } else {
-        const options = buildQueueItemTelegramOptions(item, this.verbose);
-        const result = await safeEditMessageText(item.ctx.telegram, chatId, messageId, undefined, text, options);
-        if (!matchesMessage(result, { chat_id: chatId, message_id: messageId, message_thread_id: options.message_thread_id ?? 0, business_connection_id: options.business_connection_id }, true, 'editMessageText', item.ctx.botInfo?.id)) return 'failed';
-      }
+      if (!messageId) return 'failed';
+      const options = buildQueueItemTelegramOptions(item, this.verbose);
+      const result = await editTaskStatus(item.ctx.telegram, chatId, messageId, undefined, text, options);
+      if (!matchesMessage(result, { chat_id: chatId, message_id: messageId, message_thread_id: options.message_thread_id ?? 0, business_connection_id: options.business_connection_id }, true, 'editMessageText', item.ctx.botInfo?.id)) return 'failed';
       item.lastRenderedText = text;
       if (trackUpdateTime) {
         item.lastMessageUpdateTime = Date.now();
@@ -1053,7 +1049,7 @@ export class SolveQueue {
                   listedInQueue: true,
                 });
               }
-              if (!(await updateProgress(item.ctx, { chat: { id: chatId }, message_id: messageId }, response, buildQueueItemTelegramOptions(item, this.verbose)))) console.error('[solve_queue] Failed to update message. Telegram delivery unconfirmed.');
+              if (!(await updateProgress(item.ctx, { chat: { id: chatId }, message_id: messageId }, response, buildQueueItemTelegramOptions(item, this.verbose), { taskCard: true }))) console.error('[solve_queue] Failed to update message. Telegram delivery unconfirmed.');
             } catch (error) {
               // Log message edit failures for debugging
               // See: https://github.com/link-assistant/hive-mind/issues/1062
@@ -1075,7 +1071,7 @@ export class SolveQueue {
       if (chatId && item.ctx) {
         try {
           const errorText = item.infoBlock ? `❌ ${escapeMarkdown(failure.publicMessage)}\n\n${item.infoBlock}` : `❌ ${escapeMarkdown(failure.publicMessage)}`;
-          if (!(await updateProgress(item.ctx, { chat: { id: chatId }, message_id: messageId }, errorText, buildQueueItemTelegramOptions(item, this.verbose)))) console.error('[solve_queue] Failed to update error message. Telegram delivery unconfirmed.');
+          if (!(await updateProgress(item.ctx, { chat: { id: chatId }, message_id: messageId }, errorText, buildQueueItemTelegramOptions(item, this.verbose), { taskCard: true }))) console.error('[solve_queue] Failed to update error message. Telegram delivery unconfirmed.');
         } catch (editError) {
           // Log the edit failure for debugging
           // See: https://github.com/link-assistant/hive-mind/issues/1062

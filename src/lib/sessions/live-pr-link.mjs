@@ -21,7 +21,7 @@ import { escapeMarkdown } from '../telegram/messages/telegram-markdown.mjs';
 import fsPromises from 'fs/promises';
 import { discoverTaskLinks } from './task-links.mjs';
 import { taskLink } from './task-target.mjs';
-import { safeEditMessageText } from '../telegram/messages/telegram-safe-reply.mjs';
+import { editTaskStatus } from '../telegram/messages/task-status.mjs';
 import { lookupPullRequestIssue } from '../github/issues/pull-request-issue-url.mjs';
 import { appendIssueLine, appendPullRequestLine, formatExecutingWorkSessionMessage } from '../logging/work-session-formatting.mjs';
 import { formatLaunchedFixMessage } from '../cli/fix/progress.mjs';
@@ -135,7 +135,7 @@ export function formatLivePullRequestMessage({ sessionName, sessionInfo }) {
  *
  * @returns {Promise<string|null>} The PR URL when the reply was updated.
  */
-export async function reportLivePullRequestLink({ lookupIssue = lookupPullRequestIssue, completed = false, bot, sessionName, sessionInfo, statusResult = null, verbose = false, persist = () => {}, fsImpl = fsPromises, editMessage = safeEditMessageText, now = Date.now() } = {}) {
+export async function reportLivePullRequestLink({ lookupIssue = lookupPullRequestIssue, completed = false, bot, sessionName, sessionInfo, statusResult = null, verbose = false, persist = () => {}, fsImpl = fsPromises, editMessage = editTaskStatus, now = Date.now() } = {}) {
   try {
     if (!sessionInfo || sessionInfo.command === 'hive') return null;
     const state = sessionInfo.livePullRequest || {};

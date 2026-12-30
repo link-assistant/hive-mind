@@ -16,15 +16,16 @@ export function admissionProgress(ctx, locale, { reply = safeReply, edit } = {})
     async queued(text) {
       const card = pending;
       pending = null;
-      if (!card?.message_id) return beginProgress(ctx, text, options, reply);
-      await updateProgress(ctx, card, text, options, { edit, reply, stage: 'progress', signal: AbortSignal.timeout(5000) });
+      if (!card) return beginProgress(ctx, text, options, reply);
+      if (!card.message_id) return card;
+      await updateProgress(ctx, card, text, options, { taskCard: true, edit, reply, stage: 'progress', signal: AbortSignal.timeout(5000) });
       return card;
     },
     async finish(text) {
       const card = pending;
       pending = null;
       if (!card) return reply(ctx, text, { reply_to_message_id: ctx.message.message_id });
-      return updateProgress(ctx, card, text, options, { edit, reply });
+      return updateProgress(ctx, card, text, options, { taskCard: true, edit, reply });
     },
   };
 }

@@ -7,7 +7,7 @@ import fs from 'node:fs/promises';
 import { readLogTailText } from '../logging/bounded-read.mjs';
 import { sendRecoveryNotice } from './recovery-notice.mjs';
 import { buildSessionNotificationOptions, deliverProgress } from './delivery.mjs';
-import { safeEditMessageText, safeSendMessage } from '../telegram/messages/telegram-safe-reply.mjs';
+import { editTaskStatus } from '../telegram/messages/task-status.mjs';
 import { escapeMarkdown } from '../telegram/messages/telegram-markdown.mjs';
 import { RECOVERY_LIFECYCLE_MARKER } from '../github/comments/tool-comments.mjs';
 import { getSessionIssueContext } from './live-pr-link.mjs';
@@ -153,11 +153,7 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
       telegramDelivered = await deliverProgress(sessionInfo, now, async () => {
         const message = `${text}\n\n${sessionInfo.infoBlock || ''}`;
         const notificationOptions = { parse_mode: 'Markdown', locale: sessionInfo.locale, ...buildSessionNotificationOptions(sessionInfo, verbose) };
-        if (sessionInfo.messageId) await safeEditMessageText(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, notificationOptions);
-        else {
-          const sent = await safeSendMessage(bot.telegram, sessionInfo.chatId, message, notificationOptions);
-          if (sent?.message_id) sessionInfo.messageId = sent.message_id;
-        }
+        await editTaskStatus(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, notificationOptions);
       });
     }
     // A failed publication is retried next tick; a bot restart retains the

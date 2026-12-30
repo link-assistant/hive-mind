@@ -1,3 +1,4 @@
+import { editTaskStatus } from './messages/task-status.mjs';
 import { matchesMessage } from './state/receipt-proof.mjs';
 import { networkFailure } from '../network/policy.mjs';
 import { t, resolveLocaleFromTelegramCtx } from '../i18n/i18n.mjs';
@@ -31,8 +32,8 @@ export async function beginProgress(ctx, text, options = {}, reply = safeReply, 
 
 // Return a receipt for subsequent updates. Only a known refusal of the
 // original edit or proof that it never left the client permits a direct send.
-export async function updateProgress(ctx, receipt, text, options = {}, { edit = safeEditMessageText, reply = safeReply, signal, stage = 'result' } = {}) {
-  if (signal?.aborted) return false;
+export async function updateProgress(ctx, receipt, text, options = {}, { taskCard = false, edit = taskCard ? editTaskStatus : safeEditMessageText, reply = safeReply, signal, stage = 'result' } = {}) {
+  if (signal?.aborted || (taskCard && !receipt.message_id)) return false;
   const id = deliveryId();
   const started = Date.now();
   return deliveryContext.run({ id, stage, signal }, async () => {
@@ -49,7 +50,7 @@ export async function updateProgress(ctx, receipt, text, options = {}, { edit = 
           return delivered();
         } catch (error) {
           if (isTelegramMessageNotModifiedError(error)) return delivered('unchanged');
-          if (!['uneditable', 'unsent'].includes(deliveryOutcome(error)) || signal?.aborted) throw error;
+          if (taskCard || !['uneditable', 'unsent'].includes(deliveryOutcome(error)) || signal?.aborted) throw error;
         }
       }
       const target = { ...route(ctx), ...options };

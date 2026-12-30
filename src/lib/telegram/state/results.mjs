@@ -1,13 +1,16 @@
 // The lookup owns computation. This adapter owns only its saved result.
 // Telegram can converge by editing a known ID. sendMessage has no client
 // idempotency key or history lookup, so an unknown send stays unresolved.
+import { taskStatus } from '../messages/task-status.mjs';
 import { createHash, randomUUID } from 'node:crypto';
-import { matchesMessage, confirmedMessages } from './receipt-proof.mjs';
+import { matchesMessage, confirmedMessages, renderedPayload } from './receipt-proof.mjs';
 import { createOperations } from '../../network/operations.mjs';
 import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs';
-import { splitTelegramMessageText, stripTelegramMarkdown, isTelegramFormattingError } from '../messages/telegram-safe-reply.mjs';
+import { splitTelegramMessageText, isTelegramFormattingError } from '../messages/telegram-safe-reply.mjs';
 import { deliveryContext, deliveryId, deliveryOutcome, recordDelivery } from '../delivery.mjs';
 
+const blocked = Symbol('uneditable task');
+const isCompletion = entry => String(entry.operation).startsWith('completion-');
 const unchanged = Symbol('unchanged');
 const service = 'telegram';
 export function createResultQueue({ db, transaction, now, readReceipt }) {
@@ -25,6 +28,7 @@ export function createResultQueue({ db, transaction, now, readReceipt }) {
   // Session notifications share Telegram pacing and the delivery journal,
   // but have no incoming command to replay. Use a disjoint non-numeric ID.
   async function completion(bot, send, session, info, text, signal) {
+    if (!info.messageId) return { pending: 'missing' };
     const target = [session, info.executionUuid, info.startTime, info.killRecoveryAttempts || 0, info.chatId, info.messageId, info.messageThreadId, ...(info.businessConnectionId ? [info.businessConnectionId] : [])];
     if (info.completionRevision) target.push({ revision: info.completionRevision });
     const identify = fields => 'completion-' + createHash('sha256').update(JSON.stringify(fields)).digest('hex');
@@ -36,13 +40,12 @@ export function createResultQueue({ db, transaction, now, readReceipt }) {
     const id = key.operation;
     if (text == null && !operations.get(key)) return { pending: 'missing' };
     if (!operations.get(key)) {
-      const chunks = splitTelegramMessageText(await sanitizeForPublication(text));
-      if (!chunks.length) throw new Error('Empty completion');
+      const card = taskStatus(await sanitizeForPublication(text));
       transaction(() => {
         if (operations.get(key)) return;
         const end = typeof info.endedAt === 'number' ? info.endedAt : Date.parse(info.endedAt);
         const timing = { endedAt: Number.isFinite(end) ? end : undefined, observedAt: Number.isSafeInteger(info.observedAt) ? info.observedAt : undefined, queuedAt: now() };
-        for (const [part, chunk] of chunks.entries()) operations.enqueue({ ...key, part, intent: { timing, correlation: randomUUID(), chat_id: info.chatId, ...(info.businessConnectionId && { business_connection_id: info.businessConnectionId }), reply_to_message_id: info.replyToMessageId, message_thread_id: info.messageThreadId, ...(part === 0 && info.messageId && { message_id: info.messageId }), text: chunk, parse_mode: 'Markdown' } });
+        operations.enqueue({ ...key, intent: { timing, correlation: randomUUID(), chat_id: info.chatId, ...(info.businessConnectionId && { business_connection_id: info.businessConnectionId }), reply_to_message_id: info.replyToMessageId, message_thread_id: info.messageThreadId, message_id: info.messageId, ...card } });
       });
     }
     await deliver(bot, send, { id, signal });
@@ -73,7 +76,9 @@ export function createResultQueue({ db, transaction, now, readReceipt }) {
   async function deliver(bot, send, { id, signal } = {}) {
     const adapter = {
       async verify(entry, reply) {
-        const { intent, checkpoint } = entry;
+        const intent = renderedPayload(entry.intent, entry.checkpoint);
+        const { checkpoint } = entry;
+        if (reply === blocked || (isCompletion(entry) && (entry.part || !intent.message_id || checkpoint?.direct))) return { status: 'blocked', code: 'task-card' };
         if (reply === undefined && readReceipt) {
           const messages = await confirmedMessages(entry, readReceipt);
           if (messages) return { status: 'confirmed', receipt: { message_id: messages[0] } };
@@ -85,13 +90,14 @@ export function createResultQueue({ db, transaction, now, readReceipt }) {
         if (matchesMessage(reply, intent, edit, edit ? 'editMessageText' : 'sendMessage', bot)) return { status: 'confirmed', receipt: { message_id: reply.message_id } };
         return { status: 'unknown' };
       },
-      async apply({ intent, checkpoint, attempt, signal: attemptSignal }) {
+      async apply(entry) {
+        const { checkpoint, attempt, signal: attemptSignal } = entry;
+        const intent = renderedPayload(entry.intent, entry.checkpoint);
+        // An older journal may still contain continuation sends or a send
+        // checkpoint after an edit refusal. Never execute those on upgrade.
+        if (isCompletion(entry) && (entry.part || !intent.message_id || checkpoint?.direct)) return blocked;
         const { correlation = deliveryId(), timing, ...payload } = intent;
         if (checkpoint?.direct) delete payload.message_id;
-        if (checkpoint?.plain) {
-          delete payload.parse_mode;
-          payload.text = stripTelegramMarkdown(payload.text);
-        }
         const edit = Boolean(payload.message_id);
         if (edit) {
           delete payload.reply_to_message_id;
@@ -109,7 +115,7 @@ export function createResultQueue({ db, transaction, now, readReceipt }) {
             const outcome = deliveryOutcome(error);
             recordDelivery(method, outcome, { attempt, started, error });
             if (edit && outcome === 'unchanged') return unchanged;
-            if (edit && outcome === 'uneditable') return { next: { ...checkpoint, direct: true } };
+            if (edit && outcome === 'uneditable') return isCompletion(entry) ? blocked : { next: { ...checkpoint, direct: true } };
             if (outcome === 'refused' && isTelegramFormattingError(error) && !checkpoint?.plain) return { next: { ...checkpoint, plain: true } };
             throw error;
           }

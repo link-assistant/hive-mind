@@ -1,8 +1,8 @@
 // Account for envelope processing separately from command work. Only pending
 // non-command events need a second body. Never duplicate authentication text.
 import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
-import { isTelegramTargetBadRequestError, stripTelegramMarkdown } from '../messages/telegram-safe-reply.mjs';
-import { matchesEvent, matchesMessage, confirmedMessages, validMediaGroup } from './receipt-proof.mjs';
+import { isTelegramTargetBadRequestError } from '../messages/telegram-safe-reply.mjs';
+import { matchesEvent, matchesMessage, renderedPayload, confirmedMessages, validMediaGroup } from './receipt-proof.mjs';
 import { bindAcknowledgement } from './acknowledgements.mjs';
 import { uploadStore } from './uploads.mjs';
 import { isDeepStrictEqual } from 'node:util';
@@ -137,19 +137,13 @@ export function createEvents(db, transaction, now, retentionDays, readReceipt) {
           if (messages) return { status: 'confirmed', receipt: { messages } };
         }
         if (result === retryPlain) return { status: 'partial', checkpoint: { plain: true } };
-        const receipt = receiptOf(intent.method, result, intent.payload, entry.owner);
+        const receipt = receiptOf(intent.method, result, renderedPayload(intent.payload, entry.checkpoint), entry.owner);
         if (receipt) return { status: 'confirmed', receipt };
         return { status: intent.method.startsWith('editMessage') && result === undefined ? 'replayable' : 'unknown' };
       },
       async apply({ intent, checkpoint, signal }) {
-        const payload = { ...intent.payload };
+        const payload = renderedPayload({ ...intent.payload }, checkpoint);
         const field = typeof payload.caption === 'string' ? 'caption' : 'text';
-        if (checkpoint?.plain) {
-          delete payload.parse_mode;
-          delete payload.entities;
-          delete payload.caption_entities;
-          payload[field] = stripTelegramMarkdown(payload[field]);
-        }
         try {
           const result = await deliveryContext.run({ durable: true, stage: 'response', updateId: intent.id, signal }, () => send(intent.method, uploads.restore(payload, intent.tokens), { signal }));
           if (immediate) immediate.result = result;

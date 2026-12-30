@@ -1477,6 +1477,11 @@
     "reason": "Only a successful launch consumes a recovery. Pending admission and cancellation yield the monitor and release the queue reservation on every path.",
     "test": "tests/issue-3530-recovery-admission.test.mjs"
   },
+  "src/lib/sessions/live-pr-link.mjs": {
+    "digest": "fe5b2dcda61eab6a2a0cea6d",
+    "reason": "Live PR status only edits the known task reply. Failed edits keep the prior link eligible for retry.",
+    "test": "tests/issue-4452-recovery.test.mjs"
+  },
   "src/lib/sessions/memory-report.mjs": {
     "digest": "e016c3d3e4b3c0991374b012",
     "reason": "Keep attempt deltas for Telegram. Suppress only a late surviving event on verified readiness and reopen on interruption.",
@@ -1498,9 +1503,9 @@
     "test": "tests/issue-3533-host-interruption.test.mjs"
   },
   "src/lib/sessions/monitor/index.mjs": {
-    "digest": "0838d3db2219262c71296775",
-    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification.",
-    "test": "tests/issue-4461-monitor.test.mjs"
+    "digest": "e7b9078e3a8b6ba027037d63",
+    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch.",
+    "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
     "digest": "5258c2144ec2820ae28c3f5b",
@@ -1549,8 +1554,8 @@
   },
   "src/lib/sessions/recovery-lifecycle.mjs": {
     "digest": "6fbb2d2f42bd40d1d150441f",
-    "reason": "Separate execution identity from launch attempt and show confirmed recovery once per attempt.",
-    "test": "tests/issue-3530-identity.test.mjs"
+    "reason": "Separate execution identity from launch attempt and show confirmed recovery once per attempt. Active recovery updates edit the same task reply and retry a failed publication on a later tick.",
+    "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/sessions/recovery-notice.mjs": {
     "digest": "6365ea73959029ce55302b10",
@@ -1602,6 +1607,11 @@
     "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails.",
     "test": "tests/issue-4461-limits.test.mjs"
   },
+  "src/lib/telegram/messages/task-status.mjs": {
+    "digest": "a237c85cf4e204646e422e76",
+    "reason": "Cap the sanitized task card before dispatch and retry a parse refusal once as a plain edit. No continuation or send fallback.",
+    "test": "tests/issue-4452-recovery.test.mjs"
+  },
   "src/lib/telegram/messages/telegram-command-execution.mjs": {
     "digest": "7e01551ee87295008699e762",
     "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup.",
@@ -1613,9 +1623,9 @@
     "test": "tests/issue-4461-peer-state.test.mjs"
   },
   "src/lib/telegram/progress.mjs": {
-    "digest": "5218e501a28daf08aa09f2af",
-    "reason": "Classify interim edits as progress so a preflight card cannot settle an intake receipt. Record a replacement card only on a verified response.",
-    "test": "tests/issue-4193-admission.test.mjs"
+    "digest": "27f0e1556cdcd46e98785140",
+    "reason": "Classify interim edits as progress so a preflight card cannot settle an intake receipt. Record a replacement card only on a verified response. Task card edit refusal stays undelivered. Lookup results retain separate direct send recovery.",
+    "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/rate-limit.mjs": {
     "digest": "ef3ea14a98f941ab26db26a8",
@@ -1623,9 +1633,9 @@
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/solve/admission.mjs": {
-    "digest": "bb745f02e6fa3ed17072252b",
-    "reason": "Bound interim edits and keep them separate from the terminal reply. A batch transfers ownership to each queued target before issuing the next card.",
-    "test": "tests/issue-4193-admission.test.mjs"
+    "digest": "f7cdb48260d2a252a1b5cccc",
+    "reason": "Bound interim edits and keep them separate from the terminal reply. A batch transfers ownership to each queued target before issuing the next card. Transfer a single preflight card into the queue. A missing acknowledgement cannot authorize a duplicate send.",
+    "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/solve/queue-command.mjs": {
     "digest": "a152369d128e1df441102745",
@@ -1633,9 +1643,9 @@
     "test": "tests/issue-4461-intake.test.mjs"
   },
   "src/lib/telegram/solve/queue.mjs": {
-    "digest": "b541c047335aff0dfc8b3728",
-    "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too.",
-    "test": "tests/issue-2917-docker.test.mjs"
+    "digest": "042207daff57d3a9731027f4",
+    "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too. Queue updates and failed launch notifications require the original task card ID. Do not resend on refusal.",
+    "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/solve/queue.throttling.mjs": {
     "digest": "167d5ed4d0befb49a4432ee5",
@@ -1643,14 +1653,14 @@
     "test": "tests/issue-3530-recovery-admission.test.mjs"
   },
   "src/lib/telegram/state/archive.mjs": {
-    "digest": "f48a8dc204a531aa15771c54",
-    "reason": "An absent page supplies no evidence. Reject unverified files, mismatched routes, timestamps, repeated identities or ambiguous effects even when reading pages created outside the local producer. Only a scoped independent receipt confirms delivery.",
-    "test": "tests/issue-4452-traffic.test.mjs"
+    "digest": "dc639b8db6ee5fd5dc450127",
+    "reason": "An absent page supplies no evidence. Reject unverified files, mismatched routes, timestamps, repeated identities or ambiguous effects even when reading pages created outside the local producer. Only a scoped independent receipt confirms delivery. Verify the reviewed message content including any plain fallback before signing the matching receipt.",
+    "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/state/events.mjs": {
     "digest": "c9bdd157b092eb4776e6ccaf",
-    "reason": "Reject malformed albums before dispatch and verify the exact response count on recovery. Preserve destination chat pacing so delayed replies cannot stall other destinations.",
-    "test": "tests/issue-4452-traffic.test.mjs"
+    "reason": "Reject malformed albums before dispatch and verify the exact response count on recovery. Preserve destination chat pacing so delayed replies cannot stall other destinations. Use the same rendered intent for replay and verification. Partial message responses stay unresolved.",
+    "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/state/handover.mjs": {
     "digest": "f052e6be3d47a3697860ecd2",
@@ -1713,13 +1723,13 @@
     "test": "tests/issue-4461-intake.test.mjs"
   },
   "src/lib/telegram/state/receipt-proof.mjs": {
-    "digest": "d754fdfe1e094796d54656bc",
-    "reason": "Ambiguous delivery requires an independent receipt with distinct positive message IDs and the expected count. Ignore unsupported edits, malformed albums and incomplete route data.",
-    "test": "tests/issue-4452-traffic.test.mjs"
+    "digest": "7cb289871734b52d426120b0",
+    "reason": "Ambiguous delivery requires an independent receipt with distinct positive message IDs and the expected count. Ignore unsupported edits, malformed albums and incomplete route data. Require matching text and explicit entities as well as route. Reject stale messages and substituted hidden links.",
+    "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/state/results.mjs": {
-    "digest": "eba996c24a9c3416a6530d53",
-    "reason": "Namespace delivery by launch and correction. Replay a pending legacy receipt after upgrade and keep trace timestamps out of Telegram payloads.",
+    "digest": "38db6be70a8631f8feeb8968",
+    "reason": "Namespace delivery by launch and correction. Replay a pending legacy receipt after upgrade and keep trace timestamps out of Telegram payloads. One durable edit per task. Quarantine old continuation sends, require matching content and retry formatting on the same target.",
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/state/state-links.mjs": {
@@ -1736,6 +1746,11 @@
     "digest": "82bc02f0d319b2d16bfe451b",
     "reason": "Stage one source at a time and remove incomplete data before enqueue. Bound even stalled one-shot streams and reject late chunks after cancellation. Missing or short replay data must fail the read. The traffic suite exercises replay after file removal.",
     "test": "tests/issue-4461-intake.test.mjs"
+  },
+  "src/lib/telegram/task-pause-display.mjs": {
+    "digest": "4d743bdb8afd201fb128ba4f",
+    "reason": "Pause state edits use the same single task card. Preserve separate timed pause alerts.",
+    "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/memory-check.mjs": {
     "digest": "5801ef54ca9961ee4b52e2bb",

@@ -84,8 +84,10 @@ export class SolveQueueItem {
    * Mark item as failed
    * @param {Error|string} error - Error that occurred
    */
-  setFailed(error, result) {
-    this.ctx?.intake?.finish?.('failed', result);
+  setFailed(error, result, { unconfirmed = false } = {}) {
+    // Leave the intake reservation for reconciliation when dispatch may have succeeded.
+    if (unconfirmed) this.launchUnconfirmed = true;
+    else this.ctx?.intake?.finish?.('failed', result);
     this.status = QueueItemStatus.FAILED;
     const message = error instanceof Error ? error.message : error;
     this.error = typeof message === 'string' && message.includes('LAUNCH_PERSISTENCE_FAILED') ? 'Launch record write failed after container start' : message;
@@ -111,4 +113,26 @@ export class SolveQueueItem {
   toString() {
     return `[${this.id}] ${this.url} (${this.status})`;
   }
+}
+
+// Only a completion from the reserved session can settle an ambiguous
+// dispatch. A URL may belong to several attempts, including direct starts.
+export function reconcileUnconfirmedLaunch(queue, names, exitCode) {
+  if (!Number.isInteger(exitCode) || exitCode < 0 || exitCode > 255) return null;
+  const index = queue.failed.findLastIndex(item => item.launchUnconfirmed && item.sessionName && names.has(item.sessionName));
+  if (index === -1) return null;
+  const [item] = queue.failed.splice(index, 1);
+  delete item.launchUnconfirmed;
+  item.error = null;
+  item.setStarted(item.sessionName);
+  queue.completed.push(item);
+  if (queue.completed.length > 100) queue.completed.shift();
+  queue.stats.totalFailed--;
+  queue.stats.totalCompleted++;
+  // The listener is synchronous. Preserve the reservation if the journal
+  // cannot be updated, as in the normal launch path.
+  Promise.resolve()
+    .then(() => item.ctx?.intake?.launch?.(item.sessionName, item.executionUuid))
+    .catch(error => console.error('[intake] Launch reconciliation failed', error?.name));
+  return item;
 }

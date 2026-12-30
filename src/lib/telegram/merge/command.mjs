@@ -1,3 +1,4 @@
+import { launchSession, unconfirmedLaunch } from '../launch-receipt.mjs';
 import { beginProgress, updateProgress } from '../progress.mjs';
 import { withTarget } from '../../git-hosting/context.mjs';
 import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
@@ -189,7 +190,10 @@ export async function spawnAutoResolveSolve(target, verbose, delegation, useOrch
   applyCodexDeploymentDefault(args);
   try {
     const task = await delegation?.enqueue('solve', useOrchestrator ? [...args, '--use-orchestrator'] : args);
-    if (task) return { success: true, sessionName: task.id, error: null, warning: null };
+    if (task) {
+      const sessionName = launchSession({ success: true, sessionId: task.id }, 'solve');
+      return { success: Boolean(sessionName), sessionName, error: sessionName ? null : unconfirmedLaunch, warning: null };
+    }
     const result = await executeStartScreen('solve', args, { verbose });
     if (result.warning) {
       return { success: false, sessionName: null, error: null, warning: result.warning };
@@ -197,8 +201,8 @@ export async function spawnAutoResolveSolve(target, verbose, delegation, useOrch
     if (!result.success) {
       return { success: false, sessionName: null, error: result.error || 'spawn failed', warning: null };
     }
-    const match = result.output && (result.output.match(/session:\s*(\S+)/i) || result.output.match(/screen -R\s+(\S+)/));
-    const sessionName = match ? match[1] : null;
+    const sessionName = launchSession(result, 'solve');
+    if (!sessionName) return { success: false, sessionName: null, error: unconfirmedLaunch, warning: null };
     return { success: true, sessionName, error: null, warning: null };
   } catch (error) {
     return { success: false, sessionName: null, error: error.message || String(error), warning: null };

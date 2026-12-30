@@ -1036,9 +1036,9 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/cli/start-screen-exit-marker.mjs": {
-    "digest": "fd3a03fb066f95cd48201a57",
-    "reason": "Wait for exit marker preparation before handing control to Screen. Unreadable or stale markers cannot prove a successful exit.",
-    "test": "tests/start-screen-exit-marker-3215.test.mjs"
+    "digest": "68f8053112968d400a463476",
+    "reason": "Wait for exit marker preparation before handing control to Screen. Unreadable or stale markers cannot prove a successful exit. Screen prints its generated marker path. Direct and queued callers compare one exact path with the named session before monitoring or removing the file. Unreadable markers stay pending until the next poll or expiration. Values outside shell exit status range cannot establish completion. Tests also cover real screen in start-screen-exit-marker-3215.",
+    "test": "tests/issue-4461-queue-evidence.test.mjs"
   },
   "src/lib/cli/tasks/failure-signature.mjs": {
     "digest": "abdb34abf9be4635f86cbfe1",
@@ -2099,8 +2099,13 @@
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/isolation.mjs": {
-    "digest": "ef33ce8780fa1e1d1865069d",
-    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup. Track both the original command ID and its status edit target through pending and completed queue launch snapshots on every isolation backend. Neither identity authorizes sending a replacement status.",
+    "digest": "5ecc14a6491ba1a9fa0f93db",
+    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup. Track both the original command ID and its status edit target through pending and completed queue launch snapshots on every isolation backend. Neither identity authorizes sending a replacement status. A requested backend cannot fall through to an unisolated launch on import failure. Keep the pending monitor entry when the runner throws or returns a contradictory identity. Only a matching explicit refusal ends tracking.",
+    "test": "tests/issue-4461-queue-evidence.test.mjs"
+  },
+  "src/lib/telegram/launch-receipt.mjs": {
+    "digest": "187fb33b263508d56492f65b",
+    "reason": "The Telegram launcher requires boolean success and a valid assigned ID or matching start-screen confirmation lines. A rejected call may already have started a worker. Retain the reservation and report uncertainty for reconciliation instead of replaying a dispatch. Cover mismatches, incomplete output and thrown execution.",
     "test": "tests/issue-4461-queue-evidence.test.mjs"
   },
   "src/lib/telegram/limits-section.mjs": {
@@ -2108,15 +2113,20 @@
     "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails.",
     "test": "tests/issue-4461-limits.test.mjs"
   },
+  "src/lib/telegram/merge/command.mjs": {
+    "digest": "ba3b91a6ff285efb41978b7a",
+    "reason": "Auto-resolution uses the same positive launch check for the selected orchestrator or local screen. Reject missing task IDs and uncertain screen output without spawning a fallback. The merge queue owns subsequent PR observation. Progress and failure notification delivery have separate best-effort boundaries.",
+    "test": "tests/orchestrator.test.mjs"
+  },
   "src/lib/telegram/messages/task-status.mjs": {
     "digest": "4d4212e128cebcca3a77591d",
     "reason": "Cap the sanitized task card before dispatch and retry a parse refusal once as a plain edit. No continuation or send fallback. Direct progress, pause and recovery edits verify the bounded rendered card and immutable target before latching. A stale, boolean or partial response cannot advance delivery. Require the saved topic on returned edits, without forwarding the send-only topic option to the API. Oversized task edits prioritize exit and observation facts within the single card.",
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/telegram/messages/telegram-command-execution.mjs": {
-    "digest": "7e01551ee87295008699e762",
-    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup. Keep the command and business IDs for recovery even if the starting message exists. Rejected edits cannot create extra task messages.",
-    "test": "tests/issue-4461-gate.test.mjs"
+    "digest": "3b93877ce529cdc542d314cf",
+    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup. Keep the command and business IDs for recovery even if the starting message exists. Rejected edits cannot create extra task messages. Do not announce an unknown worker after a tentative screen message or a rejected isolation call. Edit the status and leave the intake reservation for the monitor on missing evidence. Bind exit status files to the confirmed session.",
+    "test": "tests/issue-4461-queue-evidence.test.mjs"
   },
   "src/lib/telegram/messages/telegram-command-routing.mjs": {
     "digest": "01ecd2e59b611866f4ae6028",
@@ -2143,15 +2153,25 @@
     "reason": "Bound interim edits and keep them separate from the terminal reply. A batch transfers ownership to each queued target before issuing the next card. Transfer a single preflight card into the queue. A missing acknowledgement cannot authorize a duplicate send.",
     "test": "tests/issue-4452-recovery.test.mjs"
   },
+  "src/lib/telegram/solve/dependencies.mjs": {
+    "digest": "07abae90eaaf1a78879a5ff2",
+    "reason": "Wait for monitored sessions after uncertain dispatch even when the queue has recorded a dispatch error. Check the existing missing-session grace window and rely on the matching terminal event before releasing a dependent operation.",
+    "test": "tests/issue-4461-queue-evidence.test.mjs"
+  },
   "src/lib/telegram/solve/queue-command.mjs": {
     "digest": "a152369d128e1df441102745",
     "reason": "Show pending authorized requests and durable intake state independently of worker counts.",
     "test": "tests/issue-4461-intake.test.mjs"
   },
+  "src/lib/telegram/solve/queue.item.mjs": {
+    "digest": "9a1ed89175ee7723a9e92de9",
+    "reason": "The queue owns dispatch history. Missing launch evidence records a queue error while preserving the intake reservation. Reconcile once through the matching reserved session and a valid exit code. A journal failure leaves a reservation to reconcile after restart. Preserve legacy URL fallback for recorded launches only. Exercise duplicate and foreign completions.",
+    "test": "tests/issue-4461-queue-evidence.test.mjs"
+  },
   "src/lib/telegram/solve/queue.mjs": {
-    "digest": "042207daff57d3a9731027f4",
-    "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too. Queue updates and failed launch notifications require the original task card ID. Do not resend on refusal.",
-    "test": "tests/issue-4452-recovery.test.mjs"
+    "digest": "3728fe65719ef53cb00af29b",
+    "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too. Queue updates and failed launch notifications require the original task card ID. Do not resend on refusal. Require positive receipts across plain and isolated launch callbacks. Track only the generated exit marker. Keep conflicting responses out of started history and avoid duplicate dispatch while the launch is pending. Reconcile a matching observed completion and retain legacy lookup for prior launches.",
+    "test": "tests/issue-4461-queue-evidence.test.mjs"
   },
   "src/lib/telegram/solve/queue.throttling.mjs": {
     "digest": "167d5ed4d0befb49a4432ee5",

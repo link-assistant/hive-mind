@@ -42,9 +42,14 @@ export async function prepareScreenExitMarker(markerPath, { fsImpl = fs } = {}) 
 }
 
 /** The marker path start-screen printed, or null for an older start-screen. */
-export function parseScreenExitMarkerPath(output) {
-  const match = String(output || '').match(/Exit status file:\s*(\S+)/);
-  return match ? match[1] : null;
+export function parseScreenExitMarkerPath(output, sessionName) {
+  const lines = String(output || '')
+    .split(/\r?\n/)
+    .filter(line => line.startsWith(SCREEN_EXIT_MARKER_OUTPUT_LABEL));
+  if (lines.length !== 1) return null;
+  const marker = lines[0].slice(SCREEN_EXIT_MARKER_OUTPUT_LABEL.length).trim();
+  if (!marker || /\s/.test(marker) || (sessionName && marker !== getScreenExitMarkerPath(sessionName))) return null;
+  return marker;
 }
 
 /** The recorded exit status, or null while the command is still running. */
@@ -57,7 +62,7 @@ export async function readScreenExitMarker(markerPath, { readFile = fsPromises.r
     return null;
   }
   const trimmed = String(raw).trim();
-  if (!/^\d+$/.test(trimmed)) return null;
+  if (!/^\d{1,3}$/.test(trimmed) || Number(trimmed) > 255) return null;
   return Number(trimmed);
 }
 

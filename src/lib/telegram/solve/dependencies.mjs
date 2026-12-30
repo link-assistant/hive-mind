@@ -183,7 +183,7 @@ export class SolveDependencyTracker {
     const item = target.item;
     if (item) {
       if (ACTIVE_ITEM_STATUSES.has(item.status) || this.getEntry(item)) return { state: 'active' };
-      if (item.status === 'failed') return { state: 'finished', succeeded: false, detail: `failed to start${item.error ? `: ${String(item.error).split('\n')[0]}` : ''}` };
+      if (item.status === 'failed' && !item.launchUnconfirmed) return { state: 'finished', succeeded: false, detail: `failed to start${item.error ? `: ${String(item.error).split('\n')[0]}` : ''}` };
       if (item.status === 'cancelled') return { state: 'finished', succeeded: false, detail: 'cancelled' };
       if (item.sessionOutcome) {
         const failed = item.sessionOutcome.failed || item.sessionOutcome.killed;

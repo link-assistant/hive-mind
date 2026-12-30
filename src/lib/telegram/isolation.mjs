@@ -1,3 +1,4 @@
+import { observeLaunch, matchesIsolationLaunch } from './launch-receipt.mjs';
 import { taskOperation } from '../sessions/task-operation.mjs';
 import { failedLaunchDetails, startupEvidence } from '../cli/tasks/launch-failure.mjs';
 /**
@@ -66,8 +67,7 @@ export async function resolveIsolation(perCommandIsolation, botIsolationBackend,
       runner = await import('../docker/isolation/index.mjs');
       if (verbose) console.log('[VERBOSE] Dynamically imported isolation-runner for per-command isolation');
     } catch (e) {
-      console.error(`[telegram-bot] Failed to import isolation-runner: ${e.message}`);
-      return null;
+      throw new Error('Could not load the requested isolation backend', { cause: e });
     }
   }
 
@@ -117,11 +117,12 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
       let r;
       try {
         await onLaunching?.(item, sid, info);
-        r = await iso.runner.executeWithIsolation(item.command || 'solve', item.args, { backend: iso.backend, sessionId: sid, tool, verbose, signal, recordGate: gateRecorder(sessionStore, sid, info), stopPending: () => Boolean(info.stopPending || info.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, containerResourceLimits) });
+        r = await observeLaunch(() => iso.runner.executeWithIsolation(item.command || 'solve', item.args, { backend: iso.backend, sessionId: sid, tool, verbose, signal, recordGate: gateRecorder(sessionStore, sid, info), stopPending: () => Boolean(info.stopPending || info.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, containerResourceLimits) }), verbose);
       } finally {
         delete info.launchOwned;
-        if (!r?.success) untrackSession?.(sid, verbose, failedLaunchDetails(r, r?.error || 'Launch failed'));
       }
+      if (!matchesIsolationLaunch(r, sid)) return { sessionId: sid, isolationBackend: iso.backend };
+      if (!r.success) untrackSession?.(sid, verbose, failedLaunchDetails(r, r.error || 'Launch failed'));
       if (r.success) {
         delete info.launchPending;
         info.launchedAt = new Date().toISOString();

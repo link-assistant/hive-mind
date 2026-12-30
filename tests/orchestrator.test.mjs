@@ -168,6 +168,7 @@ test('Telegram routing keeps local execution opt-in, locks configured hosts and 
 });
 
 test('merge auto-resolution queues solve --auto-merge and never falls back to Screen after rejection', async t => {
+  assert.equal((await spawnAutoResolveSolve({ url: repo + '/pull/42' }, false, { enqueue: async () => ({}) })).success, false);
   const { address, queue } = await fixture(t);
   const target = { url: `${repo}/pull/42` };
   const bot = telegramRouting({ useOrchestrator: address });

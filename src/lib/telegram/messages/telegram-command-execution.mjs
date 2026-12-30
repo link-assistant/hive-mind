@@ -1,3 +1,4 @@
+import { observeLaunch, launchSession, matchesIsolationLaunch, unconfirmedLaunch } from '../launch-receipt.mjs';
 import { gateRecorder } from '../isolation.mjs';
 import { failedLaunchDetails, startupEvidence } from '../../cli/tasks/launch-failure.mjs';
 import { DEFAULT_TOOL } from '../../agents/default-tool.mjs';
@@ -141,10 +142,11 @@ export function buildExecuteAndUpdateMessage(deps) {
       trackSession(session, sessionInfo, VERBOSE);
       await safeEdit(formatStartingWorkSessionMessage({ sessionName: session, isolationBackend: iso.backend, infoBlock, locale }));
       try {
-        result = await iso.runner.executeWithIsolation(commandName, args, { backend: iso.backend, sessionId: session, tool, verbose: VERBOSE, signal: deps.signal, recordGate: gateRecorder(deps.sessionStore, session, sessionInfo), stopPending: () => Boolean(sessionInfo.stopPending || sessionInfo.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, CONTAINER_RESOURCE_LIMITS) });
+        result = await observeLaunch(() => iso.runner.executeWithIsolation(commandName, args, { backend: iso.backend, sessionId: session, tool, verbose: VERBOSE, signal: deps.signal, recordGate: gateRecorder(deps.sessionStore, session, sessionInfo), stopPending: () => Boolean(sessionInfo.stopPending || sessionInfo.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, CONTAINER_RESOURCE_LIMITS) }), VERBOSE);
       } finally {
         delete sessionInfo.launchOwned;
       }
+      if (!matchesIsolationLaunch(result, session)) return safeEdit(escapeMarkdown(unconfirmedLaunch));
       if (result.success && sessionInfo) {
         if (result.launchGate) sessionInfo.launchGate = result.launchGate;
         if (result.startupTimings) sessionInfo.startup = startupEvidence({ timings: result.startupTimings });
@@ -174,12 +176,12 @@ export function buildExecuteAndUpdateMessage(deps) {
         sessionInfo = undefined;
       }
     } else {
-      result = await executeStartScreen(commandName, args);
-      const match = result.success && (result.output.match(/session:\s*(\S+)/i) || result.output.match(/screen -R\s+(\S+)/));
-      session = match ? match[1] : 'unknown';
+      result = await observeLaunch(() => executeStartScreen(commandName, args), VERBOSE);
+      session = launchSession(result, commandName);
+      if (!session && result?.success !== false) return safeEdit(escapeMarkdown(unconfirmedLaunch));
       // Issue #1586: screen stays alive via `exec bash`, so `screen -ls` cannot see the end of the work. Issue #3215: start-screen records the exit status in a marker file the monitor reads; an older start-screen without it falls back to the 10 min expiry.
-      if (result.success && session !== 'unknown') {
-        const exitMarkerPath = parseScreenExitMarkerPath(result.output);
+      if (session) {
+        const exitMarkerPath = parseScreenExitMarkerPath(result.output, session);
         sessionInfo = exitMarkerPath ? { ...baseSessionInfo, exitMarkerPath } : baseSessionInfo;
         trackSession(session, sessionInfo, VERBOSE);
       }

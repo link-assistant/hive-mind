@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { observeLaunch, launchSession, unconfirmedLaunch } from '../launch-receipt.mjs';
+import { parseScreenExitMarkerPath } from '../../cli/start-screen-exit-marker.mjs';
 import { matchesMessage } from '../state/receipt-proof.mjs';
 import { updateProgress } from '../progress.mjs';
 import { taskOperation } from '../../sessions/task-operation.mjs';
@@ -37,7 +39,7 @@ import { SolveDependencyTracker } from './dependencies.mjs';
 import { installSolveQueueDependencyMethods } from './queue.dependencies.mjs';
 // Issue #2175: throttling decisions live in their own module to keep this file under the 1350-line warning threshold.
 import { checkApiLimits as checkApiLimitsImpl, checkSystemResources as checkSystemResourcesImpl, getLocale } from './queue.throttling.mjs';
-import { QueueItemStatus, SolveQueueItem } from './queue.item.mjs';
+import { QueueItemStatus, SolveQueueItem, reconcileUnconfirmedLaunch } from './queue.item.mjs';
 export { QueueItemStatus };
 // Issue #4069: loaded on the first waiting task; `isSessionActive` must be synchronous.
 let sessionMonitorModule = null;
@@ -905,6 +907,7 @@ export class SolveQueue {
     for (let i = this.completed.length - 1; i >= 0 && !item; i--) {
       if (names.has(this.completed[i].sessionName)) item = this.completed[i];
     }
+    if (!item && !reconciled) item = reconcileUnconfirmedLaunch(this, names, exitCode);
     for (let i = this.completed.length - 1; i >= 0 && !item && urlKey; i--) {
       const candidate = this.completed[i];
       if (taskOperation(candidate) === 'solve' && !candidate.sessionOutcome && normalizeQueueUrl(candidate.url) === urlKey && (!tool || (candidate.tool || 'claude') === tool)) item = candidate;
@@ -964,11 +967,13 @@ export class SolveQueue {
         }
         const result = await this.executeCallback(item);
         item.executionUuid = result?.executionUuid;
-        // Extract session name from result
-        let sessionName = result?.sessionId || 'unknown';
-        if (!result?.sessionId && result?.output) {
-          const sessionMatch = result.output.match(/session:\s*(\S+)/i) || result.output.match(/screen -R\s+(\S+)/);
-          if (sessionMatch) sessionName = sessionMatch[1];
+        const sessionName = result?.success === false ? result.sessionId || 'unknown' : launchSession(result, item.command);
+        if (!sessionName) {
+          item.setFailed(unconfirmedLaunch, null, { unconfirmed: true });
+          this.stats.totalFailed++;
+          this.log('Launch unconfirmed for ' + item.id);
+          await this.updateItemMessage(item, escapeMarkdown(unconfirmedLaunch));
+          return;
         }
         // IMPORTANT: Save messageInfo BEFORE calling setStarted, because setStarted clears it
         // This was a bug where the final message update never happened because messageInfo was null
@@ -1270,12 +1275,13 @@ export function resetSolveQueue() {
  */
 export function createQueueExecuteCallback(executeStartScreen, trackSessionFn) {
   return async item => {
-    const result = await executeStartScreen(item.command || 'solve', item.args);
-    if (trackSessionFn && result.success) {
-      const match = result.output && (result.output.match(/session:\s*(\S+)/i) || result.output.match(/screen -R\s+(\S+)/));
-      const session = match ? match[1] : null;
+    const result = await observeLaunch(() => executeStartScreen(item.command || 'solve', item.args), false);
+    if (trackSessionFn) {
+      const session = launchSession(result, item.command || 'solve');
       if (session) {
+        const exitMarkerPath = parseScreenExitMarkerPath(result.output, session);
         trackSessionFn(session, {
+          ...(exitMarkerPath && { exitMarkerPath }),
           chatId: item.ctx?.chat?.id,
           ...(item.ctx?.message?.message_id && { replyToMessageId: item.ctx.message.message_id }),
           messageId: item.messageInfo?.messageId,

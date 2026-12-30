@@ -160,7 +160,7 @@ test('bot: the screen launch path stores the marker path on the tracked session'
   const execute = buildExecuteAndUpdateMessage({
     resolveIsolation: async () => null,
     VERBOSE: false,
-    executeStartScreen: async () => ({ success: true, output: 'Started solve in detached screen session: solve-o-r-5\nExit status file: /tmp/hive-mind-screen-exit/solve-o-r-5.exit\n' }),
+    executeStartScreen: async () => ({ success: true, output: `Started solve in detached screen session: solve-o-r-5\nExit status file: ${getScreenExitMarkerPath('solve-o-r-5')}\n` }),
     trackSession: (name, info) => tracked.push({ name, info }),
     formatExecutingWorkSessionMessage: () => 'executing',
   });
@@ -168,7 +168,7 @@ test('bot: the screen launch path stores the marker path on the tracked session'
   await execute(ctx, { chat: { id: 1 }, message_id: 3 }, 'solve', ['https://github.com/o/r/issues/5'], '');
   assert.equal(tracked.length, 1);
   assert.equal(tracked[0].name, 'solve-o-r-5');
-  assert.equal(tracked[0].info.exitMarkerPath, '/tmp/hive-mind-screen-exit/solve-o-r-5.exit');
+  assert.equal(tracked[0].info.exitMarkerPath, getScreenExitMarkerPath('solve-o-r-5'));
 });
 
 const hasScreen = spawnSync('sh', ['-c', 'command -v screen']).status === 0;

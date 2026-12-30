@@ -2269,8 +2269,8 @@
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/workspace/removal.mjs": {
-    "digest": "aa93f29a32749d3ccfadf078",
-    "reason": "Checkout deletion requires readable metadata, no pending publications, recovery blockers, nested checkouts or local changes, and no commits outside local remote-tracking history including detached and recovery refs. Git and filesystem failures retain the directory. Local tracking refs cannot establish current hosting state.",
+    "digest": "0df215a50c5e37ee437f75ec",
+    "reason": "Checkout deletion requires readable metadata, no pending publications, recovery blockers, nested checkouts or local changes, and no commits outside local remote-tracking history including detached and recovery refs. Git and filesystem failures retain the directory. Local tracking refs cannot establish current hosting state. Share recovery's isolated Git environment so parent hook settings cannot redirect the pre-removal checks.",
     "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
   "src/lib/workspace/workspace-cache-prune.mjs": {
@@ -2328,6 +2328,11 @@
     "reason": "Recovery must acquire the matching writer lock before replay. Linux no-follow and flock failures refuse ownership, child exit releases the lock and live tasks are compared by normalized target and resume family.",
     "test": "tests/oom-recovery-4347.test.mjs"
   },
+  "src/recovery/quarantine.py": {
+    "digest": "b345951e63eda24307e941e3",
+    "reason": "Recovery requests a Linux write lease on a no-follow, nonblocking handle when procfs hides writers. Denial, unsupported leases and identity changes escape before the rename. The caller checks for an absent lock on replay and keeps the interrupted file for inspection.",
+    "test": "tests/oom-recovery-4421.test.mjs"
+  },
   "src/recovery/run-changes.mjs": {
     "digest": "57e41350dabee5a8ba931a89",
     "reason": "Preserve productive runs across processes, accept old atomic records and mark invalid or interrupted state unmeasured.",
@@ -2342,6 +2347,11 @@
     "digest": "672913076001099dd9ab50be",
     "reason": "The recovery stream consumes its launch callback once per async context. Refusal before stream start cannot announce a launch.",
     "test": "tests/issue-4461-monitor.test.mjs"
+  },
+  "src/recovery/workspace.mjs": {
+    "digest": "81787635226b7757b3b6a536",
+    "reason": "Recovery isolates Git state and checks the checkout before quarantining an idle lock. Failed procfs or lease checks leave the index alone. A missing, moved or unreadable tip blocks continuation. Verify both retained commits before logging and retry only after resolving the conflict. The linked worktree and live lock cases also run in oom-recovery-4421.",
+    "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
   "src/verify-agent-runtime.mjs": {
     "digest": "8ee462eb91cff705552b9388",

@@ -977,7 +977,7 @@
   "src/recovery/run-changes.mjs": "847fdc0bdc3f8520 agent=1 dependency=2",
   "src/recovery/terminal.mjs": "fc587c0f1bc8ad16 agent=2 dependency=3",
   "src/recovery/tool-start.mjs": "b1872b9e5c81e64f dependency=1",
-  "src/recovery/workspace.mjs": "16a6e2cfd25ccac9 dependency=7 git=1 process=3",
+  "src/recovery/workspace.mjs": "52776d334e656dd2 dependency=7 git=1 process=3",
   "src/telegram-bot.mjs": "10d6dc2143a4776d bot=1",
   "src/verify-agent-runtime.mjs": "9fce373a83972826 attachment=1 dependency=5 hosting=1 http=1 identity=9 image=1 manager=2 process=1",
   "src/x-bot/lib/api.mjs": "fcf2bad1eb865da4 bot=3 hosting=2 http=6 identity=3 social=2",

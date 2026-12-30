@@ -1,4 +1,5 @@
 /** @hive-mind-test-suite default,pr-essential */
+import { prepareRecoveryWorkspace, isRecoveryWorkspaceBlocked } from '../src/recovery/workspace.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
@@ -89,4 +90,50 @@ test('cleanup rechecks the checkout after confirmation and honors the explicit d
   assert.equal(await removePath(dir, { keepDirty: false }), false);
   await rm(marker, { recursive: true });
   assert.equal(await removePath(dir, { keepDirty: false }), true);
+});
+
+test('a parent Git hook cannot redirect the recovery index or retained refs to another checkout', async t => {
+  const { dir, git } = await fixture(t);
+  const other = await fixture(t);
+  await writeFile(join(dir, 'work'), 'staged');
+  git('add', 'work');
+  await writeFile(join(dir, 'work'), 'unstaged');
+  const original = process.env;
+  let ref;
+  try {
+    process.env = { ...original, GIT_DIR: join(other.dir, '.git'), GIT_WORK_TREE: other.dir, GIT_INDEX_FILE: join(other.dir, '.git/index') };
+    ref = await prepareRecoveryWorkspace(dir);
+  } finally {
+    process.env = original;
+  }
+  assert.equal(other.git('for-each-ref', 'refs/hive-mind'), '');
+  assert.match(ref, /^refs\/hive-mind\/recovery\//);
+  assert.equal(git('show', ref + ':work'), 'unstaged');
+  assert.equal(git('show', ref + '^2:work'), 'staged');
+  assert.equal(git('show', ':work'), 'staged');
+});
+
+test('retention cannot advance an unrelated branch through a symbolic ref', async t => {
+  const { dir, git } = await fixture(t);
+  const head = git('rev-parse', 'HEAD').trim();
+  const retained = 'refs/hive-mind/retained/' + head;
+  git('symbolic-ref', retained, 'refs/heads/unrelated');
+  await prepareRecoveryWorkspace(dir);
+  assert.equal(git('for-each-ref', 'refs/heads/unrelated'), '');
+  assert.equal(git('rev-parse', retained).trim(), head);
+});
+
+test('missing and changing HEAD cannot be confused with a fresh empty checkout', async t => {
+  const { dir, git } = await fixture(t);
+  git('symbolic-ref', 'HEAD', 'refs/heads/missing');
+  await assert.rejects(prepareRecoveryWorkspace(dir), /HEAD/);
+  assert.ok(isRecoveryWorkspaceBlocked(dir));
+  git('symbolic-ref', 'HEAD', 'refs/heads/main');
+  await assert.rejects(
+    prepareRecoveryWorkspace(dir, async line => {
+      if (line.includes('pre-recovery HEAD')) git('commit', '--allow-empty', '-qm', 'another writer');
+    }),
+    /HEAD/
+  );
+  assert.ok(isRecoveryWorkspaceBlocked(dir));
 });

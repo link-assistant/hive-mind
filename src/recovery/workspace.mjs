@@ -81,27 +81,57 @@ export async function prepareRecoveryWorkspace(cwd, log = async () => {}) {
   return ref;
 }
 
+// A parent Git hook can export its own index, worktree, object store and
+// config. Neither a read nor a checkpoint may use the parent's repository.
+export function workspaceGitEnvironment() {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+  return { ...env, GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_NO_REPLACE_OBJECTS: '1' };
+}
+
+async function readHead(git, cwd) {
+  try {
+    return await git('rev-parse', '--verify', '--quiet', 'HEAD^{commit}');
+  } catch (error) {
+    if (error.code !== 1) throw error;
+    // Only an empty, newly initialized checkout may have an unborn HEAD.
+    if ((await readdir(cwd)).length !== 1 || !(await git('symbolic-ref', '-q', 'HEAD')).startsWith('refs/heads/') || (await git('for-each-ref', '--count=1', '--format=%(refname)'))) throw new Error('Recovery blocked by missing HEAD', { cause: error });
+    return null;
+  }
+}
+
+async function retain(git, ref, sha) {
+  await git('update-ref', '--no-deref', ref, sha);
+  if ((await git('rev-parse', '--verify', ref + '^{commit}')) !== sha) throw new Error('Recovery checkpoint changed during verification');
+}
+
 // Checkpoint both trees locally, without moving HEAD, pushing a branch, or
 // clearing edits even briefly. A second kill must never strand work in a stash.
 async function checkpointWorkspace(cwd, log) {
-  const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
-  const git = async (...args) => (await run('git', args, { cwd, env })).stdout.trimEnd();
+  const env = workspaceGitEnvironment();
+  const git = async (...args) => {
+    const { stdout, stderr } = await run('git', ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd, env });
+    if (stderr && args[0] === 'for-each-ref') throw new Error('Cannot verify recovery refs');
+    return stdout.replace(/\n$/, '');
+  };
   // An empty clone target can resolve to its parent. Never touch the
   // parent's index lock or write a checkpoint into that repository.
-  if (await git('rev-parse', '--show-prefix')) throw new Error('Recovery blocked by an incomplete clone. The requested directory is not the worktree root.');
+  if ((await git('rev-parse', '--show-prefix')) || (await git('rev-parse', '--show-toplevel')) !== (await fs.realpath(cwd))) throw new Error('Recovery blocked by an incomplete clone. The requested directory is not the worktree root.');
   const index = await git('rev-parse', '--path-format=absolute', '--git-path', 'index');
   await clearAbandonedLock(index, log);
   // A clean tree can still contain unpublished commits. Pin the exact tip
   // before repository setup can move it, including kills between samples.
-  const head = await git('rev-parse', '--verify', 'HEAD').catch(error => {
-    if (error.code !== 128) throw error;
-    return null;
-  });
+  const head = await readHead(git, cwd);
+  const confirmHead = async () => {
+    if (head !== (await readHead(git, cwd))) throw new Error('Recovery blocked because HEAD changed');
+  };
   if (head) {
-    await git('update-ref', 'refs/hive-mind/retained/' + head, head);
+    await retain(git, 'refs/hive-mind/retained/' + head, head);
     await log('Preserved pre-recovery HEAD at refs/hive-mind/retained/' + head, { verbose: true });
   }
-  if (!(await git('status', '--porcelain', '--untracked-files=normal'))) return null;
+  if (!(await git('status', '--porcelain', '--untracked-files=normal'))) {
+    await confirmHead();
+    return null;
+  }
   const id = randomUUID();
   const ref = 'refs/hive-mind/recovery/' + id;
   const temporary = index + '.recovery-' + id;
@@ -113,8 +143,9 @@ async function checkpointWorkspace(cwd, log) {
     const staged = await commit(await git('write-tree'), head);
     await git('add', '-A', '--', '.');
     const work = await commit(await git('write-tree'), head, staged);
-    await git('update-ref', ref, work);
+    await retain(git, ref, work);
     await log(`💾 Preserved interrupted work in local Git ref ${ref} (staged state at ${ref}^2). Edits remain in the checkout.`);
+    await confirmHead();
     return ref;
   } finally {
     await rm(temporary, { force: true });

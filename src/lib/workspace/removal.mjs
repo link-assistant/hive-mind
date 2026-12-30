@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { evidencePending } from '../github/logs/retention.mjs';
-import { isRecoveryWorkspaceBlocked } from '../../recovery/workspace.mjs';
+import { isRecoveryWorkspaceBlocked, workspaceGitEnvironment } from '../../recovery/workspace.mjs';
 
 const run = promisify(execFile);
 const unavailable = 'cannot verify checkout preservation';
@@ -20,10 +20,7 @@ async function checkRepository(root, metadata) {
   const gitRoot = join(root, '.git');
   const entries = await fs.readdir(gitRoot);
   if (entries.some(name => name.endsWith('.lock') || ['worktrees', 'rebase-apply', 'rebase-merge', 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'sequencer', 'modules'].includes(name))) return 'active or linked Git state';
-  // A parent running a commit hook can pass its own index, gitdir and
-  // worktree in the environment. Only examine this candidate.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
-  const options = { cwd: root, env: { ...env, GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_NO_REPLACE_OBJECTS: '1' }, timeout: 15000, maxBuffer: 256 * 1024 };
+  const options = { cwd: root, env: workspaceGitEnvironment(), timeout: 15000, maxBuffer: 256 * 1024 };
   const read = async (file, args) => {
     const { stdout, stderr } = await run(file, args, options);
     if (stderr) throw new Error(unavailable);

@@ -259,6 +259,7 @@ test('organizer limits writes to labels or Bitbucket component and kind', async 
       transport: {
         run: missing,
         fetch: async (url, { method, body }) => {
+          if (method === 'GET') return response(repositoryUrl === gl ? { iid: 13, web_url: gl + '/-/issues/13', labels: ['bug'], state: 'opened' } : { id: 13, links: { html: { href: bb + '/issues/13' } }, component: { name: 'bug', id: 1 }, kind: 'task', state: 'open' });
           assert.equal(method, 'PUT');
           const payload = JSON.parse(body);
           assert.deepEqual(payload, repositoryUrl === gl ? { labels: 'bug' } : { component: { name: 'bug', id: 1 }, kind: 'task' });

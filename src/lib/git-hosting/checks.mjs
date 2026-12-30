@@ -2,6 +2,18 @@
 // solve's CI wait loop. An inaccessible pipeline must propagate as an error.
 import { web } from './records.mjs';
 const encode = encodeURIComponent;
+function validId(id, bb) {
+  if (typeof id !== 'string' && typeof id !== 'number') return false;
+  if (/^[1-9]\d*$/.test(id)) return Number.isSafeInteger(Number(id));
+  return bb && /^\{[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\}$/i.test(id);
+}
+
+function checkRun(p, data, id) {
+  const actual = p.bb && /^\d+$/.test(id) ? data.build_number : p.bb ? data.uuid : data.id;
+  if (String(actual) !== String(id)) throw new Error('Unexpected pipeline identity');
+  return data;
+}
+
 export function workflowRun(data) {
   const sha = data.sha || data.target?.commit?.hash;
   const branch = data.ref || data.target?.ref_name || data.target?.source;
@@ -17,21 +29,25 @@ export async function runs(provider, target, { sha, branch, limit } = {}) {
   const params = new globalThis.URLSearchParams();
   if (sha) params.set(provider.bb ? 'target.commit.hash' : provider.gl ? 'sha' : 'head_sha', sha);
   if (branch) params.set(provider.bb ? 'target.ref_name' : provider.gl ? 'ref' : 'branch', branch);
+  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) throw new Error('Invalid run limit');
+  let result;
   if (provider.name === 'github') {
     const items = await provider.client.list(`${base}/actions/runs?${params}`, { limit, key: 'workflow_runs' });
-    return items.map(row => ({ ...row, databaseId: row.id, workflowName: row.name, headSha: row.head_sha, headBranch: row.head_branch, url: row.html_url, createdAt: row.created_at, updatedAt: row.updated_at }));
+    result = items.map(row => ({ ...row, databaseId: row.id, workflowName: row.name, headSha: row.head_sha, headBranch: row.head_branch, url: row.html_url, createdAt: row.created_at, updatedAt: row.updated_at }));
+  } else {
+    const data = await provider.client.list(`${base}/pipelines?${params}`, { limit });
+    result = data.map(workflowRun);
   }
-  const data = await provider.client.list(`${base}/pipelines?${params}`, { limit });
-  const result = data.map(workflowRun);
-  if (result.some(run => (sha && run.head_sha !== sha) || (branch && run.head_branch !== branch))) throw new Error('Unexpected pipeline identity');
+  if (new Set(result.map(run => String(run.id))).size !== result.length || result.some(run => !validId(run.id, provider.bb) || !run.head_sha || (sha && run.head_sha !== sha) || (branch && run.head_branch !== branch))) throw new Error('Unexpected pipeline identity');
   return result;
 }
 export async function mergeability(provider, target) {
   const values = await provider.client.list(provider.route(target) + '/mergeability/checks');
-  const git = values.find(row => row.type === 'git_mergeability_check');
-  if (git?.reason === 'conflicts') return { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' };
+  const gitChecks = values.filter(row => row.type === 'git_mergeability_check');
+  const [git] = gitChecks;
+  if (gitChecks.some(row => row.reason === 'conflicts')) return { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' };
   if (values.some(row => row.blocking)) return { mergeable: 'UNKNOWN', mergeStateStatus: 'BLOCKED' };
-  if (git?.status !== 'PASSED' || values.some(row => row.required && row.status !== 'PASSED')) return { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' };
+  if (gitChecks.length !== 1 || git.status !== 'PASSED' || values.some(row => (row.required !== undefined && typeof row.required !== 'boolean') || (row.blocking !== undefined && typeof row.blocking !== 'boolean') || (row.required && row.status !== 'PASSED'))) return { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' };
   return { mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN' };
 }
 export async function statuses(provider, target, sha) {
@@ -49,16 +65,27 @@ export async function statuses(provider, target, sha) {
   });
 }
 
+function checkJobs(p, jobs, id) {
+  const seen = new Set();
+  for (const job of jobs) {
+    const nativeId = p.bb ? job.uuid : job.id;
+    const pipelineId = p.bb ? (/^\d+$/.test(id) ? job.pipeline?.build_number : job.pipeline?.uuid) : job.pipeline?.id;
+    if (!validId(nativeId, p.bb) || seen.has(String(nativeId)) || (p.bb && job.id != null && job.id !== nativeId) || [job.run_id, pipelineId].some(value => value != null && String(value) !== String(id))) throw new Error('Invalid pipeline job identity');
+    seen.add(String(nativeId));
+  }
+}
+
 // Read one job at a time. Avoid fetching successful jobs for --log-failed.
 export async function viewRun(p, target, id, options) {
-  if (!/^(?:\d+|\{?[\da-f-]+\}?)$/i.test(id || '')) throw new Error('Invalid run ID');
+  if (!validId(id, p.bb)) throw new Error('Invalid run ID');
   const root = p.path(target);
   const github = p.name === 'github';
   const path = root + (github ? '/actions/runs/' : '/pipelines/') + encode(id);
   const logs = options.log || options['log-failed'];
   const jobs = await p.client.list(path + (p.bb ? '/steps' : '/jobs'), github ? { key: 'jobs' } : {});
+  checkJobs(p, jobs, id);
   if (!logs) {
-    const run = await p.client.request(path);
+    const run = checkRun(p, await p.client.request(path), id);
     return github ? { ...run, jobs } : { ...workflowRun(run), jobs: jobs.map(workflowRun) };
   }
   const lines = [];
@@ -111,20 +138,21 @@ export async function pipelineRequest(p, target, tail, query, method) {
   const [, kind, id, operation] = tail;
   const root = p.path(target) + '/pipelines';
   if (kind === 'runs' && id && tail.length <= 4) {
-    if (!/^(?:\d+|\{?[\da-f-]+\}?)$/i.test(id)) throw new Error('Invalid pipeline ID');
+    if (!validId(id, p.bb)) throw new Error('Invalid pipeline ID');
     const path = root + '/' + encode(id);
     if (method === 'POST') {
       if (operation === 'cancel' || operation === 'force-cancel') return p.client.request(path + (p.gl ? '/cancel' : '/stopPipeline'), { method });
       if (operation === 'rerun' || operation === 'rerun-failed-jobs') {
         if (p.gl) return p.client.request(path + '/retry', { method });
         if (operation === 'rerun-failed-jobs') throw new Error('Bitbucket cannot retry only failed jobs through its public API');
-        const original = await p.client.request(path);
+        const original = checkRun(p, await p.client.request(path), id);
         return p.client.request(root, { method, body: { target: retryTarget(original.target) } });
       }
     }
-    if (method === 'GET' && !operation) return workflowRun(await p.client.request(path));
+    if (method === 'GET' && !operation) return workflowRun(checkRun(p, await p.client.request(path), id));
     if (method === 'GET' && operation === 'jobs') {
       const list = await p.client.list(path + (p.gl ? '/jobs' : '/steps'));
+      checkJobs(p, list, id);
       return { total_count: list.length, jobs: list.map(workflowRun) };
     }
   }
@@ -133,8 +161,10 @@ export async function pipelineRequest(p, target, tail, query, method) {
     return { total_count: workflows.length, workflows };
   }
   if (method === 'GET' && ((kind === 'runs' && tail.length === 2) || (kind === 'workflows' && id === 'pipelines' && operation === 'runs' && tail.length === 4))) {
-    const size = Number(query.get('per_page')) || 100;
-    const start = (Number(query.get('page') || 1) - 1) * size;
+    const size = Number(query.get('per_page') ?? 100);
+    const page = Number(query.get('page') ?? 1);
+    if (!Number.isSafeInteger(size) || size < 1 || size > 100 || !Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(page * size)) throw new Error('Invalid pipeline pagination');
+    const start = (page - 1) * size;
     const limit = kind === 'workflows' ? start + size : undefined;
     const list = await runs(p, target, { sha: query.get('head_sha'), branch: query.get('branch'), limit });
     const items = list.filter(row => !query.has('status') || row.status === query.get('status') || row.conclusion === query.get('status'));

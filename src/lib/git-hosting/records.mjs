@@ -52,6 +52,10 @@ export function entity(data, target) {
     const local = target.provider === 'gitlab' ? data.iid : target.provider === 'bitbucket' ? data.id : data.number;
     if (!Number.isSafeInteger(local) || local <= 0 || local !== number || !web(data)) throw new Error('Missing native issue identity');
   }
+  if (target.requireMetadata) {
+    const complete = target.provider === 'gitlab' ? Array.isArray(data.labels) && data.labels.every(label => typeof label === 'string' && label.trim()) : Object.hasOwn(data, 'component') && (data.component === null || (typeof data.component?.name === 'string' && data.component.name.trim()));
+    if (!complete || typeof data.state !== 'string' || !data.state.trim()) throw new Error('Missing native issue metadata');
+  }
   const url = web(data) || buildUrl({ ...target, number });
   const author = user(data.author || data.reporter || data.user);
   const merged = !!data.merged_at || data.merged === true || data.state?.toUpperCase() === 'MERGED';

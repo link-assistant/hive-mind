@@ -1293,10 +1293,20 @@
     "reason": "Compare deployment tool versions with the resolved inventory. Reject unreviewed changes even when a tool is installed outside the main lock.",
     "test": "tests/issue-4461-dependencies.test.mjs"
   },
+  "src/lib/git-hosting/adapter.mjs": {
+    "digest": "a5135704d46a2192225a7b80",
+    "reason": "The CLI adapter preserves a nonzero exit for unknown commands, missing hosts and rejected dispatch while filtering credentials from stderr. Debug logging stays opt-in.",
+    "test": "tests/issue-4461-hosting-validation.test.mjs"
+  },
   "src/lib/git-hosting/api.mjs": {
     "digest": "05c645a935acd7a2f0445c8f",
     "reason": "The compatibility layer dispatches by endpoint and HTTP method. Reject merge writes on a GET, wrong entity or unknown verb. Preserve collection creation, scope comment readback to one native ID and refuse malformed edits before writing. Hosting workflows also exercise pagination, reviews, comparisons, labels and commit statuses.",
     "test": "tests/issue-4461-hosting-methods.test.mjs"
+  },
+  "src/lib/git-hosting/checks.mjs": {
+    "digest": "19a7b4f2efd91dde97b200b5",
+    "reason": "CI readers reject malformed, duplicate or conflicting run and job identities before collecting logs. Bitbucket requires one positive merge check and no blocking policies. Invalid retry targets fail before POST. Pipeline dispatch returns a provider response, not proof of terminal success. Git hosting pipeline tests cover supported operations.",
+    "test": "tests/issue-4461-hosting-validation.test.mjs"
   },
   "src/lib/git-hosting/commands.mjs": {
     "digest": "2d0d10d29c76135535171d24",
@@ -1328,15 +1338,25 @@
     "reason": "Hosting merge requires native identity, open state and a complete head. Supply the observed head to GitHub and GitLab, issue one write and check state, SHA and both branch names on independent readback for every host. Bitbucket can race the request. An observed effect without a matching response carries acknowledged=false.",
     "test": "tests/issue-4461-hosting-receipts.test.mjs"
   },
+  "src/lib/git-hosting/organize.mjs": {
+    "digest": "61d31f2dedfe28855626dfbe",
+    "reason": "Require affirmative write permissions, distinguish typed README absence from failures and check native issue identity and metadata after writes. Unexpected taxonomy and stale readback fail. The plan owns bounded reconciliation.",
+    "test": "tests/issue-4461-hosting-validation.test.mjs"
+  },
   "src/lib/git-hosting/provider.mjs": {
     "digest": "2940ffc5cad5d421168f4e1d",
     "reason": "Hosting provider validates numeric routes, user or installation identity, project cursors, comment edit receipts and merge outcomes. Missing CLI availability is distinct from failed authentication. Local archive reads and fresh clones propagate failure. Explicit 404 handles absent files and group fallback. Assignment failure after PR creation reports the PR without replay. The hosting workflow, forks and review state tests cover provider-specific options and permission reads.",
     "test": "tests/issue-4461-hosting-receipts.test.mjs"
   },
+  "src/lib/git-hosting/push-repository.mjs": {
+    "digest": "fa2ab3590c9eae63eb79d7da",
+    "reason": "Optional screenshot repository discovery uses only one push destination on the chosen host and a complete remote lookup before falling back to origin. A failed or ambiguous probe yields no candidate, leaving clone metadata available.",
+    "test": "tests/issue-4461-hosting-validation.test.mjs"
+  },
   "src/lib/git-hosting/records.mjs": {
-    "digest": "902dedb1ecdebc5d6cad89eb",
-    "reason": "Display defaults must never turn unknown pull state, local identity or missing descriptions into absence. Keep explicit null descriptions valid.",
-    "test": "tests/issue-4439-discovery.test.mjs"
+    "digest": "3930c7b4ad26359bae1b28d8",
+    "reason": "Display defaults must never turn unknown pull state, local identity or missing descriptions into absence. Keep explicit null descriptions valid. Organizer readback requires an explicit component or GitLab labels and state so a truncated response cannot confirm label removal.",
+    "test": "tests/issue-4461-hosting-validation.test.mjs"
   },
   "src/lib/git-hosting/reviews.mjs": {
     "digest": "9b00bcc09edbe10bc17446a8",

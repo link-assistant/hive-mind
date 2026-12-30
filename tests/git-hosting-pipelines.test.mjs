@@ -30,7 +30,7 @@ for (const name of ['gitlab', 'bitbucket']) {
         return response({ id, status: 'pending' });
       }
       assert.equal(route, path);
-      return response({ target: { ...target, commit: { ...target.commit, links: {} } } });
+      return response({ uuid, target: { ...target, commit: { ...target.commit, links: {} } } });
     });
     await call(p, id + '/cancel');
     await call(p, id + '/rerun');
@@ -72,7 +72,7 @@ test('Bitbucket never retries an unpinned target or replaces a PR pipeline with 
   const writes = [];
   const p = client('bitbucket', async (url, opts) => {
     if (opts.method === 'POST') writes.push(JSON.parse(opts.body));
-    return response({ target: input });
+    return response({ uuid, target: input });
   });
   await assert.rejects(call(p, uuid + '/rerun'), /commit/);
   input = pr;

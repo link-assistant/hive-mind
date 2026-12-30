@@ -2,7 +2,7 @@
 import { parseIssueBranchName } from './issue-branch.mjs';
 import { issueUrlFor as hostingIssueUrl } from '../git-hosting/context.mjs';
 import { currentHost } from '../git-hosting/context.mjs';
-import { parseCloudUrl } from '../git-hosting/hosts.mjs';
+import { parseCloudUrl, validItemNumber } from '../git-hosting/hosts.mjs';
 
 /**
  * GitHub Issue Linking Detection Library
@@ -59,6 +59,7 @@ function hostedReferences(text) {
 function scanClosingKeywords(text) {
   const visible = hostedReferences(text);
   return [...visible.matchAll(CLOSING_KEYWORD)].map(match => {
+    if (!validItemNumber(match[6])) throw new RangeError('Unsafe closing issue number');
     const clause = visible
       .slice(0, match.index)
       .split(/[\n.!?;,]|\bbut\b/i)
@@ -205,10 +206,14 @@ function collectIssueNumbers(span, slug) {
   for (const match of span.matchAll(pattern)) {
     const mentioned = match[1] || match[3] ? `${match[1] || match[3]}/${match[2] || match[4]}`.toLowerCase() : slug;
     if (mentioned !== slug) continue;
-    const first = Number(match[5]);
-    const last = match[6] && Number(match[6]) > first && Number(match[6]) - first <= MAX_MENTION_RANGE ? Number(match[6]) : first;
-    for (let number = first; number <= last; number++) numbers.add(number);
-    if (match[6]) numbers.add(Number(match[6]));
+    const first = validItemNumber(match[5]) ? Number(match[5]) : null;
+    if (first !== null) numbers.add(first);
+    if (!validItemNumber(match[6])) continue;
+    const last = Number(match[6]);
+    if (first !== null && last > first && last - first <= MAX_MENTION_RANGE) {
+      for (let offset = 1; offset < last - first; offset++) numbers.add(first + offset);
+    }
+    numbers.add(last);
   }
   return numbers;
 }

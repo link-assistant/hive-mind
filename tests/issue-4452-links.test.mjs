@@ -65,3 +65,26 @@ for (const provider of ['gitlab', 'bitbucket'])
       );
     })
   );
+
+test('unrepresentable references never become a different issue or clear the last receipt', async () => {
+  const { extractClosingIssueReferences, extractOpenIssueMentions } = await import('../src/lib/github/linking.mjs');
+  const context = { owner: 'a', repo: 'b', number: 4 };
+  for (const refs of [null, {}, [null], [{ url: 'https://github.com/a/b/issues/9007199254740993' }]]) {
+    assert.equal(await pullRequestIssueUrl(context, { closingIssuesReferences: refs, body: '' }), undefined);
+  }
+  const url = 'https://github.com/a/b/issues/42';
+  assert.equal(await pullRequestIssueUrl(context, { closingIssuesReferences: [{ url: url + '?token=canary' }] }), url);
+  assert.throws(() => extractClosingIssueReferences('Fixes #9007199254740993'), /issue number/i);
+  // Fail fast if range expansion tries to add an unsafe numeric value.
+  const add = Set.prototype.add;
+  try {
+    Set.prototype.add = function (value) {
+      if (typeof value === 'number' && !Number.isSafeInteger(value)) throw new Error('unsafe issue number');
+      return add.call(this, value);
+    };
+    assert.deepEqual([...extractOpenIssueMentions('#9007199254740993 and #5 to #7', 'a', 'b')], [5, 6, 7]);
+    assert.deepEqual([...extractOpenIssueMentions('#3 to #9007199254740993', 'a', 'b')], [3]);
+  } finally {
+    Set.prototype.add = add;
+  }
+});

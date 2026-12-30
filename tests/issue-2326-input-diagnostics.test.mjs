@@ -169,3 +169,35 @@ test('enhancement is idempotent and preserves error metadata', () => {
 test('solve retains unknown-option suggestions instead of dropping the input', async () => {
   await assert.rejects(() => parseArguments(getLinoYargsFactory(), () => [issueUrl, '--modl', 'opus']), /argument 2: "--modl"/);
 });
+
+test('CLI and Telegram reject rounded issue and review numbers across hosts', async () => {
+  const { buildUrl, hosts } = await import('../src/lib/git-hosting/hosts.mjs');
+  const { parseUrl } = await import('../src/lib/git-hosting/urls.mjs');
+  const { buildGitHubPullRequestUrlOrNull } = await import('../src/lib/github/urls/url-parser.mjs');
+  for (const [provider, host] of Object.entries(hosts)) {
+    for (const type of ['issue', 'pull']) {
+      for (const number of ['9007199254740993', '0']) {
+        const url = 'https://' + host.hostname + '/a/b/' + host[type] + '/' + number;
+        assert.equal(parseUrl(url).valid, false, url);
+        assert.equal(validateTelegramGitHubUrl(url).valid, false, url);
+      }
+      for (const number of [true, [1], '2e3', '0x10']) {
+        assert.throws(() => buildUrl({ provider, owner: 'a', repo: 'b', type, number }));
+        assert.equal(buildGitHubPullRequestUrlOrNull({ owner: 'a', repo: 'b', number }), null);
+      }
+    }
+  }
+});
+
+test('verbose URL recovery reports repair categories without query or pasted path text', t => {
+  const verbose = globalThis.verboseMode;
+  const log = t.mock.method(console, 'error', () => {});
+  try {
+    globalThis.verboseMode = true;
+    parseGitHubUrl('https://github.com/a/b/pulls/7/private-canary?token=query-canary');
+    assert.match(JSON.stringify(log.mock.calls), /entity-kind-corrected/);
+    assert.doesNotMatch(JSON.stringify(log.mock.calls), /private-canary|query-canary/);
+  } finally {
+    globalThis.verboseMode = verbose;
+  }
+});

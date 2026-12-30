@@ -2239,8 +2239,8 @@
     "test": "tests/issue-4461-hierarchy.test.mjs"
   },
   "src/lib/git-hosting/hosts.mjs": {
-    "digest": "fa886bbb88afe7b9ae506ed8",
-    "reason": "Cloud host and token allowlists keep credentials and fork configuration scoped. Invalid paths, namespaces and numbers cannot become valid cloud links. Unrecognized input returns null for the separate GitHub parser. Comment handles require the original URL prefix.",
+    "digest": "aa1d599c89bd55ae4c382b84",
+    "reason": "Cloud host and token allowlists keep credentials and fork configuration scoped. Invalid paths, namespaces and numbers cannot become valid cloud links. Unrecognized input returns null for the separate GitHub parser. Comment handles require the original URL prefix. Validate decimal item identifiers before conversion for all cloud parsers and builders to prevent selecting a rounded target.",
     "test": "tests/test-git-hosting-workflows.mjs"
   },
   "src/lib/git-hosting/index.mjs": {
@@ -2510,10 +2510,20 @@
     "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence.",
     "test": "tests/merged-pr-sweeper-3356.test.mjs"
   },
+  "src/lib/github/issues/pull-request-issue-url.mjs": {
+    "digest": "5be6c452b10aec64dcafb88d",
+    "reason": "Missing or malformed native references, failed reads and multiple candidates leave the existing receipt unknown. Canonicalize verified issue links and only clear on complete empty evidence. No mutation or blind retry on lookup failure.",
+    "test": "tests/issue-4452-links.test.mjs"
+  },
   "src/lib/github/issues/requirements.mjs": {
     "digest": "c997719e599e8f1eb9038ac0",
     "reason": "Use the requested issue and all slurped comment pages. Check issue identity, totals, unique IDs and complete bodies before collecting requirements. CLI, API and partial results go to capability policy without copying issue text.",
     "test": "tests/issue-3785-scoped-codex-config.test.mjs"
+  },
+  "src/lib/github/linking.mjs": {
+    "digest": "48dbed9e3b30194419ac10a6",
+    "reason": "Review discovery rejects unsafe closing numbers and retains only representable endpoints of mentions. Bound range expansion by offset to prevent non-advancing increments, and distinguish negated phrases from provider effects.",
+    "test": "tests/issue-4452-links.test.mjs"
   },
   "src/lib/github/logs/development-log.mjs": {
     "digest": "3eb8dc830b739347541d1ab9",
@@ -2745,6 +2755,21 @@
     "digest": "92b29b93f25c63a9429a8279",
     "reason": "The worker samples Git in the selected checkout with independent local and provider evidence. Recheck directory, branch, commit and origin after reads. An unavailable API, changed checkout, ambiguous run page or unknown conclusion cannot confirm CI. Create retained refs without replacing existing values or following symbolic refs and check them before reporting retention. A later tick retries missing observations.",
     "test": "tests/issue-4452-worker.test.mjs"
+  },
+  "src/lib/github/urls/url-diagnostics.mjs": {
+    "digest": "8ccc1ee676a134ca6e71f489",
+    "reason": "Local input diagnostics preserve the parse failure. Bound typo comparisons and suppress uncertain suggestions so correction stays with the caller. No remote lookup or retry.",
+    "test": "tests/issue-2326-input-diagnostics.test.mjs"
+  },
+  "src/lib/github/urls/url-parser.mjs": {
+    "digest": "858a9d8e4199e38d9c259af1",
+    "reason": "GitHub intake rejects unsafe numeric identities before dispatch. Invalid URL syntax yields repair diagnostics or null in the optional builder. Repeating the same input cannot repair it.",
+    "test": "tests/issue-2326-input-diagnostics.test.mjs"
+  },
+  "src/lib/github/urls/url-recovery.mjs": {
+    "digest": "c17558f02fe3208a5293a714",
+    "reason": "Only recover recognized path and text defects. Preserve codepoint diagnostics on rejection and limit verbose tracing to lengths, repair codes and escaped hidden characters. Trace serialization failure cannot change the selected target.",
+    "test": "tests/issue-2326-input-diagnostics.test.mjs"
   },
   "src/lib/i18n/locale-catalogs.mjs": {
     "digest": "9483e10c774fec3e0cca739f",
@@ -3811,6 +3836,11 @@
     "digest": "3df383011aa0356e3a69ff71",
     "reason": "Pause state edits use the same single task card. Preserve separate timed pause alerts. Validate the topic before advancing the pause state.",
     "test": "tests/issue-4452-recovery.test.mjs"
+  },
+  "src/lib/telegram/url-validation.mjs": {
+    "digest": "a47689af4480b2364c6a4246",
+    "reason": "Telegram rejects missing or unsupported targets and malformed numbers before dispatch with localized diagnostics. Only allow listed target types after host validation, and escape suggestions for the recipient. User correction is required.",
+    "test": "tests/issue-2326-input-diagnostics.test.mjs"
   },
   "src/lib/workspace/removal.mjs": {
     "digest": "b1a45e067cc7c6ac88701fa1",

@@ -1307,6 +1307,11 @@
     "reason": "Bound module loading and abort stalled responses. Propagate failed installs and preserve an already usable module.",
     "test": "tests/issue-4461-use-m.test.mjs"
   },
+  "src/lib/runtime/modules/use-m-single-flight.mjs": {
+    "digest": "f2b5d05f55b4ec294048e8a2",
+    "reason": "Hive serializes its alias installations locally. Respect the wait deadline even on metadata or cleanup errors. Restrict reclamation to empty or recognized lock directories, and require the original owner marker on release. Preserve the documented advisory fallback on timeout with opt-in diagnostics.",
+    "test": "tests/issue-4461-alias-lock.test.mjs"
+  },
   "src/lib/runtime/modules/use-with-retry.mjs": {
     "digest": "eda6a3e81e08b17971b96a89",
     "reason": "Bound module loading and abort stalled responses. Propagate failed installs and preserve an already usable module.",

@@ -56,3 +56,45 @@ for (const mode of ['fail', 'noop', 'install-failure', 'missing-lock', 'success'
     if (mode === 'success') assert.match(changelog, /## 1\.2\.4/u);
   });
 }
+
+import { versionAndCommit } from '../scripts/lib/version-and-commit.mjs';
+
+const silent = { log() {}, error() {} };
+for (const scenario of ['stale-remote', 'missing-commit', 'noop-version', 'changed-source', 'docs-only', 'instant', 'lost-changesets']) {
+  test('release evidence for ' + scenario, async () => {
+    const head = 'a'.repeat(40),
+      next = 'b'.repeat(40),
+      committed = 'c'.repeat(40);
+    let rebased = false,
+      bumped = false,
+      created = false,
+      pushes = 0;
+    const outputs = {};
+    const advanced = ['instant', 'lost-changesets'].includes(scenario);
+    const version = () => (bumped && scenario !== 'noop-version' ? '1.2.4' : '1.2.3');
+    const runner = async (command, args) => {
+      let stdout = '';
+      if (command === 'node' || command === 'npm') bumped = true;
+      else if (args[0] === 'rev-parse') stdout = created ? committed : advanced && (args[1] !== 'HEAD' || rebased) ? next : head;
+      else if (args[0] === 'diff') stdout = rebased && scenario === 'changed-source' ? 'src/cli/solve.mjs' : 'README.md';
+      else if (args[0] === 'status') stdout = ' M package.json';
+      else if (args[0] === 'commit') created = true;
+      else if (args[0] === 'diff-tree') stdout = scenario === 'missing-commit' ? '' : 'package.json';
+      else if (args[0] === 'show') stdout = JSON.stringify({ version: version() });
+      else if (args[0] === 'pull' || args[0] === 'rebase') rebased = true;
+      else if (args[0] === 'push' && ++pushes === 1 && ['changed-source', 'docs-only'].includes(scenario)) return { code: 1, stderr: '[rejected] (fetch first)' };
+      else if (args[0] === 'ls-remote') stdout = (scenario === 'stale-remote' ? head : committed) + '\trefs/heads/main\n';
+      return { code: 0, stdout, stderr: '' };
+    };
+    const run = () => versionAndCommit({ mode: scenario === 'instant' ? 'instant' : 'changeset', bumpType: 'patch', runner, readVersion: version, countChangesets: () => (advanced ? 0 : 1), output: (key, value) => (outputs[key] = value), logger: silent, sleeper: async () => {} });
+    if (['docs-only', 'instant'].includes(scenario)) {
+      assert.equal((await run()).versionCommitted, true);
+      assert.equal(pushes, scenario === 'instant' ? 1 : 2);
+    } else {
+      await assert.rejects(run, /release|commit|version|source|remote/iu);
+      assert.notEqual(outputs.version_committed, 'true');
+      assert.notEqual(outputs.already_released, 'true');
+      assert.equal(pushes, ['changed-source', 'stale-remote'].includes(scenario) ? 1 : 0);
+    }
+  });
+}

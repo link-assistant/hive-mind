@@ -64,6 +64,8 @@ function createHarness({ pushResult, version = '2.33.4' }) {
   const runner = async (command, args = []) => {
     const key = [command, ...args].join(' ');
     calls.push(key);
+    if (key.startsWith('git ls-remote ')) return { code: 0, stdout: 'a'.repeat(40) + '\trefs/heads/main\n' };
+    if (key === 'git show HEAD:package.json') return { code: 0, stdout: JSON.stringify({ version: version }) };
     if (key === 'git push origin main') {
       return pushResult;
     }
@@ -89,7 +91,7 @@ function createHarness({ pushResult, version = '2.33.4' }) {
         output: (key, value) => {
           outputs[key] = value;
         },
-        readVersion: () => version,
+        readVersion: () => (calls.some(call => call.includes('changeset:version')) ? version : '1.0.0'),
         countChangesets: () => 1,
         sleeper: async () => {},
         logger: silent,

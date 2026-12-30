@@ -31,11 +31,11 @@
  * `remote: fatal error in commit_refs ... [remote rejected] (failure)`) is
  * retried as-is, without rebasing, because the remote did not move.
  *
- * Uses only Node built-ins (plus the dependency-free transient-error leaf
- * module) so it has no dependency on node_modules state.
+ * Runs after dependency installation in both release jobs.
  */
 
 import { readFileSync } from 'node:fs';
+import { gt, valid } from 'semver';
 
 import { isFailedCommandResult, retryGitHubOperation, wrapRunnerWithTransientRetry } from '../../src/lib/github/operation-retry.mjs';
 import { CommandFailedError, runCommand, runStrict } from '../../src/lib/ci/run-command.mjs';
@@ -158,6 +158,7 @@ export function isNonFastForward(result) {
  * @param {(command: string, args: string[], opts?: object) => Promise<{code: number, stdout?: string, stderr?: string}>} opts.runner
  * @param {string} [opts.branch]
  * @param {string} [opts.remote]
+ * @param {() => Promise<void>} [opts.verifyRebase]
  * @param {number} [opts.maxAttempts]
  * @param {number} [opts.delayMs]
  * @param {(ms: number) => Promise<void>} [opts.sleeper]
@@ -166,7 +167,7 @@ export function isNonFastForward(result) {
  * @returns {Promise<{pushed: true, attempt: number}>}
  * @throws {CommandFailedError} when the push never lands.
  */
-export async function pushWithRebaseRetry({ runner = runCommand, branch = 'main', remote = 'origin', maxAttempts = DEFAULT_PUSH_ATTEMPTS, delayMs = DEFAULT_PUSH_DELAY_MS, sleeper, logger = console, verbose = false }) {
+export async function pushWithRebaseRetry({ runner = runCommand, branch = 'main', remote = 'origin', verifyRebase, maxAttempts = DEFAULT_PUSH_ATTEMPTS, delayMs = DEFAULT_PUSH_DELAY_MS, sleeper, logger = console, verbose = false }) {
   const wait = sleeper ?? (ms => new Promise(resolve => setTimeout(resolve, ms)));
   const log = (message, meta) => meta?.level !== 'verbose' && logger.log(message);
   const pushArgs = ['push', remote, branch];
@@ -200,6 +201,7 @@ export async function pushWithRebaseRetry({ runner = runCommand, branch = 'main'
     logger.log(`Push rejected: ${remote}/${branch} has advanced (attempt ${pushes} of ${maxAttempts}). Rebasing and retrying...`);
     await wait(delayMs);
     await runStrict('git', ['pull', '--rebase', remote, branch], { runner: wrapRunnerWithTransientRetry(runner, { sleep: wait, log }), verbose, logger });
+    await verifyRebase?.();
   }
 }
 
@@ -239,6 +241,14 @@ export async function versionAndCommit({ mode, bumpType, description, runner = r
   const localHead = (await strict('git', ['rev-parse', 'HEAD'])).stdout.trim();
   const remoteHead = (await strict('git', ['rev-parse', `${remote}/${branch}`])).stdout.trim();
 
+  const originalVersion = readVersion();
+  const requireHead = head => {
+    if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(head)) throw new Error('Missing release commit identity');
+    return head;
+  };
+  requireHead(localHead);
+  requireHead(remoteHead);
+  const sourceChanges = async target => untestedSourcePaths((await strict('git', ['diff', '--no-renames', '--name-only', localHead, target])).stdout.split('\n'));
   if (localHead !== remoteHead) {
     logger.log(`Remote ${branch} has advanced (local: ${localHead}, remote: ${remoteHead})`);
     logger.log('This may indicate a previous attempt partially succeeded.');
@@ -248,7 +258,7 @@ export async function versionAndCommit({ mode, bumpType, description, runner = r
     // still report green. Only release metadata (a previous attempt's bump, or
     // another run's) may be picked up. Main runs queue rather than cancel, so
     // the run for the newer commit validates that source and releases it.
-    const untested = untestedSourcePaths((await strict('git', ['diff', '--name-only', localHead, remoteHead])).stdout.split('\n').map(path => path.trim()));
+    const untested = await sourceChanges(remoteHead);
     if (untested.length > 0) {
       const shown = untested.length > 10 ? `${untested.slice(0, 10).join(', ')} and ${untested.length - 10} more` : untested.join(', ');
       if (mode === 'instant') {
@@ -260,23 +270,16 @@ export async function versionAndCommit({ mode, bumpType, description, runner = r
       return { versionCommitted: false, alreadyReleased: false, skippedUntestedRemote: true };
     }
 
-    if (countChangesets() === 0) {
-      const remotePackageJson = await strict('git', ['show', `${remote}/${branch}:package.json`]);
-      const remoteVersion = JSON.parse(remotePackageJson.stdout).version;
-      logger.log(`Remote version: ${remoteVersion}`);
-      logger.log('No changesets to process and remote has advanced.');
-      logger.log('Assuming version bump was already completed in a previous attempt.');
-      output('version_committed', 'false');
-      output('already_released', 'true');
-      output('new_version', remoteVersion);
-      return { versionCommitted: false, alreadyReleased: true, newVersion: remoteVersion };
-    }
+    // Read the count again after rebase. A directory error must abort, and
+    // an instant bump is independent of the changeset count.
+    if (mode === 'changeset' && !countChangesets()) logger.log('No changesets before rebase. Checking the remote version.');
 
     logger.log('Rebasing on remote main to incorporate changes...');
-    await strict('git', ['rebase', `${remote}/${branch}`]);
+    await strict('git', ['rebase', remoteHead]);
   }
 
-  logger.log(`Current version: ${readVersion()}`);
+  const currentVersion = readVersion();
+  logger.log(`Current version: ${currentVersion}`);
 
   if (mode === 'instant') {
     logger.log('Running instant version bump...');
@@ -294,6 +297,7 @@ export async function versionAndCommit({ mode, bumpType, description, runner = r
     // release instead of a red release job.
     if (countChangesets() === 0) {
       const versionOnDisk = readVersion();
+      if (remoteHead === localHead || !valid(versionOnDisk) || !gt(versionOnDisk, originalVersion)) throw new Error('No changesets left and no newer release version verified');
       logger.log('No changesets left after synchronizing with the remote (another run versioned them).');
       logger.log(`Nothing to bump; treating ${versionOnDisk} as the version to publish.`);
       output('version_committed', 'false');
@@ -311,7 +315,7 @@ export async function versionAndCommit({ mode, bumpType, description, runner = r
 
   const newVersion = readVersion();
   logger.log(`New version: ${newVersion}`);
-  output('new_version', newVersion);
+  if (!valid(newVersion) || !gt(newVersion, currentVersion)) throw new Error('Release version did not increase');
 
   const status = (await strict('git', ['status', '--porcelain'])).stdout.trim();
   if (!status) {
@@ -324,16 +328,22 @@ export async function versionAndCommit({ mode, bumpType, description, runner = r
   await strict('git', ['add', '-A']);
   await strict('git', ['commit', '-m', newVersion]);
 
-  const committedPaths = (await strict('git', ['diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD'])).stdout
-    .split('\n')
-    .map(path => path.trim())
-    .filter(Boolean);
-  assertReleaseMetadataOnly(committedPaths);
+  const verifyCommit = async () => {
+    const committedPaths = (await strict('git', ['diff-tree', '--no-commit-id', '--no-renames', '--name-only', '-r', 'HEAD'])).stdout.split('\n').filter(Boolean);
+    assertReleaseMetadataOnly(committedPaths);
+    if (!committedPaths.includes('package.json') || JSON.parse((await strict('git', ['show', 'HEAD:package.json'])).stdout).version !== newVersion) throw new Error('Release commit does not confirm the version bump');
+  };
+  await verifyCommit();
+  const verifyRebase = async () => {
+    const changed = await sourceChanges('HEAD');
+    if (changed.length) throw new Error('Refusing to push untested source changes after rebase: ' + changed.slice(0, 10).join(', '));
+    await verifyCommit();
+  };
 
   // Only after this resolves has the bump actually reached main. Reporting
   // success before the push landed is the F4 regression.
   try {
-    await pushWithRebaseRetry({ runner, branch, remote, sleeper, logger, verbose });
+    await pushWithRebaseRetry({ runner, branch, remote, sleeper, logger, verbose, verifyRebase });
   } catch (error) {
     // A repository rule is not a lost race, so no amount of rebasing fixes it.
     // Fail with the cause instead of detouring through a pull request (#2402).
@@ -343,6 +353,11 @@ export async function versionAndCommit({ mode, bumpType, description, runner = r
     throw error;
   }
 
+  const pushedHead = requireHead((await strict('git', ['rev-parse', 'HEAD'])).stdout.trim());
+  const ref = 'refs/heads/' + branch;
+  const observed = (await strict('git', ['ls-remote', '--exit-code', remote, ref])).stdout.trim();
+  if (observed !== pushedHead + '\t' + ref) throw new Error('Remote branch does not confirm the release commit. Check the current head before retrying.');
+  output('new_version', newVersion);
   logger.log(`Version bump committed and pushed to ${branch}`);
   output('version_committed', 'true');
   return { versionCommitted: true, newVersion };

@@ -3370,6 +3370,11 @@
     "reason": "HTTP 404 or unresolved GraphQL entities do not prove deletion. HTTP 410 is terminal. Preserve sanitized uncertainty for downstream verification after malformed, mismatched, denied or transient reads. Bound branch suggestion batches.",
     "test": "tests/issue-4461-entities.test.mjs"
   },
+  "src/lib/github/error-reporter.mjs": {
+    "digest": "f40c987ea5e4956d2f8a6b01",
+    "reason": "Identity fallback is advisory until a successful authenticated response. Use private report files, bounded excerpts, sanitized gist links and exact report readback. An unknown outcome or cleanup error is surfaced without a second submission. Sanitize the title at the write boundary.",
+    "test": "tests/issue-4461-reporting.test.mjs"
+  },
   "src/lib/github/fix/ci-wait.mjs": {
     "digest": "4a8afacf26a1da2781658dc7",
     "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace.",
@@ -3395,6 +3400,11 @@
     "digest": "44977aaecf0aabd74e23a5e5",
     "reason": "Check protection and ownership before cancellation, preserve uncertain receipts, and require successful coverage for the last confirmed merge per branch. Sanitize the supersession comment. After a single close attempt including a dropped reply, verify CLOSED against the same number, base and head. Unconfirmed closure remains a failed update and cannot fall through to merge or recreate.",
     "test": "tests/fix-dependabot-superseded-3863.test.mjs"
+  },
+  "src/lib/github/fix/dependabot-superseded.mjs": {
+    "digest": "7a9f202c309cfb6cf81f4738",
+    "reason": "An unreadable base cannot establish supersession. Confirm a missing file by an untruncated tree, preserve conflicts on ambiguity and compare parsed dependency versions in the #3863 and #4061 suites.",
+    "test": "tests/issue-4461-reporting.test.mjs"
   },
   "src/lib/github/fix/github.mjs": {
     "digest": "e13c813ff1fb910e49aa7491",

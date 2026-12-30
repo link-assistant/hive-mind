@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readLogVisibility } from './logs/visibility.mjs';
 import { notePublishedLog } from '../../recovery/terminal.mjs';
 import { probeCommand } from '../runtime/probe-deadline.mjs';
 import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
@@ -752,9 +753,8 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
         // Check if repository is public or private Issue #1173: Use public upload for public repos, private for private repos
         let isPublicRepo = false;
         try {
-          const repoVisibilityResult = await $(QUIET_PROBE)`gh api repos/${owner}/${repo} --jq .visibility`;
-          if (repoVisibilityResult.code === 0) {
-            const visibility = repoVisibilityResult.stdout.toString().trim();
+          const visibility = await readLogVisibility($, owner, repo);
+          if (visibility) {
             isPublicRepo = visibility === 'public';
             if (verbose) {
               await log(`  🔍 Repository visibility: ${visibility}, log upload will be ${isPublicRepo ? 'public' : 'private'}`, { verbose: true });

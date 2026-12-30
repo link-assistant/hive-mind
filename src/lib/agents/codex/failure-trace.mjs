@@ -69,8 +69,8 @@ async function publishTrace({ owner, repo, prNumber, tempDir, $, log, ...options
   let isPublic = false;
   if (owner && repo && currentHost().name === 'github') {
     try {
-      const visibility = await $({ mirror: false, capture: true, signal: AbortSignal.timeout(15000) })`gh api repos/${owner}/${repo} --jq .visibility`;
-      isPublic = visibility.code === 0 && visibility.stdout.toString().trim() === 'public';
+      const { readLogVisibility } = await import('../../github/logs/visibility.mjs');
+      isPublic = (await readLogVisibility($, owner, repo)) === 'public';
     } catch {
       /* Unknown visibility defaults to private. */
     }

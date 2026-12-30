@@ -62,3 +62,22 @@ test('failed trace keeps every telemetry record and account field, masks credent
   assert.ok(!sanitized.includes(credential));
   assert.match(logs.join('\n'), /1\/2.*example.org\/1\n.*2\/2.*example.org\/2/);
 });
+
+test('only an explicit successful visibility response permits a public attachment', async () => {
+  const { readLogVisibility } = await import('../src/lib/github/logs/visibility.mjs');
+  for (const [code, stdout, expected] of [
+    [0, 'public\n', 'public'],
+    [0, 'private', 'private'],
+    [0, 'internal', 'internal'],
+    [0, 'public\nextra', null],
+    [1, 'public', null],
+    [0, '', null],
+  ]) {
+    const $ = options => async () => {
+      assert.equal(options.mirror, false);
+      assert.equal(options.signal.aborted, false);
+      return { code, stdout };
+    };
+    assert.equal(await readLogVisibility($, 'org', 'project'), expected);
+  }
+});

@@ -130,7 +130,7 @@
     "removeWhen": "Verify supported releases resume these transcripts directly."
   },
   "src/lib/agents/codex/failure-trace.mjs": {
-    "digest": "c75516d5c5e74cbaa1970a89",
+    "digest": "a7d24d9903be78b1227b39f5",
     "reason": "Capture only when logs were requested, default missing visibility to private, withhold incomplete copies and report upload failures independently of the solver result.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
   },
@@ -183,6 +183,11 @@
     "digest": "0bfcb2eb85d4248d46d7e1bd",
     "reason": "Reduce each list page inside gh before buffering. Invalid pages, missing identifiers and incomplete ownership data must stop cleanup.",
     "test": "tests/issue-4441-preview.test.mjs"
+  },
+  "src/lib/github/logs/visibility.mjs": {
+    "digest": "5546b0319547c86a1a7b3108",
+    "reason": "A bounded read must return exactly one recognized visibility before public upload is possible. Unknown values stay private.",
+    "test": "tests/issue-3723-codex-evidence.test.mjs"
   },
   "src/lib/github/repositories/repository.mjs": {
     "digest": "77e2250af89b9e82ecd83c11",

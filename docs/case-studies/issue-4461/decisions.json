@@ -31,6 +31,11 @@
     "reason": "A failed blocking or inventory check stops the job even when a pull request changes lint configuration.",
     "test": "tests/lint-enforcement-3278.test.mjs"
   },
+  ".github/workflows/check-pr-update.yml": {
+    "digest": "810c81c9b80254a0c846dc94",
+    "reason": "The shared detector checks the event base and head under the caller workflow identity with read-only permissions. Shallow misses or unavailable prior success require conservative comparison. Checkout, script or deadline failure propagates to the calling status. No write beyond the job output.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
+  },
   ".github/workflows/cleanup-test-repos.yml": {
     "digest": "7f424e47692d9624c01f4255",
     "reason": "Serialized cleanup respects cancellation and a separate budget for the branch sweep. Only a verified deletion capability may enable disposable repository removal. Preserve dry run on both paths.",
@@ -87,6 +92,11 @@
     "digest": "b6b13214c93b8d89b8ac7f6a",
     "reason": "Compare source and version inventory before the live upstream review. Propagate query and artifact errors, flag missing repositories for review and retain only issue numbers, tags and fingerprints. Run the offline Anygram import, status verification and rollback rehearsal without SDK credentials before the upstream comparison. Installation and assertions are mandatory with fail-fast shell behavior.",
     "test": "tests/issue-4461-dependencies.test.mjs"
+  },
+  ".github/workflows/security.yml": {
+    "digest": "0f8686b4f3f7e7e5ceaef2a9",
+    "reason": "Security runs isolated CodeQL languages, dependency review for PRs and root and nested npm audits. Preserve both audit exit codes for report validation and accumulate nested failures. Required job skips and unexplained cancellations fail the final status. Check retained SARIF and dependency or audit diagnostics before rerunning.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   ".github/workflows/sentry-source-maps.yml": {
     "digest": "4481a4bd0b9fce3c8cf88adb",
@@ -243,6 +253,11 @@
     "reason": "The bot-state job takes the Dockerfile pin, installs the locked CLI with the shared installer and requires that executable during serial checkpoint tests. Fail immediately on install, coverage or test errors.",
     "test": "tests/ci-locks-4301.test.mjs"
   },
+  "scripts/check-codeql-results.mjs": {
+    "digest": "f6bbfb820e6bbbd0c2d1aaa5",
+    "reason": "Security requires regular SARIF reports, successful invocations and no contradictory exits, warnings or findings. Collect findings across reports while propagating read and parse failures. Inspect retained artifacts before rerunning analysis.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
+  },
   "scripts/check-github-retry-shell.mjs": {
     "digest": "e624afe3cce0c544aa344216",
     "reason": "Shell and workflow scans reject bare remote calls and preserve source line numbers. A reasoned probe exception covers only its own command line. Command enumeration or source read errors propagate to CI. The fake CLI verifies transient retry and separate stdout and stderr.",
@@ -258,6 +273,11 @@
     "reason": "Run interrupted fixes and verify named TAP cases after checking failures and skip totals.",
     "test": "tests/issue-4461-inventory.test.mjs"
   },
+  "scripts/check-npm-audit.mjs": {
+    "digest": "f1e46273148808decd601dec",
+    "reason": "npm high-severity gate checks report shape, reference reachability, severity totals and exit status. Unaccepted direct advisories or changed or stale exceptions fail. Inspect the failing lock and repair or re-audit on registry failure. Never infer a clean audit from a failed process.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
+  },
   "scripts/check-npm-tarball-size.mjs": {
     "digest": "2d137a6f01b9c78dd173355e",
     "reason": "Keep registry size rejection permanent. Direct remediation toward external tool installation without retrying an unchanged archive.",
@@ -266,6 +286,11 @@
   "scripts/check-package-manager.mjs": {
     "digest": "2739dc1e7cc025725d378b4e",
     "reason": "Release preinstall reads the local manifest once. Missing, linked or malformed inputs fail before npm. Avoid echoing JSON source and use only known lock names in annotations. Correct the checkout before retrying.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
+  },
+  "scripts/check-pipeline-status.sh": {
+    "digest": "adf519c13a244bba179ce030",
+    "reason": "Pipeline completion validates needs and required job results. Only a synchronizing PR with a successful lookup of its exact ref and a different full commit can explain cancellation. Failed or ambiguous lookups, missing checks, unknown outcomes and real failures block. Read the job log before rerunning.",
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "scripts/check-source-layout.mjs": {
@@ -327,6 +352,11 @@
     "reason": "Match removals against Git even on the first review, preserve subsequent records and reject empty or skipped test references. Patch names here are scanner patterns. Require a disposition on edits to an unreviewed baseline module even when its fallback text is unchanged. Strict mode includes every outstanding module in the failure report.",
     "localPolicy": true,
     "test": "tests/issue-4461-inventory.test.mjs"
+  },
+  "scripts/github-retry.mjs": {
+    "digest": "dad0bdb854f560b32079000d",
+    "reason": "The workflow CLI forwards argv and final status to the GitHub retry module. A direct invocation invokes main once. Imports expose the runner without command effects. The ref lookup test exercises nonzero exits and checks stdout only after success.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "scripts/image-agentic-cli.sh": {
     "digest": "c309360a2985cfbb90eeef54",

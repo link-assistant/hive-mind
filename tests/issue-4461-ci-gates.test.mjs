@@ -102,3 +102,66 @@ input.on('line',async line=>{
   assert.match((await check('ok')).stdout, /browser_close passed/u);
   for (const mode of ['stale', 'malformed', 'error', 'exit']) await assert.rejects(check(mode), error => error.code === 1 && !error.stderr.includes('private-canary') && !error.stdout.includes('passed'), mode);
 });
+
+test('CodeQL requires successful invocation evidence for every report and rejects linked reports', async t => {
+  const { checkCodeqlResults } = await import('../scripts/check-codeql-results.mjs');
+  const root = await fixture(t);
+  const file = join(root, 'source.sarif');
+  const run = { tool: { driver: { name: 'CodeQL' } }, results: [] };
+  const check = () => checkCodeqlResults(root, () => {});
+  for (const invocations of [undefined, [], [{ executionSuccessful: true, exitCode: 1 }]]) {
+    await writeFile(file, JSON.stringify({ version: '2.1.0', runs: [{ ...run, invocations }] }));
+    assert.throws(check, /rejected/u);
+  }
+  await writeFile(file, JSON.stringify({ version: '2.1.0', runs: [{ ...run, invocations: [{ executionSuccessful: true, exitCode: 0 }] }] }));
+  assert.equal(check(), 1);
+  await symlink(file, join(root, 'other.sarif'));
+  assert.throws(check, /regular/u);
+});
+
+test('npm audit checks the process status and refuses inconsistent severity evidence', async t => {
+  const root = await fixture(t);
+  const file = join(root, 'audit.json');
+  const check = code => execute(process.execPath, ['scripts/check-npm-audit.mjs', file], { env: { NPM_AUDIT_STATUS: String(code) } });
+  await writeFile(file, JSON.stringify({ vulnerabilities: {} }));
+  await check(0);
+  for (const code of [1, 2, 137]) await assert.rejects(check(code));
+  await writeFile(file, JSON.stringify({ vulnerabilities: {}, metadata: { vulnerabilities: { high: 1, critical: 0 } } }));
+  await assert.rejects(check(0));
+  await writeFile(file, JSON.stringify({ vulnerabilities: { pkg: { severity: 'high', via: [{ source: 1, severity: 'low', name: 'pkg', range: '*', title: 'example' }] } } }));
+  await assert.rejects(check(1));
+});
+
+test('pipeline cancellation requires the exact remote ref and a successful lookup', async t => {
+  const root = await fixture(t);
+  const git = join(root, 'git');
+  const head = 'a'.repeat(40);
+  const moved = 'b'.repeat(40);
+  const ref = 'refs/pull/1/head';
+  const check = () => execute('bash', ['scripts/check-pipeline-status.sh'], { env: { PATH: root + ':' + process.env.PATH, NEEDS_JSON: JSON.stringify({ test: { result: 'cancelled' } }), RUN_SHA: head, HEAD_REF: ref, ALLOW_COMMIT_SUPERSESSION: 'true' } });
+  for (const [id, branch, status] of [
+    [moved, ref, 1],
+    [moved, ref + '-other', 0],
+    ['bogus', ref, 0],
+    [head, ref, 0],
+    [moved, ref, 0],
+  ]) {
+    await writeFile(git, `#!/bin/sh\nprintf '%s\\t%s\\n' '${id}' '${branch}'\nexit ${status}\n`, { mode: 0o700 });
+    if (id === moved && branch === ref && status === 0) assert.match((await check()).stdout, /superseded this run/u);
+    else await assert.rejects(check());
+  }
+});
+
+test('security workflow enforces both audit exits and runs the detector against the triggering head', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const security = await readFile('.github/workflows/security.yml', 'utf8');
+  assert.equal(security.match(/NPM_AUDIT_STATUS=\$audit_status node scripts\/check-npm-audit\.mjs/gu)?.length, 2);
+  assert.equal(security.match(/npm audit --package-lock-only .* \|\| audit_status=\$\?/gu)?.length, 2);
+  assert.match(security, /detect-pr codeql npm-audit dependency-review/u);
+  assert.match(security, /node scripts\/check-codeql-results.mjs codeql-results/u);
+  const workflow = await readFile('.github/workflows/check-pr-update.yml', 'utf8');
+  assert.match(workflow, /GITHUB_HEAD_SHA: \$\{\{ github.event.pull_request.head.sha \}\}/u);
+  assert.match(workflow, /GITHUB_BASE_SHA: \$\{\{ github.event.pull_request.base.sha \}\}/u);
+  assert.match(workflow, /CI_CALLER_WORKFLOW_REF: \$\{\{ inputs.caller-workflow-ref \}\}/u);
+  assert.match(workflow, /run: node scripts\/detect-code-changes.mjs/u);
+});

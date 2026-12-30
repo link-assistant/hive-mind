@@ -37,11 +37,24 @@ run_is_superseded() {
   fi
   if [ -z "$head" ]; then
     # Retried (issue #3552): a transient fault would otherwise fail the gate closed.
-    head="$(node "$(dirname "${BASH_SOURCE[0]}")/github-retry.mjs" git ls-remote "$git_remote" "$HEAD_REF" 2>/dev/null | awk 'NR == 1 { print $1 }' || true)"
+    local listing
+    if ! listing="$(node "$(dirname "${BASH_SOURCE[0]}")/github-retry.mjs" git ls-remote "$git_remote" "$HEAD_REF" 2>/dev/null)"; then
+      echo 'Remote head lookup failed. Supersession is unverified.'
+      return 1
+    fi
+    head=${listing%%$'\t'*}
+    if [[ ! $head =~ ^[0-9a-f]{40}$ || $listing != "$head"$'\t'"$HEAD_REF" ]]; then
+      echo 'Expected exactly one matching remote head.'
+      return 1
+    fi
   fi
   trace "RUN_SHA=${RUN_SHA} HEAD_REF=${HEAD_REF} head=${head:-<unresolved>}"
   if [ -z "$head" ]; then
     echo "Could not resolve ${HEAD_REF}, so the gate cannot tell whether a newer commit superseded this run."
+    return 1
+  fi
+  if [[ ! $head =~ ^[0-9a-f]{40}$ || ! $RUN_SHA =~ ^[0-9a-f]{40}$ || $head =~ ^0+$ || $RUN_SHA =~ ^0+$ ]]; then
+    echo 'Cannot compare incomplete commit identities.'
     return 1
   fi
   echo "This run tests ${RUN_SHA}; ${HEAD_REF} is at ${head}."

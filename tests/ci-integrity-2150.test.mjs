@@ -159,7 +159,7 @@ assert.match(result.stdout, /lint \(no result\)/);
 
 // Only a synchronize run may be replaced. A later commit cannot explain a
 // cancellation on a ready or manual run in its own concurrency group.
-const replacedHead = { RUN_SHA: 'aaa', HEAD_REF: 'refs/pull/1/head', BRANCH_HEAD_SHA: 'bbb' };
+const replacedHead = { RUN_SHA: 'a'.repeat(40), HEAD_REF: 'refs/pull/1/head', BRANCH_HEAD_SHA: 'b'.repeat(40) };
 result = runGate({ test: { result: 'cancelled' } }, false, replacedHead);
 assert.equal(result.status, 1, 'a newer commit cannot excuse a cancelled ready or manual run');
 assert.match(result.stdout, /this run is in a separate concurrency group/);
@@ -174,7 +174,7 @@ result = runGate({ lint: { result: 'failure' }, test: { result: 'cancelled' } },
 assert.equal(result.status, 1, 'a real failure still fails a superseded run');
 assert.equal(result.stepOutput, '');
 
-result = runGate({ test: { result: 'cancelled' } }, false, { ...replacedHead, ALLOW_COMMIT_SUPERSESSION: 'true', BRANCH_HEAD_SHA: 'aaa' });
+result = runGate({ test: { result: 'cancelled' } }, false, { ...replacedHead, ALLOW_COMMIT_SUPERSESSION: 'true', BRANCH_HEAD_SHA: 'a'.repeat(40) });
 assert.equal(result.status, 1, 'a PR job cancelled by its timeout fails the gate');
 assert.match(result.stdout, /::error::Pipeline has cancelled jobs: test, but no newer commit superseded this run/);
 assert.equal(result.stepOutput, '');

@@ -153,18 +153,21 @@ export const findBusySolverWorkspaces = async ({ workspaces = [], procRoot = '/p
  * @param {Object} [options]
  * @param {Array<string>} [options.roots=['/tmp','/var/tmp']] - Directories to clean
  * @param {Iterable<string>} [options.protectedPaths] - Paths that must survive
- * @returns {Promise<{remove: Array<string>, keep: Array<{path: string, reason: string}>}>}
+ * @returns {Promise<{remove: Array<string>, keep: Array<{path: string, reason: string}>, identities: Map, incomplete: string[]}>}
  */
 export const listCleanableTempEntries = async ({ roots = ['/tmp', '/var/tmp'], protectedPaths = new Set(), fileSystem = fsPromises, procRoot = '/proc' } = {}) => {
   const protectedSet = new Set(Array.from(protectedPaths).filter(Boolean).map(String));
   const remove = [];
   const keep = [];
   const candidates = [];
+  const identities = new Map();
+  const incomplete = [];
   for (const root of roots) {
     let entries;
     try {
       entries = await fileSystem.readdir(root);
-    } catch {
+    } catch (error) {
+      if (error.code !== 'ENOENT') incomplete.push(root);
       continue;
     }
     for (const entry of entries) {
@@ -173,7 +176,7 @@ export const listCleanableTempEntries = async ({ roots = ['/tmp', '/var/tmp'], p
       candidates.push({ path: path.join(root, name), name, mtimeMs: 0 });
     }
   }
-  const busy = await findBusySolverWorkspaces({ workspaces: candidates, procRoot, fileSystem });
+  const busy = await findBusySolverWorkspaces({ workspaces: candidates, procRoot, fileSystem, onIncomplete: () => incomplete.push(procRoot) });
   for (const candidate of candidates) {
     const isProtected = DEFAULT_PROTECTED_NAMES.includes(candidate.name) || SYSTEM_PROTECTED_PATTERNS.some(pattern => pattern.test(candidate.name)) || protectedSet.has(candidate.path) || Array.from(protectedSet).some(protectedPath => protectedPath.startsWith(`${candidate.path}/`));
     if (isProtected) {
@@ -184,14 +187,53 @@ export const listCleanableTempEntries = async ({ roots = ['/tmp', '/var/tmp'], p
       keep.push({ path: candidate.path, reason: 'process_cwd' });
       continue;
     }
-    if (await workspaceRemovalBlocker(candidate.path, { fileSystem })) {
+    const stat = await fileSystem.lstat(candidate.path).catch(() => null);
+    if (!stat || (await workspaceRemovalBlocker(candidate.path, { fileSystem }))) {
       keep.push({ path: candidate.path, reason: 'workspace_preservation' });
       continue;
     }
+    identities.set(candidate.path, stat);
     remove.push(candidate.path);
   }
-  return { remove, keep };
+  return { remove, keep, identities, incomplete };
 };
+
+// Recheck the preview before invoking rm. A nonzero exit can still have
+// removed some entries. Never replay that batch or assume success from the
+// command alone. Only an absence check can confirm each individual effect.
+export async function removeCleanableTempEntries({ remove, identities }, { fileSystem = fsPromises, procRoot = '/proc', run = execFileAsync } = {}) {
+  const selected = [];
+  const skipped = [];
+  const failed = [];
+  const removed = [];
+  const busy = await findBusySolverWorkspaces({ workspaces: remove.map(target => ({ path: target })), procRoot, fileSystem });
+  for (const target of remove) {
+    try {
+      if (busy.has(target) || !path.isAbsolute(target) || path.dirname(target) === target || (await workspaceRemovalBlocker(target, { fileSystem })) || !sameEntry(identities.get(target), await fileSystem.lstat(target))) skipped.push(target);
+      else selected.push(target);
+    } catch {
+      skipped.push(target);
+    }
+  }
+  let commandFailed = false;
+  if (selected.length) {
+    try {
+      const result = await run('sudo', ['rm', '-rf', '--', ...selected], { maxBuffer: 256 * 1024 });
+      commandFailed = !result || ('code' in result && result.code !== 0) || Boolean(result.signal || String(result.stderr ?? '').trim());
+    } catch {
+      commandFailed = true;
+    }
+    for (const target of selected) {
+      try {
+        await verifyRemoval(target, fileSystem);
+        removed.push(target);
+      } catch {
+        failed.push(target);
+      }
+    }
+  }
+  return { removed, skipped, failed, commandFailed };
+}
 
 /** Workspace paths mentioned in a line of solver output, used to protect in-flight workspaces. */
 export const extractSolverWorkspacePaths = (text, { tmpRoot = DEFAULT_TMP_ROOT } = {}) => {

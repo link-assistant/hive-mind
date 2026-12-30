@@ -898,46 +898,27 @@ export const cleanupTempDirectories = async argv => {
     return;
   }
 
-  const use = globalThis.use ?? (await ensureUseM());
-  const { $ } = await use('command-stream');
-  const { listCleanableTempEntries } = await import('./lib/resources/disk-guard.mjs');
+  const { listCleanableTempEntries, removeCleanableTempEntries } = await import('./lib/resources/disk-guard.mjs');
 
   try {
     await log('\n🧹 Auto-cleanup enabled, removing temporary directories...');
     const protectedPaths = new Set(argv.protectedTempPaths || []);
     const currentLogFile = getLogFile();
     if (currentLogFile) protectedPaths.add(path.resolve(currentLogFile));
-    const { remove, keep } = await listCleanableTempEntries({ protectedPaths });
-    for (const kept of keep) {
-      await log(`   🔒 Keeping ${kept.path} (${kept.reason === 'process_cwd' ? 'a live process is using it' : 'needed by this run'})`, { verbose: true });
+    const plan = await listCleanableTempEntries({ protectedPaths });
+    for (const kept of plan.keep) {
+      await log(`   🔒 Keeping ${kept.path} (${kept.reason})`, { verbose: true });
     }
-    if (remove.length === 0) {
-      await log('   ✅ Nothing to clean: every temporary entry is still in use');
+    if (plan.incomplete.length) await log('   ⚠️  Temporary directory or process inventory incomplete. Unverified entries will be kept.', { level: 'warn' });
+    if (plan.remove.length === 0) {
+      await log('   No temporary entries selected for removal.');
       return;
     }
-    await log(`   ⚠️  Executing: sudo rm -rf on ${remove.length} temporary entr${remove.length === 1 ? 'y' : 'ies'} (${keep.length} kept)`, { verbose: true });
-
-    // Execute cleanup command using command-stream
-    const cleanupCommand = $`sudo rm -rf ${remove}`;
-
-    let exitCode = 0;
-    for await (const chunk of cleanupCommand.stream()) {
-      if (chunk.type === 'stderr') {
-        const error = chunk.data.toString().trim();
-        if (error && !error.includes('cannot remove')) {
-          // Ignore "cannot remove" warnings for files in use
-          await log(`   [cleanup WARNING] ${error}`, { level: 'warn', verbose: true });
-        }
-      } else if (chunk.type === 'exit') {
-        exitCode = chunk.code;
-      }
-    }
-
-    if (exitCode === 0) {
-      await log('   ✅ Temporary directories cleaned successfully');
-    } else {
-      await log(`   ⚠️  Cleanup completed with warnings (exit code: ${exitCode})`, { level: 'warn' });
-    }
+    const { removed, skipped, failed, commandFailed } = await removeCleanableTempEntries(plan);
+    for (const target of [...skipped, ...failed]) await log(`   Keeping or unable to verify removal of ${target}`, { verbose: true });
+    const summary = `Confirmed removal of ${removed.length} temporary entries. Skipped ${skipped.length}. Unconfirmed ${failed.length}.`;
+    if (commandFailed || failed.length || skipped.length) await log('   ⚠️  ' + summary + (commandFailed ? ' The cleanup command reported a problem.' : ''), { level: 'warn' });
+    else await log('   ✅ ' + summary);
   } catch (error) {
     reportError(error, {
       context: 'cleanup_temp_directories',

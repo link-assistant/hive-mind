@@ -685,9 +685,9 @@
     "test": "tests/upstream-agents.mjs"
   },
   "src/lib.mjs": {
-    "digest": "5f48cb374ea5b02025631fae",
-    "reason": "Use a sanitized unknown version on read errors. Keep synchronous log writes confined to the final exit flush.",
-    "test": "tests/fix-all-4458.test.mjs"
+    "digest": "b47aa26081ae835631116f5a",
+    "reason": "Use a sanitized unknown version on read errors. Keep synchronous log writes confined to the final exit flush. The auto-cleanup caller reports incomplete scans and partial or failed command results separately from verified removals. Existing version and exit checks remain in fix-all-4458.",
+    "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
   "src/lib/agents/ai-tool-scratch.mjs": {
     "digest": "dd408f70ca367bb2dd9356c0",
@@ -1669,8 +1669,8 @@
     "test": "tests/recovery-branch-restore-4079.test.mjs"
   },
   "src/lib/resources/disk-guard.mjs": {
-    "digest": "4858aef4729167bf8b675bb4",
-    "reason": "Low disk is a deferral, image cleanup is opt-in. Report missing inventory and unconfirmed deletions, remeasure free space independently before admission. Workspace reclamation requires separate preservation checks. Unknown process ownership, unpublished checkout history and pending evidence now veto idle and bulk reclamation. Stop automatic workspace removal when measurements are lost. Check open descriptors as well as working directories. Preserve system and launcher entries. Reject changed workspace identities and withhold a reclaim receipt until lstat proves absence.",
+    "digest": "e6c1306a006b9ca3d0bd4e4b",
+    "reason": "Low disk is a deferral, image cleanup is opt-in. Report missing inventory and unconfirmed deletions, remeasure free space independently before admission. Workspace reclamation requires separate preservation checks. Unknown process ownership, unpublished checkout history and pending evidence now veto idle and bulk reclamation. Stop automatic workspace removal when measurements are lost. Check open descriptors as well as working directories. Preserve system and launcher entries. Reject changed workspace identities and withhold a reclaim receipt until lstat proves absence. Bulk cleanup repeats the protection checks after enumeration, passes each eligible path as one argument and verifies partial effects after command failures without retrying removal.",
     "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
   "src/lib/resources/reclaimable-space.mjs": {

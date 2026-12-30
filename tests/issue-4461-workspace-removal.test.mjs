@@ -25,7 +25,7 @@ async function fixture(t) {
   git('commit', '-qm', 'original');
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   const reclaim = (remove = async () => {}) => reclaimSolverWorkspaces({ tmpRoot: root, procRoot, minIdleMs: 0, requiredMB: 100, getFreeMB: async () => 1, remove });
-  const enumerate = () => listCleanableTempEntries({ roots: [root], procRoot });
+  const enumerate = () => listCleanableTempEntries({ roots: [root], procRoot, protectedPaths: [procRoot] });
   return { dir, git, reclaim, enumerate, root };
 }
 
@@ -191,6 +191,44 @@ test('open descriptors, system files and launcher logs survive automatic cleanup
   await mkdir(join(pid, 'fd'), { recursive: true });
   await symlink('/', join(pid, 'cwd'));
   await symlink(join(dir, 'work'), join(pid, 'fd', '7'));
-  assert.deepEqual((await enumerate()).keep.map(item => item.path).sort(), [dir, join(root, 'start-command'), join(root, 'systemd-private-example')]);
+  assert.deepEqual((await enumerate()).keep.map(item => item.path).sort(), [dir, join(root, 'proc'), join(root, 'start-command'), join(root, 'systemd-private-example')]);
   assert.equal((await reclaim()).skipped[0].reason, 'process_cwd');
+});
+
+test('bulk cleanup revalidates each selected entry and verifies partial effects without retrying', async t => {
+  const { dir, root, enumerate } = await fixture(t);
+  const procRoot = join(root, 'proc');
+  const removed = join(root, 'unused space');
+  const kept = join(root, 'left behind');
+  const replaced = join(root, 'replacement');
+  for (const path of [removed, kept, replaced]) await writeFile(path, 'initial');
+  const plan = await enumerate();
+  await rename(replaced, replaced + '-old');
+  await writeFile(replaced, 'new');
+  await writeFile(join(dir, 'work'), 'pending');
+  const { removeCleanableTempEntries } = await import('../src/lib/resources/disk-guard.mjs');
+  const calls = [];
+  const result = await removeCleanableTempEntries(plan, {
+    procRoot,
+    run: async (file, args) => {
+      calls.push([file, ...args]);
+      await rm(removed);
+      throw Object.assign(new Error('partial'), { code: 1 });
+    },
+  });
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].slice(0, 4), ['sudo', 'rm', '-rf', '--']);
+  assert.deepEqual(calls[0].slice(4).sort(), [kept, removed]);
+  assert.deepEqual(result.removed, [removed]);
+  assert.deepEqual(result.failed, [kept]);
+  assert.deepEqual(result.skipped.sort(), [dir, replaced]);
+  assert.equal(result.commandFailed, true);
+});
+
+test('a successful bulk command cannot confirm removal of a surviving path', async t => {
+  const { dir, root, enumerate } = await fixture(t);
+  const { removeCleanableTempEntries } = await import('../src/lib/resources/disk-guard.mjs');
+  const result = await removeCleanableTempEntries(await enumerate(), { procRoot: join(root, 'proc'), run: async () => ({ stdout: '', stderr: '' }) });
+  assert.deepEqual(result.removed, []);
+  assert.deepEqual(result.failed, [dir]);
 });

@@ -131,10 +131,7 @@ await test('cleanupTempDirectories no longer globs whole temp roots', () => {
   for (const command of commands) {
     assert.ok(!/rm -rf\s+\/(tmp|var)\b/.test(command), `deleting a whole temp root wipes concurrent runs: ${command}`);
   }
-  assert.ok(
-    commands.some(command => /sudo rm -rf \$\{remove\}/.test(command)),
-    'the cleanup must remove exactly the enumerated list of paths'
-  );
+  assert.match(source, /removeCleanableTempEntries\(plan\)/, 'the cleanup must recheck the enumerated list of paths');
   assert.match(source, /listCleanableTempEntries/, 'cleanup must go through the enumerating helper');
 });
 

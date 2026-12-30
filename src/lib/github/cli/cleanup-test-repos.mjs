@@ -20,6 +20,7 @@
  * Note: Archived repositories are preserved by default. Use --include-archived to delete them.
  */
 
+import { deleteTestRepository } from './repository-operations.mjs';
 import { commandOutput, isTransientNetworkError } from '../../runtime/errors/transient-errors.mjs';
 import { gh, ghList } from '../automation/actions.mjs';
 import { isConfirmationYes, readConfirmationLine } from '../../cli/tasks/confirmation.mjs';
@@ -68,35 +69,37 @@ try {
 
   // Get current GitHub user
   const githubUser = process.env.AUTOMATION_LAYER === 'app' ? process.env.GITHUB_REPOSITORY_OWNER : (await gh(['api', 'user', '--jq', '.login'])).trim();
+  if (!githubUser) throw new Error('Missing repository owner');
   console.log(`👤 User: ${githubUser}`);
 
   // List all repositories for the user — paginate via GraphQL to fetch everything
   process.stdout.write('🔍 Searching for test repositories... ');
 
   const repos = [];
+  const cursors = new Set();
   let endCursor = null;
   let hasNextPage = true;
-  const query = `query($login: String!, $after: String) { repositoryOwner(login: $login) { repositories(first: 100, after: $after, ownerAffiliations: OWNER) { pageInfo { hasNextPage endCursor } nodes { name url createdAt isPrivate isArchived } } } }`;
+  const query = `query($login: String!, $after: String) { repositoryOwner(login: $login) { repositories(first: 100, after: $after, ownerAffiliations: OWNER) { totalCount pageInfo { hasNextPage endCursor } nodes { id name url createdAt isPrivate isArchived } } } }`;
 
   if (process.env.AUTOMATION_LAYER === 'app') {
-    const pages = await ghList('installation/repositories?per_page=100');
-    repos.push(
-      ...pages
-        .flatMap(page => page.repositories)
-        .filter(repo => repo.owner.login === githubUser)
-        .map(repo => ({ name: repo.name, url: repo.html_url, createdAt: repo.created_at, isPrivate: repo.private, isArchived: repo.archived }))
-    );
+    const pages = await ghList('installation/repositories?per_page=100', 'repositories');
+    repos.push(...pages.filter(repo => repo.owner.login === githubUser).map(repo => ({ id: repo.node_id, name: repo.name, url: repo.html_url, createdAt: repo.created_at, isPrivate: repo.private, isArchived: repo.archived })));
     hasNextPage = false;
   }
   while (hasNextPage) {
     const afterArgs = endCursor ? ['-f', `after=${endCursor}`] : [];
     const ghArgs = ['api', 'graphql', '-f', `login=${githubUser}`, ...afterArgs, '-f', `query=${query}`];
     const data = JSON.parse(await gh(ghArgs));
+    if (data.errors || data.error) throw new Error('Incomplete repository inventory');
     const page = data.data.repositoryOwner.repositories;
     repos.push(...page.nodes);
     hasNextPage = page.pageInfo.hasNextPage;
     endCursor = page.pageInfo.endCursor;
+    if (typeof hasNextPage !== 'boolean' || !Number.isSafeInteger(page.totalCount) || (hasNextPage ? !endCursor || cursors.has(endCursor) || !page.nodes.length || repos.length >= page.totalCount : repos.length !== page.totalCount)) throw new Error('Incomplete repository pagination');
+    cursors.add(endCursor);
   }
+
+  if (new Set(repos.map(repo => repo.id)).size !== repos.length || repos.some(repo => !repo.id || !repo.name || typeof repo.isArchived !== 'boolean')) throw new Error('Invalid repository inventory');
 
   // Filter for test repositories matching the pattern with valid UUIDv7
   const allTestRepos = repos.filter(repo => {
@@ -189,9 +192,8 @@ try {
         console.log('\n❌ Cancelled');
         process.exit(0);
       }
-    } catch {
-      console.log('\n\n❌ Cancelled');
-      process.exit(0);
+    } catch (error) {
+      throw new Error('Cleanup confirmation unavailable', { cause: error });
     }
   }
 
@@ -206,9 +208,7 @@ try {
     process.stdout.write(`  Deleting ${repo.name}... `);
 
     try {
-      // Use gh repo delete with --yes flag to skip confirmation
-      // Don't suppress stderr - we need to see errors
-      await gh(['repo', 'delete', `${githubUser}/${repo.name}`, '--yes']);
+      await deleteTestRepository(githubUser, repo, includeArchived);
       console.log('✅');
       deletedCount++;
     } catch (error) {
@@ -242,9 +242,10 @@ try {
   }
 
   // Only show success message if we actually deleted something
+  if (failedCount) process.exitCode = 1;
   if (!permissionError) {
     console.log('');
-    if (deletedCount > 0 || failedCount === 0) {
+    if (failedCount === 0) {
       console.log('✨ Cleanup complete!');
     } else {
       console.log('❌ Cleanup failed!');

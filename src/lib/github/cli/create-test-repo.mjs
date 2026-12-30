@@ -1,7 +1,9 @@
 #!/usr/bin/env node
+import { protectBranch, verifyFixtureIssue, verifyFixturePush } from './repository-operations.mjs';
+import { confirmedCommand } from '../../runtime/exec-receipt.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { retryFreshClone } from '../../git/fresh-clone.mjs';
-import { commandOutput, isTransientNetworkError } from '../../runtime/errors/transient-errors.mjs';
+import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { sanitizeForPublication, writeSanitizedPublicationFile } from '../../logging/sanitize/token-sanitization.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -62,7 +64,7 @@ console.log('');
 try {
   // Get current GitHub user
   const userResult = process.env.AUTOMATION_LAYER === 'app' ? null : await $({ signal: AbortSignal.timeout(180_000) })`gh api user --jq .login`;
-  if (userResult && userResult.code !== 0) throw new Error(commandOutput(userResult));
+  if (userResult && !confirmedCommand(userResult)) throw new Error(commandOutput(userResult));
   const githubUser = userResult ? userResult.stdout.toString().trim() : process.env.GITHUB_REPOSITORY_OWNER;
   if (!githubUser) throw new Error('App repository creation requires GITHUB_REPOSITORY_OWNER');
   const fullName = `${githubUser}/${repoName}`;
@@ -79,39 +81,13 @@ try {
   const fs = (await import('fs')).promises;
 
   try {
-    // Create the repository (will fail if it already exists, that's OK)
-    const createResult = await $({ signal: AbortSignal.timeout(180_000) })`gh repo create ${fullName} --public --description "Test repository for automated issue solving" --clone=false 2>&1`;
-    if (createResult.code === 0) {
-      console.log('created new repository... ');
-    } else if (commandOutput(createResult).includes('already exists')) {
-      console.log('repository already exists... ');
-    } else {
-      throw new Error('Failed to create repository: ' + commandOutput(createResult));
-    }
+    // A collision or ambiguous create must never overwrite an existing repository.
+    await createOnce('gh', ['repo', 'create', fullName, '--public', '--description', 'Test repository for automated issue solving', '--clone=false'], { timeout: 180_000 });
+    await fs.mkdir(tempDir, { mode: 0o700 });
 
-    // Create temp directory and clone
-    const mkdirResult = await $`mkdir -p ${tempDir}`;
-    if (mkdirResult.code !== 0) {
-      throw new Error('Failed to create temp directory');
-    }
-
-    // Try to clone, if it fails (empty repo), initialize git
     await ensureAuthenticatedGitTransport({ $, log: async message => console.log(message), reason: 'test repository setup' });
     const cloneResult = await retryFreshClone(tempDir, () => $({ signal: AbortSignal.timeout(180_000) })`git clone ${repoUrl} ${tempDir} 2>&1`);
-    if (cloneResult.code !== 0) {
-      if (isTransientNetworkError(cloneResult)) throw new Error(commandOutput(cloneResult));
-      // Clone failed (probably empty repo), initialize git locally
-      const initResult = await $`cd ${tempDir} && git init`;
-      if (initResult.code !== 0) {
-        throw new Error('Failed to initialize git repository');
-      }
-
-      // Add remote
-      const remoteResult = await $`cd ${tempDir} && git remote add origin ${repoUrl}`;
-      if (remoteResult.code !== 0) {
-        throw new Error('Failed to add git remote');
-      }
-    }
+    if (!confirmedCommand(cloneResult)) throw new Error('Cannot confirm fresh clone: ' + commandOutput(cloneResult));
 
     // Always create README to ensure non-empty repo
     const readmeContent = helloWorldReadme({ repoName, randomLanguage });
@@ -122,46 +98,25 @@ try {
     // Verify README was created
     try {
       await fs.access(readmePath);
-    } catch {
-      throw new Error('Failed to create README file');
+    } catch (error) {
+      throw new Error('Failed to create README file', { cause: error });
     }
 
     // Set up git authentication using gh
     process.stdout.write('Setting up git authentication... ');
     const authSetupResult = await $`cd ${tempDir} && gh auth setup-git 2>&1`;
-    if (authSetupResult.code !== 0) {
+    if (!confirmedCommand(authSetupResult)) {
       console.log('⚠️  gh auth setup-git had issues');
       console.log('Output:', authSetupResult.stdout.toString());
     } else {
       console.log('✅');
     }
 
-    // Check if we need to create initial branch
-    process.stdout.write('Checking branch status... ');
-    const branchCheck = await $`cd ${tempDir} && git branch --show-current 2>/dev/null || echo ""`;
-    const currentBranch = branchCheck.stdout.toString().trim();
-
-    if (!currentBranch) {
-      // No branch exists, create main branch
-      const createBranchResult = await $`cd ${tempDir} && git checkout -b main`;
-      if (createBranchResult.code !== 0) {
-        throw new Error('Failed to create main branch');
-      }
-      console.log('created main branch ✅');
-    } else {
-      console.log(`on branch ${currentBranch} ✅`);
-    }
-
-    // Verify we're on a branch
-    const verifyBranchResult = await $`cd ${tempDir} && git branch --show-current`;
-    if (verifyBranchResult.code !== 0 || !verifyBranchResult.stdout.toString().trim()) {
-      throw new Error('Failed to verify git branch');
-    }
-
+    await run('git', ['checkout', '-B', 'main'], { cwd: tempDir });
     // Add README
     process.stdout.write('Adding README to git... ');
     const addResult = await $`cd ${tempDir} && git add README.md`;
-    if (addResult.code !== 0) {
+    if (!confirmedCommand(addResult)) {
       throw new Error('Failed to add README to git');
     }
     console.log('✅');
@@ -169,119 +124,19 @@ try {
     // Commit README
     process.stdout.write('Committing README... ');
     const commitResult = await $`cd ${tempDir} && git commit -m "Initial commit with README"`;
-    if (commitResult.code !== 0) {
-      // Check if already committed
-      const statusResult = await $`cd ${tempDir} && git status --porcelain`;
-      if (statusResult.stdout.toString().trim()) {
-        throw new Error('Failed to commit README');
-      }
-      console.log('already committed ✅');
-    } else {
-      console.log('✅');
-    }
-
-    // Push to remote
-    process.stdout.write('Pushing to remote... ');
-
-    // First, ensure we have the latest remote URL
-    const remoteCheckResult = await $`cd ${tempDir} && git remote -v`;
-    if (remoteCheckResult.code !== 0 || !remoteCheckResult.stdout.toString().includes('origin')) {
-      // Re-add the remote if missing
-      await $`cd ${tempDir} && git remote remove origin 2>/dev/null || true`;
-      await $`cd ${tempDir} && git remote add origin https://github.com/${githubUser}/${repoName}.git`;
-    }
-
-    // Keep push output on both streams without blocking the event loop.
-    try {
-      const { stdout, stderr } = await run('git', ['push', '-u', 'origin', 'main'], { cwd: tempDir, encoding: 'utf8', timeout: 30000, killSignal: 'SIGKILL' });
-      const pushOutput = stdout + stderr;
-      console.log('Push output:', pushOutput);
-
-      // Check if push actually did anything
-      if (!pushOutput.includes('[new branch]') && !pushOutput.includes('->')) {
-        console.log('⚠️  Push may not have succeeded - no branch update detected');
-      } else {
-        console.log('✅');
-      }
-    } catch (pushError) {
-      console.log('❌ Push failed');
-      console.log('Error:', pushError.message);
-      throw new Error('Failed to push to remote: ' + pushError.message, { cause: pushError });
-    }
-
-    // Wait a moment for GitHub to process the push
+    if (!confirmedCommand(commitResult)) throw new Error('Failed to commit README');
+    const { stdout: sha } = await run('git', ['rev-parse', 'HEAD'], { cwd: tempDir });
+    const { stdout: remote } = await run('git', ['remote', 'get-url', '--push', 'origin'], { cwd: tempDir });
+    if (remote.trim().replace(/\.git$/, '') !== repoUrl) throw new Error('Unexpected fixture push destination');
+    await createOnce('git', ['push', '-u', 'origin', 'main'], { cwd: tempDir, timeout: 30000, killSignal: 'SIGKILL' });
     await interruptibleDelay(2000);
-
-    // Verify the push succeeded by checking if repo is non-empty
-    process.stdout.write('Verifying repository is non-empty... ');
-    let verifyResult = await $({ signal: AbortSignal.timeout(180_000) })`gh repo view ${githubUser}/${repoName} --json isEmpty --jq .isEmpty`;
-    if (verifyResult.code !== 0) throw new Error(commandOutput(verifyResult));
-    let isEmpty = verifyResult.stdout.toString().trim();
-
-    // Retry once if still showing as empty (GitHub might need a moment)
-    if (isEmpty === 'true') {
-      console.log('waiting for GitHub to update...');
-      await interruptibleDelay(3000);
-      verifyResult = await $({ signal: AbortSignal.timeout(180_000) })`gh repo view ${githubUser}/${repoName} --json isEmpty --jq .isEmpty`;
-      if (verifyResult.code !== 0) throw new Error(commandOutput(verifyResult));
-      isEmpty = verifyResult.stdout.toString().trim();
-    }
-
-    if (isEmpty === 'true') {
-      console.log('❌ Still empty!');
-      // Try to get more debug info
-      const branchesResult = await $`cd ${tempDir} && git branch -r`;
-      console.log('Remote branches:', branchesResult.stdout.toString());
-      const logResult = await $`cd ${tempDir} && git log --oneline -n 5`;
-      console.log('Local commits:', logResult.stdout.toString());
-      throw new Error('Repository is still empty after push');
-    }
-    console.log('✅');
-
-    console.log('All repository setup complete! ✅');
-
-    // Clean up temp directory
-    await $`rm -rf ${tempDir}`;
-
-    // Now set up branch protection
-    process.stdout.write('🔒 Setting up branch protection... ');
-
+    await verifyFixturePush(fullName, sha.trim());
+    console.log('✅ Fixture commit verified');
+    await fs.rm(tempDir, { recursive: true, force: true });
+    // Free accounts may lack protection. Warn separately from issue creation.
     try {
-      // Get default branch
-      const defaultBranchResult = await $({ signal: AbortSignal.timeout(180_000) })`gh api repos/${githubUser}/${repoName} --jq .default_branch`;
-      if (defaultBranchResult.code !== 0) throw new Error(commandOutput(defaultBranchResult));
-      const defaultBranch = defaultBranchResult.stdout.toString().trim() || 'main';
-
-      // Try to enable branch protection (may fail for free accounts)
-      const protectionRules = {
-        required_status_checks: null,
-        enforce_admins: false,
-        required_pull_request_reviews: {
-          dismiss_stale_reviews: false,
-          require_code_owner_reviews: false,
-          required_approving_review_count: 0,
-        },
-        restrictions: null,
-        allow_force_pushes: false,
-        allow_deletions: false,
-      };
-
-      // Write rules to a temp file to avoid shell escaping issues
-      const rulesFile = `/tmp/protection-rules-${Date.now()}.json`;
-      await fs.writeFile(rulesFile, JSON.stringify(protectionRules, null, 2));
-
-      const protectResult = await $({ signal: AbortSignal.timeout(180_000) })`gh api \
-        --method PUT \
-        repos/${githubUser}/${repoName}/branches/${defaultBranch}/protection \
-        --input ${rulesFile}`;
-
-      await fs.unlink(rulesFile);
-
-      if (protectResult.code === 0) {
-        console.log('✅');
-      } else {
-        console.log('⚠️  Could not set branch protection:', commandOutput(protectResult));
-      }
+      await protectBranch(fullName, 'main');
+      console.log('✅ Branch protection verified');
     } catch (protectError) {
       console.log('⚠️  Could not set branch protection:', protectError.message);
     }
@@ -322,11 +177,7 @@ try {
     process.exit(1);
   }
 
-  if (!issueUrl || !/^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+$/.test(issueUrl)) {
-    console.log('❌ Failed to extract issue URL');
-    process.exit(1);
-  }
-
+  verifyFixtureIssue(fullName, issueUrl);
   console.log('✅');
   console.log('');
 

@@ -3260,10 +3260,20 @@
     "reason": "The solver reports a GitHub workflow denial only after a bounded paginated file read. A partial list retains an unverified local warning without claiming non-delivery or repeating a post. A later listed file suppresses the warning.",
     "test": "tests/issue-4461-fork-diagnostics.test.mjs"
   },
+  "src/lib/github/cli/cleanup-test-repos.mjs": {
+    "digest": "b44db168d60a2f02a3961a49",
+    "reason": "Cleanup checks owner, paginated inventory and immutable node identity again before deletion. Preserve archived entries by default and require a single successful DELETE receipt. Denied, partial or uncertain effects exit nonzero.",
+    "test": "tests/issue-4461-repository-operations.test.mjs"
+  },
   "src/lib/github/cli/create-github-release.mjs": {
     "digest": "57f6df0df2bdf076b8a07d01",
     "reason": "Create once from sanitized changelog and local commit, then verify the stored notes, name and tag commit. An existing formatted release is checked for equivalent description. Reconcile transport loss and reject noop writes, denials and moved tags.",
     "test": "tests/issue-4461-release-evidence.test.mjs"
+  },
+  "src/lib/github/cli/create-test-repo.mjs": {
+    "digest": "2230ded8dc0dce05bc411932",
+    "reason": "Single-attempt creation refuses name collisions. Require an authenticated fresh clone and matching remote commit before cleanup. Protection is reported separately from the same-repository issue receipt. Failed setup retains local evidence.",
+    "test": "tests/issue-4461-repository-operations.test.mjs"
   },
   "src/lib/github/cli/format-github-release.mjs": {
     "digest": "6dd7a14562e94852313cf6d3",
@@ -3280,10 +3290,20 @@
     "reason": "Shell adapter preserves the final process exit, emits spawn and stream errors and keeps bounded stderr for transient classification. Delay small read responses until settlement so a failed attempt cannot contaminate the next. After streaming starts return the error for caller reconciliation without replay. The caller owns command deadlines and must discard incomplete output. A missing argv target during import is not a CLI invocation.",
     "test": "tests/github/retry-shell-3552.test.mjs"
   },
+  "src/lib/github/cli/protect-branch.mjs": {
+    "digest": "cc161faccd9c977d7be52c8f",
+    "reason": "Require the selected branch and read back rules after a single write. Denials or unknown settings fail explicitly. Never alter unrelated repository settings as a substitute or overwrite existing stricter rules.",
+    "test": "tests/issue-4461-repository-operations.test.mjs"
+  },
   "src/lib/github/cli/repair-release-notes.mjs": {
     "digest": "2824b833360c52f389b96a90",
     "reason": "Repair validates selection, snapshot and delay. Defaults to a dry run and requires matching live content before applying changes, exclusive verified backup when requested and exact PATCH readback. Failed repairs are counted and fail the command.",
     "test": "tests/issue-4461-release-evidence.test.mjs"
+  },
+  "src/lib/github/cli/repository-operations.mjs": {
+    "digest": "3e49f741293115c0d19b3d7c",
+    "reason": "GitHub test utilities require verified branch identity and policy, remote SHA, issue URL scope, immutable cleanup identity and an explicit deletion receipt. Do not replay ambiguous writes or infer successful deletion from inaccessibility.",
+    "test": "tests/issue-4461-repository-operations.test.mjs"
   },
   "src/lib/github/command-retry.mjs": {
     "digest": "28f25aca33db83a49e14c0d9",

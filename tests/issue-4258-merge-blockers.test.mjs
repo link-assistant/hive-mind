@@ -138,3 +138,23 @@ test('capacity detection follows the provider and revision, independent of the r
     for (const override of [{ app: { slug: 'other' } }, { output: { summary: 'Build echoed ' + summary } }, { head_sha: 'def' }, { conclusion: 'success' }]) assert.ok(!checkIdentity({ ...row, ...override }, 'abc').runnerCapacity);
   }
 });
+
+test('incomplete trigger reads cannot exhaust the no-runs grace period, even with green external checks', () => {
+  for (const scenario of ['missing-workflow', 'missing-workflow-success']) {
+    const result = runGetMergeBlockers({ scenario, actions: 'enabled' });
+    assert.equal(result.blockers[0]?.type, 'ci_pending', result.output);
+    assert.match(result.blockers[0].message, /Cannot verify workflow triggers/);
+  }
+});
+
+test('a green external check cannot override the conclusion of a PR workflow', () => {
+  for (const [conclusion, blocker] of [
+    ['failure', 'ci_failure'],
+    ['', 'ci_pending'],
+    ['success', undefined],
+  ]) {
+    const result = runGetMergeBlockers({ scenario: 'workflow-result-' + conclusion, actions: 'enabled' });
+    assert.equal(result.ciStatus, 'success');
+    assert.equal(result.blockers[0]?.type, blocker, result.output);
+  }
+});

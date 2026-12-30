@@ -25,6 +25,12 @@ function inventory(pages, key, sha) {
   return rows;
 }
 
+export function workflowInventory(pages, repository) {
+  const workflows = inventory(pages, 'workflows', repository);
+  if (workflows.some(item => !item.name?.trim() || !item.path?.trim() || !['active', 'deleted', 'disabled_fork', 'disabled_inactivity', 'disabled_manually'].includes(item.state))) throw new Error('Unknown workflow identity or state');
+  return workflows;
+}
+
 export function workflowRunsForRef(pages, { sha, branch }) {
   const runs = inventory(pages, 'workflow_runs', sha || branch);
   if (runs.some(run => !run.name?.trim() || !run.status || run.error || run.errors?.length || (sha && run.head_sha !== sha) || (branch && run.head_branch !== branch))) throw new Error('Missing workflow identity or mismatched revision');

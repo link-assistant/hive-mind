@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
-import { runnerCapacityDiagnostic, checkIdentity, checksForHead, statusesForHead, workflowRunsForRef } from '../../../ci-state/lib/provider.mjs';
+import { runnerCapacityDiagnostic, checkIdentity, checksForHead, statusesForHead, workflowInventory, workflowRunsForRef } from '../../../ci-state/lib/provider.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 /**
@@ -1246,8 +1246,7 @@ export async function getActiveRepoWorkflows(owner, repo, verbose = false) {
   // retries are exhausted, the error MUST propagate so callers can decide
   // whether to abort or continue — never default to "no workflows".
   const { stdout } = await exec(`gh api "repos/${owner}/${repo}/actions/workflows" --paginate --slurp`);
-  const allWorkflows = JSON.parse(stdout.trim() || '[]')
-    .flatMap(page => page.workflows || [])
+  const allWorkflows = workflowInventory(JSON.parse(stdout), `${owner}/${repo}`)
     .filter(workflow => workflow.state === 'active')
     .map(workflow => ({ id: workflow.id, name: workflow.name, state: workflow.state, path: workflow.path }));
 

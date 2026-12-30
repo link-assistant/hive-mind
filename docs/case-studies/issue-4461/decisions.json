@@ -391,15 +391,40 @@
     "reason": "Remove custom registry publication checks and validate upstream provenance instead.",
     "test": "tests/upstream-agents.mjs"
   },
+  "src/ci-state/index.mjs": {
+    "digest": "acc62d1d815e07db306422c0",
+    "reason": "The CI entry point re-exports the shared decision and I/O functions. Import errors propagate before any merge decision. Regression tests exercise these exports directly.",
+    "test": "tests/issue-4461-workflow-evidence.test.mjs"
+  },
   "src/ci-state/lib/decision.mjs": {
     "digest": "f75ed60e1fbaeb57585dce46",
     "reason": "Differentiate a provider capacity rejection from a scheduled job. A pending run with no job start is bounded separately.",
     "test": "tests/issue-4091-unstarted-ci-runs.test.mjs"
   },
+  "src/ci-state/lib/filter-pattern.mjs": {
+    "digest": "dc27b9bf0c7b7cdb97489a5c",
+    "reason": "Workflow branch and path filters are pure. Invalid regular expression syntax falls back to literal matching and a globstar spans newlines in filenames. Only a complete file list can rule out a path match.",
+    "test": "tests/issue-4461-workflow-evidence.test.mjs"
+  },
   "src/ci-state/lib/provider.mjs": {
-    "digest": "819c834eb58bdc2ae291d524",
-    "reason": "Differentiate a provider capacity rejection from a scheduled job. A pending run with no job start is bounded separately. Reject error pages, duplicate IDs, incomplete totals and mismatched workflow commit or branch before evaluating a queue gate.",
+    "digest": "734f7159e8e5707c53078d36",
+    "reason": "Differentiate a provider capacity rejection from a scheduled job. A pending run with no job start is bounded separately. Reject error pages, duplicate IDs, incomplete totals and mismatched workflow commit or branch before evaluating a queue gate. Actions list responses require complete unique identities, known states and paths before consumers may treat a repository as having no active workflows.",
     "test": "tests/issue-4091-unstarted-ci-runs.test.mjs"
+  },
+  "src/ci-state/lib/pull-request-ci.mjs": {
+    "digest": "42c1e01ec161a8a7da2bc3a8",
+    "reason": "A disabled Actions probe can exempt a PR only with a matching head and a consistent workflow inventory. Unavailable context or incomplete reads retain the operator blocker. Approval and dispatch handling uses the relevant provider and head.",
+    "test": "tests/issue-4461-workflow-evidence.test.mjs"
+  },
+  "src/ci-state/lib/states.mjs": {
+    "digest": "cd3d498ec420709c96d9d54a",
+    "reason": "Pure check and run classification keeps queued, running and unknown statuses non-green even alongside a success conclusion. Dispatch events stay separate and missing conclusions require another observation.",
+    "test": "tests/issue-4461-workflow-evidence.test.mjs"
+  },
+  "src/ci-state/lib/workflow-triggers.mjs": {
+    "digest": "7d6f596db468e78d341a8dad",
+    "reason": "Malformed YAML, event shapes and conflicting filters require CI unless fresh provider evidence establishes an exemption. Parser diagnostics never quote repository content. Absent path evidence must conservatively match.",
+    "test": "tests/issue-4461-workflow-evidence.test.mjs"
   },
   "src/cli/cleanup.mjs": {
     "digest": "aa63ebed66fbc4a4b1ca9a12",
@@ -1857,8 +1882,8 @@
     "test": "tests/issue-completion-2406.test.mjs"
   },
   "src/lib/github/merge/auto-merge-helpers.mjs": {
-    "digest": "efc49bbfbda2b8095885885e",
-    "reason": "Preserve independent feedback and sanitized causes on failed or malformed pages. GitLab approvals do not represent dated feedback events. Bound runner waits and distinguish capacity errors as covered by issue-4258-merge-blockers.",
+    "digest": "e781edf720d91d9c61a672a5",
+    "reason": "Preserve independent feedback and sanitized causes on failed or malformed pages. GitLab approvals do not represent dated feedback events. Bound runner waits and distinguish capacity errors as covered by issue-4258-merge-blockers. Failed Actions reads propagate. Incomplete triggers and history stay pending past the grace period. Passing external checks cannot override failed or inconclusive PR workflows. The merge driver exercises both paths with fake gh.",
     "test": "tests/issue-4461-review-reads.test.mjs"
   },
   "src/lib/github/merge/auto-merge-ready-comment.mjs": {
@@ -1881,6 +1906,11 @@
     "reason": "Preserve the feedback cutoff across incomplete polls. Stop with unknown readiness after three attempts. Continue bounding CI waits and surfacing runner errors as covered by issue-4258-merge-blockers. Preserve an unreadable pre-iteration log boundary as unknown so a killed iteration cannot publish earlier work. Carry the checked revision to the write. Unverified merges stop the watch. Unconfirmed status comments warn without retrying a confirmed merge. Use the shared merge notice to distinguish notification failure from merge failure.",
     "test": "tests/issue-4461-attempt-log.test.mjs"
   },
+  "src/lib/github/merge/ci-signals.mjs": {
+    "digest": "4ecec4653588645b89f7dcde",
+    "reason": "Bounded read-only GitHub calls validate prior heads across pages, workflow paths and content, and exact changed-file counts against a stable PR. Invalid dates and lookup failures supply no proof of absence. Only sanitized summaries reach verbose logs.",
+    "test": "tests/issue-4461-workflow-evidence.test.mjs"
+  },
   "src/lib/github/merge/ci-wait.mjs": {
     "digest": "0f4803d6c5ec83c8fd9ac63f",
     "reason": "PR polling has a deadline and cancellation checks after callbacks. Return only a passing CI revision to merge callers. Approval and disabled Actions need operator intervention.",
@@ -1897,8 +1927,8 @@
     "test": "tests/issue-4452-review.test.mjs"
   },
   "src/lib/github/merge/merge.mjs": {
-    "digest": "dd047b0d5f6c6cf3c59c4423",
-    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression. Require complete workflow inventories for branch and revision lookups, escape the branch filter and propagate failed default-branch reads to strict gate callers. Reject a changed CI revision before writing. A failed reply, queued merge or mismatched head, base or merge commit requires a fresh host read before closing issues. A confirmed write wins over reply loss with a diagnostic.",
+    "digest": "e33e8d0cd969577b66d82a76",
+    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression. Require complete workflow inventories for branch and revision lookups, escape the branch filter and propagate failed default-branch reads to strict gate callers. Reject a changed CI revision before writing. A failed reply, queued merge or mismatched head, base or merge commit requires a fresh host read before closing issues. A confirmed write wins over reply loss with a diagnostic. Validate paginated Actions inventory before filtering active rows. The merge driver tests repository workflow and external check interaction.",
     "test": "tests/issue-4258-merge-blockers.test.mjs"
   },
   "src/lib/github/merge/unsafe-merge.mjs": {

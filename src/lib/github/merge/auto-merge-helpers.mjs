@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { networkFailure } from '../../network/policy.mjs';
+import { summarizeRunStates } from '../../../ci-state/lib/states.mjs';
 import { supersededFailures } from '../../../ci-state/lib/provider.mjs';
 import { pullUrlFor as hostingPullUrl } from '../../git-hosting/context.mjs';
 import { currentHost, conversationPath } from '../../git-hosting/context.mjs';
@@ -603,6 +604,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
 
   // Use detailed CI status to distinguish between all possible states
   const ciStatus = await getDetailedCIStatus(owner, repo, prNumber, verbose);
+  const unknownWorkflow = message => ({ blockers: [{ type: 'ci_pending', message, details: [] }], ciStatus, noCiConfigured: false, noCiTriggered: false });
   const stopForCapacity = details => ({ blockers: [{ type: 'ci_runner_capacity', terminal: true, message: 'GitHub Actions reported constrained runner capacity. Queued jobs retain their place.', details }], ciStatus, noCiConfigured: false, noCiTriggered: false });
   const capacity = ciStatus.checks?.filter(check => check.runnerCapacity && check.sha === ciStatus.sha);
   if (capacity?.length) return stopForCapacity(capacity.map(check => check.name));
@@ -635,7 +637,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
     // run waiting for approval, or GitHub Actions disabled for a pull request that would
     // trigger CI, stops the wait at once. Out-of-band runs (workflow_dispatch, schedule, …)
     // are not part of the PR merge state: they never keep this branch waiting.
-    const commitRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose);
+    const commitRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose, { throwOnError: true });
     const terminalCi = await findTerminalCommitCiBlocker({ owner, repo, prNumber, sha: ciStatus.sha, runs: commitRuns, verbose });
     if (terminalCi.outOfBandRuns.length > 0) {
       await log(formatAligned('ℹ️', 'Ignoring out-of-band runs:', terminalCi.outOfBandRuns.map(run => `${run.name} (${run.event}, ${run.status}${run.conclusion ? `/${run.conclusion}` : ''})`).join(', '), 2));
@@ -768,6 +770,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
 
           // Issue #1480: Parse workflow files for PR triggers (used in both grace period and post-grace checks)
           const prTriggers = await checkWorkflowsHavePRTriggers(owner, repo, verbose, ciStatus.sha || prBranchRef);
+          if (prTriggers.lookupFailed) return unknownWorkflow('Cannot verify workflow triggers. Check Actions and repository content access for the current head.');
 
           // Issue #1480: If .github/workflows folder doesn't exist or has no workflow files,
           // that's a definitive signal — no CI/CD will execute, skip grace period entirely
@@ -799,6 +802,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
               const MAX_NO_RUNS_CHECKS_WITH_CI_HISTORY = 10;
               if (checkCount < MAX_NO_RUNS_CHECKS_WITH_CI_HISTORY) {
                 const previousCI = await checkPreviousPRCommitsHadCI(owner, repo, prNumber, ciStatus.sha, verbose);
+                if (previousCI.lookupFailed) return unknownWorkflow('Cannot verify previous CI runs. Check commit history and Actions permissions.');
                 if (previousCI.hadPreviousCI) {
                   // Previous commits had CI — this commit should too, keep waiting
                   await log(formatAligned('⚠️', 'CI history signal:', `${previousCI.previousCommitsWithCI} previous commit(s) had CI runs — extending wait (check ${checkCount}/${MAX_NO_RUNS_CHECKS_WITH_CI_HISTORY})`, 2));
@@ -875,7 +879,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
     // We must verify that all expected workflow runs have actually completed.
     // Issue #4258: an out-of-band run (workflow_dispatch, schedule, …) is not part of the PR
     // merge state, so a queued one must not hold a green pull request forever.
-    const successRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose);
+    const successRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose, { throwOnError: true });
     const successTerminal = await findTerminalCommitCiBlocker({ owner, repo, prNumber, sha: ciStatus.sha, runs: successRuns, probeActions: false, verbose });
     const workflowRuns = successTerminal.relevantRuns;
 
@@ -883,7 +887,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
       blockers.push(successTerminal.blocker);
     } else if (workflowRuns.length > 0) {
       // Workflow runs exist — check if any are still running
-      const incompleteRuns = workflowRuns.filter(r => r.status !== 'completed');
+      const { incompleteRuns, failedChecks, allPassed } = summarizeRunStates(workflowRuns);
       if (incompleteRuns.length > 0) {
         // Some workflow runs are still in progress — more check-runs may appear
         if (verbose) {
@@ -894,14 +898,18 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
           message: `CI checks show success (${ciStatus.passedChecks.length} passed) but ${incompleteRuns.length} workflow run(s) still in progress — waiting for all to complete`,
           details: incompleteRuns.map(r => r.name),
         });
+      } else if (failedChecks.length) {
+        blockers.push({ type: 'ci_failure', message: 'A pull request workflow failed despite passing checks.', details: failedChecks.map(run => run.name + ' (' + run.conclusion + ')') });
+      } else if (!allPassed) {
+        return unknownWorkflow('Cannot verify successful completion of every pull request workflow. Check run conclusions for the current head.');
       }
-      // All workflow runs completed — the check-runs we see are the final set, trust the 'success' status
     } else {
       // No workflow runs for this SHA — the passed checks are from external services only
       // (e.g., CodeFactor, Codecov). Check if the repo has workflows that should produce runs.
       const repoWorkflows = await getActiveRepoWorkflows(owner, repo, verbose);
       if (repoWorkflows.hasWorkflows) {
         const prTriggers = await checkWorkflowsHavePRTriggers(owner, repo, verbose, ciStatus.sha || prBranchRef);
+        if (prTriggers.lookupFailed) return unknownWorkflow('Cannot verify workflow triggers. Check Actions and repository content access for the current head.');
         // Issue #4258: external checks passed, but with GitHub Actions disabled the PR's own
         // workflows can never run — a CI-verified mergeable state cannot be reached.
         const actionsCi = prTriggers.hasPRTriggers ? await findTerminalCommitCiBlocker({ owner, repo, prNumber, sha: ciStatus.sha, runs: successRuns, verbose }) : null;
@@ -941,7 +949,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
     // Issue #4258: a check waits for a maintainer to approve its workflow run (action_required as
     // status or conclusion). Waiting or restarting the AI cannot change that: stop with an explicit
     // ci_approval_required blocker. Only an out-of-band run's approval is ignored.
-    const approvalRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose);
+    const approvalRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose, { throwOnError: true });
     const approvalCi = await findTerminalCommitCiBlocker({ owner, repo, prNumber, sha: ciStatus.sha, runs: approvalRuns, approvalChecks: ciStatus.approvalChecks, probeActions: false, verbose });
     if (approvalCi.blocker) {
       await log(formatAligned('🛑', 'CI approval required:', approvalCi.blocker.details.join(', '), 2));
@@ -1004,7 +1012,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
         return `${c.name}${concPart}${urlPart}`;
       });
 
-      const cancelledWorkflowRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose);
+      const cancelledWorkflowRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose, { throwOnError: true });
       const { classification, incompleteRuns, failedRuns } = classifyCancelledCIByWorkflowRuns({ runs: cancelledWorkflowRuns });
 
       if (classification === 'pending') {

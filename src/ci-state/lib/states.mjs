@@ -63,7 +63,11 @@ export const classifyCheckState = item => {
   if (needsAction(item)) return providerOf(item) ? CHECK_STATES.FAILED : CHECK_STATES.UNKNOWN;
   const conclusion = item?.conclusion ?? null;
   if (conclusion == null || conclusion === '') return QUEUED_STATUSES.includes(item?.status) ? CHECK_STATES.QUEUED : CHECK_STATES.PENDING;
-  if (PASSED_CONCLUSIONS.includes(conclusion)) return CHECK_STATES.PASSED;
+  if (PASSED_CONCLUSIONS.includes(conclusion)) {
+    if (QUEUED_STATUSES.includes(item.status)) return CHECK_STATES.QUEUED;
+    if (PENDING_STATUSES.includes(item.status)) return CHECK_STATES.PENDING;
+    return item.status == null || item.status === 'completed' ? CHECK_STATES.PASSED : CHECK_STATES.UNKNOWN;
+  }
   if (FAILED_CONCLUSIONS.includes(conclusion)) return CHECK_STATES.FAILED;
   if (CANCELLED_CONCLUSIONS.includes(conclusion)) return CHECK_STATES.CANCELLED;
   if (STALE_CONCLUSIONS.includes(conclusion)) return CHECK_STATES.STALE;

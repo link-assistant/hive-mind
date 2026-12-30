@@ -38,7 +38,9 @@ export const assessActionsForPullRequest = async ({ owner, repo, prNumber = null
   const ref = sha || prContext?.headSha || null;
   const prTriggers = await checkTriggers(owner, repo, verbose, ref, prContext);
   // A failed lookup cannot rule CI out: assume the pull request would trigger it.
-  const triggers = prTriggers?.lookupFailed ? null : { wouldTrigger: Boolean(prTriggers?.hasPRTriggers), workflows: (prTriggers?.workflows || []).map(workflow => ({ name: workflow.name, wouldTrigger: true })) };
+  const matchesRevision = prNumber == null || (prContext?.headSha && (!sha || prContext.headSha === sha));
+  const complete = matchesRevision && !prTriggers?.lookupFailed && Array.isArray(prTriggers?.workflows) && prTriggers.hasPRTriggers === Boolean(prTriggers.workflows.length) && prTriggers.workflows.every(workflow => workflow?.name);
+  const triggers = complete ? { wouldTrigger: prTriggers.hasPRTriggers, workflows: prTriggers.workflows.map(workflow => ({ name: workflow.name, wouldTrigger: true })) } : null;
   const reachability = assessCiReachability({ actions, triggers });
   const blocker = reachability.reachable ? null : buildActionsDisabledBlocker({ owner, repo, workflowNames: reachability.workflowNames, probe: actions });
   if (log && !blocker) log(`GitHub Actions is disabled for ${owner}/${repo}, but no workflow would run for this pull request (${(prTriggers?.skippedWorkflows || []).map(workflow => `${workflow.name}: ${workflow.reasons.join(', ')}`).join('; ') || 'no PR/push triggers'})`);

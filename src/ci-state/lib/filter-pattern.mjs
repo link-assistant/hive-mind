@@ -79,7 +79,8 @@ export const filterPatternToRegExp = pattern => {
   }
   if (inClass) out = out.replace(/\[([^[]*)$/, '\\[$1');
   try {
-    return new RegExp(`^${out}$`);
+    // Git permits newlines in path components. A globstar also spans them.
+    return new RegExp(`^${out}$`, 's');
   } catch {
     // An invalid class or quantifier: match the pattern literally rather than fail.
     return new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}$`);

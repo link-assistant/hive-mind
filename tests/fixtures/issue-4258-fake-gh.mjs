@@ -36,8 +36,11 @@ const fail = (message, code = 1) => {
 
 const runs = scenario === 'approval' ? [{ ...runsFixture.workflow_runs[0], id: 1, name: 'validate', event: 'pull_request', status: 'action_required', conclusion: null, path: '.github/workflows/validate.yml' }] : runsFixture.workflow_runs;
 
+if (scenario.startsWith('workflow-result-')) runs.push({ ...runs[0], id: 17, event: 'pull_request', name: 'validate', status: 'completed', conclusion: scenario.slice('workflow-result-'.length) || null });
+
 const codacy = JSON.parse(readFileSync(new URL('../../dev/log/issues/4452/pulls/4453/memory-check.json', import.meta.url), 'utf8'));
 const checks = scenario.startsWith('codacy') ? [{ id: 1, name: 'Codacy', app: { slug: codacy.provider }, head_sha: scenario === 'codacy-stale' ? codacy.sha : SHA, status: codacy.status, conclusion: codacy.conclusion, output: { title: codacy.title }, html_url: codacy.url }] : [];
+if (scenario === 'missing-workflow-success' || scenario.startsWith('workflow-result-')) checks.push({ id: 18, name: 'external', app: { slug: 'service' }, head_sha: SHA, status: 'completed', conclusion: 'success' });
 if (scenario === 'runner') checks.push({ id: 17, name: 'test', app: { slug: 'github-actions' }, head_sha: SHA, status: 'completed', conclusion: 'failure', output: { title: 'Unable to start', summary: 'Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.' } });
 
 const routes = [
@@ -50,9 +53,19 @@ const routes = [
   [/^api repos\/\S+\/actions\/permissions$/, () => fail('gh: You must have repository read permissions or have the repository Actions policies fine-grained permission. (HTTP 403)')],
   [new RegExp(`^api repos/${repo}$`), () => reply(readFileSync(join(dataDir, 'repository.json'), 'utf8'))],
   [/^api repos\/\S+\/pulls\/520 --jq /, () => reply({ baseRef: 'main', headRef: runsFixture.workflow_runs[0].head_branch, headRepo: repo, baseRepo: repo, changedFiles: 2, headSha: SHA })],
-  [/^api repos\/\S+\/pulls\/520\/files\?per_page=100 --paginate --jq /, () => reply(readFileSync(join(dataDir, 'pr-520-files.txt'), 'utf8'))],
+  [
+    /^api repos\/\S+\/pulls\/520\/files\?per_page=100 --paginate --jq /,
+    () =>
+      reply(
+        readFileSync(join(dataDir, 'pr-520-files.txt'), 'utf8')
+          .trim()
+          .split('\n')
+          .map(name => JSON.stringify(name))
+          .join('\n')
+      ),
+  ],
   [/^api repos\/\S+\/contents\/\.github\/workflows(\?ref=\S+)? --paginate --jq /, () => reply(workflowFiles.map(name => ({ name, download_url: null, path: `.github/workflows/${name}` })))],
-  [/^api repos\/\S+\/contents\/\.github\/workflows\/([^?\s]+)(\?ref=\S+)? --jq \.content$/, match => reply(readFileSync(join(workflowsDir, match[1])).toString('base64'))],
+  [/^api repos\/\S+\/contents\/\.github\/workflows\/([^?\s]+)(\?ref=\S+)? --jq \.content$/, match => (scenario.startsWith('missing-workflow') ? fail('gh: Workflow not available (HTTP 403)') : reply(readFileSync(join(workflowsDir, match[1])).toString('base64')))],
 ];
 
 for (const [pattern, handler] of routes) {

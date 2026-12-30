@@ -447,9 +447,9 @@
     "test": "tests/issue-4439-task-control.test.mjs"
   },
   "src/lib/sessions/store.mjs": {
-    "digest": "5797597b18796fefb45242c6",
-    "reason": "Propagate event journal read errors except absence to inventory. Refuse to overwrite an unreadable or incompatible snapshot. Preserve malformed bytes before recovery. Confirm durable removal before completion.",
-    "test": "tests/session-store-async-3278.test.mjs"
+    "digest": "439315325e2247b2662772ac",
+    "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278).",
+    "test": "tests/recovery-4446.test.mjs"
   },
   "src/lib/telegram/messages/telegram-command-routing.mjs": {
     "digest": "cf592b70cadd5f3aa43a0f38",

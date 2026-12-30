@@ -575,6 +575,7 @@ async function* journalLines(fsImpl, file) {
 export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImpl = fs, limit = 100, coverage = {}, includeCompleted = false, finalAttemptsOnly = false, onTracked } = {}) {
   const eventsPath = path.join(dir, 'sessions-events.jsonl');
   const trackedBySession = new Map();
+  const trackedByExecution = new Map();
   const lastAttempt = new Map();
   const launchFailed = [];
   let malformed = 0;
@@ -591,14 +592,27 @@ export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImp
       }
       const eventType = typeof entry?.type === 'string' ? entry.type : typeof entry?.event === 'string' ? entry.event : null;
       const sessionName = typeof entry?.sessionName === 'string' ? entry.sessionName : typeof entry?.session === 'string' ? entry.session : null;
-      if (!sessionName || !eventType) continue;
-      if (eventType === 'track' && entry.sessionInfo && typeof entry.sessionInfo === 'object') {
+      if (!sessionName || !eventType || (eventType === 'track' && (!entry.sessionInfo || typeof entry.sessionInfo !== 'object' || Array.isArray(entry.sessionInfo)))) {
+        malformed++;
+        continue;
+      }
+      if (eventType === 'track') {
         onTracked?.(entry.sessionInfo, sessionName);
-        trackedBySession.set(sessionName, entry.sessionInfo);
+        // Only retain fields used by the history join. A reused session can
+        // have a late cleanup from an earlier execution.
+        const info = {};
+        for (const key of ['executionUuid', 'queueItemId', 'launchAttempt', 'completionExitCode', 'completionNotifiedAt', 'completionStatus', 'startup', 'stopOutcome', 'resolvedIssueUrl', 'resolvedPullRequestUrl', 'tool', 'url', 'isolationBackend', 'startTime']) {
+          if (entry.sessionInfo[key] !== undefined) info[key] = entry.sessionInfo[key];
+        }
+        trackedBySession.set(sessionName, info);
+        if (info.executionUuid) trackedByExecution.set(JSON.stringify([sessionName, info.executionUuid]), info);
         const { queueItemId, launchAttempt } = entry.sessionInfo;
         if (finalAttemptsOnly && queueItemId && Number.isSafeInteger(launchAttempt)) lastAttempt.set(queueItemId, Math.max(lastAttempt.get(queueItemId) || 0, launchAttempt));
       } else if (eventType === 'complete' && (includeCompleted || entry.status === 'launch-failed' || Number(entry.exitCode) > 0)) {
-        const info = trackedBySession.get(sessionName);
+        const latest = trackedBySession.get(sessionName);
+        const exact = entry.executionUuid && trackedByExecution.get(JSON.stringify([sessionName, entry.executionUuid]));
+        // A failed launch may acquire its execution ID only after tracking.
+        const info = exact || (!entry.executionUuid || !latest?.executionUuid ? latest : undefined);
         const rawReason = typeof entry.reason === 'string' && entry.reason.trim() ? entry.reason.trim() : null;
         const removed = rawReason === 'retained-container-removed';
         const postLaunch = removed && Number.isInteger(info?.completionExitCode);

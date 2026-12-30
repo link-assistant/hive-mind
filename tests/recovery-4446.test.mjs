@@ -415,3 +415,26 @@ test('log preview keeps ambiguous matches apart from confirmed IDs, cancellation
   const safe = JSON.parse(execFileSync(process.execPath, args));
   assert.ok([...safe.unresolved, ...safe.pending].every(entry => !('command' in entry)));
 });
+
+test('out-of-order cleanup joins the named execution even when the session name is reused', async () => {
+  const track = (executionUuid, completionExitCode) => ({ type: 'track', sessionName: 'same', sessionInfo: { executionUuid, completionExitCode, completionStatus: completionExitCode ? 'failed' : 'finished', queueItemId: executionUuid, resolvedPullRequestUrl: 'https://github.com/a/b/pull/' + (completionExitCode + 1) } });
+  const cleanup = executionUuid => ({ type: 'complete', sessionName: 'same', status: 'launch-failed', reason: 'retained-container-removed', executionUuid });
+  const rows = [track('prior', 1), track('current', 0), cleanup('prior'), cleanup('unknown'), cleanup('current')];
+  const readFile = async () => rows.map(row => JSON.stringify(row)).join('\n');
+  const events = await readLaunchFailedEvents({ fsImpl: { promises: { readFile } } });
+  assert.deepEqual(
+    events.map(row => [row.executionUuid, row.exitCode, row.status, row.queueItemId, row.resolvedPullRequestUrl]),
+    [
+      ['prior', 1, 'failed', 'prior', 'https://github.com/a/b/pull/2'],
+      ['unknown', null, 'unknown', undefined, undefined],
+    ]
+  );
+});
+test('structurally invalid journal rows make coverage partial without replacing valid tracking data', async () => {
+  const coverage = {};
+  const rows = [null, {}, { type: 'track', sessionName: 'one', sessionInfo: { executionUuid: 'prior' } }, { type: 'track', sessionName: 'one', sessionInfo: [] }, { type: 'complete', sessionName: 'one', status: 'launch-failed' }];
+  const readFile = async () => rows.map(row => JSON.stringify(row)).join('\n');
+  const [event] = await readLaunchFailedEvents({ coverage, fsImpl: { promises: { readFile } } });
+  assert.deepEqual(coverage, { state: 'partial', malformed: 3, omitted: 0 });
+  assert.equal(event.executionUuid, 'prior');
+});

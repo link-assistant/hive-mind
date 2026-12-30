@@ -49,6 +49,11 @@
     "reason": "Retire the qwen authentication experiment and its special installation path. Check only unmodified releases in disposable profiles.",
     "test": "tests/upstream-agents.mjs"
   },
+  ".github/workflows/release-preflight.yml": {
+    "digest": "5ede2a72196484cd0b013f20",
+    "reason": "The reusable preflight limits runtime and delegates the release decision to the caller. A PR can report missing secrets without granting itself publish credentials. An explicit release still requires a passing preflight.",
+    "test": "tests/release-preflight-2221.test.mjs"
+  },
   ".github/workflows/release.yml": {
     "digest": "1ddbe64ef07010711b1b504f",
     "reason": "Compare source and version inventory before the live upstream review. Propagate query and artifact errors, flag missing repositories for review and retain only issue numbers, tags and fingerprints.",
@@ -238,11 +243,26 @@
     "reason": "Package, copy, hash and loader errors abort the gate. The bounded memory probe permits only the recognized nested cgroup refusal with a data limit, after removal or exact absence. All three Claude gates must surface cleanup failure even if launch also failed.",
     "test": "tests/issue-4461-peer-memory.test.mjs"
   },
+  "scripts/lib/preflight-credentials.mjs": {
+    "digest": "47afea69a50f7672945d1fbf",
+    "reason": "Report mode exposes findings for PRs. Only explicit denial or missing credentials in release mode block publication. Keep unverified targets visible in the summary and omit push secrets from all result rows.",
+    "test": "tests/release-preflight-2221.test.mjs"
+  },
+  "scripts/lib/registry-probe.mjs": {
+    "digest": "10653b7e81071d864bb3f451",
+    "reason": "Release probes preserve denial and throttling separately. Validate nonempty issued credentials and manifest structure on HTTP 200. Only a same-registry upload cancellation receipt can confirm cleanup. Unknown cleanup stays a warning and an ambiguous upload acceptance cannot authorize another POST.",
+    "test": "tests/release-preflight-2221.test.mjs"
+  },
   "scripts/native-codex-packages.mjs": {
     "digest": "31e05c880684dc2af47f3c57",
     "removed": true,
     "reason": "Remove custom package selection and fallback resolution. Verify stock package identity before admission.",
     "test": "tests/upstream-agents.mjs"
+  },
+  "scripts/preflight-credentials.mjs": {
+    "digest": "5a5014a1bb0a9b7e84767681",
+    "reason": "The release script emits annotation, verified count and summary before failing on definite credential failures. A failed step output write aborts the command. Missing optional output files still allow a local report.",
+    "test": "tests/release-preflight-2221.test.mjs"
   },
   "scripts/publish-custom-codex.sh": {
     "digest": "9dfba96ce6dcdc2469388727",

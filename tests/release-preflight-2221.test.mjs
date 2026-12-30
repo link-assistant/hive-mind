@@ -121,7 +121,7 @@ describe('probeRegistryWrite', () => {
   });
 
   it('reports a rejected credential in the registry’s own words', async () => {
-    const fetchImpl = fakeFetch([[`GET ${DOCKER_TOKEN_URL}`, response(401, '{"details":"incorrect username or password"}')]]);
+    const fetchImpl = fakeFetch([[`GET ${DOCKER_TOKEN_URL}`, response(401, '{"details":"incorrect username or password dckr_pat_expired"}')]]);
     const result = await probeRegistryWrite({ registry: 'docker.io', repository: 'konard/hive-mind', username: 'konard', secret: 'dckr_pat_expired', fetchImpl });
 
     assert.equal(result.state, 'invalid-credentials');
@@ -133,7 +133,7 @@ describe('probeRegistryWrite', () => {
     const failing = async () => {
       throw new Error('getaddrinfo EAI_AGAIN auth.docker.io');
     };
-    const result = await probeRegistryWrite({ registry: 'docker.io', repository: 'konard/hive-mind', username: 'konard', secret: 'token', fetchImpl: failing });
+    const result = await probeRegistryWrite({ registry: 'docker.io', repository: 'konard/hive-mind', username: 'konard', secret: 'token', fetchImpl: failing, timeoutMs: 100 });
 
     assert.equal(result.state, 'unknown', 'an outage is not proof that a credential is broken');
     assert.match(result.detail, /EAI_AGAIN/);
@@ -349,4 +349,39 @@ describe('release.yml', () => {
     assert.match(preflight, /PREFLIGHT_MODE: \$\{\{ inputs.mode \}\}/, 'the reusable workflow honors the caller mode');
     assert.match(preflight, /--mode "\$PREFLIGHT_MODE"/, 'the mode reaches the script through the environment, not through the run line');
   });
+});
+
+it('a 200 error document cannot verify an OIDC token or a public image', async () => {
+  const env = { ACTIONS_ID_TOKEN_REQUEST_URL: 'https://runner.example/token?version=1', ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'opaque' };
+  for (const body of ['{"value":null}', '{"value":""}', '{"value":', '{"message":"invalid","value":{}}']) {
+    const result = await probeOidcToken({ env, fetchImpl: async () => response(200, body) });
+    assert.equal(result.state, 'unknown');
+  }
+  const fetchImpl = fakeFetch([
+    ['GET ' + DOCKER_TOKEN_URL, response(200, '{"token":"anonymous"}')],
+    ['GET ' + DOCKER_API, response(200, '{"errors":[{"code":"UNAVAILABLE"}]}')],
+  ]);
+  assert.equal((await probeAnonymousPull({ reference: 'konard/hive-mind', fetchImpl })).state, 'unknown');
+});
+
+it('a registry upload session requires a verified cancellation before claiming release', async () => {
+  const path = '/v2/konard/hive-mind/blobs/uploads/session';
+  for (const location of ['', 'https://other.example' + path, '/v2/other/image/blobs/uploads/session', path]) {
+    const fetchImpl = fakeFetch([
+      ['GET ' + DOCKER_TOKEN_URL, response(200, '{"token":"push-token"}')],
+      ['POST ' + DOCKER_API, response(202, '', { location })],
+      ['DELETE ' + DOCKER_API, response(403)],
+    ]);
+    const result = await probeRegistryWrite({ registry: 'docker.io', repository: 'konard/hive-mind', username: 'fixture', secret: 'canary', fetchImpl });
+    assert.equal(result.state, 'unknown');
+    assert.match(result.detail, /cleanup/);
+    assert.equal(fetchImpl.calls.length, location === path ? 3 : 2);
+  }
+});
+
+it('accepted registry probes do not copy credentials into result rows', async () => {
+  const targets = buildTargets({ env: { DOCKERHUB_TOKEN: 'canary-secret-token', DOCKERHUB_USERNAME: 'fixture', PREFLIGHT_NPM_OIDC: 'false' } });
+  const result = await runPreflight({ mode: 'report', targets, probes: { probeRegistryWrite: async () => ({ state: 'ok', detail: 'verified' }) } });
+  assert.ok(result.verified > 0);
+  assert.ok(!JSON.stringify(result).includes('canary-secret-token'));
 });

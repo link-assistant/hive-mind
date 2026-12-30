@@ -91,7 +91,7 @@
   "scripts/lib/mounted-native-runtime.mjs": "4c08b1304b294b77 agent=2 dependency=7 image=5 process=2",
   "scripts/lib/npm-installable.mjs": "6d6efbfce45796f7 http=4 package=3",
   "scripts/lib/preflight-credentials.mjs": "1522820f13f5922e attachment=11 http=4 image=1 package=1",
-  "scripts/lib/registry-probe.mjs": "1abad7a6f940f0ca attachment=35 http=19 identity=9 image=10 package=2",
+  "scripts/lib/registry-probe.mjs": "ee260db979d8e1c7 attachment=40 http=19 identity=10 image=10 package=2",
   "scripts/lib/sales-script-diagram.mjs": "c4d32f9fe88354b4 http=4",
   "scripts/lib/shell-lint.mjs": "281b458a4fc0021d checks=1 process=1",
   "scripts/lib/version-and-commit.mjs": "daaec2be8ae3368c dependency=1 git=6 http=4 manager=27 package=2 process=3",

@@ -12,6 +12,19 @@ env:
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
 jobs:
+  native-host-metrics:
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+      - name: Check native macOS host probes and the APFS and Docker scope fixtures
+        run: |
+          node scripts/npm-install-with-retry.mjs ci --ignore-scripts
+          node --test tests/resource-scope-4313.test.mjs
   commander-distribution:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -1,7 +1,12 @@
 /** @hive-mind-test-suite default,pr-essential */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpuCapacity, cpuTime, filesystem, linuxTicks, macAvailable, memoryProbe, parseLoad, storage } from '../src/lib/resources/resource-probes.mjs';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { inContainer, cpuCapacity, cpuTime, filesystem, linuxTicks, macAvailable, memoryProbe, parseLoad, storage } from '../src/lib/resources/resource-probes.mjs';
 import { selectDisk, snapshotMetric } from '../src/lib/resources/resource-scope.mjs';
 import { getLimitCache, resetLimitCache, formatUsageMessage } from '../src/lib/limits/index.mjs';
 import { checkSystemResources } from '../src/lib/telegram/solve/queue.throttling.mjs';
@@ -175,4 +180,28 @@ test('macOS memory probe uses the native command fixture', async () => {
   const memory = await memoryProbe({ command: async cmd => (cmd === 'sysctl' ? String(18 * GiB) : 'page size of 16384 bytes\nPages free: 3457.\nPages inactive: 201505.\nPages speculative: 1781.') }, false, 'darwin');
   assert.equal(memory.totalBytes, 18 * GiB);
   assert.equal(memory.availableBytes, 16384 * (3457 + 201505 + 1781));
+});
+
+test('a malformed host sample cannot authorize disk use across stores', () => {
+  const disk = { totalBytes: 10, usedBytes: 9, availableBytes: 9 };
+  assert.throws(() => snapshotMetric({ timestamp: 1, disk }, 'disk', 2));
+  assert.throws(() => snapshotMetric({ timestamp: '1', disk: { ...disk, usedBytes: 1 } }, 'disk', 2));
+  assert.throws(() => snapshotMetric({ timestamp: 1, disk: { ...disk, usedBytes: 0.5 } }, 'disk', 2));
+});
+
+test('hive-manager publishes a complete native host snapshot or refuses a container', { timeout: 20000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'host metrics '));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, 'host-metrics.json');
+  const run = promisify(execFile);
+  const command = run('bash', ['src/hive-manager/cli.sh', 'host-metrics', file, '--once'], { timeout: 15000, env: { ...process.env, HIVE_MANAGER_PACKAGE_VERSION: '', HOME: dir } });
+  if (inContainer) {
+    await assert.rejects(command, /outside Docker/);
+    assert.deepEqual(await readdir(dir), []);
+    return;
+  }
+  await command;
+  const sample = JSON.parse(await readFile(file, 'utf8'));
+  for (const key of ['memory', 'cpu', 'disk']) assert.ok(snapshotMetric(sample, key));
+  assert.deepEqual(await readdir(dir), ['host-metrics.json']);
 });

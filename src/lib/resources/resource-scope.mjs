@@ -5,12 +5,13 @@ import { cpuProbe, cpuUsage, filesystem, hostDisk, inContainer, memoryProbe, pro
 
 export function snapshotMetric(snapshot, key, now = Date.now()) {
   const age = now - snapshot.timestamp;
-  if (!(age >= 0 && age < 60000)) throw new Error('Expired host snapshot');
+  if (!Number.isSafeInteger(snapshot.timestamp) || !(age >= 0 && age < 60000)) throw new Error('Expired host snapshot');
   const data = snapshot[key];
   if (key === 'cpu') {
     const { cpuCount, usageRatio, loadAvg5, psi } = data;
     return { ...cpuUsage(usageRatio, cpuCount), ...(Number.isFinite(data.psi60) ? { psi60: data.psi60 } : {}), loadAvg5: Number.isFinite(loadAvg5) ? loadAvg5 : null, psi: Number.isFinite(psi) ? psi : null };
   }
+  if (![data.totalBytes, data.usedBytes, data.availableBytes].every(Number.isSafeInteger) || data.usedBytes + data.availableBytes > data.totalBytes) throw new Error('Invalid host storage counters');
   if (key === 'memory' && data.usedBytes + data.availableBytes !== data.totalBytes) throw new Error('Invalid host memory counters');
   return storage(data.totalBytes, data.usedBytes, data.availableBytes);
 }

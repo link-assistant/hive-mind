@@ -45,9 +45,9 @@
     "test": "tests/issue-4461-dependencies.test.mjs"
   },
   ".github/workflows/upstream-agents.yml": {
-    "digest": "91efd4b52192d85ac46e1269",
-    "reason": "Check distribution integrity before CLI tests. Preserve a separate outcome for a failed fetch and require explicit schema fixture review.",
-    "test": "tests/upstream-agents.mjs"
+    "digest": "18d35333a7e71ca5012fea72",
+    "reason": "Exercise actual macOS resource probes alongside Linux coverage. Check distribution integrity before CLI tests, preserve failed fetch outcomes and require explicit schema fixture review. The upstream-agents suite checks the distribution rules.",
+    "test": "tests/resource-scope-4313.test.mjs"
   },
   ".github/workflows/workflows.yml": {
     "digest": "05c1387eddbdee5742a9a5c9",
@@ -520,6 +520,11 @@
     "reason": "Propagate verified Docker start time through status and list.",
     "test": "experiments/issue-4271/start-command-list.mjs",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
+  },
+  "src/host-metrics.mjs": {
+    "digest": "4004a8c049b267b76286f744",
+    "reason": "Each failed probe has an explicit warning. Read counters independently so a partial sample cannot authorize admission for missing metrics. Atomically replace the snapshot and reject container execution.",
+    "test": "tests/resource-scope-4313.test.mjs"
   },
   "src/install-native-codex.mjs": {
     "digest": "6464ec5d67c156b759844a03",
@@ -1353,8 +1358,8 @@
     "test": "tests/issue-3048-cpu-admission.test.mjs"
   },
   "src/lib/resources/resource-scope.mjs": {
-    "digest": "f3552e6fc54f5e6d01ef9164",
-    "reason": "Distinguish host samples, Docker storage and local fallback readings. Missing samples cannot establish admission on a different filesystem.",
+    "digest": "f4534df01dcb267a152a3148",
+    "reason": "Reject expired samples, impossible storage totals and nonnumeric timestamps. Keep host samples and Docker storage separate. Missing evidence from one store cannot authorize admission on the other.",
     "test": "tests/resource-scope-4313.test.mjs"
   },
   "src/lib/resources/system-cleanup-estimates.mjs": {

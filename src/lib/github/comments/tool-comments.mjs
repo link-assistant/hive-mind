@@ -444,7 +444,7 @@ export const readCommentPages = ($, run, submitted = false) =>
   );
 
 const validCommentId = id => (typeof id === 'number' ? Number.isSafeInteger(id) && id > 0 : typeof id === 'string' && /^[1-9]\d*$/.test(id));
-const matchesReceipt = (row, body) => validCommentId(row?.id) && !row.errors && !row.message && typeof row.body === 'string' && row.body.trim() === body.trim();
+const matchesReceipt = (row, body) => validCommentId(row?.id) && !row.errors && !row.error && !row.message && typeof row.body === 'string' && row.body.trim() === body.trim();
 
 // Null permits a single retry of an absent, non-summary POST. Undefined
 // means the readback is inconclusive and must never authorize a mutation.
@@ -549,7 +549,7 @@ const sendTrackedComment = async ({ $, owner, repo, targetNumber, targetType = '
       id = await findPostedComment({ $, apiPath, body: sanitizedBody, since: startedAt, existingCommentId: updating ? existingCommentId : null });
       if (!id) {
         const eof = hasNetworkEof(result.stderr?.toString() || '');
-        return { ok: false, commentId: null, stderr: verifyReceipt ? 'Comment receipt could not be verified' + (eof ? ' (EOF)' : '') : 'Summary receipt could not be verified' };
+        return { ok: false, commentId: null, uncertain: true, stderr: verifyReceipt ? 'Comment receipt could not be verified' + (eof ? ' (EOF)' : '') : 'Summary receipt could not be verified' };
       }
       result = { code: 0, stdout: JSON.stringify({ id }) };
     }
@@ -614,7 +614,7 @@ const sendTrackedComment = async ({ $, owner, repo, targetNumber, targetType = '
  * @param {string} options.bodyFile - absolute path to the comment body file
  * @returns {Promise<{ok: boolean, commentId: string|null, stderr?: string}>}
  */
-export const postTrackedCommentFromFile = async ({ $, owner, repo, targetNumber, targetType = 'pull', bodyFile }) => {
+export const postTrackedCommentFromFile = async ({ $, owner, repo, targetNumber, targetType = 'pull', bodyFile, verifyReceipt = false }) => {
   if (!$) {
     throw new Error('postTrackedCommentFromFile requires a command-stream $ helper');
   }
@@ -628,7 +628,7 @@ export const postTrackedCommentFromFile = async ({ $, owner, repo, targetNumber,
   } catch (err) {
     return { ok: false, commentId: null, stderr: err && err.message ? err.message : String(err) };
   }
-  return postTrackedComment({ $, owner, repo, targetNumber, targetType, body });
+  return postTrackedComment({ $, owner, repo, targetNumber, targetType, body, verifyReceipt });
 };
 
 /**

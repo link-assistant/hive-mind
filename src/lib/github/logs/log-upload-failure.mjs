@@ -17,6 +17,11 @@
  * It also serves multi-part uploads: {@link formatLogLinkLines} lists every part.
  */
 
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { currentHost } from '../../git-hosting/context.mjs';
+import { sanitizeTerminalText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 import { isEphemeralContainer, resolveCiRunUrl } from '../ci/ci-run-url.mjs';
 import { GH_UPLOAD_LOG_FIXED_VERSION, GH_UPLOAD_LOG_LONG_RUN_ISSUE_URL, GH_UPLOAD_LOG_REFUSAL_ISSUE_URL, detectGhUploadLogSanitizerRefusal } from './gh-upload-log-refusal.mjs';
 import { detectExecutionContext } from '../../cli/solve/resource-sampling.mjs';
@@ -184,8 +189,9 @@ ${errorMessage ? buildSessionEndFooter() : sessionEndFooter}`;
  * can succeed; only the repeated report is suppressed.
  */
 const reportedLogUploadFailures = new Map();
+const pendingReports = new Map();
 
-const failureTargetKey = ({ owner, repo, targetType = 'pr', targetNumber }) => `${owner}/${repo}#${targetType}:${targetNumber}`;
+const failureTargetKey = ({ owner, repo, targetType = 'pr', targetNumber }) => `${currentHost().name}:${owner}/${repo}#${targetType}:${targetNumber}`;
 const failureReportKey = ({ logFile, errorMessage }) => `${logFile || ''}\u0000${errorMessage || ''}`;
 
 /**
@@ -212,27 +218,50 @@ export const postLogUploadFailureComment = async ({ $, owner, repo, targetNumber
   const targetKey = failureTargetKey({ owner, repo, targetType, targetNumber });
   const reportKey = failureReportKey(commentParams);
   const earlier = reportedLogUploadFailures.get(targetKey)?.get(reportKey);
+  if (earlier?.uncertain) {
+    await log('  ⚠️  Could not confirm the previous log failure report. Check the target before retrying.');
+    return false;
+  }
   if (earlier) {
     await log(`  ℹ️  The "${LOG_UPLOAD_FAILED_MARKER}" comment for this log is already on ${targetType === 'pr' ? 'the pull request' : 'the issue'}${earlier.commentId ? ` (comment id=${earlier.commentId})` : ''}; not posting it again`);
     return true;
   }
-  const bodyFile = `/tmp/log-upload-failed-comment-${targetType}-${Date.now()}.md`;
+  const key = JSON.stringify([targetKey, reportKey]);
+  if (pendingReports.has(key)) return pendingReports.get(key);
+  const job = publishFailure();
+  pendingReports.set(key, job);
   try {
-    await writeSanitizedPublicationFile(bodyFile, buildLogUploadFailureComment(commentParams));
-    const posted = await postComment({ $, owner, repo, targetNumber, bodyFile });
-    if (posted?.ok) {
-      await log(`  📝 Posted a "${LOG_UPLOAD_FAILED_MARKER}" comment explaining why the log is not attached${posted.commentId ? ` (comment id=${posted.commentId})` : ''}`);
-      if (!reportedLogUploadFailures.has(targetKey)) reportedLogUploadFailures.set(targetKey, new Map());
-      reportedLogUploadFailures.get(targetKey).set(reportKey, { commentId: posted.commentId || null });
-      return true;
-    }
-    await log(`  ❌ Could not post the "${LOG_UPLOAD_FAILED_MARKER}" comment: ${posted?.stderr?.toString() || 'unknown error'}`);
-    return false;
-  } catch (error) {
-    await log(`  ❌ Could not post the "${LOG_UPLOAD_FAILED_MARKER}" comment: ${error.message}`);
-    return false;
+    return await job;
   } finally {
-    const fs = await import('node:fs/promises');
-    await fs.unlink(bodyFile).catch(() => {});
+    pendingReports.delete(key);
+  }
+
+  async function publishFailure() {
+    const bodyFile = join(tmpdir(), 'log-upload-failed-' + randomUUID() + '.md');
+    let created = false;
+    try {
+      await writeSanitizedPublicationFile(bodyFile, buildLogUploadFailureComment(commentParams));
+      created = true;
+      const posted = await postComment({ $, owner, repo, targetNumber, targetType, bodyFile, verifyReceipt: true });
+      const verified = posted?.ok === true && /^[1-9]\d*$/.test(String(posted.commentId));
+      if (verified || posted?.uncertain || posted?.ok) {
+        if (!reportedLogUploadFailures.has(targetKey)) reportedLogUploadFailures.set(targetKey, new Map());
+        reportedLogUploadFailures.get(targetKey).set(reportKey, { commentId: verified ? posted.commentId : null, uncertain: !verified });
+      }
+      if (verified) {
+        await log('  📝 Posted a "' + LOG_UPLOAD_FAILED_MARKER + '" comment explaining why the log is not attached (comment id=' + posted.commentId + ')');
+        return true;
+      }
+      await log('  ❌ Could not post the "' + LOG_UPLOAD_FAILED_MARKER + '" comment: ' + sanitizeTerminalText(posted?.stderr?.toString() || 'unverified reply'));
+      return false;
+    } catch (error) {
+      await log('  ❌ Could not post the "' + LOG_UPLOAD_FAILED_MARKER + '" comment: ' + sanitizeTerminalText(error?.message || 'unknown failure'));
+      return false;
+    } finally {
+      if (created) {
+        const fs = await import('node:fs/promises');
+        await fs.unlink(bodyFile).catch(error => log('  ⚠️  Could not remove temporary failure notice: ' + sanitizeTerminalText(error.message)));
+      }
+    }
   }
 };

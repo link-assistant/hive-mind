@@ -101,7 +101,7 @@ test('a lost upload reply suppresses repeat attempts and unsafe manual replay ad
     if (Array.isArray(first)) return Promise.resolve({ code: 0, stdout: 'public', stderr: '' });
     return async () => {
       if (first?.stdin) posts.push(JSON.parse(first.stdin).body);
-      return { code: 0, stdout: first?.stdin ? '{"id":123}' : 'public', stderr: '' };
+      return { code: 0, stdout: first?.stdin ? JSON.stringify({ id: 123, body: JSON.parse(first.stdin).body }) : 'public', stderr: '' };
     };
   };
   const args = { logFile, targetType: 'pr', targetNumber: 4462, owner: 'example', repo: 'test', $, log: async () => {}, uploadRetryDelaysMs: [], recordResources: async () => {} };

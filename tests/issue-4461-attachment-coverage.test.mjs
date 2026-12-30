@@ -5,6 +5,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { attachLogToGitHub } from '../src/lib/github/index.mjs';
+import { withTarget } from '../src/lib/git-hosting/context.mjs';
+import { postLogUploadFailureComment } from '../src/lib/github/logs/log-upload-failure.mjs';
 import { attachFinalLogIfMissing } from '../src/lib/logging/attach-logs-guarantee.mjs';
 import { isLatestAiWorkAttached, recordAiSessionFinished, recordLogAttached } from '../src/lib/logging/attach-state.mjs';
 
@@ -79,4 +81,22 @@ test('the final safety net covers later sessions and rejects ambiguous success',
     }),
     true
   );
+});
+
+test('failure reports verify the issue receipt separately on each host and never replay a lost reply', async t => {
+  const writes = [];
+  const args = await target(t, () => {});
+  const $ =
+    options =>
+    async (strings, ...values) => {
+      if (!values.includes('POST')) return { code: 0, stdout: '[[]]' };
+      writes.push(values[0]);
+      return { code: 0, stdout: JSON.stringify({ id: 41, body: writes.length === 1 ? 'stale' : JSON.parse(options.stdin).body }) };
+    };
+  const send = provider => withTarget({ provider }, () => postLogUploadFailureComment({ ...args, $, targetType: 'issue', logSizeBytes: 8000, failureReason: 'Upload failed' }));
+  assert.deepEqual(await Promise.all([send('gitlab'), send('gitlab')]), [false, false]);
+  assert.equal(await send('gitlab'), false);
+  assert.equal(writes.length, 1);
+  assert.equal(await send('bitbucket'), true);
+  assert.deepEqual(writes, ['repos/example/project/issues/1/comments', 'repos/example/project/issues/1/comments']);
 });

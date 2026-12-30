@@ -1236,6 +1236,11 @@
     "reason": "Malformed snapshots yield no previous samples. Only bounded sanitized history is retained for diagnosis and cannot establish active authorization.",
     "test": "tests/issue-4461-limits.test.mjs"
   },
+  "src/lib/limits/subscription-error.mjs": {
+    "digest": "4f00bafb9591f9bd4aea2512",
+    "reason": "Unserializable diagnostics carry no textual evidence. Preserve structured access codes, distinguish generic login failures from provider-confirmed holds and avoid classifying transient authentication wording as a permanent denial.",
+    "test": "tests/claude-organization-hold-4286.test.mjs"
+  },
   "src/lib/limits/subscription.mjs": {
     "digest": "05686c5d2860b6047f231d3d",
     "reason": "Trust a Claude profile only after verifying identity and a nonempty account or organization without an error envelope. Codex stored claims are metadata only and a storage failure must remain visible.",

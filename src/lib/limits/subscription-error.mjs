@@ -238,9 +238,11 @@ const toText = value => {
   if (typeof value?.error?.message === 'string') return value.error.message;
   if (typeof value?.message === 'string') return value.message;
   try {
-    return JSON.stringify(value);
+    return JSON.stringify(value) ?? '';
   } catch {
-    return String(value);
+    // Cyclic provider diagnostics can also lack a string conversion. Keep
+    // the structured error code available without guessing a text match.
+    return '';
   }
 };
 

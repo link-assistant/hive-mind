@@ -8,8 +8,8 @@
     "removeWhen": "Verify the pinned base restarts a committed snapshot unaided and preserves live owners."
   },
   "scripts/check-upstream-agents.mjs": {
-    "digest": "1426028e9b1481c01d83d541",
-    "reason": "Reject direct and indirect CLI writes, Docker overlays, source builds and replacements. Preserve the exact external image adapter destination. Lock inspection rejects unreviewed installation scripts, aliases and untrusted sources.",
+    "digest": "013e716f84c7af20f71ae067",
+    "reason": "Reject direct and indirect CLI writes, source builds, Docker overlays and manifest substitutions even outside locked packages. Preserve stock reads and separate adapters. Lock inspection also rejects unreviewed install scripts and aliases.",
     "localPolicy": true,
     "test": "tests/upstream-agents.mjs"
   },

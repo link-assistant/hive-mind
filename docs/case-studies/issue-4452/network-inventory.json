@@ -56,7 +56,7 @@
   "scripts/check-release-needed.mjs": "7c30b6148c9d879e dependency=1 package=1 process=3",
   "scripts/check-source-layout.mjs": "e5cdbb010a022007 dependency=3",
   "scripts/check-tracked-files.mjs": "2f80cd9b3ab90cd5 dependency=2 process=3",
-  "scripts/check-upstream-agents.mjs": "bbefb678684a5b04 agent=2 attachment=2 dependency=5 git=2 http=1 image=1 package=4 process=4",
+  "scripts/check-upstream-agents.mjs": "6c67cf0e94c96b6e agent=2 attachment=2 dependency=5 git=2 http=1 image=1 package=5 process=4",
   "scripts/check-version.mjs": "ff9f5ea1f17d8df2 dependency=1 http=2 package=1 process=4",
   "scripts/check-web-archive.mjs": "20bb945ef13f8829 dependency=3 http=2 process=3",
   "scripts/create-manifest-list.sh": "6de2e261a53d1170 attachment=1 image=3",

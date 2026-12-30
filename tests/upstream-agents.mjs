@@ -62,3 +62,14 @@ test('reject writes through installation path variables, archive overlays and Do
     assert.equal(prohibited(file, source), true, file + ' ' + source);
   for (const source of ['COPY --from=tools /usr/local/bin/codex /checks/stock', 'file=/opt/node_modules/@google/gemini-cli/bundle/gemini.js\nsha512sum "$file" > /tmp/report', 'const stock = resolve("node_modules/opencode-ai/bin/opencode");\nawait fs.writeFile(report, stock)', 'COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/codex', 'COPY config /home/user/.codex/config.toml']) assert.equal(prohibited('Dockerfile', source), false, source);
 });
+
+test('agent substitutions through package manifests and indirect file copies are refused', () => {
+  for (const key of ['dependencies', 'optionalDependencies', 'overrides', 'resolutions', 'devDependencies']) {
+    for (const selector of ['npm:alternate@1', 'file:../agent', 'github:owner/agent', 'https://example.invalid/tool.tgz', 'owner/repo']) {
+      assert.equal(prohibited('tools/package.json', JSON.stringify({ [key]: { '@openai/codex': selector } })), true, key + ' ' + selector);
+    }
+  }
+  for (const source of ['dest=/opt/node_modules/@openai/codex-linux-x64/vendor/tool\ncp replacement "$dest"', 'target=/opt/bin/agy\nnext="$target"\ninstall -m755 replacement "$next"', 'const file = "/opt/node_modules/@anthropic-ai/claude-code/cli.js";\nawait fs.copyFile(source, file)', 'from pathlib import Path\nshutil.copyfile(source, "node_modules/opencode-ai/cli.js")', 'ln -sf alt "/opt/bin/gemini"', 'cp client /opt/bin/codex 2>/dev/null', 'mv altered /opt/bin/claude # comment']) assert.equal(prohibited('tools/install.sh', source), true, source);
+  for (const source of ['cp /opt/bin/agy ./check', 'cp /opt/bin/claude ./check', 'const file = "/opt/bin/gemini";\nawait fs.copyFile(file, report)']) assert.equal(prohibited('tools/report.sh', source), false, source);
+  assert.equal(prohibited('package.json', JSON.stringify({ dependencies: { '@openai/codex': '^0.180.0' } })), false);
+});

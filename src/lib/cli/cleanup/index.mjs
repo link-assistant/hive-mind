@@ -326,7 +326,7 @@ export function classifyEntries(entries, ctx) {
     // PR and session id — issue #1927 review: "also for non active tasks to
     // which pull request and to which session it was belonging."
     const session = activeTask ? null : folderMatchesActiveTask(gitInfo, sessionMatchers);
-    const record = { name: entry.name, path: entry.path, size: entry.size ?? null, reason, gitInfo, activeTask, session };
+    const record = { name: entry.name, path: entry.path, identity: entry.identity, size: entry.size ?? null, reason, gitInfo, activeTask, session };
     if (action === 'remove') remove.push(record);
     else keep.push(record);
   }

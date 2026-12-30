@@ -388,7 +388,7 @@
   "src/lib/cli/arguments.mjs": "f8c2896e15f4ac29 dependency=1",
   "src/lib/cli/cleanup/active-tasks.mjs": "6dab980db95b8304 dependency=3 image=5 process=2",
   "src/lib/cli/cleanup/index.mjs": "96d6a04f91f32d22 agent=2 attachment=3 bot=1 dependency=1 git=2 hosting=3 image=22 manager=13 process=1",
-  "src/lib/cli/cleanup/os.mjs": "e686f96432666845 dependency=3 git=1 http=1 image=21 manager=9 package=2",
+  "src/lib/cli/cleanup/os.mjs": "1813b773971af92c dependency=3 git=1 http=1 image=21 manager=10 package=2",
   "src/lib/cli/fix/all.mjs": "5c56dc3c307a3ce1 attachment=3 checks=8 process=3",
   "src/lib/cli/fix/applied-upgrades.mjs": "40b634740fc08972 hosting=3 http=2 process=2",
   "src/lib/cli/fix/args.mjs": "d02de32466a8f864 checks=3",

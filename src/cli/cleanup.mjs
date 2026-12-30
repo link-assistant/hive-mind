@@ -293,7 +293,8 @@ async function main() {
   await log(`🔍 Found ${entries.length} entries under ${tempRoot}`);
 
   // 2. Gather signals for active-task detection.
-  const heldPaths = listProcessHeldPaths(tempRoot);
+  const reportIncomplete = () => log('⚠️  Cannot verify running processes. Keeping temporary entries.', { level: 'warn' });
+  const heldPaths = await listProcessHeldPaths(tempRoot, entries, reportIncomplete);
   await vlog(`Process-held paths: ${[...heldPaths].join(', ') || '(none)'}`);
 
   // Enumerate every start-command session once (active AND finished) so we can
@@ -460,8 +461,9 @@ async function main() {
       await log('\n🗑️  Deleting...');
       let deleted = 0;
       let failed = 0;
+      const nowHeld = await listProcessHeldPaths(tempRoot, classified.remove, reportIncomplete);
       for (const item of classified.remove) {
-        const ok = await removePath(item.path, { keepDirty: options.keepDirty, requireCheckout: Boolean(item.gitInfo) });
+        const ok = !nowHeld.has(item.path) && (await removePath(item.path, { expected: item.identity, keepDirty: options.keepDirty, requireCheckout: Boolean(item.gitInfo) }));
         if (ok) {
           deleted++;
           await vlog(`   removed ${item.path}`);

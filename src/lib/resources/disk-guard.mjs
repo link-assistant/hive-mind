@@ -1,4 +1,5 @@
-import { workspaceRemovalBlocker } from '../workspace/removal.mjs';
+import { DEFAULT_PROTECTED_NAMES, SYSTEM_PROTECTED_PATTERNS } from '../cli/cleanup/index.mjs';
+import { workspaceRemovalBlocker, sameEntry, verifyRemoval } from '../workspace/removal.mjs';
 /**
  * Disk-space guard for solver workspaces (issue #2160).
  *
@@ -86,41 +87,56 @@ export const listSolverWorkspaces = async ({ tmpRoot = DEFAULT_TMP_ROOT, fileSys
     const workspacePath = path.join(tmpRoot, name);
     let stats;
     try {
-      stats = await fileSystem.stat(workspacePath);
+      stats = await fileSystem.lstat(workspacePath);
     } catch {
       continue;
     }
     if (typeof stats.isDirectory === 'function' && !stats.isDirectory()) continue;
-    workspaces.push({ path: workspacePath, name, mtimeMs: Number(stats.mtimeMs) || 0 });
+    workspaces.push({ path: workspacePath, name, identity: stats, mtimeMs: Number(stats.mtimeMs) || 0 });
   }
   return workspaces.sort((a, b) => a.mtimeMs - b.mtimeMs);
 };
 
 /**
- * Workspaces that a live process is currently sitting in. The AI tool runs with its workspace as
+ * Workspaces that a live process has open or is currently sitting in. The AI tool runs with its workspace as
  * cwd, so /proc/<pid>/cwd is an authoritative "do not touch" signal on Linux. When /proc cannot be
  * read (macOS, restricted container) every workspace is reported as busy — refusing to guess is the
  * only safe answer, since deleting a live workspace would destroy real work.
  */
-export const findBusySolverWorkspaces = async ({ workspaces = [], procRoot = '/proc', fileSystem = fsPromises } = {}) => {
+export const findBusySolverWorkspaces = async ({ workspaces = [], procRoot = '/proc', fileSystem = fsPromises, onIncomplete } = {}) => {
   if (!workspaces.length) return new Set();
   let pids;
   try {
     pids = (await fileSystem.readdir(procRoot)).map(entry => (typeof entry === 'string' ? entry : entry.name)).filter(name => /^\d+$/.test(name));
-  } catch {
+  } catch (error) {
+    await onIncomplete?.(error);
     return new Set(workspaces.map(workspace => workspace.path));
   }
-  const cwds = [];
+  const candidates = new Set(workspaces.map(item => item.path));
+  const busy = new Set();
+  const record = async link => {
+    try {
+      let target = String(await fileSystem.readlink(link));
+      if (!path.isAbsolute(target)) return;
+      while (target !== path.dirname(target)) {
+        if (candidates.has(target)) busy.add(target);
+        target = path.dirname(target);
+      }
+    } catch (error) {
+      if (!['ENOENT', 'ESRCH'].includes(error.code)) throw error;
+    }
+  };
   for (const pid of pids) {
     try {
-      cwds.push(String(await fileSystem.readlink(path.join(procRoot, pid, 'cwd'))));
+      await record(path.join(procRoot, pid, 'cwd'));
+      const fdRoot = path.join(procRoot, pid, 'fd');
+      for (const fd of await fileSystem.readdir(fdRoot)) await record(path.join(fdRoot, fd));
     } catch (error) {
-      if (!['ENOENT', 'ESRCH'].includes(error.code)) return new Set(workspaces.map(workspace => workspace.path));
+      if (!['ENOENT', 'ESRCH'].includes(error.code)) {
+        await onIncomplete?.(error);
+        return candidates;
+      }
     }
-  }
-  const busy = new Set();
-  for (const workspace of workspaces) {
-    if (cwds.some(cwd => cwd === workspace.path || cwd.startsWith(`${workspace.path}/`))) busy.add(workspace.path);
   }
   return busy;
 };
@@ -159,7 +175,7 @@ export const listCleanableTempEntries = async ({ roots = ['/tmp', '/var/tmp'], p
   }
   const busy = await findBusySolverWorkspaces({ workspaces: candidates, procRoot, fileSystem });
   for (const candidate of candidates) {
-    const isProtected = protectedSet.has(candidate.path) || Array.from(protectedSet).some(protectedPath => protectedPath.startsWith(`${candidate.path}/`));
+    const isProtected = DEFAULT_PROTECTED_NAMES.includes(candidate.name) || SYSTEM_PROTECTED_PATTERNS.some(pattern => pattern.test(candidate.name)) || protectedSet.has(candidate.path) || Array.from(protectedSet).some(protectedPath => protectedPath.startsWith(`${candidate.path}/`));
     if (isProtected) {
       keep.push({ path: candidate.path, reason: 'protected' });
       continue;
@@ -217,7 +233,9 @@ export const reclaimSolverWorkspaces = async ({ requiredMB = 0, tmpRoot = DEFAUL
       continue;
     }
     try {
+      if (!sameEntry(workspace.identity, await fileSystem.lstat(workspace.path))) throw new Error('Workspace changed since inventory');
       await remove(workspace.path);
+      await verifyRemoval(workspace.path, fileSystem);
       removed.push(workspace.path);
       await log(`   🧹 Reclaimed idle solver workspace: ${workspace.path}`);
     } catch (error) {

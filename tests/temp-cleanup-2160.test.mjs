@@ -50,6 +50,7 @@ const test = async (name, fn) => {
 const fakeSystem = ({ dirs = {}, cwds = {} }) => ({
   readdir: async dir => {
     if (dir === '/proc') return Object.keys(cwds);
+    if (dir.endsWith('/fd')) return [];
     if (Object.prototype.hasOwnProperty.call(dirs, dir)) return dirs[dir];
     throw new Error(`ENOENT: ${dir}`);
   },
@@ -58,7 +59,8 @@ const fakeSystem = ({ dirs = {}, cwds = {} }) => ({
     if (cwds[pid]) return cwds[pid];
     throw new Error(`ENOENT: ${link}`);
   },
-  lstat: async () => {
+  lstat: async target => {
+    if (!target.endsWith('/.git')) return { dev: 1, ino: 1, ctimeMs: 0, isDirectory: () => false, isFile: () => true };
     throw Object.assign(new Error('no Git metadata'), { code: 'ENOENT' });
   },
   stat: async () => ({ isDirectory: () => true, mtimeMs: 0 }),

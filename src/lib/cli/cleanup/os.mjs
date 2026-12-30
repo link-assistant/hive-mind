@@ -1,4 +1,6 @@
-import { workspaceRemovalBlocker } from '../../workspace/removal.mjs';
+import { workspaceRemovalBlocker, sameEntry, verifyRemoval } from '../../workspace/removal.mjs';
+import { workspaceGitEnvironment } from '../../../recovery/workspace.mjs';
+import { findBusySolverWorkspaces } from '../../resources/disk-guard.mjs';
 import { buildUrl } from '../../git-hosting/hosts.mjs';
 /**
  * OS-interaction layer for the `hive-cleanup` command (issue #1848).
@@ -43,24 +45,12 @@ export function getTempRoot() {
  * @returns {Array<{name: string, path: string, isDirectory: boolean}>}
  */
 export function listTempEntries(tempRoot) {
-  let dirents;
-  try {
-    dirents = fs.readdirSync(tempRoot, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-  return dirents.map(d => {
-    const full = path.join(tempRoot, d.name);
-    let isDirectory = d.isDirectory();
-    // Resolve symlinks defensively (don't follow into them for deletion though).
-    if (d.isSymbolicLink()) {
-      try {
-        isDirectory = fs.statSync(full).isDirectory();
-      } catch {
-        isDirectory = false;
-      }
-    }
-    return { name: d.name, path: full, isDirectory };
+  return fs.readdirSync(tempRoot).flatMap(name => {
+    const full = path.join(tempRoot, name);
+    const stat = fs.lstatSync(full, { throwIfNoEntry: false });
+    if (!stat) return [];
+    const { dev, ino, ctimeMs } = stat;
+    return [{ name, path: full, isDirectory: stat.isDirectory(), identity: { dev, ino, ctimeMs } }];
   });
 }
 
@@ -91,13 +81,12 @@ export async function getPathSize(targetPath) {
  * @returns {Promise<{branch: string|null, remotes: Array<{owner, repo, url}>, dirty: boolean}|null>}
  */
 export async function readFolderGitInfo(dir) {
-  // Cheap check: is it a git work tree?
-  const isRepo = await tryExecAsync('git', ['-C', dir, 'rev-parse', '--is-inside-work-tree']);
+  const git = (...args) => tryExecAsync('git', ['-C', dir, ...args], { env: workspaceGitEnvironment() });
+  const isRepo = await git('rev-parse', '--is-inside-work-tree');
   if (isRepo !== 'true') return (await workspaceRemovalBlocker(dir)) ? { branch: null, remotes: [], dirty: true } : null;
-
-  const branch = (await tryExecAsync('git', ['-C', dir, 'branch', '--show-current'])) || null;
-
-  const remotesRaw = (await tryExecAsync('git', ['-C', dir, 'remote', '-v'])) || '';
+  const branch = await git('branch', '--show-current');
+  const remotesRaw = await git('remote', '-v');
+  if (branch === null || remotesRaw === null) return { branch: branch || null, remotes: [], dirty: true };
   const remotes = [];
   const seen = new Set();
   for (const line of remotesRaw.split('\n')) {
@@ -114,57 +103,12 @@ export async function readFolderGitInfo(dir) {
   }
 
   const dirty = Boolean(await workspaceRemovalBlocker(dir, { requireCheckout: true }));
-  return { branch, remotes, dirty };
+  return { branch: branch || null, remotes, dirty };
 }
 
-/**
- * Scan /proc to find paths under tempRoot that are the cwd of, or an open fd /
- * mapped file of, a running process. Linux-only; returns an empty set elsewhere.
- *
- * @param {string} tempRoot
- * @returns {Set<string>} absolute top-level entry paths under tempRoot
- */
-export function listProcessHeldPaths(tempRoot) {
-  const held = new Set();
-  let pids;
-  try {
-    pids = fs.readdirSync('/proc').filter(name => /^\d+$/.test(name));
-  } catch {
-    return held; // Not Linux / no procfs.
-  }
-
-  const normalizedRoot = tempRoot.endsWith(path.sep) ? tempRoot : tempRoot + path.sep;
-  const recordIfUnderRoot = target => {
-    if (!target) return;
-    if (target === tempRoot || target.startsWith(normalizedRoot)) {
-      // Reduce to the top-level entry directly under tempRoot.
-      const rest = target.slice(normalizedRoot.length);
-      const first = rest.split(path.sep)[0];
-      if (first) held.add(path.join(tempRoot, first));
-    }
-  };
-
-  for (const pid of pids) {
-    // cwd of the process (covers git/claude children that chdir into the clone).
-    try {
-      recordIfUnderRoot(fs.readlinkSync(`/proc/${pid}/cwd`));
-    } catch {
-      /* process gone or permission denied */
-    }
-    // open file descriptors.
-    try {
-      for (const fd of fs.readdirSync(`/proc/${pid}/fd`)) {
-        try {
-          recordIfUnderRoot(fs.readlinkSync(`/proc/${pid}/fd/${fd}`));
-        } catch {
-          /* fd vanished */
-        }
-      }
-    } catch {
-      /* no fd dir / permission */
-    }
-  }
-  return held;
+// Use the same process evidence for preview and confirmation as the disk guard.
+export function listProcessHeldPaths(tempRoot, entries = listTempEntries(tempRoot), onIncomplete) {
+  return findBusySolverWorkspaces({ workspaces: entries, onIncomplete });
 }
 
 function parseProcStat(raw) {
@@ -588,15 +532,17 @@ export function signalOrphanedAgentTrees(report, options = {}) {
  * @param {string} targetPath
  * @returns {Promise<boolean>}
  */
-export async function removePath(targetPath, { keepDirty = true, requireCheckout = false } = {}) {
+export async function removePath(targetPath, { keepDirty = true, requireCheckout = false, expected } = {}) {
   try {
     const initial = await fs.promises.lstat(targetPath);
+    if (expected && !sameEntry(expected, initial)) return false;
     if (requireCheckout && !initial.isDirectory()) return false;
     if (initial.isDirectory() && (await evidencePending(targetPath))) return false;
     if (initial.isDirectory() && (await workspaceRemovalBlocker(targetPath, { requireCheckout, keepDirty }))) return false;
     const current = await fs.promises.lstat(targetPath);
-    if (current.dev !== initial.dev || current.ino !== initial.ino || current.ctimeMs !== initial.ctimeMs) return false;
+    if (!sameEntry(initial, current)) return false;
     await fs.promises.rm(targetPath, { recursive: true, force: true });
+    await verifyRemoval(targetPath);
     return true;
   } catch {
     return false;

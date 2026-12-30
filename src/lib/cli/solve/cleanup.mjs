@@ -1,4 +1,4 @@
-import { workspaceRemovalBlocker } from '../../workspace/removal.mjs';
+import { workspaceRemovalBlocker, verifyRemoval } from '../../workspace/removal.mjs';
 /**
  * Success-path cleanup for the solve command: the workspace, orphaned agent
  * snapshot stores (#2186) and superseded docker images (#2187).
@@ -133,6 +133,7 @@ export const cleanupTempDirectory = async (tempDir, argv, limitReached, { pauseM
     try {
       process.stdout.write('\n🧹 Cleaning up...');
       await fs.rm(tempDir, { recursive: true, force: true });
+      await verifyRemoval(tempDir);
       await log(' ✅');
     } catch (cleanupError) {
       reportError(cleanupError, {

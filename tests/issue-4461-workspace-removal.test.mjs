@@ -3,11 +3,11 @@ import { prepareRecoveryWorkspace, isRecoveryWorkspaceBlocked } from '../src/rec
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findBusySolverWorkspaces, listCleanableTempEntries, reclaimSolverWorkspaces } from '../src/lib/resources/disk-guard.mjs';
-import { readFolderGitInfo, removePath } from '../src/lib/cli/cleanup/os.mjs';
+import { listTempEntries, readFolderGitInfo, removePath } from '../src/lib/cli/cleanup/os.mjs';
 import { cleanupTempDirectory } from '../src/lib/cli/solve/cleanup.mjs';
 
 async function fixture(t) {
@@ -24,7 +24,7 @@ async function fixture(t) {
   git('add', '.');
   git('commit', '-qm', 'original');
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-  const reclaim = () => reclaimSolverWorkspaces({ tmpRoot: root, procRoot, minIdleMs: 0, requiredMB: 100, getFreeMB: async () => 1, remove: async () => {} });
+  const reclaim = (remove = async () => {}) => reclaimSolverWorkspaces({ tmpRoot: root, procRoot, minIdleMs: 0, requiredMB: 100, getFreeMB: async () => 1, remove });
   const enumerate = () => listCleanableTempEntries({ roots: [root], procRoot });
   return { dir, git, reclaim, enumerate, root };
 }
@@ -46,7 +46,7 @@ test('an inaccessible process cwd cannot prove workspace idleness', async () => 
 });
 test('disk pressure and bulk cleanup retain local changes, nested repositories, pending evidence and uncertain Git reads', async t => {
   const { dir, git, reclaim, enumerate } = await fixture(t);
-  assert.deepEqual((await reclaim()).removed, [dir]);
+  assert.equal((await reclaim()).skipped[0]?.reason, 'remove_failed');
   assert.ok((await enumerate()).remove.includes(dir));
   for (const file of ['untracked', '.git/index.lock', '.git/hive-mind-pending-evidence', 'ignored/.git']) {
     await mkdir(join(dir, 'ignored'), { recursive: true });
@@ -168,3 +168,29 @@ for (const flag of ['--assume-unchanged', '--skip-worktree']) {
     assert.equal(await readFile(join(dir, 'work'), 'utf8'), 'invisible');
   });
 }
+
+test('idle workspace reclaim reports success only after confirmed removal', async t => {
+  const { dir, reclaim } = await fixture(t);
+  const result = await reclaim(path => rm(path, { recursive: true }));
+  assert.deepEqual(result.removed, [dir]);
+});
+
+test('confirmation cannot be reused to delete a replacement at the same path', async t => {
+  const { root, dir } = await fixture(t);
+  const item = listTempEntries(root).find(entry => entry.path === dir);
+  await rename(dir, dir + '-old');
+  await mkdir(dir);
+  assert.equal(await removePath(dir, { expected: item.identity }), false);
+});
+
+test('open descriptors, system files and launcher logs survive automatic cleanup', async t => {
+  const { dir, root, enumerate, reclaim } = await fixture(t);
+  await mkdir(join(root, 'start-command'));
+  await mkdir(join(root, 'systemd-private-example'));
+  const pid = join(root, 'proc', '42');
+  await mkdir(join(pid, 'fd'), { recursive: true });
+  await symlink('/', join(pid, 'cwd'));
+  await symlink(join(dir, 'work'), join(pid, 'fd', '7'));
+  assert.deepEqual((await enumerate()).keep.map(item => item.path).sort(), [dir, join(root, 'start-command'), join(root, 'systemd-private-example')]);
+  assert.equal((await reclaim()).skipped[0].reason, 'process_cwd');
+});

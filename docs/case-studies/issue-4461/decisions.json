@@ -389,9 +389,9 @@
     "test": "tests/issue-4091-unstarted-ci-runs.test.mjs"
   },
   "src/cli/cleanup.mjs": {
-    "digest": "b354f75c406cbab35d3818ab",
-    "reason": "Cleanup passes the original checkout classification and user dirty override through confirmation, rechecks publication markers and records failed removals separately. Dry runs and cancelled prompts never authorize deletion. Pass the entire Docker selection to removal. An uncertain removal warns with the task identity and is excluded from the success count. Recheck the project record and snapshot directory after user confirmation. Warn when the list is partial or removal unverified.",
-    "test": "tests/issue-4461-agent-store.test.mjs"
+    "digest": "aa63ebed66fbc4a4b1ca9a12",
+    "reason": "Cleanup passes the original checkout classification and user dirty override through confirmation, rechecks publication markers and records failed removals separately. Dry runs and cancelled prompts never authorize deletion. Pass the entire Docker selection to removal. An uncertain removal warns with the task identity and is excluded from the success count. Recheck the project record and snapshot directory after user confirmation. Warn when the list is partial or removal unverified. Cleanup repeats the process inventory after confirmation and supplies the original identity to removal. Incomplete process evidence retains the entries with a warning.",
+    "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
   "src/cli/fix.mjs": {
     "digest": "e6a862c0107c5d29e5802bec",
@@ -896,12 +896,12 @@
   },
   "src/lib/cli/cleanup/index.mjs": {
     "digest": "5ea8a7e6294588d4cef1ce26",
-    "reason": "Docker selection requires an exited full ID and Docker exit evidence. Stale successful session records cannot select created tasks. Explicit all mode still includes failed exits for preservation checks.",
-    "test": "tests/issue-4461-selective-cleanup.test.mjs"
+    "reason": "Docker selection requires an exited full ID and Docker exit evidence. Stale successful session records cannot select created tasks. Explicit all mode still includes failed exits for preservation checks. Carry the directory entry identity through classification so a confirmation cannot authorize its replacement.",
+    "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
   "src/lib/cli/cleanup/os.mjs": {
-    "digest": "b4bb06b36e30a7424cdc744a",
-    "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup. Recompute checkout protection before removal. A failed Git read, detached unpublished work and pending publication must survive default cleanup. Explicit dirty override still respects retained evidence. Read full IDs and verify unchanged stopped execution around diff. Recheck retention and require a matching non-forced removal receipt. Preserve task and resumed names during system prune. Permit the explicit dirty override for the selected checkout but keep nested repositories and pending evidence.",
+    "digest": "215d58fc1d5e5ef6c9356330",
+    "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup. Recompute checkout protection before removal. A failed Git read, detached unpublished work and pending publication must survive default cleanup. Explicit dirty override still respects retained evidence. Read full IDs and verify unchanged stopped execution around diff. Recheck retention and require a matching non-forced removal receipt. Preserve task and resumed names during system prune. Permit the explicit dirty override for the selected checkout but keep nested repositories and pending evidence. Read metadata without following entry symlinks or inheriting Git hook variables. Reject replacement before deletion. Unreadable process state, Git reads or missing removal evidence retain a warning or failure.",
     "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
   "src/lib/cli/fix/all.mjs": {
@@ -941,7 +941,7 @@
   },
   "src/lib/cli/solve/cleanup.mjs": {
     "digest": "6c0e46de61d17a354b8a21ef",
-    "reason": "Solve reports unavailable Docker inventory and unconfirmed removal without claiming bytes freed or changing task status. Cache pruning and snapshot cleanup errors remain diagnostic. Pause-marker access and checkout preservation need separate checks. An absent pause marker is insufficient to delete an uncertain checkout. Retain edits, local commits, blocked recovery and metadata failures, including inaccessible shutdown markers.",
+    "reason": "Solve reports unavailable Docker inventory and unconfirmed removal without claiming bytes freed or changing task status. Cache pruning and snapshot cleanup errors remain diagnostic. Pause-marker access and checkout preservation need separate checks. An absent pause marker is insufficient to delete an uncertain checkout. Retain edits, local commits, blocked recovery and metadata failures, including inaccessible shutdown markers. Verify disappearance by lstat before logging successful workspace removal. Probe failure remains a cleanup warning.",
     "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
   "src/lib/cli/solve/config.mjs": {
@@ -1669,8 +1669,8 @@
     "test": "tests/recovery-branch-restore-4079.test.mjs"
   },
   "src/lib/resources/disk-guard.mjs": {
-    "digest": "81e913eaf15ac65ee7b9f940",
-    "reason": "Low disk is a deferral, image cleanup is opt-in. Report missing inventory and unconfirmed deletions, remeasure free space independently before admission. Workspace reclamation requires separate preservation checks. Unknown process ownership, unpublished checkout history and pending evidence now veto idle and bulk reclamation. Stop automatic workspace removal when measurements are lost.",
+    "digest": "4858aef4729167bf8b675bb4",
+    "reason": "Low disk is a deferral, image cleanup is opt-in. Report missing inventory and unconfirmed deletions, remeasure free space independently before admission. Workspace reclamation requires separate preservation checks. Unknown process ownership, unpublished checkout history and pending evidence now veto idle and bulk reclamation. Stop automatic workspace removal when measurements are lost. Check open descriptors as well as working directories. Preserve system and launcher entries. Reject changed workspace identities and withhold a reclaim receipt until lstat proves absence.",
     "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
   "src/lib/resources/reclaimable-space.mjs": {
@@ -2269,8 +2269,8 @@
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/workspace/removal.mjs": {
-    "digest": "bd34acb149790f018af4a46b",
-    "reason": "Checkout deletion requires readable metadata, no pending publications, recovery blockers, nested checkouts or local changes, and no commits outside local remote-tracking history including detached and recovery refs. Git and filesystem failures retain the directory. Local tracking refs cannot establish current hosting state. Share recovery's isolated Git environment so parent hook settings cannot redirect the pre-removal checks. Inspect even non-checkout parents for nested or bare repositories and retained publications. Failures of find or the streamed index flag check keep the directory.",
+    "digest": "b1a45e067cc7c6ac88701fa1",
+    "reason": "Checkout deletion requires readable metadata, no pending publications, recovery blockers, nested checkouts or local changes, and no commits outside local remote-tracking history including detached and recovery refs. Git and filesystem failures retain the directory. Local tracking refs cannot establish current hosting state. Share recovery's isolated Git environment so parent hook settings cannot redirect the pre-removal checks. Inspect even non-checkout parents for nested or bare repositories and retained publications. Failures of find or the streamed index flag check keep the directory. Compare device, inode and change time with the preview. Only ENOENT confirms disappearance.",
     "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
   "src/lib/workspace/workspace-cache-prune.mjs": {

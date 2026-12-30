@@ -63,18 +63,26 @@ export async function workspaceRemovalBlocker(root, { fileSystem = fs, requireCh
     });
     if (!metadata && requireCheckout && keepDirty) return unavailable;
     const initial = await fileSystem.lstat(root).catch(missing);
-    if (!initial) return requireCheckout ? unavailable : null;
+    if (!initial) return unavailable;
     if (!initial.isDirectory()) return !requireCheckout && initial.isFile() ? null : unavailable;
     if (process.getuid && initial.uid !== process.getuid()) return unavailable;
-    if (await containsRepository(root, Boolean(metadata))) return 'nested checkout or retained evidence';
+    if ((metadata || (await fileSystem.readdir(root)).length) && (await containsRepository(root, Boolean(metadata)))) return 'nested checkout or retained evidence';
     if (metadata && keepDirty) {
       const reason = await checkRepository(root, metadata);
       if (reason) return reason;
     }
     const current = await fileSystem.lstat(root);
-    if (initial.dev !== current.dev || initial.ino !== current.ino || initial.ctimeMs !== current.ctimeMs) return unavailable;
+    if (!sameEntry(initial, current)) return unavailable;
     return null;
   } catch (error) {
     return unavailable + (typeof error.code === 'string' && /^[A-Z0-9_]+$/.test(error.code) ? ' (' + error.code + ')' : '');
   }
+}
+
+export function sameEntry(expected, current) {
+  return expected?.dev === current.dev && expected.ino === current.ino && expected.ctimeMs === current.ctimeMs;
+}
+
+export async function verifyRemoval(path, fileSystem = fs) {
+  if (await fileSystem.lstat(path).catch(missing)) throw new Error('Entry still present after removal');
 }

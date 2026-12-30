@@ -2922,8 +2922,8 @@
     "test": "tests/issue-4461-hive-evidence.test.mjs"
   },
   "src/lib/github/index.mjs": {
-    "digest": "1b1500aea519705a8291d29a",
-    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports. Suppress repeat publication on an uncertain receipt across multiple pending log targets. Report lack of evidence even when the uploader exited zero. Capture the host, work generation and usage before the first await. Share simultaneous requests and require a matching comment receipt or authenticated readback. A missing receipt cannot authorize another POST.",
+    "digest": "a054f0f630e95237c4348887",
+    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports. Suppress repeat publication on an uncertain receipt across multiple pending log targets. Report lack of evidence even when the uploader exited zero. Capture the host, work generation and usage before the first await. Share simultaneous requests and require a matching comment receipt or authenticated readback. A missing receipt cannot authorize another POST. Issue and PR views also reject interrupted, mismatched or malformed records before routing. Unknown visibility preserves work and supplies no publication evidence.",
     "test": "tests/issue-4461-attachment-coverage.test.mjs"
   },
   "src/lib/github/issue-branch.mjs": {
@@ -3013,7 +3013,7 @@
   },
   "src/lib/github/logs/visibility.mjs": {
     "digest": "5546b0319547c86a1a7b3108",
-    "reason": "A bounded read must return exactly one recognized visibility before public upload is possible. Unknown values stay private.",
+    "reason": "A bounded read must return exactly one recognized visibility before public upload is possible. Unknown values stay private. A bounded public visibility read must complete before publication.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
   },
   "src/lib/github/manager/archive.mjs": {
@@ -3191,6 +3191,11 @@
     "reason": "Keep a bounded tail on truncated capture, publish counters only and preserve interrupted destinations before the next transfer. Propagate cancellation across rate waits.",
     "test": "tests/issue-4461-checkout.test.mjs"
   },
+  "src/lib/github/repositories/fork-access.mjs": {
+    "digest": "80560f50dccd3663e52532ad",
+    "reason": "Direct, resumed and automatically discovered PRs need a verified source project before solving. A missing repository, invalid namespace, denial or revoked collaboration stops before writes. Read-only previews retain their bypass. Bot notices use the shared stop reporter.",
+    "test": "tests/issue-4461-fork-evidence.test.mjs"
+  },
   "src/lib/github/repositories/git-auth-transport.mjs": {
     "digest": "46cd8419cc6604c66df3bfc3",
     "reason": "The Git transport owner appends a host-scoped header only after a bounded complete credential read and a second effective-header check. No raw token diagnostics survive denial. Unavailable login leaves existing Git credentials usable. Setup requires clean absence and verifies the helper after a lost write response instead of repeating the mutation.",
@@ -3201,9 +3206,14 @@
     "reason": "Report cloning while it is in progress. End progress on failure and bound remote output without hiding the final status.",
     "test": "tests/issue-4461-checkout.test.mjs"
   },
+  "src/lib/github/repositories/repository-names.mjs": {
+    "digest": "1186d11f0b732124189aa290",
+    "reason": "Repository routing restricts parsed identities to an unambiguous provider repository. Invalid, deep or conflicting links give no evidence. A requested name is still subject to an authenticated parent read. Only GitHub comparisons ignore case.",
+    "test": "tests/issue-4461-fork-evidence.test.mjs"
+  },
   "src/lib/github/repositories/repository.mjs": {
-    "digest": "75326bb07c8890c4e8f6ec5c",
-    "reason": "Keep the existing guidance for a fork of a fork. Validate the checkout root and HEAD after the bounded transfer and preserve partial work on cancellation or interruption.",
+    "digest": "cc84f57a8a14964b58c3391b",
+    "reason": "Keep the existing guidance for a fork of a fork. Validate the checkout root and HEAD after the bounded transfer and preserve partial work on cancellation or interruption. Deny replacement on unknown identity, failed parent lookup, redirect or incomplete read even with a force flag. Verify the login, provider namespace and fork parent before accepting a new fork. A deletion acknowledgement alone is not a replacement receipt.",
     "localPolicy": true,
     "test": "tests/issue-4461-checkout.test.mjs"
   },
@@ -3739,8 +3749,8 @@
     "test": "tests/issue-4461-diagnostic-inputs.test.mjs"
   },
   "src/lib/runtime/errors/repository-setup-failure.mjs": {
-    "digest": "24580c355a4eef1d5cad53cc",
-    "reason": "Clone and fetch filter progress and sanitize both operation and first/last diagnostic lines. The transient classifier stops checkout on interrupted transfers, leaving retry and checkout verification to repository setup. Permanent missing-ref and fork failures retain the existing fallback.",
+    "digest": "b46630769e7743aee4f1cba4",
+    "reason": "Clone and fetch filter progress and sanitize both operation and first/last diagnostic lines. The transient classifier stops checkout on interrupted transfers, leaving retry and checkout verification to repository setup. Permanent missing-ref and fork failures retain the existing fallback. Interrupted and partial transfers stop before fallback or another mutation, including when exit code is zero.",
     "test": "tests/repository-network-4419.test.mjs"
   },
   "src/lib/runtime/errors/retry-config.mjs": {

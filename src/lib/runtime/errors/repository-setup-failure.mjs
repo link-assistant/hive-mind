@@ -38,6 +38,7 @@ export class RepositorySetupError extends Error {}
 // Throw before later checkout errors can hide a failed network transfer.
 // Keep the existing fallback paths for a missing ref or unavailable fork.
 export function checkSetupTransfer(result, operation) {
+  if (!Number.isInteger(result?.code) || result.signal || result.error || ['stdout', 'stderr'].some(key => (result.captureStatus?.[key] ?? 'complete') !== 'complete')) throw new RepositorySetupError(repositoryFailure(operation, 'Incomplete or interrupted transfer', false));
   if (result.code !== 0 && describeTransientError(result, { truncatedReplyIsTransient: true }).transient) throw new RepositorySetupError(repositoryFailure(operation, result, true));
 }
 

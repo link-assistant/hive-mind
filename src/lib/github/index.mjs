@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { completeGitOutput } from '../git/verified-output.mjs';
 import { readLogVisibility } from './logs/visibility.mjs';
 import { notePublishedLog } from '../../recovery/terminal.mjs';
 import { probeCommand } from '../runtime/probe-deadline.mjs';
@@ -1142,6 +1143,22 @@ export async function fetchProjectIssues(projectNumber, owner, statusFilter) {
 }
 // Re-export batch operations from separate module
 export const batchCheckPullRequestsForIssues = batchCheckPRs;
+// A failed or partial read can still contain a syntactically valid object.
+function viewResult(result, number, fields) {
+  const stdout = result.stdout?.toString() ?? '';
+  const stderr = result.stderr?.toString() ?? '';
+  let data = null;
+  if (completeGitOutput(result) && !stderr.includes('Could not resolve')) {
+    try {
+      const record = JSON.parse(stdout);
+      const checkNumber = fields.split(',').includes('number') || record?.number !== undefined;
+      if (record && typeof record === 'object' && !Array.isArray(record) && Object.keys(record).length && record.error == null && (record.errors == null || (Array.isArray(record.errors) && !record.errors.length)) && (!checkNumber || record.number === Number(number))) data = record;
+    } catch {
+      // Leave data unavailable and return an explicit failure to the caller.
+    }
+  }
+  return { code: data ? 0 : result.code || 1, stdout, stderr, output: stdout + stderr, data, captureStatus: result.captureStatus, signal: result.signal };
+}
 /**
  * Universal function to view a pull request using gh pr view
  * @param {Object} options - Configuration options
@@ -1151,27 +1168,10 @@ export const batchCheckPullRequestsForIssues = batchCheckPRs;
  * @param {string} [options.jsonFields='headRefName,body,number,mergeStateStatus,state,headRepositoryOwner'] - JSON fields to return
  * @returns {Promise<{code: number, stdout: string, stderr: string, data: Object|null}>}
  */
-export async function ghPrView({ prNumber, owner, repo, signal = AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS), jsonFields = 'headRefName,body,number,mergeStateStatus,state,headRepositoryOwner' }) {
+export async function ghPrView({ prNumber, owner, repo, run = $, signal = AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS), jsonFields = 'headRefName,body,number,mergeStateStatus,state,headRepositoryOwner' }) {
   try {
-    const prResult = await probeCommand($, { ...QUIET_PROBE, signal })`gh pr view ${prNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
-    const stdout = prResult.stdout.toString();
-    const stderr = prResult.stderr?.toString() ? prResult.stderr.toString() : '';
-    const code = prResult.code || 0;
-    let data = null;
-    if (code === 0 && stdout && !(stderr && stderr.includes('Could not resolve'))) {
-      try {
-        data = JSON.parse(stdout);
-      } catch {
-        // If JSON parsing fails, data remains null
-      }
-    }
-    return {
-      code,
-      stdout,
-      stderr,
-      data,
-      output: stdout + stderr,
-    };
+    const prResult = await probeCommand(run, { ...QUIET_PROBE, signal })`gh pr view ${prNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
+    return viewResult(prResult, prNumber, jsonFields);
   } catch (error) {
     return {
       code: error.code || 1,
@@ -1191,27 +1191,10 @@ export async function ghPrView({ prNumber, owner, repo, signal = AbortSignal.tim
  * @param {string} [options.jsonFields='number,title'] - JSON fields to return
  * @returns {Promise<{code: number, stdout: string, stderr: string, data: Object|null}>}
  */
-export async function ghIssueView({ issueNumber, owner, repo, jsonFields = 'number,title' }) {
+export async function ghIssueView({ issueNumber, owner, repo, run = $, jsonFields = 'number,title' }) {
   try {
-    const issueResult = await probeCommand($, { ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh issue view ${issueNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
-    const stdout = issueResult.stdout.toString();
-    const stderr = issueResult.stderr?.toString() ? issueResult.stderr.toString() : '';
-    const code = issueResult.code || 0;
-    let data = null;
-    if (code === 0 && stdout && !(stderr && stderr.includes('Could not resolve'))) {
-      try {
-        data = JSON.parse(stdout);
-      } catch {
-        // If JSON parsing fails, data remains null
-      }
-    }
-    return {
-      code,
-      stdout,
-      stderr,
-      data,
-      output: stdout + stderr,
-    };
+    const issueResult = await probeCommand(run, { ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh issue view ${issueNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
+    return viewResult(issueResult, issueNumber, jsonFields);
   } catch (error) {
     return {
       code: error.code || 1,
@@ -1267,7 +1250,7 @@ export async function detectRepositoryVisibility(owner, repo) {
   try {
     // Issue #1536: retry on transient network errors
     const visibilityResult = await ghCmdRetry(() => probeCommand($, { ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh api repos/${owner}/${repo} --jq .visibility`, { retryTruncatedReply: true, label: `visibility ${owner}/${repo}` });
-    if (visibilityResult.code === 0) {
+    if (completeGitOutput(visibilityResult) && ['public', 'private', 'internal'].includes(visibilityResult.stdout.toString().trim())) {
       const visibility = visibilityResult.stdout.toString().trim();
       const isPublic = visibility === 'public';
       if (global.verboseMode) {

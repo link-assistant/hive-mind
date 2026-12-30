@@ -36,8 +36,8 @@ function runTest(name, testFn) {
 runTest('owner detection exists in setupRepository', () => {
   const content = readFileSync(`${srcDir}/lib/github/repositories/repository.mjs`, 'utf8');
 
-  if (!content.includes('currentUser === owner')) {
-    throw new Error('Owner detection check (currentUser === owner) not found');
+  if (!content.includes('sameRepositoryPath(currentUser, owner)')) {
+    throw new Error('Owner detection check (sameRepositoryPath(currentUser, owner)) not found');
   }
 });
 
@@ -54,7 +54,7 @@ runTest('owner detection references issue #1206', () => {
 runTest('owner detection occurs before fork conflict detection', () => {
   const content = readFileSync(`${srcDir}/lib/github/repositories/repository.mjs`, 'utf8');
 
-  const ownerCheckIndex = content.indexOf('currentUser === owner');
+  const ownerCheckIndex = content.indexOf('sameRepositoryPath(currentUser, owner)');
   const forkConflictIndex = content.indexOf('Detecting fork conflicts');
 
   if (ownerCheckIndex === -1) {
@@ -72,7 +72,7 @@ runTest('owner detection occurs before fork conflict detection', () => {
 runTest('owner detection fails with error when --fork is used', () => {
   const content = readFileSync(`${srcDir}/lib/github/repositories/repository.mjs`, 'utf8');
 
-  const ownerCheckStart = content.indexOf('if (currentUser === owner)');
+  const ownerCheckStart = content.indexOf('if (sameRepositoryPath(currentUser, owner))');
   if (ownerCheckStart === -1) {
     throw new Error('Owner detection check not found');
   }
@@ -88,7 +88,7 @@ runTest('owner detection fails with error when --fork is used', () => {
 runTest('owner detection error explains cannot fork own repository', () => {
   const content = readFileSync(`${srcDir}/lib/github/repositories/repository.mjs`, 'utf8');
 
-  const ownerCheckStart = content.indexOf('if (currentUser === owner)');
+  const ownerCheckStart = content.indexOf('if (sameRepositoryPath(currentUser, owner))');
   const ownerBlock = content.substring(ownerCheckStart, ownerCheckStart + 1500);
 
   if (!ownerBlock.includes('CANNOT FORK OWN REPOSITORY')) {
@@ -100,7 +100,7 @@ runTest('owner detection error explains cannot fork own repository', () => {
 runTest('owner detection suggests --auto-fork alternative', () => {
   const content = readFileSync(`${srcDir}/lib/github/repositories/repository.mjs`, 'utf8');
 
-  const ownerCheckStart = content.indexOf('if (currentUser === owner)');
+  const ownerCheckStart = content.indexOf('if (sameRepositoryPath(currentUser, owner))');
   const ownerBlock = content.substring(ownerCheckStart, ownerCheckStart + 1500);
 
   if (!ownerBlock.includes('--auto-fork')) {
@@ -112,7 +112,7 @@ runTest('owner detection suggests --auto-fork alternative', () => {
 runTest('owner detection provides multiple solution options', () => {
   const content = readFileSync(`${srcDir}/lib/github/repositories/repository.mjs`, 'utf8');
 
-  const ownerCheckStart = content.indexOf('if (currentUser === owner)');
+  const ownerCheckStart = content.indexOf('if (sameRepositoryPath(currentUser, owner))');
   const ownerBlock = content.substring(ownerCheckStart, ownerCheckStart + 1500);
 
   if (!ownerBlock.includes('Option 1')) {
@@ -164,7 +164,7 @@ runTest('owner detection is inside argv.fork block', () => {
   }
 
   // Find the owner check
-  const ownerCheckIndex = content.indexOf('currentUser === owner');
+  const ownerCheckIndex = content.indexOf('sameRepositoryPath(currentUser, owner)');
   if (ownerCheckIndex === -1) {
     throw new Error('Owner detection check not found');
   }

@@ -1,3 +1,4 @@
+import { validPath } from '../../git-hosting/hosts.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 import { reportAutomationStop } from '../../automation/automation-stop-reporting.mjs';
 import { resolveCommentAuthorLogins } from '../solve/session-comments.mjs';
@@ -14,7 +15,7 @@ export function withForkSecurityNote(argv, feedbackLines) {
 export function isForkHead(data, owner, repo) {
   const login = data?.headRepositoryOwner?.login;
   const name = data?.headRepository?.name;
-  return data?.isCrossRepository === true || (login && login.toLowerCase() !== owner.toLowerCase()) || (name && name.toLowerCase() !== repo.toLowerCase());
+  return data?.isCrossRepository === true || (typeof login === 'string' && login.toLowerCase() !== owner.toLowerCase()) || (typeof name === 'string' && name.toLowerCase() !== repo.toLowerCase());
 }
 
 function accessNotice({ owner, viewer, contributor, author, denied }) {
@@ -46,10 +47,11 @@ export async function guardForkSession({ owner, repo, prNumber, argv, data, $, l
     await safeExit(1, message, { skipPreExit: true });
     return false;
   };
-  if (!data?.headRepositoryOwner?.login && !(data?.isCrossRepository && data.author?.login)) return stop(`Cannot verify the PR head repository. Check ${currentHost().displayName} access and retry.`);
+  const contributor = data?.headRepositoryOwner?.login;
+  const project = data?.headRepository?.name;
+  if (!validPath(contributor) || (currentHost().name !== 'gitlab' && contributor.includes('/')) || !validPath(project) || project.includes('/') || data.error != null || (data.errors != null && (!Array.isArray(data.errors) || data.errors.length))) return stop(`Cannot verify the PR head repository. Check ${currentHost().displayName} access and retry.`);
   if (!isForkHead(data, owner, repo)) return true;
 
-  const contributor = data.headRepositoryOwner?.login || data.author.login;
   const [viewer] = argv.outsideFork ? [argv.forkViewer] : (await resolveCommentAuthorLogins({ $, log })) || [];
   // Bitbucket account nicknames and workspace slugs are separate identities.
   const ownFork = currentHost().name !== 'bitbucket' && viewer?.toLowerCase() === contributor.toLowerCase();

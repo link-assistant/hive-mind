@@ -99,7 +99,7 @@
   "scripts/preflight-credentials.mjs": "b3c460aaabbd12c8 dependency=1",
   "scripts/preinstall-use-m-packages.mjs": "7e7d6fe1139d5598 dependency=4 package=9 process=3",
   "scripts/preload-dind-isolation-image.mjs": "4d0f3ff0bf6b7f1a dependency=1 identity=1 image=4 process=5",
-  "scripts/publish-failure-classifier.mjs": "695f2d9786f93bb4 agent=1 attachment=5 identity=7 package=12",
+  "scripts/publish-failure-classifier.mjs": "547283b45d889077 agent=1 attachment=5 identity=7 package=12",
   "scripts/publish-to-npm.mjs": "ce80855ad73c51fc attachment=4 checks=1 dependency=2 git=2 package=14 process=3",
   "scripts/recheck-broken-links.mjs": "2337e9f219832691 dependency=3 http=2 process=1",
   "scripts/render-sales-script-diagrams.mjs": "d87341ec5c413524 dependency=5 process=4",

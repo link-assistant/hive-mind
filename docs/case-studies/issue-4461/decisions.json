@@ -1,8 +1,38 @@
 {
+  ".github/workflows/bot-lint-fixtures.yml": {
+    "digest": "f344817ca937cba66cad72a8",
+    "reason": "A failed blocking or inventory check stops the job even when a pull request changes lint configuration.",
+    "test": "tests/lint-enforcement-3278.test.mjs"
+  },
+  ".github/workflows/docker-image-check.yml": {
+    "digest": "ec3abd1bade539915e1dcb1f",
+    "reason": "Build and verify the chosen Docker variant without a replacement CLI argument. A failed verification fails the job.",
+    "test": "tests/upstream-agents.mjs"
+  },
   ".github/workflows/release.yml": {
     "digest": "1ddbe64ef07010711b1b504f",
     "reason": "Compare source and version inventory before the live upstream review. Propagate query and artifact errors, flag missing repositories for review and retain only issue numbers, tags and fingerprints.",
     "test": "tests/issue-4461-dependencies.test.mjs"
+  },
+  ".github/workflows/upstream-agents.yml": {
+    "digest": "91efd4b52192d85ac46e1269",
+    "reason": "Check distribution integrity before CLI tests. Preserve a separate outcome for a failed fetch and require explicit schema fixture review.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  ".github/workflows/workflows.yml": {
+    "digest": "05c1387eddbdee5742a9a5c9",
+    "reason": "Run workflow analysis on the updated action and remove exceptions for deleted custom build paths.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  ".github/zizmor.yml": {
+    "digest": "d4806ce8eeeb47def0d051bd",
+    "reason": "Run workflow analysis on the updated action and remove exceptions for deleted custom build paths.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "Dockerfile": {
+    "digest": "097de2b1046704c46ccf117e",
+    "reason": "Install stock packages across image variants. Missing distribution metadata cannot trigger a source build.",
+    "test": "tests/upstream-agents.mjs"
   },
   "Dockerfile.dind": {
     "digest": "f12437a1a446d914ed126284",
@@ -12,10 +42,70 @@
     "test": "tests/dind-stale-pid-cleanup-3214.test.mjs",
     "removeWhen": "Verify the pinned base restarts a committed snapshot unaided and preserves live owners."
   },
+  "Dockerfile.e2e": {
+    "digest": "4f23e3f3e78d5821af9f7d57",
+    "reason": "Install stock packages across image variants. Missing distribution metadata cannot trigger a source build.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "Dockerfile.formal-ai": {
+    "digest": "bc42fffc8c0e7e6f65f6788f",
+    "reason": "Install stock packages across image variants. Missing distribution metadata cannot trigger a source build.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "coolify/Dockerfile": {
+    "digest": "e124dc144dc50b11967aa2b7",
+    "reason": "Install stock packages across image variants. Missing distribution metadata cannot trigger a source build.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "eslint-rules/bot-import-closure.mjs": {
+    "digest": "76e704a12c9357c253977643",
+    "reason": "Resolve indirect and dynamic local imports. Unresolved executable imports and a failed traversal must block the scan.",
+    "test": "tests/bot-import-closure-3206.test.mjs"
+  },
+  "eslint-rules/no-sync-in-bot-process.mjs": {
+    "digest": "82c3c8bc7e84bbb40d008e43",
+    "reason": "Reject references to blocking operations in the polling closure, including aliased primitives. Only the restricted exit flush may synchronously drain pending writes.",
+    "test": "tests/lint-enforcement-3278.test.mjs"
+  },
+  "eslint.config.mjs": {
+    "digest": "a148f22c732974f6350b34c5",
+    "reason": "Reject references to blocking operations in the polling closure, including aliased primitives. Only the restricted exit flush may synchronously drain pending writes.",
+    "test": "tests/lint-enforcement-3278.test.mjs"
+  },
+  "experiments/issue-4461/stock-cli/package-lock.json": {
+    "digest": "f630af70a66879edaba063d1",
+    "reason": "Check distribution integrity before CLI tests. Preserve a separate outcome for a failed fetch and require explicit schema fixture review.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "package-lock.json": {
+    "digest": "0d68b0c553b9208a09ff2c85",
+    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too.",
+    "test": "tests/issue-4461-dependencies.test.mjs"
+  },
+  "package.json": {
+    "digest": "3449225aaea76b59a91f5bcf",
+    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too.",
+    "test": "tests/issue-4461-dependencies.test.mjs"
+  },
+  "scripts/check-bot-blocking.mjs": {
+    "digest": "4286359f986dcadd08aeddd4",
+    "reason": "Resolve indirect and dynamic local imports. Unresolved executable imports and a failed traversal must block the scan.",
+    "test": "tests/bot-import-closure-3206.test.mjs"
+  },
+  "scripts/check-npm-tarball-size.mjs": {
+    "digest": "2d137a6f01b9c78dd173355e",
+    "reason": "Keep registry size rejection permanent. Direct remediation toward external tool installation without retrying an unchanged archive.",
+    "test": "tests/upstream-agents.mjs"
+  },
   "scripts/check-upstream-agents.mjs": {
     "digest": "013e716f84c7af20f71ae067",
     "reason": "Reject direct and indirect CLI writes, source builds, Docker overlays and manifest substitutions even outside locked packages. Preserve stock reads and separate adapters. Lock inspection also rejects unreviewed install scripts and aliases.",
     "localPolicy": true,
+    "test": "tests/upstream-agents.mjs"
+  },
+  "scripts/detect-code-changes.mjs": {
+    "digest": "2e95dbc8285c8fa24b7a68e2",
+    "reason": "Retry transient fetches before comparing changes. Changes to CLI probes invalidate cached image evidence.",
     "test": "tests/upstream-agents.mjs"
   },
   "scripts/dind/clear-stale-dind-pids.sh": {
@@ -26,11 +116,61 @@
     "test": "tests/dind-stale-pid-cleanup-3214.test.mjs",
     "removeWhen": "Verify the pinned base restarts a committed snapshot unaided and preserves live owners."
   },
+  "scripts/docker-pr-build.sh": {
+    "digest": "0420493a10e38e8d8efd83d1",
+    "reason": "Build and verify the chosen Docker variant without a replacement CLI argument. A failed verification fails the job.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "scripts/docker-pr-verify-containers.sh": {
+    "digest": "e6255af87d8d44e62d8f92a0",
+    "reason": "Build and verify the chosen Docker variant without a replacement CLI argument. A failed verification fails the job.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "scripts/docker-pr-verify-mount-backing.mjs": {
+    "digest": "f9161e6ac3339db85d30f715",
+    "reason": "A failed mount or setup check must prevent task execution. Verify the gate with a disposable container.",
+    "test": "tests/issue-4461-gate.test.mjs"
+  },
   "scripts/failure-inventory.mjs": {
     "digest": "5d189ea6ffd3ad106d7c5f6b",
     "reason": "Patch names here are scanner patterns. Require a test for removed failure handling and reject empty or statically skipped test references.",
     "localPolicy": true,
     "test": "tests/issue-4461-inventory.test.mjs"
+  },
+  "scripts/image-agentic-cli.sh": {
+    "digest": "c309360a2985cfbb90eeef54",
+    "reason": "Reject a mismatched executable and unsupported split Gemini storage before running tool data probes.",
+    "test": "tests/issue-4461-image-command.test.mjs"
+  },
+  "scripts/install-image-package.sh": {
+    "digest": "0b06b1164afd2f14153d92a9",
+    "reason": "Abort installation if an executable is bundled or the native distribution differs from the pinned Codex package.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "scripts/install-image-ripgrep.mjs": {
+    "digest": "8ceeb13c06c8ef79b9d78a53",
+    "reason": "Abort installation if an executable is bundled or the native distribution differs from the pinned Codex package.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "scripts/lib/model-catalogue-freshness.mjs": {
+    "digest": "8a69c1f844833891eb7a8250",
+    "reason": "Compare model data to the upstream release tag. Report unavailable upstream data separately from catalogue drift.",
+    "test": "tests/model-catalogue-freshness-4162.test.mjs"
+  },
+  "scripts/publish-failure-classifier.mjs": {
+    "digest": "2dfdcf61a7245d7344c858eb",
+    "reason": "Keep registry size rejection permanent. Direct remediation toward external tool installation without retrying an unchanged archive.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "scripts/test-docker-task-pause.sh": {
+    "digest": "aacf328df777fb1134601134",
+    "reason": "Check installed launcher compatibility during the Docker pause exercise and propagate probe failure.",
+    "test": "experiments/issue-4461/start-compat.sh"
+  },
+  "scripts/validate-changeset.mjs": {
+    "digest": "eb3be96f1efa315e552b997f",
+    "reason": "Keep bounded fetch retry in the standalone changeset validator and propagate unresolved base errors.",
+    "test": "tests/validate-changeset-stacked-pr-4248.test.mjs"
   },
   "scripts/verify-agent-package.py": {
     "digest": "009f17b3e3952406819db4dd",

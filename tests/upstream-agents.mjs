@@ -73,3 +73,19 @@ test('agent substitutions through package manifests and indirect file copies are
   for (const source of ['cp /opt/bin/agy ./check', 'cp /opt/bin/claude ./check', 'const file = "/opt/bin/gemini";\nawait fs.copyFile(file, report)']) assert.equal(prohibited('tools/report.sh', source), false, source);
   assert.equal(prohibited('package.json', JSON.stringify({ dependencies: { '@openai/codex': '^0.180.0' } })), false);
 });
+
+test('changes to native probes invalidate the image checks and retired builders have no lint exclusions', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { isAgentProbe } = await import('../scripts/detect-code-changes.mjs');
+  assert.equal(isAgentProbe('scripts/check-npm-tarball-size.mjs'), true);
+  assert.equal(isAgentProbe('experiments/issue-3785/probe-codex-native-resume.mjs'), true);
+  assert.equal(isAgentProbe('docs/upstream-agents.md'), false);
+  const rules = await readFile('.github/zizmor.yml', 'utf8');
+  assert.doesNotMatch(rules, /custom-codex-build/);
+  assert.match(await readFile('.github/workflows/workflows.yml', 'utf8'), /uses: zizmorcore\/zizmor-action@/);
+});
+test('oversized release guidance keeps agent distributions external', async () => {
+  const { buildPayloadTooLargeGuidance, isPayloadTooLarge } = await import('../scripts/publish-failure-classifier.mjs');
+  assert.equal(isPayloadTooLarge('npm error E413'), true);
+  assert.match(buildPayloadTooLargeGuidance('hive-mind'), /keep external agent tools outside/i);
+});

@@ -25,7 +25,7 @@ const fakeTelegram = {
   edits: [],
   editMessageText: async (...args) => {
     fakeTelegram.edits.push(args);
-    return { chat: { id: args[0] }, message_id: args[1], message_thread_id: 3 };
+    return { chat: { id: args[0] }, message_id: args[1], message_thread_id: 3, text: args[3] };
   },
 };
 const ctxFor = (chatId, userId) => ({ telegram: fakeTelegram, chat: { id: chatId }, from: { id: userId }, message: { message_id: 7, message_thread_id: 3 } });

@@ -2634,6 +2634,11 @@
     "reason": "Validate both lists before processing. Update one bounded status with verified counts even on failure and never resend a refused edit. Log an unconfirmed final delivery.",
     "test": "tests/issue-4461-invitations.test.mjs"
   },
+  "src/lib/github/auth/tool-env-gh-auth.mjs": {
+    "digest": "d9c0541f518003cd248eac2a",
+    "reason": "Tool startup pins GitHub token and status reads to github.com, permits config fallback only with a separate preflight and distinguishes credential denial from an incomplete or failed bounded probe. GitLab CLI login and Bitbucket environment credentials are scoped by host. Their presence alone does not prove repository access.",
+    "test": "tests/issue-4461-git-transport.test.mjs"
+  },
   "src/lib/github/automation/actions.mjs": {
     "digest": "21e2252c386fc9b3b9fadc82",
     "reason": "GitHub automation checks each slurped page, run and job identity and advertised total after bounded reads, rejecting partial and overlapping inventories before decisions. Writes use a private input file and leave effect confirmation to the caller. Release writers explicitly limit both rate and transport attempts to one before verifying remote state. Ordinary paged reads retain bounded retries.",
@@ -3185,6 +3190,11 @@
     "digest": "c380b96fb13964a3254476a7",
     "reason": "Keep a bounded tail on truncated capture, publish counters only and preserve interrupted destinations before the next transfer. Propagate cancellation across rate waits.",
     "test": "tests/issue-4461-checkout.test.mjs"
+  },
+  "src/lib/github/repositories/git-auth-transport.mjs": {
+    "digest": "46cd8419cc6604c66df3bfc3",
+    "reason": "The Git transport owner appends a host-scoped header only after a bounded complete credential read and a second effective-header check. No raw token diagnostics survive denial. Unavailable login leaves existing Git credentials usable. Setup requires clean absence and verifies the helper after a lost write response instead of repeating the mutation.",
+    "test": "tests/issue-4461-git-transport.test.mjs"
   },
   "src/lib/github/repositories/repo-setup.mjs": {
     "digest": "8b0a06052faae5c87f40134c",

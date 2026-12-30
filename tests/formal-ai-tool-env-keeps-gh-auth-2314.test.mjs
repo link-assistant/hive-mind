@@ -55,8 +55,8 @@ const createFakeGh = () => {
     if (!authenticated(env)) {
       throw Object.assign(new Error('exit 1'), { stderr: 'To get started with GitHub CLI, please run:  gh auth login\nAlternatively, populate the GH_TOKEN environment variable with a GitHub API authentication token.' });
     }
-    if (command === 'auth token') return { stdout: env.GH_TOKEN || `${TOKEN}\n` };
-    if (command === 'auth status' || command === 'api user') return { stdout: 'Logged in to github.com account konard' };
+    if (command === 'auth token --hostname github.com') return { stdout: env.GH_TOKEN || `${TOKEN}\n` };
+    if (command === 'auth status --hostname github.com' || command === 'api user') return { stdout: 'Logged in to github.com account konard' };
     throw new Error(`unexpected gh ${command}`);
   };
   return { run, calls };
@@ -108,7 +108,7 @@ await test('the preflight runs gh auth status with the exact tool env and fails 
     assert.match(error.message, /gh auth login/);
     return true;
   });
-  assert.deepEqual(gh.calls.at(-1).args, ['auth', 'status']);
+  assert.deepEqual(gh.calls.at(-1).args, ['auth', 'status', '--hostname', 'github.com']);
   // Only presence is reported; the values themselves never reach the message.
   const rejectingGh = async () => {
     throw Object.assign(new Error('Command failed: gh auth status'), { stderr: 'The token in GH_TOKEN is invalid.' });
@@ -122,7 +122,7 @@ await test('the preflight runs gh auth status with the exact tool env and fails 
 
   const ghEnv = await prepareToolGhAuth({ env: operatorEnv, toolEnv, tool: 'agent', run: gh.run });
   const status = gh.calls.at(-1);
-  assert.deepEqual(status.args, ['auth', 'status']);
+  assert.deepEqual(status.args, ['auth', 'status', '--hostname', 'github.com']);
   assert.deepEqual(status.env, { ...operatorEnv, ...toolEnv, ...ghEnv }, 'checked with the env the tool gets');
 });
 

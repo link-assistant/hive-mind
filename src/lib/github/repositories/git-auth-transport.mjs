@@ -47,7 +47,8 @@ import { credentials, execute } from '../../git-hosting/transport.mjs';
  * @module git-auth-transport
  */
 
-import { commandOutput, ANONYMOUS_DOWNLOAD_LIMIT_PATTERNS, isAnonymousDownloadLimit } from '../../runtime/errors/transient-errors.mjs';
+import { completeGitOutput } from '../../git/verified-output.mjs';
+import { ANONYMOUS_DOWNLOAD_LIMIT_PATTERNS, isAnonymousDownloadLimit } from '../../runtime/errors/transient-errors.mjs';
 
 /** Hosts whose HTTPS git traffic is authenticated by default. */
 export const DEFAULT_AUTHENTICATED_HOSTS = Object.freeze(['github.com']);
@@ -85,8 +86,8 @@ export const buildAuthorizationHeader = (token, gitUser = 'x-access-token') => `
  * @returns {number}
  */
 export const readGitConfigCount = env => {
-  const parsed = Number.parseInt(String(env?.GIT_CONFIG_COUNT ?? ''), 10);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : 0;
+  const count = String(env?.GIT_CONFIG_COUNT ?? '');
+  return /^\d+$/.test(count) && Number(count) < 2147483647 ? Number(count) : 0;
 };
 
 /**
@@ -103,10 +104,19 @@ export const readGitConfigCount = env => {
 export const hasGitAuthConfig = (env, hosts = DEFAULT_AUTHENTICATED_HOSTS) => {
   const count = readGitConfigCount(env);
   const configuredKeys = new Set();
-  for (let index = 0; index < count; index++) {
+  // Walk actual entries, never an arbitrary loop bound inherited from a parent.
+  const indices = Object.keys(env ?? {})
+    .filter(key => /^GIT_CONFIG_KEY_(0|[1-9]\d*)$/.test(key))
+    .map(key => Number(key.slice('GIT_CONFIG_KEY_'.length)))
+    .filter(index => index < count)
+    .sort((a, b) => a - b);
+  for (const index of indices) {
     const key = env?.[`GIT_CONFIG_KEY_${index}`];
     const value = env?.[`GIT_CONFIG_VALUE_${index}`];
-    if (typeof key === 'string' && typeof value === 'string' && value.trim()) configuredKeys.add(key.toLowerCase());
+    if (typeof key !== 'string' || typeof value !== 'string') continue;
+    // An empty extraHeader resets earlier values for that key.
+    if (!value.trim()) configuredKeys.delete(key.toLowerCase());
+    else if (/^authorization:\s*\S/i.test(value)) configuredKeys.add(key.toLowerCase());
   }
   return hosts.every(host => configuredKeys.has(gitAuthConfigKey(host).toLowerCase()));
 };
@@ -191,18 +201,18 @@ export const resolveDollar = async provided => {
 export const resolveGitHubToken = async ({ $, env = process.env }) => {
   for (const name of ['GH_TOKEN', 'GITHUB_TOKEN']) {
     const value = env?.[name];
-    if (typeof value === 'string' && value.trim()) return { token: value.trim(), source: name, error: null };
+    if (typeof value === 'string' && /^\S+$/.test(value.trim())) return { token: value.trim(), source: name, error: null };
   }
   try {
     // `quietProbe` keeps the token out of the mirrored output that becomes the
     // attached log (issue #2130); the value is only ever used in memory.
     const { quietProbe } = await import('../../runtime/quiet-probe.mjs');
-    const result = await quietProbe(await resolveDollar($))`gh auth token`;
+    const result = await quietProbe(await resolveDollar($), { signal: AbortSignal.timeout(15000) })`gh auth token --hostname github.com`;
     const token = (result?.stdout?.toString() || '').trim();
-    if (result?.code === 0 && token) return { token, source: 'gh auth token', error: null };
-    return { token: null, source: null, error: (result?.stderr?.toString() || '').trim() || `gh auth token exited ${result?.code}` };
+    if (completeGitOutput(result) && /^\S+$/.test(token)) return { token, source: 'gh auth token', error: null };
+    return { token: null, source: null, error: Number.isInteger(result?.code) && result.code !== 0 ? 'gh auth token exited ' + result.code : 'Incomplete gh token response' };
   } catch (error) {
-    return { token: null, source: null, error: error?.message || String(error) };
+    return { token: null, source: null, error: error?.code === 'ENOENT' ? 'gh unavailable' : 'gh token lookup failed' };
   }
 };
 
@@ -220,13 +230,16 @@ export const resolveGitHubToken = async ({ $, env = process.env }) => {
  * @param {string[]} [params.hosts]
  * @param {string} [params.reason] - short phrase explaining why it was invoked
  * @param {boolean} [params.repair] - when true, try `gh-setup-git-identity --repair` if no token is found
- * @returns {Promise<{status: 'applied'|'already-configured'|'disabled'|'no-token', hosts: string[], source?: string|null, error?: string|null}>}
+ * @returns {Promise<{status: 'applied'|'already-configured'|'disabled'|'no-token'|'unavailable', hosts: string[], source?: string|null, error?: string|null}>}
  */
 export const ensureAuthenticatedGitTransport = async ({ $, log = async () => {}, env = process.env, hosts = DEFAULT_AUTHENTICATED_HOSTS, reason = '', repair = false } = {}) => {
   const host = currentHost();
   if (host.name !== 'github') hosts = [host.hostname];
+  // An operator's active CLI login is valid only for the selected cloud host.
+  if (!Array.isArray(hosts) || hosts.length !== 1 || hosts[0] !== host.hostname) return { status: 'unavailable', hosts: [], error: 'Unexpected credential destination' };
+  hosts = [host.hostname];
   if (isGitAuthTransportDisabled(env)) {
-    await log(`ℹ️  Authenticated git transport disabled via ${GIT_AUTH_TRANSPORT_DISABLE}; git will download from github.com anonymously`, { verbose: true });
+    await log(`ℹ️  Authenticated git transport disabled via ${GIT_AUTH_TRANSPORT_DISABLE}; using existing git configuration for ${host.hostname}`, { verbose: true });
     return { status: 'disabled', hosts };
   }
 
@@ -246,7 +259,8 @@ export const ensureAuthenticatedGitTransport = async ({ $, log = async () => {},
         await log('No glab token available for git. Using configured git credentials.', { verbose: true });
       }
     }
-    if (!auth.token) return { status: 'unavailable', hosts };
+    if (!auth.token || !/^\S+$/.test(auth.token)) return { status: 'unavailable', hosts };
+    if (hasGitAuthConfig(env, hosts)) return { status: 'already-configured', hosts };
     Object.assign(env, buildGitAuthConfigEnv({ ...auth, hosts, env }));
     return { status: 'applied', hosts, source: host.name };
   }
@@ -269,6 +283,8 @@ export const ensureAuthenticatedGitTransport = async ({ $, log = async () => {},
     return { status: 'no-token', hosts, error };
   }
 
+  // A second caller may have finished while resolving the token or repairing.
+  if (hasGitAuthConfig(env, hosts)) return { status: 'already-configured', hosts };
   Object.assign(env, buildGitAuthConfigEnv({ token, hosts, env }));
   await log(`🔐 Authenticated git transport enabled for ${hosts.join(', ')} (token source: ${source})${reason ? ` - ${reason}` : ''}`, { verbose: true });
   return { status: 'applied', hosts, source };
@@ -285,27 +301,43 @@ export const ensureAuthenticatedGitTransport = async ({ $, log = async () => {},
  * @param {Function} params.$ - command-stream `$` tag
  * @param {Function} [params.log]
  * @param {string} [params.host]
- * @returns {Promise<{status: 'present'|'configured'|'failed', error?: string}>}
+ * @returns {Promise<{status: 'present'|'configured'|'failed'|'skipped', error?: string}>}
  */
 export const ensureGlobalCredentialHelper = async ({ $, log = async () => {}, host = 'github.com' }) => {
   if (currentHost().name !== 'github') return { status: 'skipped' };
+  if (host !== 'github.com') return { status: 'failed', error: 'Unexpected credential destination' };
   const { quietProbe } = await import('../../runtime/quiet-probe.mjs');
-  const dollar = await resolveDollar($);
-  const existing = await quietProbe(dollar)`git config --get-all ${`credential.https://${host}.helper`}`;
-  const configured = (existing?.stdout?.toString() || '')
-    .split('\n')
-    .map(line => line.trim())
-    .filter(Boolean);
-  if (configured.length > 0) return { status: 'present' };
-
-  const setup = await quietProbe(dollar)`gh auth setup-git 2>&1`;
-  if (setup?.code === 0) {
-    await log(`🔑 Configured the gh credential helper for ${host}`, { verbose: true });
-    return { status: 'configured' };
+  try {
+    const dollar = await resolveDollar($);
+    const probe = () => quietProbe(dollar, { signal: AbortSignal.timeout(15000) });
+    const readHelper = async () => {
+      const result = await probe()`git config --get-all ${`credential.https://${host}.helper`}`;
+      if (completeGitOutput(result))
+        return !!result.stdout
+          .toString()
+          .replace(/\r?\n$/, '')
+          .split('\n')
+          .at(-1)
+          ?.trim();
+      if (result?.code === 1 && !result.stderr?.toString().trim() && !result.stdout?.toString().trim() && completeGitOutput({ ...result, code: 0 })) return false;
+      throw new Error('Unverified git configuration');
+    };
+    if (await readHelper()) return { status: 'present' };
+    try {
+      await probe()`gh auth setup-git --hostname github.com`;
+    } catch {
+      // The process may have written the helper before losing its response.
+    }
+    if (await readHelper()) {
+      await log(`🔑 Configured the gh credential helper for ${host}`, { verbose: true });
+      return { status: 'configured' };
+    }
+  } catch {
+    // A denied or partial configuration read never authorizes setup.
   }
-  const reason = commandOutput(setup).split('\n')[0];
-  await log(`ℹ️  Could not configure a global git credential helper for ${host}${reason ? `: ${reason}` : ''}`, { verbose: true });
-  return { status: 'failed', error: reason };
+  const error = 'Could not verify the git credential helper for github.com';
+  await log(error, { verbose: true });
+  return { status: 'failed', error };
 };
 
 export default {

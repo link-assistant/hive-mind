@@ -1,3 +1,4 @@
+import { completeGitOutput } from '../../git/verified-output.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { hostingEnvironment, hostingEnvNames } from '../../git-hosting/hosts.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
@@ -36,6 +37,13 @@ import { wrapRunnerWithTransientRetry } from '../operation-retry.mjs';
 const execFileAsync = wrapRunnerWithTransientRetry(promisify(execFile), { retryGh: async (fn, options) => (await import('../rate-limit.mjs')).ghWithRateLimitRetry(fn, options) });
 const GH_TIMEOUT_MS = 30_000;
 
+// promisified execFile rejects on failure and omits code on success. Test
+// doubles and other runners may resolve a failure or an incomplete capture.
+function probeOutput(result) {
+  if (!completeGitOutput({ code: 0, ...result })) throw Object.assign(new Error('Incomplete credential probe'), { stderr: result?.stderr });
+  return result.stdout.toString().trim();
+}
+
 /** Names that must never be rendered into a logged command line. */
 export const SECRET_TOOL_ENV_NAMES = hostingEnvNames;
 
@@ -56,9 +64,8 @@ export const resolveGhAuthEnv = async ({ env = process.env, run = execFileAsync 
   const token = env.GH_TOKEN?.trim() || env.GITHUB_TOKEN?.trim();
   if (token) return { ...ghEnv, GH_TOKEN: token };
   try {
-    const { stdout } = await run('gh', ['auth', 'token'], { env, timeout: GH_TIMEOUT_MS });
-    const token = String(stdout ?? '').trim();
-    if (token) ghEnv.GH_TOKEN = token;
+    const token = probeOutput(await run('gh', ['auth', 'token', '--hostname', 'github.com'], { env, timeout: GH_TIMEOUT_MS }));
+    if (/^\S+$/.test(token)) ghEnv.GH_TOKEN = token;
   } catch {
     // `gh auth status` below reports the problem with a usable message.
   }
@@ -75,9 +82,9 @@ export const resolveGhAuthEnv = async ({ env = process.env, run = execFileAsync 
  */
 export const assertGhAuthenticatedInToolEnv = async ({ toolEnv, tool = 'the AI tool', run = execFileAsync }) => {
   try {
-    await run('gh', ['auth', 'status'], { env: toolEnv, timeout: GH_TIMEOUT_MS });
+    probeOutput(await run('gh', ['auth', 'status', '--hostname', 'github.com'], { env: toolEnv, timeout: GH_TIMEOUT_MS }));
   } catch (error) {
-    if (missingFeature(error) && credentials('github', toolEnv).token) {
+    if (error && missingFeature(error) && credentials('github', toolEnv).token) {
       const { getProvider } = await import('../../git-hosting/index.mjs');
       await getProvider('github', { env: toolEnv, apiOnly: true }).verifyAuth();
       return;
@@ -86,8 +93,11 @@ export const assertGhAuthenticatedInToolEnv = async ({ toolEnv, tool = 'the AI t
     // error messages, which callers print as-is.
     const denied = /not logged (?:in|into)|gh auth login|token.*invalid|bad credentials|HTTP 401/i.test(commandOutput(error) || '');
     const summary = denied ? 'gh is not authenticated' : 'gh authentication could not be verified';
-    const detail = diagnoseFailure('GitHub authentication probe', error).message;
-    throw Object.assign(new Error(`${summary} in the environment ${tool} will run with (GH_CONFIG_DIR ${toolEnv?.GH_CONFIG_DIR ? 'set' : 'unset'}, GH_TOKEN ${toolEnv?.GH_TOKEN ? 'set' : 'unset'}): ${detail}`, { cause: error }), { code: denied ? 'GH_AUTH_REQUIRED' : 'GH_AUTH_UNVERIFIED' });
+    let detail = diagnoseFailure('GitHub authentication probe', error).message;
+    for (const value of [toolEnv?.GH_CONFIG_DIR, toolEnv?.GH_TOKEN, toolEnv?.GITHUB_TOKEN]) {
+      if (value) detail = detail.replaceAll(value, '[withheld]');
+    }
+    throw Object.assign(new Error(`${summary} in the environment ${tool} will run with (GH_CONFIG_DIR ${toolEnv?.GH_CONFIG_DIR ? 'set' : 'unset'}, GH_TOKEN ${toolEnv?.GH_TOKEN ? 'set' : 'unset'}): ${detail}`), { code: denied ? 'GH_AUTH_REQUIRED' : 'GH_AUTH_UNVERIFIED' });
   }
 };
 
@@ -109,14 +119,18 @@ export const prepareToolGhAuth = async ({ env = process.env, toolEnv = {}, tool,
       const { token } = credentials(host.name, env);
       if (token) vars.GITLAB_TOKEN = token;
       else {
-        const { stdout } = await run('glab', ['config', 'get', 'token', '--host', host.hostname], { env, timeout: GH_TIMEOUT_MS });
-        vars.GITLAB_TOKEN = stdout.trim();
+        try {
+          vars.GITLAB_TOKEN = probeOutput(await run('glab', ['config', 'get', 'token', '--host', host.hostname], { env, timeout: GH_TIMEOUT_MS }));
+        } catch {
+          throw Object.assign(new Error('Could not verify GitLab credentials'), { code: 'GITLAB_AUTH_UNVERIFIED' });
+        }
       }
     }
-    if (!credentials(host.name, vars).token) throw new Error(`Missing ${host.displayName} credentials for ${tool || 'the AI tool'}`);
+    if (!/^\S+$/.test(credentials(host.name, vars).token || '')) throw new Error(`Missing ${host.displayName} credentials for ${tool || 'the AI tool'}`);
     return vars;
   }
   const ghEnv = await resolveGhAuthEnv({ env, run });
+  if (toolEnv.GH_HOST || env.GH_HOST) ghEnv.GH_HOST = host.hostname;
   await assertGhAuthenticatedInToolEnv({ toolEnv: { ...env, ...toolEnv, ...ghEnv }, tool, run });
   return ghEnv;
 };

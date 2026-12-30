@@ -25,7 +25,9 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 
-import { dockerOk, inspectDockerContainer } from '../docker/sidecar.mjs';
+import { mkdir, lstat, readdir } from 'node:fs/promises';
+import { archiveCommand, archiveContainer } from './archive-receipt.mjs';
+import { dockerErrorMessage } from '../docker/sidecar.mjs';
 import { ROUTER_DATA_MOUNT, ROUTER_DATA_VOLUME_NAME, ROUTER_SIDECAR_CONTAINER_NAME, ROUTER_SIDECAR_IMAGE } from './isolation.mjs';
 import { resolveBotLogDir } from '../telegram/state/logger.mjs';
 import { resolveBotStateDir } from '../sessions/store.mjs';
@@ -101,7 +103,7 @@ export const describeSystemLogLocations = ({ env = process.env } = {}) => [
  * runs as the calling user so the exported files are readable without root.
  */
 export const buildRouterVolumeExportArgs = ({ destination, image = ROUTER_SIDECAR_IMAGE, volume = ROUTER_DATA_VOLUME_NAME, uid = null, gid = null }) => {
-  const args = ['run', '--rm', '--entrypoint', 'cp', '--volume', `${volume}:${ROUTER_DATA_MOUNT}:ro`, '--volume', `${destination}:/export`];
+  const args = ['run', '--rm', '--entrypoint', 'cp', '--network', 'none', '--volume', `${volume}:${ROUTER_DATA_MOUNT}:ro`, '--volume', `${destination}:/export`];
   if (uid !== null && gid !== null) args.push('--user', `${uid}:${gid}`);
   args.push(image, '-a', `${ROUTER_DATA_MOUNT}/.`, '/export/');
   return args;
@@ -115,20 +117,34 @@ export const buildRouterVolumeExportArgs = ({ destination, image = ROUTER_SIDECA
  */
 export const collectRouterLogs = async ({ destination, run = execFileAsync, timeoutMs, image = ROUTER_SIDECAR_IMAGE, containerName = ROUTER_SIDECAR_CONTAINER_NAME, uid = typeof process.getuid === 'function' ? process.getuid() : null, gid = typeof process.getgid === 'function' ? process.getgid() : null, log = null } = {}) => {
   const target = path.resolve(destination || path.join(os.tmpdir(), 'hive-mind-router-logs'));
-  const container = await inspectDockerContainer(containerName, { run, timeoutMs });
-  if (container.running) {
-    if (await dockerOk(run, ['cp', `${containerName}:${ROUTER_DATA_MOUNT}/.`, target], { timeoutMs })) {
-      if (log) await log(`📥 Copied router logs from the running sidecar into ${target}`);
-      return { collected: true, via: 'container', destination: target, error: null };
+  const result = { collected: false, via: null, destination: target, error: null };
+  try {
+    await mkdir(target, { recursive: true, mode: 0o700 });
+    if (!(await lstat(target)).isDirectory() || (await readdir(target)).length) throw new Error('Router export requires an empty directory');
+    const container = await archiveContainer(run, containerName, timeoutMs, { router: true });
+    let via = 'volume';
+    if (container) {
+      try {
+        await archiveCommand(run, ['cp', container + ':' + ROUTER_DATA_MOUNT + '/.', target], timeoutMs);
+        via = 'container';
+      } catch (error) {
+        if ((await readdir(target)).length) throw new Error('Router export interrupted. Preserve the partial copy and use a new directory.', { cause: error });
+        result.warning = dockerErrorMessage(error);
+      }
     }
+    if (via === 'volume') {
+      // docker run with -v would silently create an absent named volume.
+      const existing = await archiveCommand(run, ['volume', 'inspect', '--format', '{{.Name}}', ROUTER_DATA_VOLUME_NAME], timeoutMs);
+      if (existing !== ROUTER_DATA_VOLUME_NAME) throw new Error('Router volume could not be verified');
+      await archiveCommand(run, buildRouterVolumeExportArgs({ destination: target, image, uid, gid }), timeoutMs);
+    }
+    if (!(await readdir(target)).length) throw new Error('Router export returned no files');
+    Object.assign(result, { collected: true, via });
+    if (log) await log(`📥 Copied router logs via ${via} into ${target}`);
+  } catch (error) {
+    result.error = dockerErrorMessage(error);
   }
-  // The usual case once the idle reconciler has done its job: the volume is
-  // still there, the container is not.
-  if (await dockerOk(run, buildRouterVolumeExportArgs({ destination: target, image, uid, gid }), { timeoutMs })) {
-    if (log) await log(`📥 Copied router logs from volume '${ROUTER_DATA_VOLUME_NAME}' into ${target}`);
-    return { collected: true, via: 'volume', destination: target, error: null };
-  }
-  return { collected: false, via: null, destination: target, error: `could not read '${ROUTER_DATA_VOLUME_NAME}': is Docker running, and has the router ever been started?` };
+  return result;
 };
 
 export default { buildRouterVolumeExportArgs, collectRouterLogs, describeSystemLogLocations, resolveSessionConsoleLogPath, START_COMMAND_LOG_ROOT };

@@ -48,26 +48,35 @@ fs.mkdirSync(tmpDir, { recursive: true });
  * paths listed in `present`; `docker cp` of anything else fails the way the
  * real one does.
  */
+const routerId = 'a'.repeat(64);
+const taskId = 'b'.repeat(64);
 const makeDocker = ({ taskExists = true, present = [], routerUp = true } = {}) => {
   const calls = [];
+  let manifest;
   const run = async (binary, args) => {
     calls.push(args.join(' '));
     const [verb] = args;
-    if (verb === 'inspect') {
-      if (args[1] === SESSION && taskExists) return { stdout: 'false|task-image|sha256:task\n' };
-      throw Object.assign(new Error('No such object'), { code: 1, stderr: 'Error: No such object: ' + args[1] });
+    if (verb === 'container') {
+      if (args.at(-1) === SESSION && taskExists) return { stdout: JSON.stringify([taskId, '/' + SESSION, SESSION, 'exited', []]) };
+      if (args.at(-1) === ROUTER_SIDECAR_CONTAINER_NAME && routerUp) return { stdout: JSON.stringify([routerId, '/' + ROUTER_SIDECAR_CONTAINER_NAME, 'sidecar', 'running', [{ Destination: '/data/router', Name: 'hive-mind-router-data', Type: 'volume', RW: true }]]) };
+      throw Object.assign(new Error('No such object'), { code: 1, stderr: 'Error: No such object: ' + args.at(-1) });
     }
     if (verb === 'cp') {
       const [, source, destination] = args;
-      if (source.startsWith(`${SESSION}:`)) {
-        const wanted = source.slice(SESSION.length + 1);
-        if (!present.includes(wanted)) throw new Error(`Could not find the file ${wanted}`);
+      if (source.startsWith(`${taskId}:`)) {
+        const wanted = source.slice(taskId.length + 1);
+        if (!present.includes(wanted)) throw Object.assign(new Error('Missing path'), { code: 1, stderr: `Error response from daemon: Could not find the file ${wanted} in container ${taskId}` });
         // Stand in for the real copy so the staging contents can be inspected.
         fs.mkdirSync(destination, { recursive: true });
         fs.writeFileSync(path.join(destination, 'transcript.jsonl'), '{}\n');
         return { stdout: '' };
       }
-      if (destination.startsWith(`${ROUTER_SIDECAR_CONTAINER_NAME}:`)) {
+      if (source.startsWith(routerId + ':') && source.endsWith('/manifest.json')) {
+        fs.writeFileSync(destination, manifest);
+        return { stdout: '' };
+      }
+      if (destination.startsWith(`${routerId}:`)) {
+        manifest = fs.readFileSync(path.join(source, 'manifest.json'), 'utf8');
         if (!routerUp) throw new Error('No such container');
         return { stdout: '' };
       }
@@ -100,12 +109,12 @@ assertEqual(drained.error, null, 'a healthy drain reports no error');
 assertEqual(drained.drained.join(','), 'claude', 'only the paths the task actually produced are archived');
 assertEqual(drained.destination, `${TASK_SESSION_ARCHIVE_DIR}/${SESSION}`, 'the archive is keyed by session id, next to that session’s request log');
 assertEqual(
-  docker.calls.some(call => call === `exec ${ROUTER_SIDECAR_CONTAINER_NAME} mkdir -p ${TASK_SESSION_ARCHIVE_DIR}/${SESSION}`),
+  docker.calls.some(call => call === `exec ${routerId} mkdir -m 700 ${TASK_SESSION_ARCHIVE_DIR}/${SESSION}`),
   true,
   'the destination is created inside the router before anything is copied into it'
 );
 assertEqual(
-  docker.calls.some(call => call.startsWith('cp ') && call.endsWith(`${ROUTER_SIDECAR_CONTAINER_NAME}:${TASK_SESSION_ARCHIVE_DIR}/${SESSION}`) && call.includes('/.')),
+  docker.calls.some(call => call.startsWith('cp ') && call.endsWith(`${routerId}:${TASK_SESSION_ARCHIVE_DIR}/${SESSION}`) && call.includes('/.')),
   true,
   'the staging contents are copied in, not the staging directory itself'
 );
@@ -135,6 +144,7 @@ const hostArchive = path.join(root, 'archive');
 const hostDocker = makeDocker({ present: [claudePath] });
 const toHost = await drainTaskSessionData({ sessionId: SESSION, env: { HIVE_MIND_SESSION_ARCHIVE_DIR: hostArchive }, run: hostDocker.run, tmpDir });
 
+assertEqual(toHost.error, null, 'host archive completes without an error');
 assertEqual(toHost.destination, path.join(hostArchive, SESSION), 'the archive lands under the configured host directory');
 assertEqual(fs.existsSync(path.join(hostArchive, SESSION, 'claude', 'transcript.jsonl')), true, "the agent's transcript survives the container that produced it");
 

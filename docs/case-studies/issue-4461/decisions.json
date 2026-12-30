@@ -1897,20 +1897,35 @@
     "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports.",
     "test": "tests/bot-import-closure-3206.test.mjs"
   },
+  "src/lib/router/archive-receipt.mjs": {
+    "digest": "0ee7a47429bbbabebb1c267d",
+    "reason": "Require complete Docker output and distinguish explicit absence from an unavailable lookup. Check name, role, state and durable storage before pinning copies to a container ID. Malformed output leaves archive ownership unknown.",
+    "test": "tests/issue-4461-router-archive.test.mjs"
+  },
   "src/lib/router/command-stream.mjs": {
     "digest": "a8bdea5fa81bed44f57a2657",
     "reason": "Preserve native exit and decoder errors whether the iterator or completion promise fails first. Clean up worker groups for standalone OpenCode probes.",
     "test": "tests/issue-4292-codex-abort.test.mjs"
   },
   "src/lib/router/logs.mjs": {
-    "digest": "bcd9aeb274fe412283475ea0",
-    "reason": "Use the same validated console path as the Telegram reader. An invalid session or backend has no candidate file.",
-    "test": "tests/issue-4461-session-files.test.mjs"
+    "digest": "b23765a8fff2e4c841628d40",
+    "reason": "Use the same validated console path as the Telegram reader. An invalid session or backend has no candidate file. Before exporting, inspect the sidecar identity and data mount or require an existing named volume. Reject a nonempty destination, partial fallback and missing output. Return a warning for a recovered live copy failure. Docker does not provide an atomic inspect and mount operation.",
+    "test": "tests/issue-4461-router-archive.test.mjs"
+  },
+  "src/lib/router/session-drain.mjs": {
+    "digest": "01891998141ee3d0119f869e",
+    "reason": "Only the exact missing source response permits omission. Keep ownership failures, missing readback and cleanup errors visible to lease finalization. Create a private per-session archive exclusively, verify entries and read the manifest back. Do not retry uncertain writes or keep a sidecar lease solely on a reporting error.",
+    "test": "tests/issue-4461-router-archive.test.mjs"
   },
   "src/lib/router/sidecar.mjs": {
     "digest": "19cc4d05643ad9dfe68c2045",
     "reason": "Validate shared history under the storage lock and retain unverified data on failure.",
     "test": "tests/issue-4461-index.test.mjs"
+  },
+  "src/lib/router/storage-contract.mjs": {
+    "digest": "86ba8a578b549cd28ec2cf86",
+    "reason": "Admission accepts only the documented resource overrides. Reject conflicting mounts, credentials, identities, malformed inspect data and uncertain storage without echoing raw environment values. Reuse the same mount proof for contract admission and later evidence access.",
+    "test": "tests/issue-3785-router-storage.test.mjs"
   },
   "src/lib/router/task-isolation.mjs": {
     "digest": "f5723d11a167e25f0a491ae6",

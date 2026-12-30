@@ -66,18 +66,23 @@ export async function verifyRouterSidecarStorage({ run, timeoutMs, containerName
       if (actual.length !== 1 || actual[0].Type !== 'bind' || actual[0].Source !== mount.source || actual[0].RW !== !mount.readOnly) return refused;
       if (mount.envVar && inspected.env.filter(entry => entry.startsWith(`${mount.envVar}=`)).join() !== `${mount.envVar}=${mount.target}`) return refused;
     }
-    let canonical = 0;
-    for (const mount of inspected.mounts) {
-      const destination = mount?.Destination;
-      if (typeof destination !== 'string' || !destination.startsWith('/') || (destination !== '/' && destination.endsWith('/')) || destination.includes('//') || destination.split('/').some(part => part === '.' || part === '..') || /[\0\r\n]/u.test(destination)) return refused;
-      const overlaps = destination === '/' || destination === ROUTER_DATA_MOUNT || destination.startsWith(`${ROUTER_DATA_MOUNT}/`) || ROUTER_DATA_MOUNT.startsWith(`${destination}/`);
-      if (!overlaps) continue;
-      if (destination !== ROUTER_DATA_MOUNT || mount.Type !== 'volume' || mount.Name !== ROUTER_DATA_VOLUME_NAME || mount.RW !== true) return refused;
-      canonical++;
-    }
-    return canonical === 1 ? { valid: true, error: null } : refused;
+    return hasRouterDataVolume(inspected.mounts) ? { valid: true, error: null } : refused;
   } catch {
     // Native Docker errors may include environment values or input excerpts.
     return refused;
   }
+}
+
+export function hasRouterDataVolume(mounts) {
+  if (!Array.isArray(mounts) || mounts.length > 256) return false;
+  let canonical = 0;
+  for (const mount of mounts) {
+    const destination = mount?.Destination;
+    if (typeof destination !== 'string' || !destination.startsWith('/') || (destination !== '/' && destination.endsWith('/')) || destination.includes('//') || destination.split('/').some(part => part === '.' || part === '..') || /[\0\r\n]/u.test(destination)) return false;
+    const overlaps = destination === '/' || destination === ROUTER_DATA_MOUNT || destination.startsWith(`${ROUTER_DATA_MOUNT}/`) || ROUTER_DATA_MOUNT.startsWith(`${destination}/`);
+    if (!overlaps) continue;
+    if (destination !== ROUTER_DATA_MOUNT || mount.Type !== 'volume' || mount.Name !== ROUTER_DATA_VOLUME_NAME || mount.RW !== true) return false;
+    canonical++;
+  }
+  return canonical === 1;
 }

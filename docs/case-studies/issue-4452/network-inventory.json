@@ -498,7 +498,7 @@
   "src/lib/formal-ai/isolation.mjs": "d6a39264689ca59c image=3",
   "src/lib/formal-ai/maintenance.mjs": "693e680cbacf3229 dependency=1 image=1",
   "src/lib/formal-ai/model.mjs": "315b8849807c5222 hosting=1",
-  "src/lib/formal-ai/pricing.mjs": "0a2268279388e52c attachment=3 identity=18",
+  "src/lib/formal-ai/pricing.mjs": "af9ba714178882b0 attachment=5 identity=18",
   "src/lib/formal-ai/runtime.mjs": "29e27271aa3ebc07 attachment=3 dependency=7 hosting=10 http=8 identity=36 process=4",
   "src/lib/formal-ai/sidecar-logs.mjs": "d519d701c6419337 bot=1 dependency=4 image=8 process=2",
   "src/lib/formal-ai/sidecar.mjs": "6a319d1cc6834830 dependency=1 http=1 image=15 process=1",

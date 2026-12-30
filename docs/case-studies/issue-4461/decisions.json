@@ -2549,6 +2549,16 @@
     "reason": "Formal AI launch requires a positive endpoint and network receipt. Acquisition failures refuse launch, and release errors return null to the cleanup owner for reconciliation.",
     "test": "tests/issue-4461-docker.test.mjs"
   },
+  "src/lib/formal-ai/model.mjs": {
+    "digest": "744cea03e2ea816c5d9740b7",
+    "reason": "Identity is a pure trim and case fold over two exact aliases. A missing or non-string selector cannot opt a client into a sidecar. Verify both spellings across the supported tools.",
+    "test": "tests/formal-ai-model-spellings-3215.test.mjs"
+  },
+  "src/lib/formal-ai/pricing.mjs": {
+    "digest": "782d41856c301bea0381e676",
+    "reason": "Price the reported models before the selector. Malformed endpoints cannot prove vendor ownership. Discard stale tool charges and free flags for unknown routed or mixed registry usage and check the rendered receipt. No network effects or retries.",
+    "test": "tests/issue-4461-pricing.test.mjs"
+  },
   "src/lib/formal-ai/runtime.mjs": {
     "digest": "0e88ae06b7f32f065a0fac4a",
     "reason": "Keep synchronous drain and teardown out of normal bot operation. Exit-only handling must not block ordinary polling.",
@@ -2974,6 +2984,11 @@
     "digest": "2d60f4d196ed2cc6021e621c",
     "reason": "Compare only actionable feedback against the attempt boundary and ignore historical termination notices. Check every page and resolve the author before accepting one recent matching ID after a lost POST. Reject invalid bodies and ambiguous results. Reconcile a truncated PATCH against its exact target without creating a replacement. The issue-2571 suite covers that separate path. Readiness and merge callers request the same content and identity verification used for summaries. Inconclusive readback stops without a second write. If readback cannot verify the receipt after EOF, retain that diagnosis without reflecting the submitted body or CLI error in a preflight notice. See issue-4317-auto-merge-eof. Propagate receipt checks through file posting and explicitly flag unverified writes. Reject API error envelopes even with a matching comment body. Allow recovery of a progress comment ID only by a read matching the published body, author and time window. No mutation follows a missing or ambiguous receipt.",
     "test": "tests/issue-4461-attachment-coverage.test.mjs"
+  },
+  "src/lib/github/cost-info.mjs": {
+    "digest": "4bd1cb3ddc4ed24e294e7200",
+    "reason": "Comment formatting accepts only finite nonnegative prices and safe nonnegative counters. Check malformed, negative and absent evidence stays unknown, preserving explicit zero and provider distinctions.",
+    "test": "tests/issue-4461-pricing.test.mjs"
   },
   "src/lib/github/entity-validation.mjs": {
     "digest": "18ed009148fe5e425bd7712d",

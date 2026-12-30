@@ -52,3 +52,28 @@ test('invalid provider values cannot become charges or interrupt result handling
   }
   assert.equal(warnings.length, 3);
 });
+
+test('router fallback discards unverified provider charges and free labels', async () => {
+  const { applyServedModelPricing } = await import('../src/lib/formal-ai/pricing.mjs');
+  const { buildCostInfoString } = await import('../src/lib/github/cost-info.mjs');
+  for (const [servedModels, baseUrl] of [
+    [['unknown'], 'https://router.example.test'],
+    [['formal-ai', 'unknown'], 'https://router.example.test'],
+    [['formal-ai', 'unknown'], null],
+  ]) {
+    const priced = applyServedModelPricing({ tool: 'claude', model: 'formal-ai', servedModels, baseUrl, pricingInfo: { providerTotalCostUSD: 10, opencodeCost: 9, isFreeModel: true, isOpencodeFreeModel: true }, resultModelUsage: { unknown: { costUSD: 2 } } });
+    assert.equal(priced.publicPricingEstimate, null);
+    assert.equal(priced.resultModelUsage.unknown.costUSD, undefined);
+    const report = buildCostInfoString(priced.publicPricingEstimate, priced.anthropicTotalCostUSD, priced.pricingInfo);
+    assert.match(report, /unknown/);
+    assert.doesNotMatch(report, /\$|Free model/);
+  }
+});
+test('a malformed price cannot crash a PR comment or imply a known bill', async () => {
+  const { buildCostInfoString } = await import('../src/lib/github/cost-info.mjs');
+  for (const cost of [-1, 'not-a-cost', Infinity, NaN]) {
+    const report = buildCostInfoString(cost, cost, { modelName: 'unknown', tokenUsage: { outputTokens: 1 } });
+    assert.match(report, /estimate: unknown/);
+    assert.doesNotMatch(report, /\$|\b0 input/);
+  }
+});

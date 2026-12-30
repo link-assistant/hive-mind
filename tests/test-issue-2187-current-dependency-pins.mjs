@@ -38,7 +38,7 @@ const expected = {
   sentry: '11.30.0',
   sentryProfiler: '2.5.0',
   startCommand: '1.2.1',
-  useM: '8.18.4',
+  useM: '8.19.0',
 };
 
 assert.ok(repairStartVersions.includes(expected.startCommand), `Recorded-resume repair must support the image's start-command ${expected.startCommand}`);

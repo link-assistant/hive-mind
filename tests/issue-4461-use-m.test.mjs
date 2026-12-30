@@ -33,29 +33,38 @@ test('the Hive bootstrap keeps the deadline until body completion and retries a 
   assert.equal(requests[1].aborted, false);
 });
 
-test('record whether the installed use-m loader cancels bodies after receiving headers', async t => {
-  let signal;
+test('the installed use-m loader aborts a stalled response body and recovers from its mirror', async () => {
+  const calls = [];
+  const evaluated = [];
   const result = await loadUseM({
-    sources: ['fixture'],
+    sources: ['primary', 'mirror'],
     maxAttemptsPerSource: 1,
     timeoutMs: 25,
-    evaluate: () => ({ use() {} }),
-    fetch: async (_, opts) => {
-      signal = opts.signal;
+    retryDelayMs: 0,
+    evaluate: code => {
+      evaluated.push(code);
+      return { use: () => 'loaded' };
+    },
+    fetch: async (url, { signal }) => {
+      calls.push({ url, signal });
+      if (url === 'mirror') return new globalThis.Response(source);
       return {
         ok: true,
         text: async () => {
-          await delay(100, null, { signal });
+          await delay(150, null, { signal });
           return source;
         },
       };
     },
-  }).then(
-    () => 'complete',
-    () => 'rejected'
+  });
+  assert.equal(result.use(), 'loaded');
+  assert.deepEqual(
+    calls.map(call => call.url),
+    ['primary', 'mirror']
   );
-  assert.equal(result, signal.aborted ? 'rejected' : 'complete');
-  t.diagnostic(signal.aborted ? 'Review use-m body timeout mitigation for removal' : 'use-m still clears the timer at headers');
+  assert.equal(calls[0].signal.aborted, true);
+  assert.equal(calls[1].signal.aborted, false);
+  assert.deepEqual(evaluated, [source]);
 });
 
 test('the installed npm resolver can recover a dangling owned alias without unlinking another package', { skip: process.platform === 'win32' }, async t => {

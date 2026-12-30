@@ -1780,7 +1780,7 @@
   },
   "src/lib/runtime/modules/use-m-bootstrap.mjs": {
     "digest": "3885758d43437f29cfa606d9",
-    "reason": "Bound module loading and abort stalled responses. Propagate failed installs and preserve an already usable module.",
+    "reason": "Bound module loading and abort stalled responses. Propagate failed installs and preserve an already usable module. Use the installed pin when present. Keep the shared fetch deadline for standalone installs where the loader itself is unavailable. Recheck both CDNs and upstream body cancellation on pin changes.",
     "test": "tests/issue-4461-use-m.test.mjs"
   },
   "src/lib/runtime/modules/use-m-single-flight.mjs": {

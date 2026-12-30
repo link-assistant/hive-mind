@@ -3508,7 +3508,7 @@
   },
   "src/lib/github/repositories/git-auth-transport.mjs": {
     "digest": "46cd8419cc6604c66df3bfc3",
-    "reason": "The Git transport owner appends a host-scoped header only after a bounded complete credential read and a second effective-header check. No raw token diagnostics survive denial. Unavailable login leaves existing Git credentials usable. Setup requires clean absence and verifies the helper after a lost write response instead of repeating the mutation.",
+    "reason": "The Git transport owner appends a host-scoped header only after a bounded complete credential read and a second effective-header check. No raw token diagnostics survive denial. Unavailable login leaves existing Git credentials usable. Setup requires clean absence and verifies the helper after a lost write response instead of repeating the mutation. Convert captured output to text before checking the final helper entry, including an empty reset.",
     "test": "tests/issue-4461-git-transport.test.mjs"
   },
   "src/lib/github/repositories/repo-setup.mjs": {

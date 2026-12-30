@@ -312,13 +312,13 @@ export const ensureGlobalCredentialHelper = async ({ $, log = async () => {}, ho
     const probe = () => quietProbe(dollar, { signal: AbortSignal.timeout(15000) });
     const readHelper = async () => {
       const result = await probe()`git config --get-all ${`credential.https://${host}.helper`}`;
-      if (completeGitOutput(result))
-        return !!result.stdout
+      if (completeGitOutput(result)) {
+        const helpers = result.stdout
           .toString()
           .replace(/\r?\n$/, '')
-          .split('\n')
-          .at(-1)
-          ?.trim();
+          .split('\n');
+        return Boolean(helpers.at(-1)?.trim());
+      }
       if (result?.code === 1 && !result.stderr?.toString().trim() && !result.stdout?.toString().trim() && completeGitOutput({ ...result, code: 0 })) return false;
       throw new Error('Unverified git configuration');
     };

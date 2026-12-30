@@ -416,9 +416,9 @@
     "test": "experiments/issue-4461/verify-package.py"
   },
   "scripts/verify-controller-handover.sh": {
-    "digest": "4bc118b1713210e78027197b",
-    "reason": "CI checks a fresh root or the isolated daemon with strict shell exits. The probe asserts one supervisor and advancing workers across activation and rollback. Compare PID, start and restart counts after the replay and remove only the disposable root. SSH requires an unprivileged runner with sshd.",
-    "test": "experiments/issue-4452-container.mjs"
+    "digest": "9141e837a036c6aefa83a2a7",
+    "reason": "CI checks a fresh root or the isolated daemon with strict shell exits. The probe asserts one supervisor and advancing workers across activation and rollback. Compare PID, start and restart counts after the replay and remove only the disposable root. SSH requires an unprivileged runner with sshd. Reject unidentified launches before arming cleanup. Refuse a missing, stopped or mismatched root before exec and fail on any change after the replay.",
+    "test": "tests/issue-3785-packaged-mount-gate.test.mjs"
   },
   "scripts/verify-dind-exec-defaults.sh": {
     "digest": "89752a6726d2513bba0c3aee",

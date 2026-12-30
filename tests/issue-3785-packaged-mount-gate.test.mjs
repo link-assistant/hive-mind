@@ -41,6 +41,10 @@ if(args[0]==='run'){
   fs.writeFileSync(${JSON.stringify(state)},mount.split(',')[1].slice(7));
 }else if(args[0]==='inspect' && args[2]==='{{.Id}}'){
   console.log('a'.repeat(64));
+}else if(args[0]==='exec'&&args[2]==='docker'&&args[3]==='--version'){
+  console.log('Docker version 29.10.2, build 57d3ebd');
+}else if(args[0]==='exec'&&args.at(-1)==='{{.ServerVersion}}'){
+  console.log('29.10.2');
 }else if(args[0]==='cp'){
   fs.writeFileSync(args[2],args[1].endsWith('/hive-tool-data-gate-private.log')?'synthetic failure diagnostic':'synthetic image search executable',{mode:0o755});
 }else if(args[0]==='exec'&&args.at(-1).includes('/verify-mounted-tool-data.mjs')&&${JSON.stringify(failed)}){
@@ -205,5 +209,38 @@ test('installed launchers under src and src/cli find the same package libraries'
     assert.equal(source, fileURLToPath(new URL('../src', import.meta.url)));
     await fs.access(path.join(source, 'lib/docker/isolation/index.mjs'));
     await fs.unlink(launcher);
+  }
+});
+
+test('handover requires a live, unchanged fixture and cleans up only an identified launch', { timeout: 10000 }, async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-handover-gate-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const id = 'a'.repeat(64);
+  const identity = id + ' 42 2026-12-30T12:34:56.123Z 0';
+  await fs.writeFile(
+    path.join(root, 'docker'),
+    `#!/bin/sh
+echo "$1" >> "$calls"
+case "$1" in
+run) echo "$launch" ;;
+inspect) if [ -e "$calls.ran" ]; then echo "$after"; else echo "$before"; fi ;;
+esac
+`,
+    { mode: 0o700 }
+  );
+  await fs.writeFile(path.join(root, 'node'), '#!/bin/sh\n: > "$calls.ran"\n', { mode: 0o700 });
+  for (const [label, launch, before, after, expected] of [
+    ['invalid-launch', 'other', identity, identity, 'run'],
+    ['empty', id, '', '', 'run inspect rm'],
+    ['different', id, identity.replace(id, 'b'.repeat(64)), identity, 'run inspect rm'],
+    ['stopped', id, identity.replace(' 42 ', ' 0 '), identity, 'run inspect rm'],
+    ['restarted', id, identity, identity.replace(' 42 ', ' 43 '), 'run inspect exec inspect rm'],
+    ['stable', id, identity, identity, 'run inspect exec inspect rm'],
+  ]) {
+    const calls = path.join(root, label);
+    const pending = execute('/bin/bash', ['scripts/verify-controller-handover.sh', 'image'], { env: { PATH: root, calls, launch, before, after } });
+    if (label === 'stable') assert.match((await pending).stdout, /Unchanged root/u);
+    else await assert.rejects(pending, undefined, label);
+    assert.equal((await fs.readFile(calls, 'utf8')).trim().replaceAll('\n', ' '), expected, label);
   }
 });

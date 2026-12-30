@@ -3292,6 +3292,11 @@
     "reason": "Only positive safe token counts and valid proportions justify a threshold. Actual observations outrank configuration. Preserve a visible mismatch or unknown setting and never echo a rejected option. Pure budget display, no retry.",
     "test": "tests/issue-4461-diagnostics.test.mjs"
   },
+  "src/lib/logging/growth.mjs": {
+    "digest": "ba495574fb815e51b599a7d6",
+    "reason": "Per-log byte accounting ignores non-writes and warns once per threshold crossing, including a single large append spanning multiple thresholds. Reset on log rotation. Advisory only, never evidence of upload or disk availability.",
+    "test": "tests/test-issue-2135-log-explosion.mjs"
+  },
   "src/lib/logging/sanitize-stream.mjs": {
     "digest": "e88837f52145e67f995149ff",
     "reason": "Keep sanitized stream boundaries across chunks and prevent truncation from fabricating a complete worker event.",
@@ -3583,6 +3588,11 @@
     "reason": "Router launch checks grants, registration, wiring and attachment. Only a validated wait or exact absence starts revocation, authenticated to the token ID. Daemon errors, cancellation and unconfirmed revocation leave maintenance responsible and never report a verified release. Revalidate project approval before requesting the lease. Refuse unusable credentials and preserve successful lease handoff even if its notification fails. Failed logging falls back to stderr.",
     "test": "tests/issue-4461-router-grants.test.mjs"
   },
+  "src/lib/runtime/child-exit.mjs": {
+    "digest": "0c08791877c391ae01691022",
+    "reason": "Hive keeps the workspace until close for a live PID. Missing status, signals and failed spawn are failures, with a single outcome across error and close. SIGKILL and launcher memory hints require corroborating runtime or kernel evidence. No automatic replay.",
+    "test": "tests/issue-4461-child-exit.test.mjs"
+  },
   "src/lib/runtime/errors/error-formatting.mjs": {
     "digest": "778a0c7818a003f34096d3ad",
     "reason": "CLI fatal output uses explicit boolean verbosity, reads lazy fields independently and sanitizes cause and stack text together. The terminal withholds a failed scan. No execution retries or completion decisions.",
@@ -3617,6 +3627,11 @@
     "digest": "27de08e30710d1bbba0b65f8",
     "reason": "Persist terminal evidence separately from stream output. Flush pending records before exit and retain uncertain state after interruption.",
     "test": "tests/issue-4461-terminal.test.mjs"
+  },
+  "src/lib/runtime/interruptible-sleep.mjs": {
+    "digest": "271a853670a6b70666ada68a",
+    "reason": "Shutdown wakes current and later monitor sleeps with an explicit interruption. Backoff rejects AbortError. Shared signal listeners are released after the last wait. Only shutdown handlers own parked waits, which cannot claim completion.",
+    "test": "tests/issue-4461-child-exit.test.mjs"
   },
   "src/lib/runtime/journal-worker.mjs": {
     "digest": "28dc422b6a9e31f8a1a63786",

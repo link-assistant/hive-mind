@@ -1,3 +1,4 @@
+import { confirmedResult } from '../../runtime/exec-receipt.mjs';
 import { getProvider } from '../../git-hosting/index.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 import { conversationPath } from '../../git-hosting/context.mjs';
@@ -30,7 +31,7 @@ const parseKey = key => {
 };
 const nodeKey = node => `${node.repository.nameWithOwner}#${node.number}`.toLowerCase();
 
-const PARENT_QUERY = 'query($owner:String!,$repo:String!,$number:Int!) { repository(owner:$owner,name:$repo) { issue: issueOrPullRequest(number:$number) { __typename ... on Issue { number state body repository { nameWithOwner } parent { number repository { nameWithOwner } } subIssues(first:100) { totalCount nodes { number state stateReason closedAt repository { nameWithOwner } } } blockedBy(first:50) { totalCount nodes { number state repository { nameWithOwner } } } timelineItems(last:100, itemTypes:[REOPENED_EVENT]) { nodes { ... on ReopenedEvent { createdAt actor { __typename login } } } } comments(last:100) { nodes { databaseId body } } } } } }';
+const PARENT_QUERY = 'query($owner:String!,$repo:String!,$number:Int!) { repository(owner:$owner,name:$repo) { issue: issueOrPullRequest(number:$number) { __typename ... on Issue { number state stateReason body repository { nameWithOwner } parent { number repository { nameWithOwner } } subIssues(first:100) { totalCount nodes { number state stateReason closedAt repository { nameWithOwner } } } blockedBy(first:50) { totalCount nodes { number state repository { nameWithOwner } } } timelineItems(last:100, itemTypes:[REOPENED_EVENT]) { nodes { ... on ReopenedEvent { createdAt actor { __typename login } } } } comments(last:100) { nodes { databaseId body } } } } } }';
 
 /** One issue with what {@link evaluateParentCompletion} needs. Throws on read failures and truncated lists. */
 export async function fetchParentIssue(issue, run = runLinkGh) {
@@ -48,7 +49,8 @@ export async function fetchParentIssue(issue, run = runLinkGh) {
   const node = response?.data?.repository?.issue;
   if (node?.__typename === 'PullRequest') return { parent: null };
   if (!node || !Array.isArray(node.subIssues?.nodes) || !Array.isArray(node.blockedBy?.nodes) || !Array.isArray(node.timelineItems?.nodes)) throw new Error(`Cannot read ${issue.owner}/${issue.repo}#${issue.number}`);
-  if (node.subIssues.totalCount > node.subIssues.nodes.length || node.blockedBy.totalCount > node.blockedBy.nodes.length) throw new Error(`Too many sub-issues or dependencies to verify ${issue.owner}/${issue.repo}#${issue.number}`);
+  if (nodeKey(node) !== `${issue.owner}/${issue.repo}#${issue.number}`.toLowerCase() || !['OPEN', 'CLOSED'].includes(node.state) || typeof node.body !== 'string') throw new Error('Invalid parent identity or state');
+  if ([node.subIssues, node.blockedBy].some(list => list.totalCount !== list.nodes.length || new Set(list.nodes.map(nodeKey)).size !== list.totalCount || list.nodes.some(item => !['OPEN', 'CLOSED'].includes(item.state)))) throw new Error(`Incomplete sub-issues or dependencies for ${issue.owner}/${issue.repo}#${issue.number}`);
   return node;
 }
 
@@ -112,7 +114,7 @@ export const buildParentStatusComment = (count, reasons) => `${PARENT_STATUS_MAR
 
 const check = async (promise, what) => {
   const result = await promise;
-  if ((result.code ?? 0) !== 0) throw new Error(result.stderr?.toString().trim() || `${what} failed`);
+  if (!confirmedResult(result) || result.signal || result.killed || (result.code !== undefined && result.code !== 0)) throw new Error(result?.stderr?.toString().trim() || `${what} failed`);
   return result;
 };
 
@@ -120,8 +122,10 @@ const check = async (promise, what) => {
 async function postStatusComment(parent, ref, body, run) {
   const existing = (parent.comments?.nodes || []).find(comment => comment?.body?.includes(PARENT_STATUS_MARKER));
   if (existing?.body === body) return;
-  if (existing) await check(run(['api', '-X', 'PATCH', conversationPath(ref.owner, ref.repo, ref.number, 'issue', existing.databaseId), '-f', `body=${body}`]), 'gh api PATCH comment');
-  else await check(run(['issue', 'comment', String(ref.number), '--repo', `${ref.owner}/${ref.repo}`, '--body', body]), 'gh issue comment');
+  if (existing) await check(run(['api', '-X', 'PATCH', conversationPath(ref.owner, ref.repo, ref.number, 'issue', existing.databaseId), '-f', `body=${body}`], { singleAttempt: true }), 'gh api PATCH comment');
+  else await check(run(['issue', 'comment', String(ref.number), '--repo', `${ref.owner}/${ref.repo}`, '--body', body], { singleAttempt: true }), 'gh issue comment');
+  const receipt = await fetchParentIssue(ref, run);
+  if (!receipt.comments?.nodes?.some(comment => comment.body === body && (!existing || comment.databaseId === existing.databaseId))) throw new Error('Parent status comment could not be confirmed');
 }
 
 /**
@@ -154,7 +158,9 @@ export async function closeCompletedParents(keys, { mode = 'close', run = runLin
       }
       if (mode === 'close') {
         const comment = `All ${parent.subIssues.nodes.length} sub-issues are closed as completed, the description has no open items and nothing blocks it: closing (last closed: ${key}).`;
-        await check(run(['issue', 'close', String(ref.number), '--repo', `${ref.owner}/${ref.repo}`, '--reason', 'completed', '--comment', comment]), 'gh issue close');
+        await check(run(['issue', 'close', String(ref.number), '--repo', `${ref.owner}/${ref.repo}`, '--reason', 'completed', '--comment', comment], { singleAttempt: true }), 'gh issue close');
+        const receipt = await fetchParentIssue(ref, run);
+        if (receipt.state !== 'CLOSED' || (currentHost().name === 'github' && receipt.stateReason !== 'COMPLETED')) throw new Error('Parent closure could not be confirmed');
         result.closed.push(parentKey);
       } else result.wouldClose.push(parentKey);
       queue.push(parentKey);

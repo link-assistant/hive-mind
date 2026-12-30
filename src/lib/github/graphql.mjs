@@ -4,7 +4,23 @@
  */
 
 import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
-import { execGhWithRetry } from './rate-limit.mjs'; // #1756: route gh exec through transient + rate-limit retry wrapper
+import { ghJson } from './automation/actions.mjs';
+
+function appendPage(rows, page, cursors, keyOf) {
+  if (!Array.isArray(page?.nodes) || !Number.isSafeInteger(page.totalCount) || typeof page.pageInfo?.hasNextPage !== 'boolean') throw new Error('Incomplete GraphQL inventory');
+  const { hasNextPage, endCursor } = page.pageInfo;
+  if (hasNextPage && (!page.nodes.length || typeof endCursor !== 'string' || !endCursor || cursors.has(endCursor))) throw new Error('GraphQL pagination did not advance');
+  cursors.add(endCursor);
+  rows.push(...page.nodes);
+  if (hasNextPage ? rows.length >= page.totalCount : rows.length !== page.totalCount) throw new Error('Inconsistent GraphQL inventory size');
+  if (!hasNextPage && new Set(rows.map(keyOf)).size !== rows.length) throw new Error('Duplicate GraphQL inventory entries');
+}
+
+async function queryPage(request, query, fields, cursor) {
+  const response = await request(['api', 'graphql', '-f', `query=${query}`, ...fields, ...(cursor ? ['-f', `cursor=${cursor}`] : [])]);
+  if (response?.errors || response?.error || !response?.data) throw new Error('GraphQL returned partial or missing data');
+  return response.data;
+}
 
 /**
  * Fetch issues from a single repository with pagination support for >100 issues
@@ -15,7 +31,8 @@ import { execGhWithRetry } from './rate-limit.mjs'; // #1756: route gh exec thro
  * @param {number} issueLimit - Maximum number of issues to fetch per query (default 100)
  * @returns {Promise<Array>} Array of issues
  */
-async function fetchRepositoryIssuesWithPagination(owner, repoName, log, cleanErrorMessage, issueLimit = 100) {
+async function fetchRepositoryIssuesWithPagination(owner, repoName, log, cleanErrorMessage, issueLimit, request, sleep) {
+  const cursors = new Set();
   const allIssues = [];
   let hasNextPage = true;
   let cursor = null;
@@ -46,29 +63,14 @@ async function fetchRepositoryIssuesWithPagination(owner, repoName, log, cleanEr
         }
       `;
 
-      // Execute GraphQL query
-      const escapedQuery = graphqlQuery.replace(/'/g, "'\\''");
-      let graphqlCmd = `gh api graphql -f query='${escapedQuery}' -f owner='${owner}' -f repo='${repoName}' -F issueLimit=${issueLimit}`;
-
-      if (cursor) {
-        graphqlCmd += ` -f cursor='${cursor}'`;
-      }
-
       await log(`      📄 Fetching issues page ${pageNum} from ${owner}/${repoName}...`, { verbose: true });
-
-      // Add delay for rate limiting
-      await interruptibleDelay(1000);
-
-      const { stdout } = await execGhWithRetry(graphqlCmd, {
-        execOptions: { encoding: 'utf8', env: process.env },
-        label: `gh api graphql (issues page ${pageNum} of ${owner}/${repoName})`,
+      await sleep(1000);
+      const data = await queryPage(request, graphqlQuery, ['-f', `owner=${owner}`, '-f', `repo=${repoName}`, '-F', `issueLimit=${issueLimit}`], cursor);
+      const issuesData = data.repository.issues;
+      appendPage(allIssues, issuesData, cursors, issue => {
+        if (!Number.isSafeInteger(issue.number) || issue.number < 1 || issue.url?.toLowerCase() !== `https://github.com/${owner}/${repoName}/issues/${issue.number}`.toLowerCase()) throw new Error('Invalid GitHub issue identity');
+        return issue.number;
       });
-      const data = JSON.parse(stdout);
-      const issuesData = data.data.repository.issues;
-
-      // Add issues to collection
-      allIssues.push(...issuesData.nodes);
-
       // Check if there are more pages
       hasNextPage = issuesData.pageInfo.hasNextPage;
       cursor = issuesData.pageInfo.endCursor;
@@ -81,8 +83,7 @@ async function fetchRepositoryIssuesWithPagination(owner, repoName, log, cleanEr
     await log(`      ❌ Failed to fetch issues from ${owner}/${repoName}: ${cleanErrorMessage(error)}`, {
       verbose: true,
     });
-    // Return what we have so far
-    return allIssues;
+    throw error;
   }
 }
 
@@ -97,11 +98,12 @@ async function fetchRepositoryIssuesWithPagination(owner, repoName, log, cleanEr
  * @param {number} issueLimit - Maximum number of issues to fetch per repo query (default 100)
  * @returns {Promise<{success: boolean, issues: Array, repoCount: number}>}
  */
-export async function tryFetchIssuesWithGraphQL(owner, scope, log, cleanErrorMessage, repoLimit = 100, issueLimit = 100) {
+export async function tryFetchIssuesWithGraphQL(owner, scope, log, cleanErrorMessage, repoLimit = 100, issueLimit = 100, { request = ghJson, sleep = interruptibleDelay } = {}) {
   try {
     await log('   🧪 Attempting GraphQL approach with pagination support...', { verbose: true });
 
     const isOrg = scope === 'organization';
+    const cursors = new Set();
     const allRepos = [];
     let hasNextRepoPage = true;
     let repoCursor = null;
@@ -160,29 +162,14 @@ export async function tryFetchIssuesWithGraphQL(owner, scope, log, cleanErrorMes
         }
       `;
 
-      // Execute GraphQL query
-      const escapedQuery = graphqlQuery.replace(/'/g, "'\\''");
-      let graphqlCmd = `gh api graphql -f query='${escapedQuery}' -f owner='${owner}' -F repoLimit=${repoLimit}`;
-
-      if (repoCursor) {
-        graphqlCmd += ` -f cursor='${repoCursor}'`;
-      }
-
       await log(`   📄 Fetching repositories page ${repoPageNum} for ${owner}...`, { verbose: true });
-
-      // Add delay for rate limiting
-      await interruptibleDelay(2000);
-
-      const { stdout } = await execGhWithRetry(graphqlCmd, {
-        execOptions: { encoding: 'utf8', env: process.env },
-        label: `gh api graphql (repos page ${repoPageNum} of ${owner})`,
+      await sleep(2000);
+      const data = await queryPage(request, graphqlQuery, ['-f', `owner=${owner}`, '-F', `repoLimit=${repoLimit}`], repoCursor);
+      const repos = isOrg ? data.organization.repositories : data.user.repositories;
+      appendPage(allRepos, repos, cursors, repo => {
+        if (!repo.name || !repo.owner?.login || typeof repo.isArchived !== 'boolean' || !Number.isSafeInteger(repo.issues?.totalCount) || repo.issues.totalCount < 0) throw new Error('Invalid repository metadata');
+        return `${repo.owner.login}/${repo.name}`.toLowerCase();
       });
-      const data = JSON.parse(stdout);
-      const repos = isOrg ? data.data.organization.repositories : data.data.user.repositories;
-
-      // Add repos to collection
-      allRepos.push(...repos.nodes);
-
       // Check if there are more pages
       hasNextRepoPage = repos.pageInfo.hasNextPage;
       repoCursor = repos.pageInfo.endCursor;
@@ -196,7 +183,7 @@ export async function tryFetchIssuesWithGraphQL(owner, scope, log, cleanErrorMes
     await log(`   📊 Fetched all ${allRepos.length} repositories`, { verbose: true });
 
     // Filter out archived repositories AND repositories not owned by the target user/org
-    const ownedRepos = allRepos.filter(repo => repo.owner.login === owner);
+    const ownedRepos = allRepos.filter(repo => repo.owner.login.toLowerCase() === owner.toLowerCase());
     const unownedCount = allRepos.length - ownedRepos.length;
 
     if (unownedCount > 0) {
@@ -228,7 +215,8 @@ export async function tryFetchIssuesWithGraphQL(owner, scope, log, cleanErrorMes
       await log(`   🔍 Fetching ${issueCount} issue(s) from ${repo.owner.login}/${repo.name}...`, { verbose: true });
 
       // Fetch all issues from this repository with pagination
-      const repoIssues = await fetchRepositoryIssuesWithPagination(repo.owner.login, repo.name, log, cleanErrorMessage, issueLimit);
+      const repoIssues = await fetchRepositoryIssuesWithPagination(repo.owner.login, repo.name, log, cleanErrorMessage, issueLimit, request, sleep);
+      if (repoIssues.length !== issueCount) throw new Error('GitHub issue inventory changed during discovery');
 
       // Add repository information to each issue
       for (const issue of repoIssues) {

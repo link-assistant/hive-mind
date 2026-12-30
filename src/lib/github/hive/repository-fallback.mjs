@@ -73,7 +73,8 @@ export function createRepositoryIssueFetcher({ log, cleanErrorMessage, tryFetchI
       // Filter repositories to only include those owned by the target user/org
       const ownedRepositories = allRepositories.filter(repo => {
         const repoOwner = repo.owner?.login || repo.owner;
-        return repoOwner === owner;
+        if (!repoOwner || !repo.name) throw new Error('Incomplete repository inventory');
+        return repoOwner.toLowerCase() === owner.toLowerCase();
       });
       const unownedCount = allRepositories.length - ownedRepositories.length;
       if (unownedCount > 0) {
@@ -117,7 +118,8 @@ export function createRepositoryIssueFetcher({ log, cleanErrorMessage, tryFetchI
           // Continue with other repositories
         }
       }
-      await log(`   ✅ Repository fallback complete: ${collectedIssues.length} issues from ${processedRepos}/${repositories.length} repositories`);
+      const partial = processedRepos !== repositories.length;
+      await log(`   ${partial ? '⚠️ Repository fallback incomplete' : '✅ Repository fallback complete'}: ${collectedIssues.length} issues from ${processedRepos}/${repositories.length} repositories`, partial ? { level: 'warning' } : {});
       return collectedIssues;
     } catch (error) {
       onFetchError(error);

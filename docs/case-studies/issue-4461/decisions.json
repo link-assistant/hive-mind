@@ -3220,15 +3220,35 @@
     "reason": "Validate repository and issue inputs, pagination totals, identities, duplicates and statuses. Incomplete GitHub batches fall back to paginated REST reads. Denied and malformed reads stay unknown for worker gating and summaries. Draft PRs still count.",
     "test": "tests/issue-4461-hive-evidence.test.mjs"
   },
+  "src/lib/github/ci/actions-availability.mjs": {
+    "digest": "e7e13331fdac5e284eac226a",
+    "reason": "Probe API and public pages for Actions or pipelines with separate short unknown caching. Network failures without sufficient evidence remain unknown. Availability never certifies check execution.",
+    "test": "tests/issue-4258-ci-state.test.mjs"
+  },
   "src/lib/github/ci/branch-ci-health.mjs": {
     "digest": "fbc92217fb0ae638d8a8307f",
     "reason": "Missing head or inconsistent revision and conclusions block branch verification. Preserve bounded first-parent lookback, freshness grace, optional no-CI branches and nonblocking approval policy. Separate permission to proceed from proof of passing runs.",
     "test": "tests/issue-4461-merge-verification.test.mjs"
   },
+  "src/lib/github/ci/cancelled-ci-rerun.mjs": {
+    "digest": "fed171547854a34089595333",
+    "reason": "Cancellation guidance treats parent timeouts as failures, waits for unfinished runs and reports rerun failures for review. Classification performs no writes.",
+    "test": "tests/issue-4461-hosting-inventory.test.mjs"
+  },
+  "src/lib/github/ci/ci-pre-existing-failure.mjs": {
+    "digest": "d3a7c93e51721833e14649f2",
+    "reason": "Invalid or unavailable commit, check and status responses supply no baseline evidence. Only observed failures on a reference can add pre-existing context and do not waive the current failure.",
+    "test": "tests/issue-4461-hosting-inventory.test.mjs"
+  },
   "src/lib/github/ci/ci-run-url.mjs": {
     "digest": "4be3073ef9d9557ad4b6e8e5",
     "reason": "The log location formatter accepts HTTP(S) destinations only after URL parsing, credential and Markdown checks. Reject invalid repository segments, invalid IDs and server query suffixes. Return null on any failure. This pure formatter performs no network retry or verification of artifact retention.",
     "test": "tests/log-upload-failure-location-3248.test.mjs"
+  },
+  "src/lib/github/ci/ci-stuck-runs.mjs": {
+    "digest": "36983198f679bdaa1507aa65",
+    "reason": "Missing timestamps cannot prove stale runs. Consensus and service incident checks defer uncertain retriggers, bounded retries return per-run cancellation and rerun diagnostics.",
+    "test": "tests/issue-4048-stuck-ci-consensus.test.mjs"
   },
   "src/lib/github/ci/ci-unstarted-runs.mjs": {
     "digest": "3d4401e5ad12fdd15e9f2864",
@@ -3331,6 +3351,11 @@
     "reason": "The fix collector bounds each command to 60 seconds and 16 MiB per stream, preserves missing-executable fallback and signals, and passes cancellation through the shared read policy. Optional language, branch, commit and file diagnostics degrade with warnings. Incomplete trees are marked truncated. Reject failed or partial workflow pages, verify checks and statuses against the requested SHA and reject capped JSON comparisons. Branch snapshots remain polling hints only. The 60-second API deadline applies to hosting and lookup commands. Task planning retains the agent lifecycle deadline.",
     "test": "tests/issue-4461-task-receipts.test.mjs"
   },
+  "src/lib/github/graphql.mjs": {
+    "digest": "6bfdc69bfc2ba69b4158e4d9",
+    "reason": "GraphQL discovery passes fields as argv, rejects payload errors, malformed identities, duplicate pages, repeated cursors and inconsistent totals, and discards incomplete results before requesting REST fallback.",
+    "test": "tests/issue-4461-hosting-inventory.test.mjs"
+  },
   "src/lib/github/hive/issue-relations.mjs": {
     "digest": "13becf52a0181111baecdcb5",
     "reason": "Require canonical paths and complete per-alias edges, preserving independently verified rows on partial responses. The documented #2615 best-effort ordering reports unavailable rows separately from known blockers. The worker independently requires verified issue, archive and requested PR checks.",
@@ -3341,6 +3366,11 @@
     "reason": "Worker rechecks read the routed issue and validate its identity, linked count and repository state. Unknown evidence defers to polling, distinct from a permanent skip on closure or archive.",
     "test": "tests/issue-4461-hive-evidence.test.mjs"
   },
+  "src/lib/github/hive/repository-fallback.mjs": {
+    "digest": "ba88f4f035c644a84c8b7f6a",
+    "reason": "REST fallback records failed repositories for the Hive exit report while retaining usable issues. Invalid inventories fail discovery, partial coverage warns and archived or unowned repositories stay out.",
+    "test": "tests/hive-outcomes-2685.test.mjs"
+  },
   "src/lib/github/index.mjs": {
     "digest": "61363069bceb94b93123a417",
     "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports. Suppress repeat publication on an uncertain receipt across multiple pending log targets. Report lack of evidence even when the uploader exited zero. Capture the host, work generation and usage before the first await. Share simultaneous requests and require a matching comment receipt or authenticated readback. A missing receipt cannot authorize another POST. Issue and PR views also reject interrupted, mismatched or malformed records before routing. Unknown visibility preserves work and supplies no publication evidence. Failure of either upload memory sample, including its diagnostic logger, cannot stop publication or invalidate a verified receipt. The closing sample is still attempted on exit.",
@@ -3350,6 +3380,11 @@
     "digest": "7fc07bb256d633ba4e38e227",
     "reason": "Branch discovery accepts non-hash suffixes and exact issue tokens. Reject control characters and integers that could round to another issue on conversion. A parse failure returns null and cannot authorize a PR or issue mutation.",
     "test": "tests/solve-auto-continue-detection-1895.test.mjs"
+  },
+  "src/lib/github/issues/close-completed-parents.mjs": {
+    "digest": "9acd69f968c01414feced362",
+    "reason": "Check identity, counts, dependency states, reopen events and parent requirements before closure. Send a single mutation and require observed state or matching comment before recording the result and walking further. Report uncertain writes without replay.",
+    "test": "tests/close-completed-parents-3359.test.mjs"
   },
   "src/lib/github/issues/completion.mjs": {
     "digest": "c9337f28401c1b01c8673f2f",

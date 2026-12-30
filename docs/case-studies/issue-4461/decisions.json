@@ -177,6 +177,16 @@
     "reason": "Check the expected agent identity independently of the lock. Only a reviewed Codex platform alias can differ. Reject installed changes before running probes.",
     "test": "experiments/issue-4461/verify-package.py"
   },
+  "src/ci-state/lib/decision.mjs": {
+    "digest": "f75ed60e1fbaeb57585dce46",
+    "reason": "Differentiate a provider capacity rejection from a scheduled job. A pending run with no job start is bounded separately.",
+    "test": "tests/issue-4091-unstarted-ci-runs.test.mjs"
+  },
+  "src/ci-state/lib/provider.mjs": {
+    "digest": "1f99ffa8d80b697728063e7c",
+    "reason": "Differentiate a provider capacity rejection from a scheduled job. A pending run with no job start is bounded separately.",
+    "test": "tests/issue-4091-unstarted-ci-runs.test.mjs"
+  },
   "src/cli/fix.mjs": {
     "digest": "e6a862c0107c5d29e5802bec",
     "reason": "Sanitize the complete diagnostic, including causes and verbose stacks, before writing a terminal coordinator error.",
@@ -187,15 +197,70 @@
     "reason": "Warn when the finite cgroup budget per configured worker is below 2 GiB without overriding operator concurrency.",
     "test": "tests/issue-2838-container-budget.test.mjs"
   },
+  "src/cli/solve.mjs": {
+    "digest": "c08f37ba4f57d426a4d68697",
+    "reason": "Do not mark a draft ready when the solve failed or the placeholder still lacks publication evidence.",
+    "test": "tests/issue-3434-readiness.test.mjs"
+  },
+  "src/cli/start-screen.mjs": {
+    "digest": "d88ee4c5a62389091f4efa75",
+    "reason": "Wait for exit marker preparation before handing control to Screen. Unreadable or stale markers cannot prove a successful exit.",
+    "test": "tests/start-screen-exit-marker-3215.test.mjs"
+  },
+  "src/cli/task.mjs": {
+    "digest": "ba3d934e6a2aa509a0cbb617",
+    "reason": "Bound pre-execution setup and require positive gate and entry evidence before attributing an exit to a task.",
+    "test": "tests/issue-4461-gate.test.mjs"
+  },
   "src/cli/telegram-bot.mjs": {
     "digest": "0139f2049de4b87a84b03a06",
     "reason": "Acknowledge aliases before slow admission and retain Docker selection. On supervised shutdown report a failed final queue checkpoint to the controller. The checkpoint is exercised by test-issue-4143-state-recovery.test.mjs.",
     "test": "tests/issue-4452-controller.test.mjs"
   },
+  "src/cli/telegram-intake.mjs": {
+    "digest": "160d3bbbc0c897bb971666af",
+    "reason": "Persist before polling advances. Preserve distinct request identities, surface worker failure and keep queued recovery independent of membership stalls.",
+    "test": "tests/issue-4461-intake.test.mjs"
+  },
+  "src/cli/x-bot.mjs": {
+    "digest": "dba7684c42692fd446d24104",
+    "reason": "Move journal work off the polling loop. Keep saved cursors and cooldowns across worker restarts. Distinguish absent environment files from other failures.",
+    "test": "tests/x-bot.test.mjs"
+  },
+  "src/codex-state/checkpoint.mjs": {
+    "digest": "3257ab42254e1cc6fa69ddfb",
+    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes.",
+    "test": "tests/issue-4461-storage.test.mjs"
+  },
+  "src/codex-state/forks.mjs": {
+    "digest": "a6121ac871e000a5631434b0",
+    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes.",
+    "test": "tests/issue-4461-storage.test.mjs"
+  },
   "src/codex-state/limit-recovery.mjs": {
     "digest": "d4ab8290faa670d8e2f54413",
     "reason": "Expired evidence cannot authorize resume. Preserve the shared deadline during manual verification and project only validated quota fields from the persistent store.",
     "test": "tests/issue-4446-recheck.test.mjs"
+  },
+  "src/codex-state/local-ids.mjs": {
+    "digest": "f2778d8aecd3e3d49c08e6a8",
+    "reason": "Local identifiers must be mapped consistently through dependent rows. Keep an incompatible fork when the relationship is uncertain.",
+    "test": "tests/issue-4461-storage.test.mjs"
+  },
+  "src/codex-state/maintenance/integrity.mjs": {
+    "digest": "8af32c76daa5b428b0bfb7b7",
+    "reason": "Check integrity before publication and block on ambiguous damage. Recheck staged index repair before replacing a damaged store.",
+    "test": "tests/issue-4461-index.test.mjs"
+  },
+  "src/codex-state/maintenance/run.mjs": {
+    "digest": "86856d1f5820493c6c298393",
+    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes.",
+    "test": "tests/issue-4461-storage.test.mjs"
+  },
+  "src/codex-state/maintenance/schedule.mjs": {
+    "digest": "56dd344dbc39b992bf998582",
+    "reason": "Check integrity before publication and block on ambiguous damage. Recheck staged index repair before replacing a damaged store.",
+    "test": "tests/issue-4461-index.test.mjs"
   },
   "src/codex-state/maintenance/worker.mjs": {
     "digest": "8131455e6eac9890db266ae9",
@@ -211,6 +276,36 @@
     "digest": "69ffefccaaee25c4d6cbee95",
     "reason": "Allow host-only secondary lookup indexes. Refuse missing or modified constraints, unknown ledger fields and unfinished SQLx migrations.",
     "test": "tests/issue-4461-index.test.mjs"
+  },
+  "src/codex-state/scope.mjs": {
+    "digest": "53409f36b1d4e4b673f75429",
+    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes.",
+    "test": "tests/issue-4461-storage.test.mjs"
+  },
+  "src/codex-state/settlement.mjs": {
+    "digest": "01323c33ce056a8d2d1f7e65",
+    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes.",
+    "test": "tests/issue-4461-storage.test.mjs"
+  },
+  "src/codex-state/sqlite.mjs": {
+    "digest": "e0fc270f03abfcb7d9dc3151",
+    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes.",
+    "test": "tests/issue-4461-storage.test.mjs"
+  },
+  "src/codex-state/storage-lock.mjs": {
+    "digest": "826476d94a6a17aea961cf62",
+    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes.",
+    "test": "tests/issue-4461-storage.test.mjs"
+  },
+  "src/hive-manager/cli.sh": {
+    "digest": "ccb3efa76b462a7c0b334bc4",
+    "reason": "Distinguish host samples, Docker storage and local fallback readings. Missing samples cannot establish admission on a different filesystem.",
+    "test": "tests/resource-scope-4313.test.mjs"
+  },
+  "src/hive-manager/index.d.mts": {
+    "digest": "309248992dd3bd456cc35a47",
+    "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics.",
+    "test": "tests/issue-4461-event-index.test.mjs"
   },
   "src/hive-manager/maintenance/controller.mjs": {
     "digest": "0d6f188f771b801d2a2343ab",
@@ -235,6 +330,11 @@
     "reason": "Record command or tool failures separately from recovered outcomes and explicit hook bypass requests. Omit raw arguments and avoid matching quoted output.",
     "test": "tests/issue-4461-actions.test.mjs"
   },
+  "src/hive-manager/task/lib/correlated-events.mjs": {
+    "digest": "fe8034580aed661abb0e3e2a",
+    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery.",
+    "test": "tests/issue-4461-notices.test.mjs"
+  },
   "src/hive-manager/task/lib/evidence.mjs": {
     "digest": "0789f4b33caddff8eb931f2d",
     "reason": "Use top-level observed results for action recovery and dropped-turn diagnostics without changing terminal task decisions.",
@@ -245,6 +345,21 @@
     "reason": "Count repeated observations across rotated bot logs once while retaining distinct timestamps and ambiguous journal outcomes without assigning an attempt.",
     "test": "tests/recovery-4446.test.mjs"
   },
+  "src/hive-manager/task/lib/incident-batch.mjs": {
+    "digest": "5e08a112a010cfe3970f2a67",
+    "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics.",
+    "test": "tests/issue-4461-event-index.test.mjs"
+  },
+  "src/hive-manager/task/lib/inspection.mjs": {
+    "digest": "632c08d41cb296824bf473b4",
+    "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics.",
+    "test": "tests/issue-4461-event-index.test.mjs"
+  },
+  "src/hive-manager/task/lib/record-repair.mjs": {
+    "digest": "b85eabdb3827a18ead919af0",
+    "reason": "Keep launcher record repairs limited to known releases. A new package needs separate version review.",
+    "test": "tests/hive-manager-library-4116.test.mjs"
+  },
   "src/hive-manager/task/lib/worker-observations.mjs": {
     "digest": "196b185c138b94bbd534f89d",
     "reason": "Report router errors and correlate dropped records with original turns only when the same thread and turn are present. Omit raw IDs and arguments.",
@@ -254,6 +369,11 @@
     "digest": "a7f45f40e09f339d1bdf4b12",
     "reason": "Expose uncertain URL and identity matches separately, match cancellations by queue ID and exclude unrelated authentication commands from the local preview.",
     "test": "tests/recovery-4446.test.mjs"
+  },
+  "src/hive-manager/task/report.mjs": {
+    "digest": "12532473e802f57a5756be63",
+    "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics.",
+    "test": "tests/issue-4461-event-index.test.mjs"
   },
   "src/hive-manager/task/start-command-0.48.0-store.patch": {
     "digest": "2bfc62ec2abf89e7edd41fff",
@@ -311,6 +431,36 @@
     "test": "experiments/issue-4271/start-command-list.mjs",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
   },
+  "src/lib.mjs": {
+    "digest": "5f48cb374ea5b02025631fae",
+    "reason": "Use a sanitized unknown version on read errors. Keep synchronous log writes confined to the final exit flush.",
+    "test": "tests/fix-all-4458.test.mjs"
+  },
+  "src/lib/agents/ai-tool-scratch.mjs": {
+    "digest": "dd408f70ca367bb2dd9356c0",
+    "reason": "Exclude agent scratch paths while preserving intended files. Reject unverified publication and keep the checkout on push failure.",
+    "test": "tests/failure-auto-commit-direct-to-pr-branch-4252.test.mjs"
+  },
+  "src/lib/agents/antigravity/planning.mjs": {
+    "digest": "f603dc3fef8f005a25fe489d",
+    "reason": "Keep supported headless event framing, provider settings and quota detection. Failed requests and missing usage cannot manufacture a successful assistant response.",
+    "test": "tests/antigravity-4243.test.mjs"
+  },
+  "src/lib/agents/antigravity/runtime.mjs": {
+    "digest": "79ee92ac932008e95ceacff3",
+    "reason": "Keep supported headless event framing, provider settings and quota detection. Failed requests and missing usage cannot manufacture a successful assistant response.",
+    "test": "tests/antigravity-4243.test.mjs"
+  },
+  "src/lib/agents/claude/quiet-config.mjs": {
+    "digest": "c1f9ab7a2268a73438ee3aa6",
+    "reason": "Separate audit path selection from startup effects. Preserve operator data on invalid input or a concurrent edit.",
+    "test": "tests/issue-4461-preflight.test.mjs"
+  },
+  "src/lib/agents/claude/runtime/budget-stats.mjs": {
+    "digest": "a36cce79c414bf49253847bc",
+    "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup.",
+    "test": "tests/bot-import-closure-3206.test.mjs"
+  },
   "src/lib/agents/claude/runtime/resume-output.mjs": {
     "digest": "83c2a14cb8dd50799ccabdfe",
     "reason": "Defer adapter hints to the terminal solve summary and remember each session once across interleaved retries.",
@@ -324,6 +474,16 @@
     "test": "tests/test-issue-1834-thinking-block-recovery.mjs",
     "removeWhen": "Verify supported releases resume these transcripts directly."
   },
+  "src/lib/agents/claude/runtime/uncommitted-changes.mjs": {
+    "digest": "dbb591bbf676c65389b54f70",
+    "reason": "Exclude agent scratch paths while preserving intended files. Reject unverified publication and keep the checkout on push failure.",
+    "test": "tests/failure-auto-commit-direct-to-pr-branch-4252.test.mjs"
+  },
+  "src/lib/agents/cli/agentic-cli-freshness.mjs": {
+    "digest": "03d8e8bcb96f7f40799c1865",
+    "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup.",
+    "test": "tests/bot-import-closure-3206.test.mjs"
+  },
   "src/lib/agents/cli/agentic-cli-updater.mjs": {
     "digest": "6ed24cc3a1f76a58579cc6c9",
     "reason": "Use package metadata and the Bun inventory without invoking unknown Codex or Gemini executables.",
@@ -334,10 +494,50 @@
     "reason": "Capture only when logs were requested, default missing visibility to private, withhold incomplete copies and report upload failures independently of the solver result.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
   },
+  "src/lib/agents/codex/launch-model.mjs": {
+    "digest": "46b5003ad3cb2cf6fd26a5cc",
+    "reason": "Resolve the stock command only when enabled and executable. Do not replace an unavailable binary with a patched distribution.",
+    "test": "tests/codex-launch-4289.test.mjs"
+  },
   "src/lib/agents/codex/runtime/process-exit.mjs": {
     "digest": "ad4b0d4e2b92a871fdca5d60",
     "reason": "Treat SIGKILL with a fresh comparable cgroup delta as probable CLI OOM and preserve the unknown cause without it.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
+  },
+  "src/lib/agents/codex/stock/skills.mjs": {
+    "digest": "fef4de389874701e05bacdd0",
+    "reason": "Read the versioned upstream skill inventory asynchronously. Preserve local edits on migration.",
+    "test": "tests/issue-3785-stock-skills.test.mjs"
+  },
+  "src/lib/agents/config/audit-paths.mjs": {
+    "digest": "3a467d79f0a18db4fe2d23b9",
+    "reason": "Separate audit path selection from startup effects. Preserve operator data on invalid input or a concurrent edit.",
+    "test": "tests/issue-4461-preflight.test.mjs"
+  },
+  "src/lib/agents/config/audit-scopes.mjs": {
+    "digest": "ec43d845dd7e5e67599cdfc0",
+    "reason": "Separate audit path selection from startup effects. Preserve operator data on invalid input or a concurrent edit.",
+    "test": "tests/issue-4461-preflight.test.mjs"
+  },
+  "src/lib/agents/config/audit.mjs": {
+    "digest": "3f9279ac2aedd5cdef4d7d15",
+    "reason": "Separate audit path selection from startup effects. Preserve operator data on invalid input or a concurrent edit.",
+    "test": "tests/issue-4461-preflight.test.mjs"
+  },
+  "src/lib/agents/config/startup.mjs": {
+    "digest": "adbcc65ea21e3e068741475e",
+    "reason": "Separate audit path selection from startup effects. Preserve operator data on invalid input or a concurrent edit.",
+    "test": "tests/issue-4461-preflight.test.mjs"
+  },
+  "src/lib/agents/gemini/storage-admission.mjs": {
+    "digest": "494e0751a298fe2baeae490e",
+    "reason": "Refuse unsupported split storage before the native tool starts with different data.",
+    "test": "tests/issue-4461-image-command.test.mjs"
+  },
+  "src/lib/agents/native/native-codex-command.mjs": {
+    "digest": "fc4eac825620c63a0ac197d9",
+    "reason": "Refuse unsupported split storage before the native tool starts with different data.",
+    "test": "tests/issue-4461-image-command.test.mjs"
   },
   "src/lib/agents/native/native-gemini-command.mjs": {
     "digest": "5892aa701f94bde5e7df8ca9",
@@ -349,25 +549,125 @@
     "reason": "Reject unverified image launchers before probing or executing and tell operators how to reinstall.",
     "test": "tests/issue-4461-image-command.test.mjs"
   },
+  "src/lib/agents/tools/agent-commander.mjs": {
+    "digest": "113ccba03a7f999bd88b9f7a",
+    "reason": "Keep supported headless event framing, provider settings and quota detection. Failed requests and missing usage cannot manufacture a successful assistant response.",
+    "test": "tests/antigravity-4243.test.mjs"
+  },
+  "src/lib/agents/tools/agent.mjs": {
+    "digest": "e4cd0d78bce18bc08042067e",
+    "reason": "Disable unused output capture and observe completion errors separately from child exit evidence. Preserve cancellation semantics.",
+    "test": "tests/issue-4292-codex-abort.test.mjs"
+  },
+  "src/lib/agents/tools/antigravity-quota.mjs": {
+    "digest": "9345a261badb725abffd5caf",
+    "reason": "Keep supported headless event framing, provider settings and quota detection. Failed requests and missing usage cannot manufacture a successful assistant response.",
+    "test": "tests/antigravity-4243.test.mjs"
+  },
+  "src/lib/agents/tools/antigravity.mjs": {
+    "digest": "20347e2565399471f45cb742",
+    "reason": "Keep supported headless event framing, provider settings and quota detection. Failed requests and missing usage cannot manufacture a successful assistant response.",
+    "test": "tests/antigravity-4243.test.mjs"
+  },
+  "src/lib/agents/tools/claude.mjs": {
+    "digest": "c83e320e5218266dec031b00",
+    "reason": "Respect the requested restart budget and keep provider targets and recovery commands coherent across retries.",
+    "test": "tests/issue-4461-resume.test.mjs"
+  },
   "src/lib/agents/tools/codex.mjs": {
     "digest": "ad6ec7033d5fe8266da7dafb",
     "reason": "Forward every stderr chunk, publish only nonzero exits and remove private trace files in finally. The CLI replay includes a clean exit.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
+  },
+  "src/lib/agents/tools/gemini.mjs": {
+    "digest": "d81d824fcd2789d177a758cc",
+    "reason": "Disable unused output capture and observe completion errors separately from child exit evidence. Preserve cancellation semantics.",
+    "test": "tests/issue-4292-codex-abort.test.mjs"
   },
   "src/lib/agents/tools/opencode.mjs": {
     "digest": "fff414f31f9894b3799d0a64",
     "reason": "Use owned worker cleanup on standalone runs even when a worker clears its environment. Keep task prompts on stdin and task configuration out of the checkout.",
     "test": "tests/issue-4461-commands.test.mjs"
   },
+  "src/lib/agents/tools/qwen.mjs": {
+    "digest": "bee88ee3f719ad059a25613e",
+    "reason": "Disable unused output capture and observe completion errors separately from child exit evidence. Preserve cancellation semantics.",
+    "test": "tests/issue-4292-codex-abort.test.mjs"
+  },
+  "src/lib/auth/shared-auth-refresh-lock.mjs": {
+    "digest": "92dbfb962c07c8dcc094c596",
+    "reason": "Treat lock errors as storage failures and retain the cause code without exposing credential paths.",
+    "test": "tests/issue-4461-storage.test.mjs"
+  },
+  "src/lib/automation/auto-restart-exhaustion.mjs": {
+    "digest": "139688f4beeb0a50646392de",
+    "reason": "Bound restart attempts after unstarted checks and avoid suggesting a code repair for runner capacity failures.",
+    "test": "tests/issue-4258-ci-waiters.test.mjs"
+  },
+  "src/lib/automation/automation-stop-reporting.mjs": {
+    "digest": "48b3507cda7eb075b6a50fcb",
+    "reason": "Bound restart attempts after unstarted checks and avoid suggesting a code repair for runner capacity failures.",
+    "test": "tests/issue-4258-ci-waiters.test.mjs"
+  },
+  "src/lib/cli/cleanup/active-tasks.mjs": {
+    "digest": "f0d9eabe116da5c4d4814c0a",
+    "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup.",
+    "test": "tests/bot-import-closure-3206.test.mjs"
+  },
+  "src/lib/cli/cleanup/os.mjs": {
+    "digest": "0d8899bff5d83e64c4c33275",
+    "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup.",
+    "test": "tests/bot-import-closure-3206.test.mjs"
+  },
   "src/lib/cli/fix/all.mjs": {
     "digest": "2355ae167ce1572c07f3bbcd",
     "reason": "Keep both errors when the final checkpoint or final repair fails after partial updates. Mask credentials in the checkpoint, summary and progress logs.",
     "test": "tests/fix-all-4458.test.mjs"
   },
+  "src/lib/cli/fix/checkpoint.mjs": {
+    "digest": "ad246b09f51013f151ea759a",
+    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace.",
+    "test": "tests/issue-4461-fix-checkpoint.test.mjs"
+  },
+  "src/lib/cli/fix/progress.mjs": {
+    "digest": "3d2c3f1e2b7b486358e9e132",
+    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace.",
+    "test": "tests/issue-4461-fix-checkpoint.test.mjs"
+  },
+  "src/lib/cli/fix/update-dependencies-issue.mjs": {
+    "digest": "3e835de3fb4a1efd2e30640a",
+    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace.",
+    "test": "tests/issue-4461-fix-checkpoint.test.mjs"
+  },
+  "src/lib/cli/solve/bootstrap.mjs": {
+    "digest": "ea937e076353570c1965883c",
+    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace.",
+    "test": "tests/issue-4461-fix-checkpoint.test.mjs"
+  },
   "src/lib/cli/solve/cgroup-budget.mjs": {
     "digest": "3a0705494fe729059a889416",
     "reason": "Keep the tightest finite capacity separate from remaining headroom. Unknown usage at any finite level makes headroom unknown.",
     "test": "tests/issue-2838-container-budget.test.mjs"
+  },
+  "src/lib/cli/solve/checkout-progress.mjs": {
+    "digest": "3c3e3316249e77f8f31777c1",
+    "reason": "Report cloning while it is in progress. End progress on failure and bound remote output without hiding the final status.",
+    "test": "tests/issue-4461-checkout.test.mjs"
+  },
+  "src/lib/cli/solve/config.mjs": {
+    "digest": "48013b2040c5bec249fa6b6e",
+    "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup.",
+    "test": "tests/bot-import-closure-3206.test.mjs"
+  },
+  "src/lib/cli/solve/finalize.mjs": {
+    "digest": "b07ac410f9d05c1769f506a2",
+    "reason": "Do not mark a draft ready when the solve failed or the placeholder still lacks publication evidence.",
+    "test": "tests/issue-3434-readiness.test.mjs"
+  },
+  "src/lib/cli/solve/fix-receipt.mjs": {
+    "digest": "ad1952fd1da63ce8ee71a689",
+    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace.",
+    "test": "tests/issue-4461-fix-checkpoint.test.mjs"
   },
   "src/lib/cli/solve/linux-budget.mjs": {
     "digest": "9febe90f369ea7b6522a7f25",
@@ -379,20 +679,90 @@
     "reason": "Ignore disappearing proc entries and stop overlapping optional samples. Record RSS and process names without arguments.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
   },
+  "src/lib/cli/solve/progress-event.mjs": {
+    "digest": "b259cedee0b6683843224986",
+    "reason": "Report cloning while it is in progress. End progress on failure and bound remote output without hiding the final status.",
+    "test": "tests/issue-4461-checkout.test.mjs"
+  },
+  "src/lib/cli/solve/progress.mjs": {
+    "digest": "4eaac67fcf6effcf93241541",
+    "reason": "Report cloning while it is in progress. End progress on failure and bound remote output without hiding the final status.",
+    "test": "tests/issue-4461-checkout.test.mjs"
+  },
   "src/lib/cli/solve/resource-sampling.mjs": {
     "digest": "15549b4e29ca4fbdfef4e75c",
     "reason": "Collect v1 and v2 ancestors in bounded batches for shared pressure. Never count a parent OOM event as a leaf kill when the local counters are absent.",
     "test": "tests/issue-2838-container-budget.test.mjs"
+  },
+  "src/lib/cli/solve/resume-command.mjs": {
+    "digest": "63bbff4222d8479c8db18f0b",
+    "reason": "Respect the requested restart budget and keep provider targets and recovery commands coherent across retries.",
+    "test": "tests/issue-4461-resume.test.mjs"
+  },
+  "src/lib/cli/solve/tool-uncommitted.mjs": {
+    "digest": "9e8ab887d965128b85659342",
+    "reason": "Use actual commander capabilities in validation and uncommitted change handling. A missing tool must be diagnosed before handoff.",
+    "test": "tests/issue-4452-capabilities.test.mjs"
+  },
+  "src/lib/cli/solve/validation.mjs": {
+    "digest": "f23b2cf146557d596d01294b",
+    "reason": "Use actual commander capabilities in validation and uncommitted change handling. A missing tool must be diagnosed before handoff.",
+    "test": "tests/issue-4452-capabilities.test.mjs"
+  },
+  "src/lib/cli/solve/watch-progress.mjs": {
+    "digest": "1d5b2ad2e45818dedd6e1a61",
+    "reason": "Persist terminal evidence separately from stream output. Flush pending records before exit and retain uncertain state after interruption.",
+    "test": "tests/issue-4461-terminal.test.mjs"
   },
   "src/lib/cli/start-command-cli.mjs": {
     "digest": "a7c43df5b1cc8d628c2e596d",
     "reason": "Probe the resolved launcher used by the task once, preserving the conservative unknown-version fallback and independent lookups for other callers.",
     "test": "tests/issue-3785-mount-namespace.test.mjs"
   },
+  "src/lib/cli/start-screen-exit-marker.mjs": {
+    "digest": "fd3a03fb066f95cd48201a57",
+    "reason": "Wait for exit marker preparation before handing control to Screen. Unreadable or stale markers cannot prove a successful exit.",
+    "test": "tests/start-screen-exit-marker-3215.test.mjs"
+  },
   "src/lib/cli/tasks/failure-signature.mjs": {
     "digest": "ba61476f0aef0c4afef1fb4b",
     "reason": "Prefer independent host and daemon evidence over sticky memory flags in task failure groups.",
     "test": "tests/issue-3533-host-interruption.test.mjs"
+  },
+  "src/lib/cli/tasks/launch-failure.mjs": {
+    "digest": "ff669526ba1d7642cfa3b2f7",
+    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry.",
+    "test": "tests/startup-4446.test.mjs"
+  },
+  "src/lib/docker/container-resource-limits.mjs": {
+    "digest": "c1b5b178b3f603f7320b7771",
+    "reason": "Calculate capacity asynchronously and verify the applied Docker limit. Keep recovery within operator policy on failure.",
+    "test": "tests/task-memory-4446.test.mjs"
+  },
+  "src/lib/docker/cpu-penalty.mjs": {
+    "digest": "b402aa69fa790791eed548f8",
+    "reason": "Use measured CPU consumption and admission history to limit monopolization while preserving independent queues.",
+    "test": "tests/issue-3048-cpu-admission.test.mjs"
+  },
+  "src/lib/docker/disk-space.mjs": {
+    "digest": "4f2d7f1be442d89a42669653",
+    "reason": "Distinguish host samples, Docker storage and local fallback readings. Missing samples cannot establish admission on a different filesystem.",
+    "test": "tests/resource-scope-4313.test.mjs"
+  },
+  "src/lib/docker/isolation/failed-launch-cleanup.mjs": {
+    "digest": "c331f241797b90111ce1e2ac",
+    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry.",
+    "test": "tests/startup-4446.test.mjs"
+  },
+  "src/lib/docker/isolation/gate-control.mjs": {
+    "digest": "994986145ff7ba8fdff78511",
+    "reason": "Bound pre-execution setup and require positive gate and entry evidence before attributing an exit to a task.",
+    "test": "tests/issue-4461-gate.test.mjs"
+  },
+  "src/lib/docker/isolation/git-identity.mjs": {
+    "digest": "096423a19958c8a6df5c6b27",
+    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry.",
+    "test": "tests/startup-4446.test.mjs"
   },
   "src/lib/docker/isolation/index.mjs": {
     "digest": "753ea43d11e33bf315daf062",
@@ -403,6 +773,46 @@
     "digest": "66b56befee06ce826d6d5838",
     "reason": "A failed daemon query or a malformed ID cannot confirm an idle queue. Propagate failure to admission.",
     "test": "tests/issue-2917-docker.test.mjs"
+  },
+  "src/lib/docker/isolation/mounts.mjs": {
+    "digest": "e6a9355a01df830493ffdf4b",
+    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry.",
+    "test": "tests/startup-4446.test.mjs"
+  },
+  "src/lib/docker/isolation/parsers.mjs": {
+    "digest": "9c4a4136c1112fc78a4bfdb3",
+    "reason": "Keep missing and ambiguous isolation records separate from confirmed live workers. Report both queued and processing tasks.",
+    "test": "tests/issue-2917-docker.test.mjs"
+  },
+  "src/lib/docker/isolation/start-gate.mjs": {
+    "digest": "8387fcae6d842f906e323646",
+    "reason": "Bound pre-execution setup and require positive gate and entry evidence before attributing an exit to a task.",
+    "test": "tests/issue-4461-gate.test.mjs"
+  },
+  "src/lib/docker/isolation/task-exec.mjs": {
+    "digest": "55d369de3cdbb45af80c96c2",
+    "reason": "Bound pre-execution setup and require positive gate and entry evidence before attributing an exit to a task.",
+    "test": "tests/issue-4461-gate.test.mjs"
+  },
+  "src/lib/docker/pull-detached.mjs": {
+    "digest": "f4e0027d08ab4028dfd9f882",
+    "reason": "Await detached image preparation outside the polling loop and distinguish a pending pull from a failed launch.",
+    "test": "tests/docker-pull-detached-3207.test.mjs"
+  },
+  "src/lib/docker/task-memory.mjs": {
+    "digest": "9676b1223849daba96a73832",
+    "reason": "Calculate capacity asynchronously and verify the applied Docker limit. Keep recovery within operator policy on failure.",
+    "test": "tests/task-memory-4446.test.mjs"
+  },
+  "src/lib/formal-ai/runtime.mjs": {
+    "digest": "0e88ae06b7f32f065a0fac4a",
+    "reason": "Keep synchronous drain and teardown out of normal bot operation. Exit-only handling must not block ordinary polling.",
+    "test": "tests/lint-enforcement-3278.test.mjs"
+  },
+  "src/lib/formal-ai/version.mjs": {
+    "digest": "b56cdb691e34560f4cbdcebd",
+    "reason": "Compare deployment tool versions with the resolved inventory. Reject unreviewed changes even when a tool is installed outside the main lock.",
+    "test": "tests/issue-4461-dependencies.test.mjs"
   },
   "src/lib/git-hosting/commands.mjs": {
     "digest": "2d0d10d29c76135535171d24",
@@ -419,20 +829,95 @@
     "reason": "Keep native gh fallback detection and validate provider project paths before direct Git transfers. Stream stderr for counters and empty remotes.",
     "test": "tests/issue-4461-checkout.test.mjs"
   },
+  "src/lib/git/critical-error-commit.mjs": {
+    "digest": "6eb897867082a736234eae92",
+    "reason": "Exclude agent scratch paths while preserving intended files. Reject unverified publication and keep the checkout on push failure.",
+    "test": "tests/failure-auto-commit-direct-to-pr-branch-4252.test.mjs"
+  },
   "src/lib/git/hooks-preflight.mjs": {
     "digest": "285790a6dd2dfb5e1c903a01",
     "reason": "Report missing tools, inactive checkout hooks, bypass settings and unreadable Git configuration without executing hook content or inferring validation from PATH.",
     "test": "tests/issue-4082-git-hooks-corepack.test.mjs"
+  },
+  "src/lib/git/submodules.mjs": {
+    "digest": "7fc649029f1ce3a890cf41d8",
+    "reason": "Inspect nested workspaces before accepting parent changes. A rejected child push must preserve the pending work.",
+    "test": "tests/issue-3433-submodules.test.mjs"
+  },
+  "src/lib/github/automation/commands/cleanup-task-fixtures.mjs": {
+    "digest": "208bdfb41f02d0c6ef5100dd",
+    "reason": "Inspect paginated references before deletion and preserve protected branches when a safety check is incomplete.",
+    "test": "tests/issue-4441-preview.test.mjs"
+  },
+  "src/lib/github/automation/dependency-freshness.mjs": {
+    "digest": "9a03ca0240bf8a737b76ec70",
+    "reason": "Compare deployment tool versions with the resolved inventory. Reject unreviewed changes even when a tool is installed outside the main lock.",
+    "test": "tests/issue-4461-dependencies.test.mjs"
   },
   "src/lib/github/automation/fixtures/pages.mjs": {
     "digest": "0bfcb2eb85d4248d46d7e1bd",
     "reason": "Reduce each list page inside gh before buffering. Invalid pages, missing identifiers and incomplete ownership data must stop cleanup.",
     "test": "tests/issue-4441-preview.test.mjs"
   },
+  "src/lib/github/ci/ci-unstarted-runs.mjs": {
+    "digest": "3d4401e5ad12fdd15e9f2864",
+    "reason": "Differentiate a provider capacity rejection from a scheduled job. A pending run with no job start is bounded separately.",
+    "test": "tests/issue-4091-unstarted-ci-runs.test.mjs"
+  },
+  "src/lib/github/comments/session-changes.mjs": {
+    "digest": "4fec8d76a394aa3e764b9e30",
+    "reason": "Inspect nested workspaces before accepting parent changes. A rejected child push must preserve the pending work.",
+    "test": "tests/issue-3433-submodules.test.mjs"
+  },
+  "src/lib/github/comments/tool-comments.mjs": {
+    "digest": "7445e7f2dd39d1cf745ed36a",
+    "reason": "Compare only actionable feedback against the attempt boundary and ignore historical termination notices.",
+    "test": "tests/issue-4031-feedback.test.mjs"
+  },
+  "src/lib/github/fix/ci-wait.mjs": {
+    "digest": "4a8afacf26a1da2781658dc7",
+    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace.",
+    "test": "tests/issue-4461-fix-checkpoint.test.mjs"
+  },
+  "src/lib/github/fix/dependabot-ci.mjs": {
+    "digest": "9bf2882c57e53dea2d3c9332",
+    "reason": "Check protection and ownership before cancellation, preserve uncertain receipts, and require successful coverage for the last confirmed merge per branch.",
+    "test": "tests/fix-dependabot-ci-4457.test.mjs"
+  },
+  "src/lib/github/fix/dependabot-journal-worker.mjs": {
+    "digest": "834dc431c8772fcd967f61b0",
+    "reason": "Check protection and ownership before cancellation, preserve uncertain receipts, and require successful coverage for the last confirmed merge per branch.",
+    "test": "tests/fix-dependabot-ci-4457.test.mjs"
+  },
+  "src/lib/github/fix/dependabot-merge.mjs": {
+    "digest": "709e77118fddfbfb705144fa",
+    "reason": "Check protection and ownership before cancellation, preserve uncertain receipts, and require successful coverage for the last confirmed merge per branch.",
+    "test": "tests/fix-dependabot-ci-4457.test.mjs"
+  },
+  "src/lib/github/index.mjs": {
+    "digest": "07dd00079cd5ea237e7bef2c",
+    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports.",
+    "test": "tests/bot-import-closure-3206.test.mjs"
+  },
+  "src/lib/github/issues/issue-link-verification.mjs": {
+    "digest": "4e2de27a25801b2cac74a921",
+    "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence.",
+    "test": "tests/merged-pr-sweeper-3356.test.mjs"
+  },
+  "src/lib/github/issues/post-merge-issue-closing.mjs": {
+    "digest": "7fd89602f2518d853dbce372",
+    "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence.",
+    "test": "tests/merged-pr-sweeper-3356.test.mjs"
+  },
   "src/lib/github/logs/development-log.mjs": {
     "digest": "0b16a3def685cf0486680a15",
     "reason": "Check sanitized bytes and exact commit before a push. Keep local evidence and stop publication if a successful hook rewrote it. Verify the remote ref separately.",
     "test": "tests/development-log-publication-4238.test.mjs"
+  },
+  "src/lib/github/logs/log-upload-failure.mjs": {
+    "digest": "9e34b684d0fe91c268b5486d",
+    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports.",
+    "test": "tests/bot-import-closure-3206.test.mjs"
   },
   "src/lib/github/logs/publication-policy.mjs": {
     "digest": "d309928780568d3d11e69122",
@@ -449,10 +934,55 @@
     "reason": "A bounded read must return exactly one recognized visibility before public upload is possible. Unknown values stay private.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
   },
+  "src/lib/github/merge/auto-merge-helpers.mjs": {
+    "digest": "ff61ab02e234ea8a1d7c9077",
+    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression.",
+    "test": "tests/issue-4258-merge-blockers.test.mjs"
+  },
+  "src/lib/github/merge/auto-merge-stuck-ci.mjs": {
+    "digest": "71941540488cb1787e5979e7",
+    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression.",
+    "test": "tests/issue-4258-merge-blockers.test.mjs"
+  },
+  "src/lib/github/merge/auto-merge.mjs": {
+    "digest": "5f41db7f9eee8099f581ad13",
+    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression.",
+    "test": "tests/issue-4258-merge-blockers.test.mjs"
+  },
+  "src/lib/github/merge/merge-prerequisites.mjs": {
+    "digest": "b7e9718b2f0d0e789d424e2e",
+    "reason": "Keep explicit automation independent of free-form merge instructions while honoring structured prerequisites.",
+    "test": "tests/issue-4452-review.test.mjs"
+  },
+  "src/lib/github/merge/merge.mjs": {
+    "digest": "798330a62ad84f921f0e4aa1",
+    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression.",
+    "test": "tests/issue-4258-merge-blockers.test.mjs"
+  },
+  "src/lib/github/operation-retry-sync.mjs": {
+    "digest": "4c95e2fa309ae3b3d17ef549",
+    "reason": "Isolate blocking retries in standalone commands and distinguish retryable GitHub reads from permanent failures.",
+    "test": "tests/github/operation-retry-3552.test.mjs"
+  },
+  "src/lib/github/operation-retry.mjs": {
+    "digest": "3f1123398c9373490d1c6256",
+    "reason": "Isolate blocking retries in standalone commands and distinguish retryable GitHub reads from permanent failures.",
+    "test": "tests/github/operation-retry-3552.test.mjs"
+  },
+  "src/lib/github/pulls/merged-pr-sweeper.mjs": {
+    "digest": "4709c0aa12bb1ccd9aba924a",
+    "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence.",
+    "test": "tests/merged-pr-sweeper-3356.test.mjs"
+  },
   "src/lib/github/pulls/open-for-issue.mjs": {
     "digest": "5219b436deccfa436aa0c68d",
     "reason": "Reject contradictory open records and malformed PR identities before creation. Coalesce equivalent duplicates and permit known terminal results.",
     "test": "tests/issue-4439-discovery.test.mjs"
+  },
+  "src/lib/github/pulls/pr-draft-state.mjs": {
+    "digest": "86138ae9db00c0cddc0e9c9a",
+    "reason": "Do not mark a draft ready when the solve failed or the placeholder still lacks publication evidence.",
+    "test": "tests/issue-3434-readiness.test.mjs"
   },
   "src/lib/github/rate-limit.mjs": {
     "digest": "8a93fcfae46c172ad71302e7",
@@ -464,16 +994,76 @@
     "reason": "Keep a bounded tail on truncated capture, publish counters only and preserve interrupted destinations before the next transfer. Propagate cancellation across rate waits.",
     "test": "tests/issue-4461-checkout.test.mjs"
   },
+  "src/lib/github/repositories/repo-setup.mjs": {
+    "digest": "8b0a06052faae5c87f40134c",
+    "reason": "Report cloning while it is in progress. End progress on failure and bound remote output without hiding the final status.",
+    "test": "tests/issue-4461-checkout.test.mjs"
+  },
   "src/lib/github/repositories/repository.mjs": {
     "digest": "75326bb07c8890c4e8f6ec5c",
     "reason": "Keep the existing guidance for a fork of a fork. Validate the checkout root and HEAD after the bounded transfer and preserve partial work on cancellation or interruption.",
     "localPolicy": true,
     "test": "tests/issue-4461-checkout.test.mjs"
   },
+  "src/lib/github/solve/escalate.mjs": {
+    "digest": "883d0146279d6cb665f2b13d",
+    "reason": "Separate escalation policy from side-effecting solve imports so that bot option resolution stays nonblocking.",
+    "test": "tests/bot-import-closure-3206.test.mjs"
+  },
+  "src/lib/github/solve/escalation-plan.mjs": {
+    "digest": "6672ec72ef354fadb39e1e2f",
+    "reason": "Separate escalation policy from side-effecting solve imports so that bot option resolution stays nonblocking.",
+    "test": "tests/bot-import-closure-3206.test.mjs"
+  },
+  "src/lib/github/solve/feedback.mjs": {
+    "digest": "129397abec6aa9ac3c6f1bbd",
+    "reason": "Compare only actionable feedback against the attempt boundary and ignore historical termination notices.",
+    "test": "tests/issue-4031-feedback.test.mjs"
+  },
+  "src/lib/github/solve/restart-shared.mjs": {
+    "digest": "b4acb444f2bcfbf656a5f0ff",
+    "reason": "Respect the requested restart budget and keep provider targets and recovery commands coherent across retries.",
+    "test": "tests/issue-4461-resume.test.mjs"
+  },
+  "src/lib/github/solve/results.mjs": {
+    "digest": "677dc9602df224e03a41aeef",
+    "reason": "Require confirmed absence through the final page before auto attachment. Retain uncertain outcomes on failed reads or lost receipts.",
+    "test": "tests/issue-4461-comments.test.mjs"
+  },
+  "src/lib/github/solve/session-comments.mjs": {
+    "digest": "25c72241186c24201ca1524c",
+    "reason": "Require confirmed absence through the final page before auto attachment. Retain uncertain outcomes on failed reads or lost receipts.",
+    "test": "tests/issue-4461-comments.test.mjs"
+  },
+  "src/lib/github/solve/watch.mjs": {
+    "digest": "62e264b8ecf3f22a06eb9ef8",
+    "reason": "Require confirmed absence through the final page before auto attachment. Retain uncertain outcomes on failed reads or lost receipts.",
+    "test": "tests/issue-4461-comments.test.mjs"
+  },
+  "src/lib/limits/i18n.mjs": {
+    "digest": "1d66a10f9419e9fb07b07366",
+    "reason": "Keep missing and ambiguous isolation records separate from confirmed live workers. Report both queued and processing tasks.",
+    "test": "tests/issue-2917-docker.test.mjs"
+  },
   "src/lib/limits/index.mjs": {
     "digest": "3f38761deec3735345871ea8",
     "reason": "Discard malformed and failed API payloads before caching. Keep zero remaining quota distinct from an unavailable account and omit response bodies from diagnostics.",
     "test": "tests/issue-4461-github-quota.test.mjs"
+  },
+  "src/lib/limits/usage-limit.mjs": {
+    "digest": "138cdcdbb625cf485115b920",
+    "reason": "Retain throttling evidence and absolute retry floors. Resolve wall-clock resets in the provider zone across daylight changes.",
+    "test": "tests/issue-4461-retry.test.mjs"
+  },
+  "src/lib/logging/bounded-read.mjs": {
+    "digest": "d52c396824a002cae031cb90",
+    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace.",
+    "test": "tests/issue-4461-fix-checkpoint.test.mjs"
+  },
+  "src/lib/logging/sanitize-stream.mjs": {
+    "digest": "e88837f52145e67f995149ff",
+    "reason": "Keep sanitized stream boundaries across chunks and prevent truncation from fabricating a complete worker event.",
+    "test": "tests/issue-3723-codex-evidence.test.mjs"
   },
   "src/lib/logging/sanitize/token-sanitization.mjs": {
     "digest": "1422ba9c3a8b04c1dda8a98c",
@@ -485,10 +1075,35 @@
     "reason": "Keep distinct current launcher handles for legacy logs while hiding redundant IDs and superseded aliases in Telegram.",
     "test": "tests/issue-3530-identity.test.mjs"
   },
+  "src/lib/models/catalogue-fetch.mjs": {
+    "digest": "bafcf66ecfea8d8d725afbea",
+    "reason": "Use the resolved upstream executable for catalogue probes, preserving unavailable status on failed lookup.",
+    "test": "tests/model-catalogue-freshness-4162.test.mjs"
+  },
   "src/lib/network/operations.mjs": {
     "digest": "0bc7f9981304c7c6042d65ca",
     "reason": "Limit paced destinations before acquiring the service slot. The existing attempt deadline, lease check and verification still fence the write.",
     "test": "tests/issue-4452-traffic.test.mjs"
+  },
+  "src/lib/network/policy.mjs": {
+    "digest": "0879a2c72d9dc243d2f02c25",
+    "reason": "Retain throttling evidence and absolute retry floors. Resolve wall-clock resets in the provider zone across daylight changes.",
+    "test": "tests/issue-4461-retry.test.mjs"
+  },
+  "src/lib/network/retry.mjs": {
+    "digest": "60c2199681114b5e7f74b1a3",
+    "reason": "Retain throttling evidence and absolute retry floors. Resolve wall-clock resets in the provider zone across daylight changes.",
+    "test": "tests/issue-4461-retry.test.mjs"
+  },
+  "src/lib/organize/ai.mjs": {
+    "digest": "4d38f8659d97bea43b6ac1c0",
+    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports.",
+    "test": "tests/bot-import-closure-3206.test.mjs"
+  },
+  "src/lib/playwright/mcp-options.mjs": {
+    "digest": "5ff1e8110abfa9f59486371d",
+    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports.",
+    "test": "tests/bot-import-closure-3206.test.mjs"
   },
   "src/lib/prompts/memory-instruction.mjs": {
     "digest": "e6f29c102a93f1aee948d2e5",
@@ -521,10 +1136,60 @@
     "reason": "Missing PSI is diagnostic only. CPU admission still uses measured busy ticks and excludes I/O wait.",
     "test": "tests/issue-3048-cpu-admission.test.mjs"
   },
+  "src/lib/resources/resource-scope.mjs": {
+    "digest": "f3552e6fc54f5e6d01ef9164",
+    "reason": "Distinguish host samples, Docker storage and local fallback readings. Missing samples cannot establish admission on a different filesystem.",
+    "test": "tests/resource-scope-4313.test.mjs"
+  },
+  "src/lib/resources/system-cleanup-estimates.mjs": {
+    "digest": "75e70b086f065c026520abf6",
+    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports.",
+    "test": "tests/bot-import-closure-3206.test.mjs"
+  },
   "src/lib/router/command-stream.mjs": {
     "digest": "a8bdea5fa81bed44f57a2657",
     "reason": "Preserve native exit and decoder errors whether the iterator or completion promise fails first. Clean up worker groups for standalone OpenCode probes.",
     "test": "tests/issue-4292-codex-abort.test.mjs"
+  },
+  "src/lib/router/sidecar.mjs": {
+    "digest": "19cc4d05643ad9dfe68c2045",
+    "reason": "Validate shared history under the storage lock and retain unverified data on failure.",
+    "test": "tests/issue-4461-index.test.mjs"
+  },
+  "src/lib/runtime/exit-handler.mjs": {
+    "digest": "ca61669552870da35f534e6d",
+    "reason": "Persist terminal evidence separately from stream output. Flush pending records before exit and retain uncertain state after interruption.",
+    "test": "tests/issue-4461-terminal.test.mjs"
+  },
+  "src/lib/runtime/flush-output.mjs": {
+    "digest": "27de08e30710d1bbba0b65f8",
+    "reason": "Persist terminal evidence separately from stream output. Flush pending records before exit and retain uncertain state after interruption.",
+    "test": "tests/issue-4461-terminal.test.mjs"
+  },
+  "src/lib/runtime/journal-worker.mjs": {
+    "digest": "28dc422b6a9e31f8a1a63786",
+    "reason": "Move journal work off the polling loop. Keep saved cursors and cooldowns across worker restarts. Distinguish absent environment files from other failures.",
+    "test": "tests/x-bot.test.mjs"
+  },
+  "src/lib/runtime/modules/use-m-bootstrap.mjs": {
+    "digest": "3885758d43437f29cfa606d9",
+    "reason": "Bound module loading and abort stalled responses. Propagate failed installs and preserve an already usable module.",
+    "test": "tests/issue-4461-use-m.test.mjs"
+  },
+  "src/lib/runtime/modules/use-with-retry.mjs": {
+    "digest": "eda6a3e81e08b17971b96a89",
+    "reason": "Bound module loading and abort stalled responses. Propagate failed installs and preserve an already usable module.",
+    "test": "tests/issue-4461-use-m.test.mjs"
+  },
+  "src/lib/runtime/state-lock.mjs": {
+    "digest": "65d9781e95a938fcc30e1e6b",
+    "reason": "Check namespace and process evidence asynchronously before reclaiming a lock. A failed probe alone cannot authorize takeover.",
+    "test": "tests/test-issue-4143-state-recovery.test.mjs"
+  },
+  "src/lib/sessions/delivery.mjs": {
+    "digest": "cebc73cad55ad69d8676f4cd",
+    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery.",
+    "test": "tests/issue-4461-notices.test.mjs"
   },
   "src/lib/sessions/kill/admission.mjs": {
     "digest": "e02ea544541e2a23bd705ecd",
@@ -541,6 +1206,11 @@
     "reason": "Name quota refusals separately from capacity failures in the original and recovered notices.",
     "test": "tests/task-memory-4446.test.mjs"
   },
+  "src/lib/sessions/kill/resume.in-place.mjs": {
+    "digest": "dc7db8327d31ed7f3212d244",
+    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace.",
+    "test": "tests/issue-4461-fix-checkpoint.test.mjs"
+  },
   "src/lib/sessions/kill/resume.mjs": {
     "digest": "7b1c68e234f0600698eb9b61",
     "reason": "Only a successful launch consumes a recovery. Pending admission and cancellation yield the monitor and release the queue reservation on every path.",
@@ -550,6 +1220,11 @@
     "digest": "e016c3d3e4b3c0991374b012",
     "reason": "Keep attempt deltas for Telegram. Suppress only a late surviving event on verified readiness and reopen on interruption.",
     "test": "tests/issue-2408-oom-recovery-reporting.test.mjs"
+  },
+  "src/lib/sessions/monitor/delivery.mjs": {
+    "digest": "390c9f8c6091e2a592248c6c",
+    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery.",
+    "test": "tests/issue-4461-notices.test.mjs"
   },
   "src/lib/sessions/monitor/docker-work.mjs": {
     "digest": "8462aae218d559497a11738e",
@@ -586,10 +1261,50 @@
     "reason": "Avoid uploading a new warning log after readiness while retaining existing warning receipts.",
     "test": "tests/issue-2408-oom-recovery-reporting.test.mjs"
   },
+  "src/lib/sessions/monitor/pull-request.mjs": {
+    "digest": "c00fb05bb60e89a4aad00258",
+    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery.",
+    "test": "tests/issue-4461-notices.test.mjs"
+  },
+  "src/lib/sessions/monitor/queries.mjs": {
+    "digest": "f0b0793dee75edf03e3b208b",
+    "reason": "Exclude pending cleanup from running counts while keeping explicit resume work visible.",
+    "test": "tests/issue-4461-monitor.test.mjs"
+  },
+  "src/lib/sessions/monitor/restore.mjs": {
+    "digest": "20a67e8b948d3520dce2c9cb",
+    "reason": "Correlate restart evidence with the worker lifetime. Do not infer a reboot or an OOM from stale data.",
+    "test": "tests/issue-3533-host-interruption.test.mjs"
+  },
+  "src/lib/sessions/monitor/stop-watch.mjs": {
+    "digest": "5c9fb61baec513b80d0f09dc",
+    "reason": "Reconcile persisted stop requests after restart and protect a replacement from an old stop acknowledgement.",
+    "test": "tests/issue-4439-task-control.test.mjs"
+  },
   "src/lib/sessions/pause.mjs": {
     "digest": "f293c2742a95a924e11d7303",
     "reason": "Surface persistence failure during launch as a sanitized restart warning. Keep pending intent distinct from stop delivery.",
     "test": "tests/issue-2530-pause-resume.test.mjs"
+  },
+  "src/lib/sessions/recovery-lifecycle.mjs": {
+    "digest": "6fbb2d2f42bd40d1d150441f",
+    "reason": "Separate execution identity from launch attempt and show confirmed recovery once per attempt.",
+    "test": "tests/issue-3530-identity.test.mjs"
+  },
+  "src/lib/sessions/recovery-notice.mjs": {
+    "digest": "6365ea73959029ce55302b10",
+    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery.",
+    "test": "tests/issue-4461-notices.test.mjs"
+  },
+  "src/lib/sessions/restart-evidence.mjs": {
+    "digest": "b4553a5ea9e2d5fec348e458",
+    "reason": "Respect the requested restart budget and keep provider targets and recovery commands coherent across retries.",
+    "test": "tests/issue-4461-resume.test.mjs"
+  },
+  "src/lib/sessions/resume.mjs": {
+    "digest": "5369377cf1761b4878574f68",
+    "reason": "Reconstruct the original mode and target from a verified handoff. Do not replay an accepted preparation stage.",
+    "test": "tests/issue-4461-fix.test.mjs"
   },
   "src/lib/sessions/stop-request.mjs": {
     "digest": "ee558a1ef235819fd7d95353",
@@ -600,6 +1315,31 @@
     "digest": "439315325e2247b2662772ac",
     "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278).",
     "test": "tests/recovery-4446.test.mjs"
+  },
+  "src/lib/telegram/ci-stop-telegram.mjs": {
+    "digest": "d084811aca550feb0c325e58",
+    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression.",
+    "test": "tests/issue-4258-merge-blockers.test.mjs"
+  },
+  "src/lib/telegram/commands/telegram-limits-command.mjs": {
+    "digest": "6e05cc513191958f4cc36864",
+    "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails.",
+    "test": "tests/issue-4461-limits.test.mjs"
+  },
+  "src/lib/telegram/isolation.mjs": {
+    "digest": "ef33ce8780fa1e1d1865069d",
+    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup.",
+    "test": "tests/issue-4461-gate.test.mjs"
+  },
+  "src/lib/telegram/limits-section.mjs": {
+    "digest": "93bd25a1fae084d7a6e3405b",
+    "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails.",
+    "test": "tests/issue-4461-limits.test.mjs"
+  },
+  "src/lib/telegram/messages/telegram-command-execution.mjs": {
+    "digest": "7e01551ee87295008699e762",
+    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup.",
+    "test": "tests/issue-4461-gate.test.mjs"
   },
   "src/lib/telegram/messages/telegram-command-routing.mjs": {
     "digest": "cf592b70cadd5f3aa43a0f38",
@@ -621,6 +1361,11 @@
     "reason": "Bound interim edits and keep them separate from the terminal reply. A batch transfers ownership to each queued target before issuing the next card.",
     "test": "tests/issue-4193-admission.test.mjs"
   },
+  "src/lib/telegram/solve/queue-command.mjs": {
+    "digest": "a152369d128e1df441102745",
+    "reason": "Show pending authorized requests and durable intake state independently of worker counts.",
+    "test": "tests/issue-4461-intake.test.mjs"
+  },
   "src/lib/telegram/solve/queue.mjs": {
     "digest": "b541c047335aff0dfc8b3728",
     "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too.",
@@ -636,6 +1381,11 @@
     "reason": "Use the destination chat of a saved Bot API operation to prevent a burst of paced replies from stalling unrelated destinations.",
     "test": "tests/issue-4452-traffic.test.mjs"
   },
+  "src/lib/telegram/state/handover.mjs": {
+    "digest": "f052e6be3d47a3697860ecd2",
+    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup.",
+    "test": "tests/issue-4461-gate.test.mjs"
+  },
   "src/lib/telegram/state/history.mjs": {
     "digest": "8408aecb53bc04775283f96e",
     "reason": "Check archive and retired identities by business connection and preserve legacy tombstones whose connection was never recorded.",
@@ -646,10 +1396,25 @@
     "reason": "Require the final queue write to succeed on a supervised transfer and retain best-effort shutdown for standalone bots.",
     "test": "tests/test-issue-4143-state-recovery.test.mjs"
   },
+  "src/lib/telegram/state/intake-background.mjs": {
+    "digest": "4156eecb51675c559e2020e7",
+    "reason": "Persist before polling advances. Preserve distinct request identities, surface worker failure and keep queued recovery independent of membership stalls.",
+    "test": "tests/issue-4461-intake.test.mjs"
+  },
   "src/lib/telegram/state/intake-client.mjs": {
     "digest": "5e8514710a3a0be0026733e9",
     "reason": "Keep business reply routing independent. Finish prior notices after peer discovery and report withheld authentication input even on silent deferral.",
     "test": "tests/issue-4452-membership.test.mjs"
+  },
+  "src/lib/telegram/state/intake-wire.mjs": {
+    "digest": "8ec582cb6f2f1d85f52d8aaa",
+    "reason": "Persist before polling advances. Preserve distinct request identities, surface worker failure and keep queued recovery independent of membership stalls.",
+    "test": "tests/issue-4461-intake.test.mjs"
+  },
+  "src/lib/telegram/state/intake-worker.mjs": {
+    "digest": "be2357e6868397972e3402b2",
+    "reason": "Persist before polling advances. Preserve distinct request identities, surface worker failure and keep queued recovery independent of membership stalls.",
+    "test": "tests/issue-4461-intake.test.mjs"
   },
   "src/lib/telegram/state/intake.mjs": {
     "digest": "9023b059bc4166de8ef716ab",
@@ -661,15 +1426,50 @@
     "reason": "Start poll shutdown even on a failed checkpoint and observe both promises before returning the result to the supervisor.",
     "test": "tests/test-issue-4143-state-recovery.test.mjs"
   },
+  "src/lib/telegram/state/logger.mjs": {
+    "digest": "44d86c6a5fe038bfa49cea27",
+    "reason": "Keep synchronous drain and teardown out of normal bot operation. Exit-only handling must not block ordinary polling.",
+    "test": "tests/lint-enforcement-3278.test.mjs"
+  },
   "src/lib/telegram/state/peer-ownership.mjs": {
     "digest": "89090b4592cf9d1f6b521d28",
     "reason": "Preserve only the retired route key of an owned command across receipt cleanup to prevent duplicate dispatch on late peer recovery.",
     "test": "tests/issue-4452-membership.test.mjs"
   },
+  "src/lib/telegram/state/polling.mjs": {
+    "digest": "223cb9f1ec5e6a9f3dfbe636",
+    "reason": "Persist before polling advances. Preserve distinct request identities, surface worker failure and keep queued recovery independent of membership stalls.",
+    "test": "tests/issue-4461-intake.test.mjs"
+  },
   "src/lib/telegram/state/results.mjs": {
     "digest": "eba996c24a9c3416a6530d53",
     "reason": "Namespace delivery by launch and correction. Replay a pending legacy receipt after upgrade and keep trace timestamps out of Telegram payloads.",
     "test": "tests/issue-4452-recovery.test.mjs"
+  },
+  "src/memory-check.mjs": {
+    "digest": "5801ef54ca9961ee4b52e2bb",
+    "reason": "Report effective memory and headroom subject to inherited limits and sibling usage.",
+    "test": "tests/issue-2838-container-budget.test.mjs"
+  },
+  "src/orchestrator/lib/client.mjs": {
+    "digest": "ad18f2073182ab249e6ca1c5",
+    "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails.",
+    "test": "tests/issue-4461-limits.test.mjs"
+  },
+  "src/orchestrator/lib/server.mjs": {
+    "digest": "57b05ec67f1fe4eaf5d86798",
+    "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails.",
+    "test": "tests/issue-4461-limits.test.mjs"
+  },
+  "src/orchestrator/lib/telegram.mjs": {
+    "digest": "68d3327d4cd78bbe40f8df49",
+    "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails.",
+    "test": "tests/issue-4461-limits.test.mjs"
+  },
+  "src/recovery/event-index.mjs": {
+    "digest": "bf662d09f60299529b0d5f1f",
+    "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics.",
+    "test": "tests/issue-4461-event-index.test.mjs"
   },
   "src/recovery/evidence-file.mjs": {
     "digest": "bd6021ff01eb34071c189d44",
@@ -695,5 +1495,20 @@
     "digest": "2af081fec98bb96c359ed2b5",
     "reason": "Use shared bounded storage. Absent or invalid terminal receipts leave evidence unknown and failed writes warn.",
     "test": "tests/issue-4439-run-evidence.test.mjs"
+  },
+  "src/verify-agent-runtime.mjs": {
+    "digest": "e0e45e4b4ae7c34f84ed9025",
+    "reason": "Compare deployment tool versions with the resolved inventory. Reject unreviewed changes even when a tool is installed outside the main lock.",
+    "test": "tests/issue-4461-dependencies.test.mjs"
+  },
+  "src/x-bot/lib/journal-worker.mjs": {
+    "digest": "66e4ea08bb6d73ab45f870b0",
+    "reason": "Move journal work off the polling loop. Keep saved cursors and cooldowns across worker restarts. Distinguish absent environment files from other failures.",
+    "test": "tests/x-bot.test.mjs"
+  },
+  "src/x-bot/lib/poller.mjs": {
+    "digest": "3b852c2803c9e09d97fa2575",
+    "reason": "Move journal work off the polling loop. Keep saved cursors and cooldowns across worker restarts. Distinguish absent environment files from other failures.",
+    "test": "tests/x-bot.test.mjs"
   }
 }

@@ -786,13 +786,23 @@
   },
   "src/hive-manager/task/lib/incident-batch.mjs": {
     "digest": "5e08a112a010cfe3970f2a67",
-    "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics.",
-    "test": "tests/issue-4461-event-index.test.mjs"
+    "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics. Keep the laterSucceeded launcher flag for API compatibility. Publication states only the observed exit code because execution status cannot establish delivery or merge.",
+    "test": "tests/hive-manager-4132.test.mjs"
+  },
+  "src/hive-manager/task/lib/incident-routes.mjs": {
+    "digest": "faf9a629a6bda840d993231c",
+    "reason": "Only Docker signal-range integer exits can accept reviewed host correlations. Validate unique routes and positive issue numbers, prefer a signature match over a general route and leave unrecognized groups unrouted.",
+    "test": "tests/hive-manager-4132.test.mjs"
+  },
+  "src/hive-manager/task/lib/incident-selection.mjs": {
+    "digest": "4a2cd4c9e1fd760aa80b7958",
+    "reason": "Bound exact and window selection. Reject invalid IDs, impossible calendar dates, unknown failure times and ambiguous saved attempts before destination lookups. Only explicit ISO times with zones define window membership.",
+    "test": "tests/hive-manager-4132.test.mjs"
   },
   "src/hive-manager/task/lib/inspection.mjs": {
-    "digest": "632c08d41cb296824bf473b4",
-    "reason": "Only promote an observed success after a matching decision receipt. Unreadable or mismatched evidence stays incomplete.",
-    "test": "tests/issue-4461-terminal.test.mjs"
+    "digest": "ea93ef5fe18356ae5efde848",
+    "reason": "Only promote an observed success after a matching decision receipt. Unreadable or mismatched evidence stays incomplete. Refuse contradictory current and historical attempt identities before selecting log offsets, grouping or publishing. Missing attempt numbers require repair of the input evidence.",
+    "test": "tests/hive-manager-4132.test.mjs"
   },
   "src/hive-manager/task/lib/probe-health.mjs": {
     "digest": "a6e28ad6b3d08f4decf0ddba",
@@ -858,6 +868,11 @@
     "digest": "b8f0b5202ec165c8d4b5ed1c",
     "reason": "Under the repair lock recheck the live identity and reservation. Use the same full ID and attempt for watcher ownership as resume-all. A declined patch, uncertain attachment or missing timestamp on readback stops further repairs and requires reconciliation before retry.",
     "test": "tests/hive-manager-library-4116.test.mjs"
+  },
+  "src/hive-manager/task/report-batch.mjs": {
+    "digest": "f3b898cbac1b7dbb2eaa5c76",
+    "reason": "Refuse truncated inventories, invalid UTF-8 or malformed JSON and oversized files. Create plans privately and exclusively. Preserve previous receipts and stop after an unresolved publication. Reconcile by marker before reapplying the approved digest.",
+    "test": "tests/hive-manager-4132.test.mjs"
   },
   "src/hive-manager/task/report.mjs": {
     "digest": "12532473e802f57a5756be63",

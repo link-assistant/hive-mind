@@ -52,7 +52,7 @@ async function renderReport(entry, policy) {
   if (signature) lines.push(`- Failure signature \`${signature}\``);
   if (hostSignature) lines.push(`- Reviewed host journal correlation \`${hostSignature}\``);
   if (installedVersion) lines.push(`- Recorded Hive Mind version \`${recordedVersion(installedVersion)}\``);
-  if (laterSucceeded === true) lines.push('- A later attempt of this execution succeeded');
+  if (laterSucceeded === true) lines.push('- A later attempt recorded exit code 0. Verify its outcome separately.');
   if (policy?.includeLogEvidence) lines.push('', logSummary(evidence));
   lines.push(...eventLines(entry.controller));
   if (action === 'regression-issue') lines.push('', `Possible regression of https://github.com/${policy.destination}/issues/${route}.`);

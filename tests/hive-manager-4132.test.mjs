@@ -270,3 +270,29 @@ test('recover a newly created issue before indexing and hold an unresolved write
   assert.equal(result.outcomes[0].url, issueUrl(100));
   assert.equal(JSON.parse(read('posts')).length, 1);
 });
+
+test('incident selection refuses incomplete or ambiguous failure evidence', { timeout: 10000 }, async t => {
+  const { cwd, write, run, read } = fixture(t);
+  const selection = { window: { from: at(0), to: at(4) } };
+  const record = task(1, 1, 2);
+  const past = { number: 1, exitCode: 1, endTime: at(1) };
+  const plan = (row, options = selection) => planIncidentBatch([row], { selection: options });
+  await assert.rejects(plan({ ...record, attempt: { number: 2 }, attemptHistory: [past, past] }), /attempt/i);
+  await assert.rejects(plan({ ...record, attempt: { number: 1 }, attemptHistory: [past] }), /attempt/i);
+  await assert.rejects(plan({ ...record, endTime: 'unknown' }), /time/i);
+  await assert.rejects(plan({ ...record, uuid: 'wrong' }), /UUID/);
+  await assert.rejects(plan({ ...record, status: 'failed', exitCode: null }, { attempts: [{ uuid: record.uuid, attempt: 1, hostSignature: 'host-reboot' }] }), /signal-range|exit/);
+  await assert.rejects(plan(record, { window: { from: '2026-02-31T00:00:00Z', to: at(4) } }), /timestamp/);
+  const preview = await plan({ ...record, exitCode: 0, attempt: { number: 2 }, attemptHistory: [past] });
+  assert.match(preview.entries[0].report.body, /later attempt.*exit code 0/i);
+  assert.doesNotMatch(preview.entries[0].report.body, /later attempt.*succeeded/i);
+  write('selection.json', selection);
+  write('records.json', { count: 2, executions: [record] });
+  assert.match(run(planArgs('partial.json')).stderr, /incomplete/i);
+  assert.throws(() => read('partial.json'), { code: 'ENOENT' });
+  const encoded = Buffer.from(JSON.stringify([{ ...record, command: 'Ztest' }]));
+  encoded[encoded.indexOf('Ztest')] = 0xff;
+  writeFileSync(join(cwd, 'records.json'), encoded);
+  assert.match(run(planArgs('malformed.json')).stderr, /Invalid JSON/);
+  assert.throws(() => read('malformed.json'), { code: 'ENOENT' });
+});

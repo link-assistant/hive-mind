@@ -242,6 +242,7 @@ export interface IncidentBatchEntry {
   finishedAt: string;
   installedVersion?: string;
   hostSignature?: IncidentHostSignature;
+  /** Launcher recorded a later executed attempt with exit code zero. Delivery and merge require separate verification. */
   laterSucceeded: boolean;
   evidence: TaskEvidence['evidence'];
   route?: number;

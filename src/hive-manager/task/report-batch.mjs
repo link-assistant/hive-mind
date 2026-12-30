@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises';
-import { parseArgs } from 'node:util';
+import { parseArgs, TextDecoder } from 'node:util';
 import { applyIncidentBatch, planIncidentBatch } from './lib/incident-batch.mjs';
 import { readBoundedFile } from '../lib/files.mjs';
 import { listTrackedTasks } from './report.mjs';
@@ -13,7 +13,7 @@ Review the saved report bodies and actions before applying. Reuse the plan and d
 async function readJson(path, limit, label) {
   const bytes = await readBoundedFile(path, limit, label);
   try {
-    return JSON.parse(bytes.toString('utf8'));
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   } catch {
     throw new Error(`Invalid JSON for ${label}.`);
   }
@@ -38,6 +38,7 @@ async function main() {
     const policy = values.policy === undefined ? undefined : await readJson(values.policy, 128 * 1024, 'publication policy');
     const legacyLedger = ledgerPath === undefined ? undefined : await readJson(ledgerPath, 8 * 1024 * 1024, 'legacy ledger');
     const snapshot = values.records === undefined ? await listTrackedTasks() : await readJson(values.records, 32 * 1024 * 1024, 'execution records');
+    if (snapshot?.count !== undefined && snapshot.count !== snapshot.executions?.length) throw new Error('Incomplete execution records.');
     const plan = await planIncidentBatch(Array.isArray(snapshot) ? snapshot : snapshot?.executions, { selection, policy, legacyLedger });
     await writeFile(values.output, `${JSON.stringify(plan, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
     process.stdout.write(`${JSON.stringify({ output: values.output, entries: plan.entries.length, digest: plan.digest })}\n`);

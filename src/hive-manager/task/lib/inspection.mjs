@@ -77,7 +77,12 @@ export function latestAttempt(task) {
 export function taskAttempts(task) {
   const number = latestAttempt(task);
   const history = Array.isArray(task.attemptHistory) ? task.attemptHistory : [];
-  const attempts = new Map(history.filter(attempt => Number.isSafeInteger(attempt?.number) && attempt.number > 0).map(attempt => [attempt.number, { status: 'executed', ...attempt }]));
+  if (!Number.isSafeInteger(number) || number < 1) throw new HiveManagerError('INVALID_INPUT', 'Invalid current attempt number.');
+  const attempts = new Map();
+  for (const attempt of history) {
+    if (!Number.isSafeInteger(attempt?.number) || attempt.number < 1 || attempt.number >= number || attempts.has(attempt.number)) throw new HiveManagerError('INVALID_INPUT', 'Invalid or duplicate historical attempt number.');
+    attempts.set(attempt.number, { status: 'executed', ...attempt });
+  }
   attempts.set(number, { ...task, exitEvidence: task.exitEvidence ?? task.options?.exitEvidence, number, startedAt: task.attempt?.startedAt ?? task.startTime, logOffset: task.attempt?.logOffset });
   return attempts;
 }

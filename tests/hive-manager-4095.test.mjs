@@ -524,12 +524,12 @@ test('task report counts states and keeps command lines and paths out of its out
     `[[ "$*" == '--list --output-format json' ]]
 cat <<'RECORDS'
 {"executions":[
-  {"status":"executing"},
-  {"status":"executing","paused":true},
-  {"status":"executed","exitCode":0,"uuid":"recovered","attempt":{"number":2},"attemptHistory":[{"number":1,"status":"executed","exitCode":137,"oomKilled":true,"finishedAt":"2026-11-20T10:00:00Z"},{"number":2,"status":"executed","exitCode":1}]},
+  {"uuid":"active","status":"executing"},
+  {"uuid":"paused","status":"executing","paused":true},
+  {"status":"executed","exitCode":0,"uuid":"recovered","attempt":{"number":2},"attemptHistory":[{"number":1,"status":"executed","exitCode":137,"oomKilled":true,"finishedAt":"2026-11-20T10:00:00Z"}]},
   {"status":"executed","exitCode":137,"uuid":"first","oomKilled":true,"exitReason":"out-of-memory","command":"secret argument","logPath":"/private/log"},
   {"status":"executed","exitCode":1,"uuid":"second","exitReason":"API_TOKEN=SYNTHETIC_TEST_TOKEN_123456"},
-  {"status":"executed","exitCode":null}
+  {"uuid":"unknown","status":"executed","exitCode":null}
 ]}
 RECORDS`
   );

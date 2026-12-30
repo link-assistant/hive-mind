@@ -101,3 +101,15 @@ test('tool preflight pins both GitHub calls and suppresses actual config and tok
     error => error.code === 'GH_AUTH_REQUIRED' && !/private/.test(error.message)
   );
 });
+
+test('a longer numeric code is not an HTTP credential denial', async () => {
+  await assert.rejects(
+    assertGhAuthenticatedInToolEnv({
+      toolEnv: {},
+      run: async () => {
+        throw Object.assign(new Error('probe'), { stderr: 'HTTP 4010' });
+      },
+    }),
+    { code: 'GH_AUTH_UNVERIFIED' }
+  );
+});

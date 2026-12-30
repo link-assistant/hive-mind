@@ -536,7 +536,7 @@
   "src/lib/github/auth/identity.mjs": "4000babb8944eaa0 hosting=2 identity=11",
   "src/lib/github/auth/invitations.mjs": "13e79a7a95b7d649 bot=3 identity=6",
   "src/lib/github/auth/telegram-accept-invitations.mjs": "bb4a4a88c8fa84ab attachment=1 bot=6 hosting=3 http=2 identity=5",
-  "src/lib/github/auth/tool-env-gh-auth.mjs": "49457da0d9afa756 dependency=4 hosting=10 identity=14 process=2",
+  "src/lib/github/auth/tool-env-gh-auth.mjs": "b4d5cfcd534fb147 dependency=4 hosting=10 identity=14 process=2",
   "src/lib/github/automation/actions.mjs": "51fa23f3d829d2c7 dependency=5 hosting=7 http=1 process=3",
   "src/lib/github/automation/automation-token.mjs": "d37e2611c8912446 checks=1 hosting=2 http=5 identity=4",
   "src/lib/github/automation/changes.mjs": "0d0fe28a8839201c hosting=2 http=4 identity=2",

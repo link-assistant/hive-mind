@@ -24,7 +24,7 @@ import { credentials, missingFeature } from '../../git-hosting/transport.mjs';
  * @see https://github.com/link-assistant/hive-mind/issues/2314
  */
 
-import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
+import { collectErrorText } from '../../runtime/errors/transient-errors.mjs';
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -91,7 +91,7 @@ export const assertGhAuthenticatedInToolEnv = async ({ toolEnv, tool = 'the AI t
     }
     // Only presence is reported: values read from the environment stay out of
     // error messages, which callers print as-is.
-    const denied = /not logged (?:in|into)|gh auth login|token.*invalid|bad credentials|HTTP 401/i.test(commandOutput(error) || '');
+    const denied = /not logged (?:in|into)|gh auth login|token.*invalid|bad credentials|HTTP 401\b/i.test(collectErrorText(error) || '');
     const summary = denied ? 'gh is not authenticated' : 'gh authentication could not be verified';
     let detail = diagnoseFailure('GitHub authentication probe', error).message;
     for (const value of [toolEnv?.GH_CONFIG_DIR, toolEnv?.GH_TOKEN, toolEnv?.GITHUB_TOKEN]) {

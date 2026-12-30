@@ -2635,8 +2635,8 @@
     "test": "tests/issue-4461-invitations.test.mjs"
   },
   "src/lib/github/auth/tool-env-gh-auth.mjs": {
-    "digest": "d9c0541f518003cd248eac2a",
-    "reason": "Tool startup pins GitHub token and status reads to github.com, permits config fallback only with a separate preflight and distinguishes credential denial from an incomplete or failed bounded probe. GitLab CLI login and Bitbucket environment credentials are scoped by host. Their presence alone does not prove repository access.",
+    "digest": "101eed950c8e3d5b39e5bfac",
+    "reason": "Tool startup pins GitHub token and status reads to github.com, permits config fallback only with a separate preflight and distinguishes credential denial from an incomplete or failed bounded probe. GitLab CLI login and Bitbucket environment credentials are scoped by host. Their presence alone does not prove repository access. A 401 in the thrown message also identifies denial, with numeric boundaries.",
     "test": "tests/issue-4461-git-transport.test.mjs"
   },
   "src/lib/github/automation/actions.mjs": {

@@ -1,7 +1,7 @@
 /** @hive-mind-test-suite default,pr-essential */
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { scan, check, hasTest } from '../scripts/failure-inventory.mjs';
 test('changed silent failures need a decision, exact digest and test even when the original catch line is unchanged', () => {
@@ -199,4 +199,15 @@ test('command diagnostics cannot discard a stream behind a computed conversion o
   assert.deepEqual(checkSource('const result = {...other, success:true, output:r.stdout || r.stderr}'), []);
   assert.deepEqual(checkSource('const result = {success:true, ...other, output:r.stdout || r.stderr}'), ['discarded']);
   assert.deepEqual(checkSource('r.stderr["trim"]() || r.stdout'), ['discarded']);
+});
+
+test('acceptance ledgers link to existing evidence relative to their own directory', () => {
+  const directory = new URL('../dev/log/issues/4461/pulls/4462/', import.meta.url);
+  for (const name of ['carry-forward', 'sub-issues', 'verification', 'task-control']) {
+    const ledger = new URL(name + '.md', directory);
+    for (const [, target] of readFileSync(ledger, 'utf8').matchAll(/\]\(([^)]+)\)/gu)) {
+      const url = new URL(target, ledger);
+      if (url.protocol === 'file:') assert.ok(existsSync(url), name + ' references missing ' + target);
+    }
+  }
 });

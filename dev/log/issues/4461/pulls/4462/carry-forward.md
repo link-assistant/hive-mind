@@ -4,7 +4,7 @@
 
 ## Reviews of PR 4453
 
-Replayed all issue-4452 suites and antigravity-4278 on 7318b1a61 with required clink. All 273 checks passed without skips. Numbers refer to the [first review](https://github.com/link-assistant/hive-mind/pull/4453#issuecomment-8150592782) and [second review](https://github.com/link-assistant/hive-mind/pull/4453#issuecomment-8163030549). See the [original timelines and reproductions](../../../../../docs/case-studies/issue-4452/verification.md).
+Replayed all issue-4452 suites and antigravity-4278 on 7318b1a61 with required clink. All 273 checks passed without skips. Numbers refer to the [first review](https://github.com/link-assistant/hive-mind/pull/4453#issuecomment-8150592782) and [second review](https://github.com/link-assistant/hive-mind/pull/4453#issuecomment-8163030549). See the [original timelines and reproductions](../../../../../../docs/case-studies/issue-4452/verification.md).
 
 | Review and issue | Implementation and regression | Evidence still needed |
 | --- | --- | --- |

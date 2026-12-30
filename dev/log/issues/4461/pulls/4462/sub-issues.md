@@ -28,7 +28,7 @@ Each row identifies the decision under test and a regression file in `tests/` (o
 | #2838 | Bound agent instructions and admission by cgroup limits and sibling usage | 67b11c0c0, f62073bbc · issue-2838-container-budget.test |
 | #3048 | Keep one worker from indefinitely blocking other tool queues | 975bd7b3d · issue-3048-cpu-admission.test |
 | #3582 | Separate CPU usage from load averages | 975bd7b3d · resource-scope-4313.test |
-| #3656 | Resume despite five dirty scratch gitlinks, preserving genuine edits | 6cafd7016 · test-checkout-normalization-4063, [timeline](../../../../../docs/case-studies/issue-3656/README.md) |
+| #3656 | Resume despite five dirty scratch gitlinks, preserving genuine edits | 6cafd7016 · test-checkout-normalization-4063, [timeline](../../../../../../docs/case-studies/issue-3656/README.md) |
 | #3572 | Exclude agent worktrees from commits and resume checks | f6c48df24, 6cafd7016 · failed-recovery-stays-draft-2263.test, test-checkout-normalization-4063 |
 | #4044 | Report a capture error once despite apparent child success | 1881b4dc1, 4fa50e94f · issue-4292-codex-abort.test |
 

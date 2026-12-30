@@ -2360,8 +2360,8 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/index.mjs": {
-    "digest": "b28aabe3b45c6ad120000d48",
-    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics.",
+    "digest": "ba2a9e8fac78fd837897e065",
+    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics. If hook publication fails, omit the unavailable mount, retain transport settings and emit one actionable warning without exposing host details. Covered by issue-4461-git-guard.test.mjs.",
     "test": "tests/issue-4461-history-queue.test.mjs"
   },
   "src/lib/docker/isolation/inventory.mjs": {
@@ -2569,6 +2569,11 @@
     "reason": "Treat Git status and hashing errors as uncertain changes. Optional attribute and config diagnostics record failed probes separately from absence. Exclusive lock and rename prevent partial attributes. Restore only our unchanged replacement on failed validation and preserve concurrent edits.",
     "test": "tests/issue-4461-checkout-recovery.test.mjs"
   },
+  "src/lib/git/clone-status.mjs": {
+    "digest": "6a719984431722401258156f",
+    "reason": "Fresh checkout classification keeps original changes on probe failure, neutralizes only proven conversion artifacts, and honors the operator's warning and stop modes. Git retains raw paths while prompts and diagnostics redact secrets and fence-breaking characters. See also test-checkout-normalization-4063.mjs.",
+    "test": "tests/issue-4461-git-guard.test.mjs"
+  },
   "src/lib/git/critical-error-commit.mjs": {
     "digest": "6804ed4b6a8667b02d331473",
     "reason": "Exclude agent scratch paths while preserving intended files. Reject unverified publication and keep the checkout on push failure. Isolate each recovery index and use a conditional local ref update. Reject missing or truncated inventories and malformed object IDs. A successful push needs matching remote readback. Uncertainty retains local work without another write. Report failed logging separately. Accept an explicit unknown transport outcome for readback without inventing a cause.",
@@ -2583,6 +2588,11 @@
     "digest": "285790a6dd2dfb5e1c903a01",
     "reason": "Report missing tools, inactive checkout hooks, bypass settings and unreadable Git configuration without executing hook content or inferring validation from PATH.",
     "test": "tests/issue-4082-git-hooks-corepack.test.mjs"
+  },
+  "src/lib/git/push-guard.mjs": {
+    "digest": "f2f2cca5470b80a038cd1114",
+    "reason": "Routed task startup publishes the executable hook by rename and reports installation or cleanup failure to its caller. A failed upgrade leaves existing readers protected. Guard refuses deletions, unknown ancestry and rewrites without effective opt-in. Keep remote credentials out of refusals. The operator and remote still own enforcement against --no-verify. Real local Git pushes run in test-issue-2164-git-push-guard.mjs.",
+    "test": "tests/issue-4461-git-guard.test.mjs"
   },
   "src/lib/git/submodules.mjs": {
     "digest": "15c1340a02015dab70a1d6c2",

@@ -27,6 +27,7 @@
  */
 
 import path from 'node:path';
+import { sanitizeTerminalText } from '../logging/sanitize/credential-sanitization-core.mjs';
 
 import { CHECKOUT_NORMALIZATION_HEADER, MAX_DESCRIBED_PATHS, formatStatusEntry, resolveCheckoutArtifacts } from './checkout-normalization.mjs';
 import { promptText } from '../prompts/prompt-text.mjs';
@@ -51,7 +52,12 @@ export const resolveCloneStatusPolicy = argv => {
   };
 };
 
-const limitList = lines => (lines.length > MAX_DESCRIBED_PATHS ? [...lines.slice(0, MAX_DESCRIBED_PATHS), `… and ${lines.length - MAX_DESCRIBED_PATHS} more`] : lines);
+// Keep raw paths for Git. Only the presentation copy enters logs and prompts.
+const display = value =>
+  sanitizeTerminalText(String(value))
+    .replace(/[\r\n]/g, char => (char === '\n' ? '\\n' : '\\r'))
+    .replaceAll('```', '\\x60\\x60\\x60');
+const limitList = lines => (lines.length > MAX_DESCRIBED_PATHS ? [...lines.slice(0, MAX_DESCRIBED_PATHS), `… and ${lines.length - MAX_DESCRIBED_PATHS} more`] : lines).map(display);
 
 /**
  * Lines for the AI's user prompt. solve passes them to every tool's prompt
@@ -67,8 +73,8 @@ export const buildCloneStatusFeedback = ({ statusLines, neutralized = [], unneut
   const lines = ['', promptText(key('title')), promptText(key('intro')), '', '```', ...limitList(statusLines), '```'];
   if (neutralized.length > 0) {
     lines.push('', promptText(key('artifactsIntro')), ...limitList(neutralized).map(file => `- ${file}`));
-    lines.push(promptText(key('artifactsHandled'), { infoAttributesFile }));
-    lines.push(promptText(key('artifactsFix'), { infoAttributesFile, header: CHECKOUT_NORMALIZATION_HEADER }));
+    lines.push(promptText(key('artifactsHandled'), { infoAttributesFile: display(infoAttributesFile) }));
+    lines.push(promptText(key('artifactsFix'), { infoAttributesFile: display(infoAttributesFile), header: CHECKOUT_NORMALIZATION_HEADER }));
   }
   if (unneutralizedArtifacts.length > 0) {
     lines.push('', promptText(key('artifactsIntro')), ...limitList(unneutralizedArtifacts).map(file => `- ${file}`));
@@ -101,7 +107,7 @@ export const handleUncommittedChangesAfterClone = async ({ cwd, argv, log, statu
   try {
     resolution = await resolveCheckoutArtifacts({ cwd, log, neutralize: policy.neutralize, notifyUser: policy.notifyUser });
   } catch (error) {
-    await log(`⚠️  Could not classify the uncommitted changes: ${error.message}`, userLog);
+    await log(`⚠️  Could not classify the uncommitted changes: ${display(error?.message ?? error)}`, userLog);
   }
   const neutralized = resolution?.neutralized || [];
   const unneutralizedArtifacts = policy.neutralize ? [] : (resolution?.artifacts || []).map(entry => entry.path);
@@ -113,12 +119,12 @@ export const handleUncommittedChangesAfterClone = async ({ cwd, argv, log, statu
   if (remainingCount > 0) {
     if (policy.fail) {
       await log('Error: Repository has uncommitted changes after clone', { level: 'error' });
-      await log(`Status output: ${remaining.join('\n')}`);
+      await log(`Status output: ${limitList(remaining).join('\n')}`);
       if (unneutralizedArtifacts.length > 0) {
-        await log(`   ${unneutralizedArtifacts.length} of these path(s) hold exactly the committed bytes (a .gitattributes/line-ending mismatch in the repository; --no-neutralize-checkout-conversion-artifacts is set): ${unneutralizedArtifacts.join(', ')}`);
+        await log(`   ${unneutralizedArtifacts.length} of these path(s) hold exactly the committed bytes (a .gitattributes/line-ending mismatch in the repository; --no-neutralize-checkout-conversion-artifacts is set): ${limitList(unneutralizedArtifacts).join(', ')}`);
       }
       await log('   Use --uncommitted-changes-after-clone warn-ai (the default) to continue and let the AI handle them.');
-      const firstChange = ` (${remaining[0].trim()}${remainingCount > 1 ? ` and ${remainingCount - 1} more` : ''})`;
+      const firstChange = ` (${display(remaining[0]).trim()}${remainingCount > 1 ? ` and ${remainingCount - 1} more` : ''})`;
       throw new Error(`Repository has uncommitted changes after clone${firstChange}`);
     }
     await log(`⚠️  Repository has uncommitted changes after clone; continuing (--uncommitted-changes-after-clone ${policy.mode}):`, userLog);

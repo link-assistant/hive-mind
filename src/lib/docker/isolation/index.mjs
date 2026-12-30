@@ -257,10 +257,14 @@ export async function prepareDockerIsolationStart(command, args, options) {
     // built together or the second would silently replace the first.
     const gitConfigEntries = buildRouterGitConfigEntries({ baseUrl: routerBaseUrl, token: routerToken, githubMode: routerGitHub.mode, dialect: routerEndpoint.dialect });
     const guard = await installGuard({ env, homeDir });
-    if (guard.installed) {
+    if (guard?.installed && guard.dir) {
       mounts.push({ source: guard.dir, target: GIT_PUSH_GUARD_CONTAINER_DIR, readOnly: true });
       gitConfigEntries.unshift(['core.hooksPath', GIT_PUSH_GUARD_CONTAINER_DIR]);
       if (hasForcePushOptIn(args)) startArgs.push('-e', `${GIT_PUSH_GUARD_ESCAPE_ENV}=1`);
+    } else {
+      const warning = 'Local Git push guard unavailable. Check write access to the host hooks directory. Only router and remote protections remain.';
+      if (options.log) await options.log(warning, { level: 'warning' });
+      else console.warn(warning);
     }
     Object.assign(routerEnv, buildGitConfigEnv(gitConfigEntries));
   }

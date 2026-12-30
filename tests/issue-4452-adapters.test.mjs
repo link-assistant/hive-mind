@@ -718,3 +718,85 @@ test('TDLib text receipts reject a changed hidden destination', async t => {
   await client.recover();
   assert.equal(client.status('wrong-link').status, 'verify');
 });
+
+test('aborting during channel normalization rolls back the whole page and reuses the last checkpoint', async t => {
+  const { store } = await fixture(t);
+  const checkpoints = [];
+  const channel = { channel_id: 123 };
+  const { adapter } = accountFixture('mtproto', []);
+  adapter.invoke = async ({ params }) => {
+    checkpoints.push(params.pts);
+    return {
+      _: 'updates.channelDifference',
+      pts: 9,
+      new_messages: [
+        { id: 8, peer_id: channel },
+        { id: 9, peer_id: channel },
+      ],
+      other_updates: [],
+    };
+  };
+  const client = store.account(10, adapter);
+  const controller = new AbortController();
+  const normalize = message => ({ ...original, id: 'event:' + message.id });
+  await assert.rejects(
+    client.syncChannel({
+      channel,
+      pts: 7,
+      signal: controller.signal,
+      normalize: message => {
+        if (message.id === 9) controller.abort();
+        return normalize(message);
+      },
+    }),
+    { name: 'AbortError' }
+  );
+  assert.equal(store.health().accounts.pending, 0);
+  await client.syncChannel({ channel, pts: 7, normalize });
+  assert.deepEqual(checkpoints, [7, 7]);
+  assert.equal(store.health().accounts.pending, 2);
+});
+
+test('conflicting channel identities never advance an authorized cursor', async t => {
+  const { store } = await fixture(t);
+  const { adapter } = accountFixture('teleproto', []);
+  const channel = { channel_id: 123 };
+  const message = { id: 8, peer_id: { channel_id: 123, channelId: 124 } };
+  adapter.invoke = async () => ({ _: 'updates.channelDifference', pts: 8, new_messages: [message], other_updates: [] });
+  const sync = () => store.account(10, adapter).syncChannel({ channel, pts: 7, normalize: () => original });
+  await assert.rejects(sync(), /channel/);
+  message.peer_id = channel;
+  message.peerId = { channelId: 124 };
+  await assert.rejects(sync(), /channel/);
+  assert.equal(store.health().accounts.pending, 0);
+  assert.equal(store.health().accounts.channels[0].fault, 'gap');
+});
+
+test('interrupted account serialization never commits a cursor without its events', async t => {
+  const { store } = await fixture(t);
+  const client = store.account(10, accountFixture('mtproto', []).adapter);
+  const controller = new AbortController();
+  const receive = async () => ({
+    cursor: 8,
+    updates: [
+      {
+        ...original,
+        body: {
+          toJSON() {
+            controller.abort();
+            return 'event';
+          },
+        },
+      },
+    ],
+  });
+  await assert.rejects(client.sync({ receive, signal: controller.signal }), { name: 'AbortError' });
+  assert.equal(store.health().accounts.pending, 0);
+  await client.sync({
+    receive: async ({ cursor }) => {
+      assert.equal(cursor, null);
+      return { cursor: 8, updates: [original] };
+    },
+  });
+  assert.equal(store.health().accounts.pending, 1);
+});

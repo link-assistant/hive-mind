@@ -1838,6 +1838,16 @@
     "reason": "Require verified RAM, CPU and disk before restarting a memory casualty without changing normal admission defaults.",
     "test": "tests/issue-3530-recovery-admission.test.mjs"
   },
+  "src/lib/telegram/state/account-connectors.mjs": {
+    "digest": "e8176ec54573f31e216fefd6",
+    "reason": "The account connector retries throttled reads after their floor. A lost lease, gap, contradictory channel or abort rolls back the channel checkpoint. A failed TDLib push detaches and records a gap because its cursor belongs to TDLib. Tests reopen the store and compare the next requested checkpoint.",
+    "test": "tests/issue-4452-adapters.test.mjs"
+  },
+  "src/lib/telegram/state/account-intake.mjs": {
+    "digest": "8478ce221ee5ad9e92827915",
+    "reason": "The account intake owner commits cursor and event fingerprints in one transaction. Interrupted or conflicting capture rolls back, ownership and retry floors fence the next poll. A handler with uncertain effects requires reconciliation, and missing or misrouted replies stay outstanding.",
+    "test": "tests/issue-4452-adapters.test.mjs"
+  },
   "src/lib/telegram/state/account-routing.mjs": {
     "digest": "e894e6f9f937e306e5b539ec",
     "reason": "Account intake rejects ambiguous peer/reply fields. TDLib requires final routing and matching formatted text including hidden destinations before the outbox can advance. Contradictions require readback.",
@@ -1957,6 +1967,11 @@
     "digest": "8026af8df61180b023d392a8",
     "reason": "Keep read errors distinct from missing or unparsable text. Refuse a write from a possibly stale mirror after a primary I/O failure. A failed optional mirror write leaves the text commit authoritative. The state owner rejects malformed sections, task records and intake modes. Defaults are reserved for omitted fields. A writer checks the recovered text and mirror before reporting repair.",
     "test": "tests/test-issue-4143-state-recovery.test.mjs"
+  },
+  "src/lib/telegram/state/task-issues.mjs": {
+    "digest": "859d6fa00623247d7e491105",
+    "reason": "Only the authorized handler can retry a proved unsent creation with the same marker. A contradictory response, ambiguous write or missing native identity leaves verification pending. One matching remote title, body with marker and repository URL resolves the operation after restart. Legacy injected callbacks can acknowledge with the number and URL alone.",
+    "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/lib/telegram/state/uploads.mjs": {
     "digest": "82bc02f0d319b2d16bfe451b",

@@ -1129,3 +1129,31 @@ test('stale direct reply cannot bind a recipient acknowledgement or trigger remi
   assert.deepEqual(state.writes, []);
   assert.equal(consumer.health().events.acknowledgements[0].state, 'sending');
 });
+
+for (const contradiction of [{ title: 'Wrong task' }, { body: 'Restore connection' }]) {
+  test('a task issue acknowledgement with a different ' + Object.keys(contradiction)[0] + ' needs an independent marker match', async t => {
+    const state = await fixture(t);
+    const url = 'https://github.com/team/project';
+    const request = update(76, '/task ' + url + '\nRestore connection');
+    state.store.capture(10, [request]);
+    const intake = state.store.begin(10, request);
+    assert.ok(intake.claim());
+    let accepted;
+    await intake.createIssue({ repository: { url }, title: 'Restore connection', body: 'Restore connection' }, async input => {
+      accepted = { ...input, number: 17, url: url + '/issues/17' };
+      return { ...accepted, ...contradiction };
+    });
+    const replies = [];
+    const send = async (_, payload) => {
+      replies.push(payload.text);
+      return { ...receiptText(payload), chat: request.message.chat, message_id: 90, reply_to_message: request.message };
+    };
+    await state.store.deliver(10, send);
+    assert.equal(replies.length, 0);
+    state.time += 300000;
+    const recovered = await state.open({ issueProvider: () => ({ listIssues: async () => [accepted] }) });
+    await recovered.deliver(10, send);
+    assert.equal(replies.length, 1);
+    assert.ok(replies[0].includes(accepted.url));
+  });
+}

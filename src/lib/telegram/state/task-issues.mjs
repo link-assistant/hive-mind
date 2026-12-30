@@ -56,6 +56,11 @@ export function taskIssues({ db, transaction, now, issueProvider = getProvider, 
         if (matches.length !== 1) return { status: 'unknown' };
         [response] = matches;
       }
+      // Legacy callbacks can supply just the native number and URL.
+      // Never accept conflicting content, or a provider receipt missing
+      // the creation marker. The verifier can still read it back later.
+      if ((!authorization?.create || response?.title !== undefined) && response?.title !== intent.title) return { status: 'unknown' };
+      if ((!authorization?.create || response?.body !== undefined) && (typeof response?.body !== 'string' || response.body.trim() !== intent.body.trim())) return { status: 'unknown' };
       const url = issueUrl(target, response);
       return url ? { status: 'confirmed', receipt: { url } } : { status: 'unknown' };
     },

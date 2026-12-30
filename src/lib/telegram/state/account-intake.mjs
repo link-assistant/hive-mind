@@ -65,7 +65,11 @@ export function accountIntake({ db, transaction, now, retentionDays, account, se
       if (!Array.isArray(page?.updates) || page.updates.length > 1000 || page.cursor == null) throw new Error('Invalid account page');
       transaction(() => {
         if (!db.prepare('UPDATE account_streams SET cursor=?,seen=?,fault=NULL,until=0 WHERE account=? AND owner=? AND until>?').run(JSON.stringify(page.cursor), now(), account, owner, now()).changes) throw lost();
-        for (const event of page.updates) capture(event);
+        for (const event of page.updates) {
+          signal.throwIfAborted();
+          capture(event);
+        }
+        signal.throwIfAborted();
       });
     } catch (error) {
       const failure = accountError(error);

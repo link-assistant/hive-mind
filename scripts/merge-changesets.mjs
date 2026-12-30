@@ -16,7 +16,8 @@
  * even when multiple PRs have merged before a release cycle.
  */
 
-import { readdirSync, readFileSync, writeFileSync, statSync } from 'fs';
+import { readdirSync, writeFileSync } from 'node:fs';
+import { readChangeset } from './lib/changeset-file.mjs';
 import { join } from 'path';
 
 const PACKAGE_NAME = '@link-assistant/hive-mind';
@@ -28,41 +29,6 @@ const BUMP_PRIORITY = {
   minor: 2,
   major: 3,
 };
-
-/**
- * Parse a changeset file and extract its metadata
- * @param {string} filePath
- * @returns {{type: string, description: string, mtime: Date} | null}
- */
-function parseChangeset(filePath) {
-  try {
-    const content = readFileSync(filePath, 'utf-8');
-    const stats = statSync(filePath);
-
-    // Extract version type
-    const versionTypeRegex = new RegExp(`^['"]${PACKAGE_NAME.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"]:\\s+(major|minor|patch)`, 'm');
-    const versionTypeMatch = content.match(versionTypeRegex);
-
-    if (!versionTypeMatch) {
-      console.warn(`Warning: Could not parse version type from ${filePath}, skipping`);
-      return null;
-    }
-
-    // Extract description (everything after the second ---)
-    const parts = content.split('---');
-    const description = parts.length >= 3 ? parts.slice(2).join('---').trim() : '';
-
-    return {
-      type: versionTypeMatch[1],
-      description,
-      mtime: stats.mtime,
-      rawContent: content,
-    };
-  } catch (error) {
-    console.warn(`Warning: Failed to parse ${filePath}: ${error.message}`);
-    return null;
-  }
-}
 
 /**
  * Get the highest priority bump type
@@ -102,32 +68,15 @@ function main() {
 
   console.log(`Found ${changesetFiles.length} changeset file(s)`);
 
-  // If 0 or 1 changesets, nothing to harmonize
+  // Read every candidate before modifying the first one. A malformed file
+  // must stop the release even when there is nothing to promote.
+  const parsedChangesets = changesetFiles.map(file => {
+    const filePath = join(CHANGESET_DIR, file);
+    return { file, filePath, ...readChangeset(filePath) };
+  });
   if (changesetFiles.length <= 1) {
     console.log('No harmonization needed (0 or 1 changeset found)');
     return;
-  }
-
-  console.log('Multiple changesets found, harmonizing bump types...');
-  changesetFiles.forEach(file => console.log(`  - ${file}`));
-
-  // Parse all changesets
-  const parsedChangesets = [];
-  for (const file of changesetFiles) {
-    const filePath = join(CHANGESET_DIR, file);
-    const parsed = parseChangeset(filePath);
-    if (parsed) {
-      parsedChangesets.push({
-        file,
-        filePath,
-        ...parsed,
-      });
-    }
-  }
-
-  if (parsedChangesets.length === 0) {
-    console.error('Error: No valid changesets could be parsed');
-    process.exit(1);
   }
 
   // Determine the highest bump type

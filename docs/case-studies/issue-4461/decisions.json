@@ -309,6 +309,11 @@
     "localPolicy": true,
     "test": "tests/upstream-agents.mjs"
   },
+  "scripts/check-version.mjs": {
+    "digest": "8350a1d63d427bdfe868fd81",
+    "reason": "Compare actual top-level versions at the merge base and checkout with argv Git reads. Fail on unresolvable refs, parse errors, removed versions or manual changes. The existing manual changeset branch exemption is separate from the required changeset gate.",
+    "test": "tests/validate-changeset-stacked-pr-4248.test.mjs"
+  },
   "scripts/detect-code-changes.mjs": {
     "digest": "2e95dbc8285c8fa24b7a68e2",
     "reason": "Retry transient fetches before comparing changes. Changes to CLI probes invalidate cached image evidence.",
@@ -388,6 +393,11 @@
     "reason": "Build only with signed Ubuntu sources. Apt retries downloads three times. Refuse partial metadata and propagate update or install failure before the next image step.",
     "test": "tests/ci-apt-4350.test.mjs"
   },
+  "scripts/lib/changeset-file.mjs": {
+    "digest": "39924e3b3f94fad373ed9ae5",
+    "reason": "Release validation and promotion reject linked or unreadable files, missing delimiters, ambiguous or unknown types and absent descriptions. Only the package declaration in the header can select a bump. Fix metadata before retrying.",
+    "test": "tests/validate-changeset-stacked-pr-4248.test.mjs"
+  },
   "scripts/lib/check-package-manager.mjs": {
     "digest": "fc3ad61944c0f1cecaee6fd6",
     "reason": "The npm guard runs before installing Changesets so its lock order must match package-manager-detector 1.11.0 including upm and vlt. A required installed-table comparison detects drift. Retire the copy if this moves after dependency installation. Missing, unknown or conflicting declarations fail without printing arbitrary agent names.",
@@ -417,6 +427,11 @@
     "digest": "10653b7e81071d864bb3f451",
     "reason": "Release probes preserve denial and throttling separately. Validate nonempty issued credentials and manifest structure on HTTP 200. Only a same-registry upload cancellation receipt can confirm cleanup. Unknown cleanup stays a warning and an ambiguous upload acceptance cannot authorize another POST.",
     "test": "tests/release-preflight-2221.test.mjs"
+  },
+  "scripts/merge-changesets.mjs": {
+    "digest": "9331b680582e4373ec8c633a",
+    "reason": "Validate every candidate before harmonizing the highest bump in the disposable release checkout. Invalid or inaccessible files abort. Zero or one valid entry needs no promotion. Individual write errors fail the job before publication. Restart from the checkout after partial writes.",
+    "test": "tests/validate-changeset-stacked-pr-4248.test.mjs"
   },
   "scripts/native-codex-packages.mjs": {
     "digest": "31e05c880684dc2af47f3c57",
@@ -456,8 +471,8 @@
     "test": "tests/sentry-release-4238.test.mjs"
   },
   "scripts/validate-changeset.mjs": {
-    "digest": "eb3be96f1efa315e552b997f",
-    "reason": "Keep bounded fetch retry in the standalone changeset validator and propagate unresolved base errors.",
+    "digest": "9941f117ab62ff7ade9b748a",
+    "reason": "Keep bounded fetch retry in the standalone changeset validator and propagate unresolved base errors. PR context now requires a successful NUL-delimited Git comparison. Never count existing files after an unresolved ref. Validate full commit IDs and use argv with bounded fetch attempts. Local directory counting is reserved for local invocation without PR context.",
     "test": "tests/validate-changeset-stacked-pr-4248.test.mjs"
   },
   "scripts/verify-agent-package.py": {

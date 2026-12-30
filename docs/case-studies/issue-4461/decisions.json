@@ -268,14 +268,14 @@
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/merge.mjs": {
-    "digest": "5f596b49e42654b79c228b22",
-    "reason": "Verify inputs before publication and roll back before repair (issue-4461-index). Report statement type and duration without SQL or values in debug mode. Test indexed deletes and resumption at observed scale.",
+    "digest": "ff13a6c180a47065b555df4d",
+    "reason": "Verify inputs before publication and roll back before repair (issue-4461-index). Report statement type and duration without SQL or values in debug mode. Test indexed deletes, resumption at observed scale and host-only metadata retention.",
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/schema.mjs": {
-    "digest": "69ffefccaaee25c4d6cbee95",
-    "reason": "Allow host-only secondary lookup indexes. Refuse missing or modified constraints, unknown ledger fields and unfinished SQLx migrations.",
-    "test": "tests/issue-4461-index.test.mjs"
+    "digest": "532eff1596ac8e02aa498ed2",
+    "reason": "Allow host-only secondary lookup indexes and plain nullable additions on disposable snapshots. Refuse dropped columns, modified constraints, unknown ledger fields and unfinished SQLx migrations (issue-4461-index).",
+    "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/scope.mjs": {
     "digest": "53409f36b1d4e4b673f75429",

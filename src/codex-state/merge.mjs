@@ -6,7 +6,7 @@ import { recordCheckpoint, recoverCheckpoint, recoverCreation } from './checkpoi
 import path from 'node:path';
 import { checkDatabase, inspectSet, openDatabase, sameSnapshot, snapshot } from './sqlite.mjs';
 
-import { baselineAdditions, checkMigrations, checkSchemas, describeSchema, isIntegerColumn, match, qualified, quote, tables } from './schema.mjs';
+import { nullableAdditions, checkMigrations, checkSchemas, describeSchema, isIntegerColumn, match, qualified, quote, tables } from './schema.mjs';
 import { mapLocalIds } from './local-ids.mjs';
 
 const tempRef = table => qualified('temp', table);
@@ -211,7 +211,7 @@ function measuredWrites(connection, trace) {
     },
   };
 }
-function applyChanges(connection, name, hasBase, trace) {
+function applyChanges(connection, name, hasBase, trace, hostOnly) {
   checkSchemas(connection, name, hasBase);
   const names = tables(connection, 'main').filter(table => table !== '_sqlx_migrations');
   const shapes = describeSchema(connection, names);
@@ -219,7 +219,18 @@ function applyChanges(connection, name, hasBase, trace) {
   let counter = 0;
   const nextTemp = prefix => '__hive_merge_' + ++counter + '_' + prefix;
   const handled = new Set();
-  for (const plan of projectionPlans(names, shapes)) {
+  const plans = projectionPlans(names, shapes);
+  for (const { table, name: field } of hostOnly) {
+    const shape = shapes[table];
+    // Replacing an entire page or stream could discard host-only data.
+    // Restrict adaptation to ordinary per-field updates. NULL placeholders
+    // still participate in the stale-row comparison to protect newer rows.
+    if (!shape || timestampField([field]) || orderedConfig(shape) || plans.some(plan => plan.group.includes(table)) || connection.prepare("SELECT 1 FROM main.sqlite_schema WHERE type='trigger'").get()) {
+      throw Object.assign(new Error('Incompatible Codex schemas in ' + name + ' at host-only column ' + table + '.' + field), { code: 'SCHEMA_MISMATCH' });
+    }
+    (shape.derived ??= new Set()).add(field);
+  }
+  for (const plan of plans) {
     if (plan.group.some(table => handled.has(table))) throw new Error('Ambiguous Codex SQLite projection checkpoints.');
     mergeProjection(db, plan, shapes, hasBase, nextTemp('winners'));
     for (const table of plan.group) handled.add(table);
@@ -238,6 +249,23 @@ function validateInput(db, name, copy, schema = 'main') {
     throw Object.assign(new Error('Integrity check failed in ' + copy + ' copy of ' + name), { code: 'SQLITE_INVALID_INPUT', copy });
   }
   checkMigrations(db, name, schema);
+}
+
+// Only adapt a scratch copy. The task, retained baseline and checkpoint
+// used for the next resume must all stay at the writer's schema version.
+async function alignStagedColumns(db, name, staging, side, source, additions) {
+  if (!additions.length) return;
+  db.exec('DETACH DATABASE ' + side);
+  const temporary = path.join(staging, name + '.' + side);
+  await snapshot(source, temporary);
+  db.prepare('ATTACH DATABASE ? AS ' + side).run(temporary);
+  for (const change of additions) {
+    try {
+      db.exec('ALTER TABLE ' + qualified(side, change.table) + ' ADD COLUMN ' + change.name + ' ' + change.type);
+    } catch (error) {
+      throw Object.assign(new Error('Incompatible Codex schemas in ' + name + ' at table ' + change.table + ' column ' + change.name, { cause: error }), { code: 'SCHEMA_MISMATCH' });
+    }
+  }
 }
 
 export async function mergeDatabase({ name, sqlite, work, baseline, staging, afterCommit, trace }) {
@@ -277,23 +305,13 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging, aft
       db.prepare('ATTACH DATABASE ? AS incoming').run(file);
       db.prepare('ATTACH DATABASE ? AS original').run(previous.length ? original : ':memory:');
 
+      let hostOnly = [];
       if (previous.length) {
         validateInput(db, name, 'baseline', 'original');
+        hostOnly = nullableAdditions(db, 'incoming', 'main');
+        await alignStagedColumns(db, name, staging, 'incoming', file, hostOnly);
         checkSchemas(db, name, false);
-        const additions = baselineAdditions(db);
-        if (additions.length) {
-          db.exec('DETACH DATABASE original');
-          const temporary = path.join(staging, name + '.base');
-          await snapshot(original, temporary);
-          db.prepare('ATTACH DATABASE ? AS original').run(temporary);
-          for (const change of additions) {
-            try {
-              db.exec('ALTER TABLE ' + qualified('original', change.table) + ' ADD COLUMN ' + change.name + ' ' + change.type);
-            } catch (error) {
-              throw Object.assign(new Error('Incompatible Codex schemas in ' + name + ' at table ' + change.table + ' column ' + change.name, { cause: error }), { code: 'SCHEMA_MISMATCH' });
-            }
-          }
-        }
+        await alignStagedColumns(db, name, staging, 'original', original, nullableAdditions(db, 'original', 'incoming'));
       }
       db.prepare('ATTACH DATABASE ? AS identity').run(identities);
       // A cascade could erase unrelated host rows added after launch. Apply
@@ -301,7 +319,7 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging, aft
       db.exec('PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE');
       try {
         validateInput(db, name, 'sqlite');
-        applyChanges(db, name, previous.length > 0, trace);
+        applyChanges(db, name, previous.length > 0, trace, hostOnly);
         if (db.prepare('PRAGMA main.foreign_key_check').get()) throw new Error('Codex SQLite merge would break a foreign key.');
         checkDatabase(db);
         await recordCheckpoint(db, original, file);

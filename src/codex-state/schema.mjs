@@ -126,17 +126,19 @@ export function describeSchema(db, names) {
   return shapes;
 }
 
-// A host and task can independently acquire the same nullable columns
+// A host or task can acquire additional nullable columns
 // since launch. Model their previous values as NULL on a disposable copy.
 // checkSchemas still compares every definition, pragma and migration before
 // using it. No vendor SQL, default expressions or constraints are replayed.
-export function baselineAdditions(db) {
+export function nullableAdditions(db, older, newer) {
   const changes = [];
-  for (const table of tables(db, 'incoming')) {
+  for (const table of tables(db, newer)) {
     const fields = side => db.prepare('SELECT * FROM pragma_table_xinfo(?,?) ORDER BY cid').all(table, side);
-    const old = fields('original');
+    const old = fields(older);
     if (!old.length) continue;
-    const added = fields('incoming').slice(old.length);
+    const added = fields(newer).slice(old.length);
+    // A shorter writer schema than the launch copy indicates a removal.
+    if (added.length && older === 'incoming' && fields('original').length > old.length) return [];
     for (const column of added) {
       if (column.hidden || column.pk || column.notnull || column.dflt_value !== null || !/^(?:TEXT|INTEGER|REAL|BLOB|NUMERIC)$/iu.test(column.type) || !/^[a-z_][a-z_0-9]*$/iu.test(column.name)) return [];
       changes.push({ table, name: column.name, type: column.type });

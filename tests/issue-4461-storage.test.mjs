@@ -231,3 +231,66 @@ test('failed settlement is visible separately and retries only when due, compati
   assert.deepEqual((await settlementHealth(homeDir)).forks, []);
   assert.equal(db.prepare('SELECT feature FROM entries').get().feature, 'new');
 });
+
+test('an older retained writer can resume after a host adds nullable metadata without losing host values', async t => {
+  const sqlite = await fs.mkdtemp(path.join(os.tmpdir(), 'metadata-upgrade-'));
+  const options = { sqlite, sessionId: 'legacy', env: {}, retain: true };
+  t.after(() => Promise.all([sqlite, sqlite + '-forks'].map(dir => fs.rm(dir, { force: true, recursive: true }))));
+  const name = 'notes_1.sqlite';
+  const host = new DatabaseSync(path.join(sqlite, name));
+  t.after(() => host.close());
+  host.exec("CREATE TABLE notes(id TEXT PRIMARY KEY, body TEXT); INSERT INTO notes VALUES('a','base'),('b','base')");
+  const work = await prepareTaskDatabases(options);
+  const task = new DatabaseSync(path.join(work, name));
+  t.after(() => task.close());
+  host.exec("ALTER TABLE notes ADD COLUMN metadata TEXT; UPDATE notes SET metadata='host'; INSERT INTO notes VALUES('c','new','host')");
+  task.exec("UPDATE notes SET body='edited' WHERE id='a'; DELETE FROM notes WHERE id='b'; INSERT INTO notes VALUES('c','task'),('d','old')");
+  await mergeTaskDatabases(options);
+  assert.equal(host.prepare("SELECT group_concat(id || ':' || body || ':' || coalesce(metadata,'-') ORDER BY id) AS result FROM notes").get().result, 'a:edited:host,b:base:host,c:task:host,d:old:-');
+  for (const dir of [work, path.join(work, '..', 'base')]) {
+    const old = new DatabaseSync(path.join(dir, name), { readOnly: true });
+    try {
+      assert.equal(old.prepare('PRAGMA table_info(notes)').all().length, 2);
+    } finally {
+      old.close();
+    }
+  }
+  host.exec("UPDATE notes SET metadata='again'");
+  task.exec("UPDATE notes SET body='resumed' WHERE id='a'");
+  await mergeTaskDatabases(options);
+  assert.equal(host.prepare("SELECT body || ':' || metadata AS result FROM notes WHERE id='a'").get().result, 'resumed:again');
+  host.exec('ALTER TABLE notes ADD COLUMN required INTEGER NOT NULL DEFAULT 1');
+  task.exec("INSERT INTO notes VALUES('e','kept')");
+  await assert.rejects(mergeTaskDatabases(options), /Incompatible Codex schemas/);
+  assert.equal(host.prepare("SELECT count(*) AS n FROM notes WHERE id='e'").get().n, 0);
+  assert.equal(task.prepare("SELECT body FROM notes WHERE id='e'").get().body, 'kept');
+});
+
+for (const conflict of ['dropped column', 'ordered page', 'trigger', 'user version']) {
+  test('retains incompatible legacy writer on ' + conflict, async t => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'legacy-column-'));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const sqlite = path.join(root, 'store');
+    await fs.mkdir(sqlite);
+    const name = 'queue_1.sqlite';
+    const options = { sqlite, sessionId: 'task', env: {} };
+    const host = new DatabaseSync(path.join(sqlite, name));
+    t.after(() => host.close());
+    host.exec('CREATE TABLE queue(id TEXT PRIMARY KEY, parent TEXT, page INTEGER' + (conflict === 'ordered page' ? ', UNIQUE(parent, page)' : '') + ')');
+    if (conflict === 'trigger') host.exec('CREATE TRIGGER observe AFTER INSERT ON queue BEGIN SELECT 1; END');
+    const add = "ALTER TABLE queue ADD COLUMN extra TEXT; INSERT INTO queue VALUES('item','host',1,'retain')";
+    if (conflict === 'dropped column') host.exec(add);
+    const work = await prepareTaskDatabases(options);
+    const task = new DatabaseSync(path.join(work, name));
+    t.after(() => task.close());
+    if (conflict === 'dropped column') task.exec('ALTER TABLE queue DROP COLUMN extra');
+    else host.exec(add);
+    if (conflict === 'user version') host.exec('PRAGMA user_version=2');
+    task.exec("INSERT INTO queue VALUES('new','task',2)");
+    await assert.rejects(mergeTaskDatabases(options), /Incompatible Codex schemas/);
+    assert.equal(host.prepare('SELECT group_concat(extra) AS data FROM queue').get().data, 'retain');
+    assert.equal(host.prepare('SELECT count(*) AS n FROM queue').get().n, 1);
+    assert.equal(task.prepare("SELECT parent FROM queue WHERE id='new'").get().parent, 'task');
+    await fs.stat(path.join(work, name));
+  });
+}

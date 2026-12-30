@@ -17,11 +17,12 @@ const markers = {
   signal: /\b(?:error|warn(?:ing)?|fail(?:ed|ure)?|denied|abort(?:ed)?|timeout|retry|unavailable|fallback|rollback|rejected|ENOENT|EACCES|ENOSPC)\b/i,
   shell: /\|\|\s*(?:true|:)|\b(?:except|raise|exit|trap|catch|finally|continue-on-error)\b|2>\s*\/dev\/null/,
 };
-function* nodes(file, source) {
+function* nodes(file, source, ignore) {
   const tree = parse(source, { ecmaVersion: 'latest', sourceType: file.endsWith('.cjs') ? 'commonjs' : 'module', loc: true, allowHashBang: true });
   const stack = [tree];
   while (stack.length) {
     const node = stack.pop();
+    if (ignore?.(node)) continue;
     yield node;
     for (const key of VisitorKeys[node.type] ?? []) {
       const child = node[key];
@@ -115,12 +116,27 @@ export function inventory(report) {
 }
 // Reject empty references and files containing only statically skipped tests.
 // Runtime selection and assertions still need to be checked by the suite.
+function disabledTest(node) {
+  if (node.type !== 'CallExpression') return false;
+  const callee = node.callee;
+  if (!['test', 'it', 'describe', 'suite'].includes(callee.name ?? callee.object?.name)) return false;
+  if (['skip', 'todo'].includes(callee.property?.name ?? callee.property?.value)) return true;
+  return node.arguments.some(arg => arg.type === 'ObjectExpression' && arg.properties.some(prop => ['skip', 'todo'].includes(prop.key?.name ?? prop.key?.value) && prop.value?.value !== false));
+}
+function skippedCall(node) {
+  return node?.type === 'CallExpression' && ['skip', 'todo'].includes(node.callee.property?.name ?? node.callee.property?.value);
+}
 export function hasTest(file, source) {
   if (!file.startsWith('tests/') || !file.endsWith('.mjs')) return Boolean(source.trim());
-  for (const node of nodes(file, source)) {
+  for (const node of nodes(file, source, disabledTest)) {
     if (node.type !== 'CallExpression' || !['test', 'it'].includes(node.callee.name) || !node.arguments.length) continue;
-    const disabled = node.arguments.some(arg => arg.type === 'ObjectExpression' && arg.properties.some(prop => ['skip', 'todo'].includes(prop.key?.name ?? prop.key?.value) && prop.value?.value !== false));
-    if (!disabled && ['Identifier', 'ArrowFunctionExpression', 'FunctionExpression', 'MemberExpression', 'CallExpression'].includes(node.arguments.at(-1).type)) return true;
+    const callback = node.arguments.at(-1);
+    if (['Identifier', 'MemberExpression', 'CallExpression'].includes(callback.type)) return true;
+    if (!['ArrowFunctionExpression', 'FunctionExpression'].includes(callback.type)) continue;
+    const body = callback.body;
+    if (body.type !== 'BlockStatement') {
+      if (!skippedCall(body) && body.type !== 'Literal') return true;
+    } else if (body.body.length && !body.body.some(item => skippedCall(item.expression ?? item.argument))) return true;
   }
   return false;
 }

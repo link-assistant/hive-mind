@@ -368,8 +368,8 @@
     "test": "tests/issue-3785-packaged-mount-gate.test.mjs"
   },
   "scripts/failure-inventory.mjs": {
-    "digest": "604f871e8baeff4a66b462b9",
-    "reason": "Match removals against Git even on the first review, preserve subsequent records and reject empty or skipped test references. Patch names here are scanner patterns. Require a disposition on edits to an unreviewed baseline module even when its fallback text is unchanged. Strict mode includes every outstanding module in the failure report.",
+    "digest": "32880ac92afdb2a216318874",
+    "reason": "Match removals against Git even on the first review, preserve subsequent records and reject empty or skipped test references. Patch names here are scanner patterns. Require a disposition on edits to an unreviewed baseline module even when its fallback text is unchanged. Strict mode includes every outstanding module in the failure report. Prune disabled suite declarations before visiting child tests. Empty callbacks and literal skip calls provide no verification. Keep runtime TAP enforcement for dynamic skips.",
     "localPolicy": true,
     "test": "tests/issue-4461-inventory.test.mjs"
   },
@@ -493,6 +493,11 @@
     "removed": true,
     "reason": "Remove custom package selection and fallback resolution. Verify stock package identity before admission.",
     "test": "tests/upstream-agents.mjs"
+  },
+  "scripts/network-inventory.mjs": {
+    "digest": "752ba5515f6a030d5a4f6ffa",
+    "reason": "Read tracked files locally, fail on Git or file errors and expose counts and hashes rather than source. Network policy matches are triage, not proof of an effect. Reject snapshot drift or policies without a runnable recovery test in the default suite.",
+    "test": "tests/issue-4452-inventory.test.mjs"
   },
   "scripts/npm-install-with-retry.mjs": {
     "digest": "d4d29677be48a5e9e1cd81f4",

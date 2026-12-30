@@ -62,7 +62,7 @@ test('a reference to an empty or skipped test cannot justify a new silent fallba
   const file = 'src/probe.mjs';
   const actual = { [file]: scan(file, 'work().catch(() => null)') };
   const decision = { digest: actual[file].split(' ')[0], reason: 'Optional lookup', test: 'tests/empty.test.mjs' };
-  for (const source of ['', '// test("verified")', 'test("placeholder")', "import test from 'node:test'; test.skip('probe', () => {});", "import test from 'node:test'; test('probe', {skip: true}, () => {});"]) {
+  for (const source of ["describe.skip('disabled', () => test('probe', () => verify()))", "suite('disabled', {todo:true}, () => it('probe', verify))", "test('empty', () => {})", "test('skipped', t => t.skip())", "it('empty', function () { /* pending */ })", '', '// test("verified")', 'test("placeholder")', "import test from 'node:test'; test.skip('probe', () => {});", "import test from 'node:test'; test('probe', {skip: true}, () => {});"]) {
     assert.match(check(actual, {}, { [file]: decision }, path => hasTest(path, source))[0], /test/);
   }
 });

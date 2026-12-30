@@ -2,7 +2,7 @@
 /** Inspect tracked sources, including indirect jobs and experimental tools. */
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { readFile, lstat } from 'node:fs/promises';
+import { readFile, lstat, readlink } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 const reviewed = JSON.parse(await readFile(new URL('../docs/case-studies/issue-4461/installation-review.json', import.meta.url), 'utf8'));
@@ -89,16 +89,29 @@ export function prohibited(file, source) {
 export async function inspect(root) {
   const { stdout } = await promisify(execFile)('git', ['ls-files', '-z'], { cwd: root, maxBuffer: 16 * 1024 * 1024 });
   const violations = [];
-  for (const file of stdout.split('\0')) {
+  const tracked = new Set(stdout.split('\0'));
+  for (const file of tracked) {
     if (!file || (path.resolve(root) === process.cwd() && /^(?:scripts\/check-upstream-agents|tests\/upstream-agents)\.mjs$/u.test(file))) continue;
-    const full = path.join(root, file);
+    let full = path.join(root, file);
     const stat = await lstat(full);
-    if (path.resolve(root) === process.cwd() && path.basename(file) === 'package-lock.json') {
+    if (/^(?:package-lock|npm-shrinkwrap)\.json$/iu.test(path.basename(file))) {
       if (!stat.isFile()) throw new Error('Redirected npm lock');
       for (const name of inspectLock(JSON.parse(await readFile(full, 'utf8')))) violations.push(file + ' ' + name);
+      continue;
     }
-    if (!stat.isFile()) continue;
-    if (!(stat.mode & 0o111) && !/(?:Dockerfile|Containerfile|Makefile|\.(?:[cm]?[jt]sx?|py|rs|go|rb|[cz]?sh|bash|ps1|ya?ml|patch|diff|toml)$|package\.json$)/iu.test(file)) continue;
+    // Commander shares Python helpers through relative links. Only inspect a
+    // tracked regular target, under the name the interpreter sees.
+    if (stat.isSymbolicLink()) {
+      const target = await readlink(full);
+      full = path.resolve(path.dirname(full), target);
+      const relative = path.relative(root, full).split(path.sep).join('/');
+      if (path.isAbsolute(target) || !relative || !tracked.has(relative) || !(await lstat(full)).isFile()) {
+        violations.push(file);
+        continue;
+      }
+    } else if (!stat.isFile()) continue;
+    // An interpreter can run a helper even if its executable bit is unset.
+    if (!(stat.mode & 0o111) && path.extname(file) && !/(?:Dockerfile|Containerfile|Makefile|\.(?:[cm]?[jt]sx?|py|rs|go|rb|pl|lua|[cz]?sh|bash|fish|cmd|bat|ps1|psm1|ya?ml|patch|diff|toml)(?:\.in)?$|package\.json$)/iu.test(file)) continue;
     if (prohibited(file, await readFile(full, 'utf8'))) violations.push(file);
   }
   return violations;

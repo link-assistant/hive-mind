@@ -89,3 +89,29 @@ test('oversized release guidance keeps agent distributions external', async () =
   assert.equal(isPayloadTooLarge('npm error E413'), true);
   assert.match(buildPayloadTooLargeGuidance('hive-mind'), /keep external agent tools outside/i);
 });
+
+test('a separate checkout enforces locks and inspects scripts run through interpreters', async t => {
+  const { inspect } = await import('../scripts/check-upstream-agents.mjs');
+  const { mkdtemp, rm, symlink, writeFile } = await import('node:fs/promises');
+  const { execFileSync } = await import('node:child_process');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const root = await mkdtemp(join(tmpdir(), 'agent-source-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', args, { cwd: root });
+  git('init', '-q');
+  const invalid = JSON.stringify({ packages: { '': {}, 'node_modules/tool': { link: true } } });
+  for (const name of ['package-lock.json', 'npm-shrinkwrap.json']) await writeFile(join(root, name), invalid);
+  const scripts = ['step', 'install.sh.in', 'run.cmd', 'update.psm1', 'build.fish'];
+  for (const name of [...scripts, 'payload.txt']) await writeFile(join(root, name), 'cp replacement /opt/bin/codex\n', { mode: 0o644 });
+  await writeFile(join(root, 'stock.py'), 'print("control")');
+  const expected = [...scripts, 'package-lock.json node_modules/tool', 'npm-shrinkwrap.json node_modules/tool'];
+  if (process.platform !== 'win32') {
+    await symlink('stock.py', join(root, 'safe.py'));
+    await symlink('payload.txt', join(root, 'setup.sh'));
+    await symlink('../outside', join(root, 'escape.sh'));
+    expected.push('setup.sh', 'escape.sh');
+  }
+  git('add', '--all');
+  assert.deepEqual(await inspect(root), expected.sort());
+});

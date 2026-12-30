@@ -134,8 +134,8 @@
     "test": "tests/upstream-agents.mjs"
   },
   "scripts/check-upstream-agents.mjs": {
-    "digest": "013e716f84c7af20f71ae067",
-    "reason": "Reject direct and indirect CLI writes, source builds, Docker overlays and manifest substitutions even outside locked packages. Preserve stock reads and separate adapters. Lock inspection also rejects unreviewed install scripts and aliases.",
+    "digest": "b147f36fb275e6601ff85158",
+    "reason": "Reject direct and indirect CLI writes, source builds, Docker overlays and manifest substitutions even outside locked packages. Preserve stock reads and separate adapters. Require audited install scripts and aliases for npm locks and shrinkwrap in every checkout. Follow only tracked regular link targets and inspect interpreter scripts regardless of mode.",
     "localPolicy": true,
     "test": "tests/upstream-agents.mjs"
   },

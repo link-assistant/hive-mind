@@ -166,3 +166,41 @@ test('retaining a stopped container does not postpone a terminal notice until re
   assert.equal(info.recoveryNotices.length, 0);
   assert.equal(info.retainedForResume, true);
 });
+
+test('concurrent terminal updates and a restored retry edit one durable handle', async () => {
+  let info = {};
+  let creates = 0;
+  const bodies = [];
+  const opts = {
+    pullRequestUrl: target,
+    sessionName: 'worker',
+    exitCode: 137,
+    persist: () => true,
+    runCommand: async (_, args) => {
+      if (args.includes('--paginate')) return { code: 0, stdout: '' };
+      if (args[1] === 'user') return { code: 0, stdout: '7' };
+      if (args.includes('PATCH')) bodies.push(JSON.parse(await readFile(args[args.indexOf('--input') + 1], 'utf8')).body);
+      else {
+        creates++;
+        bodies.push(await readFile(args.at(-1), 'utf8'));
+      }
+      return { code: 0, stdout: url };
+    },
+  };
+  const send = () => announceKillOnPullRequest({ ...opts, sessionInfo: info });
+  const results = await Promise.all([send(), send()]);
+  assert.ok(results.every(result => result.posted));
+  assert.equal(creates, 1);
+  const { serializeSessionInfo } = await import('../src/lib/sessions/store.mjs');
+  info = serializeSessionInfo(info);
+  assert.equal((await send()).posted, true);
+  assert.equal(creates, 1);
+  assert.equal(bodies.length, 1);
+  opts.exitCode = 143;
+  assert.equal((await send()).posted, true);
+  assert.equal(creates, 1);
+  assert.match(bodies[1], /143/);
+  info.launchAttempt = 2;
+  assert.equal((await send()).posted, true);
+  assert.equal(creates, 2);
+});

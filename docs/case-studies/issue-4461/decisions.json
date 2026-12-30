@@ -1889,9 +1889,9 @@
     "test": "tests/issue-4356-codex-sqlite.test.mjs"
   },
   "src/lib/sessions/monitor/delivery.mjs": {
-    "digest": "390c9f8c6091e2a592248c6c",
-    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery. The deferred store carries the command reference and attempt across restarts and keeps a merge correction with a missing card separate from runnable work.",
-    "test": "tests/issue-4452-merge.test.mjs"
+    "digest": "549bcfcf81b4e24c3a22cb33",
+    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery. The deferred store carries the command reference and attempt across restarts and keeps a merge correction with a missing card separate from runnable work. Delivery treats pending attachments as obligations after acknowledgement and drops them only after durable settlement. Only a preexisting frozen range can be uploaded at this stage.",
+    "test": "tests/issue-4461-attempt-log.test.mjs"
   },
   "src/lib/sessions/monitor/diagnostic-sections.mjs": {
     "digest": "917731009c79aa0ffbbb9e32",
@@ -1935,8 +1935,8 @@
   },
   "src/lib/sessions/monitor/index.mjs": {
     "digest": "3b7d8aedb931075ab8eb28cb",
-    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence.",
-    "test": "tests/issue-4461-memory-evidence.test.mjs"
+    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log.",
+    "test": "tests/issue-4461-attempt-log.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
     "digest": "5258c2144ec2820ae28c3f5b",
@@ -2014,9 +2014,9 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/recovery-notice.mjs": {
-    "digest": "6365ea73959029ce55302b10",
-    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery.",
-    "test": "tests/issue-4461-notices.test.mjs"
+    "digest": "04bcb7db6bf7c29d12b4a4a1",
+    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery. Serialize controller sends and retries per session. Remember the terminal comment after a successful acknowledgement and keep failed saves replayable. A changed terminal body edits the known receipt.",
+    "test": "tests/issue-4461-notice-receipts.test.mjs"
   },
   "src/lib/sessions/restart-evidence.mjs": {
     "digest": "b4553a5ea9e2d5fec348e458",
@@ -2045,8 +2045,8 @@
   },
   "src/lib/sessions/store.mjs": {
     "digest": "439315325e2247b2662772ac",
-    "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278). The snapshot preserves terminal probe timing through restarts. A new launch cannot inherit the earlier observation.",
-    "test": "tests/issue-4461-monitor.test.mjs"
+    "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278). The snapshot preserves terminal probe timing through restarts. A new launch cannot inherit the earlier observation. Persist the terminal receipt with its attempt identity and sanitized body digest. The reloaded state suppresses a duplicate write and a different launch can post independently.",
+    "test": "tests/issue-4461-notice-receipts.test.mjs"
   },
   "src/lib/sessions/task-links.mjs": {
     "digest": "2e317b53640a77d011c65041",

@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { captureAttemptLog, uploadAttemptLog } from '../src/recovery/attempt-log.mjs';
 import { attachIntermediateSessionLog, parsePullRequestUrl } from '../src/lib/sessions/kill/recovery.mjs';
+import { publishMemoryReports } from '../src/lib/sessions/memory-report.mjs';
+import { remainingDelivery, reconcileDeliveries } from '../src/lib/sessions/monitor/delivery.mjs';
 import { finishMemoryTrace, startMemoryTrace } from '../src/lib/sessions/monitor/memory-trace.mjs';
 
 const pullRequestUrl = 'https://github.com/a/b/pull/8';
@@ -132,4 +134,57 @@ test('an unknown resume offset cannot include previous work in an attachment', a
     await startMemoryTrace(session, item, { logPath, attachLog: () => assert.fail('unexpected upload') });
     assert.equal(item.range, undefined);
   }
+});
+
+test('terminal delivery retains a frozen trace after the warning was already acknowledged', async t => {
+  const logPath = await fixture(t, 'attempt one\n');
+  const item = { number: 1, attachment: 'pending', range: await captureAttemptLog(logPath) };
+  const info = { resolvedPullRequestUrl: pullRequestUrl, memoryReports: [item] };
+  const publish = async () => ({ posted: true, url: pullRequestUrl + '#issuecomment-2' });
+  assert.ok(await publishMemoryReports(info, { publish }));
+  await appendFile(logPath, 'successor\n');
+  let saved = remainingDelivery(info);
+  assert.ok(saved);
+  let uploads = 0;
+  const store = {
+    load: async () => (saved ? [{ sessionName: 'old', sessionInfo: saved }] : []),
+    persist: async (_, record) => {
+      saved = record;
+      return true;
+    },
+    remove: () => {
+      saved = undefined;
+    },
+  };
+  const options = {
+    publish,
+    attachLog: async ({ logFile }) => {
+      uploads++;
+      assert.equal(await readFile(logFile, 'utf8'), 'attempt one\n');
+      return { links: '[partial](https://example.org/a)' };
+    },
+  };
+  await reconcileDeliveries(store, { options, onError: assert.fail });
+  assert.equal(saved, undefined);
+  assert.equal(item.attachment, 'published');
+  assert.equal(uploads, 1);
+});
+
+test('deferred delivery leaves the range pending if the upload intent cannot be saved', async t => {
+  const range = await captureAttemptLog(await fixture(t));
+  const item = { number: 1, attachment: 'pending', range };
+  const info = { resolvedPullRequestUrl: pullRequestUrl, memoryReports: [item] };
+  const publish = async () => ({ posted: true, url: pullRequestUrl + '#issuecomment-2' });
+  await publishMemoryReports(info, { publish });
+  let removed = false;
+  const store = {
+    load: async () => [{ sessionName: 'old', sessionInfo: info }],
+    persist: async () => false,
+    remove: () => {
+      removed = true;
+    },
+  };
+  await reconcileDeliveries(store, { options: { publish, attachLog: () => assert.fail('untracked upload') }, onError: assert.fail });
+  assert.equal(removed, false);
+  assert.ok(info.memoryReports);
 });

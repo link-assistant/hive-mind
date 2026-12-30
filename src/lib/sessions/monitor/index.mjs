@@ -5,7 +5,7 @@ export function monitorDockerWork(runner, verbose) {
 import { buildSessionNotificationOptions } from '../delivery.mjs';
 import { startMemoryTrace, finishMemoryTrace } from './memory-trace.mjs';
 import { retryRecoveryNotices } from '../recovery-notice.mjs';
-import { remainingDelivery, reconcileDeliveries } from './delivery.mjs';
+import { remainingDelivery, reconcileDeliveries, pendingMemoryDelivery, deliverTerminalMemory } from './delivery.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { observeMemory, publishMemoryReports, reconcileReadyWarning, memoryCount } from '../memory-report.mjs';
 import { shouldRefreshDockerFilesystemSize, refreshDockerContainerFilesystemSizeForSession, getLastKnownDockerContainerFilesystemSize } from './filesystem.mjs';
@@ -632,9 +632,9 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         if (verbose) console.warn('[session-monitor] Merge reconciliation unconfirmed', error.code || error.name);
       }
     }
-    if (sessionInfo.memoryReports?.some(item => item.pending)) {
+    if (pendingMemoryDelivery(sessionInfo)) {
       sessionInfo.resolvedPullRequestUrl ||= await resolvePullRequestUrlForSession(sessionInfo, options);
-      await publishMemoryReports(sessionInfo, { ...options, persist: () => persistSessionSnapshot(sessionName, sessionInfo), verbose });
+      await deliverTerminalMemory(sessionInfo, { ...options, persist: () => persistSessionSnapshot(sessionName, sessionInfo), verbose });
     }
     const runner = options.isolationRunner || (await getIsolationRunner());
     const containerName = sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName;

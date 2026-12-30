@@ -51,6 +51,7 @@ function fakeGh({ prs, base = baseFiles, view = () => ({ mergeable: 'CONFLICTING
     if (group === 'pr' && action === 'list') return { code: 0, stdout: JSON.stringify(prs), stderr: '' };
     if (group === 'pr' && action === 'view') {
       const pr = prs.find(item => String(item.number) === args[2]);
+      if (calls.some(call => call[2] === 'close' && call[3] === args[2])) return { code: 0, stdout: JSON.stringify({ ...pr, state: 'CLOSED' }) };
       return { code: 0, stdout: JSON.stringify({ state: 'OPEN', headRefOid: pr.headRefOid, ...view(Number(args[2]), calls) }), stderr: '' };
     }
     if (group === 'pr' && action === 'merge') return merge(args);
@@ -153,7 +154,7 @@ test('replaying medical-neural-network-ml#25: UNKNOWN is refreshed and every sup
     incidentNumbers.map(number => [number, 'closed'])
   );
   assert.equal(gh.named('merge').length, 0, 'the refreshed CONFLICTING state means no merge is attempted, so no --admin retry either');
-  assert.equal(gh.named('view').length, incidentNumbers.length, 'mergeability was re-read once per pull request');
+  assert.equal(gh.named('view').length, 2 * incidentNumbers.length, 'read mergeability, then verify each closure');
   const closes = gh.named('close');
   assert.deepEqual(
     closes.map(call => call[3]),
@@ -182,6 +183,41 @@ test('a conflict that only shows up when merging is handled the same way, withou
   assert.equal(result.pullRequests[0].outcome, 'recreate-requested');
   assert.equal(gh.named('merge').length, 1);
   assert.equal(gh.named('merge', call => call.includes('--admin')).length, 0);
+});
+
+test('redact secrets in the close comment and verify the closure even after a lost response', async () => {
+  const prs = (await incidentPullRequests('MERGEABLE')).slice(0, 1);
+  const secret = 'ghp_' + 'A'.repeat(36);
+  prs[0].baseRefName = secret;
+  const gh = fakeGh({ prs });
+  const run = async (command, args) => {
+    const result = await gh.run(command, args);
+    if (args[1] === 'close') throw new Error('lost response');
+    return result;
+  };
+  const result = await mergeDependabotPullRequests({ repository, run, ...instant });
+  const closes = gh.named('close');
+  assert.equal(closes.length, 1);
+  assert.ok(!closes[0].at(-1).includes(secret));
+  assert.equal(result.pullRequests[0].outcome, 'closed');
+  assert.equal(gh.named('merge').length, 0);
+});
+
+test('a superseded update with an unconfirmed closure is never merged or recreated', async () => {
+  for (const evidence of [null, { state: 'OPEN' }, { headRefOid: 'other' }, { baseRefName: 'other' }, { number: 42 }, { state: 'MERGED' }]) {
+    const prs = (await incidentPullRequests('MERGEABLE')).slice(0, 1);
+    const gh = fakeGh({ prs });
+    const run = async (command, args) => {
+      const result = await gh.run(command, args);
+      if (args[1] !== 'view') return result;
+      return { code: 0, stdout: JSON.stringify(evidence && { ...JSON.parse(result.stdout), ...evidence }) };
+    };
+    const result = await mergeDependabotPullRequests({ repository, run, ...instant });
+    assert.equal(result.pullRequests[0].outcome, 'failed');
+    assert.match(result.pullRequests[0].error, /closure unconfirmed/);
+    assert.equal(gh.named('close').length, 1);
+    assert.equal(gh.named('merge').length + gh.named('comment').length, 0);
+  }
 });
 
 test('a superseded pull request is closed even when GitHub calls it mergeable (issue #4061)', async () => {

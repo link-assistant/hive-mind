@@ -63,6 +63,7 @@ function fakeGh({ prs, base = baseAtIssueCreation, view = () => ({}), merge = ()
     if (group === 'pr' && action === 'list') return { code: 0, stdout: JSON.stringify(prs), stderr: '' };
     if (group === 'pr' && action === 'view') {
       const pr = prs.find(item => String(item.number) === args[2]);
+      if (calls.some(call => call[2] === 'close' && call[3] === args[2])) return { code: 0, stdout: JSON.stringify({ ...pr, state: 'CLOSED' }) };
       return { code: 0, stdout: JSON.stringify({ state: 'OPEN', mergeable: pr.mergeable, mergeStateStatus: pr.mergeStateStatus, headRefOid: pr.headRefOid, statusCheckRollup: [], ...view(Number(args[2]), calls) }), stderr: '' };
     }
     if (group === 'pr' && action === 'merge') return merge(args, calls);

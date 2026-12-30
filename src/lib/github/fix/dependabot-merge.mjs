@@ -45,6 +45,7 @@
  * tested with a fake runner; the rendering helpers are pure.
  */
 
+import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { commandOutput, runCommand } from './github.mjs';
 import { recoverDependabotCi, describeMergeCi, withDependabotCi } from './dependabot-ci.mjs';
@@ -268,7 +269,7 @@ const defaultSleep = interruptibleDelay;
 /** Re-read the state of one pull request; null when `gh` fails. */
 export async function readPullRequestState(repository, number, run) {
   try {
-    const output = await commandOutput(run, 'gh', ['pr', 'view', String(number), '--repo', repository.fullName, '--json', 'state,title,author,headRefName,baseRefName,isDraft,mergeable,mergeStateStatus,headRefOid,statusCheckRollup']);
+    const output = await commandOutput(run, 'gh', ['pr', 'view', String(number), '--repo', repository.fullName, '--json', 'number,state,title,author,headRefName,baseRefName,isDraft,mergeable,mergeStateStatus,headRefOid,statusCheckRollup']);
     return output ? JSON.parse(output) : null;
   } catch {
     return null;
@@ -372,7 +373,7 @@ export function buildSupersededComment({ pullRequest, reason }) {
 /**
  * Compare a pull request with its base branch and close it when the base
  * already has every update it carries (issues #3863 and #4061). Returns true
- * when it was closed (or, with `dryRun`, would be).
+ * for any superseded entry. Never merge it if closure was inconclusive.
  */
 async function closeIfSuperseded({ repository, entry, run, dryRun, say, verbose }) {
   const verdict = await checkSupersededByBase({ repository, pullRequest: entry, run });
@@ -385,16 +386,23 @@ async function closeIfSuperseded({ repository, entry, run, dryRun, say, verbose 
     say(`   🔎 #${entry.number} ${conflict}is superseded by ${entry.baseRefName || 'the base branch'}; it would be closed (${verdict.reason})`);
     return true;
   }
-  const closed = await run('gh', ['pr', 'close', String(entry.number), '--repo', repository.fullName, '--comment', buildSupersededComment({ pullRequest: entry, reason: verdict.reason })]);
-  if (closed.code === 0) {
+  const comment = await sanitizeForPublication(buildSupersededComment({ pullRequest: entry, reason: verdict.reason }));
+  try {
+    await run('gh', ['pr', 'close', String(entry.number), '--repo', repository.fullName, '--comment', comment]);
+  } catch {
+    // A dropped response can follow a successful write. Read back once without reposting.
+  }
+  const state = await readPullRequestState(repository, entry.number, run);
+  if (state?.state === 'CLOSED' && state.number === entry.number && entry.headRefOid && state.headRefOid === entry.headRefOid && entry.baseRefName && state.baseRefName === entry.baseRefName) {
     entry.outcome = 'closed';
     entry.error = null;
     say(`   🗑️  #${entry.number} closed as superseded by ${entry.baseRefName || 'the base branch'}: ${verdict.reason}`);
     return true;
   }
-  entry.closeError = compactError(outputOf(closed)) || `gh exited with code ${closed.code}`;
-  say(`   ⚠️  #${entry.number} is superseded but could not be closed: ${entry.closeError}`);
-  return false;
+  entry.outcome = 'failed';
+  entry.error = entry.closeError = 'Superseded update, closure unconfirmed. Check the pull request and its head before retrying.';
+  say(`   ⚠️  #${entry.number} ${entry.error}`);
+  return true;
 }
 
 /**

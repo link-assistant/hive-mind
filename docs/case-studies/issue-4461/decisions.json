@@ -2907,9 +2907,9 @@
     "test": "tests/fix-dependabot-ci-4457.test.mjs"
   },
   "src/lib/github/fix/dependabot-merge.mjs": {
-    "digest": "709e77118fddfbfb705144fa",
-    "reason": "Check protection and ownership before cancellation, preserve uncertain receipts, and require successful coverage for the last confirmed merge per branch.",
-    "test": "tests/fix-dependabot-ci-4457.test.mjs"
+    "digest": "44977aaecf0aabd74e23a5e5",
+    "reason": "Check protection and ownership before cancellation, preserve uncertain receipts, and require successful coverage for the last confirmed merge per branch. Sanitize the supersession comment. After a single close attempt including a dropped reply, verify CLOSED against the same number, base and head. Unconfirmed closure remains a failed update and cannot fall through to merge or recreate.",
+    "test": "tests/fix-dependabot-superseded-3863.test.mjs"
   },
   "src/lib/github/fix/github.mjs": {
     "digest": "e13c813ff1fb910e49aa7491",

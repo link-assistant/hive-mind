@@ -160,7 +160,7 @@ async function runSplitMode() {
   }
   const prompt = buildTaskSplitPrompt({ issue: parentIssue, splitCount: argv.splitCount });
   const output = await runAgentPrompt(prompt, buildTaskSplitSystemPrompt(), parentIssue);
-  const tasks = normalizeSplitTasks(extractTaskSplitJson(output), argv.splitCount);
+  const tasks = normalizeSplitTasks(extractTaskSplitJson(output), argv.splitCount, { strict: true });
 
   if (argv.dryRun) {
     return {

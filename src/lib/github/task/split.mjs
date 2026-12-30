@@ -87,15 +87,16 @@ function findBalancedJsonCandidates(text) {
   return candidates;
 }
 
-function collectStringValues(value, out = []) {
-  if (typeof value === 'string') {
-    out.push(value);
-  } else if (Array.isArray(value)) {
-    for (const item of value) collectStringValues(item, out);
-  } else if (value && typeof value === 'object') {
-    for (const item of Object.values(value)) collectStringValues(item, out);
+function* collectStringValues(root) {
+  const stack = [root];
+  while (stack.length) {
+    const value = stack.pop();
+    if (typeof value === 'string') yield value;
+    else if (value && typeof value === 'object') {
+      const children = Array.isArray(value) ? value : Object.values(value);
+      for (let index = children.length - 1; index >= 0; index--) stack.push(children[index]);
+    }
   }
-  return out;
 }
 
 export function extractTaskSplitJson(output) {
@@ -120,7 +121,7 @@ export function extractTaskSplitJson(output) {
   throw new Error('AI output did not contain valid task split JSON');
 }
 
-export function normalizeSplitTasks(parsed, splitCount) {
+export function normalizeSplitTasks(parsed, splitCount, { strict = false } = {}) {
   const tasks = Array.isArray(parsed) ? parsed : parsed?.tasks;
   if (!Array.isArray(tasks)) {
     throw new Error('Split JSON must contain a tasks array');
@@ -129,20 +130,40 @@ export function normalizeSplitTasks(parsed, splitCount) {
     throw new Error(`Expected exactly ${splitCount} split tasks, received ${tasks.length}`);
   }
 
-  return tasks.map((task, index) => {
-    const title = String(task?.title || '').trim();
-    const body = String(task?.body || task?.description || '').trim();
-    if (!title) throw new Error(`Split task ${index + 1} is missing a title`);
-    if (!body) throw new Error(`Split task ${index + 1} is missing a body`);
+  const normalized = tasks.map((task, index) => {
+    const title = task?.title;
+    const body = task?.body ?? task?.description;
+    if (typeof title !== 'string' || !title.trim()) throw new Error(`Split task ${index + 1} is missing a title`);
+    if (typeof body !== 'string' || !body.trim()) throw new Error(`Split task ${index + 1} is missing a body`);
+    if (/[\r\n\u2028\u2029]/.test(title.trim()) || /<!-- hive-mind-task-split:|^Split from:/m.test(title + '\n' + body)) throw new Error('Invalid split task section or title');
 
-    const dependencies = Array.isArray(task.dependencies) ? task.dependencies.map(value => Number(value)).filter(value => Number.isInteger(value) && value >= 1 && value <= splitCount && value !== index + 1) : [];
+    const dependencies = new Set();
+    if (strict && task.dependencies !== undefined && !Array.isArray(task.dependencies)) throw new Error('Invalid split dependencies');
+    for (const edge of Array.isArray(task.dependencies) ? task.dependencies : []) {
+      const number = typeof edge === 'string' && /^[1-9]\d*$/.test(edge) ? Number(edge) : edge;
+      if (Number.isSafeInteger(number) && number >= 1 && number <= splitCount && number !== index + 1) dependencies.add(number);
+      else if (strict) throw new Error('Invalid split dependency on task ' + (index + 1));
+    }
 
-    return {
-      title: title.slice(0, 256),
-      body,
-      dependencies: [...new Set(dependencies)],
-    };
+    return { title: title.trim().slice(0, 256), body: body.trim(), dependencies: [...dependencies] };
   });
+  if (strict) checkDependencies(normalized);
+  return normalized;
+}
+
+// Work from independent tasks outwards. A cycle leaves some tasks blocked.
+function checkDependencies(tasks) {
+  const waiting = tasks.map(task => task.dependencies.length);
+  const next = tasks.map(() => []);
+  const ready = [];
+  tasks.forEach((task, index) => {
+    if (!waiting[index]) ready.push(index);
+    for (const number of task.dependencies) next[number - 1].push(index);
+  });
+  for (const index of ready) {
+    for (const dependent of next[index]) if (--waiting[dependent] === 0) ready.push(dependent);
+  }
+  if (ready.length !== tasks.length) throw new Error('Cyclic split dependencies');
 }
 
 export function formatChildIssueBody({ parentIssue, task, index, splitCount }) {
@@ -204,7 +225,7 @@ export function buildIssueRestIdApiArgs(issue) {
  */
 export function buildAddSubIssueApiArgs({ parentIssue, subIssueId, replaceParent = false }) {
   const numericId = Number(subIssueId);
-  if (!Number.isInteger(numericId) || numericId <= 0) {
+  if (!Number.isSafeInteger(numericId) || numericId <= 0) {
     throw new Error(`Invalid sub-issue REST id: ${subIssueId}`);
   }
 

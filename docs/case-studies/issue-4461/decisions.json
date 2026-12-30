@@ -423,7 +423,7 @@
   },
   "src/cli/task.mjs": {
     "digest": "ba3d934e6a2aa509a0cbb617",
-    "reason": "Bound pre-execution setup and require positive gate and entry evidence before attributing an exit to a task.",
+    "reason": "Bound pre-execution setup and require positive gate and entry evidence before attributing an exit to a task. Strict split validation runs before the first issue write, including on dry runs. See tests/issue-4461-split.test.mjs.",
     "test": "tests/issue-4461-gate.test.mjs"
   },
   "src/cli/telegram-bot.mjs": {
@@ -1143,6 +1143,11 @@
     "reason": "Wait for exit marker preparation before handing control to Screen. Unreadable or stale markers cannot prove a successful exit. Screen prints its generated marker path. Direct and queued callers compare one exact path with the named session before monitoring or removing the file. Unreadable markers stay pending until the next poll or expiration. Values outside shell exit status range cannot establish completion. Tests also cover real screen in start-screen-exit-marker-3215.",
     "test": "tests/issue-4461-queue-evidence.test.mjs"
   },
+  "src/lib/cli/tasks/config.mjs": {
+    "digest": "7dd1823710dfa9a2465fe73a",
+    "reason": "Task argument validation rejects invalid modes, unsafe split counts and incompatible options before agent execution. Tool, isolation, language and output choices remain explicit. An invalid user argument needs correction before a new invocation.",
+    "test": "tests/issue-4461-split.test.mjs"
+  },
   "src/lib/cli/tasks/failure-signature.mjs": {
     "digest": "abdb34abf9be4635f86cbfe1",
     "reason": "Prefer independent host and daemon evidence over sticky memory flags in task failure groups. Task attribution requires positive integer counters for sampled OOM evidence.",
@@ -1810,6 +1815,11 @@
     "digest": "3929a83a0e8b31e96bf519e8",
     "reason": "Allow a new batch only when neither split marker exists. Reject partial, duplicate and invalid entries before child creation or hierarchy traversal. Operators must reconcile damaged records against the existing children.",
     "test": "tests/issue-4461-hierarchy.test.mjs"
+  },
+  "src/lib/github/task/split.mjs": {
+    "digest": "feb8d6c9598f146f36f34b1d",
+    "reason": "The task planner parses nested tool output iteratively. Validate count, required text, managed markers, dependency indices and cycles before publication. The standalone normalizer still deduplicates and filters invalid legacy edges when strict mode is off. There is no remote effect or retry in parsing.",
+    "test": "tests/issue-4461-split.test.mjs"
   },
   "src/lib/github/task/worker-git.mjs": {
     "digest": "92b29b93f25c63a9429a8279",

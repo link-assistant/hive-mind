@@ -123,8 +123,8 @@ export const createYargsConfig = yargsInstance =>
       if (argv.split && (argv['only-clarify'] || argv['only-decompose'])) {
         throw new Error('Cannot use --split with --only-clarify or --only-decompose');
       }
-      if (argv.split && argv['split-count'] < 2) {
-        throw new Error('--split-count must be at least 2');
+      if (argv.split && (!Number.isSafeInteger(argv['split-count']) || argv['split-count'] < 2)) {
+        throw new Error('--split-count must be at least 2 and a safe integer');
       }
       if (argv['only-clarify']) argv.decompose = false;
       if (argv['only-decompose']) argv.clarify = false;

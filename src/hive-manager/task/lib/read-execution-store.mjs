@@ -1,6 +1,7 @@
 // Self-contained so callers can run it inside a deployment with its installed codec.
 export async function readExecutionStore({ allowMissing = false } = {}) {
   const { accessSync, closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync, statSync } = await import('node:fs');
+  const { TextDecoder } = await import('node:util');
   const { createRequire } = await import('node:module');
   const { homedir } = await import('node:os');
   const { delimiter, join, resolve } = await import('node:path');
@@ -25,8 +26,9 @@ export async function readExecutionStore({ allowMissing = false } = {}) {
       if (!count) break;
       offset += count;
     }
-    if (offset !== size) throw new Error('Execution store changed while reading it.');
-    source = bytes.toString('utf8', 0, offset);
+    const changed = current => ['dev', 'ino', 'size', 'ctimeMs', 'mtimeMs'].some(key => current[key] !== stat[key]);
+    if (offset !== size || changed(fstatSync(fd)) || changed(lstatSync(join(folder, 'executions.lino')))) throw new Error('Execution store changed while reading it.');
+    source = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, offset));
   } finally {
     closeSync(fd);
   }

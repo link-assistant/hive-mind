@@ -208,6 +208,9 @@ test('scoped preview skips paused and stopped tasks and protects host bind sourc
     ['container state is paused', 'container state is exited']
   );
   assert.equal(readFileSync(eligible, 'utf8'), 'remove after approval only');
+  await scopedCleanup({ ...options, approved, scan: async () => [] });
+  assert.match(reports.find(report => report.name === 'host' && report.removed === 0)?.skipped ?? '', /1 approved/);
+  assert.equal(existsSync(eligible), true);
   await scopedCleanup({ ...options, approved });
   assert.equal(existsSync(eligible), false);
   assert.equal(readFileSync(hidden, 'utf8'), 'protected by paused task');
@@ -366,6 +369,10 @@ test('the memory guard accepts the cgroup root without a limit and checks bounde
   };
   assert.doesNotThrow(await memoryGuard({ read, dockerPids: ['123'] }));
   files.set('/sys/fs/cgroup/system.slice/memory.max', '1073741824\n');
+  for (const invalid of ['', '-1', '1e3']) {
+    files.set('/sys/fs/cgroup/system.slice/memory.current', invalid);
+    assert.throws(await memoryGuard({ read, dockerPids: ['123'] }), MemoryPressure);
+  }
   files.set('/sys/fs/cgroup/system.slice/memory.current', '1000000000\n');
   const check = await memoryGuard({ read, dockerPids: ['123'] });
   assert.throws(check, /cgroup has less than 256 MiB/);
@@ -538,4 +545,14 @@ test('a failed deployment read cannot silently select a matching local execution
     /denied/
   );
   assert.deepEqual(await taskRecords(null, null, query), { data: { uuid }, local: true });
+});
+
+test('manager probes reject incomplete input and invalid UTF-8 in execution records', async t => {
+  const { state } = fixture(t);
+  const store = join(state, 'executions.lino');
+  const docker = async (args, options) => output('env', ['START_APP_FOLDER=' + state, ...args.slice(4)], options);
+  writeFileSync(store, Buffer.concat([Buffer.from('[{"uuid":"' + uuid + '","command":"'), Buffer.from([255]), Buffer.from('"}]')]));
+  await assert.rejects(taskRecords(docker, 'bot', { execution: uuid }), /exited/);
+  await assert.rejects(run(process.execPath, ['-e', 'process.stdin.destroy();process.exit(0)'], { input: Buffer.alloc(1024 * 1024) }), /input|EPIPE/);
+  assert.equal((await run(process.execPath, ['-e', 'process.exit(0)'])).code, 0);
 });

@@ -651,9 +651,24 @@
     "reason": "Treat a crash during drain as a failed transfer and restore the selected release after the old poller exits. Validate the selected configuration before boot, restoration and owner handover. Keep a healthy owner through invalid updates and delay offline recovery probes after a failed boot. Keep probe status and signal while omitting the absolute command path from diagnostics.",
     "test": "tests/issue-4461-preflight.test.mjs"
   },
+  "src/hive-manager/storage/cleanup.mjs": {
+    "digest": "b6736db8631f2bea05314f7c",
+    "reason": "Scoped cleanup binds an operator preview to Docker identity and storage, then scans again. Missing approved files produce an explicit skipped count. Memory pressure is terminal. A stale running record needs a lock check. Scanner cleanup warnings survive in final status and prevent a clean completion.",
+    "test": "tests/hive-manager-storage-4109.test.mjs"
+  },
   "src/hive-manager/storage/lib/docker.mjs": {
     "digest": "2e6c18eebfa4f719ac316859",
     "reason": "Manager inspection binds every unique result to the requested ID or name and verifies mount boundaries and consistent execution identity. Missing or duplicate entries block cleanup. The bounded disk report flags affected batches. An unavailable proc or snapshot path cannot authorize deletion.",
+    "test": "tests/hive-manager-storage-4109.test.mjs"
+  },
+  "src/hive-manager/storage/lib/files.mjs": {
+    "digest": "18c106baa89dbdad998a2b32",
+    "reason": "Linux descriptor walks enforce mount, traversal and link boundaries. Missing or changed leaves are ineligible and a fresh identity check precedes unlink. The test covers image-only, changed, active and approved files. An external rename can still race the last check.",
+    "test": "tests/hive-manager-storage-4109.test.mjs"
+  },
+  "src/hive-manager/storage/lib/process.mjs": {
+    "digest": "254106a52fb8980a706c6c26",
+    "reason": "Storage subprocesses share byte, time and memory budgets. Pipe failure on supplied input is fatal. A memory guard failure latches across invocations, cancels the process group and withholds further removal. In debug mode only the diagnostic byte count accompanies exit status.",
     "test": "tests/hive-manager-storage-4109.test.mjs"
   },
   "src/hive-manager/storage/lib/records.mjs": {
@@ -723,6 +738,11 @@
     "digest": "a6e28ad6b3d08f4decf0ddba",
     "reason": "Manager inspection re-ages pending observations, rejects malformed documents and marks impossible sample clocks degraded. Keep only known operation, resource, outcome and provider fields. A missing snapshot remains unknown until the next heartbeat.",
     "test": "tests/issue-4461-probe-evidence.test.mjs"
+  },
+  "src/hive-manager/task/lib/read-execution-store.mjs": {
+    "digest": "4cb35eec9ab018646a2c2047",
+    "reason": "Deployment task evidence uses a bounded regular-file descriptor and checks the identity and timestamps again at completion. Invalid UTF-8 is rejected before JSON or the installed Lino codec. The empty store convention remains valid and missing storage is optional only when requested without companion files.",
+    "test": "tests/hive-manager-storage-4109.test.mjs"
   },
   "src/hive-manager/task/lib/record-repair.mjs": {
     "digest": "f02b97b20d8010410b2fa0eb",

@@ -2,51 +2,21 @@
 // decision and acknowledged publication separate from both stdout and exit.
 import { flushOutput } from '../lib/runtime/flush-output.mjs';
 import { randomUUID } from 'node:crypto';
-import { constants } from 'node:fs';
-import { open, opendir, rename, unlink } from 'node:fs/promises';
+import { opendir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { solveLockDirectory } from './ownership.mjs';
-import { prepareStorageDirectory } from '../lib/runtime/storage-directory.mjs';
 import { taskUuidPattern } from '../lib/cli/tasks/launch-failure.mjs';
 import { buildUrl, hosts, validPath } from '../lib/git-hosting/hosts.mjs';
 import { taskLink, taskLinks } from '../lib/sessions/task-target.mjs';
 
-export async function writeEvidence(directory, name, data) {
-  await prepareStorageDirectory(directory);
-  const temporary = join(directory, '.' + randomUUID());
-  const file = await open(temporary, 'wx', 0o600);
-  try {
-    try {
-      await file.writeFile(JSON.stringify(data) + '\n');
-      await file.sync();
-    } finally {
-      await file.close();
-    }
-    await rename(temporary, join(directory, name));
-    const dir = await open(directory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
-    try {
-      await dir.sync();
-    } finally {
-      await dir.close();
-    }
-  } finally {
-    await unlink(temporary).catch(() => {});
-  }
-}
+import { readRecord, writeEvidence } from './evidence-file.mjs';
+export { writeEvidence };
 
 export async function readEvidence(path) {
-  let file;
   try {
-    file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
-    const stat = await file.stat();
-    if (!stat.isFile() || stat.size > 16384 || stat.nlink !== 1) return;
-    const bytes = Buffer.alloc(stat.size);
-    if ((await file.read(bytes, 0, bytes.length, 0)).bytesRead !== stat.size || bytes.at(-1) !== 10) return;
-    return JSON.parse(bytes.toString());
+    return await readRecord(path);
   } catch {
     return undefined;
-  } finally {
-    await file?.close();
   }
 }
 

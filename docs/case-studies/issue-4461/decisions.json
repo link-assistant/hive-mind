@@ -281,6 +281,11 @@
     "reason": "Allow a delayed preflight to hand off only its own lease. Never replay an ambiguous launch. Bind each target to a unique local receipt so restoring or cancelling a sibling cannot replace its reservation.",
     "test": "tests/issue-4461-intake.test.mjs"
   },
+  "src/recovery/evidence-file.mjs": {
+    "digest": "bd6021ff01eb34071c189d44",
+    "reason": "Bound private single-link record reads, propagate storage errors, sync both file and directory and best-effort remove the temporary after rename.",
+    "test": "tests/issue-4439-run-evidence.test.mjs"
+  },
   "src/recovery/identity.mjs": {
     "digest": "03080fefdf53e1ec8d849a27",
     "reason": "Claim Claude IDs once, check matching execution before naming a native conversation, and retain the stable handle on failure or malformed data. Launcher retries are idempotent.",
@@ -290,5 +295,15 @@
     "digest": "9ab8bfe3167e8ef5181d42d0",
     "reason": "Gate main process OOM handling on absence of a correlated infrastructure interruption.",
     "test": "tests/issue-3533-host-interruption.test.mjs"
+  },
+  "src/recovery/run-changes.mjs": {
+    "digest": "57e41350dabee5a8ba931a89",
+    "reason": "Preserve productive runs across processes, accept old atomic records and mark invalid or interrupted state unmeasured.",
+    "test": "tests/issue-4439-run-evidence.test.mjs"
+  },
+  "src/recovery/terminal.mjs": {
+    "digest": "2af081fec98bb96c359ed2b5",
+    "reason": "Use shared bounded storage. Absent or invalid terminal receipts leave evidence unknown and failed writes warn.",
+    "test": "tests/issue-4439-run-evidence.test.mjs"
   }
 }

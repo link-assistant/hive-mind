@@ -367,6 +367,11 @@
     "reason": "A failed mount or setup check must prevent task execution. Verify the gate with a disposable container. Supply the loaded probe image for Router mount verification on both daemon types. Never rely on pulling an unreleased package version.",
     "test": "tests/issue-3785-packaged-mount-gate.test.mjs"
   },
+  "scripts/extract-artifacts.py": {
+    "digest": "5932429e8d3e7f027f380452",
+    "reason": "The CI consumer requires a nonempty ZIP per artifact and validates paths, kinds and collisions before streaming. Propagate CRC, write or close failures, unlink exclusively created files on failure, and let the caller retry from a verified download. Existing files survive rollback.",
+    "test": "tests/ci-false-positives-4221.test.mjs"
+  },
   "scripts/failure-inventory.mjs": {
     "digest": "32880ac92afdb2a216318874",
     "reason": "Match removals against Git even on the first review, preserve subsequent records and reject empty or skipped test references. Patch names here are scanner patterns. Require a disposition on edits to an unreviewed baseline module even when its fallback text is unchanged. Strict mode includes every outstanding module in the failure report. Prune disabled suite declarations before visiting child tests. Empty callbacks and literal skip calls provide no verification. Keep runtime TAP enforcement for dynamic skips.",

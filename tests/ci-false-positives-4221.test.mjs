@@ -248,6 +248,35 @@ const files = dir =>
     .map(file => file.slice(dir.length + 1))
     .sort();
 
+for (const [kind, members, expected] of [
+  ['empty', { 'folder/': '' }, /no files/i],
+  ['conflicting', { first: 'ok', folder: 'a', 'folder/second': 'b' }, /Duplicate artifact destination/],
+  ['corrupt', { first: 'ok', second: 'corrupt-me' }, /CRC/],
+]) {
+  test('F7: reject ' + kind + ' downloads without leaving partial evidence', () => {
+    const root = mkdtempSync(join(tmpdir(), 'artifact-failure-'));
+    try {
+      const destination = join(root, 'out');
+      mkdirSync(destination);
+      writeFileSync(join(destination, 'prior'), 'keep');
+      mkdirSync(join(root, 'raw'));
+      zips(root, { 'raw/probe.zip': members });
+      if (kind === 'corrupt') {
+        const path = join(root, 'raw/probe.zip');
+        const data = readFileSync(path);
+        const offset = data.indexOf('corrupt-me');
+        assert.ok(offset > 0);
+        data[offset] ^= 1;
+        writeFileSync(path, data);
+      }
+      assert.throws(() => extract(join(root, 'raw'), destination), expected);
+      assert.deepEqual(files(destination), ['prior']);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
 test('F7: the extractor keeps the v8 layout and refuses unsafe archives', () => {
   const root = mkdtempSync(join(tmpdir(), 'extract-artifacts-4221-'));
   try {

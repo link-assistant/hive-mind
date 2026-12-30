@@ -14,6 +14,8 @@ per artifact and extract into destination/<artifact> unless --merge-multiple.
 Ported from link-foundation/rust-ai-driven-development-pipeline-template.
 """
 import argparse
+from contextlib import ExitStack
+from itertools import groupby
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import shutil
 import stat
@@ -43,6 +45,7 @@ def extract_artifacts(raw, destination, merge_multiple=False):
         raise ValueError('No downloaded artifacts')
     plans = []
     seen = set()
+    directories = set()
     for download in downloads:
         if download.is_symlink():
             raise ValueError(f'Unexpected download symlink: {download}')
@@ -51,27 +54,40 @@ def extract_artifacts(raw, destination, merge_multiple=False):
             raise ValueError(f'Expected one raw ZIP per artifact: {download}')
         output = destination / download.name if download.is_dir() and not merge_multiple else destination
         with zipfile.ZipFile(archives[0]) as archive:
+            if not any(not member.is_dir() for member in archive.infolist()):
+                raise ValueError(f'Artifact contains no files: {download}')
             for member in archive.infolist():
                 kind = stat.S_IFMT(member.external_attr >> 16)
                 if kind not in (0, stat.S_IFREG, stat.S_IFDIR):
                     raise ValueError(f'Unsupported artifact member type: {member.filename}')
                 target = safe_destination(output, member.filename)
                 key = str(target).casefold()
-                if not member.is_dir() and (key in seen or target.exists()):
+                parents = {str(parent).casefold() for parent in target.parents}
+                if key in seen or seen.intersection(parents):
                     raise ValueError(f'Duplicate artifact destination: {target}')
-                if not member.is_dir():
+                directories.update(parents)
+                if member.is_dir():
+                    directories.add(key)
+                else:
+                    if key in directories or target.exists():
+                        raise ValueError(f'Duplicate artifact destination: {target}')
                     seen.add(key)
                 plans.append((archives[0], member, target))
-    destination.mkdir(parents=True, exist_ok=True)
-    # Stream bytes: payloads need not fit in memory; ZipFile checks each CRC.
-    for archive_path, member, target in plans:
-        if member.is_dir():
-            target.mkdir(parents=True, exist_ok=True)
-            continue
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(archive_path) as archive, archive.open(member) as source, target.open('xb') as sink:
-            shutil.copyfileobj(source, sink, length=1024 * 1024)
-    return len([plan for plan in plans if not plan[1].is_dir()])
+    # Roll back files we created on a late CRC, disk or close failure.
+    # Exclusive creation protects earlier downloads and unrelated files.
+    with ExitStack() as rollback:
+        for path, entries in groupby(plans, key=lambda plan: plan[0]):
+            with zipfile.ZipFile(path) as archive:
+                for _, member, target in entries:
+                    if member.is_dir():
+                        target.mkdir(parents=True, exist_ok=True)
+                        continue
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with archive.open(member) as source, target.open('xb') as sink:
+                        rollback.callback(target.unlink, missing_ok=True)
+                        shutil.copyfileobj(source, sink, length=1024 * 1024)
+        rollback.pop_all()
+    return len(seen)
 
 
 if __name__ == '__main__':

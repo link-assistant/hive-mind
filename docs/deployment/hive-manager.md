@@ -347,6 +347,8 @@ For stopped overlay task containers on the daemon host, use `hive-manager deploy
 
 Run `hive-manager deploy tasks cleanup-preserved NEW_DIRECTORY` to verify the stored files and check the live container identity. Pass `--apply SHA256` with the preview's approval digest to remove only that stopped container. Use `tasks backup-container` when you need a flattened filesystem export.
 
+By default, `deploy disk` and `deploy tasks preserve-layer` read task records from the selected deployment. Use `--local-records` to select the daemon host’s store explicitly. A failed deployment read never switches stores. Before removal the manager checks for added or modified layer files. If the layer changed, preserve it again in a new directory. An uncertain removal requires checking the full container ID before retrying.
+
 `tasks recover-failed` previews first retries for detached Docker tasks with confirmed memory exhaustion. It skips active or paused families, tasks still tracked by the Telegram bot, operator stops recorded by start-command, and failures superseded by newer successes. Let the bot reconcile after a restart and use `tasks status UUID` to check the latest attempt before applying a plan.
 
 Select a known Telegram solve alias that exited 127 or a later confirmed memory failure by execution UUID and failed attempt number. Choose `--max-resumes` to match the deployment policy. The default is 1, and the maximum is 10. Recorded automatic restarts count toward the cap. These commands review a second attempt and allow one more retry.

@@ -373,6 +373,8 @@ hive-manager deploy cleanup --scoped --status
 
 用 `hive-manager deploy tasks cleanup-preserved NEW_DIRECTORY` 验证文件及当前容器身份。向 `--apply SHA256` 传预览批准摘要，只删除该停止的容器。需要扁平文件系统导出时用 `tasks backup-container`。
 
+默认情况下，`deploy disk` 和 `deploy tasks preserve-layer` 从所选部署读取任务记录。使用 `--local-records` 可明确选择守护进程所在主机的记录。部署读取失败时不会自动切换。删除前会检查可写层中新增或修改的文件。如有变化，请在新目录中重新保存。删除结果不确定时，重试前请核对完整的容器 ID。
+
 `tasks recover-failed` 预览已确认内存耗尽的脱离终端 Docker 任务首次重试。跳过活动或暂停的任务组、仍被 Telegram 跟踪的任务、执行工具记录的人为停止及已被成功结果取代的失败。重启后让机器人先对账，再用 `tasks status UUID` 查看最新尝试。
 
 根据执行 UUID 和失败尝试编号选择退出 127 的 Telegram solve 别名或后续确认的内存故障。依部署策略选 `--max-resumes`，默认 1，最多 10。自动重启计入限额。示例审查第二次尝试并允许再试一次。

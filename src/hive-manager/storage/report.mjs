@@ -71,6 +71,7 @@ export async function diskReport(docker, instance, seconds) {
     const byId = new Map();
     for (const line of lines.split('\n').filter(Boolean)) {
       const image = JSON.parse(line);
+      if (!image?.ID || !image.Repository || !image.Tag || !image.Size) throw new Error('Incomplete image inventory');
       const entry = byId.get(image.ID) ?? { id: image.ID, tags: [], size: image.Size };
       if (image.Repository !== '<none>') entry.tags.push(`${image.Repository}:${image.Tag}`);
       byId.set(image.ID, entry);
@@ -81,11 +82,13 @@ export async function diskReport(docker, instance, seconds) {
   const volumes = [];
   const names = await measure('Docker volumes', () => docker(['volume', 'ls', '-q'], options()));
   const listed = names?.split('\n').filter(Boolean) ?? [];
+  if (new Set(listed).size !== listed.length) issues.push('Duplicate Docker volume identities');
   if (listed.length > 100) issues.push(`Volume measurements limited to 100 of ${listed.length} volumes`);
   for (const name of listed.slice(0, 100)) {
     const bytes = await measure(`Volume ${name}`, async () => {
       const data = await docker(['volume', 'inspect', '--format', '{{json .}}', '--', name], options());
       const volume = JSON.parse(data);
+      if (volume.Name !== name) throw new Error('Mismatched Docker volume identity');
       if (volume.Driver !== 'local' || Object.keys(volume.Options ?? {}).length) throw new Error('external or specially mounted volume');
       return usage(volume.Mountpoint);
     });
@@ -131,6 +134,7 @@ export async function diskReport(docker, instance, seconds) {
 
   return {
     complete: issues.length === 0,
+    recordSource: instance ? 'deployment' : 'host',
     issues,
     filesystem,
     dockerRoot: root,

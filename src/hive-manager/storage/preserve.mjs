@@ -73,12 +73,13 @@ async function captureTaskLog(docker, instance, facts, stage) {
 
 async function captureDockerLogs(docker, id, stage) {
   const stdout = openSync(join(stage, 'docker.stdout.log'), 'wx', 0o600);
-  const stderr = openSync(join(stage, 'docker.stderr.log'), 'wx', 0o600);
+  let stderr;
   try {
+    stderr = openSync(join(stage, 'docker.stderr.log'), 'wx', 0o600);
     await docker(['logs', '--timestamps', '--', id], { ms: evidenceBudget, stdio: ['ignore', stdout, stderr] });
   } finally {
     closeSync(stdout);
-    closeSync(stderr);
+    if (stderr !== undefined) closeSync(stderr);
   }
 }
 
@@ -119,13 +120,45 @@ export async function preserveLayer(docker, instance, container, directory, exec
     try {
       lstatSync(stage);
     } catch (error) {
-      if (error.code === 'ENOENT') return { directory: destination, schema };
+      if (error.code === 'ENOENT') return { directory: destination, schema, recordSource: instance ? 'deployment' : 'host' };
       throw error;
     }
     throw new Error('Preservation output already exists.');
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
+}
+
+// A stopped container can still receive files via docker cp. Compare the
+// archived entries and enumerate the current tree to catch new entries too.
+// Escape filenames identically on both sides, including embedded newlines.
+async function verifyLayer(upper, archive) {
+  if (mountTable().some(mount => within(mount.path, upper))) throw new Error('The stopped writable layer contains a host mount.');
+  const options = { ms: evidenceBudget, maxBytes: 16 * 1024 ** 2 };
+  const common = ['--numeric-owner', '--one-file-system', '--quoting-style=escape', '-C', upper];
+  const compare = await run('tar', [...common, '--compare', '--gzip', '--file', archive], options);
+  if (compare.code !== 0 || compare.stderr) throw new Error('The writable layer changed or could not be compared. Preserve it again before cleanup.');
+  const saved = await run('tar', [...common, '-tzf', archive], options);
+  const live = await run('tar', [...common, '-cvf', '/dev/null', '.'], options);
+  const listing = result => result.stdout.split('\n').sort().join('\n');
+  if (saved.code !== 0 || live.code !== 0 || saved.stderr || live.stderr || !saved.stdout || listing(saved) !== listing(live)) throw new Error('The writable layer changed or its inventory is incomplete. Preserve it again before cleanup.');
+}
+
+async function removeAndVerify(docker, id) {
+  let lost = false;
+  try {
+    await docker(['container', 'rm', '--', id]);
+  } catch {
+    lost = true;
+  }
+  let remaining;
+  try {
+    remaining = await docker(['container', 'ls', '-aq', '--no-trunc', '--filter', 'id=' + id]);
+  } catch {
+    throw new Error('Removal outcome unknown. Verify the container ID before retrying.');
+  }
+  if (remaining !== '') throw new Error(remaining === id ? 'The preserved container is still present.' : 'Invalid removal readback. Verify the container ID before retrying.');
+  return lost ? { warning: 'Docker removal reply failed. A separate lookup verified absence.' } : {};
 }
 
 export async function cleanupPreserved(docker, directory, approval) {
@@ -147,7 +180,12 @@ export async function cleanupPreserved(docker, directory, approval) {
   if (JSON.stringify(stoppedFacts(row, receipt.facts.execution)) !== JSON.stringify(receipt.facts) || (await upperDirectory(row, root)) !== receipt.upperDirectory) {
     throw new Error('The stopped task container differs from its preservation receipt.');
   }
+  if (approval) {
+    await verifyLayer(receipt.upperDirectory, join(directory, 'layer.tar.gz'));
+    const [current] = await inspect(docker, [receipt.facts.id]);
+    if (JSON.stringify(stoppedFacts(current, receipt.facts.execution)) !== JSON.stringify(receipt.facts) || (await upperDirectory(current, root)) !== receipt.upperDirectory) throw new Error('Container facts or writable layer changed during cleanup verification.');
+  }
   if ((await sha256(receiptPath)) !== digest) throw new Error('The stopped writable-layer receipt changed during verification.');
-  if (approval) await docker(['container', 'rm', '--', receipt.facts.id]);
-  return { mode: approval ? 'removed' : 'preview', container: receipt.facts.id, name: receipt.facts.name, execution: receipt.facts.execution, approval: digest };
+  const outcome = approval ? await removeAndVerify(docker, receipt.facts.id) : {};
+  return { ...outcome, mode: approval ? 'removed' : 'preview', container: receipt.facts.id, name: receipt.facts.name, execution: receipt.facts.execution, approval: digest };
 }

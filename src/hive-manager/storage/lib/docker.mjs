@@ -59,15 +59,22 @@ const inspectFormat = `{${Object.entries(facts)
 
 export async function inspect(docker, ids, options) {
   const text = await docker(['container', 'inspect', '--format', inspectFormat, '--', ...ids], options);
-  return text.split('\n').map(line => {
+  const lines = text.split('\n');
+  if (!ids.length || lines.length !== ids.length) throw new Error('Incomplete Docker inspect inventory.');
+  const seen = new Set();
+  return lines.map((line, index) => {
     const row = JSON.parse(line);
-    if (!containerId.test(row.id)) throw new Error('Unexpected Docker container identity.');
+    const requested = ids[index];
+    row.name = row.name?.replace(/^\//, '');
+    if (!containerId.test(row.id) || seen.has(row.id) || !row.name || !row.state?.Status || !Array.isArray(row.executionEnv) || !(containerId.test(requested) ? row.id === requested : row.name === requested || (/^[a-f0-9]+$/.test(requested) && row.id.startsWith(requested)))) throw new Error('Unexpected Docker container identity.');
+    seen.add(row.id);
+    if (!Array.isArray(row.mounts) || row.mounts.some(mount => !absolute(mount?.Destination) || (mount.Type !== 'tmpfs' && !absolute(mount.Source)))) throw new Error('Incomplete Docker mount inventory.');
     for (const env of row.executionEnv.filter(Boolean)) {
-      if (env.startsWith('START_EXECUTION_ID=')) row.execution ||= env.slice(19);
-      if (env.startsWith('START_SESSION_NAME=')) row.session ||= env.slice(19);
+      const key = env.startsWith('START_EXECUTION_ID=') ? 'execution' : env.startsWith('START_SESSION_NAME=') ? 'session' : null;
+      if (!key || (row[key] && row[key] !== env.slice(19))) throw new Error('Conflicting Docker task identity.');
+      row[key] = env.slice(19);
     }
     delete row.executionEnv;
-    row.name = row.name.replace(/^\//, '');
     return row;
   });
 }
@@ -82,7 +89,7 @@ export async function inventory(docker, options, { limit = 256, onError } = {}) 
   const currentOptions = typeof options === 'function' ? options : () => options;
   const text = await docker(['container', 'ls', '-aq', '--no-trunc'], currentOptions());
   const ids = text.split('\n').filter(Boolean);
-  if (ids.some(id => !containerId.test(id))) throw new Error('Unexpected Docker container list.');
+  if (new Set(ids).size !== ids.length || ids.some(id => !containerId.test(id))) throw new Error('Unexpected Docker container list.');
   if (ids.length > limit) {
     if (!onError) throw new Error('Docker inventory exceeds the cleanup limit.');
     onError(`Docker inventory limited to ${limit} of ${ids.length} containers`);

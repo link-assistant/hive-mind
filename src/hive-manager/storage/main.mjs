@@ -6,7 +6,7 @@ import { cleanupPreserved, preserveLayer } from './preserve.mjs';
 import { diskReport } from './report.mjs';
 
 const usage = {
-  disk: `Usage: hive-manager deploy disk [--budget SECONDS]
+  disk: `Usage: hive-manager deploy disk [--budget SECONDS] [--local-records]
 Show bounded, read-only host and Docker storage measurements in JSON.
 Use --docker-summary to request Docker's verbose storage walk separately.
 `,
@@ -14,7 +14,7 @@ Use --docker-summary to request Docker's verbose storage walk separately.
 Start a detached disk-space-saviour preview on the Linux Docker host.
 Poll --status after reconnecting. Review a completed preview before applying it.
 `,
-  preserve: `Usage: hive-manager deploy tasks preserve-layer CONTAINER --output NEW_DIRECTORY [--execution UUID]
+  preserve: `Usage: hive-manager deploy tasks preserve-layer CONTAINER --output NEW_DIRECTORY [--execution UUID] [--local-records]
 Archive the stopped task's writable layer with ownership, original container facts, execution record and available logs.
 Back up mounted data separately.
 `,
@@ -35,6 +35,7 @@ async function main([action, socket, instance, stateDir, ...args]) {
   }
   const options = {
     help: { type: 'boolean', short: 'h' },
+    ...(['disk', 'preserve'].includes(action) ? { 'local-records': { type: 'boolean' } } : {}),
     ...(action === 'disk' ? { budget: { type: 'string', default: '60' } } : {}),
     ...(action === 'scoped' ? { 'dry-run': { type: 'boolean' }, status: { type: 'boolean' }, apply: { type: 'string' }, 'instance-only': { type: 'boolean' } } : {}),
     ...(action === 'preserve' ? { output: { type: 'string' }, execution: { type: 'string' } } : {}),
@@ -59,7 +60,7 @@ async function main([action, socket, instance, stateDir, ...args]) {
       if (process.platform !== 'linux') throw new Error('Run the disk report on the Linux Docker daemon host.');
       const budget = Number(values.budget);
       if (!/^\d+$/.test(values.budget) || budget < 1 || budget > 180) throw new Error('Use a report budget between 1 and 180 seconds.');
-      result = await diskReport(docker, instance, budget);
+      result = await diskReport(docker, values['local-records'] ? null : instance, budget);
       break;
     }
     case 'scoped': {
@@ -76,7 +77,7 @@ async function main([action, socket, instance, stateDir, ...args]) {
     case 'preserve':
       linuxRoot();
       if (positionals.length !== 1 || !values.output || values.output.endsWith('/') || !/^[a-zA-Z\d][a-zA-Z\d_.-]*$/.test(positionals[0]) || (values.execution !== undefined && !executionId.test(values.execution))) throw new Error(usage.preserve.trim());
-      result = await preserveLayer(docker, instance, positionals[0], values.output, values.execution);
+      result = await preserveLayer(docker, values['local-records'] ? null : instance, positionals[0], values.output, values.execution);
       break;
     case 'cleanup-preserved':
       linuxRoot();

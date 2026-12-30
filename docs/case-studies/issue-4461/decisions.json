@@ -651,6 +651,31 @@
     "reason": "Treat a crash during drain as a failed transfer and restore the selected release after the old poller exits. Validate the selected configuration before boot, restoration and owner handover. Keep a healthy owner through invalid updates and delay offline recovery probes after a failed boot. Keep probe status and signal while omitting the absolute command path from diagnostics.",
     "test": "tests/issue-4461-preflight.test.mjs"
   },
+  "src/hive-manager/storage/lib/docker.mjs": {
+    "digest": "2e6c18eebfa4f719ac316859",
+    "reason": "Manager inspection binds every unique result to the requested ID or name and verifies mount boundaries and consistent execution identity. Missing or duplicate entries block cleanup. The bounded disk report flags affected batches. An unavailable proc or snapshot path cannot authorize deletion.",
+    "test": "tests/hive-manager-storage-4109.test.mjs"
+  },
+  "src/hive-manager/storage/lib/records.mjs": {
+    "digest": "9408213025f38685f5925745",
+    "reason": "Read the selected start-command store in a bounded subprocess. Reject malformed or mismatched task receipts and duplicate execution matches. A denied deployment read never authorizes switching to host data. Host reads require explicit selection.",
+    "test": "tests/hive-manager-storage-4109.test.mjs"
+  },
+  "src/hive-manager/storage/main.mjs": {
+    "digest": "585f0a51d4f6883952a5d07c",
+    "reason": "The storage CLI checks Linux root and action-specific IDs, positions and budgets before applying. Only explicit local selection changes the record source. Failed and interrupted job states set nonzero status. The bounded report returns partial results with diagnostics.",
+    "test": "tests/hive-manager-storage-4109.test.mjs"
+  },
+  "src/hive-manager/storage/preserve.mjs": {
+    "digest": "92a5e0c70cf021cfcc02364f",
+    "reason": "Preservation stages the verified task record, logs and archive under a private directory and checks the exact container again. Apply requires matching digests, stopped identity, unchanged archive members and a fresh tree listing. A lost Docker removal reply requires separate confirmation of absence. Never replay automatically. Concurrent external mutations between verification and removal remain possible.",
+    "test": "tests/hive-manager-storage-4109.test.mjs"
+  },
+  "src/hive-manager/storage/report.mjs": {
+    "digest": "8485bb29c56088131f57fcf0",
+    "reason": "One monotonic deadline bounds Docker and du reads. Inaccessible stores, stale volume identity, partial inventories and missing logs leave diagnostic gaps. No fallback to another store. Measurements are separate overlapping totals and cannot authorize cleanup.",
+    "test": "tests/hive-manager-storage-4109.test.mjs"
+  },
   "src/hive-manager/task/apply-start-command-fixes.sh": {
     "digest": "36eb94220b673e5cf1c3bdf4",
     "upstream": "https://github.com/link-foundation/start/issues/313",

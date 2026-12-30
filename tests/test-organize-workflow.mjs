@@ -252,6 +252,7 @@ await test('bounded batches cap concurrent metadata mutations', async () => {
       maximum = Math.max(maximum, active);
       await new Promise(resolve => setTimeout(resolve, 5));
       active--;
+      issues[number - 1] = { ...issues[number - 1], issueType: issueTypes[0], labels: [...issues[number - 1].labels, labels[0]] };
       return { number };
     },
   };
@@ -269,7 +270,7 @@ await test('retry resumes a partial mutation instead of replaying completed chan
     fetchIssue: async () => {
       reads++;
       if (reads === 1) return issue;
-      return { ...issue, updatedAt: '2026-09-15T10:00:00Z', issueType: issueTypes[0] };
+      return { ...issue, updatedAt: '2026-09-15T10:00:00Z', issueType: issueTypes[0], labels: calls.length === 2 ? [...issue.labels, labels[0]] : issue.labels };
     },
     updateIssue: async (_number, diff) => {
       calls.push(diff);
@@ -332,6 +333,7 @@ await test('mixed mutation outcomes are isolated and counted', async () => {
       fetchIssue: async number => issues[number - 1],
       updateIssue: async number => {
         if (number === 2) throw new Error('denied');
+        issues[number - 1] = { ...issues[number - 1], issueType: issueTypes[0], labels: [...issues[number - 1].labels, labels[0]] };
       },
     },
     plan,
@@ -356,7 +358,7 @@ await test('GitHub issue collection follows pagination beyond 100 nodes', async 
       stdout: JSON.stringify({
         data: {
           repository: {
-            issues: { nodes: nodes.map(issue => ({ ...issue, labels: { nodes: issue.labels } })), pageInfo: { hasNextPage: !secondPage, endCursor: secondPage ? null : 'NEXT' } },
+            issues: { nodes: nodes.map(issue => ({ ...issue, labels: { nodes: issue.labels, pageInfo: { hasNextPage: false } } })), pageInfo: { hasNextPage: !secondPage, endCursor: secondPage ? null : 'NEXT' } },
           },
         },
       }),
@@ -380,7 +382,7 @@ await test('GitHub issue collection follows nested label pagination', async () =
     assert.match(query, /issue\(number:\$number\).*labels\(first:100,after:\$after\)/s);
     assert.ok(args.includes('after=LABEL_NEXT'));
     return {
-      stdout: JSON.stringify({ data: { repository: { issue: { labels: { nodes: [{ id: 'L_100', name: 'label-100' }], pageInfo: { hasNextPage: false, endCursor: null } } } } } }),
+      stdout: JSON.stringify({ data: { repository: { issue: { ...makeIssue(1), labels: { nodes: [{ id: 'L_100', name: 'label-100' }], pageInfo: { hasNextPage: false, endCursor: null } } } } } }),
     };
   };
   const client = new OrganizationGitHubClient({ repositoryUrl: repository.url, run, log: () => {} });
@@ -418,7 +420,7 @@ await test('GitHub mutation payload changes only type and the complete preserved
   let request;
   const run = async (_command, args, options) => {
     request = { args, input: JSON.parse(options.input) };
-    return { stdout: JSON.stringify({ data: { updateIssue: { issue: { id: 'I_1' } } } }) };
+    return { stdout: JSON.stringify({ data: { updateIssue: { issue: { id: 'I_1', updatedAt: makeIssue(1).updatedAt } } } }) };
   };
   const client = new OrganizationGitHubClient({ repositoryUrl: repository.url, run, log: () => {} });
   const current = makeIssue(1);

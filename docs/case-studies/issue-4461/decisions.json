@@ -1650,6 +1650,11 @@
     "reason": "Isolate blocking retries in standalone commands and distinguish retryable GitHub reads from permanent failures.",
     "test": "tests/github/operation-retry-3552.test.mjs"
   },
+  "src/lib/github/organize/index.mjs": {
+    "digest": "486d110da542a550959e557f",
+    "reason": "Bound GitHub input and response handling, reject partial GraphQL and missing cursors, verify stable issue identity while paging labels and require matching mutation receipts. Rate and transient retries use read semantics only on queries. Preserve complete labels before updating.",
+    "test": "tests/issue-4461-organize.test.mjs"
+  },
   "src/lib/github/pulls/merged-pr-sweeper.mjs": {
     "digest": "4709c0aa12bb1ccd9aba924a",
     "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence.",
@@ -1855,6 +1860,16 @@
     "digest": "4d38f8659d97bea43b6ac1c0",
     "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports.",
     "test": "tests/bot-import-closure-3206.test.mjs"
+  },
+  "src/lib/organize/index.mjs": {
+    "digest": "910bc3a81a06a087ca78e289",
+    "reason": "Keep classification scoped to each immutable batch. Separate stale and failed updates from final observed metadata, including incomplete verification on partial success. Use private exclusive temporary files and collision-free publication for each audit. Surface an unavailable audit alongside the primary error.",
+    "test": "tests/issue-4461-organize.test.mjs"
+  },
+  "src/lib/organize/plan.mjs": {
+    "digest": "a5e19f53e8b18c5870caa08f",
+    "reason": "Reject duplicate taxonomy or issue snapshots and mismatched identity before applying. Read back even the last failed update, never repeat an unobserved write, and resume only the unfinished part of verified partial progress. Surface sanitized warnings and compare the original label set.",
+    "test": "tests/issue-4461-organize.test.mjs"
   },
   "src/lib/playwright/mcp-options.mjs": {
     "digest": "5ff1e8110abfa9f59486371d",

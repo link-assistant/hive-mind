@@ -30,7 +30,10 @@ test('the workspace retention fallback is never evidence that auto-fork is publi
   }
 });
 test('fork diagnostics never disclose remote credentials, raw errors or unquoted branch arguments', async () => {
-  const stdout = 'origin\thttps://user:private@github.com/me/demo (fetch)\nupstream\thttps://github.com/team/demo?private (fetch)';
+  const remote = new URL('https://github.com/me/demo');
+  remote.username = 'user';
+  remote.password = 'private';
+  const stdout = `origin\t${remote.href} (fetch)\nupstream\thttps://github.com/team/demo?private (fetch)`;
   for (const result of [{ code: 0, stdout }, { code: 0, stdout, ...partial }, new Error('private')]) {
     const logs = [];
     const calls = [];

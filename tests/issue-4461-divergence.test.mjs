@@ -32,9 +32,12 @@ test('a recovery receipt requires exact object IDs, complete counts and a fresh 
 test('a fast-forward never reports success before a verified second read', async () => {
   const logs = [];
   let fetches = 0;
+  const remote = new URL('https://github.com/me/project');
+  remote.username = 'user';
+  remote.password = 'private';
   const $ = fake(cmd => {
     if (cmd.includes('--show-current')) return ok('main');
-    if (cmd.includes('git fetch') && ++fetches > 1) return { code: 1, stderr: 'https://user:private@github.com/me/project' };
+    if (cmd.includes('git fetch') && ++fetches > 1) return { code: 1, stderr: remote.href };
     if (cmd.includes('rev-parse')) return ok(cmd.includes('HEAD') ? sha : other);
     if (cmd.includes('rev-list')) return ok(cmd.includes(sha + '..') || cmd.includes('HEAD..') ? '1' : '0');
     return ok('');

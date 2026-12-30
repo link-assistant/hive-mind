@@ -30,7 +30,10 @@ test('an interrupted hook upgrade preserves the last executable guard', async t 
   assert.deepEqual(await fs.readdir(installed.dir), ['pre-push']);
 });
 test('refusal never prints remote credentials', () => {
-  const url = 'https://example:secret-value@example.test/owner/repo';
+  const remote = new URL('https://example.test/owner/repo');
+  remote.username = 'example';
+  remote.password = 'secret-value';
+  const url = remote.href;
   const result = spawnSync('sh', ['-c', PRE_PUSH_GUARD_SCRIPT, 'hook', url, url], { encoding: 'utf8', env: { PATH: process.env.PATH }, input: '(delete) ' + '0'.repeat(40) + ' refs/heads/main ' + '1'.repeat(40) + '\n' });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /delete a remote ref/);

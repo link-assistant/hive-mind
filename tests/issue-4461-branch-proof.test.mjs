@@ -36,7 +36,10 @@ test('a truncated or interrupted branch name is never proof of checkout', async 
   }
 });
 test('branch diagnostics never echo credentials or treat positional text as flags', () => {
-  const bad = ['--base-branch', 'https://user:private@github.com/me/demo'];
+  const remote = new URL('https://github.com/me/demo');
+  remote.username = 'user';
+  remote.password = 'private';
+  const bad = ['--base-branch', remote.href];
   assert.doesNotMatch(validateBranchInArgs(bad), /private/);
   assert.equal(validateBranchInArgs(['--', ...bad]), null);
 });

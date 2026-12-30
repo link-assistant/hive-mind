@@ -72,3 +72,31 @@ for (const mode of ['fix', 'solve']) {
     });
   }
 }
+
+test('the same worker verifies the automatic cap, a recovery step and static rollback before entry', { timeout: 90000 }, async t => {
+  const { applyDockerContainerResourceLimits } = await import('../../src/lib/docker/container-resource-limits.mjs');
+  const { managedMemory, afterOom, guardedResume } = await import('../../src/lib/docker/task-memory.mjs');
+  // Never induce actual pressure. Exercise Docker update and the in-worker
+  // guard with a synthetic kill record while the only live process sleeps.
+  const id = await docker('run', '--detach', '--network=none', 'node:24-bookworm', 'sleep', '120');
+  t.after(() => docker('rm', '-f', id));
+  const initial = managedMemory({}, {});
+  const retry = afterOom(initial, { container: id, kills: 1, event: 'fixture' });
+  const rollback = managedMemory({}, { TELEGRAM_CONTAINER_MEMORY: '25%' });
+  let prior;
+  for (const request of [initial, retry, rollback]) {
+    const { success, error, resolved } = await applyDockerContainerResourceLimits(id, request);
+    assert.equal(success, true, error);
+    const { capacityBytes, memoryBytes } = resolved;
+    const desired = Math.floor((capacityBytes * parseFloat(request.memory)) / 100);
+    assert.ok(memoryBytes <= desired && desired - memoryBytes < 65536);
+    const entry = 'printf "%s" "$HIVE_TASK_CAPACITY"';
+    const run = limit => docker('exec', id, 'sh', '-c', guardedResume(entry, limit, capacityBytes, Boolean(request.memoryPolicy)));
+    assert.equal(await run(memoryBytes), String(capacityBytes));
+    if (prior) {
+      assert.ok(memoryBytes < prior);
+      await assert.rejects(run(prior), err => err.code === 125 && !err.stdout);
+    }
+    prior = memoryBytes;
+  }
+});

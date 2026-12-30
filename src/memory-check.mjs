@@ -333,13 +333,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
 
   // Create appropriate log function based on quiet mode
-  const log = argv.quiet ? async () => {} : libLog;
+  const log = argv.quiet ? async () => {} : argv.json ? message => libLog(message, { stream: 'stderr' }) : libLog;
 
   const results = await checkSystem(
     {
       minMemoryMB: argv.minMemory,
       minDiskSpaceMB: argv.minDiskSpace,
-      exitOnFailure: argv.exitOnFailure,
+      // Let the CLI emit both readings, including the failed one, before
+      // setting the exit status. Library callers retain their fail-fast option.
+      exitOnFailure: false,
     },
     { log }
   );
@@ -355,7 +357,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
 
   if (!results.success && argv.exitOnFailure) {
-    process.exit(1);
+    process.exitCode = 1;
   }
 }
 

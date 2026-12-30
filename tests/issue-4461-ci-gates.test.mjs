@@ -274,3 +274,23 @@ test('runner honors inline and consecutive suite declarations and refuses missin
   assert.equal((await run('--suite', 'extra')).stdout, 'tests/one.mjs\ntests/two.mjs\n');
   for (const flag of ['--suite', '--suite=', '--node-bin', '--node-bin=']) await assert.rejects(run(flag));
 });
+
+test('memory refusal returns the complete JSON outcome before exiting', async () => {
+  await assert.rejects(execute(process.execPath, ['src/memory-check.mjs', '--min-memory', '1', '--min-disk-space', '999999999', '--json', '--exit-on-failure']), error => {
+    assert.equal(error.code, 1);
+    const report = JSON.parse(error.stdout);
+    assert.equal(report.success, false);
+    assert.equal(report.disk.success, false);
+    assert.equal(report.disk.required, 999999999);
+    assert.equal(typeof report.ram.success, 'boolean');
+    return true;
+  });
+});
+
+test('CI rejects a failed log capture even after the expected terminal error', async t => {
+  const cwd = await fixture(t);
+  await writeFile(join(cwd, 'timeout'), '#!/bin/sh\necho "Not a GitHub URL solve-123Z.log"\nexit 1\n', { mode: 0o755 });
+  await writeFile(join(cwd, 'solve-123Z.log'), 'solve v1\nRaw command executed: solve\n');
+  await writeFile(join(cwd, 'tee'), '#!/bin/sh\ncat > "$1"\nexit 1\n', { mode: 0o755 });
+  await assert.rejects(execute('bash', [resolve('scripts/verify-log-file-contents.sh')], { cwd, env: { ...process.env, PATH: cwd + ':' + process.env.PATH } }), /log capture failed/);
+});

@@ -7,7 +7,7 @@
 # scripts/check-file-line-limits.sh, which exists because concurrent pull
 # requests cannot both extend one oversized file (issue #1593).
 #
-# Behaviour is unchanged: print the runner's resource picture, prove the
+# Print the runner's resource picture, prove the
 # checker passes when the thresholds are trivially satisfiable, and prove it
 # *fails* when they are not -- the second half is the part that matters, since
 # a checker that never fails is a false negative.
@@ -25,30 +25,42 @@ echo "=== Disk Information ==="
 df -h
 echo ""
 echo "=== CPU Information ==="
-lscpu | head -20
+lscpu | sed -n '1,20p'
 echo ""
 
 echo "Testing with low thresholds (should pass)..."
-"$CHECK" --min-memory 10 --min-disk-space 100 --json
+"$CHECK" --min-memory 10 --min-disk-space 100 --exit-on-failure --json
 echo ""
 echo "Testing verbose output..."
-"$CHECK" --min-memory 10 --min-disk-space 100
+"$CHECK" --min-memory 10 --min-disk-space 100 --exit-on-failure
 echo ""
 echo "Testing quiet mode..."
-"$CHECK" --min-memory 10 --min-disk-space 100 --quiet --json
+"$CHECK" --min-memory 10 --min-disk-space 100 --exit-on-failure --quiet --json
 echo ""
 
-echo "Testing with impossible memory requirement (should fail)..."
-if "$CHECK" --min-memory 999999 --exit-on-failure --quiet --json; then
-  echo "ERROR: Should have failed with impossible memory requirement"
-  exit 1
-fi
-echo "Correctly failed with impossible memory requirement"
-echo ""
-
-echo "Testing with impossible disk requirement (should fail)..."
-if "$CHECK" --min-disk-space 999999999 --exit-on-failure --quiet --json; then
-  echo "ERROR: Should have failed with impossible disk requirement"
-  exit 1
-fi
-echo "Correctly failed with impossible disk requirement"
+# A crash or missing binary is not evidence of a threshold refusal.
+assert_refusal() {
+  local resource=$1 memory=$2 disk=$3 output status=0
+  output=$("$CHECK" --min-memory "$memory" --min-disk-space "$disk" --exit-on-failure --quiet --json) || status=$?
+  if [ "$status" -ne 1 ]; then
+    echo "Expected $resource refusal, received status $status" >&2
+    exit 1
+  fi
+  node --input-type=module - "$resource" "$memory" "$disk" "$output" <<'JS'
+import assert from 'node:assert/strict';
+const [, , resource, ram, disk, output] = process.argv;
+const report = JSON.parse(output);
+assert.equal(report.success, false);
+for (const [name, required] of Object.entries({ram, disk})) {
+  const reading = report[name];
+  assert.equal(reading.required, Number(required));
+  assert.equal(reading.success, name !== resource);
+  const available = reading.totalAvailable ?? reading.availableMB;
+  assert.ok(Number.isFinite(available) && available >= 0);
+  assert.equal(reading.success, available >= reading.required);
+}
+JS
+  echo "Confirmed $resource threshold refusal"
+}
+assert_refusal ram 999999999 100
+assert_refusal disk 10 999999999

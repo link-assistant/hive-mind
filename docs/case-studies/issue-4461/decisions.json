@@ -498,6 +498,11 @@
     "reason": "Parse complete YAML with the direct yaml library and preserve line numbers. Duplicate keys and invalid mappings fail inspection. Require positive literal minutes for jobs other than reusable calls. Inspect job conditions and workflow cancellation independently, excluding YAML comments. Cancellation patterns are lint clues, not evaluation of arbitrary expressions.",
     "test": "tests/ci-workflow-timeouts-2082.test.mjs"
   },
+  "scripts/memory-check-smoke-test.sh": {
+    "digest": "958e51f2ed2c33be63d4827e",
+    "reason": "Low thresholds require success. An intentional refusal must return status one and parseable, consistent availability, threshold and per-resource results. Missing probes, crashes and killed processes cannot satisfy the negative case.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
+  },
   "scripts/merge-changesets.mjs": {
     "digest": "9331b680582e4373ec8c633a",
     "reason": "Validate every candidate before harmonizing the highest bump in the disposable release checkout. Invalid or inaccessible files abort. Zero or one valid entry needs no promotion. Individual write errors fail the job before publication. Restart from the checkout after partial writes.",
@@ -614,6 +619,11 @@
     "digest": "89752a6726d2513bba0c3aee",
     "reason": "A privileged CI rehearsal checks exec identity, home, daemon, tools, restart and snapshot recovery with a reused PID. Poll a finite number of times and require a cleanup record. Release only confirmed full IDs. Propagate cleanup failures without preemptively deleting named containers.",
     "test": "tests/dind-stale-pid-cleanup-3214.test.mjs"
+  },
+  "scripts/verify-log-file-contents.sh": {
+    "digest": "bb9667fd35b8fda59a1d4f19",
+    "reason": "Require both an invalid-URL refusal and successful tee before inspecting the emitted log for the command and version. Reject timeout, startup failure, absent output or incomplete capture without retry.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "scripts/verify-mounted-codex-auth.mjs": {
     "digest": "532b865ba806001b2119ab8b",
@@ -3800,8 +3810,8 @@
     "test": "tests/workspace-cache-prune-2293.test.mjs"
   },
   "src/memory-check.mjs": {
-    "digest": "5801ef54ca9961ee4b52e2bb",
-    "reason": "Report effective memory and headroom subject to inherited limits and sibling usage.",
+    "digest": "166358456700129124f3aadc",
+    "reason": "Report effective memory and headroom subject to inherited limits and sibling usage. The CLI completes both probes before setting a failing exit status. Diagnostics go to stderr in JSON mode. Preserve immediate exit for library callers requesting it.",
     "test": "tests/issue-2838-container-budget.test.mjs"
   },
   "src/models/catalog.mjs": {

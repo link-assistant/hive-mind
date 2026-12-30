@@ -919,6 +919,11 @@
     "reason": "Keep native gh fallback detection and validate provider project paths before direct Git transfers. Stream stderr for counters and empty remotes.",
     "test": "tests/issue-4461-checkout.test.mjs"
   },
+  "src/lib/git/checkout-normalization.mjs": {
+    "digest": "3782ab1809f3eb2080187b29",
+    "reason": "Treat Git status and hashing errors as uncertain changes. Optional attribute and config diagnostics record failed probes separately from absence. Exclusive lock and rename prevent partial attributes. Restore only our unchanged replacement on failed validation and preserve concurrent edits.",
+    "test": "tests/issue-4461-checkout-recovery.test.mjs"
+  },
   "src/lib/git/critical-error-commit.mjs": {
     "digest": "6eb897867082a736234eae92",
     "reason": "Exclude agent scratch paths while preserving intended files. Reject unverified publication and keep the checkout on push failure.",

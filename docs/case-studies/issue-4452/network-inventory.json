@@ -504,7 +504,7 @@
   "src/lib/git-hosting/reviews.mjs": "693b4640944c87d1 hosting=6 http=1 identity=10 process=1",
   "src/lib/git-hosting/routing.mjs": "3ed8460b5259ee68 dependency=1 git=1 hosting=4 process=4",
   "src/lib/git-hosting/transport.mjs": "5f025b18c23daa9d dependency=1 hosting=2 http=11 identity=4 process=3",
-  "src/lib/git/checkout-normalization.mjs": "8610657679902eee attachment=23 dependency=4 http=1 process=4",
+  "src/lib/git/checkout-normalization.mjs": "321134168586bd68 attachment=22 dependency=4 http=1 process=4",
   "src/lib/git/clone-status.mjs": "13c56c2bc3943d5e attachment=15 dependency=1",
   "src/lib/git/critical-error-commit.mjs": "d8f434bf636db0ef agent=2 dependency=2 git=10 http=11 manager=14 process=1 telemetry=1",
   "src/lib/git/fresh-clone.mjs": "f1d7f1a6fe15ccf9 dependency=2",

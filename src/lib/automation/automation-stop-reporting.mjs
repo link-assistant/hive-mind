@@ -308,12 +308,15 @@ export const buildAutoMergeBlockedComment = ({ blockers = [], issueNumber = null
   const closure = reasons.find(blocker => blocker.reason === 'issue_closed');
   const ready = reasons.length === 1;
   const heading = ready ? 'this pull request is ready' : 'resolve the blockers below';
-  const sections = closure ? [`## ⚠️ ${AUTO_MERGE_BLOCKED_MARKER}: ${heading}`, '', 'Auto-merge is on hold. The pull request and branch remain available for review.'] : [`## ⚠️ ${AUTO_MERGE_BLOCKED_MARKER}: this pull request is ready, but it was not merged automatically`, '', 'All merge requirements are satisfied — CI passed, there are no conflicts, and there are no pending changes.', '', 'Auto-merge (`--auto-merge`) was requested but is being held back:'];
-
+  const sections = [`## ⚠️ ${AUTO_MERGE_BLOCKED_MARKER}: ${closure && ready ? heading : 'resolve the blockers below'}`, '', 'Auto-merge is on hold. Provider readiness alone does not satisfy merge policy. The pull request and branch remain available for review.'];
   for (const blocker of reasons) {
-    sections.push('', `- **${blocker.message}** (\`${blocker.reason}\`)`);
+    const label = String(blocker.message)
+      .split(/\r?\n/)[0]
+      .replace(/[*_`<>[\]\\]/g, '')
+      .trim();
+    sections.push('', `- **${label}** (\`${blocker.reason}\`)`);
     for (const detail of blocker.details || []) {
-      sections.push(`  - ${detail}`);
+      sections.push(`  - ${String(detail).replace(/\s+/g, ' ').trim()}`);
     }
     if (blocker !== closure && blocker.resolution) {
       sections.push(`  - ➡️ ${blocker.resolution}`);
@@ -336,17 +339,10 @@ export const buildAutoMergeBlockedComment = ({ blockers = [], issueNumber = null
   if (reasons.some(blocker => completionReasons.includes(blocker.reason))) {
     nextSteps.push('Complete every issue requirement listed above in this pull request, refresh the requirements report in its description with evidence for the current commit, and re-run the command.');
   }
-  if (reasons.some(blocker => !descriptionReasons.includes(blocker.reason) && !completionReasons.includes(blocker.reason))) {
-    nextSteps.push(issueNumber ? `Reopen issue #${issueNumber} and re-run the command so auto-merge can complete.` : 'Reopen the linked issue and re-run the command so auto-merge can complete.');
-  }
   if (reasons.some(blocker => descriptionReasons.includes(blocker.reason))) {
-    nextSteps.push('Add the missing closing references listed above to the pull request description and re-run the command so auto-merge can complete.');
-    nextSteps.push('Or merge this pull request manually — the issues listed above will then stay open.');
-  } else if (!reasons.some(blocker => completionReasons.includes(blocker.reason))) {
-    nextSteps.push('Or merge this pull request manually — it is ready.');
+    nextSteps.push('Add the missing closing references to the pull request description or verify existing links, then re-run the command.');
   }
-  sections.push('', '**What to do next:**');
-  sections.push(bulletList(nextSteps));
+  if (nextSteps.length) sections.push('', '**What to do next:**', bulletList(nextSteps));
   sections.push('', '---', '*Reported automatically by hive-mind with the --auto-merge flag.*');
 
   return sections.join('\n');

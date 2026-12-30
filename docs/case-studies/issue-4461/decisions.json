@@ -672,8 +672,8 @@
   },
   "scripts/test-docker-task-pause.sh": {
     "digest": "aacf328df777fb1134601134",
-    "reason": "Check installed launcher compatibility during the Docker pause exercise and propagate probe failure. Run the published watcher plan and negative receipt controls against the installed pin and each supported backport before Docker scenarios.",
-    "test": "experiments/issue-4461/start-compat.sh"
+    "reason": "Check installed launcher compatibility during the Docker pause exercise and propagate probe failure. Run the published watcher plan and negative receipt controls against the installed pin and each supported backport before Docker scenarios. Render dependency notices with the pinned Bun GFM implementation. Structural assertion failures stop the job.",
+    "test": "tests/issue-4461-merge.test.mjs"
   },
   "scripts/test-global-commands.sh": {
     "digest": "db45ad75d62680d1681949fd",
@@ -1970,8 +1970,8 @@
   },
   "src/lib/automation/automation-stop-reporting.mjs": {
     "digest": "48b3507cda7eb075b6a50fcb",
-    "reason": "Bound restart attempts after unstarted checks and avoid suggesting a code repair for runner capacity failures.",
-    "test": "tests/issue-4258-ci-waiters.test.mjs"
+    "reason": "Bound restart attempts after unstarted checks and avoid suggesting a code repair for runner capacity failures. Keep reopening instructions specific to verified closure and separate dependency evidence from labels.",
+    "test": "tests/issue-4461-merge.test.mjs"
   },
   "src/lib/automation/billing-limit-stop.mjs": {
     "digest": "547d5ead5a3926ba3c17260a",
@@ -2877,9 +2877,9 @@
     "test": "tests/hive-manager-auth-4095.test.mjs"
   },
   "src/lib/github/merge/auto-merge-attempt.mjs": {
-    "digest": "81d6c5e8b8e44a414e830a81",
-    "reason": "A CI stop or unverified revision blocks the attempt. Restore a rejected draft once only after a definite refusal. Check the same revision again, stop on uncertain results and warn if the merge notice fails. Merge notice verification is shared with the watch loop.",
-    "test": "tests/issue-completion-2406.test.mjs"
+    "digest": "1150ae560526f2afeb3eea44",
+    "reason": "A CI stop or unverified revision blocks the attempt. Restore a rejected draft once only after a definite refusal. Check the same revision again, stop on uncertain results and warn if the merge notice fails. Merge notice verification is shared with the watch loop. Use post-CI issue state and propagate the prerequisite option through draft recovery.",
+    "test": "tests/issue-4461-merge.test.mjs"
   },
   "src/lib/github/merge/auto-merge-helpers.mjs": {
     "digest": "e177452bbe776b94e21e5476",
@@ -2892,9 +2892,9 @@
     "test": "tests/issue-4082-review-gate.test.mjs"
   },
   "src/lib/github/merge/auto-merge-review-gate.mjs": {
-    "digest": "2a94a112ce6c81b84b5d192e",
-    "reason": "Disabled checks explicitly succeed. Incomplete checks keep their unknown result, preventing a readiness decision while allowing recovery on the next read. Shared minute parsing now covers both prompts and the gate. Direct programmatic callers still default to no wait.",
-    "test": "tests/issue-4082-review-gate.test.mjs"
+    "digest": "d79abec530e6a71aadff3fd9",
+    "reason": "Disabled checks explicitly succeed. Incomplete checks keep their unknown result, preventing a readiness decision while allowing recovery on the next read. Shared minute parsing now covers both prompts and the gate. Direct programmatic callers still default to no wait. Hold on unverified prerequisites. Present evidence separately from singular and plural summaries.",
+    "test": "tests/issue-4461-merge.test.mjs"
   },
   "src/lib/github/merge/auto-merge-stuck-ci.mjs": {
     "digest": "71941540488cb1787e5979e7",
@@ -2902,9 +2902,9 @@
     "test": "tests/issue-4258-merge-blockers.test.mjs"
   },
   "src/lib/github/merge/auto-merge.mjs": {
-    "digest": "808cec1b13f5018f6f723260",
-    "reason": "Preserve the feedback cutoff across incomplete polls. Stop with unknown readiness after three attempts. Continue bounding CI waits and surfacing runner errors as covered by issue-4258-merge-blockers. Preserve an unreadable pre-iteration log boundary as unknown so a killed iteration cannot publish earlier work. Carry the checked revision to the write. Unverified merges stop the watch. Unconfirmed status comments warn without retrying a confirmed merge. Use the shared merge notice to distinguish notification failure from merge failure.",
-    "test": "tests/issue-4461-attempt-log.test.mjs"
+    "digest": "0db78be5154fce5090c386a6",
+    "reason": "Preserve the feedback cutoff across incomplete polls. Stop with unknown readiness after three attempts. Continue bounding CI waits and surfacing runner errors as covered by issue-4258-merge-blockers. Preserve an unreadable pre-iteration log boundary as unknown so a killed iteration cannot publish earlier work. Carry the checked revision to the write. Unverified merges stop the watch. Unconfirmed status comments warn without retrying a confirmed merge. Use the shared merge notice to distinguish notification failure from merge failure. Separate provider readiness from policy. Use the current issue lookup and propagate the prerequisite option.",
+    "test": "tests/issue-4461-merge.test.mjs"
   },
   "src/lib/github/merge/ci-signals.mjs": {
     "digest": "4ecec4653588645b89f7dcde",
@@ -2922,14 +2922,14 @@
     "test": "tests/issue-4461-merge-verification.test.mjs"
   },
   "src/lib/github/merge/merge-prerequisites.mjs": {
-    "digest": "b7e9718b2f0d0e789d424e2e",
-    "reason": "Keep explicit automation independent of free-form merge instructions while honoring structured prerequisites.",
-    "test": "tests/issue-4452-review.test.mjs"
+    "digest": "de9ea874f7b3ce75360c66be",
+    "reason": "Keep explicit automation independent of free-form merge instructions while honoring structured prerequisites. Scope orders to the referenced clause. Missing pages, unreadable dependencies and unmerged PRs hold readiness. Use canonical provider links outside escaped evidence.",
+    "test": "tests/issue-4461-merge.test.mjs"
   },
   "src/lib/github/merge/merge.mjs": {
-    "digest": "10fb6bbad2cda65c9a8e7996",
-    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression. Require complete workflow inventories for branch and revision lookups, escape the branch filter and propagate failed default-branch reads to strict gate callers. Reject a changed CI revision before writing. A failed reply, queued merge or mismatched head, base or merge commit requires a fresh host read before closing issues. A confirmed write wins over reply loss with a diagnostic. Validate paginated Actions inventory before filtering active rows. The merge driver tests repository workflow and external check interaction. test-billing-limit-detection exercises bounded argv reads for repository visibility and paged Actions jobs and annotation evidence. Denial, stale run or head, and incomplete pages cannot establish public visibility or full billing coverage. Non-GitHub hosts skip this Actions-specific probe.",
-    "test": "tests/issue-4258-merge-blockers.test.mjs"
+    "digest": "9eb36240c5d366ffce362901",
+    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression. Require complete workflow inventories for branch and revision lookups, escape the branch filter and propagate failed default-branch reads to strict gate callers. Reject a changed CI revision before writing. A failed reply, queued merge or mismatched head, base or merge commit requires a fresh host read before closing issues. A confirmed write wins over reply loss with a diagnostic. Validate paginated Actions inventory before filtering active rows. The merge driver tests repository workflow and external check interaction. test-billing-limit-detection exercises bounded argv reads for repository visibility and paged Actions jobs and annotation evidence. Denial, stale run or head, and incomplete pages cannot establish public visibility or full billing coverage. Non-GitHub hosts skip this Actions-specific probe. Recheck orders against the issue snapshot and paginated session summaries before the pinned write. Unverified orders prevent mutation.",
+    "test": "tests/issue-4461-merge.test.mjs"
   },
   "src/lib/github/merge/unsafe-merge.mjs": {
     "digest": "c345bf2edd3e637f163d5a63",
@@ -3011,6 +3011,11 @@
     "digest": "5f92a074b2da7fed8889c1e1",
     "reason": "Closed targets require an explicitly allowed reason. Unknown or disabled reasons hold the merge and preserve the branch. Only a sole closed-issue blocker can produce the dedicated hold status.",
     "test": "tests/issue-4420-closed-issue-auto-merge.test.mjs"
+  },
+  "src/lib/github/solve/ensure-sub-issues.mjs": {
+    "digest": "719c0f8d98142bade44f8f42",
+    "reason": "Report reference presence without claiming that the issue has closed.",
+    "test": "tests/issue-4461-merge.test.mjs"
   },
   "src/lib/github/solve/escalate.mjs": {
     "digest": "883d0146279d6cb665f2b13d",

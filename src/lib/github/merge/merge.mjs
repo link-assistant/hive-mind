@@ -35,6 +35,7 @@ import { summarizeCheckStates } from '../../../ci-state/lib/states.mjs';
 // Issue #2182: draft detection and merge-failure classification live in one
 // pure module shared by every merge call site.
 import { classifyMergeError, evaluatePullRequestMergeability } from './merge-error-classification.mjs';
+import { checkMergePrerequisites, prerequisiteHold, asMergeBlocker } from './merge-prerequisites.mjs';
 import { checkIssueCompletionBeforeMerge } from '../issues/completion.mjs';
 import { isRequirementsReportEnabled } from '../../prompts/issue-completion.mjs';
 // Issues #3354/#3357: the one post-merge closing implementation for every merge path.
@@ -589,6 +590,10 @@ export async function mergePullRequest(owner, repo, prNumber, options = {}, verb
     const links = await checkIssueCompletionBeforeMerge({ owner, repo, prNumber, issueNumber: options.issueNumber, closedIssuePolicy: options.closedIssuePolicy, logger: async message => console.log(message), verbose, allowCrossRepositoryClosing: issueClosingOptions(options).allowCrossRepositoryClosing, requirementsReport: isRequirementsReportEnabled(options) });
     if (links.blocker) return { success: false, error: links.blocker.message, category: links.blocker.reason, terminal: true, recoverable: false, resolution: links.blocker.resolution, blocker: links.blocker };
     if (Object.hasOwn(options, 'checkedHeadSha') && (!options.checkedHeadSha || links.headSha !== options.checkedHeadSha)) return { success: false, error: 'Pull request head changed since CI verification. Recheck the new revision.', unverified: true };
+    if ((options.checkMergePrerequisites ?? options['check-merge-prerequisites']) !== false) {
+      const hold = prerequisiteHold(await checkMergePrerequisites({ owner, repo, prNumber, issueNumber: options.issueNumber ?? links.snapshot.primaryIssue?.number, snapshot: links.snapshot }));
+      if (hold) return { success: false, error: hold.message, category: hold.reason, terminal: true, recoverable: false, resolution: hold.resolution, blocker: asMergeBlocker(hold) };
+    }
     let mergeArgs = `--repo ${owner}/${repo}`;
     // Issue #2406: merge exactly the commit that was verified, not one pushed since.
     if (links.headSha) mergeArgs += ` --match-head-commit ${links.headSha}`;

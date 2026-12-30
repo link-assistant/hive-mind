@@ -126,7 +126,7 @@ case "$*" in
     if test -f after && grep -q check-runs calls; then mv after issue; fi
     cat issue ;;
   "api repos/o/ui"|"api repos/o/ui --jq "*) echo '{"full_name":"o/ui","default_branch":"main"}' ;;
-  */sub_issues*) echo '[[]]' ;;
+  *"issues/341/comments --paginate --slurp"|*/sub_issues*) echo '[[]]' ;;
   "api graphql "*) echo '[{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{"pageInfo":{"hasNextPage":false},"nodes":[{"number":337,"repository":{"nameWithOwner":"o/ui"}}]}}}}}]' ;;
   */check-runs*) echo '[{"total_count":1,"check_runs":[{"id":1,"app":{"slug":"github-actions"},"head_sha":"${sha}","name":"tests","status":"completed","conclusion":"success"}]}]' ;;
   */commits/${sha}/status*) echo '[{"sha":"${sha}","total_count":0,"statuses":[]}]' ;;

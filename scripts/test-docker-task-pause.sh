@@ -20,6 +20,7 @@ if ! command -v bun >/dev/null || [ "$(bun --version)" != "$bun_version" ]; then
   export PATH="$test_prefix/bin:$PATH"
 fi
 test "$(bun --version)" = "$bun_version"
+bun experiments/issue-4461/merge-notice.mjs
 
 # start-command runs on Bun. npm resolves the same tree against the host Node
 # version, including Node-only engine policy and unused native install hooks.

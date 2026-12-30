@@ -180,7 +180,7 @@ export const attemptAutoMerge = async params => {
 
   // Issue #2144: a disallowed closure or inaccessible issue blocks only the merge step.
   // The closing-reference check below reads a fresh issue after CI.
-  const issueMergeBlockers = terminalState.mergeBlockers.filter(blocker => blocker.reason !== 'issue_closed');
+  const issueMergeBlockers = terminalState.mergeBlockers.filter(blocker => !['issue_closed', 'issue_unavailable'].includes(blocker.reason));
 
   // Issue #1226: Check merge permissions before attempting
   const { checkAutoMergeAccess } = await import('./auto-merge-preflight.mjs');
@@ -261,14 +261,14 @@ export const attemptAutoMerge = async params => {
     return { success: false, notice, reason: mergeBlockers[0].reason, error: mergeBlockers[0].message, mergeBlockers };
   }
 
-  await log(formatAligned('✅', 'PR is mergeable:', 'Attempting to merge...', 2));
+  await log(formatAligned('✅', 'Provider checks complete.', 'Checking final merge policy...', 2));
 
   // Attempt to merge
   const deleteAfterMerge = shouldDeleteBranchAfterMerge(argv);
   if (deleteAfterMerge) {
     await log(formatAligned('', 'Branch cleanup:', 'will delete branch after successful merge', 2));
   }
-  let mergeResult = await mergePullRequest(owner, repo, prNumber, { checkedHeadSha: ciWaitResult.sha, issueNumber, squash: argv.squash || false, deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
+  let mergeResult = await mergePullRequest(owner, repo, prNumber, { checkedHeadSha: ciWaitResult.sha, issueNumber, squash: argv.squash || false, checkMergePrerequisites: argv.checkMergePrerequisites ?? argv['check-merge-prerequisites'], deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
 
   // Issue #2182: GitHub can still refuse the merge because of the draft state
   // even when `gh pr view` already answered CLEAN/MERGEABLE (stale read).
@@ -277,7 +277,7 @@ export const attemptAutoMerge = async params => {
   if (!mergeResult.success && classifyMergeError(mergeResult.error).category === MERGE_ERROR_CATEGORIES.DRAFT) {
     await log(formatAligned('🔧', 'Self-healing:', 'GitHub refused the merge because the PR is a draft - marking it ready', 2), { level: 'warning' });
     if (await restoreReadyForReview({ owner, repo, prNumber, reason: 'auto-merge: GitHub rejected the merge because the PR is a draft' })) {
-      mergeResult = await mergePullRequest(owner, repo, prNumber, { checkedHeadSha: ciWaitResult.sha, issueNumber, squash: argv.squash || false, deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
+      mergeResult = await mergePullRequest(owner, repo, prNumber, { checkedHeadSha: ciWaitResult.sha, issueNumber, squash: argv.squash || false, checkMergePrerequisites: argv.checkMergePrerequisites ?? argv['check-merge-prerequisites'], deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
     }
   }
 

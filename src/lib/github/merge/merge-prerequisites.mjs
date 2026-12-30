@@ -40,16 +40,11 @@ const LINK_OPTIONAL_PATTERNS = [
 ];
 // "Do not merge before #12", "don't merge until the companion PR lands"
 const DO_NOT_MERGE_BEFORE_PATTERN = new RegExp(String.raw`\b(?:do\s+not|don'?t|never)\s+merge\b${SENTENCE_CHAR}{0,120}?\b(?:before|until)\b`, 'i');
-// Phrases too common in ordinary prose ("the result depends on the flag") to
-// count without a link: they only count when the same line names a reference.
-const LINK_REQUIRED_PATTERNS = [/\bdepends\s+on\b/i, /\bdependent\s+on\b/i, /\bblocked\s+(?:by|on)\b/i, new RegExp(String.raw`\bafter\s+${SENTENCE_CHAR}{1,160}?\s+(?:is|are|has\s+been|have\s+been|gets|get)\s+merged\b`, 'i'), /\bprerequisites?\b/i, /\brequires\s+merging\b/i];
 const NEGATION_PATTERN = /\b(?:no|not|never|without|none|nothing)\b|n't\b/i;
 
 const URL_REFERENCE = /https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(?:pull|issues)\/(\d+)\b/gi;
 const QUALIFIED_REFERENCE = /(?:^|[^\w/.-])([\w.-]+)\/([\w.-]+)#(\d+)\b/g;
 const LOCAL_REFERENCE = /(?:^|[^\w/#&])#(\d+)\b/g;
-
-const MAX_DECLARATION_LENGTH = 200;
 
 /**
  * HTML comments removed until none is left. One pass is not enough:
@@ -77,8 +72,14 @@ const proseLines = text => {
       inFence = !inFence;
       continue;
     }
-    if (inFence || /^\s*>/.test(raw)) continue;
-    const line = raw.replace(/`[^`\n]*`/g, ' ').trim();
+    if (inFence || /^\s*(?:>|[-*+]\s+\[[xX]\])/.test(raw)) continue;
+    const line = raw
+      .replace(/`[^`\n]*`/g, ' ')
+      .replace(/"[^"]*"|“[^”]*”|‘[^’]*’/g, ' ')
+      .replace(/^\s*(?:#{1,6}|[-*+]|\d+[.)])\s+(?:\[ \]\s+)?/, '')
+      .replaceAll('**', '')
+      .replace(/(?<!\w)__|__(?!\w)/g, '')
+      .trim();
     if (line) lines.push(line);
   }
   return lines;
@@ -109,25 +110,60 @@ export const extractReferences = (line, { owner, repo } = {}) => {
   return references;
 };
 
-const matchDeclaration = line => {
-  const doNotMerge = line.match(DO_NOT_MERGE_BEFORE_PATTERN);
-  if (doNotMerge) return { index: doNotMerge.index, linkRequired: false };
-  for (const [patterns, linkRequired] of [
-    [LINK_OPTIONAL_PATTERNS, false],
-    [LINK_REQUIRED_PATTERNS, true],
-  ]) {
-    for (const pattern of patterns) {
-      const match = line.match(pattern);
-      if (!match) continue;
-      // "This does not need to be merged first", "no dependencies": a negation before the phrase cancels it.
-      if (NEGATION_PATTERN.test(line.slice(0, match.index + match[0].length).replace(/\bdo not merge\b/gi, ''))) continue;
-      return { index: match.index, linkRequired };
-    }
-  }
-  return null;
-};
+// Mask URLs before splitting sentences. Link destinations determine identity,
+// even when the label names another issue. Ignore fragments on unrelated sites.
+const referenceToken = /https?:\/\/[^\s<>()[\]]+|(?<![\w/#&.-])(?:[\w.-]+\/[\w.-]+)?#[1-9]\d*\b/gi;
+const relation = /^(?:also\s+)?(?:(?:the |this )?(?:pr|mr|pull request|merge request|change|merge|it)(?: is)?\s+)?(?:depends? on|dependent on|blocked (?:by|on)|requires merging|(?:merge )?prerequisites?)\b\s*:?\s*/i;
+const orderBefore = /\b(?:(?:do not|don'?t|never) merge(?: this(?: pr| pull request)?)? (?:before|until)|merge (?:this|it)(?: pr| pull request| one)? (?:only )?after)\s+/i;
 
-const shorten = line => (line.length > MAX_DECLARATION_LENGTH ? `${line.slice(0, MAX_DECLARATION_LENGTH)}...` : line);
+function referenceList(rest) {
+  const refs = [];
+  while (rest) {
+    const match = rest.match(/^(?:the |companion |upstream |issue |pull request |pr |mr ){0,4}\(?(§\d+§)/i);
+    if (!match) break;
+    refs.push(match[1]);
+    rest = rest.slice(match[0].length);
+    const join = rest.match(/^\)?\s*(?:,\s*(?:and\s+)?|and\s+|&\s*)/i);
+    if (!join) break;
+    rest = rest.slice(join[0].length);
+  }
+  return { refs, rest };
+}
+
+function dependencies(clause) {
+  const direct = clause.match(relation);
+  if (direct) return referenceList(clause.slice(direct[0].length)).refs;
+  const order = clause.match(orderBefore);
+  if (order) return referenceList(clause.slice(order.index + order[0].length)).refs;
+  const imperative = clause.match(/^(?:please |then )?merge\s+/i);
+  if (imperative) {
+    const { refs, rest } = referenceList(clause.slice(imperative[0].length));
+    if (/^\)?\s+(?:first|before\b)/i.test(rest)) return refs;
+  }
+  const after = clause.match(/\bafter\s+/i);
+  const { refs, rest } = referenceList(after ? clause.slice(after.index + after[0].length) : clause);
+  if (after ? /^\)?\s+(?:is|are|has been|have been|gets?) merged\b/i.test(rest) : /^\)?\s+(?:(?:must|needs? to|should|has to|have to|is to) (?:be )?merged (?:first|before)|(?:is|are) (?:a )?(?:merge )?prerequisites?\b)/i.test(rest)) return refs;
+  return [];
+}
+
+function tokenize(line, context) {
+  const references = new Map();
+  const text = line
+    .replaceAll('§', ' ')
+    .replace(/!?\[[^\]\n]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, ' $1 ')
+    .replace(/<((?:https?):\/\/[^>]+)>/gi, '$1')
+    .replace(referenceToken, value => {
+      const suffix = value.match(/[.,;!?]+$/)?.[0] || '';
+      const raw = value.slice(0, value.length - suffix.length);
+      if (/^https?:/i.test(raw) && !/^https?:\/\/(?:github\.com\/[\w.-]+\/[\w.-]+\/(?:issues|pull)\/[1-9]\d*\/?(?:[?#].*)?|(?:gitlab\.com|bitbucket\.org)\/.+)$/i.test(raw)) return 'URL' + suffix;
+      const [reference] = extractReferences(raw.split('?')[0], context);
+      if (!reference || !Number.isSafeInteger(reference.number)) return 'URL' + suffix;
+      const key = '§' + references.size + '§';
+      references.set(key, { raw, reference });
+      return key + suffix;
+    });
+  return { text, references };
+}
 
 /**
  * Merge-order declarations in a text.
@@ -147,26 +183,37 @@ export const findMergePrerequisiteDeclarations = (text, { owner, repo, selfNumbe
       declarations.push({ text: 'Acceptance remains open. Verify outstanding requirements before merging.', references: [] });
       continue;
     }
-    const declaration = matchDeclaration(line);
-    if (!declaration) continue;
-    // Issue-closing lines ("Fixes #12") are never prerequisites, even when they mention one.
-    if (/^\s*(?:[-*+]\s+)?(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b/i.test(line)) continue;
-    const references = extractReferences(line, { owner, repo }).filter(ref => !isSelf(ref));
-    if (references.length === 0 && declaration.linkRequired) continue;
-    declarations.push({ text: shorten(line), references });
+    const masked = tokenize(line, { owner, repo });
+    for (const clause of masked.text.split(/(?<=[.!?;])\s+|,?\s+(?:but|and|then)\s+(?=(?:this pr |also )?(?:depends? on|blocked by|merge |prerequisite))/i)) {
+      const trimmed = clause.trim();
+      const refs = dependencies(trimmed);
+      const references = refs.map(key => masked.references.get(key).reference).filter(ref => !isSelf(ref));
+      if (!references.length) {
+        if (refs.length) continue;
+        const hold = DO_NOT_MERGE_BEFORE_PATTERN.test(trimmed) || (!NEGATION_PATTERN.test(trimmed) && LINK_OPTIONAL_PATTERNS.some(pattern => pattern.test(trimmed)));
+        if (!hold) continue;
+      }
+      declarations.push({ text: trimmed.replace(/§\d+§/g, key => masked.references.get(key).raw), references });
+    }
   }
   return declarations;
 };
 
+const latestSummaryRow = comments => (Array.isArray(comments) ? comments : []).findLast(comment => isAutomatedWorkingSessionSummaryComment(comment?.body) || String(comment?.body || '').includes(`## ${WORKING_SESSION_SUMMARY_MARKER}`));
+
 /** The body of the latest working session summary comment, or ''. */
 export const latestSessionSummary = comments => {
-  const summaries = (Array.isArray(comments) ? comments : []).filter(comment => isAutomatedWorkingSessionSummaryComment(comment?.body) || String(comment?.body || '').includes(`## ${WORKING_SESSION_SUMMARY_MARKER}`));
-  return summaries.length > 0 ? String(summaries[summaries.length - 1].body || '') : '';
+  return latestSummaryRow(comments)?.body || '';
 };
 
-const readJson = async (commandRunner, run) => {
+const readJson = async (commandRunner, path, paginate = false) => {
   try {
-    const result = await run(commandRunner);
+    if (!commandRunner) {
+      // The shared merge boundary uses the same routed, rate-limited reads as the issue gate.
+      const { ghJson, runLinkGh } = await import('../issues/issue-link-verification.mjs');
+      return await ghJson(runLinkGh, ['api', path, ...(paginate ? ['--paginate', '--slurp'] : [])]);
+    }
+    const result = paginate ? await commandRunner`gh api ${path} --paginate --slurp` : await commandRunner`gh api ${path}`;
     if (result?.code !== 0) return null;
     return JSON.parse(result.stdout.toString() || 'null');
   } catch {
@@ -177,13 +224,14 @@ const readJson = async (commandRunner, run) => {
 /** State of a referenced pull request or issue: `{ kind, state, resolved, url, title }`. */
 export const checkReferenceState = async (reference, commandRunner) => {
   const pull = reference.type === 'pull';
-  const data = pull ? await readJson(commandRunner, run => run`gh api repos/${reference.owner}/${reference.repo}/pulls/${reference.number}`) : await readJson(commandRunner, run => run`gh api repos/${reference.owner}/${reference.repo}/issues/${reference.number}`);
+  const data = await readJson(commandRunner, `repos/${reference.owner}/${reference.repo}/${pull ? 'pulls' : 'issues'}/${reference.number}`);
   const fallbackUrl = (pull ? pullUrlFor : hostingIssueUrl)(reference.owner, reference.repo, reference.number);
-  if (!data || typeof data !== 'object') return { ...reference, kind: 'unknown', state: 'unknown', resolved: false, url: fallbackUrl, title: null };
+  if (!data || typeof data !== 'object' || data.errors || data.error || data.message || (data.number != null && data.number !== reference.number) || !['open', 'closed', 'merged'].includes(data.state)) return { ...reference, kind: 'unknown', state: 'unknown', resolved: false, url: fallbackUrl, title: null };
   const isPullRequest = pull || Boolean(data.pull_request);
-  const merged = Boolean(data.pull_request?.merged_at || (pull && data.merged_at));
+  const mergedAt = data.pull_request?.merged_at || (pull && data.merged_at);
+  const merged = typeof mergedAt === 'string' && Number.isFinite(Date.parse(mergedAt)) && data.state !== 'open';
   const state = isPullRequest ? (merged ? 'merged' : data.state) : data.state;
-  return { ...reference, kind: isPullRequest ? 'pull request' : 'issue', state: state || 'unknown', resolved: isPullRequest ? merged : data.state === 'closed', url: data.html_url || fallbackUrl, title: data.title || null };
+  return { ...reference, kind: isPullRequest ? 'pull request' : 'issue', state: state || 'unknown', resolved: isPullRequest ? merged : data.state === 'closed', url: (isPullRequest ? pullUrlFor : hostingIssueUrl)(reference.owner, reference.repo, reference.number), title: data.title || null };
 };
 
 /**
@@ -192,21 +240,24 @@ export const checkReferenceState = async (reference, commandRunner) => {
  * @returns {Promise<{ ok: boolean, prerequisites: Array, unresolved: Array }>} each prerequisite is
  *   `{ source, text, references: Array<{ ...state }>, resolved }`.
  */
-export const checkMergePrerequisites = async ({ owner, repo, prNumber, issueNumber, commandRunner }) => {
+export const checkMergePrerequisites = async ({ owner, repo, prNumber, issueNumber, commandRunner, snapshot }) => {
   const context = { owner, repo, selfNumbers: [prNumber, issueNumber] };
-  const pullRequest = await readJson(commandRunner, run => run`gh api repos/${owner}/${repo}/pulls/${prNumber}`);
-  const pages = await readJson(commandRunner, run => run`gh api ${conversationPath(owner, repo, prNumber)} --paginate --slurp`);
-  const comments = Array.isArray(pages) && pages.every(Array.isArray) ? pages.flat() : null;
-  const ok = typeof pullRequest?.body === 'string' || pullRequest?.body === null;
+  const pullRequest = snapshot?.pr ?? (await readJson(commandRunner, `repos/${owner}/${repo}/pulls/${prNumber}`));
+  const pages = await readJson(commandRunner, conversationPath(owner, repo, prNumber), true);
+  const comments = Array.isArray(pages) && pages.length && pages.every(page => Array.isArray(page) && page.every(row => typeof row?.body === 'string' && !row.errors && !row.error)) ? pages.flat() : null;
+  const ok = !!pullRequest && !pullRequest.errors && !pullRequest.error && (pullRequest.number == null || pullRequest.number === Number(prNumber)) && (typeof pullRequest.body === 'string' || pullRequest.body === null);
 
+  const summary = latestSummaryRow(comments);
+  const sourceUrl = pullUrlFor(owner, repo, prNumber);
+  const anchor = { github: 'issuecomment-', gitlab: 'note_', bitbucket: 'comment-' }[currentHost().name];
   const sources = [
-    { source: 'pull request description', text: pullRequest?.body || '' },
-    { source: 'working session summary', text: latestSessionSummary(comments) },
+    { source: 'pull request description', sourceUrl, text: pullRequest?.body || '' },
+    { source: 'working session summary', sourceUrl: anchor && /^[1-9]\d*$/.test(summary?.id) ? sourceUrl + '#' + anchor + summary.id : sourceUrl, text: summary?.body || '' },
   ];
   const prerequisites = [];
   if (!ok || !comments) prerequisites.push({ source: !ok ? 'pull request description' : 'working session summary', text: 'Acceptance could not be checked. Retry the GitHub lookup.', references: [], resolved: false });
   const stateCache = new Map();
-  for (const { source, text } of sources) {
+  for (const { source, text, sourceUrl: link } of sources) {
     for (const declaration of findMergePrerequisiteDeclarations(text, context)) {
       const references = [];
       for (const reference of declaration.references) {
@@ -216,7 +267,7 @@ export const checkMergePrerequisites = async ({ owner, repo, prNumber, issueNumb
       }
       // A declaration without a link cannot be checked: a human has to confirm it.
       const resolved = references.length > 0 && references.every(reference => reference.resolved);
-      prerequisites.push({ source, text: declaration.text, references, resolved });
+      prerequisites.push({ source, text: declaration.text, references, resolved, sourceUrl: link });
     }
   }
   return { ok: ok && Boolean(comments), prerequisites, unresolved: prerequisites.filter(prerequisite => !prerequisite.resolved) };
@@ -224,13 +275,34 @@ export const checkMergePrerequisites = async ({ owner, repo, prNumber, issueNumb
 
 const describeReference = reference => `[${reference.owner}/${reference.repo}#${reference.number}](${reference.url}) is ${reference.state === 'unknown' ? 'in an unknown state (it could not be read)' : reference.state === 'merged' ? 'merged' : reference.kind === 'pull request' ? `${reference.state} and not merged` : reference.state}`;
 
-/** Markdown list items naming each unsatisfied prerequisite. */
+// Never copy a partial Markdown construct into a status. Keep canonical links
+// outside the bounded, single-line excerpt and truncate by Unicode code point.
+export function evidenceText(value) {
+  const chars = Array.from(
+    String(value)
+      .replace(/https?:\/\/[^\s)]+/gi, '[link]')
+      .replace(/\s+/gu, ' ')
+      .trim()
+  );
+  return (chars.length > 180 ? chars.slice(0, 180).join('') + '…' : chars.join('')).replace(/[&<>\\*`_[\]~|@]/gu, c => '&#' + c.codePointAt(0) + ';').replace(/:\/\//g, '&#58;//');
+}
+
 export const formatPrerequisitesForComment = prerequisites =>
   (prerequisites || []).map(prerequisite => {
     const open = prerequisite.references.filter(reference => !reference.resolved);
-    const detail = open.length > 0 ? open.map(describeReference).join('; ') : 'no link to check, so confirm it manually';
-    return `- Declared in the ${prerequisite.source}: "${prerequisite.text}" — ${detail}`;
+    const detail = open.length > 0 ? open.map(describeReference).join(', ') : 'no link to check, so confirm it manually';
+    const link = prerequisite.sourceUrl ? ` ([source](${prerequisite.sourceUrl}))` : '';
+    return `- Declared in the ${prerequisite.source}: "${evidenceText(prerequisite.text)}" — ${detail}${link}`;
   });
+
+export function prerequisiteHold(result) {
+  if (!result?.ok) return { reason: 'merge_prerequisite_unverified', title: 'Merge prerequisites', message: 'Merge prerequisites could not be verified.', resolution: 'Check access to the description and session summaries, then retry.', items: [] };
+  const count = result.unresolved.length;
+  if (!count) return null;
+  return { reason: 'merge_prerequisite', title: 'Merge prerequisites', message: count === 1 ? '1 declared merge prerequisite is unmet.' : `${count} declared merge prerequisites are unmet.`, resolution: 'Resolve the declared dependencies or correct the declaration, then retry.', items: formatPrerequisitesForComment(result.unresolved) };
+}
+
+export const asMergeBlocker = ({ reason, message, resolution, items }) => ({ reason, message, resolution, details: items.map(line => line.replace(/^- /, '')) });
 
 export default {
   stripHtmlComments,

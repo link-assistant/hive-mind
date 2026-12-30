@@ -210,7 +210,7 @@ const runWatchLoop = async (params, watch) => {
     // Issue #2144: issue-scoped problems (closed / deleted linked issue) never
     // stop this loop. They are carried to the merge decision below.
     // For auto-merge the closing-reference check refreshes the issue after CI.
-    const issueMergeBlockers = terminalState.mergeBlockers.filter(blocker => !isAutoMerge || blocker.reason !== 'issue_closed');
+    const issueMergeBlockers = terminalState.mergeBlockers.filter(blocker => !isAutoMerge || !['issue_closed', 'issue_unavailable'].includes(blocker.reason));
     if (issueMergeBlockers.length > 0 && iteration === 1) {
       for (const blocker of issueMergeBlockers) {
         await log(formatAligned('⚠️', 'Linked issue:', `${blocker.message} Continuing to make the pull request mergeable.`, 2), { level: 'warning' });
@@ -433,7 +433,7 @@ const runWatchLoop = async (params, watch) => {
             continue;
           }
         }
-        await log(formatAligned('✅', 'PR IS MERGEABLE!', ''));
+        await log(formatAligned('✅', 'Provider checks complete. Checking merge policy.', ''));
         // Issue #4082: threads the AI left unresolved and unmet merge prerequisites hold "Ready to merge" back.
         // Issue #4081: so do review-app findings the AI was given and did not clear.
         const holds = await reviewGate.collectHolds(threadState, botState);
@@ -453,7 +453,7 @@ const runWatchLoop = async (params, watch) => {
           if (deleteAfterMerge) {
             await log(formatAligned('', 'Branch cleanup:', 'will delete branch after successful merge', 2));
           }
-          const mergeResult = await mergePullRequest(owner, repo, prNumber, { checkedHeadSha, issueNumber, squash: argv.squash || false, deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
+          const mergeResult = await mergePullRequest(owner, repo, prNumber, { checkedHeadSha, issueNumber, squash: argv.squash || false, checkMergePrerequisites: argv.checkMergePrerequisites ?? argv['check-merge-prerequisites'], deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
 
           if (mergeResult.unverified) return { success: false, reason: 'merge_unverified', error: mergeResult.error, latestSessionId, latestAnthropicCost };
           if (mergeResult.success) {

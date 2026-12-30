@@ -10,7 +10,7 @@ if (args[0] === 'pr' && args[1] === 'merge') {
   console.log('fixture merge');
   if (responses.lostReply) process.exitCode = 1;
 } else if (args[0] === 'pr' && args[1] === 'view') {
-  const pr = responses['repos/link-assistant/agent/pulls/' + args[2]];
+  const pr = responses['repos/' + args[args.indexOf('--repo') + 1] + '/pulls/' + args[2]];
   console.log(JSON.stringify({ number: Number(args[2]), state: 'MERGED', baseRefName: pr.base.ref, headRefOid: pr.head.sha, mergeCommit: { oid: 'b'.repeat(40) }, ...responses.readback }));
 } else if (args[0] === 'api' && Object.hasOwn(responses, args[1])) {
   console.log(JSON.stringify(responses[args[1]]));

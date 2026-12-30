@@ -309,7 +309,7 @@ test('watch loop wiring: review app findings block "Ready to merge", and pending
   const source = await readFile(new URL('../src/lib/github/merge/auto-merge.mjs', import.meta.url), 'utf8');
   assert.match(source, /!hasNewReviewThreads && !hasNewReviewBotFindings &&/);
   const waitIndex = source.indexOf("'Waiting for review bots:'");
-  assert.ok(waitIndex > 0 && waitIndex < source.indexOf("'PR IS MERGEABLE!'"), 'the wait comes before "Ready to merge" and auto-merge');
+  assert.ok(waitIndex > 0 && waitIndex < source.indexOf("'Provider checks complete. Checking merge policy.'"), 'the wait comes before "Ready to merge" and auto-merge');
   assert.match(source, /reviewGate\.collectHolds\(threadState, botState\)/);
   assert.match(source, /reviewBots: reviewGate\.options\.reviewBots/);
   assert.match(source, /reviewGate\.restartReasons\(threadState, botState\)/);

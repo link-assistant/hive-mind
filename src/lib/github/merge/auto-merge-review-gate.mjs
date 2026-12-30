@@ -23,15 +23,13 @@
  *      unresolved findings, the AI is restarted with them; findings the AI
  *      already received hold "Ready to merge" back and are named.
  *
- * Every GitHub read here fails open: when the state cannot be read, nothing is
- * held back, because the other merge checks still apply and a broken probe
- * must not stall a ready pull request forever.
+ * Unverified prerequisites hold the merge until a complete read succeeds.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/4082
  */
 
 import { buildUnresolvedReviewThreadLines, createReviewThreadTracker, fetchUnresolvedReviewThreads, formatThreadsForComment } from '../reviews/review-threads.mjs';
-import { checkMergePrerequisites, formatPrerequisitesForComment } from './merge-prerequisites.mjs';
+import { checkMergePrerequisites, prerequisiteHold, asMergeBlocker } from './merge-prerequisites.mjs';
 import { normalizeReviewWindowMinutes } from '../reviews/review-bots-options.mjs';
 import { READY_FOR_REVIEW_MARKER } from '../comments/tool-comments.mjs';
 import { REVIEW_BOTS_START_GRACE_MINUTES, buildReviewBotFindingLines, createReviewBotFindingsTracker, createReviewBotMatcher, evaluateReviewBotActivity, fetchReviewBotActivity, formatReviewBotFindingsForComment, parseReviewBotsOption } from '../reviews/review-bots.mjs';
@@ -59,7 +57,7 @@ export const resolveReviewGateOptions = argv => ({
 export const buildReadyForReviewBlockedComment = ({ holds, ciLine }) => {
   const sections = holds.map(hold => `**${hold.title}:**\n${hold.items.join('\n')}${hold.resolution ? `\n\n${hold.resolution}` : ''}`);
   const names = holds.map(hold => hold.title.toLowerCase()).join(' and ');
-  return `${READY_FOR_REVIEW_BLOCKED_SIGNATURE} ${names}\n\nCI and mergeability checks passed, but this pull request should not be merged yet:\n${ciLine}\n- No merge conflicts\n- No uncommitted changes\n\n${sections.join('\n\n')}`;
+  return `${READY_FOR_REVIEW_BLOCKED_SIGNATURE} ${names}\n\nProvider checks and merge policy are evaluated separately. Resolve the holds below before merging.\n${ciLine}\n- No merge conflicts\n- No uncommitted changes\n\n${sections.join('\n\n')}`;
 };
 
 /**
@@ -171,7 +169,7 @@ export const createReviewGate = ({ owner, repo, prNumber, issueNumber, commandRu
         holds.push({
           reason: 'unresolved_review_threads',
           title: 'Unresolved review threads',
-          message: `${leftOpen.length} review thread(s) are still unresolved after the AI was given them.`,
+          message: `${leftOpen.length} review ${leftOpen.length === 1 ? 'thread is' : 'threads are'} still unresolved after the AI was given them.`,
           resolution: 'Fix each finding and resolve its thread, or reply why it does not apply and resolve it. A new comment or review restarts the AI.',
           items: formatThreadsForComment(leftOpen),
         });
@@ -181,26 +179,20 @@ export const createReviewGate = ({ owner, repo, prNumber, issueNumber, commandRu
         holds.push({
           reason: 'review_bot_findings',
           title: 'Review bot findings',
-          message: `${botFindingsLeft.length} review bot summary(ies) still report unresolved findings for the head commit after the AI was given them.`,
+          message: `${botFindingsLeft.length} review bot ${botFindingsLeft.length === 1 ? 'summary still reports' : 'summaries still report'} unresolved findings for the head commit after the AI was given them.`,
           resolution: 'Address each finding (fix it, or reply with evidence why it does not apply) and push, so the review bot reviews the new head commit. A new comment or review restarts the AI.',
           items: formatReviewBotFindingsForComment(botFindingsLeft),
         });
       }
       if (options.prerequisitesEnabled) {
         try {
-          const result = await checkMergePrerequisites({ owner, repo, prNumber, issueNumber, commandRunner });
-          if (result.unresolved.length > 0) {
-            await log(formatAligned('🔗', 'Merge prerequisites:', `${result.unresolved.length} declared and not yet met`, 2), { level: 'warning' });
-            holds.push({
-              reason: 'merge_prerequisite',
-              title: 'Merge prerequisites',
-              message: `${result.unresolved.length} declared merge prerequisite(s) are not met yet.`,
-              resolution: 'Merge or close the prerequisites first (or remove the declaration if it no longer applies), then merge this pull request.',
-              items: formatPrerequisitesForComment(result.unresolved),
-            });
+          const hold = prerequisiteHold(await checkMergePrerequisites({ owner, repo, prNumber, issueNumber, commandRunner }));
+          if (hold) {
+            holds.push(hold);
+            await log(formatAligned('🔗', 'Merge prerequisites:', hold.message, 2), { level: 'warning' });
           }
-        } catch (error) {
-          await log(formatAligned('⚠️', 'Merge prerequisites:', `could not be checked (${error?.message || error})`, 2), { level: 'warning' });
+        } catch {
+          holds.push(prerequisiteHold(null));
         }
       }
       return holds;
@@ -208,7 +200,7 @@ export const createReviewGate = ({ owner, repo, prNumber, issueNumber, commandRu
 
     /** Holds as auto-merge blockers (`reportAutoMergeBlockedByIssue` format). */
     holdsAsMergeBlockers(holds) {
-      return holds.map(hold => ({ reason: hold.reason, message: `${hold.message}\n${hold.items.join('\n')}`, resolution: hold.resolution }));
+      return holds.map(asMergeBlocker);
     },
 
     /**

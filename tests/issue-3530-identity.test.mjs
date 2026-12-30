@@ -29,3 +29,67 @@ test('a shared UUID is displayed once, without the superseded aliases', () => {
     assert.ok(!message.includes(previous), message);
   }
 });
+
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { solveLockDirectory } from '../src/recovery/ownership.mjs';
+import { claimClaudeId, recordAgentId, linkAgentId } from '../src/recovery/identity.mjs';
+import { startClaudeNativeCommand } from '../src/lib/agents/claude/runtime/command-builder.mjs';
+
+async function fixture(t) {
+  const homeDir = await mkdtemp(join(tmpdir(), 'identity-'));
+  t.after(() => rm(homeDir, { recursive: true, force: true }));
+  return { homeDir, env: { HIVE_MIND_PARENT_SESSION_ID: sessionId, HIVE_MIND_SOLVE_LOCKS: solveLockDirectory(homeDir) } };
+}
+test('only the initial Claude process can claim an isolated UUID, including after a restart', async t => {
+  const { env } = await fixture(t);
+  assert.equal(await claimClaudeId({ resume: previous, env }), null);
+  assert.equal(await claimClaudeId({ env: { ...env, HIVE_MIND_KILL_RECOVERY: '1' } }), null);
+  const claims = await Promise.all([claimClaudeId({ env }), claimClaudeId({ env })]);
+  assert.deepEqual(claims.filter(Boolean), [sessionId]);
+  assert.equal(await claimClaudeId({ env }), null);
+  for (const streamingInput of [true, false]) {
+    const run = resume =>
+      startClaudeNativeCommand({
+        $:
+          () =>
+          (parts, ...values) =>
+            parts
+              .flatMap((part, i) => [part, values[i]])
+              .flat()
+              .join(' '),
+        initialSessionId: sessionId,
+        command: 'claude',
+        streamingInput,
+        resume,
+      });
+    assert.match(run(null), new RegExp('--session-id ' + sessionId));
+    assert.doesNotMatch(run(previous), /--session-id/);
+    assert.ok(run(previous).includes(previous));
+  }
+});
+test('link a native Codex thread only to its verified launcher execution, retrying a lost receipt', async t => {
+  const { env, homeDir } = await fixture(t);
+  const info = { executionUuid: sessionId, sessionId };
+  const calls = [];
+  const options = {
+    homeDir,
+    renameAgent: async (...args) => {
+      calls.push(args);
+      if (calls.length === 1) throw new Error('lost reply');
+      return true;
+    },
+  };
+  await recordAgentId('--bad', { env });
+  await linkAgentId(info, sessionId, options);
+  await recordAgentId(previous, { env });
+  await linkAgentId(info, previous, options);
+  await linkAgentId({ ...info, sessionId: previous }, sessionId, options);
+  assert.deepEqual(calls, []);
+  for (let i = 0; i < 3; i++) await linkAgentId(info, sessionId, options);
+  assert.deepEqual(calls, [
+    [sessionId, previous],
+    [sessionId, previous],
+  ]);
+});

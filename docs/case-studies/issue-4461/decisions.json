@@ -145,8 +145,8 @@
     "test": "tests/issue-3533-host-interruption.test.mjs"
   },
   "src/lib/docker/isolation/index.mjs": {
-    "digest": "227da2b966faddf27d2a4e13",
-    "reason": "Keep failed resource updates fatal. Pass a shared execution ID and continuation only on start versions with collision refusal and a retrievable log chain.",
+    "digest": "753ea43d11e33bf315daf062",
+    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history.",
     "test": "tests/issue-3530-identity.test.mjs"
   },
   "src/lib/docker/isolation/inventory.mjs": {
@@ -275,6 +275,11 @@
     "digest": "3f70697c5cfa89345ab2fa3b",
     "reason": "Allow a delayed preflight to hand off only its own lease. Never replay an ambiguous launch. Bind each target to a unique local receipt so restoring or cancelling a sibling cannot replace its reservation.",
     "test": "tests/issue-4461-intake.test.mjs"
+  },
+  "src/recovery/identity.mjs": {
+    "digest": "03080fefdf53e1ec8d849a27",
+    "reason": "Claim Claude IDs once, check matching execution before naming a native conversation, and retain the stable handle on failure or malformed data. Launcher retries are idempotent.",
+    "test": "tests/issue-3530-identity.test.mjs"
   },
   "src/recovery/oom.mjs": {
     "digest": "9ab8bfe3167e8ef5181d42d0",

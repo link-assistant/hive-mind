@@ -87,6 +87,7 @@ const DEFAULT_HOST_DOCKER_SOCK = '/var/run/host-docker.sock';
 const DOCKER_ISOLATION_SHELL = 'sh';
 // Free-space floor (GiB) below which the preflight warns that an impending isolation-image pull may fail with `no space left on device`. The Hive Mind isolation images are well over 30 GB extracted, so a host/nested daemon with less headroom than this cannot safely pull one. Diagnostic only — never blocks startup. See issue #1914.
 const DOCKER_ISOLATION_LOW_DISK_GIB = 40;
+import { trackingArgs } from '../../../recovery/identity.mjs';
 import { performance } from 'node:perf_hooks';
 import { dockerLaunchGate } from './gate-control.mjs';
 import { preparationFailure, gatedFailure, startupClock, buildDockerStartGatePath, buildDockerStartGatedCommand } from './start-gate.mjs';
@@ -303,17 +304,6 @@ export async function prepareDockerIsolationStart(command, args, options) {
   startArgs.push(...trackingArgs(options), '--detached', '--session', sessionId, '--', buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed: true, token: options.setupToken, globalGitConfig: gitConfig.global }));
   return { startArgs, gitConfig, providerProjection, launchEnv, mountTargets: resolvedMounts.map(mount => mount.target) };
 }
-// Before 0.38 an explicit ID could truncate the previous log. A fresh
-// container gets a new UUID and links its logs through the launcher store.
-// In-place resumes already append to the original execution.
-function trackingArgs({ startVersion, sessionId, previousExecutionUuid }) {
-  const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-  if (!uuid.test(sessionId) || !/^(?:[1-9]\d*\.|0\.(?:3[89]|[4-9]\d|\d{3,})\.)/.test(startVersion)) return [];
-  const args = ['--session-id', sessionId];
-  if (uuid.test(previousExecutionUuid) && previousExecutionUuid !== sessionId) args.push('--continues', previousExecutionUuid);
-  return args;
-}
-
 export async function buildDockerIsolationStartArgs(command, args = [], options = {}) {
   const { startArgs } = await prepareDockerIsolationStart(command, args, options);
   return startArgs;
@@ -620,6 +610,7 @@ export async function executeWithIsolation(command, args, options = {}) {
     }
   }
   const startEnv = backend === 'docker' ? { ...process.env, ...dockerStart.launchEnv } : { ...process.env, HIVE_MIND_SOLVE_SESSION: sessionId, HIVE_MIND_SOLVE_ROOT: options.rootSessionName || sessionId };
+  if (backend !== 'docker' && ['solve', 'fix', 'task'].includes(command)) startEnv.HIVE_MIND_SOLVE_LOCKS = (await import('../../../recovery/ownership.mjs')).solveLockDirectory(options.homeDir);
   prepareMark('mounts');
   // The gate starts with the detached launch. Include preparation in the
   // timeline without charging it against the wrapper's deadline.

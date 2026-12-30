@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { recordAgentId } from '../../../recovery/identity.mjs';
 import { captureFailureTrace } from '../codex/failure-trace.mjs';
 import { describeAgentLimit } from '../codex/agent-limit-log.mjs';
 import { supportsCodexFlags, nativeCodexFlags, reasoningFlags, tierFlags } from '../codex/cli-flags.mjs';
@@ -898,6 +899,7 @@ const runTask = async (params, taskEnv) => {
           if (codexJsonState.sessionId && codexJsonState.sessionId !== sessionId) {
             sessionId = codexJsonState.sessionId;
             await log(`📌 Session ID: ${sessionId}`);
+            await recordAgentId(sessionId, { log });
           }
           if (codexJsonState.resultSummary) {
             lastTextContent = codexJsonState.resultSummary;
@@ -945,6 +947,7 @@ const runTask = async (params, taskEnv) => {
       if (codexJsonState.sessionId && codexJsonState.sessionId !== sessionId) {
         sessionId = codexJsonState.sessionId;
         await log(`📌 Session ID: ${sessionId}`);
+        await recordAgentId(sessionId, { log });
       }
       if (codexJsonState.resultSummary) {
         lastTextContent = codexJsonState.resultSummary;

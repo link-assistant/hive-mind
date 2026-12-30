@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { claimClaudeId, recordAgentId } from '../../../recovery/identity.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { claudeThinkingLabel, recordThinking } from '../effective-thinking.mjs';
 import { runAutonomousTask } from '../../cli/tasks/autonomous-task.mjs';
@@ -147,7 +148,6 @@ export const executeClaude = async params => {
       feedbackLines,
       claudePath,
       $,
-      // For interactive mode
       owner,
       repo,
       prNumber,
@@ -158,12 +158,10 @@ export const executeClaude = async params => {
     })
   );
 };
-// Separate cost/session accounting keeps this runner within the file-size cap (issues #1710, #2175).
 import { calculateModelCost } from '../claude/runtime/cost.mjs';
 export { calculateModelCost };
 import { calculateSessionTokens } from '../claude/runtime/session-tokens.mjs';
 export { calculateSessionTokens };
-// Extracted to lib/agents/claude/runtime/stderr.mjs (Issue #477, #1337)
 import { isStderrError, createClaudeStderrObserver } from '../claude/runtime/stderr.mjs';
 import { checkForUncommittedChanges } from '../claude/runtime/uncommitted-changes.mjs';
 import { logFinalPrompts } from '../../logging/prompt-log.mjs'; // PR #4083 feedback: full final prompts in every log
@@ -188,7 +186,6 @@ const runTask = async (params, taskEnv) => {
     claudePath,
     waitForRetryDelay = waitWithCountdown,
     $, // Add command-stream $ to params
-    // For interactive mode
     owner,
     repo,
     prNumber,
@@ -345,6 +342,7 @@ const runTask = async (params, taskEnv) => {
     // the primary each turn. Only for plain `--model` runs with a distinct fallback.
     const mappedFallbackModel = argv.fallbackModel ? await resolveClaudeModelForExecution(argv.fallbackModel, { useRouter, log }) : undefined;
     const useClaudeFallbackModel = !resolvedPlanModel && mappedFallbackModel && mappedFallbackModel !== effectiveModel;
+    const initialSessionId = isPrepareOnly(argv) ? null : await claimClaudeId({ resume: argv.resume, log });
     let claudeArgs = `--output-format stream-json --verbose --dangerously-skip-permissions --model ${effectiveModel}`;
     if (useClaudeFallbackModel) claudeArgs += ` --fallback-model ${mappedFallbackModel}`;
     let queuedFeedback = [];
@@ -367,6 +365,7 @@ const runTask = async (params, taskEnv) => {
     const claudeWorkLanguage = await import('../../i18n/i18n.mjs').then(i18n => i18n.getWorkLocale?.() ?? null).catch(() => null);
     await ensureClaudeQuietConfig({ log, workLanguage: claudeWorkLanguage });
     const { mcpConfigPath, disallowedToolsList } = await resolveClaudeSessionToolFlags({ argv, log, fallbackBuildMcpConfigWithoutPlaywright: buildMcpConfigWithoutPlaywright, projectDir: tempDir });
+    if (initialSessionId) claudeArgs += ' --session-id ' + initialSessionId;
     if (mcpConfigPath) claudeArgs += ` --strict-mcp-config --mcp-config "${mcpConfigPath}"`;
     const { args: repositoryPluginArgs } = await resolveRepositoryClaudePluginArgs({ projectDir: tempDir, log }); // Issue #3785: repository plugins, this session only
     for (let i = 1; i < repositoryPluginArgs.length; i += 2) claudeArgs += ` --plugin-dir "${repositoryPluginArgs[i]}"`;
@@ -427,7 +426,7 @@ const runTask = async (params, taskEnv) => {
       await assertAdmittedClaudeAuth({ env: { ...process.env, ...claudeEnv } });
       routerGuardEnv = { ...process.env, ...claudeEnv };
       assertRouterTaskAuthentication({ tool: argv.tool || 'claude', cwd: tempDir, env: routerGuardEnv });
-      execCommand = startClaudeNativeCommand({ $, tempDir, claudeEnv, command: toolInvocation.command, resume: argv.resume, streamingInput, effectiveModel, fallbackModelArgs, mcpDisableArgs, disallowedToolsArgs, promptForAttempt, systemPrompt });
+      execCommand = startClaudeNativeCommand({ $, tempDir, claudeEnv, command: toolInvocation.command, resume: argv.resume, initialSessionId, streamingInput, effectiveModel, fallbackModelArgs, mcpDisableArgs, disallowedToolsArgs, promptForAttempt, systemPrompt });
       routerStream = streamWithRouterAuthenticationGuard({ command: execCommand, tool: argv.tool || 'claude', env: routerGuardEnv, cwd: tempDir, log });
       if (streamingInput) {
         await attachStreamingInput(bidirectionalHandler, execCommand, promptForAttempt, log, !!argv.verbose);
@@ -663,6 +662,7 @@ const runTask = async (params, taskEnv) => {
               if (!sessionId && data.session_id) {
                 sessionId = data.session_id;
                 await log(`📌 Session ID: ${sessionId}`);
+                await recordAgentId(sessionId, { log });
                 // Issue #2160: shared implementation, so restart/watch iterations rename their
                 // logs too and a caller that forgets the accessors gets a named reason.
                 const renameResult = await renameLogToSessionId({ sessionId, getLogFile, setLogFile, log });

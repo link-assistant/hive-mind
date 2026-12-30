@@ -77,3 +77,69 @@ test('planner lookup rejects directories and interrupted probes before execution
   assert.equal(await lookup(process.execPath, 'SIGTERM'), null);
   assert.equal(await lookup(process.execPath), process.execPath);
 });
+
+import { refreshTaskImage, readTaskImageDigest, resetTaskImageRefreshCache, TASK_IMAGE_PULL_POLICY_ENV } from '../src/lib/cli/tasks/image-refresh.mjs';
+
+const image = 'org/task:latest';
+const digest = 'sha256:' + 'b'.repeat(64);
+const localId = 'sha256:' + 'a'.repeat(64);
+const inspected = { code: 0, stdout: localId + '\tother/task@' + localId + ',docker.io/org/task@' + digest + '\n' };
+
+test('image provenance rejects interrupted or ambiguous inspections and selects only matching registry digests', async () => {
+  const read = (result, reference = image) => readTaskImageDigest({ image: reference, run: async () => result });
+  assert.deepEqual(await read(inspected), { digest, source: 'repository' });
+  for (const result of [
+    { ...inspected, signal: 'SIGTERM' },
+    { ...inspected, stdout: inspected.stdout.repeat(2) },
+  ])
+    assert.equal((await read(result)).digest, null);
+  assert.deepEqual(await read(inspected, 'registry.example:443/org/task'), { digest: localId, source: 'image-id' });
+  const many = { ...inspected, stdout: localId + '\torg/task@' + localId + ',org/task@' + digest };
+  assert.equal((await read(many)).source, 'image-id');
+  assert.equal((await read(many, 'org/task@' + digest)).digest, digest);
+});
+
+test('a signalled or denied pull cannot suppress a later refresh or expose credentials', async () => {
+  resetTaskImageRefreshCache();
+  const log = [];
+  let pulls = 0;
+  const run = async ([command]) => {
+    if (command !== 'pull') return inspected;
+    pulls++;
+    if (pulls === 1) return { code: 0, signal: 'SIGTERM' };
+    if (pulls === 2) throw new Error('unauthorized Authorization: Bearer private-canary-token');
+    return { code: 0 };
+  };
+  const refresh = () => refreshTaskImage({ image, env: {}, run, log: line => log.push(line) });
+  const interrupted = await refresh();
+  assert.equal(interrupted.pulled, false);
+  assert.match(interrupted.error, /SIGTERM/);
+  const denied = await refresh();
+  assert.match(denied.error, /unauthorized/);
+  assert.doesNotMatch([denied.error, ...log].join(' '), /private-canary/);
+  assert.equal((await refresh()).pulled, true);
+  await refresh();
+  assert.equal(pulls, 3);
+});
+
+test('cached provenance tracks local retags, deploy expectations and policy changes', async () => {
+  resetTaskImageRefreshCache();
+  let current = inspected;
+  let pulls = 0;
+  const run = async ([command]) => {
+    if (command !== 'pull') return current;
+    pulls++;
+    return { code: 0 };
+  };
+  const refresh = env => refreshTaskImage({ image, env, run });
+  await refresh({});
+  current = { code: 0, stdout: digest + '\t' };
+  assert.equal((await refresh({ [TASK_IMAGE_PULL_POLICY_ENV]: 'never' })).digest, digest);
+  const mismatch = await refresh({ HIVE_MIND_DOCKER_ISOLATION_IMAGE: image, HIVE_MIND_DOCKER_ISOLATION_IMAGE_ID: localId });
+  assert.match(mismatch.error, /deploy/);
+  assert.equal(pulls, 2);
+  current = { code: 1, stderr: 'access denied' };
+  const unknown = await refresh({});
+  assert.match(unknown.error, /denied/);
+  assert.equal(unknown.digest, null);
+});

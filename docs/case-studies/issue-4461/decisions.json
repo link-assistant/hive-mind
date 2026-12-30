@@ -1168,6 +1168,11 @@
     "reason": "The task fixture generator clamps invalid draws to its supported pool. The pinned base matches Dockerfile. tests/task-image-languages-2247.test.mjs checks the list and experiments/verify-task-image-hello-world.sh provides a live image probe. The local pool check cannot certify a deployed toolchain.",
     "test": "tests/issue-4461-task-controls.test.mjs"
   },
+  "src/lib/cli/tasks/image-refresh.mjs": {
+    "digest": "53028d0db1c1ff43bb953528",
+    "reason": "Docker image refresh is advisory. Inspect on every launch, identify a single matching repository digest or the local image ID, and expose sanitized failures or deployment drift. Only reuse verified pulls under unchanged policy, runner and deployment ID. Detached pulls can outlive the wait. The next launch retries after a failed refresh.",
+    "test": "tests/issue-4461-task-controls.test.mjs"
+  },
   "src/lib/cli/tasks/launch-failure.mjs": {
     "digest": "4844fc20d4c5d2e9e32ef0dc",
     "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Allow the historical copy stage through the same bounded evidence projection as current preparation stages. Do not surface unrecognized stage text from persisted launch history. Reconstruct only allowlisted Codex wait diagnostics and safe nonnegative timings from manager records and legacy reasons.",
@@ -1249,8 +1254,8 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/index.mjs": {
-    "digest": "70255bbf70c19db536c732ad",
-    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures.",
+    "digest": "021eb3c2996a1bb312647982",
+    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure.",
     "test": "tests/issue-4461-history-queue.test.mjs"
   },
   "src/lib/docker/isolation/inventory.mjs": {

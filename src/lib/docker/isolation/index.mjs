@@ -472,6 +472,7 @@ export async function executeWithIsolation(command, args, options = {}) {
     // Validate against the same refreshed image that the task will use.
     const image = getDockerIsolationImage({ env: hostEnv });
     imageProvenance = await refreshTaskImage({ image, env: hostEnv, log: verbose ? message => console.log(`[VERBOSE] isolation-runner: ${message}`) : null });
+    if (!verbose && imageProvenance.error) console.warn('⚠️ Task image refresh or verification failed. Check Docker access and the deployed image before relying on this run.', imageProvenance.error);
     if (normalizeTool(options.tool) === 'codex' && !isRouterEnabled({ useRouter, env: hostEnv })) {
       const { validateCodexLaunchModel } = await import('../../agents/codex/launch-model.mjs');
       const error = await validateCodexLaunchModel({ args, ...(options.model && { model: options.model }), image, digest: imageProvenance.digest, env: hostEnv, homeDir: options.homeDir });

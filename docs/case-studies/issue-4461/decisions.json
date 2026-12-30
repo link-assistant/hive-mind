@@ -2544,6 +2544,21 @@
     "reason": "Calculate capacity asynchronously and verify the applied Docker limit. Keep recovery within operator policy on failure.",
     "test": "tests/task-memory-4446.test.mjs"
   },
+  "src/lib/formal-ai/attribution.mjs": {
+    "digest": "76191e97b0798a000ecdb208",
+    "reason": "Require a readable hook chain, disarm on uncertain append, distinguish incomplete Git reads and check immutable parentage, live remote and local lease before PR trailer updates. Retry transient ls-remote reads only. Divergence, stale tracking and disk failure leave work intact.",
+    "test": "tests/issue-4461-formal-evidence.test.mjs"
+  },
+  "src/lib/formal-ai/draft-session.mjs": {
+    "digest": "56e7202e059b84bd47abb9e8",
+    "reason": "Receipt creation propagates write failure to the solve logger. Missing, truncated, incorrectly typed or incompatible records cannot prove work. Planner text is a hint after an independent no-change check.",
+    "test": "tests/issue-4461-formal-evidence.test.mjs"
+  },
+  "src/lib/formal-ai/index.mjs": {
+    "digest": "ea4c92547058b2f83adfe1b2",
+    "reason": "Dispatch rejects malformed origins without repeating secrets. Version and registry probes are bounded and read-only. Empty responses or nonzero exits cannot confirm readiness.",
+    "test": "tests/issue-4461-formal-evidence.test.mjs"
+  },
   "src/lib/formal-ai/isolation.mjs": {
     "digest": "3f20a1c441208f1a9173d5f5",
     "reason": "Formal AI launch requires a positive endpoint and network receipt. Acquisition failures refuse launch, and release errors return null to the cleanup owner for reconciliation.",
@@ -2578,6 +2593,11 @@
     "digest": "99a201276185159d2eb7950f",
     "reason": "Respect disable, prefetch, active leases and recent usage under the lifecycle lock. Abandon an incomplete container inventory before image removal. Require checked container IDs and report network, log and image failures separately from retained volumes.",
     "test": "tests/test-issue-2305-formal-ai-unload.mjs"
+  },
+  "src/lib/formal-ai/usage.mjs": {
+    "digest": "e53c70a57d63cff49a12f31e",
+    "reason": "Time windows accept explicit opt-outs, reject overflows and use policy defaults for invalid input. No usage timestamp is distinct from measured idle time.",
+    "test": "tests/issue-4461-formal-evidence.test.mjs"
   },
   "src/lib/formal-ai/version.mjs": {
     "digest": "b56cdb691e34560f4cbdcebd",

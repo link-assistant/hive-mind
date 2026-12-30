@@ -12,7 +12,7 @@ export function parseDraftSessionReceipt(text) {
   try {
     const receipt = JSON.parse(text);
     if (receipt?.schema !== DRAFT_SESSION_SCHEMA || typeof receipt.measured !== 'boolean' || typeof receipt.noChanges !== 'boolean') return null;
-    if (receipt.terminalState !== null && !/^[a-z][a-z_]{1,60}$/u.test(receipt.terminalState ?? '')) return null;
+    if (receipt.terminalState !== null && (typeof receipt.terminalState !== 'string' || !/^[a-z][a-z_]{1,60}$/u.test(receipt.terminalState))) return null;
     return receipt;
   } catch {
     return null;

@@ -490,7 +490,7 @@
   "src/lib/docker/sidecar-removal.mjs": "8dd91b3ac218cb17 image=3",
   "src/lib/docker/sidecar.mjs": "42b094e30bdaad14 dependency=6 http=3 image=26 process=3",
   "src/lib/docker/task-memory.mjs": "f0c1ebd31b18efc2 dependency=4 identity=12 image=6 process=4",
-  "src/lib/formal-ai/attribution.mjs": "2f639eb2a6ea68bc agent=10 dependency=4 git=1 hosting=7 http=8 identity=6 manager=4 process=3",
+  "src/lib/formal-ai/attribution.mjs": "bd67adfaa63bd5b5 agent=9 dependency=4 git=3 hosting=7 http=9 identity=6 manager=13 process=3",
   "src/lib/formal-ai/draft-session.mjs": "fabe117aa4094d2a dependency=1 process=1",
   "src/lib/formal-ai/image-store.mjs": "3e5787c329bf6554 attachment=2 dependency=2 identity=4 image=20 manager=2 process=3",
   "src/lib/formal-ai/image.mjs": "92ca9f2048de9db3 attachment=10 identity=3 image=21 manager=1",

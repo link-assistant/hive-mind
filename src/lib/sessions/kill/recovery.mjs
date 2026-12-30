@@ -25,7 +25,7 @@
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { spawn } from 'child_process';
 import { describeChildExit } from '../../runtime/child-exit.mjs';
-import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
+import { parseCloudUrl, validPath } from '../../git-hosting/hosts.mjs';
 import { withTarget } from '../../git-hosting/context.mjs';
 import { publishRecoveryNotice, findRecoveryComment } from '../../github/comments/recovery.mjs';
 import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs'; // issue #2156: this body is published to a pull request
@@ -311,23 +311,31 @@ export async function attachIntermediateSessionLog({ attachLogs, completed = fal
         verbose,
       })
     );
-    return { uploaded: ok !== false, skipped: null, ...(ok?.links ? { links: ok.links } : {}) };
-  } catch (error) {
-    if (verbose) console.log(`[VERBOSE] Intermediate log upload failed: ${error?.message || error}`);
-    return { uploaded: false, skipped: `error: ${error?.message || error}` };
+    const links = attachOptions.memoryAttachment && !ok?.error && ok?.success !== false && ok?.ok !== false && validTraceLinks(ok?.links) ? ok.links : null;
+    return { uploaded: ok === true || Boolean(links), skipped: null, ...(links ? { links } : {}) };
+  } catch {
+    if (verbose) console.log('[VERBOSE] Intermediate log upload failed');
+    return { uploaded: false, skipped: 'upload-failed' };
   }
 }
 
-/**
- * Minimal `https://github.com/<owner>/<repo>/pull/<number>` parser.
- *
- * @param {string} url
- * @returns {{owner: string, repo: string, number: number}|null}
- */
+function validTraceLinks(links) {
+  return (
+    typeof links === 'string' &&
+    links.split('\n').every(line => {
+      const url = /^(?:- )?\[[^[\]\r\n]+\]\((https:\/\/[^\s()<>]+)\)$/.exec(line)?.[1];
+      if (!url || !URL.canParse(url)) return false;
+      const parsed = new URL(url);
+      return !parsed.username && !parsed.password;
+    })
+  );
+}
+
 export function parsePullRequestUrl(url) {
+  if (typeof url !== 'string') return null;
   const cloud = parseCloudUrl(url);
   if (cloud) return cloud.valid && cloud.type === 'pull' ? { provider: cloud.provider, owner: cloud.owner, repo: cloud.repo, number: cloud.number } : null;
-  const match = /github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)/u.exec(String(url || ''));
-  if (!match) return null;
+  const match = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/([1-9]\d*)\/?(?:[?#]\S*)?$/iu.exec(url.trim());
+  if (!match || !validPath(match[1]) || !validPath(match[2]) || !Number.isSafeInteger(Number(match[3]))) return null;
   return { owner: match[1], repo: match[2], number: Number(match[3]) };
 }

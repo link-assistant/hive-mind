@@ -32,7 +32,7 @@ import { cloudItems } from '../../git-hosting/hosts.mjs';
  * @see https://github.com/link-assistant/hive-mind/issues/380
  * @see https://github.com/link-assistant/hive-mind/issues/1927
  */
-import { sessionLogStartBytes } from '../recovery-footer.mjs';
+import { attachmentStartBytes, sessionLogStartBytes } from '../recovery-footer.mjs';
 import { reportRecoveryLifecycle, recoveryLifecycleCallback } from '../recovery-lifecycle.mjs';
 import { afterOom } from '../../docker/task-memory.mjs';
 import { reportFixProgress } from '../../cli/fix/progress.mjs'; // Issue #3326: show /fix's "waiting for CI/CD" phase.
@@ -1062,7 +1062,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       // contains successor output. Reuse the range frozen before the launch.
       let attemptLog = null;
       if ((killReport.stopped || killReport.killed || killReport.oomEventOnly) && argsIncludeAttachLogs(sessionInfo.args)) {
-        attemptLog = sessionInfo.killRecoverySessionId ? (sessionInfo.recoveryContext?.interruptedLog ?? null) : await captureAttemptLog(statusResult?.logPath || sessionInfo.logPath, sessionLogStartBytes(sessionInfo));
+        attemptLog = sessionInfo.killRecoverySessionId ? (sessionInfo.recoveryContext?.interruptedLog ?? null) : await captureAttemptLog(statusResult?.logPath || sessionInfo.logPath, attachmentStartBytes(sessionInfo));
       }
       const rememberRecoveryComment = url => {
         if (!killRecovery.resumed || !url) return;

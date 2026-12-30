@@ -837,7 +837,7 @@ const runWatchLoop = async (params, watch) => {
         // to comments posted during *this* iteration only, not across the whole watch loop.
         const iterationStartTime = new Date();
 
-        const logStart = argv.attachLogs || argv['attach-logs'] ? (await captureAttemptLog(getLogFile()))?.end : 0;
+        const logStart = argv.attachLogs || argv['attach-logs'] ? ((await captureAttemptLog(getLogFile()))?.end ?? null) : 0;
         let toolResult = await executeToolIteration({
           forkAccessChecked: true,
           codacy,

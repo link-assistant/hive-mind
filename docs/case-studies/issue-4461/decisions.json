@@ -1005,6 +1005,11 @@
     "reason": "Respect the requested restart budget and keep provider targets and recovery commands coherent across retries.",
     "test": "tests/issue-4461-resume.test.mjs"
   },
+  "src/lib/cli/solve/tool-kill-resume.mjs": {
+    "digest": "c0bbd42104e384b5e061547d",
+    "reason": "Freeze the next log boundary before each launch even if the interrupted range could not be read. Keep unknown offsets out of later uploads.",
+    "test": "tests/issue-4461-attempt-log.test.mjs"
+  },
   "src/lib/cli/solve/tool-uncommitted.mjs": {
     "digest": "9e8ab887d965128b85659342",
     "reason": "Use actual commander capabilities in validation and uncommitted change handling. A missing tool must be diagnosed before handoff.",
@@ -1427,9 +1432,9 @@
     "test": "tests/issue-4258-merge-blockers.test.mjs"
   },
   "src/lib/github/merge/auto-merge.mjs": {
-    "digest": "1714d4899f2aa680ffc05ffb",
-    "reason": "Preserve the feedback cutoff across incomplete polls. Stop with unknown readiness after three attempts. Continue bounding CI waits and surfacing runner errors as covered by issue-4258-merge-blockers.",
-    "test": "tests/issue-4461-review-reads.test.mjs"
+    "digest": "e1c9f90e38348c6db27a5915",
+    "reason": "Preserve the feedback cutoff across incomplete polls. Stop with unknown readiness after three attempts. Continue bounding CI waits and surfacing runner errors as covered by issue-4258-merge-blockers. Preserve an unreadable pre-iteration log boundary as unknown so a killed iteration cannot publish earlier work.",
+    "test": "tests/issue-4461-attempt-log.test.mjs"
   },
   "src/lib/github/merge/merge-prerequisites.mjs": {
     "digest": "b7e9718b2f0d0e789d424e2e",
@@ -1528,9 +1533,9 @@
     "test": "tests/issue-4461-comments.test.mjs"
   },
   "src/lib/github/solve/watch.mjs": {
-    "digest": "62e264b8ecf3f22a06eb9ef8",
-    "reason": "Require confirmed absence through the final page before auto attachment. Retain uncertain outcomes on failed reads or lost receipts.",
-    "test": "tests/issue-4461-comments.test.mjs"
+    "digest": "c421666865421b94987b96a4",
+    "reason": "Require confirmed absence through the final page before auto attachment. Retain uncertain outcomes on failed reads or lost receipts. Watch passes null on failed boundary capture to exclude unrelated log bytes on recovery.",
+    "test": "tests/issue-4461-attempt-log.test.mjs"
   },
   "src/lib/limits/antigravity.mjs": {
     "digest": "cf9ac9a26b27a08ebaa2dd55",
@@ -1829,9 +1834,9 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/kill/recovery.mjs": {
-    "digest": "6c64aa84ebd6913e8fec0a72",
-    "reason": "Name quota refusals separately from capacity failures in the original and recovered notices. PR kill facts separate the exit from first detection and skip delay under clock skew.",
-    "test": "tests/issue-4461-monitor.test.mjs"
+    "digest": "af53c062eed0f897300c0d67",
+    "reason": "Name quota refusals separately from capacity failures in the original and recovered notices. PR kill facts separate the exit from first detection and skip delay under clock skew. Validate pull targets and explicit uploader replies. Missing acknowledgements, invalid links and errors cannot establish publication or disclose private diagnostics. Validate each part of multi-link traces.",
+    "test": "tests/issue-4461-attempt-log.test.mjs"
   },
   "src/lib/sessions/kill/resume.disk-retry.mjs": {
     "digest": "72b3ecc80cdb027999aaffc3",
@@ -1920,8 +1925,8 @@
   },
   "src/lib/sessions/monitor/index.mjs": {
     "digest": "a43ca7b45afd7e25d3b29185",
-    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes.",
-    "test": "tests/issue-4461-docker.test.mjs"
+    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available.",
+    "test": "tests/issue-4461-attempt-log.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
     "digest": "5258c2144ec2820ae28c3f5b",
@@ -1930,8 +1935,8 @@
   },
   "src/lib/sessions/monitor/kill-sections.mjs": {
     "digest": "bb53c35807fd5d2bce4d2090",
-    "reason": "Known infrastructure exits use the last heartbeat or exit time and keep survived OOMs separate. The detection clock is independent of the launcher and any earlier heartbeat. Missing or observational exit times never imply a measured lag.",
-    "test": "tests/issue-4461-monitor.test.mjs"
+    "reason": "Known infrastructure exits use the last heartbeat or exit time and keep survived OOMs separate. The detection clock is independent of the launcher and any earlier heartbeat. Missing or observational exit times never imply a measured lag. Require verified byte boundaries for direct notice uploads as well as monitor handoffs.",
+    "test": "tests/issue-4461-attempt-log.test.mjs"
   },
   "src/lib/sessions/monitor/launch-state.mjs": {
     "digest": "fa8a697f3456b3f7a625e46b",
@@ -1939,9 +1944,9 @@
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/sessions/monitor/memory-trace.mjs": {
-    "digest": "8fb8a834d96881c7a66111ba",
-    "reason": "Avoid uploading a new warning log after readiness while retaining existing warning receipts.",
-    "test": "tests/issue-2408-oom-recovery-reporting.test.mjs"
+    "digest": "1ba0a6c6bdabd31b25a098d2",
+    "reason": "Avoid uploading a new warning log after readiness while retaining existing warning receipts. Serialize capture by warning, persist before publishing and retain failed receipt saves for reconciliation. Never newly capture a restored warning after replacement launch.",
+    "test": "tests/issue-4461-attempt-log.test.mjs"
   },
   "src/lib/sessions/monitor/oom.mjs": {
     "digest": "b5120588a0b378b4e1cc4aeb",
@@ -1989,9 +1994,9 @@
     "test": "tests/issue-2530-pause-resume.test.mjs"
   },
   "src/lib/sessions/recovery-footer.mjs": {
-    "digest": "8cfa5235d277f9a08e645813",
-    "reason": "Restrict exit evidence to the current attempt by log offset or launch time so a paused or resumed worker cannot inherit the last exit.",
-    "test": "tests/issue-2530-pause-resume.test.mjs"
+    "digest": "9e111d918c215213c5fafdf2",
+    "reason": "Restrict exit evidence to the current attempt by log offset or launch time so a paused or resumed worker cannot inherit the last exit. Distinguish a legacy footer read from an attachment boundary. Unknown resumed offsets prohibit uploading across attempts.",
+    "test": "tests/issue-4461-attempt-log.test.mjs"
   },
   "src/lib/sessions/recovery-lifecycle.mjs": {
     "digest": "6fbb2d2f42bd40d1d150441f",
@@ -2332,6 +2337,11 @@
     "digest": "68d3327d4cd78bbe40f8df49",
     "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails.",
     "test": "tests/issue-4461-limits.test.mjs"
+  },
+  "src/recovery/attempt-log.mjs": {
+    "digest": "4c41763938c221964b30a524",
+    "reason": "Recovery refuses missing or invalid ranges and symlinks. Check identity, size and bounded bytes before a single upload. A complete receipt line with a positive comment ID suppresses duplication. Local cleanup runs even on failure.",
+    "test": "tests/issue-4461-attempt-log.test.mjs"
   },
   "src/recovery/event-index.mjs": {
     "digest": "bf662d09f60299529b0d5f1f",

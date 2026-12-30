@@ -16,7 +16,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2134
  */
 
-import { sessionLogStartBytes } from '../recovery-footer.mjs';
+import { attachmentStartBytes, sessionLogStartBytes } from '../recovery-footer.mjs';
 import { captureAttemptLog, uploadAttemptLog } from '../../../recovery/attempt-log.mjs';
 import { SOLUTION_DRAFT_LOG_MARKER } from '../../github/comments/tool-comments.mjs';
 import { Worker } from 'node:worker_threads';
@@ -288,7 +288,7 @@ export async function announceKillOnPullRequest({ pullRequestUrl, sessionName, s
   // An explicit null means the monitor could not freeze a range before
   // launch. Never substitute a successor's live log in that case.
   const logPath = attemptLog === undefined ? sessionInfo?.logPath : attemptLog?.path;
-  const range = attemptLog === undefined && attachLogs && !recovered ? await captureAttemptLog(logPath, sessionLogStartBytes(sessionInfo)) : attemptLog;
+  const range = attemptLog === undefined && attachLogs && !recovered ? await captureAttemptLog(logPath, attachmentStartBytes(sessionInfo)) : attemptLog;
   const cause = oomEventOnly ? 'earlier container OOM (victim unknown)' : diagnosis?.cause === KILL_CAUSE_OUT_OF_MEMORY ? 'out of memory (OOM)' : diagnosis?.summary || 'working session killed';
   const outcome = resumed ? '⚠️' : '❌';
   const action = resumed ? 'restarted' + (attempt ? ' (recovery ' + attempt + '/' + maxAttempts + ')' : '') : 'stopped';

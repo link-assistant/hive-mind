@@ -1,7 +1,14 @@
 // An explicit resume can follow an automatic restart in the same log.
-export function sessionLogStartBytes(sessionInfo) {
+export function attachmentStartBytes(sessionInfo) {
   const offset = sessionInfo?.explicitResumeLogStartBytes !== undefined ? sessionInfo.explicitResumeLogStartBytes : sessionInfo?.killRecoveryLogStartBytes;
-  return Number.isSafeInteger(offset) && offset > 0 ? offset : 0;
+  if (offset === undefined && !sessionInfo?.killRecoveryResumed) return 0;
+  return Number.isSafeInteger(offset) && offset >= 0 ? offset : null;
+}
+
+// A reader can still check timestamps in an old log. Publication needs an
+// established start byte so that it cannot include a different attempt.
+export function sessionLogStartBytes(sessionInfo) {
+  return attachmentStartBytes(sessionInfo) ?? 0;
 }
 
 /** Scope terminal evidence to the current attempt, including retained resumes. */

@@ -149,11 +149,11 @@ export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv =
           attachLog: options => uploadAttemptLog(interrupted, options, attachLog),
           verbose: argv.verbose,
         });
-        logStart = (await captureAttemptLog(interrupted.path))?.end ?? interrupted.end;
       }
       restart = `⚠️ Working session restarted automatically after SIGKILL (exit 137, recovery ${used}/${maxAttempts}).`;
       emitSolveProgress({ phase: 'resuming', provider: argv.tool, reason: 'tool-recovery' });
       await record('launching');
+      if ((argv.attachLogs || argv['attach-logs']) && attachLog) logStart = (await captureAttemptLog(getLogFile()))?.end ?? null;
       timer = setIntervalFn(() => {
         // Serialize slow publications; do not leave rejected timer promises.
         heartbeat = heartbeat.then(() => record('running')).catch(error => log(`Recovery heartbeat failed: ${error?.message || error}`));
@@ -183,7 +183,6 @@ export async function resumeAfterToolKill({ toolResult, attemptsUsed = 0, argv =
       const upload = await trace;
       memory.item.attachment = upload.uploaded ? 'published' : 'unavailable';
       memory.item.links = upload.links;
-      logStart = interrupted.end;
       await memory.send();
     }
     await log(`Recovery attempt ${used}/${maxAttempts} ${result?.success ? 'finished successfully' : 'failed'} (exit ${exitCode ?? 'unknown'})${reason ? `: ${String(reason).slice(0, 500)}` : ''}.`);

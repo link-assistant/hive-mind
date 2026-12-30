@@ -10,6 +10,7 @@ const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'hive-native-effort-2526
 const previousHotLoad = process.env.HIVE_MIND_MODELS_HOT_LOAD;
 const previousStateDir = process.env.HIVE_MIND_STATE_DIR;
 const previousPath = process.env.PATH;
+const previousCodexPath = process.env.CODEX_PATH;
 process.env.HIVE_MIND_MODELS_HOT_LOAD = '0';
 process.env.HIVE_MIND_STATE_DIR = path.join(workspace, 'state');
 const events = [{ type: 'thread.started', thread_id: 'effort-regression' }, { type: 'turn.started' }, { type: 'item.completed', item: { type: 'agent_message', text: 'Done.' } }, { type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } }].map(event => JSON.stringify(event)).join('\n');
@@ -64,6 +65,10 @@ try {
     if (resume) assert.ok(commands[0].includes(`exec -C "${workspace}" resume "${resume}"`));
   }
   process.env.HIVE_MIND_MODELS_HOT_LOAD = '1';
+  const selected = path.join(binDir, 'selected codex');
+  fs.renameSync(path.join(binDir, 'codex'), selected);
+  fs.writeFileSync(path.join(binDir, 'codex'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
+  process.env.CODEX_PATH = selected;
   process.env.PATH = `${binDir}${path.delimiter}${previousPath}`;
   const codexProvider = { model: null, models: [{ id: 'gpt-6.2-sol' }, { id: 'gpt-6.3-astra' }] };
   assert.equal(await validateCodexConnection('default', false, { codexProvider }), true);
@@ -73,6 +78,8 @@ try {
   assert.ok(connectionArgs.includes('model_reasoning_effort=ultra'));
   assert.ok(connectionArgs.includes('rollout_token_budget=500000'), 'connection checks must retain the cap when the closest supported effort delegates');
 } finally {
+  if (previousCodexPath === undefined) delete process.env.CODEX_PATH;
+  else process.env.CODEX_PATH = previousCodexPath;
   if (previousPath === undefined) delete process.env.PATH;
   else process.env.PATH = previousPath;
   if (previousHotLoad === undefined) delete process.env.HIVE_MIND_MODELS_HOT_LOAD;

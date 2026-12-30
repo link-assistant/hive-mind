@@ -28,7 +28,8 @@ export const resolveRuntimeCodexReasoningEffort = async (argv, { getCatalogue = 
       },
     });
   } catch (error) {
-    if (log) await log(`Codex effort metadata unavailable: ${error.message}`, { verbose: true });
+    const reason = ['EACCES', 'ENOENT', 'ETIMEDOUT', 'ENOSPC'].includes(error?.code) ? error.code : 'catalogue error';
+    if (log) await log(`Codex effort metadata unavailable (${reason}). Using local defaults.`, { verbose: true, level: 'warning' });
   }
   const result = resolveCodexReasoningEffort(argv, { catalogue, maxEffort });
   if (log) await log(`Codex reasoning effort: ${result.reasoningEffort ?? 'model default'} (${result.source})`, { verbose: true });

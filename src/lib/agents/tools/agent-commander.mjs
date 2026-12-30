@@ -414,7 +414,7 @@ export const executeWithAgentCommander = async params => {
   const promptBuilderParams = { ...promptParams, tempDir, workspaceTmpDir, argv, ...(isAntigravityTool(tool) && { promptTool: tool }) };
   const prompt = prompts.buildUserPrompt(promptBuilderParams);
   const systemPrompt = prompts.buildSystemPrompt(promptBuilderParams);
-  const resolvedArgv = tool === 'codex' ? { ...argv, nativeFlags: await nativeCodexFlags(argv.codexPath), codexReasoningSettings: await resolveRuntimeCodexReasoningEffort(argv, { log }) } : argv;
+  const resolvedArgv = tool === 'codex' ? { ...argv, nativeFlags: await nativeCodexFlags(getConfiguredExecutable(argv, tool) ?? 'codex', process.env, log), codexReasoningSettings: await resolveRuntimeCodexReasoningEffort(argv, { log }) } : argv;
   const controllerOptions = buildAgentCommanderControllerOptions({ tool, tempDir, prompt, systemPrompt, argv: resolvedArgv });
 
   if (resolvedArgv._compaction) argv._compaction = resolvedArgv._compaction;

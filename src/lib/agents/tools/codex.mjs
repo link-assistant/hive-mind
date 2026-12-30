@@ -2,7 +2,7 @@
 import { recordAgentId } from '../../../recovery/identity.mjs';
 import { captureFailureTrace } from '../codex/failure-trace.mjs';
 import { describeAgentLimit } from '../codex/agent-limit-log.mjs';
-import { supportsCodexFlags, nativeCodexFlags, reasoningFlags, tierFlags } from '../codex/cli-flags.mjs';
+import { codexCliVersion, supportsCodexFlags, nativeCodexFlags, reasoningFlags, tierFlags } from '../codex/cli-flags.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { recordThinking } from '../effective-thinking.mjs';
@@ -383,7 +383,8 @@ export const validateCodexConnection = async (model = 'default', verbose = false
   const { resolveCodexConnectionModel } = await import('../codex/launch-model.mjs');
   const mappedModel = await resolveCodexConnectionModel(model, { useRouter, codexProvider, log });
   if (!mappedModel) return false;
-  const { reasoningEffort, rolloutTokenBudget } = await resolveRuntimeCodexReasoningEffort({ model: mappedModel, codexPath: 'codex', useRouter, _codexProvider: codexProvider }, { log });
+  const codexPath = process.env.CODEX_PATH || 'codex';
+  const { reasoningEffort, rolloutTokenBudget } = await resolveRuntimeCodexReasoningEffort({ model: mappedModel, codexPath, useRouter, _codexProvider: codexProvider }, { log });
   let native = false;
 
   try {
@@ -391,15 +392,17 @@ export const validateCodexConnection = async (model = 'default', verbose = false
     // Check if Codex CLI is installed and get version
     try {
       checkRouter(process.env);
-      const versionResult = await runConnection`timeout ${Math.floor(timeouts.codexCli / 1000)} codex --version`;
-      if (versionResult.code === 0) {
-        const version = versionResult.stdout?.toString().trim();
+      const versionResult = await runConnection`timeout ${Math.floor(timeouts.codexCli / 1000)} ${codexPath} --version`;
+      const version = versionResult.code === 0 ? codexCliVersion(versionResult.stdout?.toString()) : null;
+      if (version) {
         native = supportsCodexFlags(version);
         await log(`📦 Codex CLI version: ${version}`);
+      } else {
+        await log('Codex version unavailable. Testing the connection with legacy settings.', { verbose: true, level: 'warning' });
       }
     } catch (versionError) {
       if (versionError.routerAuthViolation) throw versionError;
-      await log(`⚠️  Codex CLI version check failed (${versionError.code}), proceeding with connection test...`);
+      await log(`⚠️  Codex CLI version check failed (${['ENOENT', 'EACCES', 124].includes(versionError.code) ? versionError.code : 'probe error'}), proceeding with connection test...`);
     }
     // Test basic Codex functionality with a simple "echo hi" command
     // Using exec mode with JSON output for validation
@@ -409,7 +412,7 @@ export const validateCodexConnection = async (model = 'default', verbose = false
     const runValidation = createRouterConnectionRunner({ $, tool: 'codex', useRouter, log, env: () => connectionEnv });
     const reasoningArgs = reasoningFlags(native, reasoningEffort, false);
     if (rolloutTokenBudget) reasoningArgs.push('-c', `rollout_token_budget=${rolloutTokenBudget}`);
-    const testResult = await runValidation`printf "echo hi" | timeout ${Math.floor(timeouts.codexCli / 1000)} codex exec --model ${mappedModel} --json --skip-git-repo-check ${reasoningArgs} ${geolocationArgs} --dangerously-bypass-approvals-and-sandbox`;
+    const testResult = await runValidation`printf "echo hi" | timeout ${Math.floor(timeouts.codexCli / 1000)} ${codexPath} exec --model ${mappedModel} --json --skip-git-repo-check ${reasoningArgs} ${geolocationArgs} --dangerously-bypass-approvals-and-sandbox`;
     if (testResult.code !== 0) {
       const stderr = testResult.stderr?.toString() || '';
       const stdout = testResult.stdout?.toString() || '';
@@ -676,7 +679,7 @@ const runTask = async (params, taskEnv) => {
     }
 
     // Build codex command arguments once so the logged command matches the executed command.
-    const nativeFlags = await nativeCodexFlags(codexPath, codexEnv);
+    const nativeFlags = await nativeCodexFlags(codexPath, codexEnv, log);
     let codexArgs = 'exec';
     if (isResumeMode) {
       await log(`🔄 Resuming from session: ${argv.resume}`);

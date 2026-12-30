@@ -860,6 +860,11 @@
     "reason": "Admit only selected storage or the deliberate operator link. Revalidate authority and identity on read, distinguishing absent, incomplete, transient and unsafe storage without revealing content or choosing a fallback.",
     "test": "tests/issue-3785-codex-preflight-authority.test.mjs"
   },
+  "src/lib/agents/codex/cli-flags.mjs": {
+    "digest": "81a011d7db980307dde60d82",
+    "reason": "A bounded local probe accepts only complete Codex CLI version responses. A missing executable, timeout or malformed response emits a verbose warning and retains legacy arguments. Only numeric versions reach the connection log.",
+    "test": "tests/codex-flags-4446.test.mjs"
+  },
   "src/lib/agents/codex/failure-trace.mjs": {
     "digest": "a7d24d9903be78b1227b39f5",
     "reason": "Capture only when logs were requested, default missing visibility to private, withhold incomplete copies and report upload failures independently of the solver result.",
@@ -884,6 +889,11 @@
     "digest": "ad4b0d4e2b92a871fdca5d60",
     "reason": "Treat SIGKILL with a fresh comparable cgroup delta as probable CLI OOM and preserve the unknown cause without it. Codex exit diagnostics reject malformed or reset counters and preserve the unidentified victim.",
     "test": "tests/issue-4461-memory-evidence.test.mjs"
+  },
+  "src/lib/agents/codex/runtime/reasoning.mjs": {
+    "digest": "19978507dca07753d150a12e",
+    "reason": "Prefer explicit provider metadata. Probe only the selected local CLI and cached remote catalogues. On lookup failure warn with a bounded cause and retain the local model policy.",
+    "test": "tests/codex-flags-4446.test.mjs"
   },
   "src/lib/agents/codex/stock/catalog.mjs": {
     "digest": "bc19866419b9450cf625f652",
@@ -983,8 +993,8 @@
     "test": "tests/issue-4461-agent-store.test.mjs"
   },
   "src/lib/agents/tools/agent-commander.mjs": {
-    "digest": "113ccba03a7f999bd88b9f7a",
-    "reason": "Keep supported headless event framing, provider settings and quota detection. Failed requests and missing usage cannot manufacture a successful assistant response.",
+    "digest": "16fc1f2f0c35bdbe2034cfe5",
+    "reason": "Keep supported headless event framing, provider settings and quota detection. Failed requests and missing usage cannot manufacture a successful assistant response. Probe the same configured Codex executable as the controller. Preserve explicit precedence over the environment even for paths containing spaces.",
     "test": "tests/antigravity-4243.test.mjs"
   },
   "src/lib/agents/tools/agent.mjs": {
@@ -1008,8 +1018,8 @@
     "test": "tests/issue-4461-resume.test.mjs"
   },
   "src/lib/agents/tools/codex.mjs": {
-    "digest": "90d10d085be6a5e063df4148",
-    "reason": "Forward every stderr chunk, publish only nonzero exits and remove private trace files in finally. The CLI replay includes a clean exit. Every retry allocates private prompt and response paths. Exclusive creation fails on collision, setup exceptions reach cleanup and linked or partial response artifacts carry read errors.",
+    "digest": "3b70fd341a21012df56d8d3f",
+    "reason": "Forward every stderr chunk, publish only nonzero exits and remove private trace files in finally. The CLI replay includes a clean exit. Every retry allocates private prompt and response paths. Exclusive creation fails on collision, setup exceptions reach cleanup and linked or partial response artifacts carry read errors. Use CODEX_PATH consistently for connection validation and version detection. Invalid probe output falls back to legacy arguments without logging arbitrary wrapper content.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
   },
   "src/lib/agents/tools/gemini.mjs": {

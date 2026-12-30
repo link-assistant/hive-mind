@@ -541,6 +541,51 @@
     "reason": "For retained work, reject unrecognized runtime options and fresh launches before invoking Docker. Match the image argument to the snapshot label, expected source, owner and derived name. Pass ordinary control commands through and propagate the actual Docker exit. Remove this guard once start-command supplies a verified retained-only mode.",
     "test": "tests/issue-2530-pause-resume.test.mjs"
   },
+  "src/hive-manager/archive/import.mjs": {
+    "digest": "c2949a09ecbec3481b4f3831",
+    "reason": "Legacy import checks source hash, bounded blobs, all numbered files and attachment policy. Unreadable candidates are counted separately, transport failures abort and temporary files are removed. Recheck the public source, private branch and approved plan before one marker commit with remote readback.",
+    "test": "tests/hive-manager-archive-4108.test.mjs"
+  },
+  "src/hive-manager/archive/lib/git.mjs": {
+    "digest": "5698979b7d8f3e461fbe4cbf",
+    "reason": "Archive owner verifies GitHub identity, branch syntax, visibility and both Git destinations before using a clone. Only fresh clones and reads retry. The push runs once and requires matching remote SHA and ref even after a lost acknowledgement. Unknown or malformed revision markers abort the index.",
+    "test": "tests/hive-manager-archive-4108.test.mjs"
+  },
+  "src/hive-manager/archive/lib/limits.mjs": {
+    "digest": "cab610c02526b191d8abea29",
+    "reason": "Archive limits classify individual record, artifact and aggregate overruns for caller omission reporting. Numbered parts must be ordered and within the same count and byte bounds at publication.",
+    "test": "tests/hive-manager-archive-4108.test.mjs"
+  },
+  "src/hive-manager/archive/lib/parts.mjs": {
+    "digest": "b09a9404ec30601b1e0f765b",
+    "reason": "Numbered staging handles short writes, rejects zero progress and forced releases, counts bytes and files before writes and closes partial outputs on failure. The caller discards staging and reports omitted revisions. Redaction verification precedes approval.",
+    "test": "tests/hive-manager-archive-4108.test.mjs"
+  },
+  "src/hive-manager/archive/lib/redactions.mjs": {
+    "digest": "78976db89444c65f04de7c65",
+    "reason": "Archive literal policy rejects unreadable, empty and non-text configuration. Match raw and escaped literals with chunk overlap, verify sanitized artifacts and bind the secret list digest to review. Residue blocks publication.",
+    "test": "tests/hive-manager-archive-4108.test.mjs"
+  },
+  "src/hive-manager/archive/overview.mjs": {
+    "digest": "d614781a9c4ccc3001bb8e49",
+    "reason": "The offline reader enforces a single legacy inventory header and separator, matches manifests to directories, checks counts and sizes before totals and rejects inconsistent duplicates. Invalid input exits without a partial table.",
+    "test": "tests/hive-manager-archive-4108.test.mjs"
+  },
+  "src/hive-manager/archive/publish.mjs": {
+    "digest": "de00754d94d2ed7992405c90",
+    "reason": "Publisher binds visibility, branch and reviewed bytes to the digest and private policy, rejects conflicting trees and checks the remote head after push or replay. Repository creation has no automatic retry, requires metadata readback and directs ambiguous creation to manual inspection.",
+    "test": "tests/hive-manager-archive-4108.test.mjs"
+  },
+  "src/hive-manager/archive/session.mjs": {
+    "digest": "76d32d5120a3e548e1840a40",
+    "reason": "Single session CLI rejects non-files, stages sanitized output privately before streaming and fails on stream or cleanup errors. No upload or automatic replay.",
+    "test": "tests/hive-manager-4095.test.mjs"
+  },
+  "src/hive-manager/archive/sessions.mjs": {
+    "digest": "bb55d9a6a70a51fb9be4084b",
+    "reason": "Export leaves missing roots and unattributed sessions out, checks origin metadata and inactivity, detects changed snapshots and counts budget omissions. Conversion or visibility failures prevent publication and trigger staging cleanup. Automatic publication requires private visibility.",
+    "test": "tests/hive-manager-archive-4108.test.mjs"
+  },
   "src/hive-manager/cli.sh": {
     "digest": "1ca4785f9da7ce0c094ca86c",
     "reason": "Read the bundled command as a literal heredoc for macOS Bash 3.2, tolerating EOF with no NUL. Keep host snapshots distinct from Docker storage and local fallbacks. Missing samples cannot establish admission on another filesystem. Allow preservation of stopped exit-zero tasks. Retain generation, archive, checkpoint and execution checks before explicit removal.",
@@ -550,6 +595,11 @@
     "digest": "309248992dd3bd456cc35a47",
     "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics.",
     "test": "tests/issue-4461-event-index.test.mjs"
+  },
+  "src/hive-manager/lib/files.mjs": {
+    "digest": "0c885bcbe2daac0055399f75",
+    "reason": "Manager bounded file reads require a regular descriptor, enforce the byte and empty-file policy and recheck size and modification metadata after reading. Close errors also fail the read. Archive fixtures exercise oversize and missing files.",
+    "test": "tests/hive-manager-archive-4108.test.mjs"
   },
   "src/hive-manager/maintenance/controller.mjs": {
     "digest": "0d6f188f771b801d2a2343ab",
@@ -1479,6 +1529,11 @@
     "digest": "5546b0319547c86a1a7b3108",
     "reason": "A bounded read must return exactly one recognized visibility before public upload is possible. Unknown values stay private.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
+  },
+  "src/lib/github/manager/archive.mjs": {
+    "digest": "e3c0e3e58c2a7b4a86280f4c",
+    "reason": "Manager archive API preserves errors alongside repository fields for identity and visibility validation by archiveRepo. Creation is a single bounded request with verification by the publisher. Tests substitute the CLI and use local Git.",
+    "test": "tests/hive-manager-archive-4108.test.mjs"
   },
   "src/lib/github/merge/auto-merge-helpers.mjs": {
     "digest": "efc49bbfbda2b8095885885e",

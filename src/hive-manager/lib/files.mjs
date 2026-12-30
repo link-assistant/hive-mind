@@ -5,16 +5,17 @@ export async function readBoundedFile(path, limit, label, { noFollow = false, al
   try {
     const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | (noFollow ? constants.O_NOFOLLOW : 0));
     try {
-      const info = await file.stat();
+      const info = await file.stat({ bigint: true });
       if (!info.isFile() || info.size > limit) throw new Error();
-      const data = Buffer.alloc(info.size + 1);
+      const data = Buffer.alloc(Number(info.size) + 1);
       let size = 0;
       while (size < data.length) {
         const { bytesRead } = await file.read(data, size, data.length - size, size);
         if (!bytesRead) break;
         size += bytesRead;
       }
-      if ((!size && !allowEmpty) || size !== info.size) throw new Error();
+      const after = await file.stat({ bigint: true });
+      if ((!size && !allowEmpty) || BigInt(size) !== info.size || after.size !== info.size || after.ctimeNs !== info.ctimeNs || after.mtimeNs !== info.mtimeNs) throw new Error();
       return data.subarray(0, size);
     } finally {
       await file.close();

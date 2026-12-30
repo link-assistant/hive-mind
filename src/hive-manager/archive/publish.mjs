@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { archiveRepo, archiveRepoPattern, archiveRevisionPattern, openArchiveGit, publishedRevisionName, stageRevisionMarkers } from './lib/git.mjs';
+import { archiveRepo, archiveRepoPattern, archiveRevisionPattern, confirmArchiveHead, openArchiveGit, publishedRevisionName, stageRevisionMarkers } from './lib/git.mjs';
 import { archiveArtifactBytes, archiveBatchBytes, archiveManifestBytes, archiveMaxArtifacts, numberedPart, transcriptPartBytes } from './lib/limits.mjs';
 import { readBoundedFile } from '../lib/files.mjs';
 import { excludedArchiveRepository, redactArchiveIdentity } from './lib/privacy.mjs';
@@ -31,7 +31,7 @@ function artifactPaths(sessions) {
   let chunked = false;
   for (const session of sessions) {
     const match = /^(claude|codex)-([a-f\d]{64})\.jsonl$/.exec(session?.archive ?? '');
-    if (!match || match[1] !== session.tool || transcripts.has(session.archive)) throw new Error('The archive manifest contains an invalid transcript path.');
+    if (typeof session?.archive !== 'string' || !match || match[1] !== session.tool || transcripts.has(session.archive)) throw new Error('The archive manifest contains an invalid transcript path.');
     if (session.revision !== undefined && (typeof session.revision !== 'string' || !archiveRevisionPattern.test(session.revision))) throw new Error('The archive manifest contains an invalid session revision.');
     transcripts.add(session.archive);
     const [, tool, id] = match;
@@ -58,7 +58,7 @@ function artifactPaths(sessions) {
     const pathPattern = new RegExp(`^claude-${id}-tool-results/[a-f0-9]{64}\\.(txt|log|json|jsonl)$`);
     for (const result of session.toolResults) {
       const path = result?.archive ?? '';
-      if (!pathPattern.test(path) || files.has(path)) throw new Error('The archive manifest contains an invalid tool result path.');
+      if (typeof path !== 'string' || !pathPattern.test(path) || files.has(path)) throw new Error('The archive manifest contains an invalid tool result path.');
       files.set(path, {});
     }
   }
@@ -75,6 +75,7 @@ async function review(directory, destination, { snapshot, expectedDigest, privat
   if (excludedArchiveRepository(repository)) throw new Error('This source repository is excluded from session archives.');
   const { files, chunked } = artifactPaths(sessions);
   const paths = [...files.keys()].sort();
+  if (literalRedactions !== undefined && typeof literalRedactions !== 'boolean') throw new Error('Invalid archive redaction policy.');
   if (literalRedactions === true) {
     const receipt = redactions && (await readBoundedFile(join(directory, archiveRedactionReceipt), 64, 'local redaction policy', options).catch(() => null));
     if (!receipt || receipt.toString('utf8') !== redactions.digest) throw new Error('Review and apply require the same --known-secrets-file literals used to stage this archive.');
@@ -137,12 +138,13 @@ async function publish({ source, destination, digest, paths, visibility, branch,
   const currentTree = await git(['rev-parse', `${base}^{tree}`]);
   if (tree === currentTree) {
     await verify();
+    await confirmArchiveHead(git, remote, branch, base);
     process.stdout.write(`Archive ${digest} is already published to ${destination}.\n`);
     return;
   }
   const commit = await git(['commit-tree', tree, '-p', base, '-m', `Archive reviewed sessions for ${source}`]);
   await verify();
-  await git(['push', '--', remote, `${commit}:refs/heads/${branch}`]);
+  await confirmArchiveHead(git, remote, branch, commit, { push: true });
   process.stdout.write(`Published archive ${digest} to https://github.com/${destination}/commit/${commit}\n`);
 }
 

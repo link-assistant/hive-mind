@@ -919,14 +919,15 @@ test('archive-sessions stages only public, attributable, inactive sessions with 
   // github-retry-ok: This creates the fake GitHub CLI for the fixture.
   executable(
     'gh',
-    `[[ "$*" == 'api --hostname github.com repos/example/project --jq .visibility' ]]
+    `[[ "$*" == 'api --hostname github.com repos/example/project --jq '* ]]
 if [[ \${FAIL_DURING_ARCHIVE:-} && -d staged ]]; then exit 1; fi
-printf '%s\\n' "\${REPO_VISIBILITY:-public}"`
+printf '{"full_name":"example/project","visibility":"%s","default_branch":"main"}\\n' "\${REPO_VISIBILITY:-public}"`
   );
   const checkout = join(cwd, 'checkout');
   executable(
     'git',
-    `[[ "$1" == -C && "$2" == ${JSON.stringify(checkout)} ]]
+    `if [[ "$1" == check-ref-format ]]; then exit 0; fi
+[[ "$1" == -C && "$2" == ${JSON.stringify(checkout)} ]]
 printf '%s\\n' 'git@github.com:example/project.git'`
   );
   executable('conversation', '[[ "$1" == import && ( "$2" == claude || "$2" == codex ) ]]; cp -- "$3" "$4"');
@@ -993,7 +994,7 @@ test('archive publication checks approval, visibility, and commits only the revi
   const { cwd, run, executable } = fixture(t);
   const repository = join(cwd, 'destination.git');
   const configuration = join(cwd, 'gitconfig');
-  const environment = { GIT_CONFIG_GLOBAL: configuration, GIT_CONFIG_NOSYSTEM: '1' };
+  const environment = { GIT_CONFIG_GLOBAL: configuration, GIT_CONFIG_NOSYSTEM: '1', GIT_ALLOW_PROTOCOL: 'file' };
   const git = (...args) => {
     const result = spawnSync('git', args, { cwd, env: { ...process.env, ...environment }, encoding: 'utf8', timeout: 5000 });
     assert.equal(result.status, 0, result.stderr);

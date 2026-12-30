@@ -1,4 +1,3 @@
-import { readArchiveVisibility } from '../../lib/github/manager/archive.mjs';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -6,7 +5,6 @@ import { lstat, mkdir, mkdtemp, open, opendir, readdir, rename, rm, writeFile } 
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
-import { ghWithRateLimitRetry } from '../../lib/github/rate-limit.mjs';
 import { archiveRepo, archiveRepoPattern, publishedArchiveRevisions, publishedRevisionName } from './lib/git.mjs';
 import { ArchiveLimitError, archiveArtifactBytes, archiveBatchBytes, archiveManifestBytes, archiveMaxArtifacts, transcriptPartBytes } from './lib/limits.mjs';
 import { stageTranscriptParts } from './lib/parts.mjs';
@@ -118,14 +116,8 @@ async function attributedRepository(file, tool, checkoutCache, parent) {
 }
 
 async function requirePublic(repository) {
-  const visibility = await ghWithRateLimitRetry(
-    async () => {
-      const { stdout } = await readArchiveVisibility(execFileAsync, repository);
-      return stdout.trim();
-    },
-    { retryTruncatedReply: true }
-  ).catch(() => null);
-  if (visibility !== 'public') throw new Error('Could not confirm that the requested GitHub repository is public.');
+  const metadata = await archiveRepo(repository).catch(() => null);
+  if (metadata?.visibility !== 'public') throw new Error('Could not confirm that the requested GitHub repository is public.');
 }
 
 function checkSnapshot(current, sourceInfo) {

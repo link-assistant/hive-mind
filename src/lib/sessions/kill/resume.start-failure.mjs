@@ -44,18 +44,13 @@ export function detectFailedInPlaceStart({ sessionInfo = null, exitCode = null }
  */
 export async function relaunchFailedInPlaceStart({ sessionName, sessionInfo, failure, recover, readLastSessionId = readLastSessionIdFromLog, verbose = false, ...options }) {
   const attempt = Number.isFinite(sessionInfo?.killRecoveryAttempts) ? sessionInfo.killRecoveryAttempts : 1;
-  // Same attempt: the failed start did no work. The counter is put back on the
-  // new session by startKillRecoverySession(), or restored here on failure.
-  sessionInfo.killRecoveryAttempts = attempt - 1;
-  // The in-place session shares the killed one's log; when no `Session ID:`
-  // can be read from it, the id that attempt was started with is the same one.
+  // Only the planner may discount this failed launch. The live snapshot
+  // must keep its counter during admission, lifecycle updates and crashes.
   const ownResumeId = readResumeId(sessionInfo?.args);
   // readLastSessionIdFromLog is async (#3278): await it, or `||` sees a Promise and never falls back.
   const readId = async (logPath, readOptions) => (await readLastSessionId(logPath, readOptions)) || ownResumeId;
   const reason = `The recovery session ${sessionName} exited with code ${failure.exitCode} (${failure.description}) without running its command; starting a fresh isolated session (issue #2887).`;
   console.warn(`[session-kill-resume] ${reason}`);
   if (verbose) console.log(`[VERBOSE] ${reason} Attempt ${attempt} is reused; resume id from args: ${ownResumeId || 'none'}`);
-  const result = await recover({ ...options, sessionName, sessionInfo, killed: true, readLastSessionId: readId, skipInPlace: reason, verbose });
-  if (!result?.resumed) sessionInfo.killRecoveryAttempts = attempt;
-  return result;
+  return recover({ ...options, sessionName, sessionInfo, killed: true, reuseAttempt: attempt, readLastSessionId: readId, skipInPlace: reason, verbose });
 }

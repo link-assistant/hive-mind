@@ -285,6 +285,8 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
         // Completion and tool-id caches describe the previous attempt.
         solveDecision: undefined,
         completionNotifiedAt: undefined,
+        terminalObservation: undefined,
+        stopOutcome: undefined,
         hostHeartbeat: undefined,
         hostInterruption: undefined,
         launchGate: undefined,
@@ -298,6 +300,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
         // Carry the counter forward so attempt N+1 is bounded by the same cap,
         // and remember what this session is recovering from for its own report.
         [KILL_RESUME_ATTEMPTS_FIELD]: plan.attempt,
+        ...(plan.diskDeferrals !== undefined && { killRecoveryDiskDeferrals: plan.diskDeferrals }),
         killRecoveryResumed: true,
         killRecoveryOfSession: sessionName,
         // Issue #2301: the Telegram message keeps naming the session the work
@@ -335,6 +338,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
 
     if (sessionInfo) {
       sessionInfo[KILL_RESUME_ATTEMPTS_FIELD] = plan.attempt;
+      if (plan.diskDeferrals !== undefined) sessionInfo.killRecoveryDiskDeferrals = plan.diskDeferrals;
       // Persisted with the counter, so a repeated completion finds it (#2408).
       sessionInfo.killRecoverySessionId = newSessionId;
       // Issue #2889: a docker-start resume runs in this very container, which
@@ -373,7 +377,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
  * @param {Object} options - See planKillRecovery() and startKillRecoverySession()
  * @returns {Promise<{resumed: boolean, reason: string, policy: string, sessionId: string|null, display: string|null, attempt: number, maxAttempts: number, inPlace: boolean}>}
  */
-export async function recoverKilledSession({ sessionName, sessionInfo, recoveryAdmission, logPath = null, killed = false, env = process.env, runner = null, others = [], trackSession = null, persistSnapshot = null, sleep = sleepBeforeRecovery, random, onLifecycle, snapshotGuard = {}, resolveFreshCommand, skipInPlace = null, verbose = false, readLastSessionId = readLastSessionIdFromLog } = {}) {
+export async function recoverKilledSession({ reuseAttempt, diskDeferrals, sessionName, sessionInfo, recoveryAdmission, logPath = null, killed = false, env = process.env, runner = null, others = [], trackSession = null, persistSnapshot = null, sleep = sleepBeforeRecovery, random, onLifecycle, snapshotGuard = {}, resolveFreshCommand, skipInPlace = null, verbose = false, readLastSessionId = readLastSessionIdFromLog } = {}) {
   // Issue #2408: one kill gets one recovery. A completion that runs again for
   // the same session (an overlapping monitor tick, a bot restart between the
   // launch and the completion latch) must report the session already started,
@@ -387,7 +391,8 @@ export async function recoverKilledSession({ sessionName, sessionInfo, recoveryA
   }
   let plan;
   try {
-    plan = await planKillRecovery({ sessionInfo, logPath, killed, env, verbose, readLastSessionId });
+    const planning = Number.isSafeInteger(reuseAttempt) && reuseAttempt > 0 ? { ...sessionInfo, [KILL_RESUME_ATTEMPTS_FIELD]: reuseAttempt - 1 } : sessionInfo;
+    plan = await planKillRecovery({ sessionInfo: planning, logPath, killed, env, verbose, readLastSessionId });
   } catch (error) {
     if (verbose) console.log(`[VERBOSE] Could not plan kill recovery for ${sessionName}: ${error?.message || error}`);
     return { resumed: false, reason: 'plan-error', policy: ON_SESSION_KILL_RESUME, sessionId: null, display: null, attempt: 0, maxAttempts: 0, inPlace: false };
@@ -398,6 +403,7 @@ export async function recoverKilledSession({ sessionName, sessionInfo, recoveryA
     return { resumed: false, reason: plan.reason, policy: plan.policy, sessionId: null, display: plan.command?.display || null, attempt: plan.attempt, maxAttempts: plan.maxAttempts, inPlace: false };
   }
 
+  if (diskDeferrals !== undefined) plan.diskDeferrals = diskDeferrals;
   const started = await startKillRecoverySession({ sessionName, sessionInfo, plan, recoveryAdmission, runner, others, trackSession, persistSnapshot, env, sleep, random, onLifecycle, snapshotGuard, resolveFreshCommand, skipInPlace, verbose });
   return { resumed: started.resumed, reason: started.reason, policy: plan.policy, sessionId: started.sessionId, executionUuid: started.executionUuid, display: started.display, attempt: plan.attempt, maxAttempts: plan.maxAttempts, inPlace: started.inPlace === true };
 }

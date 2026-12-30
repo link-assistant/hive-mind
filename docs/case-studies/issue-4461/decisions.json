@@ -1573,25 +1573,55 @@
     "reason": "The monitor persists delivery once and caches only completed scans, including a verified empty result. A missing path, open failure or read failure leaves the ID unresolved until another poll.",
     "test": "tests/issue-4461-monitor.test.mjs"
   },
+  "src/lib/sessions/current-progress.mjs": {
+    "digest": "e28662952172d7de5ed92e79",
+    "reason": "Persisted worker waits must belong to this attempt. A missing wake time stays unknown on the queue card.",
+    "test": "tests/issue-4461-monitor.test.mjs"
+  },
   "src/lib/sessions/delivery.mjs": {
     "digest": "cebc73cad55ad69d8676f4cd",
     "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery.",
     "test": "tests/issue-4461-notices.test.mjs"
+  },
+  "src/lib/sessions/force-killed-comment.mjs": {
+    "digest": "db7aafe13dbdff96380b7acd",
+    "reason": "Render a fresh retry when no resume handle exists. This formatter makes no delivery decision.",
+    "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/kill/admission.mjs": {
     "digest": "e02ea544541e2a23bd705ecd",
     "reason": "Two distinct safe memory readings and a queue reservation precede recovery. Probe errors leave the wait pending, while a policy floor is terminal.",
     "test": "tests/issue-3530-recovery-admission.test.mjs"
   },
+  "src/lib/sessions/kill/attribution.mjs": {
+    "digest": "895afcbf02c6b2b41d6eee7c",
+    "reason": "Bound the tail to the current attempt and require a line-anchored deliberate stop. Read failures or quoted output cannot establish such a verdict.",
+    "test": "tests/issue-2408-oom-recovery-reporting.test.mjs"
+  },
   "src/lib/sessions/kill/diagnostics.mjs": {
     "digest": "e7b3324da69309c1a074019b",
     "reason": "Only use normalized refusal markers from abnormal runs. Exclude quoted command output, redact file operands and distinguish quota errors from exhausted volume space. Warn about missing push confirmation after SIGKILL even without an operator stop marker.",
+    "test": "tests/issue-4461-monitor.test.mjs"
+  },
+  "src/lib/sessions/kill/policy.mjs": {
+    "digest": "19d1732c61eb86bc3d5429e4",
+    "reason": "Policy precedence is session, argv, environment and default. Reject counters outside the safe integer range and timer overflow while preserving explicit zero.",
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/kill/recovery.mjs": {
     "digest": "6c64aa84ebd6913e8fec0a72",
     "reason": "Name quota refusals separately from capacity failures in the original and recovered notices. PR kill facts separate the exit from first detection and skip delay under clock skew.",
     "test": "tests/issue-4461-monitor.test.mjs"
+  },
+  "src/lib/sessions/kill/resume.disk-retry.mjs": {
+    "digest": "72b3ecc80cdb027999aaffc3",
+    "reason": "Unknown Docker root capacity cannot authorize a relaunch. The bounded wait respects cancellation and preserves the deferred counter if admission throws.",
+    "test": "tests/issue-4461-monitor.test.mjs"
+  },
+  "src/lib/sessions/kill/resume.fresh-session.mjs": {
+    "digest": "e2d4d68f8618716ad38d9a07",
+    "reason": "Check native and archived session stores before copying. A failed canonical read blocks recovery and a conflicting publication retains both histories. The original container remains the source for retry.",
+    "test": "tests/issue-3785-codex-rollout-preservation.test.mjs"
   },
   "src/lib/sessions/kill/resume.in-place.mjs": {
     "digest": "dc7db8327d31ed7f3212d244",
@@ -1600,8 +1630,13 @@
   },
   "src/lib/sessions/kill/resume.mjs": {
     "digest": "7b1c68e234f0600698eb9b61",
-    "reason": "Only a successful launch consumes a recovery. Pending admission and cancellation yield the monitor and release the queue reservation on every path.",
-    "test": "tests/issue-3530-recovery-admission.test.mjs"
+    "reason": "Only a successful launch consumes a recovery. Pending admission and cancellation yield the monitor and release the queue reservation on every path. Only the temporary plan discounts a launch that never ran. Advance the deferral on successful registration without exposing a reduced counter to snapshots.",
+    "test": "tests/issue-4461-monitor.test.mjs"
+  },
+  "src/lib/sessions/kill/resume.start-failure.mjs": {
+    "digest": "dea941d3cd8b191fb15f6347",
+    "reason": "Only a refused in-place start qualifies. Reuse its slot without persisting an extra attempt during a failed fresh launch.",
+    "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/live-pr-link.mjs": {
     "digest": "fe5b2dcda61eab6a2a0cea6d",

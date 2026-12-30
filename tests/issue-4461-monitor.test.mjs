@@ -381,3 +381,42 @@ test('the final Telegram recovery summary collapses earlier samples but retains 
   assert.match(text, /Previous attempt.*137/);
   assert.doesNotMatch(text, /Prior sample|Detected at:/);
 });
+
+test('reusing a refused launch never exposes a reduced recovery counter to snapshots or restart', async () => {
+  const { relaunchFailedInPlaceStart } = await import('../src/lib/sessions/kill/resume.start-failure.mjs');
+  const { relaunchDiskRefusedRecovery } = await import('../src/lib/sessions/kill/resume.disk-retry.mjs');
+  const { resolveSessionKillResumeAttempts } = await import('../src/lib/sessions/kill/policy.mjs');
+  const { buildSessionForceKilledComment } = await import('../src/lib/sessions/force-killed-comment.mjs');
+  for (const retry of [relaunchDiskRefusedRecovery, relaunchFailedInPlaceStart]) {
+    const sessionInfo = { killRecoveryAttempts: 4, killRecoveryDiskDeferrals: 1 };
+    let snapshot;
+    await assert.rejects(
+      retry({
+        sessionName: 'old',
+        sessionInfo,
+        measureFree: async () => 15 * 1024 ** 3,
+        failure: { exitCode: 127, description: 'command not found' },
+        recover: async () => {
+          snapshot = serializeSessionInfo(sessionInfo);
+          throw new Error('interrupted');
+        },
+      }),
+      /interrupted/
+    );
+    for (const info of [snapshot, sessionInfo]) {
+      assert.equal(info.killRecoveryAttempts, 4);
+      assert.equal(info.killRecoveryDiskDeferrals, 1);
+    }
+  }
+  assert.equal(resolveSessionKillResumeAttempts({ argv: { sessionKillResumeAttempts: '1e100' } }), 5);
+  assert.match(buildSessionForceKilledComment({ attempt: 4, timeoutType: 'activity', silentSeconds: 5, delayLabel: '10s' }), /Retry 4.*starting fresh/);
+});
+
+test('a worker wait without a known deadline remains truthful and expires across attempts', async () => {
+  const { currentProgress } = await import('../src/lib/sessions/current-progress.mjs');
+  const worker = { id: '12345678-1234-1234-1234-123456789012', at: '2026-12-29T23:42:10.000Z', wait: 'sleep' };
+  const progress = currentProgress({ worker });
+  assert.match(progress.header, /deadline unknown/);
+  assert.doesNotMatch(progress.header, /undefined/);
+  assert.equal(currentProgress({ worker, startTime: '2026-12-29T23:42:15.000Z' }).waiting, false);
+});

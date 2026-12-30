@@ -18,11 +18,11 @@ When a host appends plain nullable columns to an ordinary table, the worker can 
 
 ## npm installation review
 
-The release check inspects each tracked npm lock, including optional and nested entries. It accepts registry archives with SHA-512 integrity and a single native alias used by both Codex profiles. A changed install hook package, alias or non-registry source requires review. The package archive verifier separately compares installed files against the cached archive before running the CLI fixtures.
+The release check inspects each tracked npm lock, including optional and nested entries. It accepts registry archives with SHA-512 integrity and the native alias used by both Codex profiles and a reviewed codec alias. A changed install hook package, alias or non-registry source requires review. The package archive verifier separately compares installed files against the cached archive before running the CLI fixtures.
 
 The exceptions in installation-review.json refer to exact content. Review the source and update the evidence when a package changes.
 
-- The pinned conversation commit uses a prepare script for Git hooks.
+- [Agent Commander 0.27.0](https://github.com/link-assistant/agent-commander/releases/tag/js_0.27.0) dropped the GitHub conversation archive. The registry distribution requests conversation-lino-codec as an alias for lino-objects-codec 0.7.0 alongside the newer codec. The alias requires the exact package name, version, registry address and archive integrity. The codec has a Husky prepare command and no install hook. The December 30 sample covers 356 repositories after removing conversation. The release also adds process and usage evidence. The option and adapter tests exercise supported tools, session metadata, prompt policies and usage handling.
 - The CPU profiler checks or builds its native binding. node-pty 1.1.0 uses a prebuilt terminal module or node-gyp and runs a post-install helper.
 - The stock Gemini lock contains keytar and node-pty 1.0.0. The Qwen lock contains audio-capture. These are native bindings. Both fixture installs omit optional packages and disable lifecycle scripts.
 

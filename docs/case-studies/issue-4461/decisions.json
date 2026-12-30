@@ -204,13 +204,13 @@
     "test": "tests/upstream-agents.mjs"
   },
   "package-lock.json": {
-    "digest": "650a2da0d95f8145fd288989",
-    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Reconcile the 8.19.0 loader integrity and registry version against the public release and the pin index.",
-    "test": "tests/issue-4461-dependencies.test.mjs"
+    "digest": "d7473a91a74ceec2c1c75f02",
+    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Reconcile the 8.19.0 loader integrity and registry version against the public release and the pin index. The 0.27.0 Agent Commander registry release removes the conversation tarball. The 0.7.0 codec alias must match the reviewed archive and alias name.",
+    "test": "tests/upstream-agents.mjs"
   },
   "package.json": {
-    "digest": "a1695a30d47e6cee6dec4eb3",
-    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Use the exact 8.19.0 loader with the upstream response deadline fix. Keep both bootstrap URLs and the installed pin synchronized.",
+    "digest": "01e8fa9d7eeeb025a4f64939",
+    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Use the exact 8.19.0 loader with the upstream response deadline fix. Keep both bootstrap URLs and the installed pin synchronized. Use the 0.27.0 Agent Commander release. Retain the supported tools, controller options and host memory instruction tests and reconcile all lock versions against the owner index.",
     "test": "tests/issue-4461-dependencies.test.mjs"
   },
   "scripts/build-native-codex.py": {
@@ -245,8 +245,8 @@
     "test": "tests/upstream-agents.mjs"
   },
   "scripts/check-upstream-agents.mjs": {
-    "digest": "b147f36fb275e6601ff85158",
-    "reason": "Reject direct and indirect CLI writes, source builds, Docker overlays and substitutions. Preserve stock reads and adapters. Require reviewed agent versions and digests, scripts and aliases for npm locks and shrinkwrap in each checkout. Follow only tracked regular link targets and inspect interpreter scripts regardless of mode.",
+    "digest": "2b4dcb5718ae425b3573e2dd",
+    "reason": "Reject direct and indirect CLI writes, source builds, Docker overlays and substitutions. Preserve stock reads and adapters. Require reviewed agent versions and digests, scripts and aliases for npm locks and shrinkwrap in each checkout. Follow only tracked regular link targets and inspect interpreter scripts regardless of mode. Check the reserved codec alias against the reviewed name and version before allowing its exact registry integrity. Reject same-name substitutions and altered archives without installing them.",
     "localPolicy": true,
     "test": "tests/upstream-agents.mjs"
   },

@@ -30,6 +30,7 @@ test('install scripts, replacements and native aliases need reviewed lock identi
   const entry = (name, version = '1.0.0') => ({ version, integrity, resolved: 'https://registry.npmjs.org/' + name + '/-/' + name.split('/').at(-1) + '-' + version + '.tgz' });
   const check = (key, record) => inspectLock({ packages: { '': {}, ['node_modules/' + key]: record } });
   assert.deepEqual(check('nested/node_modules/fixture', entry('fixture')), []);
+  assert.deepEqual(check('conversation-lino-codec', entry('conversation-lino-codec')), ['node_modules/conversation-lino-codec']);
   for (const bad of [
     { ...entry('fixture'), hasInstallScript: true },
     { ...entry('fixture'), resolved: 'file:../repacked' },
@@ -121,6 +122,7 @@ test('require a reviewed version and archive for each locked agent', async () =>
   const { readFile } = await import('node:fs/promises');
   for (const [dir, name] of [
     ['.', 'agent-commander'],
+    ['.', 'conversation-lino-codec'],
     ['experiments/issue-4461/stock-cli', '@openai/codex-linux-x64'],
     ['experiments/issue-3785/native-codex/stock-cli', '@openai/codex-linux-x64'],
     ['experiments/issue-3785/native-qwen/stock-cli', '@qwen-code/qwen-code'],

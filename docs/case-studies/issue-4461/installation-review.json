@@ -1,8 +1,4 @@
 {
-  "@link-assistant/conversation@0.11.30": {
-    "integrity": "sha512-H0sKiSb+BljOke7tFV/qdSNibbkF6/M3RqMWceUgySyev/H4j1kQkx8bg0jLsQ/Ai5w/fNHFUE6YH1dTzhjY8g==",
-    "source": "https://codeload.github.com/link-assistant/conversation/tar.gz/506ea9d4c02b5aed78fa7176a54ec36b206fbc3c"
-  },
   "@sentry/node-cpu-profiler@2.5.0": {
     "integrity": "sha512-meePImElzf1YOde/zItq4DrJonj8ewUJv2Ixof9pwoG9dCz9/jxYQTEy8tAjF6aaOwx8DRtzfA6xsecdCzJPtg==",
     "script": true
@@ -23,9 +19,6 @@
     "integrity": "sha512-wtBMWWS7dFZm/VgqElrTvtfMq4GzJ6+edFI0Y0zyzygUSZMgZdraDUMUhCIvkjhJjme15qWmbyJbtAx4ot4uZA==",
     "script": true
   },
-  "agent-commander@0.26.0": {
-    "integrity": "sha512-dkoe9Wt5CTwDApHB+sfCKDf7DjcTFm39lrn6e1Wn3Xksy9CKn3eeE6i0kJJONwFIHCKWe02h1ge2mP4A1Pa5Zg=="
-  },
   "@openai/codex@0.164.0-linux-x64": {
     "integrity": "sha512-XLAoaWsGOT2khzl+P4FYDPTkzAr9W0VFXFaVkqlFdkM0soa1gH/4S0wSD57Ek3HHwkirAEGz2/Mwehseh+l5Mg=="
   },
@@ -37,5 +30,12 @@
   },
   "@openai/codex@0.180.0-linux-x64": {
     "integrity": "sha512-J4NDVus5omTCK+onN+a8KFUcXmP2ddc3FB/FPikrGQfIU5eJyMZ/5gu5bvp49+9pbbvx2YwO6VDMqmT+arcyQg=="
+  },
+  "agent-commander@0.27.0": {
+    "integrity": "sha512-7MldXNVrOa3daWQZJIxWyKPyL/KsayAmcZ9Ni02ZmQfzW2VfbNYomVgOIi6+4xYR1d4PeZbOk0iIvvaq+lpBLw=="
+  },
+  "lino-objects-codec@0.7.0": {
+    "integrity": "sha512-S+dhCEsw5UkcTvW5G5keM9g3+JbKuEL3W9ayE9rmlh/8/qYa1SRKCt2b+2Kt3WIgxbVWpYD6RjH1DD1wOxRnJg==",
+    "alias": "conversation-lino-codec"
   }
 }

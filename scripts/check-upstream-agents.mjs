@@ -13,6 +13,12 @@ const operations = [/\b(?:HIVE_MIND_BUILD_CUSTOM_CODEX|build_custom_codex|instal
 // Other substitutions need an explicit review before installation.
 const agentPackages = new Set(['@openai/codex', '@openai/codex-linux-x64', '@google/gemini-cli', '@qwen-code/qwen-code', '@anthropic-ai/claude-code', 'opencode-ai', 'agent-commander']);
 
+const reviewedAliases = new Set(
+  Object.values(reviewed)
+    .map(item => item.alias)
+    .filter(Boolean)
+);
+
 export function inspectLock(lock) {
   if (!lock.packages?.['']) throw new Error('Missing npm lock packages');
   const violations = [];
@@ -21,14 +27,14 @@ export function inspectLock(lock) {
     const requested = key.split('node_modules/').at(-1);
     const name = record.name ?? requested;
     const { version, integrity, resolved } = record;
-    const alias = requested === '@openai/codex-linux-x64' && name === '@openai/codex' && /^\d+\.\d+\.\d+-linux-x64$/.test(version);
+    const platformAlias = requested === '@openai/codex-linux-x64' && name === '@openai/codex' && /^\d+\.\d+\.\d+-linux-x64$/.test(version);
     const decision = reviewed[name + '@' + version];
-    if (agentPackages.has(name) && !decision) {
+    if ((agentPackages.has(name) && !decision) || (reviewedAliases.has(requested) && decision?.alias !== requested)) {
       violations.push(key);
       continue;
     }
     const expected = decision?.source ?? 'https://registry.npmjs.org/' + name + '/-/' + name.split('/').at(-1) + '-' + version + '.tgz';
-    if (record.link || !key.startsWith('node_modules/') || (requested !== name && !alias) || !version || resolved !== expected || !/^sha512-[A-Za-z0-9+/]{86}==$/.test(integrity) || (decision && decision.integrity !== integrity) || Boolean(record.hasInstallScript) !== Boolean(decision?.script)) violations.push(key);
+    if (record.link || !key.startsWith('node_modules/') || (requested !== name && !platformAlias && decision?.alias !== requested) || !version || resolved !== expected || !/^sha512-[A-Za-z0-9+/]{86}==$/.test(integrity) || (decision && decision.integrity !== integrity) || Boolean(record.hasInstallScript) !== Boolean(decision?.script)) violations.push(key);
   }
   return violations;
 }

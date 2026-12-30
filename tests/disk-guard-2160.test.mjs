@@ -76,6 +76,9 @@ const createFakeDisk = ({ freeMB, workspaces, procCwds = [] }) => {
         if (dir !== '/tmp') throw new Error(`ENOENT: ${dir}`);
         return ['some-other-dir', ...remaining.keys()];
       },
+      lstat: async () => {
+        throw Object.assign(new Error('no Git metadata'), { code: 'ENOENT' });
+      },
       stat: async targetPath => {
         const name = targetPath.split('/').pop();
         const workspace = remaining.get(name);

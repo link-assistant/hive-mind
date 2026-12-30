@@ -1,3 +1,4 @@
+import { workspaceRemovalBlocker } from '../workspace/removal.mjs';
 /**
  * "How much space COULD be free" for the disk gate (issue #2187, item E).
  *
@@ -54,6 +55,7 @@ const collectIdleWorkspaces = async ({ tmpRoot, protectedPaths, minIdleMs, now, 
     if (protectedPaths.has(workspace.path)) continue;
     if (busy.has(workspace.path)) continue;
     if (currentTime - workspace.mtimeMs < minIdleMs) continue;
+    if (await workspaceRemovalBlocker(workspace.path, { fileSystem })) continue;
     const measured = await measureDiskUsageBytes(workspace.path, { exec, fileSystem });
     truncated = truncated || measured.truncated;
     bytes += measured.bytes;

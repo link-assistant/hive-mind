@@ -1,3 +1,4 @@
+import { workspaceRemovalBlocker } from '../workspace/removal.mjs';
 /**
  * Disk-space guard for solver workspaces (issue #2160).
  *
@@ -113,8 +114,8 @@ export const findBusySolverWorkspaces = async ({ workspaces = [], procRoot = '/p
   for (const pid of pids) {
     try {
       cwds.push(String(await fileSystem.readlink(path.join(procRoot, pid, 'cwd'))));
-    } catch {
-      // The process exited, or its cwd is not readable by this user — nothing to protect here.
+    } catch (error) {
+      if (!['ENOENT', 'ESRCH'].includes(error.code)) return new Set(workspaces.map(workspace => workspace.path));
     }
   }
   const busy = new Set();
@@ -167,6 +168,10 @@ export const listCleanableTempEntries = async ({ roots = ['/tmp', '/var/tmp'], p
       keep.push({ path: candidate.path, reason: 'process_cwd' });
       continue;
     }
+    if (await workspaceRemovalBlocker(candidate.path, { fileSystem })) {
+      keep.push({ path: candidate.path, reason: 'workspace_preservation' });
+      continue;
+    }
     remove.push(candidate.path);
   }
   return { remove, keep };
@@ -192,7 +197,7 @@ export const reclaimSolverWorkspaces = async ({ requiredMB = 0, tmpRoot = DEFAUL
   const busy = await findBusySolverWorkspaces({ workspaces, procRoot, fileSystem });
   const currentTime = now();
   for (const workspace of workspaces) {
-    if (freeMB !== null && freeMB >= requiredMB) break;
+    if (!Number.isFinite(freeMB) || freeMB >= requiredMB) break;
     if (protectedPaths.has(workspace.path)) {
       skipped.push({ path: workspace.path, reason: 'in_flight' });
       continue;
@@ -203,6 +208,12 @@ export const reclaimSolverWorkspaces = async ({ requiredMB = 0, tmpRoot = DEFAUL
     }
     if (currentTime - workspace.mtimeMs < minIdleMs) {
       skipped.push({ path: workspace.path, reason: 'recently_modified' });
+      continue;
+    }
+    const reason = await workspaceRemovalBlocker(workspace.path, { fileSystem });
+    if (reason) {
+      skipped.push({ path: workspace.path, reason: 'workspace_preservation', detail: reason });
+      await log(`   📁 Keeping ${workspace.path} (${reason})`, { level: 'warning' });
       continue;
     }
     try {

@@ -1,3 +1,4 @@
+import { workspaceRemovalBlocker } from '../../workspace/removal.mjs';
 import { buildUrl } from '../../git-hosting/hosts.mjs';
 /**
  * OS-interaction layer for the `hive-cleanup` command (issue #1848).
@@ -90,7 +91,7 @@ export async function getPathSize(targetPath) {
 export async function readFolderGitInfo(dir) {
   // Cheap check: is it a git work tree?
   const isRepo = await tryExecAsync('git', ['-C', dir, 'rev-parse', '--is-inside-work-tree']);
-  if (isRepo !== 'true') return null;
+  if (isRepo !== 'true') return (await workspaceRemovalBlocker(dir)) ? { branch: null, remotes: [], dirty: true } : null;
 
   const branch = (await tryExecAsync('git', ['-C', dir, 'branch', '--show-current'])) || null;
 
@@ -110,26 +111,7 @@ export async function readFolderGitInfo(dir) {
     }
   }
 
-  // Dirty if there are uncommitted changes OR commits not present on any remote.
-  const status = await tryExecAsync('git', ['-C', dir, 'status', '--porcelain']);
-  let dirty = Boolean(status && status.length > 0);
-  if (!dirty && branch) {
-    // Unpushed local commits: branch exists but has no upstream, or is ahead.
-    const upstream = await tryExecAsync('git', ['-C', dir, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}']);
-    if (!upstream) {
-      // No upstream tracking: check whether the branch commit exists on a remote.
-      const head = await tryExecAsync('git', ['-C', dir, 'rev-parse', 'HEAD']);
-      const onRemote = head ? await tryExecAsync('git', ['-C', dir, 'branch', '-r', '--contains', head]) : null;
-      dirty = !onRemote;
-    } else {
-      const counts = await tryExecAsync('git', ['-C', dir, 'rev-list', '--left-right', '--count', `${upstream}...HEAD`]);
-      if (counts) {
-        const ahead = parseInt(counts.split(/\s+/)[1] || '0', 10);
-        dirty = ahead > 0;
-      }
-    }
-  }
-
+  const dirty = Boolean(await workspaceRemovalBlocker(dir, { requireCheckout: true }));
   return { branch, remotes, dirty };
 }
 
@@ -601,9 +583,14 @@ export function signalOrphanedAgentTrees(report, options = {}) {
  * @param {string} targetPath
  * @returns {Promise<boolean>}
  */
-export async function removePath(targetPath) {
+export async function removePath(targetPath, { keepDirty = true, requireCheckout = false } = {}) {
   try {
-    if (await evidencePending(targetPath)) return false;
+    const initial = await fs.promises.lstat(targetPath);
+    if (requireCheckout && !initial.isDirectory()) return false;
+    if (initial.isDirectory() && (await evidencePending(targetPath))) return false;
+    if (keepDirty && initial.isDirectory() && (await workspaceRemovalBlocker(targetPath, { requireCheckout }))) return false;
+    const current = await fs.promises.lstat(targetPath);
+    if (current.dev !== initial.dev || current.ino !== initial.ino || current.ctimeMs !== initial.ctimeMs) return false;
     await fs.promises.rm(targetPath, { recursive: true, force: true });
     return true;
   } catch {

@@ -1,3 +1,4 @@
+import { workspaceRemovalBlocker } from '../../workspace/removal.mjs';
 /**
  * Success-path cleanup for the solve command: the workspace, orphaned agent
  * snapshot stores (#2186) and superseded docker images (#2187).
@@ -113,9 +114,9 @@ export const cleanupTempDirectory = async (tempDir, argv, limitReached, { pauseM
   // docker stop sends SIGTERM, which runs this cleanup even on private tasks
   // with --auto-cleanup. The bot marks the container before sending the stop.
   if (
-    await fs.stat(pauseMarkerPath).then(
-      marker => marker.isFile() && marker.size === 0,
-      () => false
+    await fs.lstat(pauseMarkerPath).then(
+      () => true,
+      error => error.code !== 'ENOENT'
     )
   ) {
     await log(`\n📁 Keeping stopped task directory: ${tempDir}`);
@@ -124,6 +125,11 @@ export const cleanupTempDirectory = async (tempDir, argv, limitReached, { pauseM
   // Determine if we should skip cleanup
   const shouldKeepDirectory = !argv.autoCleanup || argv.resume || limitReached || (argv.autoResumeOnLimitReset && global.limitResetTime);
   if (!shouldKeepDirectory) {
+    const blocker = await workspaceRemovalBlocker(tempDir, { requireCheckout: true });
+    if (blocker) {
+      await log(`📁 Keeping directory (${blocker}): ${tempDir}`, { level: 'warning' });
+      return;
+    }
     try {
       process.stdout.write('\n🧹 Cleaning up...');
       await fs.rm(tempDir, { recursive: true, force: true });

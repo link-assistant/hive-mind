@@ -58,6 +58,9 @@ const fakeSystem = ({ dirs = {}, cwds = {} }) => ({
     if (cwds[pid]) return cwds[pid];
     throw new Error(`ENOENT: ${link}`);
   },
+  lstat: async () => {
+    throw Object.assign(new Error('no Git metadata'), { code: 'ENOENT' });
+  },
   stat: async () => ({ isDirectory: () => true, mtimeMs: 0 }),
 });
 

@@ -388,6 +388,11 @@
     "reason": "Differentiate a provider capacity rejection from a scheduled job. A pending run with no job start is bounded separately.",
     "test": "tests/issue-4091-unstarted-ci-runs.test.mjs"
   },
+  "src/cli/cleanup.mjs": {
+    "digest": "792e540cc742e23127d9fff7",
+    "reason": "Cleanup passes the original checkout classification and user dirty override through confirmation, rechecks publication markers and records failed removals separately. Dry runs and cancelled prompts never authorize deletion.",
+    "test": "tests/issue-4461-workspace-removal.test.mjs"
+  },
   "src/cli/fix.mjs": {
     "digest": "e6a862c0107c5d29e5802bec",
     "reason": "Sanitize the complete diagnostic, including causes and verbose stacks, before writing a terminal coordinator error.",
@@ -885,9 +890,9 @@
     "test": "tests/bot-import-closure-3206.test.mjs"
   },
   "src/lib/cli/cleanup/os.mjs": {
-    "digest": "0d8899bff5d83e64c4c33275",
-    "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup.",
-    "test": "tests/bot-import-closure-3206.test.mjs"
+    "digest": "f489fbe87a69d1a2126c6a3a",
+    "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup. Recompute checkout protection before removal. A failed Git read, detached unpublished work and pending publication must survive default cleanup. Explicit dirty override still respects retained evidence.",
+    "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
   "src/lib/cli/fix/all.mjs": {
     "digest": "2355ae167ce1572c07f3bbcd",
@@ -925,9 +930,9 @@
     "test": "tests/issue-4461-checkout.test.mjs"
   },
   "src/lib/cli/solve/cleanup.mjs": {
-    "digest": "6a3b8bfe3183c0365887c7a7",
-    "reason": "Solve reports unavailable Docker inventory and unconfirmed removal without claiming bytes freed or changing task status. Cache pruning and snapshot cleanup errors remain diagnostic. Pause-marker access and checkout preservation need separate checks.",
-    "test": "tests/issue-4461-image-reclaim.test.mjs"
+    "digest": "6c0e46de61d17a354b8a21ef",
+    "reason": "Solve reports unavailable Docker inventory and unconfirmed removal without claiming bytes freed or changing task status. Cache pruning and snapshot cleanup errors remain diagnostic. Pause-marker access and checkout preservation need separate checks. An absent pause marker is insufficient to delete an uncertain checkout. Retain edits, local commits, blocked recovery and metadata failures, including inaccessible shutdown markers.",
+    "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
   "src/lib/cli/solve/config.mjs": {
     "digest": "48013b2040c5bec249fa6b6e",
@@ -1654,9 +1659,14 @@
     "test": "tests/recovery-branch-restore-4079.test.mjs"
   },
   "src/lib/resources/disk-guard.mjs": {
-    "digest": "332548496aa3b191ef029e62",
-    "reason": "Low disk is a deferral, image cleanup is opt-in. Report missing inventory and unconfirmed deletions, remeasure free space independently before admission. Workspace reclamation requires separate preservation checks.",
-    "test": "tests/issue-4461-image-reclaim.test.mjs"
+    "digest": "81e913eaf15ac65ee7b9f940",
+    "reason": "Low disk is a deferral, image cleanup is opt-in. Report missing inventory and unconfirmed deletions, remeasure free space independently before admission. Workspace reclamation requires separate preservation checks. Unknown process ownership, unpublished checkout history and pending evidence now veto idle and bulk reclamation. Stop automatic workspace removal when measurements are lost.",
+    "test": "tests/issue-4461-workspace-removal.test.mjs"
+  },
+  "src/lib/resources/reclaimable-space.mjs": {
+    "digest": "c1faeb3ccf6184305c84bc6d",
+    "reason": "Disk reporting excludes workspaces retained by publication or Git checks. Failure of one source is recorded independently and Docker daemon estimates are not added twice.",
+    "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
   "src/lib/resources/resource-probes.mjs": {
     "digest": "349a62a0d79b15d4aef80704",
@@ -2247,6 +2257,11 @@
     "digest": "3df383011aa0356e3a69ff71",
     "reason": "Pause state edits use the same single task card. Preserve separate timed pause alerts. Validate the topic before advancing the pause state.",
     "test": "tests/issue-4452-recovery.test.mjs"
+  },
+  "src/lib/workspace/removal.mjs": {
+    "digest": "aa93f29a32749d3ccfadf078",
+    "reason": "Checkout deletion requires readable metadata, no pending publications, recovery blockers, nested checkouts or local changes, and no commits outside local remote-tracking history including detached and recovery refs. Git and filesystem failures retain the directory. Local tracking refs cannot establish current hosting state.",
+    "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
   "src/lib/workspace/workspace-cache-prune.mjs": {
     "digest": "a02a95daab531c3b0fb3b215",

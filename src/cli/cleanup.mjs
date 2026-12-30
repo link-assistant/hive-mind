@@ -460,7 +460,7 @@ async function main() {
       let deleted = 0;
       let failed = 0;
       for (const item of classified.remove) {
-        const ok = await removePath(item.path);
+        const ok = await removePath(item.path, { keepDirty: options.keepDirty, requireCheckout: Boolean(item.gitInfo) });
         if (ok) {
           deleted++;
           await vlog(`   removed ${item.path}`);

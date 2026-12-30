@@ -151,6 +151,10 @@ await test('a PR that was ready before the run is ready again at the end, even w
   await ensurePullRequestIsDraft({ ...pr, $: gh.$, log: silentLog });
   await ensurePullRequestIsReady({ ...pr, $: gh.$, log: silentLog, requireChanges: true, changeStats: emptyDiff });
   assert.equal(gh.pr.isDraft, true);
+  const lines = [];
+  await ensurePullRequestIsReady({ ...pr, $: gh.$, log: async line => lines.push(line) });
+  assert.match(lines.join('\n'), /kept as draft until run end/);
+  assert.doesNotMatch(lines.join('\n'), /stays a draft/);
   const results = await restoreDeliberateDraftsAtRunEnd({ $: gh.$, log: silentLog });
   assert.equal(results.length, 1);
   assert.equal(gh.pr.isDraft, false, 'gh pr view --json isDraft must be false after the run');

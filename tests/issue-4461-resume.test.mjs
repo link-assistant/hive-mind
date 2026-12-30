@@ -25,3 +25,22 @@ test('CI evidence includes individual job links and a recovery comment gives the
   const note = describePreservedWork({ commit, committed: true, pushed: true, target: 'recovery-branch', recoveryBranch: 'recovery/task' });
   assert.ok(note.includes('git fetch origin refs/heads/recovery/task && git cherry-pick ' + commit));
 });
+test('Claude leaves the resume block to solve even when a retry reports an earlier session again', async () => {
+  const argv = { tool: 'claude', _solveTarget: 'https://github.com/o/r/pull/4' };
+  const lines = [];
+  const log = async line => lines.push(line);
+  const { showAdapterResume } = await import('../src/lib/agents/claude/runtime/resume-output.mjs');
+  const args = ['one', '/tmp/repo', 'bunx claude', 'model', log, argv];
+  await showAdapterResume(...args);
+  assert.deepEqual(lines, []);
+  await log('terminal failure');
+  await showResumeCommand(...args);
+  await showResumeCommand('two', ...args.slice(1));
+  await showResumeCommand(...args);
+  assert.equal(lines.filter(line => line.includes('To continue')).length, 2);
+  assert.ok(lines[2].includes('bunx claude --resume one'));
+  assert.equal(lines.filter(line => line.includes('Solve resume mode')).length, 2);
+  const standalone = { tool: 'claude' };
+  await showAdapterResume(...args.slice(0, 5), standalone);
+  assert.equal(lines.filter(line => line.includes('To continue')).length, 3);
+});

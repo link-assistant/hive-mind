@@ -483,7 +483,7 @@ export const cleanupClaudeFile = async (tempDir, branchName, claudeCommitHash = 
   }
 };
 // Show session summary and handle limit reached scenarios
-export const showSessionSummary = async (sessionId, limitReached, argv, issueUrl, tempDir, shouldAttachLogs = false) => {
+export const showSessionSummary = async (sessionId, limitReached, argv, issueUrl, tempDir, shouldAttachLogs = false, claudePath) => {
   const shouldContinueOnReset = limitReached && (argv.autoResumeOnLimitReset || argv.autoRestartOnLimitReset) && (global.limitResetTime || argv.tool === 'codex');
   await log('\n=== Session Summary ===');
   // Issue #1745: report how many tokens were masked during this run, with the
@@ -502,7 +502,7 @@ export const showSessionSummary = async (sessionId, limitReached, argv, issueUrl
     // Always use absolute path for log file display
     const absoluteLogPath = path.resolve(getLogFile());
     await log(`✅ Complete log file: ${absoluteLogPath}`);
-    await showResumeCommand(sessionId, tempDir, undefined, argv.model, log, argv._solveTarget ? argv : { ...argv, _solveTarget: issueUrl });
+    await showResumeCommand(sessionId, tempDir, claudePath, argv.model, log, argv._solveTarget ? argv : { ...argv, _solveTarget: issueUrl });
 
     if (limitReached && !shouldContinueOnReset) {
       await log('⏰ LIMIT REACHED DETECTED!');

@@ -784,7 +784,7 @@ try {
           await log(`⏰ Limit resets at: ${formattedResetTime}`);
         }
         await log('');
-        await showResumeCommand(sessionId, tempDir, undefined, argv.model, log, argv);
+        await showResumeCommand(sessionId, tempDir, claudePath, argv.model, log, argv);
       }
       // If --attach-logs is enabled and we have a PR, attach logs with usage limit details
       if (shouldAttachLogs && sessionId && prNumber) {
@@ -942,7 +942,7 @@ try {
       const { ensurePullRequestStaysDraftAfterFailure } = await import('../lib/github/pulls/pr-draft-state.mjs');
       await ensurePullRequestStaysDraftAfterFailure({ owner, repo, prNumber, $, log, formatAligned, reason: toolFailureMessage, reportError });
     }
-    if (sessionId && !subscriptionInfo) await showResumeCommand(sessionId, tempDir, undefined, argv.model, log, argv);
+    if (sessionId && !subscriptionInfo) await showResumeCommand(sessionId, tempDir, claudePath, argv.model, log, argv);
     // Preserve work before remote diagnostics; issue #2101 ended during log upload.
     let preservedWork = null;
     try {
@@ -1056,7 +1056,7 @@ try {
   if (useSharedAutoCommit) await (await import('../lib/git/critical-error-commit.mjs')).commitUncommittedChangesOnCriticalError({ tempDir, branchName, $, log, reason: limitReached ? 'usage limit reached' : 'AI session failed' });
   const shouldRestart = useSharedAutoCommit ? false : await checkForUncommittedChanges(tempDir, owner, repo, branchName, $, log, shouldAutoCommit, autoRestartEnabled);
   // Issue #1516: cleanupClaudeFile() moved to after completion signals (before endWorkSession) Show summary of session and log file
-  await showSessionSummary(sessionId, limitReached, argv, issueUrl, tempDir, shouldAttachLogs);
+  await showSessionSummary(sessionId, limitReached, argv, issueUrl, tempDir, shouldAttachLogs, claudePath);
   // Issue #1571: Defense-in-depth guard — skip post-processing if auto-continue is handling it (prevents "Solution Draft Log" / "Ready to merge" comments before "Auto Resume")
   if (limitReached && (argv.autoResumeOnLimitReset || argv.autoRestartOnLimitReset) && global.limitResetTime) {
     exitHandler.setRunEndHook(null); // #2312: the run continues in the child process

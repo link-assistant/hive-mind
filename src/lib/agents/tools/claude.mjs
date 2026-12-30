@@ -57,7 +57,7 @@ import { createClaudeResultCloseController } from '../claude/runtime/result-clos
 import { createRepeatedToolCallBreaker, explainFailureWithToolHistory, publishRepeatedToolCallVerdict, resolveRepeatedToolCallLimit } from '../repeated-tool-call-breaker.mjs'; // Issue #2247 (H4/H10), #2316, #2395
 import { formatNumber, mapModelToId, checkModelVisionCapability, resolveClaudeModelForExecution } from '../claude/runtime/model-utils.mjs';
 import { renameLogToSessionId } from '../../sessions/log-rename.mjs'; // Issue #2160
-import { showResumeCommand } from '../claude/runtime/resume-output.mjs';
+import { showAdapterResume } from '../claude/runtime/resume-output.mjs';
 import { stringifyErrorValue, isSourceFragmentErrorText } from '../../runtime/errors/error-text.mjs'; // Issue #2141; #4077
 import { createPullRequestBaseBranchCommandIntervention } from '../../github/pulls/pr-base-command-intervention.mjs';
 import { getClaudeVersion, resolveThinkingSettings, setClaudeVersion, validateClaudeConnection } from '../claude/runtime/connection.mjs';
@@ -1176,7 +1176,6 @@ const runTask = async (params, taskEnv) => {
           await log(exitCode === 0 ? `\n\n❌ Claude session failed (the CLI itself exited with code 0): ${String(lastMessage).slice(0, 300)}` : `\n\n❌ Claude command failed with exit code ${describeExitCode(exitCode)}`, { level: 'error' });
           if (!subscriptionError && sessionId && !argv.resume && tempDir) {
             await log(`📌 Session ID: ${sessionId}`);
-            await showResumeCommand(sessionId, tempDir, claudePath, argv.model, log, argv);
           }
         }
       }
@@ -1195,7 +1194,7 @@ const runTask = async (params, taskEnv) => {
         await log('\n📈 System resources after execution:', { verbose: true });
         await log(`   Memory: ${resourcesAfter.memory.split('\n')[1]}`, { verbose: true });
         await log(`   Load: ${resourcesAfter.load}`, { verbose: true });
-        if (!subscriptionError) await showResumeCommand(sessionId, tempDir, claudePath, argv.model, log, argv);
+        if (!subscriptionError) await showAdapterResume(sessionId, tempDir, claudePath, argv.model, log, argv);
         const resumableSessionId = subscriptionError && (await hasClaudeResumeState({ tempDir, sessionId, env: routerGuardEnv })) ? sessionId : null;
         // Issue #1886: on failure (usually a usage-limit hit → auto-resume) fold
         // the captured cost into the cumulative total so autoContinueWhenLimitResets
@@ -1246,7 +1245,7 @@ const runTask = async (params, taskEnv) => {
       const cumulativeAnthropicCostUSD = addAnthropicRunCost(anthropicTotalCostUSD);
       const previousAnthropicCostUSD = cumulativeAnthropicCostUSD - (anthropicTotalCostUSD || 0);
       await displaySessionTokenUsage({ sessionId, tempDir, resultModelUsage, anthropicTotalCostUSD: cumulativeAnthropicCostUSD, previousAnthropicCostUSD, argv, log });
-      await showResumeCommand(sessionId, tempDir, claudePath, argv.model, log, argv);
+      await showAdapterResume(sessionId, tempDir, claudePath, argv.model, log, argv);
       return {
         success: true,
         sessionId,

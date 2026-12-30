@@ -101,6 +101,11 @@
     "test": "experiments/issue-4271/start-command-list.mjs",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
   },
+  "src/lib/agents/claude/runtime/resume-output.mjs": {
+    "digest": "83c2a14cb8dd50799ccabdfe",
+    "reason": "Defer adapter hints to the terminal solve summary and remember each session once across interleaved retries.",
+    "test": "tests/issue-4461-resume.test.mjs"
+  },
   "src/lib/agents/claude/runtime/session-transcript-repair.mjs": {
     "digest": "5f9475e25894f095eb798e49",
     "upstream": "https://github.com/anthropics/claude-code/issues/46843",

@@ -123,6 +123,7 @@ function parseProcStat(raw) {
     .split(/\s+/);
   return {
     commandName,
+    startTicks: Number(fields[19]) || null,
     state: fields[0] || null,
     ppid: Number(fields[1]) || 0,
     pgid: Number(fields[2]) || null,
@@ -146,10 +147,9 @@ function readProcLink(filePath) {
   }
 }
 
-function readProcCmdline(pid, fallbackName) {
+function readProcArgv(pid) {
   const raw = readProcText(`/proc/${pid}/cmdline`);
-  const cmdline = raw ? raw.replace(/\0/g, ' ').trim() : '';
-  return cmdline || fallbackName || '';
+  return raw ? raw.replace(/\0$/, '').split('\0') : [];
 }
 
 function readProcScreenSessionName(pid) {
@@ -186,7 +186,8 @@ export function listProcessRecords({ includeMetadata = true } = {}) {
     if (!stat) continue;
     const record = { pid, ...stat };
     if (includeMetadata) {
-      record.cmdline = readProcCmdline(pid, stat.commandName);
+      record.argv = readProcArgv(pid);
+      record.cmdline = record.argv.join(' ') || stat.commandName;
       record.cwd = readProcLink(`/proc/${pid}/cwd`);
       record.exe = readProcLink(`/proc/${pid}/exe`);
       record.screenSessionName = readProcScreenSessionName(pid);
@@ -475,13 +476,15 @@ function buildChildrenMap(processes) {
 function collectProcessTree(rootPid, children) {
   const seen = new Set();
   const ordered = [];
-  const visit = pid => {
-    if (!pid || seen.has(pid)) return;
+  const stack = [rootPid];
+  while (stack.length) {
+    const pid = stack.pop();
+    if (!pid || seen.has(pid)) continue;
     seen.add(pid);
-    for (const child of children.get(pid) || []) visit(child);
     ordered.push(pid);
-  };
-  visit(rootPid);
+    for (const child of children.get(pid) || []) stack.push(child);
+  }
+  ordered.reverse();
   return ordered;
 }
 
@@ -499,9 +502,15 @@ export function signalProcessTree(rootPid, processes, options = {}) {
   const children = buildChildrenMap(processes);
   const targets = collectProcessTree(Number(rootPid), children).filter(pid => pid !== currentPid && pid > 1);
   const results = [];
-
+  const byPid = new Map(processes.map(record => [record.pid, record]));
+  const readStat = options.readStat || (pid => parseProcStat(readProcText('/proc/' + pid + '/stat')));
+  // Refuse the entire tree if the root has changed since discovery.
+  if (!Number.isSafeInteger(rootPid) || rootPid <= 1 || rootPid === currentPid || !sameProcess(byPid.get(rootPid), readStat(rootPid))) {
+    return [{ pid: rootPid, signal, ok: false, error: 'Root identity changed or unavailable' }];
+  }
   for (const pid of targets) {
     try {
+      if (!sameProcess(byPid.get(pid), readStat(pid))) throw new Error('Process identity changed or unavailable');
       process.kill(pid, signal);
       results.push({ pid, signal, ok: true });
     } catch (error) {
@@ -519,11 +528,17 @@ export function signalProcessTree(rootPid, processes, options = {}) {
  * @returns {Array<{rootPid: number, results: Array}>}
  */
 export function signalOrphanedAgentTrees(report, options = {}) {
-  const processes = listProcessRecords();
-  return (report.orphans || []).map(orphan => ({
-    rootPid: orphan.pid,
-    results: signalProcessTree(orphan.pid, processes, options),
-  }));
+  const processes = (options.snapshot || listProcessRecords)();
+  return (report.orphans || []).map(orphan => {
+    const root = processes.find(row => row.pid === orphan.pid);
+    const verified = sameProcess(orphan, root) && typeof root.cwd === 'string' && path.isAbsolute(root.cwd) && path.normalize(root.cwd) === orphan.cwd && Boolean(root.exe) && root.exe === orphan.exe && typeof root.cmdline === 'string' && redactProcessText(root.cmdline.replace(/\s+/g, ' ').trim()) === orphan.cmdline;
+    const results = verified ? signalProcessTree(orphan.pid, processes, options) : [{ pid: orphan.pid, signal: options.signal || 'SIGTERM', ok: false, error: 'Orphan identity changed or unavailable' }];
+    return { rootPid: orphan.pid, results };
+  });
+}
+
+function sameProcess(before, after) {
+  return Number.isSafeInteger(before?.startTicks) && before.startTicks > 0 && before.startTicks === after?.startTicks && Number.isSafeInteger(before.ppid) && before.ppid === after.ppid && Boolean(before.commandName) && before.commandName === after.commandName;
 }
 
 /**

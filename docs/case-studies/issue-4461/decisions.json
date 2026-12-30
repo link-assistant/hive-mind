@@ -831,9 +831,9 @@
     "test": "tests/issue-4461-workflow-evidence.test.mjs"
   },
   "src/cli/cleanup.mjs": {
-    "digest": "aa63ebed66fbc4a4b1ca9a12",
-    "reason": "Cleanup passes the original checkout classification and user dirty override through confirmation, rechecks publication markers and records failed removals separately. Dry runs and cancelled prompts never authorize deletion. Pass the entire Docker selection to removal. An uncertain removal warns with the task identity and is excluded from the success count. Recheck the project record and snapshot directory after user confirmation. Warn when the list is partial or removal unverified. Cleanup repeats the process inventory after confirmation and supplies the original identity to removal. Incomplete process evidence retains the entries with a warning.",
-    "test": "tests/issue-4461-workspace-removal.test.mjs"
+    "digest": "bd92357919a343631a93f1f5",
+    "reason": "Cleanup passes the original checkout classification and user dirty override through confirmation, rechecks publication markers and records failed removals separately. Dry runs and cancelled prompts never authorize deletion. Pass the entire Docker selection to removal. An uncertain removal warns with the task identity and is excluded from the success count. Recheck the project record and snapshot directory after user confirmation. Warn when the list is partial or removal unverified. Cleanup repeats the process inventory after confirmation and supplies the original identity to removal. Incomplete process evidence retains the entries with a warning. Signal failures preserve their reason in the log and set the exit status to unsuccessful. A successful signal acknowledges dispatch only.",
+    "test": "tests/issue-4461-process-ownership.test.mjs"
   },
   "src/cli/close-linked-issues.mjs": {
     "digest": "85e61eca6952e8e481c4d572",
@@ -1999,9 +1999,9 @@
     "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
   "src/lib/cli/cleanup/os.mjs": {
-    "digest": "215d58fc1d5e5ef6c9356330",
-    "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup. Recompute checkout protection before removal. A failed Git read, detached unpublished work and pending publication must survive default cleanup. Explicit dirty override still respects retained evidence. Read full IDs and verify unchanged stopped execution around diff. Recheck retention and require a matching non-forced removal receipt. Preserve task and resumed names during system prune. Permit the explicit dirty override for the selected checkout but keep nested repositories and pending evidence. Read metadata without following entry symlinks or inheriting Git hook variables. Reject replacement before deletion. Unreadable process state, Git reads or missing removal evidence retain a warning or failure.",
-    "test": "tests/issue-4461-workspace-removal.test.mjs"
+    "digest": "a5281d7afeed2dbe7d0ce7c3",
+    "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup. Recompute checkout protection before removal. A failed Git read, detached unpublished work and pending publication must survive default cleanup. Explicit dirty override still respects retained evidence. Read full IDs and verify unchanged stopped execution around diff. Recheck retention and require a matching non-forced removal receipt. Preserve task and resumed names during system prune. Permit the explicit dirty override for the selected checkout but keep nested repositories and pending evidence. Read metadata without following entry symlinks or inheriting Git hook variables. Reject replacement before deletion. Unreadable process state, Git reads or missing removal evidence retain a warning or failure. Keep NUL-separated argv and kernel start ticks. Revalidate root identity before the first signal and each descendant immediately before signaling. Missing or changed evidence refuses the operation and reports failure.",
+    "test": "tests/issue-4461-process-ownership.test.mjs"
   },
   "src/lib/cli/fix/all.mjs": {
     "digest": "2355ae167ce1572c07f3bbcd",
@@ -3504,7 +3504,7 @@
   },
   "src/lib/queue/work.mjs": {
     "digest": "37587c8569da79cfd91911d6",
-    "reason": "Do not infer container PIDs from the bot namespace. Include detached work once, even while it is being reattached.",
+    "reason": "Do not infer container PIDs from the bot namespace. Include detached work once, even while it is being reattached. Cleanup shares the argv and service exclusion classifier with queue admission. Unknown executables or mentions in unrelated scripts cannot justify signals.",
     "test": "tests/issue-2917-docker.test.mjs"
   },
   "src/lib/recovery/recovery-branch-restore.mjs": {
@@ -3702,6 +3702,11 @@
     "digest": "cdc2658206a060bf1d193258",
     "reason": "The bot records bounded observations separately from command effects. Aborted observers remove listeners, late replies cannot settle them twice and no timeout replays a mutation. Persist known operation labels so the manager can identify delivery failures. The probes-4446 tests also cover hangs, cancellations and late settlement.",
     "test": "tests/issue-4461-probe-evidence.test.mjs"
+  },
+  "src/lib/runtime/process-debug.mjs": {
+    "digest": "838e184ca50263e66042e42d",
+    "reason": "Use foreground argv classification and provider-specific task identity. Missing parents, shared directories, single weak matches and competing live or tied sessions prevent destructive cleanup. Redact credentials and terminal controls before display.",
+    "test": "tests/issue-4461-process-ownership.test.mjs"
   },
   "src/lib/runtime/quiet-probe.mjs": {
     "digest": "fbf0f1f15a2c87bd401fe35e",

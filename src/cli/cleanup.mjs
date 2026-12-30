@@ -275,12 +275,13 @@ async function main() {
         let ok = 0;
         let failed = 0;
         for (const tree of killed) {
-          const pids = tree.results.map(result => `${result.pid}${result.ok ? '' : ' (failed)'}`).join(', ') || '(none)';
+          const pids = tree.results.map(result => `${result.pid}${result.ok ? '' : ' (failed: ' + result.error + ')'}`).join(', ') || '(none)';
           await log(`   root ${tree.rootPid}: ${pids}`);
           ok += tree.results.filter(result => result.ok).length;
           failed += tree.results.filter(result => !result.ok).length;
         }
-        await log(`\n✅ Signalled ${ok} processes${failed ? `, ${failed} failed` : ''}.`);
+        if (failed) process.exitCode = 1;
+        await log(`\n${failed ? '⚠️' : '✅'} Signalled ${ok} processes${failed ? `, ${failed} failed` : ''}.`);
       }
     }
 

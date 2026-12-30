@@ -66,6 +66,12 @@ function isForeground(tool, args) {
   return true; // interactive CLI, possibly waiting for a response
 }
 
+// Cleanup and queue admission must agree on which commands run agent work.
+export function foregroundTool(record) {
+  const cli = invocation(record);
+  return cli && isForeground(cli.tool, cli.args) ? cli.tool : null;
+}
+
 function ancestors(record, byPid) {
   const ids = [];
   const seen = new Set();

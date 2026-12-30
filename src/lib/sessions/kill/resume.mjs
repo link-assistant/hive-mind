@@ -178,11 +178,12 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
       await notify({ phase: 'stopped', attempt: plan.attempt, reason: 'Stopped before launch by the operator.' });
       return fail('stopped-by-user');
     };
-    if (sessionInfo?.stopRequestedByUser) return stopped();
+    const cancelled = () => sessionInfo.stopPending || sessionInfo.stopRequestedByUser || recoveryAdmission?.signal?.aborted;
+    if (cancelled()) return stopped();
     if (backend === 'docker' && runner.checkDockerDiskSpace) {
       const { waitForRecoveryVolumes } = await import('../../docker/recovery-volumes.mjs');
-      const { ok, blocked } = await waitForRecoveryVolumes({ ...snapshotGuard, sessionInfo, runner, attempt: plan.attempt, notify, minimumBytes: requiredDiskBytes(sessionInfo), verbose });
-      if (sessionInfo.stopRequestedByUser) return stopped();
+      const { ok, blocked } = await waitForRecoveryVolumes({ ...snapshotGuard, signal: recoveryAdmission?.signal, sessionInfo, runner, attempt: plan.attempt, notify, minimumBytes: requiredDiskBytes(sessionInfo), verbose });
+      if (cancelled()) return stopped();
       if (!ok) {
         await notify({ phase: 'failed', attempt: plan.attempt, reason: 'Recovery blocked by ' + blocked.map(v => v.volume + ' ' + v.reason).join(', ') });
         return fail('recovery-volume-unavailable');
@@ -191,6 +192,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
     if (sessionInfo.containerResourceLimits?.requested?.memoryPolicy?.attempt) {
       const { checkRecoveryMemory } = await import('../../docker/task-memory.mjs');
       const admission = await checkRecoveryMemory(sessionInfo.containerResourceLimits);
+      if (cancelled()) return stopped();
       sessionInfo.recoveryMemory = admission;
       if (!admission.ok) {
         if (recoveryAdmission && !admission.exhausted) {

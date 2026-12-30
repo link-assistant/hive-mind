@@ -15,5 +15,8 @@ export async function cleanupFailedLaunch({ prepared, router, sidecar, sessionId
   // Both wrappers catch release errors. Attempt both even when disposal failed.
   const grant = await releaseRouterForTask({ router, sessionId, env, verbose, release: releaseRouter });
   const lease = await releaseFormalAiSidecarForTask({ sidecar, sessionId, env, verbose, release: releaseFormal });
-  return clean && paths && (!router || Boolean(router.tokenId && grant?.revoked === true)) && (!sidecar || Number.isInteger(lease?.leaseCount));
+  const confirmed = result => result != null && !result.error && (result.ok === undefined || result.ok === true) && (result.success === undefined || result.success === true);
+  const revoked = !router || router.external === true || Boolean(router.tokenId && confirmed(grant) && grant.revoked === true);
+  const released = !sidecar || (confirmed(lease) && Number.isSafeInteger(lease.leaseCount) && lease.leaseCount >= 0);
+  return clean && paths && revoked && released;
 }

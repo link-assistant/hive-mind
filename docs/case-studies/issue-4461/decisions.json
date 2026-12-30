@@ -1055,6 +1055,11 @@
     "reason": "A failed daemon query or a malformed ID cannot confirm an idle queue. Propagate failure to admission. Docker SizeRw requires a successful probe and one complete safe byte count. Unknown samples must be retried by admission, never treated as empty layers.",
     "test": "tests/snapshot-serial-2889.test.mjs"
   },
+  "src/lib/docker/isolation/launch-cleanup.mjs": {
+    "digest": "74b1deb7f397c8472a288361",
+    "reason": "The failed launcher checks revocation and nonnegative lease counts, rejects contradictory receipts and never claims an external router lease. Unconfirmed cleanup inhibits retry.",
+    "test": "tests/startup-4446.test.mjs"
+  },
   "src/lib/docker/isolation/mounts.mjs": {
     "digest": "e6a9355a01df830493ffdf4b",
     "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry.",
@@ -1089,6 +1094,11 @@
     "digest": "f4e0027d08ab4028dfd9f882",
     "reason": "Await detached image preparation outside the polling loop and distinguish a pending pull from a failed launch.",
     "test": "tests/docker-pull-detached-3207.test.mjs"
+  },
+  "src/lib/docker/recovery-volumes.mjs": {
+    "digest": "3be03641ec255cea8d419398",
+    "reason": "Recovery admission rejects inconsistent block and inode counters. An abort or pending stop wins even while filesystem probes finish, and unknown measurements stay blocked until bounded remeasurement.",
+    "test": "tests/task-memory-4446.test.mjs"
   },
   "src/lib/docker/task-memory.mjs": {
     "digest": "9676b1223849daba96a73832",
@@ -1664,9 +1674,9 @@
     "test": "tests/snapshot-serial-2889.test.mjs"
   },
   "src/lib/sessions/kill/resume.mjs": {
-    "digest": "87169e7e457f88f48c13ff17",
-    "reason": "Only a successful launch consumes a recovery. Pending admission and cancellation yield the monitor and release the queue reservation on every path. Only the temporary plan discounts a launch that never ran. Advance the deferral on successful registration without exposing a reduced counter to snapshots. Forward cancellation through the queue and prevent a cancelled snapshot from falling through to fresh execution. An unknown resume effect requires execution inspection and must not lead to a fresh launch.",
-    "test": "tests/snapshot-serial-2889.test.mjs"
+    "digest": "5e4bf0e562968f447d75546d",
+    "reason": "Only a successful launch consumes a recovery. Pending admission and cancellation yield the monitor and release the queue reservation on every path. Only the temporary plan discounts a launch that never ran. Advance the deferral on successful registration without exposing a reduced counter to snapshots. Forward cancellation through the queue and prevent a cancelled snapshot from falling through to fresh execution. An unknown resume effect requires execution inspection and must not lead to a fresh launch. The session owner propagates cancellation across disk admission and checks pending stops again after memory admission before a launch.",
+    "test": "tests/task-memory-4446.test.mjs"
   },
   "src/lib/sessions/kill/resume.start-failure.mjs": {
     "digest": "dea941d3cd8b191fb15f6347",

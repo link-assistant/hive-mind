@@ -473,7 +473,7 @@
   "src/lib/docker/isolation/task-exec.mjs": "d1ba782b7ea3271e dependency=1 process=1",
   "src/lib/docker/mount-namespace.mjs": "b8d64380b71efbaf dependency=6 identity=1 image=19 process=3",
   "src/lib/docker/pull-detached.mjs": "fafddee4d365642e dependency=5 http=3 image=6 process=3",
-  "src/lib/docker/recovery-volumes.mjs": "9d6def8d655c5b4e bot=1 dependency=2 image=4",
+  "src/lib/docker/recovery-volumes.mjs": "afefc7b63174c833 bot=1 dependency=2 image=4",
   "src/lib/docker/sidecar.mjs": "efa03711eba92703 dependency=5 http=3 image=19 process=2",
   "src/lib/docker/task-memory.mjs": "f0c1ebd31b18efc2 dependency=4 identity=12 image=6 process=4",
   "src/lib/formal-ai/attribution.mjs": "2f639eb2a6ea68bc agent=10 dependency=4 git=1 hosting=7 http=8 identity=6 manager=4 process=3",

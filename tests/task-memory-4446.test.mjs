@@ -186,3 +186,41 @@ test('nested command output and historical examples are not terminal disk eviden
     assert.equal(describeKillCause({ logText: text, exitCode: 137 }).cause, 'forced-kill');
   }
 });
+
+test('unknown or contradictory statfs counters never admit recovery', async () => {
+  const good = { bsize: 4096, bavail: 1000, blocks: 2000, files: 8, ffree: 7 };
+  for (const bad of [{ ffree: undefined }, { ffree: -1 }, { ffree: 9 }, { files: null }, { blocks: 999 }, { bavail: '1000' }, { bsize: 0 }]) {
+    assert.equal((await volumeHealth('/state', 0, async () => ({ ...good, ...bad }))).reason, 'unknown', JSON.stringify(bad));
+  }
+  assert.equal((await volumeHealth('/state', NaN, async () => good)).reason, 'unknown');
+  assert.equal((await volumeHealth('/state', 0, async () => ({ ...good, files: 0, ffree: 0 }))).reason, null);
+  assert.equal(
+    (
+      await volumeHealth('/state', 0, async () => {
+        throw null;
+      })
+    ).reason,
+    'unknown'
+  );
+});
+
+test('pending stop or aborted recovery during a successful disk probe denies launch', async () => {
+  for (const abort of [true, false]) {
+    const controller = new AbortController();
+    const sessionInfo = {};
+    const result = await waitForRecoveryVolumes({
+      sessionInfo,
+      signal: controller.signal,
+      runner: {
+        checkDockerDiskSpace: async () => {
+          if (abort) controller.abort();
+          else sessionInfo.stopPending = true;
+          return { availableGiB: 2 };
+        },
+      },
+      minimumBytes: 2 ** 30,
+      probe: async () => ({ bsize: 4096, bavail: 1000, files: 8, ffree: 8 }),
+    });
+    assert.equal(result.ok, false);
+  }
+});

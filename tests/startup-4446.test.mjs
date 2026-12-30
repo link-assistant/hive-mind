@@ -461,3 +461,22 @@ test('a malformed Git source cannot clobber the disposable copy or imply a crede
   await copyDockerGitConfig('task', { source, target }, env);
   assert.equal(await fs.readFile(target, 'utf8'), valid);
 });
+
+test('cleanup checks release receipts and leaves the external router alone', async () => {
+  const { cleanupFailedLaunch } = await import('../src/lib/docker/isolation/launch-cleanup.mjs');
+  for (const receipt of [{ leaseCount: -1 }, { leaseCount: 0, error: 'busy' }, { leaseCount: 1, ok: false }]) {
+    assert.equal(await cleanupFailedLaunch({ sidecar: {}, releaseFormal: async () => receipt }), false);
+  }
+  assert.equal(await cleanupFailedLaunch({ router: { tokenId: 'id' }, releaseRouter: async () => ({ revoked: true, success: false }) }), false);
+  let called = false;
+  assert.equal(
+    await cleanupFailedLaunch({
+      router: { external: true },
+      releaseRouter: async () => {
+        called = true;
+      },
+    }),
+    true
+  );
+  assert.equal(called, false);
+});

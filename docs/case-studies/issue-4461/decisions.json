@@ -1261,8 +1261,8 @@
     "test": "tests/issue-3433-submodules.test.mjs"
   },
   "src/lib/github/auth/identity.mjs": {
-    "digest": "c2e807f3a2fd9dbe93b42dc9",
-    "reason": "Only compare an explicit authenticated login or a resolved installation alias. A missing identity and a generic app marker cannot establish authorship. Leave unknown ownership for the caller to reconcile.",
+    "digest": "3c6447d153dacb751819c6af",
+    "reason": "Only compare an explicit authenticated login or a resolved installation alias. A missing identity and a generic app marker cannot establish authorship. Leave unknown ownership for the caller to reconcile. Bound identity lookup for comment attribution and readback. Preserve viewer aliases and the established Actions fallback when user lookup is unavailable.",
     "test": "tests/issue-4461-comments.test.mjs"
   },
   "src/lib/github/automation/actions.mjs": {
@@ -1356,9 +1356,9 @@
     "test": "tests/issue-3433-submodules.test.mjs"
   },
   "src/lib/github/comments/tool-comments.mjs": {
-    "digest": "7445e7f2dd39d1cf745ed36a",
-    "reason": "Compare only actionable feedback against the attempt boundary and ignore historical termination notices.",
-    "test": "tests/issue-4031-feedback.test.mjs"
+    "digest": "4a2f421651a81f0033e2bc51",
+    "reason": "Compare only actionable feedback against the attempt boundary and ignore historical termination notices. Check every page and resolve the author before accepting one recent matching ID after a lost POST. Reject invalid bodies and ambiguous results. Reconcile a truncated PATCH against its exact target without creating a replacement. The issue-2571 suite covers that separate path.",
+    "test": "tests/issue-4461-comments.test.mjs"
   },
   "src/lib/github/entity-validation.mjs": {
     "digest": "18ed009148fe5e425bd7712d",
@@ -1548,8 +1548,8 @@
     "test": "tests/issue-4461-comments.test.mjs"
   },
   "src/lib/github/solve/session-comments.mjs": {
-    "digest": "22436e881a811c40c3ce243e",
-    "reason": "Require confirmed absence through the final page before automatic attachment. Treat malformed success responses, missing authors and invalid timestamps as unknown. Retain uncertain outcomes on failed reads or lost receipts. Use bounded quiet reads with the remaining retry budget and slurped pages on every host. Reject missing or malformed pages across issue, conversation, inline and review sources.",
+    "digest": "858fdbb5d1b7a7ac1c13106d",
+    "reason": "Require confirmed absence through the final page before automatic attachment. Treat malformed success responses, missing authors and invalid timestamps as unknown. Retain uncertain outcomes on failed reads or lost receipts. Use bounded quiet reads with the remaining retry budget and slurped pages on every host. Reject missing or malformed pages across issue, conversation, inline and review sources. Delegate identity and listing validation to the same helpers used by receipt recovery.",
     "test": "tests/issue-4461-comments.test.mjs"
   },
   "src/lib/github/solve/watch.mjs": {

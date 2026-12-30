@@ -34,33 +34,48 @@ test('a comment that was created despite the cut-off reply is not posted twice',
     TRUNCATED,
     {
       code: 0,
-      stdout: JSON.stringify([
-        { id: 1, body: 'other' },
-        { id: 42, body: '## Solution Draft Log\nlink' },
-      ]),
+      stdout: JSON.stringify([[{ id: 1, body: 'other', user: { login: 'other' }, created_at: new Date().toISOString() }], [{ id: 42, body: '## Solution Draft Log\nlink', user: { login: 'me' }, created_at: new Date().toISOString() }]]),
     },
+    { code: 0, stdout: 'me' },
   ]);
   assert.deepEqual(await post($), { ok: true, commentId: '42' });
-  assert.equal(calls.length, 2);
-  assert.match(calls[1].command, /^gh api repos\/o\/r\/issues\/7\/comments\?since=\S+&per_page=100 --paginate$/);
+  assert.equal(calls.length, 3);
+  assert.match(calls[1].command, /^gh api repos\/o\/r\/issues\/7\/comments\?since=\S+&per_page=100 --paginate --slurp$/);
 });
 
 test('a comment that was not created is posted again once', async () => {
-  const { $, calls } = fakeGh([TRUNCATED, { code: 0, stdout: '[]' }, { code: 0, stdout: '{"id":43}' }]);
+  const { $, calls } = fakeGh([TRUNCATED, { code: 0, stdout: '[[]]' }, { code: 0, stdout: '{"id":43}' }]);
   assert.deepEqual(await post($), { ok: true, commentId: '43' });
   assert.equal(calls.filter(call => call.command.includes('-X POST')).length, 2);
 });
 
 test('when GitHub cannot be asked, the failure is reported rather than risking a duplicate', async () => {
-  const { $, calls } = fakeGh([TRUNCATED, { code: 1, stdout: '', stderr: 'HTTP 502' }]);
+  const { $, calls } = fakeGh([TRUNCATED, ...Array(3).fill({ code: 1, stdout: '', stderr: 'HTTP 502' })]);
   const result = await post($);
   assert.equal(result.ok, false);
   assert.match(result.stderr, /unexpected end of JSON input/);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 4);
 });
 
 test('other failures are not retried', async () => {
   const { $, calls } = fakeGh([{ code: 1, stdout: '', stderr: 'HTTP 404: Not Found' }]);
   assert.equal((await post($)).ok, false);
   assert.equal(calls.length, 1);
+});
+
+test('a truncated PATCH never turns into a fresh POST', async () => {
+  for (const [receipt, ok] of [
+    [{ id: 45, body: 'text' }, true],
+    [{ id: 46, body: 'text' }, false],
+    [{ id: 45, body: 'other' }, false],
+    [[], false],
+  ]) {
+    const { $, calls } = fakeGh([TRUNCATED, { code: 0, stdout: JSON.stringify(receipt) }]);
+    const result = await postTrackedComment({ $, owner: 'o', repo: 'r', targetNumber: 7, commentId: 45, body: 'text' });
+    assert.equal(result.ok, ok);
+    assert.deepEqual(
+      calls.map(call => call.command.split(' --input')[0]),
+      ['gh api repos/o/r/issues/comments/45 -X PATCH', 'gh api repos/o/r/issues/comments/45']
+    );
+  }
 });

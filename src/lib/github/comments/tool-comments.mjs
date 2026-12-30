@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 import { reportGitHubDelivery } from '../../sessions/delivery.mjs';
+import { retryNetwork } from '../../network/retry.mjs';
+import { quietProbe } from '../../runtime/quiet-probe.mjs';
+import { isCommentByCurrentIdentity, resolveCommentAuthorLogins } from '../auth/identity.mjs';
 import { conversationPath } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
@@ -406,20 +409,60 @@ const GH_COMMENT_TIMEOUT_MS = 120_000;
 /** gh's message when GitHub's response body was cut off mid-JSON. */
 const isTruncatedGhResponse = text => /unexpected end of JSON input/i.test(String(text || ''));
 
-/**
- * Find a comment with exactly `body` created since `since` (ms).
- * @returns {Promise<string|null|undefined>} its id, null when absent, undefined when unknown
- */
-const findPostedComment = async ({ $, apiPath, body, since }) => {
-  // One minute of slack for clock skew between this host and GitHub.
-  const sinceIso = new Date(since - 60_000).toISOString();
+// gh and the hosting adapters both wrap each page with --slurp. Only [[]] proves an empty single page.
+export const readCommentPages = ($, run, submitted = false) =>
+  retryNetwork(
+    async remaining => {
+      const result = await run(quietProbe($, { signal: AbortSignal.timeout(remaining) }));
+      if (result.code !== 0) throw Object.assign(new Error('Comment read failed'), { cause: result, exit: result.code });
+      return result;
+    },
+    {
+      maxAttempts: 3,
+      timeoutMs: 10000,
+      read: result => {
+        let pages;
+        try {
+          pages = JSON.parse(result.stdout.toString());
+        } catch {
+          throw new SyntaxError('Invalid comment response');
+        }
+        if (!Array.isArray(pages) || !pages.length || !pages.every(Array.isArray)) throw new SyntaxError('Incomplete comment pages');
+        const entries = pages.flat();
+        // A successful command can still return an error envelope or
+        // an incomplete page. Only a pending review legitimately has
+        // no submission timestamp.
+        for (const entry of entries) {
+          if (submitted && entry?.state === 'PENDING' && entry.submitted_at == null) continue;
+          const timestamp = submitted ? entry?.submitted_at : entry?.created_at;
+          if (typeof entry?.user?.login !== 'string' || !entry.user.login.trim() || typeof timestamp !== 'string' || !Number.isFinite(Date.parse(timestamp))) throw new SyntaxError('Incomplete comment record');
+        }
+        return entries;
+      },
+    }
+  );
+
+const validCommentId = id => (typeof id === 'number' ? Number.isSafeInteger(id) && id > 0 : typeof id === 'string' && /^[1-9]\d*$/.test(id));
+const matchesReceipt = (row, body) => validCommentId(row?.id) && !row.errors && !row.message && typeof row.body === 'string' && row.body.trim() === body.trim();
+
+// Null permits a single retry of an absent, non-summary POST. Undefined
+// means the readback is inconclusive and must never authorize a mutation.
+const findPostedComment = async ({ $, apiPath, body, since, existingCommentId }) => {
   try {
-    const listed = await $({ mirror: false, signal: AbortSignal.timeout(GH_COMMENT_TIMEOUT_MS) })`gh api ${`${apiPath}?since=${sinceIso}&per_page=100`} --paginate`;
-    if (listed.code !== 0) return undefined;
-    const comments = JSON.parse(listed.stdout?.toString() || '');
-    if (!Array.isArray(comments)) return undefined;
-    const match = comments.find(comment => String(comment?.body ?? '').trim() === body.trim());
-    return match ? (/^\d+$/.test(String(match.id)) ? String(match.id) : undefined) : null;
+    if (existingCommentId) {
+      const read = await $({ mirror: false, signal: AbortSignal.timeout(GH_COMMENT_TIMEOUT_MS) })`gh api ${apiPath}`;
+      if (read.code !== 0) return undefined;
+      const row = JSON.parse(read.stdout.toString());
+      return matchesReceipt(row, body) && String(row.id) === String(existingCommentId) ? String(row.id) : undefined;
+    }
+    const sinceIso = new Date(since - 60_000).toISOString();
+    const comments = await readCommentPages($, probe => probe`gh api ${`${apiPath}?since=${sinceIso}&per_page=100`} --paginate --slurp`);
+    if (comments.some(row => !validCommentId(row.id) || typeof row.body !== 'string' || row.errors || row.message)) return undefined;
+    const matches = comments.filter(row => matchesReceipt(row, body));
+    if (!matches.length) return null;
+    const identity = await resolveCommentAuthorLogins({ $ });
+    const current = matches.filter(row => isCommentByCurrentIdentity(row, identity) && Date.parse(row.created_at) >= since - 60_000 && Date.parse(row.created_at) <= Date.now() + 60_000);
+    return current.length === 1 ? String(current[0].id) : undefined;
   } catch {
     return undefined;
   }
@@ -495,12 +538,13 @@ const sendTrackedComment = async ({ $, owner, repo, targetNumber, targetType = '
     let id;
     if (result.code === 0) {
       try {
-        id = JSON.parse(result.stdout.toString()).id;
+        const row = JSON.parse(result.stdout.toString());
+        if (matchesReceipt(row, sanitizedBody)) id = row.id;
       } catch {
         /* verify below */
       }
     }
-    if (!/^\d+$/.test(String(id))) {
+    if (!validCommentId(id)) {
       id = await findPostedComment({ $, apiPath, body: sanitizedBody, since: startedAt });
       if (!id) return { ok: false, commentId: null, stderr: 'Summary receipt could not be verified' };
       result = { code: 0, stdout: JSON.stringify({ id }) };
@@ -513,7 +557,7 @@ const sendTrackedComment = async ({ $, owner, repo, targetNumber, targetType = '
     // Issue #2571: gh printed "unexpected end of JSON input" — GitHub's reply was
     // cut off, so the comment may or may not exist. Look before posting again,
     // so a lost reply neither drops the log link nor duplicates it.
-    const existing = await findPostedComment({ $, apiPath, body: sanitizedBody, since: startedAt });
+    const existing = await findPostedComment({ $, apiPath, body: sanitizedBody, since: startedAt, existingCommentId: updating ? existingCommentId : null });
     if (existing === undefined) return { ok: false, commentId: null, stderr };
     if (existing === null) {
       try {

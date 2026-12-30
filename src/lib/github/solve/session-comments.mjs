@@ -18,85 +18,13 @@ import { currentHost, conversationPath } from '../../git-hosting/context.mjs';
  */
 
 import { networkFailure } from '../../network/policy.mjs';
-import { retryNetwork } from '../../network/retry.mjs';
-import { quietProbe } from '../../runtime/quiet-probe.mjs';
+import { GITHUB_ACTIONS_BOT_LOGIN, resolveCommentAuthorLogins } from '../auth/identity.mjs';
 import { reportError } from '../../telemetry/sentry.mjs';
-import { isToolGeneratedComment, isToolTrackedCommentId, NO_CHANGES_PRODUCED_MARKER, postTrackedComment, TOOL_GENERATED_COMMENT_MARKERS } from '../comments/tool-comments.mjs';
+import { readCommentPages, isToolGeneratedComment, isToolTrackedCommentId, NO_CHANGES_PRODUCED_MARKER, postTrackedComment, TOOL_GENERATED_COMMENT_MARKERS } from '../comments/tool-comments.mjs';
 
 const noopLog = async () => {};
 
-/** The login GitHub shows on comments made with an Actions `GITHUB_TOKEN`. */
-export const GITHUB_ACTIONS_BOT_LOGIN = 'github-actions[bot]';
-
-/**
- * Issue #3330: the logins comments of this token appear under.
- *
- * `gh api user` answers 403 "Resource not accessible by integration" for an
- * installation token (the workflow's `GITHUB_TOKEN`, a GitHub App token), so
- * the token's identity is then read from GraphQL `viewer` - `<app-slug>[bot]`
- * for an app - and, inside GitHub Actions, falls back to `github-actions[bot]`.
- * A bot login may be reported without its `[bot]` suffix, so both are matched.
- *
- * @returns {Promise<string[]|null>} null when no identity could be determined
- */
-export const resolveCommentAuthorLogins = async ({ $, log = noopLog, env = process.env, userResult }) => {
-  const probe = quietProbe($, { signal: AbortSignal.timeout(10000) });
-  const read = async run => {
-    try {
-      const result = await run;
-      const login = result?.code === 0 ? (result.stdout ?? '').toString().trim() : '';
-      return login !== 'null' && /^[^\s{}"<>]+$/u.test(login) ? login : '';
-    } catch {
-      return '';
-    }
-  };
-  const user = await read(userResult ?? probe`gh api user --jq .login`);
-  if (user) return [user];
-  if (currentHost().name !== 'github') return null;
-  const viewer = await read(probe`gh api graphql -f ${'query=query { viewer { login } }'} --jq .data.viewer.login`);
-  if (viewer) {
-    await log(`🔎 /user is not readable with this token; using its GraphQL identity '${viewer}'`, { verbose: true });
-    return viewer.endsWith('[bot]') ? [viewer] : [viewer, `${viewer}[bot]`];
-  }
-  if (env?.GITHUB_ACTIONS === 'true') {
-    await log(`🔎 /user is not readable with this token; assuming the Actions token identity '${GITHUB_ACTIONS_BOT_LOGIN}'`, { verbose: true });
-    return [GITHUB_ACTIONS_BOT_LOGIN];
-  }
-  return null;
-};
-
-// gh and the hosting adapters both wrap each page with --slurp. Only [[]] proves an empty single page.
-export const readCommentPages = ($, run, submitted = false) =>
-  retryNetwork(
-    async remaining => {
-      const result = await run(quietProbe($, { signal: AbortSignal.timeout(remaining) }));
-      if (result.code !== 0) throw Object.assign(new Error('Comment read failed'), { cause: result, exit: result.code });
-      return result;
-    },
-    {
-      maxAttempts: 3,
-      timeoutMs: 10000,
-      read: result => {
-        let pages;
-        try {
-          pages = JSON.parse(result.stdout.toString());
-        } catch {
-          throw new SyntaxError('Invalid comment response');
-        }
-        if (!Array.isArray(pages) || !pages.length || !pages.every(Array.isArray)) throw new SyntaxError('Incomplete comment pages');
-        const entries = pages.flat();
-        // A successful command can still return an error envelope or
-        // an incomplete page. Only a pending review legitimately has
-        // no submission timestamp.
-        for (const entry of entries) {
-          if (submitted && entry?.state === 'PENDING' && entry.submitted_at == null) continue;
-          const timestamp = submitted ? entry?.submitted_at : entry?.created_at;
-          if (typeof entry?.user?.login !== 'string' || !entry.user.login.trim() || typeof timestamp !== 'string' || !Number.isFinite(Date.parse(timestamp))) throw new SyntaxError('Incomplete comment record');
-        }
-        return entries;
-      },
-    }
-  );
+export { GITHUB_ACTIONS_BOT_LOGIN, resolveCommentAuthorLogins, readCommentPages };
 
 /**
  * Check if new comments were created by the AI during the session.

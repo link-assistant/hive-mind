@@ -28,17 +28,15 @@ test('a lost summary acknowledgement verifies the exact posted ID without a seco
   let writes = 0;
   const body = WORKING_SESSION_SUMMARY_AUTOMATION_MARKER + '\n## Working session summary\nsynthetic';
   const $ = opts => strings => {
-    if (opts.stdin) {
+    if (opts.stdin && opts.stdin !== 'ignore') {
       writes++;
       throw new Error('ECONNRESET');
     }
-    assert.match(strings.join(''), /--paginate/);
+    if (strings.join('').includes('api user')) return { code: 0, stdout: 'me' };
+    assert.match(strings.join(''), /--paginate --slurp/);
     return {
       code: 0,
-      stdout: JSON.stringify([
-        { id: 12, body: 'different' },
-        { id: 13, body },
-      ]),
+      stdout: JSON.stringify([[{ id: 12, body: 'different', user: { login: 'me' }, created_at: new Date().toISOString() }], [{ id: 13, body, user: { login: 'me' }, created_at: new Date().toISOString() }]]),
     };
   };
   assert.deepEqual(await postTrackedComment({ $, owner: 'o', repo: 'r', targetNumber: 1, body }), { ok: true, commentId: '13' });
@@ -103,4 +101,37 @@ test('all four conversation sources read through the final page and reject parti
     assert.equal(await scan(i, []), null);
     assert.equal(await scan(i, [[], []]), false);
   }
+});
+
+test('lost summary receipts need one matching author, recent body and valid ID across all pages', async () => {
+  const body = WORKING_SESSION_SUMMARY_AUTOMATION_MARKER + '\n## Working session summary\nsecond';
+  const row = { id: 14, body, user: { login: 'me' }, created_at: new Date().toISOString() };
+  const scan = async (pages, ack) => {
+    let writes = 0;
+    const $ = opts => strings => {
+      if (opts.stdin && opts.stdin !== 'ignore') {
+        writes++;
+        return ack ? { code: 0, stdout: JSON.stringify(ack) } : { code: 1 };
+      }
+      if (strings.join('').includes('api user')) return { code: 0, stdout: 'me' };
+      return { code: 0, stdout: JSON.stringify(pages) };
+    };
+    const result = await postTrackedComment({ $, owner: 'o', repo: 'r', targetNumber: 1, body });
+    assert.equal(writes, 1);
+    return result;
+  };
+  assert.deepEqual(await scan([[], [row]]), { ok: true, commentId: '14' });
+  for (const bad of [
+    { ...row, id: 0 },
+    { ...row, id: [] },
+    { ...row, user: { login: 'other' } },
+    { ...row, created_at: '2000-01-01' },
+    { ...row, body: 'old' },
+  ]) {
+    assert.equal((await scan([[bad]])).ok, false);
+  }
+  assert.equal((await scan([[row], [{ ...row, id: 15 }]])).ok, false);
+  assert.equal((await scan([[row], { message: 'error' }])).ok, false);
+  assert.equal((await scan([[]], { id: 14, body: 'old' })).ok, false);
+  assert.equal((await scan([[]], { id: 14, message: 'error' })).ok, false);
 });

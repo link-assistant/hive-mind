@@ -1,3 +1,5 @@
+import { currentHost } from '../../git-hosting/context.mjs';
+import { quietProbe } from '../../runtime/quiet-probe.mjs';
 /**
  * Identity helpers for tokens that cannot read `GET /user`.
  *
@@ -30,4 +32,44 @@ export const isIntegrationForbidden = text => INTEGRATION_FORBIDDEN_PATTERN.test
 export const isCommentByCurrentIdentity = (comment, currentUser) => {
   const login = comment?.user?.login;
   return typeof login === 'string' && Boolean(login.trim()) && (Array.isArray(currentUser) ? currentUser.includes(login) : login === currentUser);
+};
+
+/** The login GitHub shows on comments made with an Actions `GITHUB_TOKEN`. */
+export const GITHUB_ACTIONS_BOT_LOGIN = 'github-actions[bot]';
+
+/**
+ * Issue #3330: the logins comments of this token appear under.
+ *
+ * `gh api user` answers 403 "Resource not accessible by integration" for an
+ * installation token (the workflow's `GITHUB_TOKEN`, a GitHub App token), so
+ * the token's identity is then read from GraphQL `viewer` - `<app-slug>[bot]`
+ * for an app - and, inside GitHub Actions, falls back to `github-actions[bot]`.
+ * A bot login may be reported without its `[bot]` suffix, so both are matched.
+ *
+ * @returns {Promise<string[]|null>} null when no identity could be determined
+ */
+export const resolveCommentAuthorLogins = async ({ $, log = async () => {}, env = process.env, userResult }) => {
+  const probe = quietProbe($, { signal: AbortSignal.timeout(10000) });
+  const read = async run => {
+    try {
+      const result = await run;
+      const login = result?.code === 0 ? (result.stdout ?? '').toString().trim() : '';
+      return login !== 'null' && /^[^\s{}"<>]+$/u.test(login) ? login : '';
+    } catch {
+      return '';
+    }
+  };
+  const user = await read(userResult ?? probe`gh api user --jq .login`);
+  if (user) return [user];
+  if (currentHost().name !== 'github') return null;
+  const viewer = await read(probe`gh api graphql -f ${'query=query { viewer { login } }'} --jq .data.viewer.login`);
+  if (viewer) {
+    await log(`🔎 /user is not readable with this token; using its GraphQL identity '${viewer}'`, { verbose: true });
+    return viewer.endsWith('[bot]') ? [viewer] : [viewer, `${viewer}[bot]`];
+  }
+  if (env?.GITHUB_ACTIONS === 'true') {
+    await log(`🔎 /user is not readable with this token; assuming the Actions token identity '${GITHUB_ACTIONS_BOT_LOGIN}'`, { verbose: true });
+    return [GITHUB_ACTIONS_BOT_LOGIN];
+  }
+  return null;
 };

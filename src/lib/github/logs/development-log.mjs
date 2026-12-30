@@ -475,9 +475,15 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
     if (addResult.code !== 0) return await rejected('Development log staging', addResult);
 
     const diffResult = await $({ cwd: repositoryPath })`git diff --cached --quiet -- ${publicationPaths}`;
-    if (diffResult.code === 0) {
-      await log?.('ℹ️  Development log artifacts already committed');
-      return { ...artifacts, committed: false, pushed: false };
+    if (diffResult.code === 0 && !diffResult.signal && !diffResult.killed && !diffResult.error) {
+      const git = $({ ...QUIET_PROBE, cwd: repositoryPath, signal: AbortSignal.timeout(30000) });
+      const ref = 'refs/heads/' + branchName;
+      const target = branchName ? await git`git ls-remote --exit-code --refs origin ${ref}` : await git`git rev-parse HEAD`;
+      const [sha, remoteRef, ...extra] = String(target.stdout).trim().split('\t');
+      if (target.code !== 0 || target.error || target.signal || target.killed || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha) || extra.length || (branchName && remoteRef !== ref)) return await rejected('Development log existing publication verification', target);
+      await verifyPublicationCommit(git, sha, publicationPaths, hashes, { existing: true });
+      await log?.('ℹ️  Development log artifacts already committed and verified');
+      return { ...artifacts, committed: false, pushed: false, alreadyPublished: true };
     }
     if (diffResult.code !== 1) return await rejected('Development log staged comparison', diffResult);
 
@@ -517,7 +523,7 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
     const push = await git`git push origin ${sha + ':' + ref}`;
     // A lost transport reply can still mean the remote accepted the commit.
     const remote = await git`git ls-remote --exit-code --refs origin ${ref}`;
-    const pushed = remote.code === 0 && String(remote.stdout).trim() === sha + '\t' + ref;
+    const pushed = remote.code === 0 && !remote.error && !remote.signal && !remote.killed && String(remote.stdout).trim() === sha + '\t' + ref;
     if (!pushed) {
       const diagnosis = diagnoseFailure('Development log remote verification', push.code !== 0 ? push : remote.code !== 0 ? remote : 'Remote branch has a different head');
       await log?.('⚠️  ' + diagnosis.message, { level: 'warning' });

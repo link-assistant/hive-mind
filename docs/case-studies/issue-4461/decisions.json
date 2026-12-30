@@ -926,8 +926,8 @@
     "test": "tests/issue-4461-cli-evidence.test.mjs"
   },
   "src/cli/solve.mjs": {
-    "digest": "6157ffb49727b6630f59a13c",
-    "reason": "Report an unavailable preflight target without asserting that it was deleted. Keep drafts blocked on solve failure or missing publication evidence (also tests/issue-3434-readiness.test.mjs). Record and surface the recovery note for forced limit and failure snapshots, including unconfirmed pushes and unavailable workspaces. Require current attachment coverage for a requested final PR log, regardless of earlier upload receipts.",
+    "digest": "cdfe6daf9a191473e929c583",
+    "reason": "Report an unavailable preflight target without asserting that it was deleted. Keep drafts blocked on solve failure or missing publication evidence (also tests/issue-3434-readiness.test.mjs). Record and surface the recovery note for forced limit and failure snapshots, including unconfirmed pushes and unavailable workspaces. Require current attachment coverage for a requested final PR log, regardless of earlier upload receipts. Carry any unresolved development-log session into finalization independently of PR attachments.",
     "test": "tests/issue-4461-attachment-coverage.test.mjs"
   },
   "src/cli/start-screen.mjs": {
@@ -1400,8 +1400,8 @@
   },
   "src/hive-manager/task/lib/inspection.mjs": {
     "digest": "2672fa8ae96c5cdaab258e04",
-    "reason": "Only promote an observed success after a matching decision receipt. Unreadable or mismatched evidence stays incomplete. Refuse contradictory current and historical attempt identities before selecting log offsets, grouping or publishing. Missing attempt numbers require repair of the input evidence. Consult the matching attempt receipt during grouping as well as inspection so a prior child failure cannot displace a merge decision. An incomplete log receipt cannot confirm full success.",
-    "test": "tests/issue-4461-terminal.test.mjs"
+    "reason": "Only promote an observed success after a matching decision receipt. Unreadable or mismatched evidence stays incomplete. Refuse contradictory current and historical attempt identities before selecting log offsets, grouping or publishing. Missing attempt numbers require repair of the input evidence. Consult the matching attempt receipt during grouping as well as inspection so a prior child failure cannot displace a merge decision. An incomplete log receipt cannot confirm full success. Do not confirm overall success from the watcher when the development log failed.",
+    "test": "tests/issue-4461-attachment-coverage.test.mjs"
   },
   "src/hive-manager/task/lib/launch-failures.mjs": {
     "digest": "0b454d0e0ec3cb4e85d662ba",
@@ -2430,7 +2430,7 @@
   },
   "src/lib/cli/solve/finalize.mjs": {
     "digest": "b07ac410f9d05c1769f506a2",
-    "reason": "Do not mark a draft ready when the solve failed or the placeholder still lacks publication evidence. Report incomplete delivery and a nonzero exit while keeping the watcher decision.",
+    "reason": "Do not mark a draft ready when the solve failed or the placeholder still lacks publication evidence. Report incomplete delivery and a nonzero exit while keeping the watcher decision. Include failed development-log delivery in the incomplete terminal decision.",
     "test": "tests/issue-4461-attachment-coverage.test.mjs"
   },
   "src/lib/cli/solve/fix-receipt.mjs": {
@@ -3507,14 +3507,14 @@
     "test": "tests/issue-4452-links.test.mjs"
   },
   "src/lib/github/logs/development-log.finalize.mjs": {
-    "digest": "104cf77ea7e0577aad2c7549",
-    "reason": "Session finalization serializes collection with a rejection handler only on the queue tail. Callers retain the original result and explicit skip or error. An unavailable optional repository path disables the branch fallback without asserting publication.",
-    "test": "tests/log-upload-failure-location-3248.test.mjs"
+    "digest": "f1c0395d9323479e217ea093",
+    "reason": "Session finalization serializes collection with a rejection handler only on the queue tail. Callers retain the original result and explicit skip or error. An unavailable optional repository path disables the branch fallback without asserting publication. Track enabled sessions awaiting publication independently. A verified retry for the original session clears its own failure.",
+    "test": "tests/issue-4461-attachment-coverage.test.mjs"
   },
   "src/lib/github/logs/development-log.mjs": {
-    "digest": "3eb8dc830b739347541d1ab9",
-    "reason": "Check sanitized bytes and exact commit before a push. Keep local evidence and stop publication if a successful hook rewrote it. Verify the remote ref separately. Reject invalid session identifiers and symlink inputs before changing permissions. Check each output directory and create private artifacts exclusively. Missing optional transcripts are allowed, while unreadable paths fail collection.",
-    "test": "tests/issue-4461-session-files.test.mjs"
+    "digest": "9eaa861febf8cf44f03c9568",
+    "reason": "Check sanitized bytes and exact commit before a push. Keep local evidence and stop publication if a successful hook rewrote it. Verify the remote ref separately. Reject invalid session identifiers and symlink inputs before changing permissions. Check each output directory and create private artifacts exclusively. Missing optional transcripts are allowed, while unreadable paths fail collection. An unchanged index requires a verified target tree. Reject interrupted branch and publication reads.",
+    "test": "tests/development-log-publication-4238.test.mjs"
   },
   "src/lib/github/logs/gh-upload-log-refusal.mjs": {
     "digest": "293be9afca02b26a4c649a7f",
@@ -3547,8 +3547,8 @@
     "test": "tests/issue-4461-sweep.test.mjs"
   },
   "src/lib/github/logs/publication-policy.mjs": {
-    "digest": "d309928780568d3d11e69122",
-    "reason": "Respect target ignores, size and hook constraints. Pin omitted evidence and reject a committed tree with missing, altered or additional evidence.",
+    "digest": "52437c27e3d39d1622465458",
+    "reason": "Respect target ignores, size and hook constraints. Pin omitted evidence and reject a committed tree with missing, altered or additional evidence. Check already-published blob identities separately from the changed-path guard on new commits, rejecting partial probes.",
     "test": "tests/development-log-publication-4238.test.mjs"
   },
   "src/lib/github/logs/retention.mjs": {
@@ -5229,9 +5229,9 @@
     "test": "tests/issue-4439-run-evidence.test.mjs"
   },
   "src/recovery/terminal.mjs": {
-    "digest": "aa73e8d325efdfcc40cfc6c9",
-    "reason": "Missing or ambiguous evidence stays unknown. Serialize writes per run, save acknowledged uploads after a decision without waiting for final cleanup, and record handoff even when the follower fails. Failed persistence warns and cannot confirm success. Persist publication failure independently from code success and discard stale log coverage.",
-    "test": "tests/issue-4461-terminal.test.mjs"
+    "digest": "f8123de446b2dacad14bfd1c",
+    "reason": "Missing or ambiguous evidence stays unknown. Serialize writes per run, save acknowledged uploads after a decision without waiting for final cleanup, and record handoff even when the follower fails. Failed persistence warns and cannot confirm success. Persist publication failure independently from code success and discard stale log coverage. Keep development-log failure separate from the PR attachment and merge receipts.",
+    "test": "tests/issue-4461-attachment-coverage.test.mjs"
   },
   "src/recovery/tool-start.mjs": {
     "digest": "672913076001099dd9ab50be",

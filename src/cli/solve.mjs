@@ -1342,7 +1342,8 @@ try {
     $,
   });
 } finally {
+  const developmentLogIncomplete = finalizeDevelopmentLog.hasIncompletePublication();
   // Flush publication receipts acquired after the watch ended, before cleanup.
-  if (!prepareOnly) await (await import('../recovery/terminal.mjs')).persistDecision(undefined, Date.now(), { publicationIncomplete });
-  await finalizeSolveProcess({ publicationIncomplete, restoreDrafts: prepareOnly ? null : async () => (await import('../lib/github/pulls/pr-draft-state.mjs')).restoreDeliberateDraftsAtRunEnd({ $, log, formatAligned, reportError }), tempDir: cleanupContext.tempDir, argv, autoMergeResult, verificationError, limitReached, path, getLogFile, log, closeSentry, logActiveHandles, cleanupTempDirectory, safeExit });
+  if (!prepareOnly) await (await import('../recovery/terminal.mjs')).persistDecision(undefined, Date.now(), { publicationIncomplete, developmentLogIncomplete });
+  await finalizeSolveProcess({ developmentLogIncomplete, publicationIncomplete, restoreDrafts: prepareOnly ? null : async () => (await import('../lib/github/pulls/pr-draft-state.mjs')).restoreDeliberateDraftsAtRunEnd({ $, log, formatAligned, reportError }), tempDir: cleanupContext.tempDir, argv, autoMergeResult, verificationError, limitReached, path, getLogFile, log, closeSentry, logActiveHandles, cleanupTempDirectory, safeExit });
 }

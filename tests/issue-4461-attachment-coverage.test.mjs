@@ -187,3 +187,22 @@ test('an earlier attachment does not turn a failed final upload into a zero exit
   assert.equal(exits[0].code, 1);
   assert.match(exits[0].reason, /log publication/i);
 });
+
+test('development log failures stay incomplete across other sessions and clear after a verified retry of that session', async () => {
+  const { createDevelopmentLogFinalizer } = await import('../src/lib/github/logs/development-log.finalize.mjs');
+  let outcome = { skipped: 'error', diagnosis: { message: 'npm >=12.2.3 unavailable' } };
+  const finalize = createDevelopmentLogFinalizer({ getParams: () => ({ enabled: true, branchName: 'work' }), register: false, collect: async () => outcome });
+  await finalize({ sessionId: '71c1c19d' });
+  assert.equal(finalize.hasIncompletePublication(), true);
+  outcome = { committed: true, pushed: true };
+  await finalize({ sessionId: 'second' });
+  assert.equal(finalize.hasIncompletePublication(), true);
+  await finalize({ sessionId: '71c1c19d', force: true });
+  assert.equal(finalize.hasIncompletePublication(), false);
+  outcome = { skipped: 'ignored' };
+  await finalize({ sessionId: 'ignored' });
+  assert.equal(finalize.hasIncompletePublication(), false);
+  outcome = { committed: true, pushed: false };
+  await finalize({ sessionId: 'third' });
+  assert.equal(finalize.hasIncompletePublication(), true);
+});

@@ -250,3 +250,17 @@ git add -- "${transformed}"
   assert.match(later.diagnosis.message, /verification pending/i);
   assert.equal(git('--git-dir=' + remote, 'rev-parse', 'refs/heads/' + current).trim(), pushed.commitSha);
 });
+
+test('an unchanged index only counts as published with the exact sanitized blobs on the target', async () => {
+  const { verifyPublicationCommit } = await import('../src/lib/github/logs/publication-policy.mjs');
+  const hash = 'a'.repeat(40);
+  const tree = { code: 0, stdout: '100644 blob ' + hash + '\tsolve.log\0' };
+  const verify = reply => verifyPublicationCommit(async () => reply, 'b'.repeat(40), ['solve.log'], { code: 0, stdout: hash }, { existing: true });
+  await verify(tree);
+  for (const invalid of [
+    { ...tree, signal: 'SIGTERM' },
+    { ...tree, stdout: tree.stdout.replace(hash, 'c'.repeat(40)) },
+    { ...tree, stdout: '' },
+  ])
+    await assert.rejects(verify(invalid), /could not be verified/);
+});

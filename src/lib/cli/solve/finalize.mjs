@@ -15,7 +15,7 @@ import { CLOSED_ISSUE_HOLD_STATUS, isClosedIssueHold } from '../../github/solve/
 import { emitSolveProgress } from './progress.mjs';
 import { getSolveNoChangesExitCode } from './exit-codes.mjs';
 
-export async function finalizeSolveProcess({ tempDir, argv, autoMergeResult, verificationError, publicationIncomplete = false, limitReached, path, getLogFile, log, closeSentry, logActiveHandles, cleanupTempDirectory, safeExit, formalAiIdleDuties = null, restoreDrafts = null }) {
+export async function finalizeSolveProcess({ tempDir, argv, autoMergeResult, verificationError, developmentLogIncomplete = false, publicationIncomplete = false, limitReached, path, getLogFile, log, closeSentry, logActiveHandles, cleanupTempDirectory, safeExit, formalAiIdleDuties = null, restoreDrafts = null }) {
   const runFinalizationStep = async (label, step) => {
     try {
       await step();
@@ -68,10 +68,11 @@ export async function finalizeSolveProcess({ tempDir, argv, autoMergeResult, ver
   const incomplete = [];
   if (mergeStop) incomplete.push(`Auto-merge stopped (${mergeStop.replaceAll('_', ' ')})`);
   if (noticeFailed) incomplete.push('the blocked notice could not be confirmed on GitHub');
+  if (developmentLogIncomplete) incomplete.push('Development log publication remains unverified');
   if (publicationIncomplete) incomplete.push('Required session log publication remains unverified');
   if (verificationError) incomplete.push('Result verification was inconclusive');
   if (incomplete.length) {
-    emitSolveProgress({ phase: 'finished', decision: 'incomplete', ...(publicationIncomplete && { publicationIncomplete }), mergeStop, noticeFailed, verificationInconclusive: Boolean(verificationError) });
+    emitSolveProgress({ phase: 'finished', decision: 'incomplete', ...(developmentLogIncomplete && { developmentLogIncomplete }), ...(publicationIncomplete && { publicationIncomplete }), mergeStop, noticeFailed, verificationInconclusive: Boolean(verificationError) });
     await log(`⚠️  ${incomplete.join('. ')}`, { level: 'warning' });
   }
 

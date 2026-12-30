@@ -21,6 +21,7 @@
 export const createDevelopmentLogFinalizer = ({ collect, getParams, register = true }) => {
   // sessionKey -> promise of the collection result (dedupe per session).
   const collections = new Map();
+  const incomplete = new Set();
   // sessionKey -> { startByte, sessionId } of an already collected session.
   const sessionStartBytes = new Map();
   // Byte offset in the solve log right after the last collected slice.
@@ -62,9 +63,13 @@ export const createDevelopmentLogFinalizer = ({ collect, getParams, register = t
         const known = sessionStartBytes.get(sessionKey);
         const logStartByte = known ? known.startByte : nextLogStartByte;
         sessionStartBytes.set(sessionKey, { startByte: logStartByte, sessionId: params.sessionId ?? null });
+        if (params.enabled) incomplete.add(sessionKey);
         return collect({ ...params, logStartByte });
       })
       .then(result => {
+        // A later successful session says nothing about earlier failed hooks.
+        // Only this session's verified retry can discharge its own obligation.
+        if (result?.skipped === 'ignored' || result?.skipped === 'disabled' || (result && !result.diagnosis && !result.skipped && !result.omitted?.length && (result.pushed || (result.committed && !params.branchName) || result.alreadyPublished))) incomplete.delete(sessionKey);
         const endByte = result?.logEndByte;
         if (typeof endByte === 'number' && endByte > nextLogStartByte) nextLogStartByte = endByte;
         return result;
@@ -75,6 +80,7 @@ export const createDevelopmentLogFinalizer = ({ collect, getParams, register = t
     return resultPromise;
   };
 
+  finalize.hasIncompletePublication = () => incomplete.size > 0;
   finalize.getCollectedSessionKeys = () => [...collections.keys()];
   // The clone the development log is committed in, for failure paths that
   // publish the log to the pull request branch without a repository path.

@@ -483,10 +483,20 @@
     "reason": "Release probes preserve denial and throttling separately. Validate nonempty issued credentials and manifest structure on HTTP 200. Only a same-registry upload cancellation receipt can confirm cleanup. Unknown cleanup stays a warning and an ambiguous upload acceptance cannot authorize another POST.",
     "test": "tests/release-preflight-2221.test.mjs"
   },
+  "scripts/lib/shell-lint.mjs": {
+    "digest": "09bb6972924b0ba076f68ae4",
+    "reason": "Inspect same-depth failure reports after an else. Require a failure command, recorded failure status or a comment with a nonempty reason. Printed commands, incidental assignments and nested exits do not establish assertion failure. This lint supplements the executed script checks.",
+    "test": "tests/shell-script-assertions-2082.test.mjs"
+  },
   "scripts/lib/version-and-commit.mjs": {
     "digest": "eab9ef375a273723ac2d2ba6",
     "reason": "Release CI owns branch selection, version promotion and race handling. Require full commit identities, newer semver, a committed matching manifest, recheck source and metadata after each rebase and match the remote ref before exposing success. Reject permanent rules, missing evidence and exhausted bounded Git retries.",
     "test": "tests/issue-4461-release.test.mjs"
+  },
+  "scripts/lib/workflow-lint.mjs": {
+    "digest": "afb45ac43c864a867e98409e",
+    "reason": "Parse complete YAML with the direct yaml library and preserve line numbers. Duplicate keys and invalid mappings fail inspection. Require positive literal minutes for jobs other than reusable calls. Inspect job conditions and workflow cancellation independently, excluding YAML comments. Cancellation patterns are lint clues, not evaluation of arbitrary expressions.",
+    "test": "tests/ci-workflow-timeouts-2082.test.mjs"
   },
   "scripts/merge-changesets.mjs": {
     "digest": "9331b680582e4373ec8c633a",

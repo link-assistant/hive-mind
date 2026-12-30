@@ -10,13 +10,17 @@
  *   No off-the-shelf linter covers this: zizmorcore/zizmor#1023 and
  *   rhysd/actionlint#49 are both open. Hence this check.
  *
- * The scanner is deliberately line-based rather than a real YAML parse: js-yaml
- * is only a transitive dependency here, and these checks must keep working when
- * node_modules is in an unknown state (the same constraint that shaped
- * src/lib/ci/run-command.mjs). Workflow files are machine-written and uniformly
- * indented, so scanning at fixed indentation is reliable; the tests pin the
- * cases where it could go wrong.
+ * Use the direct yaml dependency. A different indentation, inline mapping
+ * or quoted key must not hide a job, and syntax errors must fail the check.
  */
+import { isMap, LineCounter, parseDocument } from 'yaml';
+
+function workflow(source) {
+  const lineCounter = new LineCounter();
+  const document = parseDocument(source, { lineCounter });
+  if (document.errors.length) throw document.errors[0];
+  return { document, lineCounter };
+}
 
 /**
  * A job declared in a workflow file.
@@ -35,63 +39,23 @@
  * @returns {WorkflowJob[]}
  */
 export function findJobs(yaml) {
-  const lines = String(yaml || '').split('\n');
-  const jobs = [];
-
-  let inJobs = false;
-  let current = null;
-
-  for (let index = 0; index < lines.length; index++) {
-    const line = lines[index];
-
-    // A top-level key ends the `jobs:` mapping.
-    if (/^\S/.test(line)) {
-      inJobs = /^jobs:\s*(#.*)?$/.test(line);
-      current = null;
-      continue;
-    }
-
-    if (!inJobs) {
-      continue;
-    }
-
-    // A job name: exactly two spaces of indentation.
-    const jobMatch = line.match(/^ {2}([A-Za-z_][A-Za-z0-9_-]*):\s*(#.*)?$/);
-    if (jobMatch) {
-      current = { name: jobMatch[1], line: index + 1, timeoutMinutes: null, reusable: false, condition: '' };
-      jobs.push(current);
-      continue;
-    }
-
-    if (!current) {
-      continue;
-    }
-
-    // Job-level keys: exactly four spaces. Anything deeper belongs to a step,
-    // which is why a step's `uses:` cannot be mistaken for a reusable-workflow
-    // call and a step's `timeout-minutes:` cannot satisfy the job.
-    const keyMatch = line.match(/^ {4}([a-z-]+):\s*(.*)$/);
-    if (!keyMatch) {
-      continue;
-    }
-
-    if (keyMatch[1] === 'timeout-minutes') {
-      const value = Number.parseInt(keyMatch[2], 10);
-      current.timeoutMinutes = Number.isNaN(value) ? null : value;
-    } else if (keyMatch[1] === 'uses') {
-      current.reusable = true;
-    } else if (keyMatch[1] === 'if') {
-      // `if:` is usually written as a block scalar (`if: |`) spanning many lines.
-      // Gather the continuation so the condition can be inspected as a whole.
-      const parts = [keyMatch[2].replace(/^[|>]-?\s*/, '')];
-      while (index + 1 < lines.length && /^ {6,}\S/.test(lines[index + 1])) {
-        parts.push(lines[++index].trim());
-      }
-      current.condition = parts.join(' ').trim();
-    }
-  }
-
-  return jobs;
+  const { document, lineCounter } = workflow(yaml);
+  const jobs = document.get('jobs');
+  if (!isMap(jobs) || !jobs.items.length) throw new Error('Workflow must define jobs');
+  return jobs.items.map(({ key, value }) => {
+    if (!isMap(value)) throw new Error('Expected job mapping at line ' + lineCounter.linePos(key.range[0]).line);
+    const timeout = value.get('timeout-minutes');
+    const uses = value.get('uses');
+    return {
+      name: String(key.value),
+      line: lineCounter.linePos(key.range[0]).line,
+      timeoutMinutes: Number.isSafeInteger(timeout) && timeout > 0 ? timeout : null,
+      reusable: typeof uses === 'string' && Boolean(uses.trim()),
+      condition: String(value.get('if') ?? '')
+        .trim()
+        .replace(/\s+/g, ' '),
+    };
+  });
 }
 
 /**
@@ -125,7 +89,7 @@ export function findJobsMissingTimeout(yaml) {
  * @returns {WorkflowJob[]}
  */
 export function findJobsUsingAlways(yaml) {
-  return findJobs(yaml).filter(job => /\balways\(\)/.test(job.condition));
+  return findJobs(yaml).filter(job => /\balways\s*\(\s*\)/i.test(job.condition));
 }
 
 /**
@@ -142,13 +106,11 @@ export function findJobsUsingAlways(yaml) {
  * @returns {{hasConcurrency: boolean, cancelInProgress: string|null, cancelsReleaseBranch: boolean}}
  */
 export function inspectConcurrency(yaml, releaseBranch = 'main') {
-  const match = String(yaml || '').match(/^concurrency:\s*\n(?: {2}.*\n?)*/m);
-  if (!match) {
-    return { hasConcurrency: false, cancelInProgress: null, cancelsReleaseBranch: false };
-  }
-
-  const cancel = match[0].match(/^ {2}cancel-in-progress:\s*(.+)$/m);
-  const cancelInProgress = cancel ? cancel[1].trim() : null;
+  const { document } = workflow(yaml);
+  const policy = document.get('concurrency');
+  if (policy === undefined) return { hasConcurrency: false, cancelInProgress: null, cancelsReleaseBranch: false };
+  const cancel = isMap(policy) ? policy.get('cancel-in-progress') : undefined;
+  const cancelInProgress = cancel == null ? null : String(cancel).trim();
 
   // `== 'refs/heads/main'` cancels the release branch; `!=` cancels everything else.
   const cancelsReleaseBranch = cancelInProgress === 'true' || new RegExp(`==\\s*'refs/heads/${releaseBranch}'`).test(cancelInProgress || '');

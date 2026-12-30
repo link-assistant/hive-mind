@@ -128,3 +128,12 @@ for (const file of ['release.yml', 'links.yml', 'security.yml', 'workflows.yml']
 }
 
 console.log('ci-workflow-cancellation-2082.test.mjs: all assertions passed');
+
+import test from 'node:test';
+
+test('inline workflow policy and comments preserve cancellation checks', () => {
+  assert.equal(inspectConcurrency('concurrency: { group: x, cancel-in-progress: true }').cancelsReleaseBranch, true);
+  assert.equal(inspectConcurrency('concurrency:\n  cancel-in-progress: true # cancel previous').cancelsReleaseBranch, true);
+  assert.equal(findJobsUsingAlways("jobs: { check: { if: 'ALWAYS( )' } }").length, 1);
+  assert.deepEqual(findJobsUsingAlways('jobs:\n  check:\n    if: success() # avoid always()'), []);
+});

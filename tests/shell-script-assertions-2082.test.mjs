@@ -133,3 +133,11 @@ fi
 }
 
 console.log('shell-script-assertions-2082.test.mjs: all assertions passed');
+
+import test from 'node:test';
+
+test('a diagnostic, comment or empty policy marker cannot excuse a failed check', () => {
+  for (const line of ['# shell-lint: allow-nonfatal', '# exit 1', 'unrelated=ok', 'echo "try exit 1 instead"', 'echo "# shell-lint: allow-nonfatal — quoted"', 'echo "false positive"']) {
+    assert.equal(findVacuousChecks('if probe; then\n  true\nelse\n  echo "missing result"\n  ' + line + '\nfi').length, 1, line);
+  }
+});

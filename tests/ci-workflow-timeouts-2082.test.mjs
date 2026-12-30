@@ -164,3 +164,19 @@ jobs:
 
   console.log('ci-workflow-timeouts-2082.test.mjs: all assertions passed');
 });
+
+test('workflow policy cannot disappear behind YAML layout or a partial number', () => {
+  const input = `jobs:
+    "first": { runs-on: linux, timeout-minutes: 1min }
+    second:
+        timeout-minutes: 0
+    third:
+        timeout-minutes: -1
+    fourth: { timeout-minutes: 5 }
+`;
+  assert.deepEqual(
+    findJobsMissingTimeout(input).map(job => job.name),
+    ['first', 'second', 'third']
+  );
+  assert.throws(() => findJobs('jobs: {a: {}, a: {}}'));
+});

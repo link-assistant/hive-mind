@@ -38,14 +38,14 @@
 const FAILURE_PHRASES = [/\bcould not\b/i, /\bcouldn't\b/i, /\bnot found\b/i, /\bnot verif/i, /\bunable to\b/i, /\bmissing\b/i, /\bfailed\b/i, /\bunexpected\b/i];
 
 /** Constructs that actually propagate a failure out of the branch. */
-const PROPAGATES_FAILURE = /(^|[\s;&|(])(exit\s+[1-9]|return\s+[1-9]|false)(\s|;|$)/m;
+const PROPAGATES_FAILURE = /^\s*(?:(?:exit|return)\s+[1-9]\d*|false)(?:\s|;|$)/m;
 
 /**
  * Recording the failure in a variable that a later check acts on, e.g.
  * `FAILURES+=("$file")` or `BROWSERS_MISSING="$BROWSERS_MISSING $browser"`.
  * The branch does not fail, but the script still does.
  */
-const RECORDS_FAILURE = /^\s*[A-Za-z_][A-Za-z0-9_]*(\+?=)/m;
+const RECORDS_FAILURE = /^\s*[A-Za-z0-9_]*(?:fail|error|missing|invalid|status)[A-Za-z0-9_]*(\+?=)/im;
 
 /**
  * Opt-out for a branch that is deliberately non-fatal — a diagnostic dump inside
@@ -53,7 +53,7 @@ const RECORDS_FAILURE = /^\s*[A-Za-z_][A-Za-z0-9_]*(\+?=)/m;
  * marker (and a reason after it) turns a silent fall-through into a decision
  * someone signed off on.
  */
-const ALLOW_MARKER = /#\s*shell-lint:\s*allow-nonfatal\b/;
+const ALLOW_MARKER = /^\s*(?:else\s+)?#\s*shell-lint:\s*allow-nonfatal\s*(?:—|-|:)\s*\S.*$/m;
 
 /**
  * A branch that announces a failed check but lets the script continue.
@@ -115,7 +115,7 @@ export function findVacuousChecks(script) {
       continue;
     }
 
-    const reported = body.find(line => FAILURE_PHRASES.some(phrase => phrase.test(line)));
+    const reported = body.find(line => !/^\s*#/.test(line) && FAILURE_PHRASES.some(phrase => phrase.test(line)));
     if (reported) {
       offenders.push({ line: index + 1, message: reported.trim() });
     }

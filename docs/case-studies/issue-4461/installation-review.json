@@ -31,8 +31,8 @@
   "@openai/codex@0.180.0-linux-x64": {
     "integrity": "sha512-J4NDVus5omTCK+onN+a8KFUcXmP2ddc3FB/FPikrGQfIU5eJyMZ/5gu5bvp49+9pbbvx2YwO6VDMqmT+arcyQg=="
   },
-  "agent-commander@0.27.0": {
-    "integrity": "sha512-7MldXNVrOa3daWQZJIxWyKPyL/KsayAmcZ9Ni02ZmQfzW2VfbNYomVgOIi6+4xYR1d4PeZbOk0iIvvaq+lpBLw=="
+  "agent-commander@0.28.0": {
+    "integrity": "sha512-jxtgVk1urodlvNY6zE/Uw9xqMqbm7e3Y5UuGl12q6nhpjIndQCndoGW2JFOYMz6GF4NrWLVTWHe6Qb9vSB6igA=="
   },
   "lino-objects-codec@0.7.0": {
     "integrity": "sha512-S+dhCEsw5UkcTvW5G5keM9g3+JbKuEL3W9ayE9rmlh/8/qYa1SRKCt2b+2Kt3WIgxbVWpYD6RjH1DD1wOxRnJg==",

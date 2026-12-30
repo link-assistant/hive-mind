@@ -1808,11 +1808,16 @@
   },
   "link-assistant/agent-commander": {
     "releases": [
-      ["js_0.27.0", "b705977f517a7ce62a4e"],
-      ["rust_0.18.0", "1f6635ee7c35c2832249"],
-      ["js_0.26.0", "166dc6ddf28cb30302f5"]
+      ["rust_0.19.0", "1011fccebf77e604ffb4"],
+      ["js_0.28.0", "9c410cbda56a9e47ae97"],
+      ["js_0.27.0", "b705977f517a7ce62a4e"]
     ],
-    "issues": []
+    "issues": [
+      [155, "4da1a5390c45c141f469"],
+      [153, "d11cf1c0a935d90aab42"],
+      [154, "7b91e46fa5851a989745"],
+      [156, "41242a94fb1bcfabd0ab"]
+    ]
   },
   "link-assistant/formal-ai": {
     "releases": [

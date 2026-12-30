@@ -313,13 +313,13 @@
     "test": "tests/issue-4461-workspace.test.mjs"
   },
   "package-lock.json": {
-    "digest": "9a560ac099b45bb33723933b",
-    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Reconcile the 8.20.0 loader integrity and registry version against the public release and the pin index. The 0.27.0 Agent Commander registry release removes the conversation tarball. The 0.7.0 codec alias must match the reviewed archive and alias name. Regenerate only the transitive bare-stream lock entry and integrity within the allowed range, checked by dependency freshness.",
+    "digest": "ef56ff49114002d36694c3f7",
+    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Reconcile the 8.20.0 loader integrity and registry version against the public release and the pin index. The 0.27.0 Agent Commander registry release removes the conversation tarball. The 0.7.0 codec alias must match the reviewed archive and alias name. Regenerate only the transitive bare-stream lock entry and integrity within the allowed range, checked by dependency freshness. Pin the reviewed Agent Commander 0.28.0 registry archive. Verify distribution integrity and four monitor fixtures on both versions.",
     "test": "tests/dependency-freshness-3282.test.mjs"
   },
   "package.json": {
-    "digest": "7d31a3987d66641b64b534e2",
-    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Use the exact 8.20.0 loader with the upstream response deadline fix. Keep both bootstrap URLs and the installed pin synchronized. Use the 0.27.0 Agent Commander release. Retain the supported tools, controller options and host memory instruction tests and reconcile all lock versions against the owner index.",
+    "digest": "1e11d8841493ed844bdbb68a",
+    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Use the exact 8.20.0 loader with the upstream response deadline fix. Keep both bootstrap URLs and the installed pin synchronized. Use the 0.27.0 Agent Commander release. Retain the supported tools, controller options and host memory instruction tests and reconcile all lock versions against the owner index. Agent Commander 0.28.0 adds CLI engine checks and signal options. Confirm installed CLI version, launcher option handling and process evidence before rollout.",
     "test": "tests/issue-4461-dependencies.test.mjs"
   },
   "scripts/build-native-codex.py": {

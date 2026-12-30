@@ -300,7 +300,11 @@ class Plan:
         except OSError as error:
             if error.errno != errno.EXDEV:
                 raise
-            visit_extension(parent, name, parent_mount, self.protected, target)
+            copied, current_tree = {}, {}
+            visit_extension(parent, name, parent_mount, self.protected, target, copied)
+            visit_extension(parent, name, parent_mount, self.protected, observed=current_tree)
+            if copied != current_tree:
+                raise ValueError('Extension contents changed during quarantine.')
             current = info_at(parent, name)
             if current is None or revision(current) != revision(info):
                 raise ValueError('Extension changed during quarantine.')
@@ -434,8 +438,18 @@ def validate_environment(container):
 
 
 def validate_mounts(container):
-    mounts = [(PurePosixPath(mount['Destination']), PurePosixPath(mount['Source']))
-              for mount in container.get('Mounts', []) if mount.get('Source')]
+    mounts = []
+    if not isinstance(container.get('Mounts'), list):
+        raise ValueError('Missing deployment mount evidence.')
+    for mount in container['Mounts']:
+        if (not isinstance(mount, dict) or not isinstance(mount.get('Destination'), str)
+                or not mount['Destination'].startswith('/')):
+            raise ValueError('Invalid deployment mount.')
+        if mount.get('Type') == 'tmpfs':
+            continue
+        if not isinstance(mount.get('Source'), str) or not mount['Source'].startswith('/'):
+            raise ValueError('Missing deployment mount source.')
+        mounts.append((PurePosixPath(mount['Destination']), PurePosixPath(mount['Source'])))
     protected = []
     for home in (PurePosixPath('/home/box'), PurePosixPath('/root')):
         for relative in PROTECTED:

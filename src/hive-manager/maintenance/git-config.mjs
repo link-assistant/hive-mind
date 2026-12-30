@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash, randomUUID } from 'node:crypto';
-import { open, rename, unlink, realpath, stat } from 'node:fs/promises';
+import { open, rename, unlink, realpath, stat, lstat } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { assertGhAuthenticatedInToolEnv } from '../../lib/github/auth/tool-env-gh-auth.mjs';
@@ -72,8 +72,13 @@ export async function auditGitConfig(args, { env = process.env, log = console.lo
     return 1;
   }
   const path = scope === 'legacy' ? join(env.HOME, '.gitconfig') : join(env.XDG_CONFIG_HOME || join(env.HOME, '.config'), 'git/config');
-  let ownsLock = false;
+  let stagedFile;
   const lock = path + '.lock';
+  const ownsLock = async () => {
+    const held = await stagedFile.stat();
+    const current = await lstat(lock);
+    return held.dev === current.dev && held.ino === current.ino;
+  };
   try {
     const parent = dirname(path);
     const directory = await stat(parent);
@@ -98,27 +103,43 @@ export async function auditGitConfig(args, { env = process.env, log = console.lo
       log('Restore plan changed. Run the audit again.');
       return 1;
     }
-    const handle = await open(lock, 'wx', 0o600);
-    ownsLock = true;
-    try {
-      await handle.writeFile(candidate.bytes);
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-    if ((await inspect(lock, env)).hash !== candidate.hash || (await inspect(path, env)).hash !== original.hash) return 1;
+    stagedFile = await open(lock, 'wx', 0o600);
+    await stagedFile.writeFile(candidate.bytes);
+    await stagedFile.sync();
+    const matchesPlan = async () => {
+      const staged = await inspect(lock, env);
+      const current = await inspect(path, env);
+      if (staged.state === 'valid' && staged.hash === candidate.hash && current.state === 'malformed' && current.hash === original.hash && (await ownsLock())) return true;
+      log('Git staging or source changed. Run the audit again.');
+      return false;
+    };
+    if (!(await matchesPlan())) return 1;
     const suffix = '.damaged-' + randomUUID();
     await writePrivate(path + suffix, original.bytes);
     log('Original preserved beside the source with suffix ' + suffix);
-    if ((await inspect(path, env)).hash !== original.hash) return 1;
+    if (!(await matchesPlan())) return 1;
     await rename(lock, path);
-    ownsLock = false;
+    await stagedFile.close();
+    stagedFile = undefined;
+    const restored = await inspect(path, env);
+    if (restored.state !== 'valid' || restored.hash !== candidate.hash) {
+      log('Git restore could not be verified. Review the preserved original before retrying.');
+      return 1;
+    }
     log('Restored the selected Git configuration. GitHub credentials were left unchanged.');
     return 0;
   } catch (error) {
     log('Git configuration operation failed (' + (error.code || 'unknown') + '). Check file ownership, locks and write access.');
     return 1;
   } finally {
-    if (ownsLock) await unlink(lock).catch(error => log('Git staging cleanup failed (' + error.code + ').'));
+    if (stagedFile) {
+      try {
+        if (await ownsLock()) await unlink(lock);
+      } catch (error) {
+        log('Git staging cleanup failed (' + error.code + ').');
+      } finally {
+        await stagedFile.close();
+      }
+    }
   }
 }

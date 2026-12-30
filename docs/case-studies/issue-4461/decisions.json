@@ -1220,10 +1220,35 @@
     "reason": "Treat a crash during drain as a failed transfer and restore the selected release after the old poller exits. Validate the selected configuration before boot, restoration and owner handover. Keep a healthy owner through invalid updates and delay offline recovery probes after a failed boot. Keep probe status and signal while omitting the absolute command path from diagnostics.",
     "test": "tests/issue-4461-preflight.test.mjs"
   },
+  "src/hive-manager/maintenance/git-config.mjs": {
+    "digest": "9eb9a24f8d4324401f2336db",
+    "reason": "Classify Git syntax failures separately from unsafe paths, read failures, auth or timed-out validation. Require plan hashes before staging, preserve original, check lock ownership before rename and cleanup, then verify restored bytes and syntax. On uncertainty report failure for operator inspection.",
+    "test": "tests/issue-4452-config.test.mjs"
+  },
+  "src/hive-manager/maintenance/global-tools.py": {
+    "digest": "77c7374320f28c44e5572d8c",
+    "reason": "Fail quarantine on ambiguous mounts, policy or config parse errors and changed revisions. Before applying verify every plan, retain the private backup, check cross-device source revisions before removal, and rescan. Stop and report partial changes on I/O failure.",
+    "test": "tests/hive-manager-maintenance-4117.test.mjs"
+  },
   "src/hive-manager/maintenance/in-place.mjs": {
     "digest": "6fa5522f6739d3e1ee97004d",
     "reason": "The manager retains the supervisor lock until shutdown and limits client response length and idle time. Reject absent or inconsistent health, release, helper and owner evidence for mutations. A lost receipt is uncertain and requires status reconciliation, never automatic replay.",
     "test": "tests/issue-4452-controller.test.mjs"
+  },
+  "src/hive-manager/maintenance/lib/deployment.py": {
+    "digest": "1b5d9bd5bdbc173a63344c0a",
+    "reason": "Bound Docker inspection to 30 seconds and require running state, full ID, Linux cgroup and PID start time before opening the root. Recheck before applying. Unsafe directories or a busy nonblocking maintenance lock require operator review.",
+    "test": "tests/hive-manager-maintenance-4117.test.mjs"
+  },
+  "src/hive-manager/maintenance/lib/paths.py": {
+    "digest": "847d6b7660964339fbecd261",
+    "reason": "Only absence permits skipping an optional directory. Descriptor walks reject redirected or protected state, changed config, missing mount identity and partial copies. Retain the original on copy failure.",
+    "test": "tests/hive-manager-maintenance-4117.test.mjs"
+  },
+  "src/hive-manager/maintenance/tool-services.py": {
+    "digest": "63f74cd9d99f41131d6bda89",
+    "reason": "Refuse partial Docker inspect batches. Treat unknown task tools as blockers. Disappearing processes require no signal. Recheck PID lifetime, executable, cgroup and task ownership before each pidfd signal and report remaining helpers separately from sent signals.",
+    "test": "tests/hive-manager-maintenance-4117.test.mjs"
   },
   "src/hive-manager/maintenance/update-dependencies.mjs": {
     "digest": "7ead275db0721ca22cd314d2",

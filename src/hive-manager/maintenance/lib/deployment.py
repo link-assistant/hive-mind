@@ -22,7 +22,10 @@ def docker(*args, input=None):
 def process_stat(pid):
     raw = (Path('/proc') / str(pid) / 'stat').read_text()
     end = raw.rindex(')')
-    return raw[raw.index('(') + 1:end], raw[end + 2:].split()
+    fields = raw[end + 2:].split()
+    if len(fields) < 20:
+        raise ValueError('Incomplete process identity.')
+    return raw[raw.index('(') + 1:end], fields
 
 
 def cgroup(pid):
@@ -40,9 +43,12 @@ def root_container(name):
     if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.-]*', name):
         raise ValueError('Invalid deployment container name.')
     container, = json.loads(docker('container', 'inspect', name))
+    if (not isinstance(container, dict) or not re.fullmatch(r'[a-f0-9]{64}', container.get('Id') or '')
+            or not isinstance(container.get('Config'), dict) or not isinstance(container.get('State'), dict)):
+        raise ValueError('Incomplete deployment container identity.')
     state = container['State']
     pid = state['Pid']
-    if container['Name'] != '/' + name or not state['Running'] or state['Paused'] or pid <= 1:
+    if container['Name'] != '/' + name or state['Running'] is not True or state['Paused'] is not False or type(pid) is not int or pid <= 1:
         raise ValueError('Expected the selected deployment container to be running.')
     if 'start-command.uuid' in (container['Config'].get('Labels') or {}):
         raise ValueError('Select the root deployment instead of a task container.')

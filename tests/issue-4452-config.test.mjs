@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, rm, readFile, readdir, writeFile, symlink, unlink } from 'node:fs/promises';
+import { renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { auditGitConfig } from '../src/hive-manager/maintenance/git-config.mjs';
@@ -53,4 +54,31 @@ test('a transient GitHub check does not prescribe reauthentication', async () =>
     });
   await assert.rejects(check('TLS handshake timeout'), err => err.code === 'GH_AUTH_UNVERIFIED' && /TLS handshake timeout/.test(err.message) && !/login|not authenticated/.test(err.message));
   await assert.rejects(check('HTTP 401 Bad credentials'), { code: 'GH_AUTH_REQUIRED' });
+});
+
+test('Git restore refuses to publish or delete a competing lock after preserving the original', async t => {
+  const home = await mkdtemp(join(tmpdir(), 'git-competing-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const path = join(home, '.gitconfig');
+  await writeFile(path, '[broken\n');
+  await writeFile(path + '.known-good', '[user]\n name = approved\n');
+  const messages = [];
+  const audit = (...args) =>
+    auditGitConfig(['legacy', ...args], {
+      env: { PATH: process.env.PATH, HOME: home },
+      authenticate: async () => {},
+      log: text => {
+        messages.push(text);
+        if (text.startsWith('Original preserved')) {
+          renameSync(path + '.lock', path + '.old-lock');
+          writeFileSync(path + '.lock', '[user]\n name = unapproved\n');
+        }
+      },
+    });
+  assert.equal(await audit(), 1);
+  const plan = messages.at(-1).split(' ').at(-1);
+  assert.equal(await audit('--restore', plan), 1);
+  assert.equal(await readFile(path, 'utf8'), '[broken\n');
+  assert.equal(await readFile(path + '.lock', 'utf8'), '[user]\n name = unapproved\n');
+  assert.doesNotMatch(messages.join('\n'), /Restored|unapproved/);
 });

@@ -40,6 +40,8 @@ def make_directory(parent, name):
 @contextmanager
 def at_path(root, relative, create=False):
     parts = Path(relative).parts
+    if not parts or '..' in parts or Path(relative).is_absolute():
+        raise ValueError('Expected a path inside the maintenance root.')
     fd = os.dup(root)
     try:
         for component in parts[:-1]:
@@ -89,7 +91,10 @@ def read_config(parent, name, info, protected, limit=MAX_CONFIG):
 
 def mount_id(fd):
     data = Path(f'/proc/self/fdinfo/{fd}').read_text().splitlines()
-    return next(line.split()[1] for line in data if line.startswith('mnt_id:'))
+    for line in data:
+        if line.startswith('mnt_id:') and line[7:].strip().isdecimal():
+            return line[7:].strip()
+    raise ValueError('Could not verify the extension mount.')
 
 
 def check_extension(fd, root_mount, protected):
@@ -101,12 +106,14 @@ def check_extension(fd, root_mount, protected):
     raise ValueError('Unexpected file type in global extension state.')
 
 
-def visit_extension(parent, name, root_mount, protected, target=None):
+def visit_extension(parent, name, root_mount, protected, target=None, observed=None):
     # O_PATH lets us check inode and mount identity even for a symlink. Recursing
     # through held directory descriptors keeps links out of the traversal.
     fd = os.open(name, os.O_PATH | os.O_NOFOLLOW, dir_fd=parent)
     try:
         info = check_extension(fd, root_mount, protected)
+        if observed is not None:
+            observed[(identity(os.fstat(parent)), name)] = revision(info)
         if stat.S_ISLNK(info.st_mode):
             if target:
                 target.symlink_to(os.readlink('', dir_fd=fd))
@@ -115,6 +122,10 @@ def visit_extension(parent, name, root_mount, protected, target=None):
             if target:
                 with open(f'/proc/self/fd/{fd}', 'rb') as source, target.open('xb') as copy:
                     shutil.copyfileobj(source, copy)
+                    copy.flush()
+                    os.fsync(copy.fileno())
+                    if os.fstat(copy.fileno()).st_size != info.st_size or revision(os.fstat(fd)) != revision(info):
+                        raise ValueError('Incomplete extension copy during quarantine.')
                     os.fchmod(copy.fileno(), stat.S_IMODE(info.st_mode) & 0o700)
             return True
         if target:
@@ -122,7 +133,7 @@ def visit_extension(parent, name, root_mount, protected, target=None):
         found = False
         with os.scandir(f'/proc/self/fd/{fd}') as entries:
             for entry in entries:
-                found |= visit_extension(fd, entry.name, root_mount, protected, target / entry.name if target else None)
+                found |= visit_extension(fd, entry.name, root_mount, protected, target / entry.name if target else None, observed)
         return found
     finally:
         os.close(fd)

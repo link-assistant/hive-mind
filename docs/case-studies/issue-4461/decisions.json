@@ -209,15 +209,25 @@
     "reason": "Keep both errors when the final checkpoint or final repair fails after partial updates. Mask credentials in the checkpoint, summary and progress logs.",
     "test": "tests/fix-all-4458.test.mjs"
   },
+  "src/lib/cli/solve/cgroup-budget.mjs": {
+    "digest": "3a0705494fe729059a889416",
+    "reason": "Keep the tightest finite capacity separate from remaining headroom. Unknown usage at any finite level makes headroom unknown.",
+    "test": "tests/issue-2838-container-budget.test.mjs"
+  },
   "src/lib/cli/solve/linux-budget.mjs": {
-    "digest": "0748b6779fdf4c6d6cacbef4",
-    "reason": "Preflight uses the tighter Linux headroom and only credits verified swap. Unknown usage fails the check instead of reporting host RAM.",
+    "digest": "9febe90f369ea7b6522a7f25",
+    "reason": "Limit admission by the host and all visible cgroups. Fail when capped usage is unknown and do not credit a leaf swap allowance across an unverified parent.",
     "test": "tests/issue-2838-container-budget.test.mjs"
   },
   "src/lib/cli/solve/process-memory.mjs": {
     "digest": "6ca3370bfba2749b6513bcc2",
     "reason": "Ignore disappearing proc entries and stop overlapping optional samples. Record RSS and process names without arguments.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
+  },
+  "src/lib/cli/solve/resource-sampling.mjs": {
+    "digest": "15549b4e29ca4fbdfef4e75c",
+    "reason": "Collect v1 and v2 ancestors in bounded batches for shared pressure. Never count a parent OOM event as a leaf kill when the local counters are absent.",
+    "test": "tests/issue-2838-container-budget.test.mjs"
   },
   "src/lib/cli/start-command-cli.mjs": {
     "digest": "a7c43df5b1cc8d628c2e596d",
@@ -294,6 +304,11 @@
     "digest": "0bc7f9981304c7c6042d65ca",
     "reason": "Limit paced destinations before acquiring the service slot. The existing attempt deadline, lease check and verification still fence the write.",
     "test": "tests/issue-4452-traffic.test.mjs"
+  },
+  "src/lib/prompts/memory-instruction.mjs": {
+    "digest": "e6f29c102a93f1aee948d2e5",
+    "reason": "Use inherited capacity and sibling pressure in the refreshed instruction. Do not infer capacity from a percentage applied to another group.",
+    "test": "tests/issue-2838-container-budget.test.mjs"
   },
   "src/lib/prompts/task-memory.mjs": {
     "digest": "62322ec30502b96b41879011",

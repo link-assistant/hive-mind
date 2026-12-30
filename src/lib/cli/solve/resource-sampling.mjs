@@ -85,57 +85,56 @@ function parseKeyedCounters(text) {
   return counters;
 }
 
-/**
- * Memory limit, usage and OOM counters of the cgroup this process runs in
- * (issue #2498).
- *
- * `os.totalmem()` and `/proc/meminfo` describe the *host*, even inside a
- * container, so a container capped at 25% of the host could hit its own limit
- * while the snapshot still showed gigabytes "available". The cgroup is what
- * the kernel OOM killer acts on, and `memory.events` counts every process it
- * killed there. These cumulative counts do not identify the number or scope
- * of OOM incidents. cgroup v2 first, v1 as a fallback; `null` when
- * neither is readable (non-Linux, or no memory controller).
- *
- * @param {Function} [readMetric]
- * @param {string} [platform]
- * @returns {{version: number, path: string, limitBytes: number|null, currentBytes: number|null, peakBytes: number|null, oomEvents: number|null, oomKills: number|null}|null}
- */
+// Read only visible ancestors. In a private cgroup namespace the mount
+// root is already the container. Never walk out of the controller mount.
+function cgroupPaths(membership, version) {
+  const root = version === 2 ? '/sys/fs/cgroup' : '/sys/fs/cgroup/memory';
+  const path = String(membership)
+    .split('\n')
+    .find(line => (version === 2 ? line.startsWith('0::') : line.split(':')[1]?.split(',').includes('memory')))
+    ?.replace(/^[^:]*:[^:]*:/, '');
+  const dirs = [root];
+  if (path?.startsWith('/') && !path.split('/').some(part => part === '.' || part === '..')) {
+    for (const part of path.split('/').filter(Boolean)) dirs.push(dirs.at(-1) + '/' + part);
+  }
+  return dirs.reverse();
+}
+
+const memoryFiles = {
+  2: ['max', 'current', 'events', 'peak'],
+  1: ['limit_in_bytes', 'usage_in_bytes', 'oom_control', 'max_usage_in_bytes'],
+};
+
+/** Keep local OOM counters separate from the capacity shared with siblings. */
 export function readCgroupMemory(readMetric, platform = process.platform) {
   if (platform !== 'linux' || typeof readMetric !== 'function') return null;
-  const ownPath = (readTextFile(readMetric, '/proc/self/cgroup') || '').match(/^0::(\/\S*)$/m)?.[1] || null;
-  const v2Dirs = [...new Set([ownPath && ownPath !== '/' ? `/sys/fs/cgroup${ownPath}` : null, '/sys/fs/cgroup'].filter(Boolean))];
-  for (const dir of v2Dirs) {
-    const max = readTextFile(readMetric, `${dir}/memory.max`);
-    const current = readTextFile(readMetric, `${dir}/memory.current`);
-    if (max === null && current === null) continue;
-    const events = parseKeyedCounters(readTextFile(readMetric, `${dir}/memory.events`));
-    return {
-      version: 2,
-      path: dir,
-      // "max" means no limit of its own; ancestor/host limits can still apply.
-      limitBytes: parseCgroupBytes(max),
-      currentBytes: parseCgroupBytes(current),
-      peakBytes: parseCgroupBytes(readTextFile(readMetric, `${dir}/memory.peak`)),
-      oomEvents: finiteNumber(events.oom),
-      oomKills: finiteNumber(events.oom_kill),
-    };
+  const membership = readTextFile(readMetric, '/proc/self/cgroup');
+  for (const version of [2, 1]) {
+    const [max, current, events, peak] = memoryFiles[version];
+    let leaf;
+    const parents = [];
+    const paths = cgroupPaths(membership, version);
+    for (const path of paths) {
+      const read = name => readTextFile(readMetric, path + '/memory.' + name);
+      const limit = read(max);
+      const used = read(current);
+      if (limit === null && (used === null || version === 1)) continue;
+      const value = parseCgroupBytes(limit);
+      // v1 represents unlimited memory by a page-rounded LONG_MAX.
+      const limitBytes = version === 1 && value >= 2 ** 60 ? null : value;
+      const currentBytes = parseCgroupBytes(used);
+      if (leaf) {
+        if (limitBytes !== null) parents.push({ limitBytes, currentBytes });
+        continue;
+      }
+      // If the process controller is hidden, the first readable parent may
+      // include siblings. Never charge its kill counter to the task.
+      const counts = path === paths[0] ? parseKeyedCounters(read(events)) : {};
+      leaf = { version, path, limitBytes, currentBytes, peakBytes: parseCgroupBytes(read(peak)), oomEvents: version === 2 ? finiteNumber(counts.oom) : null, oomKills: finiteNumber(counts.oom_kill) };
+    }
+    if (leaf) return parents.length ? { ...leaf, parents } : leaf;
   }
-  const v1 = '/sys/fs/cgroup/memory';
-  const limit = readTextFile(readMetric, `${v1}/memory.limit_in_bytes`);
-  if (limit === null) return null;
-  const limitBytes = parseCgroupBytes(limit);
-  const oomControl = parseKeyedCounters(readTextFile(readMetric, `${v1}/memory.oom_control`));
-  return {
-    version: 1,
-    path: v1,
-    // cgroup v1 reports "no limit" as a page-rounded LONG_MAX.
-    limitBytes: Number.isFinite(limitBytes) && limitBytes < 2 ** 60 ? limitBytes : null,
-    currentBytes: parseCgroupBytes(readTextFile(readMetric, `${v1}/memory.usage_in_bytes`)),
-    peakBytes: parseCgroupBytes(readTextFile(readMetric, `${v1}/memory.max_usage_in_bytes`)),
-    oomEvents: null,
-    oomKills: finiteNumber(oomControl.oom_kill),
-  };
+  return null;
 }
 
 /**
@@ -259,13 +258,16 @@ async function memoryMetrics() {
     }
   };
   await read('/proc/self/cgroup');
-  const own = files.get('/proc/self/cgroup')?.match(/^0::(\/\S*)$/m)?.[1];
   const paths = ['/proc/meminfo'];
-  for (const root of new Set(['/sys/fs/cgroup', ...(own && own !== '/' ? ['/sys/fs/cgroup' + own] : [])])) {
-    for (const name of ['max', 'current', 'events', 'peak']) paths.push(root + '/memory.' + name);
+  for (const version of [2, 1]) {
+    for (const root of cgroupPaths(files.get('/proc/self/cgroup'), version)) {
+      for (const name of memoryFiles[version]) paths.push(root + '/memory.' + name);
+    }
   }
-  for (const name of ['limit_in_bytes', 'usage_in_bytes', 'max_usage_in_bytes', 'oom_control']) paths.push('/sys/fs/cgroup/memory/memory.' + name);
-  await Promise.all(paths.map(read));
+  // Bound parallel reads even in a deeply nested service hierarchy.
+  for (let i = 0; i < paths.length; i += 16) {
+    await Promise.all(paths.slice(i, i + 16).map(read));
+  }
   return readMetric;
 }
 

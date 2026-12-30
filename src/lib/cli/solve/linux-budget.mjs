@@ -1,3 +1,4 @@
+import { cgroupBudget } from './cgroup-budget.mjs';
 import fs from 'node:fs/promises';
 import { currentCgroupMemory } from './resource-sampling.mjs';
 
@@ -9,13 +10,17 @@ export async function linuxBudget({ read = path => fs.readFile(path, 'utf8'), cg
   const host = bytes('MemAvailable');
   if (!Number.isFinite(host)) throw new Error('Host memory availability unknown');
   const group = cgroup === undefined ? await currentCgroupMemory() : cgroup;
-  const limit = group?.limitBytes;
+  const { limitBytes: limit, headroom: available } = cgroupBudget(group);
   const capped = Number.isFinite(limit) && limit > 0;
-  if (capped && !Number.isFinite(group.currentBytes)) throw new Error('Cgroup memory usage unknown');
-  const headroom = capped ? Math.max(0, limit - group.currentBytes) : Infinity;
+  if (capped && available === null) throw new Error('Cgroup memory usage unknown');
+  const headroom = capped ? available : Infinity;
   let swapTotal = bytes('SwapTotal') || 0;
   let swapFree = bytes('SwapFree') || 0;
-  if (capped) {
+  if (capped && group.parents?.length) {
+    // A leaf swap allowance cannot establish that its parents permit it.
+    swapTotal = 0;
+    swapFree = 0;
+  } else if (capped) {
     // Conservative admission budget. Do not credit host swap when the
     // cgroup has no separate, verified allowance beyond its RAM budget.
     const metric = async name => {
@@ -45,6 +50,6 @@ export function workerMemoryWarning(limit, workers) {
 }
 
 export async function warnWorkerMemory(workers, log) {
-  const warning = workerMemoryWarning((await currentCgroupMemory())?.limitBytes, workers);
+  const warning = workerMemoryWarning(cgroupBudget(await currentCgroupMemory()).limitBytes, workers);
   if (warning) await log(warning);
 }

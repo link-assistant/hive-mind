@@ -32,3 +32,44 @@ test('worker warning is advisory and applies only to a low shared budget', async
   assert.equal(workerMemoryWarning(4 * 2 ** 30, 2), null);
   assert.equal(workerMemoryWarning(null, 2), null);
 });
+
+for (const version of [1, 2]) {
+  test('nested cgroup v' + version + ' separates inherited capacity, sibling pressure and local OOM counters', async () => {
+    const { readCgroupMemory } = await import('../src/lib/cli/solve/resource-diagnostics.mjs');
+    const root = version === 2 ? '/sys/fs/cgroup' : '/sys/fs/cgroup/memory';
+    const files = { '/proc/self/cgroup': (version === 2 ? '0::' : '5:cpu,memory:') + '/jobs/task/agent\n' };
+    for (const [path, limit, current] of [
+      ['/jobs/task/agent', null, 32],
+      ['/jobs/task', 2048, 128],
+      ['/jobs', 4096, 3968],
+    ]) {
+      const prefix = root + path + '/memory.';
+      files[prefix + (version === 2 ? 'max' : 'limit_in_bytes')] = limit ? String(limit * mb) : version === 2 ? 'max' : '9223372036854771712';
+      files[prefix + (version === 2 ? 'current' : 'usage_in_bytes')] = String(current * mb);
+      files[prefix + (version === 2 ? 'events' : 'oom_control')] = 'oom_kill ' + (path === '/jobs' ? 3 : 0);
+    }
+    const sample = () =>
+      readCgroupMemory(file => {
+        if (!(file in files)) throw new Error('unavailable');
+        return files[file];
+      }, 'linux');
+    const group = sample();
+    assert.equal(group.oomKills, 0);
+    assert.equal(group.limitBytes, null);
+    const prompt = withTaskMemory('work', group, true);
+    assert.match(prompt, /RAM limit 2.00 GiB.*Current headroom 0.13 GiB/);
+    const { linuxBudget } = await import('../src/lib/cli/solve/linux-budget.mjs');
+    const budget = await linuxBudget({ ...options(), cgroup: group });
+    assert.equal(budget.totalMB, 2048);
+    assert.equal(budget.availableMB, 128);
+    assert.equal(budget.swapAvailableMB, 0);
+    const { buildCodexMemoryBudgetPrompt } = await import('../src/lib/agents/codex/runtime/process-exit.mjs');
+    assert.match(buildCodexMemoryBudgetPrompt(group), /headroom is 0\.13 GiB/);
+    for (const file of Object.keys(files)) if (file.includes('/agent/')) delete files[file];
+    files[root + '/jobs/task/memory.' + (version === 2 ? 'events' : 'oom_control')] = 'oom_kill 2';
+    assert.equal(sample().oomKills, null);
+    delete files[root + '/jobs/memory.' + (version === 2 ? 'current' : 'usage_in_bytes')];
+    assert.match(withTaskMemory(prompt, sample(), true), /Current headroom unknown/);
+    await assert.rejects(linuxBudget({ ...options(), cgroup: sample() }), /usage unknown/);
+  });
+}

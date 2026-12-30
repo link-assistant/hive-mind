@@ -1,3 +1,4 @@
+import { cgroupBudget } from '../../../cli/solve/cgroup-budget.mjs';
 import { describeProcesses } from '../../../cli/solve/process-memory.mjs';
 import { historyFailure, historyGuidance } from '../../../../codex-state/failure.mjs';
 import { promptText } from '../../../prompts/prompt-text.mjs';
@@ -47,9 +48,10 @@ const gib = bytes => `${(bytes / 1024 ** 3).toFixed(2)} GiB`;
 const finiteLimit = snapshot => Number.isFinite(snapshot?.limitBytes) && snapshot.limitBytes > 0;
 
 export function buildCodexMemoryBudgetPrompt(snapshot) {
-  if (!finiteLimit(snapshot)) return '';
-  const current = Number.isFinite(snapshot.currentBytes) ? promptText('prompt.templates.codex-process-exit.buildCodexMemoryBudgetPrompt.text1', { value1: String(gib(snapshot.currentBytes)), value2: String(gib(Math.max(0, snapshot.limitBytes - snapshot.currentBytes))) }) : '';
-  return promptText('prompt.templates.codex-process-exit.buildCodexMemoryBudgetPrompt.text2', { value1: String(gib(snapshot.limitBytes)), value2: String(snapshot.limitBytes), current: String(current) });
+  const { limitBytes, currentBytes, headroom } = cgroupBudget(snapshot);
+  if (!limitBytes) return '';
+  const current = headroom !== null ? promptText('prompt.templates.codex-process-exit.buildCodexMemoryBudgetPrompt.text1', { value1: String(gib(currentBytes)), value2: String(gib(headroom)) }) : '';
+  return promptText('prompt.templates.codex-process-exit.buildCodexMemoryBudgetPrompt.text2', { value1: String(gib(limitBytes)), value2: String(limitBytes), current: String(current) });
 }
 
 export function buildCodexProcessFailure({ exitCode, signal = null, stderrError = null, before = null, after = null, lastSample = null }) {

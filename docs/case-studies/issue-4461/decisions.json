@@ -2881,6 +2881,11 @@
     "reason": "A CI stop or unverified revision blocks the attempt. Restore a rejected draft once only after a definite refusal. Check the same revision again, stop on uncertain results and warn if the merge notice fails. Merge notice verification is shared with the watch loop. Use post-CI issue state and propagate the prerequisite option through draft recovery. Check all pages before attaching a new held notice. A prior matching status is reconciled by ID. On ambiguity log a warning and stop without another write. A one-shot closure may only permit manual merge after checking for simultaneous prerequisites. Respect the explicit opt-out and propagate any unverifiable reads.",
     "test": "tests/issue-4420-closed-issue-auto-merge.test.mjs"
   },
+  "src/lib/github/merge/auto-merge-guards.mjs": {
+    "digest": "8ca09311c68000db67cfa29a",
+    "reason": "The merge watch owns the wall clock limit, usage reset announcements, draft and failed merge ceilings. A deliberate draft restarts with feedback. Failed conversions consume the budget without counting as a restored PR. Stop and report terminal refusal independently of notification delivery. Placeholder cleanup warns and the caller measures the diff again.",
+    "test": "tests/issue-4461-merge-guards.test.mjs"
+  },
   "src/lib/github/merge/auto-merge-helpers.mjs": {
     "digest": "e177452bbe776b94e21e5476",
     "reason": "Preserve independent feedback and sanitized causes on failed or malformed pages. GitLab approvals do not represent dated feedback events. Bound runner waits and distinguish capacity errors as covered by issue-4258-merge-blockers. Failed Actions reads propagate. Incomplete triggers and history stay pending past the grace period. Passing external checks cannot override failed or inconclusive PR workflows. The merge driver exercises both paths with fake gh. Both failed and cancelled checks bind billing evidence to the inspected head. Missing evidence without confirmed billing blocks rerun and restart, with inaccessible GitHub entities stopping the watch. See test-billing-limit-detection and issue-4258-ci-waiters.",
@@ -2895,6 +2900,11 @@
     "digest": "d79abec530e6a71aadff3fd9",
     "reason": "Disabled checks explicitly succeed. Incomplete checks keep their unknown result, preventing a readiness decision while allowing recovery on the next read. Shared minute parsing now covers both prompts and the gate. Direct programmatic callers still default to no wait. Hold on unverified prerequisites. Present evidence separately from singular and plural summaries. Show the reason even when no detail lines could be read. Follow the policy hold with its resolution.",
     "test": "tests/issue-4461-merge.test.mjs"
+  },
+  "src/lib/github/merge/auto-merge-session-stop.mjs": {
+    "digest": "71b569cb996fb662e3fde9e4",
+    "reason": "Session restart logging is optional. Missing files and upload errors leave attachment unconfirmed. Only literal true acknowledges upload, with no automatic replay. Continue the feedback loop independently of notification success.",
+    "test": "tests/issue-4461-merge-guards.test.mjs"
   },
   "src/lib/github/merge/auto-merge-stuck-ci.mjs": {
     "digest": "71941540488cb1787e5979e7",
@@ -2920,6 +2930,11 @@
     "digest": "f9d57b9a47a081f48681ad84",
     "reason": "Require the same branch head before and after collecting first-parent workflow evidence. Treat missing heads, denied reads, inconsistent or stale runs as unverified. Retry temporary read failures within the polling budget, observe cancellation after reads, and avoid a final unbounded request on timeout. Parse only valid PR states and merge commit IDs. Preserve the no-runs policy after ten complete observations.",
     "test": "tests/issue-4461-merge-verification.test.mjs"
+  },
+  "src/lib/github/merge/merge-error-classification.mjs": {
+    "digest": "3bd6067b4cd9d6ad37ebcc32",
+    "reason": "The merge gate requires an explicit non-draft and clean or hook-protected provider state. Draft and policy holds take precedence over mergeability. Use shared throttle evidence before classifying denial, then the caller's bounded watch budget for unknown or retryable refusals.",
+    "test": "tests/issue-4461-merge-guards.test.mjs"
   },
   "src/lib/github/merge/merge-prerequisites.mjs": {
     "digest": "de9ea874f7b3ce75360c66be",
@@ -2967,9 +2982,9 @@
     "test": "tests/issue-4439-discovery.test.mjs"
   },
   "src/lib/github/pulls/pr-draft-state.mjs": {
-    "digest": "86138ae9db00c0cddc0e9c9a",
-    "reason": "Do not mark a draft ready when the solve failed or the placeholder still lacks publication evidence.",
-    "test": "tests/issue-3434-readiness.test.mjs"
+    "digest": "b36f720b0c2ea0d5bf857ce7",
+    "reason": "Do not mark a draft ready when the solve failed or the placeholder still lacks publication evidence. Read back the state after conversion even on transport failure. An unreadable or changed head, inconsistent state or an error envelope cannot acknowledge the conversion. Keep the draft obligation on uncertainty and never replay a write based solely on lost output.",
+    "test": "tests/issue-4461-merge-guards.test.mjs"
   },
   "src/lib/github/rate-limit.mjs": {
     "digest": "8a93fcfae46c172ad71302e7",

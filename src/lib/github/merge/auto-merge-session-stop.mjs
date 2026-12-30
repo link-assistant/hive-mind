@@ -30,24 +30,26 @@ export const reportSessionStoppedForFeedback = async ({ toolResult, argv, restar
   try {
     const logFile = getLogFile();
     if (!logFile) return false;
-    return !!(await attachLogToGitHub({
-      logFile,
-      targetType: 'pr',
-      targetNumber: prNumber,
-      owner,
-      repo,
-      $,
-      log,
-      sanitizeLogContent,
-      verbose: argv.verbose,
-      customTitle: `🔁 Auto-restart ${restartLabel} Log (session stopped: ${stopReason})`,
-      errorMessage: formatToolExecutionFailure({ tool: argv.tool, toolResult }),
-      sessionId: toolResult.sessionId || latestSessionId,
-      tempDir,
-      argv,
-      requestedModel: argv.originalModel || argv.model,
-      tool: argv.tool || 'claude',
-    }));
+    return (
+      (await attachLogToGitHub({
+        logFile,
+        targetType: 'pr',
+        targetNumber: prNumber,
+        owner,
+        repo,
+        $,
+        log,
+        sanitizeLogContent,
+        verbose: argv.verbose,
+        customTitle: `🔁 Auto-restart ${restartLabel} Log (session stopped: ${stopReason})`,
+        errorMessage: formatToolExecutionFailure({ tool: argv.tool, toolResult }),
+        sessionId: toolResult.sessionId || latestSessionId,
+        tempDir,
+        argv,
+        requestedModel: argv.originalModel || argv.model,
+        tool: argv.tool || 'claude',
+      })) === true
+    );
   } catch (logUploadError) {
     reportError(logUploadError, { context: 'attach_restart_with_feedback_log', prNumber, owner, repo, operation: 'upload_session_log' });
     await log(formatAligned('', `⚠️  Session log upload error: ${cleanErrorMessage(logUploadError)}`, '', 2));

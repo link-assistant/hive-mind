@@ -46,6 +46,7 @@
 
 // rate-limit marker (#1726): callers pass in a `$` already wrapped by wrapDollarWithGhRetry.
 import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry } from '../rate-limit.mjs';
+import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 import { quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 
 import { hasPRTitlePlaceholder, hasPRBodyPlaceholder } from './placeholder.mjs';
@@ -262,7 +263,7 @@ export const getPullRequestDraftState = async ({ owner, repo, prNumber, $, log =
     const result = await quietProbe($)`gh pr view ${prNumber} --repo ${owner}/${repo} --json isDraft,state,headRefOid,title,body`;
     if (result.code !== 0) {
       const stderr = result.stderr?.toString() ? result.stderr.toString().trim() : '';
-      return { ok: false, isDraft: null, state: null, merged: false, error: stderr || `gh exited with code ${result.code}` };
+      return { ok: false, isDraft: null, state: null, merged: false, error: sanitizeCredentialText(stderr) || `gh exited with code ${result.code}` };
     }
 
     const raw = result.stdout.toString().trim();
@@ -274,12 +275,13 @@ export const getPullRequestDraftState = async ({ owner, repo, prNumber, $, log =
     }
 
     const state = typeof parsed.state === 'string' ? parsed.state.toUpperCase() : null;
+    if (parsed.error || parsed.errors || typeof parsed.isDraft !== 'boolean' || !['OPEN', 'CLOSED', 'MERGED'].includes(state) || (parsed.number != null && parsed.number !== Number(prNumber))) return { ok: false, isDraft: null, state: null, merged: false, error: 'Incomplete pull request draft state' };
     rememberInitialDraftState({ owner, repo, prNumber, isDraft: parsed.isDraft, headRefOid: parsed.headRefOid });
     await log(`   🔍 PR #${prNumber} draft state: isDraft=${parsed.isDraft}, state=${state}`, { verbose: true });
 
     return { ok: true, isDraft: parsed.isDraft === true, state, merged: state === 'MERGED', error: null, head: parsed.headRefOid, metadataAvailable: typeof parsed.title === 'string' && Boolean(parsed.title.trim()) && typeof parsed.body === 'string', placeholder: Boolean(hasPRTitlePlaceholder(parsed.title?.trimStart?.()) || hasPRBodyPlaceholder(typeof parsed.body === 'string' ? parsed.body : '')) };
   } catch (error) {
-    return { ok: false, isDraft: null, state: null, merged: false, error: error.message };
+    return { ok: false, isDraft: null, state: null, merged: false, error: sanitizeCredentialText(error.message) };
   }
 };
 
@@ -337,9 +339,17 @@ const setPullRequestDraftState = async ({ target, restoreHead, owner, repo, prNu
     }
 
     await write('📝', 'Converting PR:', `To ${label}${reason ? ` (${reason})` : ''}...`);
-    const convertResult = wantDraft ? await $`gh pr ready ${prNumber} --repo ${owner}/${repo} --undo` : await $`gh pr ready ${prNumber} --repo ${owner}/${repo}`;
-
-    if (convertResult.code === 0) {
+    // An exit status alone cannot confirm a provider mutation. Reconcile
+    // once on both success and lost replies, without replaying the write.
+    let convertResult;
+    try {
+      convertResult = wantDraft ? await $`gh pr ready ${prNumber} --repo ${owner}/${repo} --undo` : await $`gh pr ready ${prNumber} --repo ${owner}/${repo}`;
+    } catch (error) {
+      reportError?.(error, { context: 'draft_conversion_reply', prNumber, owner, repo });
+      convertResult = { code: null };
+    }
+    const after = await getPullRequestDraftState({ owner, repo, prNumber, $, log });
+    if (after.ok && after.state === 'OPEN' && after.isDraft === wantDraft && after.head === status.head) {
       if (wantDraft) {
         trackWorkingSessionDraft({ owner, repo, prNumber, reason });
       } else {
@@ -349,9 +359,9 @@ const setPullRequestDraftState = async ({ target, restoreHead, owner, repo, prNu
       return { ok: true, changed: true, skipped: false, reason: null, error: null };
     }
 
-    const stderr = convertResult.stderr?.toString() ? convertResult.stderr.toString().trim() : '';
-    await log(`Warning: Could not convert PR #${prNumber} to ${label}${stderr ? `: ${stderr}` : ''}`, { level: 'warning' });
-    return { ok: false, changed: false, skipped: false, reason: 'conversion_failed', error: stderr || `gh exited with code ${convertResult.code}` };
+    const message = convertResult.code === 0 ? 'Draft change unconfirmed. Check the current pull request and revision before retrying.' : 'Draft conversion failed or its reply was lost. Check the current pull request before retrying.';
+    await log(`Warning: Could not convert PR #${prNumber} to ${label}. ${message}`, { level: 'warning' });
+    return { ok: false, changed: false, skipped: false, reason: 'conversion_failed', error: message };
   } catch (error) {
     if (typeof reportError === 'function') {
       reportError(error, {
@@ -362,8 +372,8 @@ const setPullRequestDraftState = async ({ target, restoreHead, owner, repo, prNu
         operation: 'pr_status_change',
       });
     }
-    await log(`Warning: Could not check/convert PR #${prNumber} draft status: ${error.message}`, { level: 'warning' });
-    return { ok: false, changed: false, skipped: false, reason: 'exception', error: error.message };
+    await log(`Warning: Could not check/convert PR #${prNumber} draft status: ${sanitizeCredentialText(error.message)}`, { level: 'warning' });
+    return { ok: false, changed: false, skipped: false, reason: 'exception', error: sanitizeCredentialText(error.message) };
   }
 };
 

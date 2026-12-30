@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { responseEvidence } from '../../network/policy.mjs';
 
 /**
  * Classification helpers for pull request mergeability and merge failures.
@@ -35,6 +36,7 @@
  * instead of hammering the API.
  */
 export const MERGE_ERROR_CATEGORIES = {
+  THROTTLED: 'throttled',
   DRAFT: 'draft',
   CONFLICT: 'conflict',
   BLOCKED: 'blocked',
@@ -68,6 +70,7 @@ const MERGE_ERROR_PATTERNS = [
  */
 export const classifyMergeError = errorMessage => {
   const text = typeof errorMessage === 'string' ? errorMessage : '';
+  if (responseEvidence(errorMessage, text).throttled) return { category: MERGE_ERROR_CATEGORIES.THROTTLED, terminal: false, recoverable: false, resolution: 'Wait for the provider rate limit to reset and check the pull request before retrying.' };
   for (const entry of MERGE_ERROR_PATTERNS) {
     if (entry.pattern.test(text)) {
       return { category: entry.category, terminal: entry.terminal, recoverable: entry.recoverable, resolution: entry.resolution };
@@ -90,7 +93,8 @@ export const classifyMergeError = errorMessage => {
  * @returns {{mergeable: boolean, isDraft: boolean, mergeableState: string|null, mergeStateStatus: string|null, reason: string|null}}
  */
 export const evaluatePullRequestMergeability = (pr = {}) => {
-  const isDraft = pr.isDraft === true;
+  if (!pr || typeof pr !== 'object') return { mergeable: false, isDraft: false, mergeableState: null, mergeStateStatus: null, reason: 'Missing provider response' };
+  const isDraft = pr.isDraft === true || pr.mergeStateStatus === 'DRAFT';
   const mergeableState = pr.mergeable ?? null;
   const mergeStateStatus = pr.mergeStateStatus ?? null;
 
@@ -98,10 +102,11 @@ export const evaluatePullRequestMergeability = (pr = {}) => {
     return { mergeable: false, isDraft: true, mergeableState, mergeStateStatus, reason: 'PR is a draft' };
   }
 
-  if (mergeableState === 'MERGEABLE') {
+  if (mergeableState === 'MERGEABLE' && pr.isDraft === false && !pr.error && !pr.errors && ['CLEAN', 'HAS_HOOKS'].includes(mergeStateStatus)) {
     return { mergeable: true, isDraft: false, mergeableState, mergeStateStatus, reason: null };
   }
 
+  if (pr.error || pr.errors || (mergeableState === 'MERGEABLE' && pr.isDraft !== false)) return { mergeable: false, isDraft: false, mergeableState, mergeStateStatus, reason: 'Incomplete provider response' };
   let reason;
   switch (mergeStateStatus) {
     case 'BLOCKED':

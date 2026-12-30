@@ -77,6 +77,11 @@ jobs:
           node experiments/issue-4461/stock-schema.mjs "$binary" "$release" "$CODEX_PROBE_BINARY"
           latest=$(npm view @openai/codex version) || { echo "::error::Codex release metadata unavailable."; exit 1; }
           test "$release" = "$latest" || { echo "::error::Review latest official Codex against the schema contract and refresh the locked fixture."; exit 1; }
+      - name: Verify worker limits and admission on the verified upstream runtime
+        run: |
+          binary="$GITHUB_WORKSPACE/experiments/issue-4461/stock-cli/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex"
+          test -x "$binary"
+          PATH="$(dirname "$binary"):$PATH" HIVE_MIND_CODEX_RUNTIME_PROBE=1 HIVE_MIND_CODEX_BINARY="$binary" node --test tests/issue-4452-codex-agents.test.mjs
       - name: Publish synthetic schema differences
         if: always()
         uses: actions/upload-artifact@v7

@@ -631,6 +631,11 @@
     "reason": "Export leaves missing roots and unattributed sessions out, checks origin metadata and inactivity, detects changed snapshots and counts budget omissions. Conversion or visibility failures prevent publication and trigger staging cleanup. Automatic publication requires private visibility.",
     "test": "tests/hive-manager-archive-4108.test.mjs"
   },
+  "src/hive-manager/audit-config.mjs": {
+    "digest": "6f74efdcfd4172d811f4f30b",
+    "reason": "A version lookup or staged Codex verification failure cannot substitute an empty or mismatched manifest. Warn with sanitized detail and let requireClean validate the installed baseline. Quarantine is opt-in and failed verification exits nonzero.",
+    "test": "tests/issue-3785-stock-skills.test.mjs"
+  },
   "src/hive-manager/auto-fix/index.mjs": {
     "digest": "c4b705f9ff89adcc49a34c0a",
     "reason": "Reject invalid approvals, stale or interrupted work and concurrent applies before mutation. After flock startup require a durable receipt. Recheck boot, daemon, storage, memory and deployment before each action. Poll startup and cleanup within finite budgets. Keep unverified post-dispatch failures uncertain and require reconciliation before another apply. A completed step confirms the requested transition only.",
@@ -671,6 +676,11 @@
     "reason": "Read the bundled command as a literal heredoc for macOS Bash 3.2, tolerating EOF with no NUL. Keep host snapshots distinct from Docker storage and local fallbacks. Missing samples cannot establish admission on another filesystem. Allow preservation of stopped exit-zero tasks. Retain generation, archive, checkpoint and execution checks before explicit removal. Automatic rollback requires the unique trial ID in the locked rollout journal. A stale or lost reply cannot undo an operator update. Manual rollback still accepts earlier journals.",
     "test": "tests/hive-manager-4311.test.mjs"
   },
+  "src/hive-manager/host-report.mjs": {
+    "digest": "0b5267236bf3081f6fbd5aa1",
+    "reason": "Only pair proc snapshots with matching PID, start and cgroup, and monotonic integer counters. Surface missing or truncated samples as partial, and Docker read errors as unavailable. Invalid clocks fail without a CPU claim. Exclusive private output cannot overwrite prior evidence.",
+    "test": "tests/hive-manager-4311.test.mjs"
+  },
   "src/hive-manager/index.d.mts": {
     "digest": "57440e3ece57e91c990f0d74",
     "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics. IncidentBatchEntry.laterSucceeded only reports a later executed attempt with a zero launcher exit. The manager must retain failures and separate delivery and merge evidence.",
@@ -680,6 +690,11 @@
     "digest": "816cfab6cc18f950dacffa74",
     "reason": "Re-export the manager APIs with no eager action. CLI and library callers see the same typed inspection errors, repair selection and evidence.",
     "test": "tests/hive-manager-library-4116.test.mjs"
+  },
+  "src/hive-manager/legacy-profile.mjs": {
+    "digest": "a018257d976c1a2dc62ad060",
+    "reason": "Reject malformed or duplicate settings, damaged UTF-8 and control bytes before creating private output. Validate only in preview. Exclusive writes publish the profile last, so an interrupted directory needs inspection and a fresh destination. Do not echo credentials.",
+    "test": "tests/hive-manager-4311.test.mjs"
   },
   "src/hive-manager/lib/error.mjs": {
     "digest": "0b9e36eed2f3daa51da3d9c1",

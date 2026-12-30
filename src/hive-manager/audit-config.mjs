@@ -20,6 +20,8 @@ export async function auditPublishedCodex({ env, log, warn, installed = readInst
   try {
     const runtime = version === installedVersion ? await verifyInstalled({ env, searchPath: env.PATH }).catch(() => null) : null;
     const manifest = runtime?.version === version ? await readCodexStockManifest({ ...runtime, searchPath: env.PATH }) : await probe({ version, env });
+    const files = manifest?.files;
+    if (manifest?.cliVersion !== `codex-cli ${version}` || !files || typeof files !== 'object' || Array.isArray(files) || !Object.keys(files).length || !Object.values(files).every(value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value))) throw new Error('Missing or mismatched stock skill manifest.');
     log(`✅ Published @openai/codex ${version} passed the stock runtime probe (installed ${installedVersion}).`);
     return manifest;
   } catch (error) {

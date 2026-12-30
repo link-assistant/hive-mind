@@ -90,7 +90,7 @@ test('audit checks published stock independently and admits only an exact newer 
   const skill = path.join(stock, 'stock/SKILL.md');
   await mkdir(path.dirname(skill));
   await writeFile(skill, content);
-  const manifest = { files: { 'stock/SKILL.md': createHash('sha256').update(content).digest('hex') } };
+  const manifest = { cliVersion: 'codex-cli 0.178.0', files: { 'stock/SKILL.md': createHash('sha256').update(content).digest('hex') } };
   const audit = options => runAgentConfigAudit({ ...options, homeDir: home, tool: 'codex' });
   const logs = [];
   const warnings = [];
@@ -203,3 +203,14 @@ readline.createInterface({input: process.stdin}).on('line', line => {
     await assert.rejects(verifyAgentRuntime({ homeDir: home, codexCommand: codex, claudeCommand: claude }), /stock|runtime/i);
   });
 }
+
+test('the manager cannot announce a verified release with a missing or mismatched probe manifest', async () => {
+  for (const manifest of [undefined, {}, { files: {} }, { cliVersion: 'codex-cli 0.174.0', files: { 'stock/SKILL.md': 'a'.repeat(64) } }]) {
+    const logs = [];
+    const warnings = [];
+    const result = await auditPublishedCodex({ env: {}, log: text => logs.push(text), warn: text => warnings.push(text), installed: async () => '0.175.0', latest: async () => '0.178.0', probe: async () => manifest });
+    assert.equal(result, undefined);
+    assert.equal(logs.length, 0);
+    assert.equal(warnings.length, 1);
+  }
+});

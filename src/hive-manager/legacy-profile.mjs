@@ -1,4 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { TextDecoder } from 'node:util';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readBoundedFile } from './lib/files.mjs';
@@ -7,6 +8,7 @@ function check(valid) {
   if (!valid) throw new Error('Invalid legacy configuration');
 }
 export function convertLegacyProfile(source) {
+  check(!source.includes('\0') && !source.replaceAll('\r\n', '').includes('\r'));
   const data = new Map();
   let bot = '';
   const lines = source.replaceAll('\r\n', '\n').split('\n');
@@ -128,7 +130,7 @@ async function main() {
   const [input, dir, ...extra] = process.argv.slice(2);
   if (input === '--help') return console.log('import-lenv FILE NEW_DIRECTORY [--apply]');
   check(input && dir && (!extra.length || (extra.length === 1 && extra[0] === '--apply')));
-  const files = convertLegacyProfile((await readBoundedFile(input, 1024 * 1024, 'configuration', { noFollow: true })).toString('utf8'));
+  const files = convertLegacyProfile(new TextDecoder('utf-8', { fatal: true }).decode(await readBoundedFile(input, 1024 * 1024, 'configuration', { noFollow: true })));
   if (extra.length) {
     if (files['proxy.secret']) check(process.getuid?.() === 0);
     mkdirSync(dir, { mode: 0o700 });

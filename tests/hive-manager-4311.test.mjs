@@ -289,3 +289,28 @@ test('automatic rollback cannot change a different trial or an operator update',
     assert.equal(existsSync(dockerCall), true, result.stderr);
   }
 });
+
+test('host report ignores malformed counters and does not assign a recycled PID to a task', () => {
+  const fields = Array.from({ length: 19 }, (_, i) => String(i + 1));
+  const sample = (head, values) => processSample(head + values.join(' '), '', '');
+  for (const invalid of ['1.5', '-1', '1e2', '9007199254740992', '']) {
+    const broken = [...fields];
+    broken[10] = invalid;
+    assert.equal(sample('12 (fixture) S ', broken), null);
+  }
+  assert.equal(sample('12 fixture S ', fields), null);
+  assert.equal(processSample('12 (fixture) S ' + fields.join(' '), '', '', 13), null);
+});
+
+test('legacy profiles reject damaged credentials without leaving partial output', t => {
+  const { home, run } = fixture(t);
+  const input = join(home, 'profile.in');
+  const dir = join(home, 'legacy');
+  for (const byte of [0xff, 0, 13]) {
+    writeFileSync(input, Buffer.concat([Buffer.from('HIVE_TELEGRAM_BOT_CONFIGURATION: "\nTELEGRAM_BOT_TOKEN: marker'), Buffer.from([byte]), Buffer.from('value\nTELEGRAM_ALLOWED_CHATS: 1\n"\n')]));
+    const result = run('import-lenv', input, dir, '--apply');
+    assert.notEqual(result.status, 0);
+    assert.doesNotMatch(result.stdout + result.stderr, /marker/);
+    assert.equal(existsSync(dir), false);
+  }
+});

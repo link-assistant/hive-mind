@@ -19,6 +19,17 @@ const ruleTester = new RuleTester({ languageOptions: { ecmaVersion: 2022, source
 const filename = join(process.cwd(), 'src/example.lib.mjs');
 
 const invalid = [
+  "require.bind(null)('deasync')",
+  'process.getBuiltinModule(dynamic)',
+  "process.getBuiltinModule(flag ? 'sqlite' : 'fs')",
+  "require.call(null, 'node:sqlite')",
+  "const load = require.bind(null); load('deasync')",
+  "Reflect.apply(require, null, ['sync-fetch'])",
+  "process.getBuiltinModule('node:sqlite')",
+  "const builtin=process.getBuiltinModule; builtin('sqlite')",
+  "const { getBuiltinModule: builtin } = process; builtin('node:sqlite')",
+  'while (true) { switch(job) { case 1: break; } }',
+  'for (;;) { for (const msg of messages) { if (msg) break; } }',
   "import {createRequire as make} from 'node:module';const load=make(import.meta.url);load('node:sqlite')",
   "const load=require; load('better-sqlite3')",
   "module.require('deasync')",
@@ -49,6 +60,6 @@ const invalid = [
 ];
 
 ruleTester.run('no-sync-in-bot-process', noSyncInBotProcess, {
-  valid: ["await fs.promises.readFile('x')", "import {spawn} from 'node:child_process';spawn('git')", 'await Atomics.waitAsync(v,0,1).value', 'while(!ready){await delay(100)}', "process.once('exit',()=>logger.flushSync())", "const worker=new Worker(new URL('./worker.mjs',import.meta.url))", 'await WebAssembly.compile(bytes)', 'for (const job of jobs) await processJob(job)'],
+  valid: ["process.getBuiltinModule('fs').promises.readFile('file')", "await fs.promises.readFile('x')", "import {spawn} from 'node:child_process';spawn('git')", 'await Atomics.waitAsync(v,0,1).value', 'while(!ready){await delay(100)}', "process.once('exit',()=>logger.flushSync())", "const worker=new Worker(new URL('./worker.mjs',import.meta.url))", 'await WebAssembly.compile(bytes)', 'for (const job of jobs) await processJob(job)'],
   invalid: [...invalid.map(code => ({ filename, code, errors: [{ messageId: 'violation' }] })), { filename, code: 'fs.readFileSync(path); // hive-sync-ok: startup', errors: [{ messageId: 'violation' }, { messageId: 'suppression' }] }, { filename, code: '// eslint-disable-next-line rule-to-test/no-sync-in-bot-process\nawait read(path);', errors: 1, languageOptions: { ecmaVersion: 2022 } }],
 });

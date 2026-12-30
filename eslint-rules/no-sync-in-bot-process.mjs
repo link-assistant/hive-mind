@@ -1,7 +1,7 @@
 /** Reject blocking primitives at the reference, before a wrapper can alias them. */
 import { getPropertyName, getStaticValue, ReferenceTracker } from '@eslint-community/eslint-utils';
 
-import { moduleLoaderPredicate } from './bot-import-closure.mjs';
+import { loaderArgument, moduleLoaderPredicate } from './bot-import-closure.mjs';
 
 const isBlocking = name => typeof name === 'string' && (/Sync$/.test(name) || ['execSyncWithRetry', 'loadEnvFile', 'syncSleep', 'busyWait', 'spinWait', 'readFileBlocking', 'blockUntil'].includes(name));
 const blockingModule = /^(?:(?:node|bun):sqlite|better-sqlite3|sync-request|sync-fetch|sync-rpc|deasync|sleep|sync-mysql|sqlite-sync)(?:\/|$)/;
@@ -32,14 +32,17 @@ export default {
     function check(node, name) {
       if (isBlocking(name) && !finalDrain(context, node, name)) report(node, name);
     }
-    let isLoader;
-    function checkModule(node) {
+    let isLoader, isBuiltin;
+    function checkModule(node, builtin = false) {
       if (node?.type === 'ConditionalExpression') {
-        checkModule(node.consequent);
-        checkModule(node.alternate);
+        checkModule(node.consequent, builtin);
+        checkModule(node.alternate, builtin);
         return;
       }
-      if (node && blockingModule.test(getStaticValue(node, code.getScope(node))?.value)) report(node, code.getText(node));
+      if (!node) return;
+      const specifier = getStaticValue(node, code.getScope(node))?.value;
+      if (builtin && typeof specifier !== 'string') report(node, 'unresolved built-in module');
+      else if (blockingModule.test(specifier) || (builtin && specifier === 'sqlite')) report(node, code.getText(node));
     }
     function loop(node) {
       const { body, test } = node;
@@ -51,14 +54,17 @@ export default {
       if (!empty && !spin && !unbounded && !huge) return;
       if (!hasExit(body)) report(node, 'busy loop');
     }
-    function hasExit(node) {
+    function hasExit(node, nested = false) {
       if (!node || /Function/.test(node.type)) return false;
-      if (['AwaitExpression', 'YieldExpression', 'ReturnStatement', 'BreakStatement', 'ThrowStatement'].includes(node.type)) return true;
-      return code.visitorKeys[node.type].some(key => (Array.isArray(node[key]) ? node[key].some(hasExit) : hasExit(node[key])));
+      if (node.type === 'BreakStatement') return !nested;
+      if (['AwaitExpression', 'YieldExpression', 'ReturnStatement', 'ThrowStatement'].includes(node.type)) return true;
+      const inside = nested || /^(?:Switch|While|DoWhile|For|ForOf|ForIn)Statement$/.test(node.type);
+      return code.visitorKeys[node.type].some(key => (Array.isArray(node[key]) ? node[key].some(child => hasExit(child, inside)) : hasExit(node[key], inside)));
     }
     return {
       Program(node) {
         isLoader = moduleLoaderPredicate(node);
+        isBuiltin = moduleLoaderPredicate(node, { builtin: true });
         const tracker = new ReferenceTracker(code.getScope(node));
         const read = ReferenceTracker.READ;
         for (const reference of tracker.iterateGlobalReferences({
@@ -95,7 +101,10 @@ export default {
         check(node, name);
       },
       'CallExpression, NewExpression'(node) {
-        if (node.type === 'CallExpression' && isLoader(node.callee)) checkModule(node.arguments[0]);
+        if (node.type === 'CallExpression') {
+          checkModule(loaderArgument(node, isLoader));
+          checkModule(loaderArgument(node, isBuiltin), true);
+        }
         if (node.callee.type !== 'Identifier') return;
         const name = node.callee.name;
         check(node, name);

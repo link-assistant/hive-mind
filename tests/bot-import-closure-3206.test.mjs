@@ -83,3 +83,18 @@ test('tracks module loaders through createRequire aliases, factories and assignm
   assert.deepEqual(findRelativeSpecifiers(source, { strict: true }), ['./worker.cjs', './helper.cjs', './nested.cjs']);
   assert.throws(() => findRelativeSpecifiers("const {createRequire: make}=require('module'); make(__filename)(input)", { strict: true }), /Unresolved/);
 });
+
+test('strict module discovery follows bound and indirect loaders and refuses reassigned specifiers', () => {
+  const source = `
+    const load = require.bind(null);
+    load('./bound.cjs');
+    require.call(null, './call.cjs');
+    module.require.apply(module, ['./apply.cjs']);
+    Reflect.apply(require, null, ['./reflect.cjs']);
+    const { 'createRequire': factory } = require('node:module');
+    factory(__filename)('./factory.cjs');
+  `;
+  assert.deepEqual(findRelativeSpecifiers(source, { strict: true }), ['./bound.cjs', './call.cjs', './apply.cjs', './reflect.cjs', './factory.cjs']);
+  assert.throws(() => findRelativeSpecifiers("let path='./safe.mjs'; path=external; await import(path)", { strict: true }), /Unresolved/);
+  assert.throws(() => findRelativeSpecifiers('require.apply(null, paths)', { strict: true }), /Unresolved/);
+});

@@ -124,8 +124,8 @@
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "eslint-rules/bot-import-closure.mjs": {
-    "digest": "472173348a9d17d991891517",
-    "reason": "Resolve indirect and dynamic local imports through aliased loaders and factories. Unresolved executable imports and a failed traversal must block the scan.",
+    "digest": "02ce0d1affb69ef78525e917",
+    "reason": "Resolve indirect and dynamic local imports through aliased loaders and factories. Unresolved executable imports and a failed traversal must block the scan. Follow bound, call, apply and Reflect.apply loader arguments. Reassigned imports and unknown argument arrays cannot establish graph coverage and fail strict discovery.",
     "test": "tests/bot-import-closure-3206.test.mjs"
   },
   "eslint-rules/github-operation-detect.mjs": {
@@ -154,8 +154,8 @@
     "test": "tests/issue-4461-inventory.test.mjs"
   },
   "eslint-rules/no-sync-in-bot-process.mjs": {
-    "digest": "412f8021947b18fbab5d700f",
-    "reason": "Reject synchronous polling primitives and blocking imports through loader aliases. Nested callback waits cannot release a busy loop. Only the restricted exit flush can drain pending writes synchronously.",
+    "digest": "ff817dfa1a5cb023018b1397",
+    "reason": "Reject synchronous polling primitives and blocking imports through loader aliases. Nested callback waits cannot release a busy loop. Only the restricted exit flush can drain pending writes synchronously. The bot gate also checks indirect CommonJS calls and getBuiltinModule aliases. Unresolved builtin names fail closed. Nested loop and switch breaks do not yield an outer spin loop. The RuleTester controls live in tests/no-sync-in-bot-process-rule-3206.test.mjs.",
     "test": "tests/lint-enforcement-3278.test.mjs"
   },
   "eslint-rules/no-unretried-git-network.mjs": {

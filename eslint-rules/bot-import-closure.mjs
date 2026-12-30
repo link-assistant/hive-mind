@@ -15,17 +15,20 @@ function visit(node, fn) {
 
 // Keep the module graph and the blocking-module rule on the same set of loaders.
 // Propagate aliases after collecting bindings, including assignments in callbacks.
-export function moduleLoaderPredicate(tree) {
-  const factories = new Set(['createRequire']);
-  const loaders = new Set(['require']);
+export function moduleLoaderPredicate(tree, { builtin = false } = {}) {
+  const factories = new Set(builtin ? [] : ['createRequire']);
+  const method = builtin ? 'getBuiltinModule' : 'require';
+  const owner = builtin ? 'process' : 'module';
+  const loaders = new Set(builtin ? [] : [method]);
   const edges = new Map();
   const property = node => (node.computed ? node.property.value : node.property.name);
   function bind(target, source) {
     if (!source) return;
     if (target.type === 'ObjectPattern') {
       for (const item of target.properties) {
-        if (item.key?.name === 'createRequire' && item.value.name) factories.add(item.value.name);
-        if (item.key?.name === 'require' && item.value.name && source.name === 'module') loaders.add(item.value.name);
+        const key = item.key?.name ?? item.key?.value;
+        if (!builtin && key === 'createRequire' && item.value.name) factories.add(item.value.name);
+        if (key === method && item.value.name && source.name === owner) loaders.add(item.value.name);
       }
       return;
     }
@@ -35,10 +38,13 @@ export function moduleLoaderPredicate(tree) {
       bind(target, source.alternate);
       return;
     }
-    if (source.type === 'CallExpression' && source.callee.type === 'MemberExpression' && property(source.callee) === 'createRequire') loaders.add(target.name);
+    if (source.type === 'CallExpression' && source.callee.type === 'MemberExpression') {
+      if (property(source.callee) === 'bind') return bind(target, source.callee.object);
+      if (!builtin && property(source.callee) === 'createRequire') loaders.add(target.name);
+    }
     if (source.type === 'MemberExpression') {
-      if (property(source) === 'createRequire') factories.add(target.name);
-      if (property(source) === 'require' && source.object.name === 'module') loaders.add(target.name);
+      if (!builtin && property(source) === 'createRequire') factories.add(target.name);
+      if (property(source) === method && source.object.name === owner) loaders.add(target.name);
     }
     const called = source.type === 'CallExpression';
     const name = called ? source.callee.name : source.name;
@@ -47,14 +53,34 @@ export function moduleLoaderPredicate(tree) {
     edges.get(name).push({ name: target.name, called });
   }
   visit(tree, node => {
-    if (node.type === 'ImportSpecifier' && node.imported.name === 'createRequire') factories.add(node.local.name);
+    if (node.type === 'ImportSpecifier') {
+      const imported = node.imported.name ?? node.imported.value;
+      if (!builtin && imported === 'createRequire') factories.add(node.local.name);
+      if (builtin && imported === method) loaders.add(node.local.name);
+    }
     if (node.type === 'VariableDeclarator') bind(node.id, node.init);
     if (node.type === 'AssignmentExpression') bind(node.left, node.right);
   });
   // Set iteration also visits newly added names and terminates on cycles.
   for (const factory of factories) for (const edge of edges.get(factory) || []) (edge.called ? loaders : factories).add(edge.name);
   for (const loader of loaders) for (const edge of edges.get(loader) || []) if (!edge.called) loaders.add(edge.name);
-  return callee => loaders.has(callee.name) || (callee.type === 'MemberExpression' && callee.object.name === 'module' && property(callee) === 'require') || (callee.type === 'CallExpression' && (factories.has(callee.callee.name) || (callee.callee.type === 'MemberExpression' && property(callee.callee) === 'createRequire')));
+  return callee => {
+    if (callee.type === 'CallExpression' && callee.callee.type === 'MemberExpression' && property(callee.callee) === 'bind' && callee.arguments.length <= 1) callee = callee.callee.object;
+    return loaders.has(callee.name) || (callee.type === 'MemberExpression' && callee.object.name === owner && property(callee) === method) || (!builtin && callee.type === 'CallExpression' && (factories.has(callee.callee.name) || (callee.callee.type === 'MemberExpression' && property(callee.callee) === 'createRequire')));
+  };
+}
+
+// Resolve the same argument for graph traversal and blocking-module lint.
+// Keep a dynamic argument intact so strict traversal can reject it.
+export function loaderArgument({ callee, arguments: args }, isLoader) {
+  if (isLoader(callee)) return args[0];
+  if (callee.type !== 'MemberExpression') return;
+  const method = callee.computed ? callee.property.value : callee.property.name;
+  const first = list => (list?.type === 'ArrayExpression' ? list.elements[0] : list);
+  if (method === 'apply' && callee.object.name === 'Reflect' && args[0] && isLoader(args[0])) return first(args[2]);
+  if (!isLoader(callee.object)) return;
+  if (method === 'apply') return first(args[1]);
+  if (method === 'call' || method === 'bind') return args[1];
 }
 
 export function findRelativeSpecifiers(source, { filename = '', strict = false } = {}) {
@@ -62,6 +88,7 @@ export function findRelativeSpecifiers(source, { filename = '', strict = false }
   const bindings = new Map();
   const isLoader = moduleLoaderPredicate(tree);
   visit(tree, node => {
+    if (node.type === 'AssignmentExpression' && node.left.type === 'Identifier') bindings.set(node.left.name, null);
     if (node.type === 'VariableDeclarator' && node.id.type === 'Identifier' && node.init) {
       const name = node.id.name;
       bindings.set(name, bindings.has(name) ? null : node.init);
@@ -106,7 +133,10 @@ export function findRelativeSpecifiers(source, { filename = '', strict = false }
   }
   visit(tree, node => {
     if (['ImportDeclaration', 'ExportAllDeclaration', 'ExportNamedDeclaration', 'ImportExpression'].includes(node.type) && node.source) record(node.source);
-    if (node.type === 'CallExpression' && isLoader(node.callee) && node.arguments.length) record(node.arguments[0]);
+    if (node.type === 'CallExpression') {
+      const argument = loaderArgument(node, isLoader);
+      if (argument) record(argument);
+    }
   });
   return [...found];
 }

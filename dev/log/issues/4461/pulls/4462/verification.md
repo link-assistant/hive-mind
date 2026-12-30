@@ -275,3 +275,18 @@ With the committed snapshot, bash scripts/check-network-recovery.sh passed 224 t
 [GitHub revision history](hosting.md) recovers the original scheduling messages, including the wording on recovery 3. The local notices suite initially failed at line 135 expecting a new send without an original card. It now verifies zero sends while missing and a single edit after supplying the original ID on restart. This simulates a recovered ID. The notices, intake, concurrency and checkout suites passed 23 checks.
 
 The read-only preview on December 30 used GITHUB_REPOSITORY=link-assistant/hive-mind CLEANUP_DRY_RUN=true node src/lib/github/automation/commands/cleanup-task-fixtures.mjs. After retrying one unexpected EOF it scanned 2,301 pull requests. Active rule 21204104 protected all 1,114 stale fixture refs and 272 associated PR heads. No mutation occurred.
+
+#### Follow-up on the December 29 terminal report
+
+For session 27d5a167 and execution 53946b31 the [deployment report](https://github.com/link-assistant/hive-mind/issues/4461) identifies launch 6 as recovery 5 of 5. Docker recorded OOMKilled and exit 137 at 23:43:28.417 UTC. The 11.4 GB filesystem warning is separate. The 305,791 ms to budget exhaustion at 23:48:34.208 bounds the first observation delay from above. The edit succeeded 3,455 ms later and the extra message followed after 892 ms. Formatting split the text. The manager did not attempt another launch.
+
+In v2.63.3 src/lib/sessions/monitor/index.mjs lines 603–641 serialize settlement and session work and skip overlapping ticks. A 30-second poll interval does not guarantee observation within 30 seconds. Lines 812–1027 also permit cleanup, provider lookups and disk and log inspection before the exhaustion notice. Line 1066 comes later still. The historical stream lacks first-probe and queue timestamps, so we cannot apportion the delay or attribute it to an earlier event-loop stall. The monitor tests on 182f16f0c and a7fd513a4 distinguish exit, observation and notification, reject old samples and cover log boundaries. Network diagnostics can separately record delivery queue timings with HIVE_MIND_NETWORK_DEBUG=1.
+
+#### December 30 control runs
+
+- 01d70b79c rejected duplicate decoded keys, lossy encodings and malformed drain evidence. The three issue-4143 suites passed 17 tests with HIVE_MIND_REQUIRE_CLINK=1.
+- ef474365b and 98b456bea cover interrupted account reads, contradictory remote issues and incomplete log scans. The recovery gate passed 230 checks without skips.
+- 6474ab828 and 6f36ed563 close gaps in retry exception, output capture and indirect blocking checks. The inventory suite passed 15 checks. The import and blocking suites passed 61. The bot check reached 533 files.
+- 7e51c8379 retained the missing merge target and rejected replacement routing. The merge, delivery and notices suites passed ten checks. 2f59b6221 preserved recovery counts during interrupted launches and scoped waiting to the current attempt. The focused run passed 93 checks.
+- [CI on 0b265015e](https://github.com/link-assistant/hive-mind/actions/runs/52720717244) was superseded. [CI on a05baa7c3](https://github.com/link-assistant/hive-mind/actions/runs/52721858946/job/163171880278) had one failing file of 1,038. Combined lines 64435–64445 show the watchdog rejecting an uncertain receipt. WATCHDOG_TRACE=1 node --test tests/telegram-event-loop-watchdog-3278.test.mjs reproduced the failure. The fake API echoed markup instead of rendered content. After 75d94017e all 12 passed with the same timing and receipt checks.
+- Against main 0076dd113 the change audit passed and the strict inventory rejected 669 of 1,073 files for missing decisions. The 404 records do not establish comprehensive operation coverage.

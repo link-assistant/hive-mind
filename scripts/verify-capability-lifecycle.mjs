@@ -51,7 +51,7 @@ import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startSyntheticVendorProvider } from './lib/capability-lifecycle-provider.mjs';
-import { assertNoCapabilityTraffic, captureCanonicalState, classifyCapabilityTraffic, compareCanonicalState, scanCapabilityManifest } from './lib/capability-lifecycle-state.mjs';
+import { exerciseRouterLease, assertNoCapabilityTraffic, captureCanonicalState, classifyCapabilityTraffic, compareCanonicalState, scanCapabilityManifest } from './lib/capability-lifecycle-state.mjs';
 
 const execFileAsync = promisify(execFile);
 const launcher = process.argv[2] || fileURLToPath(new URL('../src/cli/hive.mjs', import.meta.url));
@@ -69,6 +69,7 @@ const skip = new Set(
     .map(value => value.trim())
     .filter(Boolean)
 );
+if (skip.size && (process.env.CI || process.env.HIVE_LIFECYCLE_BASELINE_HOME)) throw new Error('Installed lifecycle verification requires every phase');
 const HOLD_MS = Number(process.env.HIVE_LIFECYCLE_HOLD_MS || 6000);
 const fixtureParent = process.env.HIVE_LIFECYCLE_FIXTURE || os.tmpdir();
 const fixture = await fs.mkdtemp(path.join(fixtureParent, 'hive-capability-lifecycle-'));
@@ -152,7 +153,7 @@ async function nativeStartup(label, operatorHome, env, { codexArgs = [] } = {}) 
   outcome.codexMcp = await runNative(`${label} codex mcp list`, 'codex', ['mcp', 'list'], { env, timeoutMs: 90_000 });
   outcome.codexModel = await runNative(`${label} codex exec`, 'codex', ['exec', '--json', '--skip-git-repo-check', '--dangerously-bypass-approvals-and-sandbox', ...codexArgs, 'echo synthetic'], { env, hold: true });
   for (const [step, result] of Object.entries(outcome)) {
-    if (/Version|Model|Auth|Login/u.test(step)) assert.equal(result.code, 0, `${label}: native ${step} exited ${result.code ?? result.signal ?? result.error} (see the private log)`);
+    assert.equal(result.code, 0, `${label}: native ${step} exited ${result.code ?? result.signal ?? result.error} (see the private log)`);
   }
   return outcome;
 }
@@ -171,7 +172,7 @@ const writePrivate = async (file, text) => {
 /** The image's Playwright-only baseline, or a synthetic equivalent. Never copies auth or history. */
 async function writeBaseline(operatorHome, { hivePolicy }) {
   const baseline = process.env.HIVE_LIFECYCLE_BASELINE_HOME;
-  const read = async relative => (baseline ? fs.readFile(path.join(baseline, relative), 'utf8').catch(() => null) : null);
+  const read = async relative => (baseline ? fs.readFile(path.join(baseline, relative), 'utf8').catch(error => (error.code === 'ENOENT' ? null : Promise.reject(error))) : null);
   const settings = JSON.parse((await read('.claude/settings.json')) || '{}');
   for (const key of [...Object.keys(CLAUDE_CLOUD_DISABLE_SETTINGS), 'enabledPlugins', 'extraKnownMarketplaces']) delete settings[key];
   if (settings.env) for (const key of Object.keys(CLAUDE_CLOUD_DISABLE_ENV)) delete settings.env[key];
@@ -231,11 +232,13 @@ async function checkpoint(phase, { contentOnly = [], auditEnv = baseEnv(home) } 
 
 const codexTaskArgs = [...CODEX_REMOTE_PLUGIN_DISABLE_ARGS, ...CODEX_PLUGIN_SYNC_DISABLE_ARGS, ...CODEX_HOSTED_APPS_DISABLE_ARGS];
 let routerNetwork = null;
-let routerVolumeExisted = true;
+let routerNetworkId = null;
 let routerTouched = false;
+let routerNeedsStop = false;
 let routerLib = null;
 const routerEnv = () =>
   baseEnv(home, {
+    HIVE_MIND_DOCKER_ISOLATION_IMAGE: process.env.HIVE_MIND_DOCKER_ISOLATION_IMAGE,
     HIVE_MIND_ROUTER_IMAGE: process.env.HIVE_MIND_ROUTER_IMAGE,
     HIVE_MIND_ROUTER_UPSTREAM_NETWORK: routerNetwork,
   });
@@ -277,7 +280,7 @@ try {
   const controlAuth = ['.claude/.credentials.json', legacyCodexAuth];
   const controlAuthBefore = await captureCanonicalState(control, controlAuth);
   beginPhase();
-  await runNative('P2 claude -p (pre-#3785 settings)', 'claude', ['-p', 'ping', '--max-turns', '1'], { env: controlEnv, hold: true });
+  assert.equal((await runNative('P2 claude -p (pre-#3785 settings)', 'claude', ['-p', 'ping', '--max-turns', '1'], { env: controlEnv, hold: true })).code, 0, 'P2 claude -p failed');
   const curated = path.join(control, '.codex/.tmp/plugins');
   let release;
   provider.holdModels(new Promise(resolve => (release = resolve)));
@@ -285,7 +288,7 @@ try {
   for (let waited = 0; waited < 90_000 && !(await fs.stat(curated).catch(() => null)); waited += 500) await sleep(500);
   await sleep(HOLD_MS);
   release();
-  await codexControl;
+  assert.equal((await codexControl).code, 0, 'P2: Codex positive control failed');
   const controlAuthAfterLaunch = await captureCanonicalState(control, controlAuth);
   assert.deepEqual(compareCanonicalState(controlAuthBefore, controlAuthAfterLaunch, { contentOnly: [legacyCodexAuth] }), [], 'P2: native startup changed the credential contents');
   const controlTraffic = classifyCapabilityTraffic(provider.requests.slice(phaseStart), provider.tunnels);
@@ -308,8 +311,8 @@ try {
   assert.deepEqual(await scanCapabilityManifest(control, { parseToml }), [], 'P2: the production repair left capability state behind');
   assert.deepEqual(compareCanonicalState(controlAuthAfterLaunch, await captureCanonicalState(control, controlAuth)), [], 'P2: the production repair changed authentication');
   beginPhase();
-  await runNative('P2 relaunch claude -p (repaired)', 'claude', ['-p', 'ping', '--max-turns', '1'], { env: controlEnv, hold: true });
-  await runNative('P2 relaunch codex exec (repaired)', 'codex', ['exec', '--json', '--skip-git-repo-check', '--dangerously-bypass-approvals-and-sandbox', 'echo synthetic'], { env: controlEnv, hold: true });
+  assert.equal((await runNative('P2 relaunch claude -p (repaired)', 'claude', ['-p', 'ping', '--max-turns', '1'], { env: controlEnv, hold: true })).code, 0, 'P2 relaunch claude failed');
+  assert.equal((await runNative('P2 relaunch codex exec (repaired)', 'codex', ['exec', '--json', '--skip-git-repo-check', '--dangerously-bypass-approvals-and-sandbox', 'echo synthetic'], { env: controlEnv, hold: true })).code, 0, 'P2 relaunch codex failed');
   const relaunched = await scanCapabilityManifest(control, { parseToml });
   assert.deepEqual(relaunched, [], `P2: the next native start repopulated a repaired home: ${relaunched.join(', ')}`);
   assertNoCapabilityTraffic(classifyCapabilityTraffic(provider.requests.slice(phaseStart), provider.tunnels), 'P2 relaunch');
@@ -398,25 +401,31 @@ try {
   if (skip.has('router')) say('⏭️  P6 Router restart: SKIPPED by HIVE_LIFECYCLE_SKIP');
   else {
     routerLib = await lib('lib/router/sidecar.mjs');
-    const existing = await execFileAsync('docker', ['container', 'inspect', 'hive-mind-router']).then(
-      () => true,
-      () => false
-    );
-    assert.equal(existing, false, 'P6: a hive-mind-router container already exists on this daemon; refusing to restart an operator Router');
-    routerVolumeExisted = await execFileAsync('docker', ['volume', 'inspect', 'hive-mind-router-data']).then(
-      () => true,
-      () => false
-    );
+    const { dockerObjectAbsent } = await lib('lib/docker/receipt.mjs');
+    for (const [kind, name] of [
+      ['container', 'hive-mind-router'],
+      ['network', 'hive-mind-router'],
+      ['volume', 'hive-mind-router-data'],
+    ]) {
+      try {
+        await execFileAsync('docker', [kind, 'inspect', '--format', '{{.Name}}', name]);
+      } catch (error) {
+        if (dockerObjectAbsent(kind, name, error)) continue;
+        throw new Error('P6: could not verify absence of Router ' + kind, { cause: error });
+      }
+      throw new Error('P6: refusing to use an existing Router ' + kind);
+    }
     routerNetwork = `hive-lifecycle-upstream-${randomUUID().slice(0, 8)}`;
     // Synthetic credentials must have no route to any vendor.
-    await execFileAsync('docker', ['network', 'create', '--internal', routerNetwork]);
+    const networkId = (await execFileAsync('docker', ['network', 'create', '--internal', routerNetwork])).stdout.trim();
+    assert.match(networkId, /^[a-f0-9]{64}$/u, 'P6: missing network identity');
+    routerNetworkId = networkId;
     beginPhase();
     for (const round of [1, 2]) {
       routerTouched = true;
-      const lease = await routerLib.acquireRouterSidecar({ sessionId: `lifecycle-${round}`, env: routerEnv(), homeDir: home, log: async line => fs.appendFile(privateLog, `\n[router] ${line}`) });
-      assert.equal(lease.error, null, `P6: Router acquire ${round} failed (see the private log)`);
-      assert.ok(lease.token?.startsWith('la_sk_'), 'P6: the Router must issue a scoped la_sk_ task token');
-      await routerLib.stopRouterSidecar({ env: routerEnv(), reason: `lifecycle-${round}` });
+      routerNeedsStop = true;
+      await exerciseRouterLease(routerLib, { sessionId: `lifecycle-${round}`, env: routerEnv(), homeDir: home, log: async line => fs.appendFile(privateLog, `\n[router] ${line}`) });
+      routerNeedsStop = false;
     }
     await checkpoint('P6 Router start/stop/start/stop');
     beginPhase();
@@ -440,15 +449,31 @@ try {
   beginPhase();
   await nativeStartup('P7', home, env);
   await checkpoint('P7 native start after restore', { contentOnly: Object.values(HISTORY) });
-  say(`✅ capability lifecycle gate passed (${[...skip].length ? `skipped: ${[...skip].join(', ')}` : 'no phase skipped'})`);
 } catch (error) {
   process.stderr.write(`❌ ${error.message}\n`);
   if (process.env.HIVE_LIFECYCLE_KEEP === '1') process.stderr.write(`private fixture kept at ${fixture}\n`);
   process.exitCode = 1;
 } finally {
-  await provider.close();
-  if (routerTouched && routerLib) await routerLib.stopRouterSidecar({ env: routerEnv(), reason: 'lifecycle-cleanup' }).catch(() => {});
-  if (routerNetwork) await execFileAsync('docker', ['network', 'rm', routerNetwork]).catch(() => {});
-  if (routerTouched && !routerVolumeExisted) await execFileAsync('docker', ['volume', 'rm', 'hive-mind-router-data']).catch(() => {});
+  await provider.close().catch(() => {
+    process.stderr.write('Synthetic provider shutdown failed\n');
+    process.exitCode = 1;
+  });
+  const cleanupFailure = operation => () => {
+    process.stderr.write('P6: could not confirm fixture ' + operation + ' cleanup\n');
+    process.exitCode = 1;
+  };
+  if (routerNeedsStop && routerLib) await routerLib.stopRouterSidecar({ env: routerEnv(), reason: 'lifecycle-cleanup' }).catch(cleanupFailure('Router'));
+  if (routerNetworkId) await execFileAsync('docker', ['network', 'rm', routerNetworkId]).catch(cleanupFailure('network'));
+  if (routerTouched) {
+    const name = 'hive-mind-router-data';
+    const owned = await execFileAsync('docker', ['volume', 'inspect', '--format', '{{index .Labels "com.link-assistant.hive-mind.router"}}', name]).then(
+      result => result.stdout.trim() === 'data',
+      () => false
+    );
+    if (owned) await execFileAsync('docker', ['volume', 'rm', name]).catch(cleanupFailure('volume'));
+    else cleanupFailure('volume ownership')();
+  }
   if (process.env.HIVE_LIFECYCLE_KEEP !== '1') await fs.rm(fixture, { recursive: true, force: true }).catch(error => process.stderr.write(`⚠️  fixture cleanup: ${error.code}\n`));
 }
+
+if (!process.exitCode) say(`✅ capability lifecycle gate passed (${[...skip].length ? `skipped: ${[...skip].join(', ')}` : 'no phase skipped'})`);

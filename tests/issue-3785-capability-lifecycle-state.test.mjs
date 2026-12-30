@@ -159,3 +159,28 @@ test('without forced account sync the provider answers account endpoints like a 
   t.after(() => provider.close());
   assert.equal((await connect(provider.proxy, 'api.anthropic.com', '/api/oauth/profile', await fs.readFile(provider.ca))).status, 404);
 });
+
+test('each Router restart releases the acquired grant and verifies the last lease stopped', async () => {
+  const { exerciseRouterLease } = await import('../scripts/lib/capability-lifecycle-state.mjs');
+  for (const override of [{ revoked: false }, { stopped: false }, { leaseCount: 1 }, {}]) {
+    const calls = [];
+    const router = {
+      acquireRouterSidecar: async ({ sessionId }) => ({ token: 'la_sk_synthetic', tokenId: sessionId + '-grant', error: null, leaseCount: 1 }),
+      releaseRouterSidecar: async ({ sessionId, expectedTokenId }) => {
+        calls.push([sessionId, expectedTokenId]);
+        return { stopped: true, revoked: true, leaseCount: 0, ...override };
+      },
+    };
+    const run = () => exerciseRouterLease(router, { sessionId: 'lifecycle-1', env: {} });
+    if (Object.keys(override).length) await assert.rejects(run, /release/u);
+    else await run();
+    assert.deepEqual(calls, [['lifecycle-1', 'lifecycle-1-grant']]);
+  }
+});
+
+test('malformed Claude plugin state cannot produce a clean manifest', async t => {
+  const root = await baselineHome(t);
+  await fs.mkdir(path.join(root, '.claude/plugins'));
+  await fs.writeFile(path.join(root, '.claude/plugins/installed_plugins.json'), '{');
+  await assert.rejects(scanCapabilityManifest(root, { parseToml: parse }), /unreadable/u);
+});

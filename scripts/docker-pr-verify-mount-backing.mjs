@@ -136,7 +136,7 @@ try {
       // Last: it installs previous CLI releases into its own synthetic home and
       // restarts the Router sidecar on an internal-only upstream network.
       const lifecycleParent = variant === 'host' ? lifecycleFixture : '/tmp';
-      const lifecycleResult = await docker(['exec', '--env', `HIVE_LIFECYCLE_FIXTURE=${lifecycleParent}`, '--env', 'HIVE_LIFECYCLE_BASELINE_HOME=/home/box', '--env', `HIVE_MIND_ROUTER_IMAGE=${routerImage}`, name, 'bash', '-lc', 'node --max-old-space-size=256 /verify-capability-lifecycle.mjs "$(command -v hive)"'], 1_200_000).catch(error => {
+      const lifecycleResult = await docker(['exec', '--env', `HIVE_LIFECYCLE_FIXTURE=${lifecycleParent}`, '--env', 'HIVE_LIFECYCLE_BASELINE_HOME=/home/box', '--env', `HIVE_MIND_DOCKER_ISOLATION_IMAGE=${probeImage}`, '--env', `HIVE_MIND_ROUTER_IMAGE=${routerImage}`, name, 'bash', '-lc', 'node --max-old-space-size=256 /verify-capability-lifecycle.mjs "$(command -v hive)"'], 1_200_000).catch(error => {
         process.stdout.write(`${variant}: ${error.stdout ?? ''}`);
         throw error;
       });

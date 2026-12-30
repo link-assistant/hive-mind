@@ -353,9 +353,9 @@
     "test": "tests/upstream-agents.mjs"
   },
   "scripts/docker-pr-verify-mount-backing.mjs": {
-    "digest": "f9161e6ac3339db85d30f715",
-    "reason": "A failed mount or setup check must prevent task execution. Verify the gate with a disposable container.",
-    "test": "tests/issue-4461-gate.test.mjs"
+    "digest": "50b8e97f8602d05206990a69",
+    "reason": "A failed mount or setup check must prevent task execution. Verify the gate with a disposable container. Supply the loaded probe image for Router mount verification on both daemon types. Never rely on pulling an unreleased package version.",
+    "test": "tests/issue-3785-packaged-mount-gate.test.mjs"
   },
   "scripts/failure-inventory.mjs": {
     "digest": "604f871e8baeff4a66b462b9",
@@ -402,6 +402,11 @@
     "digest": "2fc5f389047f1737b44e0a07",
     "reason": "Manual release requires a successful npm command, the requested semver increment and matching manifest and lock versions before writing the changelog. Fail the disposable job on partial writes. Do not retry a bump in the same checkout or advance to publication.",
     "test": "tests/issue-4461-release.test.mjs"
+  },
+  "scripts/lib/capability-lifecycle-state.mjs": {
+    "digest": "21916beb6c5c48c3455fa09d",
+    "reason": "Capability fixture scans propagate invalid state instead of treating malformed plugin data as empty. Canonical comparisons require file identity except explicit restore and append cases. The isolated restart requires an exclusive grant, matching token ID, revocation and confirmed last release.",
+    "test": "tests/issue-3785-capability-lifecycle-state.test.mjs"
   },
   "scripts/lib/changeset-file.mjs": {
     "digest": "39924e3b3f94fad373ed9ae5",
@@ -504,6 +509,11 @@
     "digest": "0e63491707332d563108ca8c",
     "reason": "Reject unapproved aliases, unverified archives, redirected or changed installs, hidden nested packages and missing lock entries. Enumeration failures abort admission. Only absent optional dependencies are allowed.",
     "test": "experiments/issue-4461/verify-package.py"
+  },
+  "scripts/verify-capability-lifecycle.mjs": {
+    "digest": "e8b50987354ca5d8958d6fcd",
+    "reason": "The installed probe runs synthetic credentials and two controlled Router lifecycles. Fail on native probe exit, capability traffic, skipped packaged phases, unknown Docker state or unverified shutdown. Only exact absence permits setup. Report cleanup separately. Keep native logs private and bounded per command.",
+    "test": "tests/issue-3785-capability-lifecycle-state.test.mjs"
   },
   "scripts/verify-controller-handover.sh": {
     "digest": "9141e837a036c6aefa83a2a7",
@@ -2032,8 +2042,8 @@
   },
   "src/lib/docker/receipt.mjs": {
     "digest": "c0ce3c4d7ecb08a4b1f0eb75",
-    "reason": "Shared Docker adapters require direct absence for the exact object with no partial output or signal. Conflicting ok, success or error fields veto state changes. Require resolved text, empty diagnostics and no error, signal, kill or nonzero status before using Docker command output. The snapshot tests exercise empty buffers and incomplete results. Reuse the same execFile output checks across Docker, cleanup and free-space measurement.",
-    "test": "tests/issue-4461-image-reclaim.test.mjs"
+    "reason": "Shared Docker adapters require direct absence for the exact object with no partial output or signal. Conflicting ok, success or error fields veto state changes. Require resolved text, empty diagnostics and no error, signal, kill or nonzero status before using Docker command output. The snapshot tests exercise empty buffers and incomplete results. Reuse the same execFile output checks across Docker, cleanup and free-space measurement. Docker volume inspect can return get <name> followed by no such volume. Accept only the matching name and code 1 without partial output or interruption.",
+    "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/recovery-volumes.mjs": {
     "digest": "3be03641ec255cea8d419398",

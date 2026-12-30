@@ -5,6 +5,7 @@ export function dockerObjectAbsent(kind, name, result) {
     ?.toString()
     .trim()
     .replace(/^(?:Error(?: response from daemon)?: )/iu, '');
+  if (kind === 'volume' && diagnostic === 'get ' + name + ': no such volume') return true;
   return diagnostic === 'No such ' + kind + ': ' + name || (kind === 'container' && diagnostic === 'No such object: ' + name) || (kind === 'network' && diagnostic === 'network ' + name + ' not found');
 }
 

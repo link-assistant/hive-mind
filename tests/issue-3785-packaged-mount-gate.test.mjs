@@ -104,6 +104,9 @@ fs.stat=(file,...args)=>stat(file==='/var/run/docker.sock'?import.meta.filename:
       assert.ok(commands.findIndex(args => args[0] === 'rm' && args.at(-1) === name) > commands.indexOf(diagnostic), 'preserve the diagnostic before container removal');
       return;
     }
+    const lifecycle = commands.filter(args => args[0] === 'exec' && args.at(-1).includes('/verify-capability-lifecycle.mjs'));
+    assert.equal(lifecycle.length, expectedImages.length);
+    for (const args of lifecycle) assert.ok(args.includes('HIVE_MIND_DOCKER_ISOLATION_IMAGE=node:24-alpine'));
     assert.equal(copies.length, expectedImages.length, 'each selected image must supply its own installed search executable');
     const gates = commands.filter(args => args[0] === 'exec' && args.at(-1).includes('/verify-mounted-tool-data.mjs'));
     assert.equal(gates.length, expectedImages.length);

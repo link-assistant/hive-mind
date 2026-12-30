@@ -490,3 +490,22 @@ test('filesystem samples stay with the execution that requested them', async () 
     assert.equal(session.containerFilesystemLastBytes, change ? undefined : 10);
   }
 });
+
+test('Docker daemon volume get errors only confirm absence of the exact inspected volume', async () => {
+  const name = 'hive-mind-router-data';
+  const stderr = 'Error response from daemon: get ' + name + ': no such volume\n';
+  for (const extra of [{ stderr: stderr.replace(name, 'other') }, { stderr: stderr + 'permission denied' }, { stdout: 'partial' }, { signal: 'SIGKILL' }, { code: 125 }, {}]) {
+    let creates = 0;
+    const pending = ensureDockerVolume({
+      name,
+      run: async (_, args) => {
+        if (args[1] === 'inspect') throw Object.assign(new Error('Command failed'), { code: 1, stderr, ...extra });
+        creates++;
+        return { stdout: name };
+      },
+    });
+    if (Object.keys(extra).length) await assert.rejects(pending);
+    else assert.deepEqual(await pending, { created: true });
+    assert.equal(creates, Object.keys(extra).length ? 0 : 1);
+  }
+});

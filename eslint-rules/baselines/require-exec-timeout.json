@@ -1,22 +1,6 @@
 {
-  "src/lib/agents/tools/agent-commander.mjs": {
-    "count": 3,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
-  "src/lib/agents/tools/agent.mjs": {
-    "count": 3,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
   "src/lib/agents/agents-md-claude-support.mjs": {
     "count": 5,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
-  "src/lib/agents/claude/runtime/uncommitted-changes.mjs": {
-    "count": 3,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
-  "src/lib/agents/tools/codex.mjs": {
-    "count": 3,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/github/repositories/contributing-guidelines.mjs": {
@@ -25,10 +9,6 @@
   },
   "src/lib/github/logs/development-log.mjs": {
     "count": 5,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
-  "src/lib/agents/tools/gemini.mjs": {
-    "count": 3,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/git/index.mjs": {
@@ -55,10 +35,6 @@
     "count": 2,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
-  "src/lib/agents/tools/opencode.mjs": {
-    "count": 3,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
   "src/lib/playwright/skill.mjs": {
     "count": 2,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
@@ -81,10 +57,6 @@
   },
   "src/lib/github/pulls/pull-request-changes.mjs": {
     "count": 1,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
-  "src/lib/agents/tools/qwen.mjs": {
-    "count": 3,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/github/cli/reviewers-hive.mjs": {
@@ -200,7 +172,7 @@
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler. Issue #4221: `$(QUIET_PROBE)` calls were invisible to the rule until then and are counted too."
   },
   "src/lib/github/solve/restart-shared.mjs": {
-    "count": 4,
+    "count": 2,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/github/solve/results.mjs": {

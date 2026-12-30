@@ -101,11 +101,11 @@ export async function attemptEvidence(task, attempts, attempt, maxBytes) {
     result.solveDecision = decision;
     const linked = result.prUrl || attempt.prUrl || task.prUrl || (context?.type === 'pull' && task.url);
     if (attempt.exitCode === 0 && !result.noChanges && decision.decision === 'success' && ['merged', 'auto-merged', 'mergeable'].includes(decision.reason) && decision.checkedHeadSha && linked === decision.prUrl) {
+      delete result.incompleteEvidence;
       result.confirmedSuccess = true;
       result.possibleFalseSuccess = false;
       result.decisionSource = 'receipt';
-    } else if (result.confirmedSuccess && (decision.decision !== 'success' || (linked && linked !== decision.prUrl))) {
-      delete result.confirmedSuccess;
+    } else if (result.solverSuccess && (decision.decision !== 'success' || (linked && linked !== decision.prUrl))) {
       result.decisionConflict = true;
     }
   }

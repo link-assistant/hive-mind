@@ -447,8 +447,8 @@
   },
   "src/hive-manager/task/lib/evidence.mjs": {
     "digest": "323bce142ec87b1c10a9c76c",
-    "reason": "Count starts and completions within each thread, retaining attempt-wide frequency. Only top-level results can corroborate recovery.",
-    "test": "tests/issue-4461-actions.test.mjs"
+    "reason": "Treat a terminal solver log as an observation. Missing independent proof stays incomplete even on exit zero.",
+    "test": "tests/recovery-4446.test.mjs"
   },
   "src/hive-manager/task/lib/incident-audit.mjs": {
     "digest": "f5c8ab9aa0acc83bca496b34",
@@ -462,8 +462,8 @@
   },
   "src/hive-manager/task/lib/inspection.mjs": {
     "digest": "632c08d41cb296824bf473b4",
-    "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics.",
-    "test": "tests/issue-4461-event-index.test.mjs"
+    "reason": "Only promote an observed success after a matching decision receipt. Unreadable or mismatched evidence stays incomplete.",
+    "test": "tests/issue-4461-terminal.test.mjs"
   },
   "src/hive-manager/task/lib/record-repair.mjs": {
     "digest": "b85eabdb3827a18ead919af0",

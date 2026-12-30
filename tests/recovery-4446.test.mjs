@@ -280,12 +280,18 @@ test('manager ages quota data on read and keeps a bounded, redacted provider tim
   assert.doesNotMatch(JSON.stringify(probes), /SECRET/);
 });
 
-test('only the latest valid terminal assessment confirms a short success, including Docker log prefixes', () => {
+test('only the latest valid terminal assessment records a solver observation, including Docker log prefixes', () => {
   const at = '2026-12-25T22:02:35.741Z';
   const solve = event => at + ' [INFO] [HIVE-MIND SOLVE] ' + JSON.stringify(event);
   const success = { phase: 'finished', decision: 'success', reason: 'mergeable', at };
   const check = text => summarizeTaskEvidence({ available: true, text: '{"type":"turn.started"}\n' + text }, { exitCode: 0 });
-  assert.equal(check(solve(success)).confirmedSuccess, true);
+  for (const marker of [solve(success), solve({ phase: 'finished', decision: 'success', reason: 'merged' })]) {
+    const observation = check(marker);
+    assert.equal(observation.confirmedSuccess, undefined);
+    assert.equal(observation.solverSuccess, true);
+    assert.equal(observation.possibleFalseSuccess, false);
+    assert.equal(observation.incompleteEvidence, true);
+  }
   assert.equal(check(solve({ ...success, phase: 'watch' }).slice(at.length + 1)).possibleFalseSuccess, true);
   assert.equal(check(solve({ ...success, at: '2026-12-25T22:03:00Z', decision: 'held' }) + '\n' + solve(success)).possibleFalseSuccess, true);
   assert.equal(check('[HIVE-MIND SOLVE] {"decision":"success","reason":"mergeable"').possibleFalseSuccess, true);

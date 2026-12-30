@@ -82,6 +82,7 @@ export interface TaskEvidence {
     turns?: number;
     noChanges?: boolean;
     possibleFalseSuccess?: boolean;
+    solverSuccess?: boolean;
     confirmedSuccess?: boolean;
     incompleteEvidence?: boolean;
     decisionConflict?: boolean;

@@ -960,6 +960,7 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
   const clone = options.clone ?? transfer.clone;
   const window = createNetworkRetryWindow(options);
   const details = [];
+  const categories = new Set();
   await log(`\n${formatAligned('📥', 'Cloning repository:', sanitizeCredentialText(repoToClone))}`);
   for (let attempt = 1; ; attempt++) {
     if (attempt > 1) await log(formatAligned('⏳', 'Clone attempt:', String(attempt)));
@@ -1006,6 +1007,7 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
     // Verify clone was successful (exit code 0 AND a valid working tree exists)
     if (cloneResult.code === 0 && repoIsValid) {
       progress.verified();
+      if (categories.size) await log('[clone] recovered after ' + attempt + ' attempts (' + [...categories].join(', ') + '). First failure: ' + details[0]);
       await log(`${formatAligned('✅', 'Cloned to:', tempDir)}`);
       // Issue #2119: AI tools drop scratch state (`.formal-ai/`, `.playwright-mcp/`)
       // into the workspace. Exclude it here, once, so every later `git status` and
@@ -1033,6 +1035,7 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
       details.push(diagnostic);
     }
     const errorClassification = classifyCloneError(errorOutput);
+    categories.add(errorClassification.type);
     const network = errorClassification.type === 'NETWORK';
     const delay = network ? window.next(attempt) : attempt < 3 && errorClassification.retryable ? 2000 * 2 ** (attempt - 1) : null;
     try {

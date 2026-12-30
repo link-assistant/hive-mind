@@ -3837,10 +3837,10 @@
     "test": "tests/issue-4461-fork-evidence.test.mjs"
   },
   "src/lib/github/repositories/repository.mjs": {
-    "digest": "cc84f57a8a14964b58c3391b",
-    "reason": "Keep the existing guidance for a fork of a fork. Validate the checkout root and HEAD after the bounded transfer and preserve partial work on cancellation or interruption. Deny replacement on unknown identity, failed parent lookup, redirect or incomplete read even with a force flag. Verify the login, provider namespace and fork parent before accepting a new fork. A deletion acknowledgement alone is not a replacement receipt.",
+    "digest": "a8979cffb10a545b7238784a",
+    "reason": "Keep the existing guidance for a fork of a fork. Validate the checkout root and HEAD after the bounded transfer and preserve partial work on cancellation or interruption. Deny replacement on unknown identity, failed parent lookup, redirect or incomplete read even with a force flag. Verify the login, provider namespace and fork parent before accepting a new fork. A deletion acknowledgement alone is not a replacement receipt. On verified recovery, keep a single bounded sanitized first cause and the distinct retry categories in the session log.",
     "localPolicy": true,
-    "test": "tests/issue-4461-checkout.test.mjs"
+    "test": "tests/network-clone-4335.test.mjs"
   },
   "src/lib/github/repositories/write-access.mjs": {
     "digest": "2bbe03782917806d154a57bf",
@@ -4384,9 +4384,9 @@
     "test": "tests/issue-4461-retry-evidence.test.mjs"
   },
   "src/lib/runtime/errors/transient-errors.mjs": {
-    "digest": "bbf9cdda5c5d0ef1dda54952",
-    "reason": "Use the same verdict for generic and structured retry callers. Missing remotes, denials, certificates and local storage faults override generic transport footers. Preserve real EOF, transient server and anonymous limit evidence. Restrict truncated JSON to known reads. Include only recognized patterns and request IDs in retry diagnostics. Callers own deadlines and write reconciliation.",
-    "test": "tests/issue-4452-network.test.mjs"
+    "digest": "78ea921896b3606d39b49399",
+    "reason": "Use the same verdict for generic and structured retry callers. Missing remotes, denials, certificates and local storage faults override generic transport footers. Preserve real EOF, transient server and anonymous limit evidence. Restrict truncated JSON to known reads. Include only recognized patterns and request IDs in retry diagnostics. Callers own deadlines and write reconciliation. Classify explicit gh API connection diagnostics as network failures after excluding permanent causes.",
+    "test": "tests/network-clone-4335.test.mjs"
   },
   "src/lib/runtime/exec-receipt.mjs": {
     "digest": "b2cf949439378b2a4f6d2bbd",

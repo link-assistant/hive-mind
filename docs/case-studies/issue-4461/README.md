@@ -25,3 +25,14 @@ The exceptions in installation-review.json refer to exact content. Review the so
 - The stock Gemini lock contains keytar and node-pty 1.0.0. The Qwen lock contains audio-capture. These are native bindings. Both fixture installs omit optional packages and disable lifecycle scripts.
 
 Run the upstream-agents test and the scanner before accepting a dependency change. A registry download with npm pack and a package spec retrieves an existing release. Packing the installed directory would create a new archive. The source scan checks tracked paths and common modification commands. It cannot prove arbitrary runtime-generated commands safe or attest the contents of a live mounted image.
+
+## Command ownership
+
+The lock selects command-stream 4.1.0. The following tests exercise that installation on Linux.
+
+- [Inherited terminal input](https://github.com/link-foundation/command-stream/issues/272) affected 4.0.2. The PTY and pipe controls in probes-4446 pass for direct calls and the noninteractive probe. Keep background stdin disabled because those probes have no interactive user.
+- [Abort listeners](https://github.com/link-foundation/command-stream/issues/274) accumulated on 4.0.2. The shared-signal control in issue-4461-commands observes zero listeners after normal and cancelled runs. Direct arguments preserve spaces, quotes, empty strings and shell characters. Hive still needs a detached child and independent shutdown forwarding. Literal arguments alone do not verify those responsibilities.
+- [Worker cleanup](https://github.com/link-foundation/command-stream/issues/275) was unavailable on 4.0.2. OpenCode opts into cleanupWorkers for its short-lived command and probes. The regression uses a worker that clears the task marker and exits on its own after three seconds if cleanup fails. Keep marker-based cleanup for separate groups until ownership can be established across that boundary.
+- [Capture failures](https://github.com/link-foundation/command-stream/issues/276) could fabricate exit 1 on 4.0.3. The installed decoder now rejects the iterator with separate child evidence. Streaming task adapters disable unused capture. Connection checks enforce a one MiB limit. Keep the combined iterator and completion tests when changing the runner.
+
+The locked agent-commander 0.26.0 monitor is tested separately from its launcher. The fixture checks [service roles](https://github.com/link-assistant/agent-commander/issues/109), [PID and start mismatches](https://github.com/link-assistant/agent-commander/issues/112), [argument parsing](https://github.com/link-assistant/agent-commander/issues/113), [launcher evidence](https://github.com/link-assistant/agent-commander/issues/114) and [idle protection](https://github.com/link-assistant/agent-commander/issues/115) reported against 0.24.0. Hive does not call monitor-agent to authorize process termination. A session argument or old transcript alone cannot establish activity.

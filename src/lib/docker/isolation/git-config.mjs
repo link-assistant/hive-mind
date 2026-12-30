@@ -11,11 +11,32 @@ const containerGitDirectory = path.posix.join(DOCKER_CONTAINER_HOME, '.config/gi
 const containerGitConfig = path.posix.join(containerGitDirectory, 'config');
 
 /** Whether a host path exists without blocking the bot's event loop. */
-export const pathExists = target =>
-  fs.access(target).then(
-    () => true,
-    () => false
-  );
+export async function pathExists(target, io = fs) {
+  try {
+    await io.access(target);
+    return true;
+  } catch (error) {
+    if (error?.code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+// An existing dangling link must not be the destination of a self-repair.
+export async function readableGitConfig(target) {
+  try {
+    await fs.access(target, constants.R_OK);
+    return true;
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+    try {
+      await fs.lstat(target);
+    } catch (probe) {
+      if (probe?.code === 'ENOENT') return false;
+      throw probe;
+    }
+    throw Object.assign(new Error('Unresolved Git config'), { code: 'ENOLINK' });
+  }
+}
 
 function hostXdgGitConfig(env, homeDir) {
   return path.resolve(env.XDG_CONFIG_HOME || path.join(homeDir, '.config'), 'git', 'config');
@@ -30,7 +51,8 @@ export function resolveHostGitIdentityPaths({ env = process.env, homeDir = os.ho
 export async function planDockerGitConfig({ env = process.env, homeDir = os.homedir(), exists = pathExists } = {}) {
   const xdgConfig = hostXdgGitConfig(env, homeDir);
   const [xdgOrOverride, legacy] = resolveHostGitIdentityPaths({ env, homeDir });
-  const [firstExists, legacyExists] = await Promise.all([xdgOrOverride && exists(xdgOrOverride), legacy && exists(legacy)]);
+  const readable = exists === pathExists ? readableGitConfig : exists;
+  const [firstExists, legacyExists] = await Promise.all([xdgOrOverride && readable(xdgOrOverride), legacy && readable(legacy)]);
   const xdgDirectory = path.dirname(xdgConfig);
   const mount = xdgOrOverride === xdgConfig && (firstExists || (await exists(xdgDirectory))) ? { source: xdgDirectory, target: containerGitDirectory } : null;
   const hasOverride = env.GIT_CONFIG_GLOBAL !== undefined;

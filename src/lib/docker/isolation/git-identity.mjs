@@ -1,9 +1,10 @@
 import os from 'node:os';
-import { pathExists } from './mounts.mjs';
-import { resolveHostGitIdentityPaths } from './git-config.mjs';
+import { pathExists, readableGitConfig, resolveHostGitIdentityPaths } from './git-config.mjs';
 /** True when the host has a global Git config to provide to an isolated task. */
 export async function hostHasMountableGitIdentity({ env = process.env, homeDir = os.homedir(), existsSync: exists = pathExists } = {}) {
-  const present = await Promise.all(resolveHostGitIdentityPaths({ env, homeDir }).map(p => exists(p)));
+  const readable = exists === pathExists ? readableGitConfig : exists;
+  const present = await Promise.all(resolveHostGitIdentityPaths({ env, homeDir }).map(p => readable(p)));
+  if (present.some(value => typeof value !== 'boolean')) throw new Error('Git configuration probe did not confirm presence');
   return present.some(Boolean);
 }
 /**
@@ -36,9 +37,29 @@ export async function ensureHostGitIdentityForIsolation(options = {}) {
   const info = typeof logger.log === 'function' ? logger.log.bind(logger) : () => {};
   const warn = typeof logger.warn === 'function' ? logger.warn.bind(logger) : info;
   const result = { present: false, repaired: false, warnings: [] };
-  if (await hostHasMountableGitIdentity({ env, homeDir, existsSync: exists })) {
+  const probe = () => hostHasMountableGitIdentity({ env, homeDir, existsSync: exists });
+  const unavailable = error => {
+    const code = /^E[A-Z0-9_]{1,24}$/.test(error?.code) ? error.code : 'unknown';
+    const message = `Cannot verify the host Git configuration (${code}). Check the selected configuration and its permissions before retrying.`;
+    result.warnings.push(message);
+    warn('⚠️ ' + message);
+    return result;
+  };
+  let present;
+  try {
+    present = await probe();
+  } catch (error) {
+    return unavailable(error);
+  }
+  if (present) {
     result.present = true;
     info('✅ Host Git config is available to Docker-isolated tasks.');
+    return result;
+  }
+  if (env.GIT_CONFIG_GLOBAL !== undefined) {
+    const message = 'GIT_CONFIG_GLOBAL selects an empty or missing configuration. Automatic identity repair is disabled for this explicit selection.';
+    result.warnings.push(message);
+    warn('⚠️ ' + message);
     return result;
   }
   // No mountable identity. Try to derive one from the authenticated gh account
@@ -52,16 +73,17 @@ export async function ensureHostGitIdentityForIsolation(options = {}) {
   let repairOutcome;
   try {
     repairOutcome = await repairFn();
+    if (repairOutcome?.success === true && !repairOutcome.error && repairOutcome.ok !== false) present = await probe();
   } catch (error) {
-    repairOutcome = { success: false, error: error?.message || String(error) };
+    return unavailable(error);
   }
-  if (repairOutcome?.success && (await hostHasMountableGitIdentity({ env, homeDir, existsSync: exists }))) {
+  if (present) {
     result.present = true;
     result.repaired = true;
     info('✅ Derived the host Git identity from the authenticated gh account for Docker-isolated tasks.');
     return result;
   }
-  result.warnings.push(`No host Git config is available to Docker-isolated containers. An isolated 'solve' task may fail with "Git identity not configured". ` + `Configure an identity on the bot host with 'gh-setup-git-identity' or 'git config --global user.name/.email', or pass '--auto-gh-configuration-repair' to solve.` + (repairOutcome?.error ? ` Auto-repair attempt failed: ${repairOutcome.error}` : ''));
+  result.warnings.push(`No host Git config is available to Docker-isolated containers. An isolated 'solve' task may fail with "Git identity not configured". ` + `Configure an identity on the bot host with 'gh-setup-git-identity' or 'git config --global user.name/.email', or pass '--auto-gh-configuration-repair' to solve.` + (repairOutcome?.error ? ` Auto-repair did not confirm a valid configuration.` : ''));
   for (const w of result.warnings) warn(`⚠️ ${w}`);
   return result;
 }

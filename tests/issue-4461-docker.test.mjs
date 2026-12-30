@@ -315,3 +315,92 @@ test('maintenance ticks cannot overlap and a synchronous adapter failure does no
   tick();
   assert.equal(calls, 2);
 });
+
+import { symlink } from 'node:fs/promises';
+import { pathExists, planDockerGitConfig } from '../src/lib/docker/isolation/git-config.mjs';
+import { ensureHostGitIdentityForIsolation } from '../src/lib/docker/isolation/git-identity.mjs';
+import { prepareDockerIsolationHostPaths } from '../src/lib/docker/isolation/mounts.mjs';
+
+test('a broken or inaccessible Git configuration is never authorization to repair', async t => {
+  const homeDir = await fixture(t);
+  const legacy = join(homeDir, '.gitconfig');
+  assert.equal(await pathExists(legacy), false);
+  await symlink(legacy, legacy);
+  let repairs = 0;
+  const options = {
+    homeDir,
+    env: {},
+    repair: async () => {
+      repairs++;
+      return { success: true };
+    },
+    logger: { warn() {} },
+  };
+  const result = await ensureHostGitIdentityForIsolation(options);
+  assert.equal(repairs, 0);
+  assert.equal(result.repaired, false);
+  assert.match(result.warnings.join(), /ELOOP/);
+  assert.ok(!result.warnings.join().includes(homeDir));
+  await assert.rejects(planDockerGitConfig(options), { code: 'ELOOP' });
+  await assert.rejects(pathExists('/dev/null/file'), { code: 'ENOTDIR' });
+  for (const GIT_CONFIG_GLOBAL of ['', join(homeDir, 'absent')]) {
+    const outcome = await ensureHostGitIdentityForIsolation({ ...options, env: { GIT_CONFIG_GLOBAL } });
+    assert.equal(outcome.repaired, false);
+    assert.equal(repairs, 0);
+  }
+});
+
+test('identity repair needs a positive write and a second readable probe', async () => {
+  for (const receipt of [{ success: true, error: 'private' }, { success: 'false' }, { success: true }]) {
+    let configured = false;
+    const result = await ensureHostGitIdentityForIsolation({
+      env: {},
+      logger: { warn() {} },
+      existsSync: async () => {
+        if (!configured) return false;
+        if (receipt.error || receipt.success !== true) return true;
+        throw Object.assign(new Error('private'), { code: 'EIO' });
+      },
+      repair: async () => {
+        configured = true;
+        return receipt;
+      },
+    });
+    assert.equal(result.repaired, false);
+    assert.equal(result.warnings.length, 1);
+    assert.doesNotMatch(result.warnings[0], /private/);
+  }
+});
+
+test('a credential probe error during Docker setup cannot become a missing file', async t => {
+  const homeDir = await fixture(t);
+  const io = await import('node:fs/promises');
+  const fsImpl = {
+    promises: {
+      ...io,
+      access: async p => {
+        if (p.endsWith('.credentials.json')) throw Object.assign(new Error('denied'), { code: 'EACCES' });
+        return io.access(p);
+      },
+    },
+  };
+  await assert.rejects(prepareDockerIsolationHostPaths({ tool: 'claude', homeDir, env: {}, fsImpl }), { code: 'EACCES' });
+});
+
+test('do not follow a dangling Git symlink into a missing repair destination', async t => {
+  const homeDir = await fixture(t);
+  const target = join(homeDir, 'missing');
+  await symlink(target, join(homeDir, '.gitconfig'));
+  let attempted = false;
+  const result = await ensureHostGitIdentityForIsolation({
+    homeDir,
+    env: {},
+    logger: { warn() {} },
+    repair: async () => {
+      attempted = true;
+    },
+  });
+  assert.equal(attempted, false);
+  assert.match(result.warnings[0], /ENOLINK/);
+  assert.equal(await pathExists(target), false);
+});

@@ -1040,10 +1040,15 @@
     "reason": "Bound pre-execution setup and require positive gate and entry evidence before attributing an exit to a task.",
     "test": "tests/issue-4461-gate.test.mjs"
   },
+  "src/lib/docker/isolation/git-config.mjs": {
+    "digest": "84a3720f9a701ed734ebfb8f",
+    "reason": "Only ENOENT with no link authorizes missing Git configuration. Reject access and link errors before copying. The task installer checks regular file, expected length, parse success and exit status before use.",
+    "test": "tests/issue-4461-docker.test.mjs"
+  },
   "src/lib/docker/isolation/git-identity.mjs": {
-    "digest": "096423a19958c8a6df5c6b27",
-    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry.",
-    "test": "tests/startup-4446.test.mjs"
+    "digest": "49f9ee65dd47d89511913d83",
+    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Do not run automatic host repair on uncertain probes or an explicit empty global selection. Only a positive repair with verified access reports success, otherwise emit a path-free warning.",
+    "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/index.mjs": {
     "digest": "753ea43d11e33bf315daf062",
@@ -1061,9 +1066,9 @@
     "test": "tests/startup-4446.test.mjs"
   },
   "src/lib/docker/isolation/mounts.mjs": {
-    "digest": "e6a9355a01df830493ffdf4b",
-    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry.",
-    "test": "tests/startup-4446.test.mjs"
+    "digest": "225c3696b19c308eb7b04edf",
+    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Mount preparation differentiates absent credentials, broken links and storage errors. Propagate uncertain access and lstat results to staged cleanup before repair, launch or fallback.",
+    "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/parsers.mjs": {
     "digest": "9c4a4136c1112fc78a4bfdb3",

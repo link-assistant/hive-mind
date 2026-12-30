@@ -20,11 +20,14 @@ export const isIntegrationForbidden = text => INTEGRATION_FORBIDDEN_PATTERN.test
 /**
  * Decide whether an issue comment was written by this session's token.
  *
- * With a user token the login is known. With an integration token the login is
- * unknown, but every comment written by it carries `performed_via_github_app`.
+ * An app marker alone identifies neither the current token nor the author.
+ * Resolve installation token logins through viewer before matching replies.
  *
  * @param {object} comment - REST issue comment
- * @param {string|null} currentUser - authenticated login, or null for integration tokens
+ * @param {string|string[]|null} currentUser - resolved login or aliases
  * @returns {boolean}
  */
-export const isCommentByCurrentIdentity = (comment, currentUser) => (currentUser ? comment?.user?.login === currentUser : Boolean(comment?.performed_via_github_app));
+export const isCommentByCurrentIdentity = (comment, currentUser) => {
+  const login = comment?.user?.login;
+  return typeof login === 'string' && Boolean(login.trim()) && (Array.isArray(currentUser) ? currentUser.includes(login) : login === currentUser);
+};

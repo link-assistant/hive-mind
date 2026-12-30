@@ -7,7 +7,7 @@ import { postTrackedComment, WORKING_SESSION_SUMMARY_AUTOMATION_MARKER } from '.
 test('an incomplete conversation never proves absence and a recovered read finds human replies', async () => {
   const logs = [];
   const bot = { id: 1, user: { login: 'me' }, created_at: '2026-01-01', body: '<!-- hive-mind:session-kill-notice -->' };
-  const ok = items => ({ code: 0, stdout: JSON.stringify(items) });
+  const ok = items => ({ code: 0, stdout: JSON.stringify([items]) });
   const scan = async responses => {
     const $ = () => strings => {
       const cmd = strings.join('');
@@ -51,7 +51,7 @@ test('a malformed successful comment page, missing identity or invalid date cann
     const $ = () => strings => {
       const cmd = strings.join('');
       if (cmd.includes('api user') || cmd.includes('graphql')) return { code: 0, stdout: identity };
-      return { code: 0, stdout: JSON.stringify(cmd.includes('/reviews') ? reviews : cmd.includes('repos/') ? [] : items) };
+      return { code: 0, stdout: JSON.stringify([cmd.includes('/reviews') ? reviews : cmd.includes('repos/') ? [] : items]) };
     };
     return checkForAiCreatedComments({ $, sessionStartTime: new Date(0), owner: 'o', repo: 'r', prNumber: 1, env: {}, log: async line => logs.push(line) });
   };
@@ -66,4 +66,41 @@ test('a malformed successful comment page, missing identity or invalid date cann
   assert.equal(await scan([], { reviews: [{ ...comment, state: 'APPROVED' }] }), null);
   assert.equal(await scan([], { reviews: [{ ...comment, submitted_at: comment.created_at }] }), true);
   assert.doesNotMatch(logs.join(' '), /private/);
+});
+
+test('only the resolved account can claim an issue reply, including installation tokens', async () => {
+  const { isCommentByCurrentIdentity } = await import('../src/lib/github/auth/identity.mjs');
+  const { resolveCommentAuthorLogins } = await import('../src/lib/github/solve/session-comments.mjs');
+  const bot = { user: { login: 'release[bot]' }, performed_via_github_app: { slug: 'release' } };
+  const actions = { user: { login: 'github-actions[bot]' }, performed_via_github_app: { slug: 'github-actions' } };
+  assert.equal(isCommentByCurrentIdentity(bot, null), false);
+  assert.equal(isCommentByCurrentIdentity(actions, null), false);
+  const $ = () => strings => (strings.join('').includes('graphql') ? { code: 0, stdout: 'release' } : { code: 1 });
+  const identity = await resolveCommentAuthorLogins({ $, env: {} });
+  assert.equal(isCommentByCurrentIdentity(bot, identity), true);
+  assert.equal(isCommentByCurrentIdentity(actions, identity), false);
+  assert.equal(isCommentByCurrentIdentity({ user: { login: 'release' } }, 'release'), true);
+  assert.equal(isCommentByCurrentIdentity({}, []), false);
+});
+
+test('all four conversation sources read through the final page and reject partial success', async () => {
+  const stamp = '2026-12-01T00:00:00Z';
+  const reply = { id: 30, user: { login: 'me' }, created_at: stamp, submitted_at: stamp, body: 'human answer' };
+  const scan = async (index, pages) => {
+    const endpoints = new Map();
+    const $ = () => strings => {
+      const cmd = strings.join('');
+      if (cmd.includes('api user')) return { code: 0, stdout: 'me' };
+      if (!cmd.includes('--paginate --slurp')) return { code: 1, stderr: 'missing pagination' };
+      if (!endpoints.has(cmd)) endpoints.set(cmd, endpoints.size);
+      return { code: 0, stdout: JSON.stringify(endpoints.get(cmd) === index ? pages : [[]]) };
+    };
+    return checkForAiCreatedComments({ $, sessionStartTime: new Date(0), owner: 'o', repo: 'r', prNumber: 1, issueNumber: 2 });
+  };
+  for (let i = 0; i < 4; i++) {
+    assert.equal(await scan(i, [[], [], [reply]]), true);
+    assert.equal(await scan(i, [[], { message: 'invalid page' }, []]), null);
+    assert.equal(await scan(i, []), null);
+    assert.equal(await scan(i, [[], []]), false);
+  }
 });

@@ -654,20 +654,8 @@ export const verifyResults = async (owner, repo, branchName, issueNumber, prNumb
     // Get the current user's GitHub username
     const userResult = await $(QUIET_PROBE)`gh api user --jq .login`;
 
-    let currentUser = null;
-    if (userResult.code !== 0) {
-      const userError = userResult.stderr?.toString() || '';
-      // Issue #2625: installation tokens (GITHUB_TOKEN) cannot read GET /user;
-      // the PR search does not need a login and comments are matched by app.
-      if (!isIntegrationForbidden(userError)) {
-        throw new Error(`Failed to get current user (gh api user --jq .login): ${userError || 'Unknown error'}`);
-      }
-      await log('  ℹ️  Integration token cannot read the authenticated user; matching comments written by the app', { verbose: true });
-    } else {
-      currentUser = userResult.stdout.toString().trim();
-      if (!currentUser) {
-        throw new Error('Unable to determine current GitHub user');
-      }
+    if (userResult.code !== 0 && !isIntegrationForbidden(userResult.stderr?.toString())) {
+      throw new Error(`Failed to get current user (gh api user --jq .login, exit ${userResult.code})`);
     }
 
     // Search for pull requests created from our branch
@@ -896,18 +884,14 @@ Fixes ${issueRef}
     // Use --paginate to get all comments - GitHub API returns max 30 per page by default
     // Issue #2135: `mirror: false` - the counts below are the report; the raw
     // answer is every comment body on the issue.
-    const allCommentsResult = await $(QUIET_PROBE)`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate`;
-    if (allCommentsResult.code !== 0) {
-      throw new Error(`Failed to check comments: ${allCommentsResult.stderr?.toString() || 'unknown error'}`);
-    }
-
-    const allComments = JSON.parse(allCommentsResult.stdout.toString().trim() || '[]');
-    // Filter for new comments by current user
-    const newCommentsByUser = allComments.filter(comment => isCommentByCurrentIdentity(comment, currentUser) && new Date(comment.created_at) > referenceTime);
+    const currentUser = await sessionComments.resolveCommentAuthorLogins({ $, log, userResult });
+    if (!currentUser) throw new Error('Unable to determine the comment author for this token');
+    const allComments = await sessionComments.readCommentPages($, probe => probe`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate --slurp`);
+    const newCommentsByUser = allComments.filter(comment => isCommentByCurrentIdentity(comment, currentUser) && new Date(comment.created_at) > referenceTime && !isToolTrackedCommentId(comment.id) && !isToolGeneratedComment(comment.body) && typeof comment.body === 'string' && comment.body.trim());
 
     if (newCommentsByUser.length > 0) {
       const lastComment = newCommentsByUser[newCommentsByUser.length - 1];
-      await log(`  ✅ Found new comment by ${currentUser || lastComment.user?.login}`);
+      await log(`  ✅ Found new comment by ${lastComment.user.login}`);
       // Upload log file to issue if requested
       // Issue #2492: report and return the real upload result instead of assuming success.
       let issueLogUploaded = false;

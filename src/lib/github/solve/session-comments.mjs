@@ -39,8 +39,8 @@ export const GITHUB_ACTIONS_BOT_LOGIN = 'github-actions[bot]';
  *
  * @returns {Promise<string[]|null>} null when no identity could be determined
  */
-export const resolveCommentAuthorLogins = async ({ $, log = noopLog, env = process.env }) => {
-  const probe = quietProbe($);
+export const resolveCommentAuthorLogins = async ({ $, log = noopLog, env = process.env, userResult }) => {
+  const probe = quietProbe($, { signal: AbortSignal.timeout(10000) });
   const read = async run => {
     try {
       const result = await run;
@@ -50,7 +50,7 @@ export const resolveCommentAuthorLogins = async ({ $, log = noopLog, env = proce
       return '';
     }
   };
-  const user = await read(probe`gh api user --jq .login`);
+  const user = await read(userResult ?? probe`gh api user --jq .login`);
   if (user) return [user];
   if (currentHost().name !== 'github') return null;
   const viewer = await read(probe`gh api graphql -f ${'query=query { viewer { login } }'} --jq .data.viewer.login`);
@@ -64,6 +64,39 @@ export const resolveCommentAuthorLogins = async ({ $, log = noopLog, env = proce
   }
   return null;
 };
+
+// gh and the hosting adapters both wrap each page with --slurp. Only [[]] proves an empty single page.
+export const readCommentPages = ($, run, submitted = false) =>
+  retryNetwork(
+    async remaining => {
+      const result = await run(quietProbe($, { signal: AbortSignal.timeout(remaining) }));
+      if (result.code !== 0) throw Object.assign(new Error('Comment read failed'), { cause: result, exit: result.code });
+      return result;
+    },
+    {
+      maxAttempts: 3,
+      timeoutMs: 10000,
+      read: result => {
+        let pages;
+        try {
+          pages = JSON.parse(result.stdout.toString());
+        } catch {
+          throw new SyntaxError('Invalid comment response');
+        }
+        if (!Array.isArray(pages) || !pages.length || !pages.every(Array.isArray)) throw new SyntaxError('Incomplete comment pages');
+        const entries = pages.flat();
+        // A successful command can still return an error envelope or
+        // an incomplete page. Only a pending review legitimately has
+        // no submission timestamp.
+        for (const entry of entries) {
+          if (submitted && entry?.state === 'PENDING' && entry.submitted_at == null) continue;
+          const timestamp = submitted ? entry?.submitted_at : entry?.created_at;
+          if (typeof entry?.user?.login !== 'string' || !entry.user.login.trim() || typeof timestamp !== 'string' || !Number.isFinite(Date.parse(timestamp))) throw new SyntaxError('Incomplete comment record');
+        }
+        return entries;
+      },
+    }
+  );
 
 /**
  * Check if new comments were created by the AI during the session.
@@ -86,34 +119,10 @@ export const resolveCommentAuthorLogins = async ({ $, log = noopLog, env = proce
  * @returns {Promise<(boolean|null)>} - True if AI created comments during the session
  */
 export const checkForAiCreatedComments = async ({ sessionStartTime, owner, repo, prNumber, issueNumber, $, log = noopLog, unknownAs = null, env = process.env }) => {
-  const probe = quietProbe($);
   let unreadable = false;
   const readList = async (run, what, submitted = false) => {
     try {
-      return await retryNetwork(
-        async () => {
-          const result = await run();
-          if (result.code !== 0) throw Object.assign(new Error('Comment read failed'), { cause: result, exit: result.code });
-          return result;
-        },
-        {
-          maxAttempts: 3,
-          timeoutMs: 10000,
-          read: result => {
-            const entries = JSON.parse(result.stdout.toString());
-            if (!Array.isArray(entries)) throw new SyntaxError('Invalid comment list');
-            // A successful command can still return an error envelope or
-            // an incomplete page. Only a pending review legitimately has
-            // no submission timestamp.
-            for (const entry of entries) {
-              if (submitted && entry?.state === 'PENDING' && entry.submitted_at == null) continue;
-              const timestamp = submitted ? entry?.submitted_at : entry?.created_at;
-              if (typeof entry?.user?.login !== 'string' || !entry.user.login.trim() || typeof timestamp !== 'string' || !Number.isFinite(Date.parse(timestamp))) throw new SyntaxError('Incomplete comment record');
-            }
-            return entries;
-          },
-        }
-      );
+      return await readCommentPages($, run, submitted);
     } catch (error) {
       unreadable = true;
       const reason = networkFailure(error).code;
@@ -179,7 +188,7 @@ export const checkForAiCreatedComments = async ({ sessionStartTime, owner, repo,
     // Check comments on the PR first (if we have a PR)
     if (prNumber) {
       // Check PR conversation comments
-      const prComments = await readList(() => probe`gh api ${conversationPath(owner, repo, prNumber)} --paginate`, `PR #${prNumber} comments`);
+      const prComments = await readList(probe => probe`gh api ${conversationPath(owner, repo, prNumber)} --paginate --slurp`, `PR #${prNumber} comments`);
       if (prComments) {
         const newPrComments = filterNewAiComments(prComments, 'pr');
         await log(`   📨 PR conversation comments after session start by '${currentUser}' (excluding tool-generated): ${newPrComments.length}`, { verbose: true });
@@ -188,7 +197,7 @@ export const checkForAiCreatedComments = async ({ sessionStartTime, owner, repo,
         }
       }
       // Check PR review comments (inline code comments)
-      const reviewComments = await readList(() => probe`gh api repos/${owner}/${repo}/pulls/${prNumber}/comments --paginate`, `PR #${prNumber} review comments`);
+      const reviewComments = await readList(probe => probe`gh api repos/${owner}/${repo}/pulls/${prNumber}/comments --paginate --slurp`, `PR #${prNumber} review comments`);
       if (reviewComments) {
         const newReviewComments = filterNewAiComments(reviewComments, 'review');
         await log(`   📝 PR review (inline) comments after session start by '${currentUser}': ${newReviewComments.length}`, { verbose: true });
@@ -198,7 +207,7 @@ export const checkForAiCreatedComments = async ({ sessionStartTime, owner, repo,
       }
       // Issue #3215: a submitted review (with or without inline comments) is a
       // comment too. Reviews carry `submitted_at`; pending ones have none.
-      const reviews = await readList(() => probe`gh api repos/${owner}/${repo}/pulls/${prNumber}/reviews --paginate`, `PR #${prNumber} reviews`, true);
+      const reviews = await readList(probe => probe`gh api repos/${owner}/${repo}/pulls/${prNumber}/reviews --paginate --slurp`, `PR #${prNumber} reviews`, true);
       if (reviews) {
         const newReviews = filterNewAiComments(
           reviews.filter(review => review?.submitted_at).map(review => ({ ...review, created_at: review.submitted_at })),
@@ -213,7 +222,7 @@ export const checkForAiCreatedComments = async ({ sessionStartTime, owner, repo,
 
     // Check issue comments (if different from PR number or no PR)
     if (issueNumber && (currentHost().name !== 'github' || issueNumber !== prNumber)) {
-      const issueComments = await readList(() => probe`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate`, `issue #${issueNumber} comments`);
+      const issueComments = await readList(probe => probe`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate --slurp`, `issue #${issueNumber} comments`);
       if (issueComments) {
         const newIssueComments = filterNewAiComments(issueComments, 'issue');
         await log(`   📨 Issue comments after session start by '${currentUser}' (excluding tool-generated): ${newIssueComments.length}`, { verbose: true });

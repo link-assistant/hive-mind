@@ -23,7 +23,8 @@ const botComment = { user: { login: 'github-actions[bot]' }, performed_via_githu
 const humanComment = { user: { login: 'konard' }, performed_via_github_app: null };
 assert.equal(isCommentByCurrentIdentity(humanComment, 'konard'), true);
 assert.equal(isCommentByCurrentIdentity(botComment, 'konard'), false);
-assert.equal(isCommentByCurrentIdentity(botComment, null), true);
+assert.equal(isCommentByCurrentIdentity(botComment, null), false);
+assert.equal(isCommentByCurrentIdentity(botComment, ['github-actions[bot]']), true);
 assert.equal(isCommentByCurrentIdentity(humanComment, null), false);
 
 const source = await readFile(new URL('../src/lib/github/solve/results.mjs', import.meta.url), 'utf8');

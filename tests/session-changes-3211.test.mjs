@@ -82,8 +82,8 @@ const makeFakeShell = state => {
     }
     if (state.emptyComments && command.startsWith('gh api repos/')) return ok('');
     if (state.commentsBroken && command.startsWith('gh api repos/')) return { code: 1, stdout: '', stderr: 'HTTP 502' };
-    if (command.startsWith('gh api') && command.includes('/reviews')) return ok(JSON.stringify(state.reviews || []));
-    if (command.startsWith('gh api') && command.includes('/comments')) return ok(JSON.stringify(command.includes('/pulls/') ? [] : state.comments));
+    if (command.startsWith('gh api') && command.includes('/reviews')) return ok(JSON.stringify([state.reviews || []]));
+    if (command.startsWith('gh api') && command.includes('/comments')) return ok(JSON.stringify([command.includes('/pulls/') ? [] : state.comments]));
     if (command.startsWith('gh pr view')) return ok(JSON.stringify({ title: state.title ?? 'Title', body: state.body ?? '', isDraft: state.isDraft, state: state.prState || 'OPEN' }));
     if (command.startsWith('gh pr ready')) {
       state.isDraft = command.includes('--undo');

@@ -109,15 +109,15 @@
     "test": "tests/upstream-agents.mjs"
   },
   "Dockerfile": {
-    "digest": "74fa26ebb295d331eb827184",
-    "reason": "Pin the stock Qwen release alongside the other image agents. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed.",
+    "digest": "c1bdffd223c3d25b6d3f9eca",
+    "reason": "Pin the stock Qwen release alongside the other image agents. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.1 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "Dockerfile.dind": {
-    "digest": "6963e2c3b76c10ec165b3772",
+    "digest": "497c4d1a70878338323f7164",
     "upstream": "https://github.com/link-foundation/box/issues/133",
     "affected": "box-dind snapshots with stale pid files",
-    "reason": "Use the reviewed stock Qwen release. Only remove stale daemon PID records before boot, with the separate dind-stale-pid-cleanup-3214 regression. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed.",
+    "reason": "Use the reviewed stock Qwen release. Only remove stale daemon PID records before boot, with the separate dind-stale-pid-cleanup-3214 regression. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.1 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs",
     "removeWhen": "Verify the pinned base restarts a committed snapshot unaided and preserves live owners."
   },
@@ -132,8 +132,8 @@
     "test": "tests/upstream-agents.mjs"
   },
   "coolify/Dockerfile": {
-    "digest": "cccfc6899675ab1fee9ca303",
-    "reason": "Check the same reviewed Qwen distribution as standard and DinD. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed.",
+    "digest": "4ba0feceb9bde36d69f7436d",
+    "reason": "Check the same reviewed Qwen distribution as standard and DinD. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.1 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "eslint-rules/bot-import-closure.mjs": {

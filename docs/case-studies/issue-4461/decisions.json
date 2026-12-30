@@ -1132,9 +1132,9 @@
     "test": "tests/issue-4168-agentic-cli-images.test.mjs"
   },
   "src/lib/agents/cli/agentic-cli-updater.mjs": {
-    "digest": "6ed24cc3a1f76a58579cc6c9",
-    "reason": "Use package metadata and the Bun inventory without invoking unknown Codex or Gemini executables.",
-    "test": "tests/issue-4461-image-command.test.mjs"
+    "digest": "fd45fe4d6859e10f6b6124ef",
+    "reason": "Use package metadata and the Bun inventory without invoking unknown Codex or Gemini executables. Only ENOENT initializes state. Reject damaged or incompatible journals before invoking installers. Use flushed private temporary files, the selected host environment and unambiguous registry and Bun package versions to reconcile pending operations.",
+    "test": "tests/issue-4452-network.test.mjs"
   },
   "src/lib/agents/codex/agent-limit-log.mjs": {
     "digest": "61d3f593b72e274730a724ca",

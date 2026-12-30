@@ -32,7 +32,9 @@ export const CODEX_ULTRA_ROLLOUT_TOKEN_BUDGET = 500000;
 
 const resolveUltraRolloutTokenBudget = argv => {
   const override = argv?.rolloutTokenBudget;
-  return Number.isFinite(override) && override > 0 ? override : CODEX_ULTRA_ROLLOUT_TOKEN_BUDGET;
+  if (override === undefined) return CODEX_ULTRA_ROLLOUT_TOKEN_BUDGET;
+  if (!Number.isSafeInteger(override) || override <= 0) throw new Error('--rollout-token-budget must be a positive safe integer');
+  return override;
 };
 
 const resolveRequestedCodexReasoningEffort = argv => {
@@ -64,9 +66,6 @@ const resolveRequestedCodexReasoningEffort = argv => {
       reasoningEffort,
       source: `--think ${argv.think}`,
     };
-    if (reasoningEffort === 'ultra') {
-      result.rolloutTokenBudget = resolveUltraRolloutTokenBudget(argv);
-    }
     return result;
   }
 
@@ -81,7 +80,10 @@ export const resolveCodexReasoningEffort = (argv, { capabilities = null, catalog
   const policy = !Number.isFinite(argv?.thinkingBudget) && ['default', 'minimum', 'auto'].includes(think);
   const requested = resolveRequestedCodexReasoningEffort({ ...argv, think });
   // Preserve the model-independent mapping API for callers asking only about levels.
-  if (!argv?.model && !capabilities && !catalogue && !['auto', 'minimum'].includes(think)) return requested;
+  if (!argv?.model && !capabilities && !catalogue && !['auto', 'minimum'].includes(think)) {
+    if (requested.reasoningEffort === 'ultra') requested.rolloutTokenBudget = resolveUltraRolloutTokenBudget(argv);
+    return requested;
+  }
   let resolved = normalizeReasoningCapabilities(capabilities) ?? getModelReasoningCapabilities(argv?.model, catalogue);
   const ceiling = REASONING_EFFORT_ORDER.indexOf(maxEffort);
   if (resolved && ceiling >= 0) {

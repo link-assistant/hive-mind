@@ -38,7 +38,7 @@ const promptLevel = (tool, argv) => (tool === 'claude' && argv?.thinkingBudget !
 
 export const shouldAddThinkingPromptInstruction = ({ tool = 'claude', argv, claudeVersion } = {}) => {
   const thinkLevel = promptLevel(tool, argv);
-  if (!thinkLevel || !THINK_PROMPT_MESSAGES[thinkLevel]) {
+  if (!thinkLevel || !Object.hasOwn(THINK_PROMPT_MESSAGES, thinkLevel)) {
     return false;
   }
 

@@ -1226,6 +1226,11 @@
     "reason": "One private directory per attempt. Verify the descriptor, identity, single link and bounded length before accepting final output. Missing, changed and failed reads return a separate error. Keep prepared inputs runnable. Remove only owned scratch paths and surface cleanup failures without replacing the result.",
     "test": "tests/codex-process-diagnostics.test.mjs"
   },
+  "src/lib/agents/codex/runtime/options.mjs": {
+    "digest": "9b9490a8406ac3c0eef56d96",
+    "reason": "Map budget, requested tier and model capabilities before applying any ultra cap. Refuse unsupported explicit auto, minimum or ceilings and reject unrepresentable delegation budgets instead of silently delegating at the default cost. The 2526 tests cover supported fallback tiers.",
+    "test": "tests/issue-4461-thinking.test.mjs"
+  },
   "src/lib/agents/codex/runtime/process-exit.mjs": {
     "digest": "ad4b0d4e2b92a871fdca5d60",
     "reason": "Treat SIGKILL with a fresh comparable cgroup delta as probable CLI OOM and preserve the unknown cause without it. Codex exit diagnostics reject malformed or reset counters and preserve the unidentified victim.",
@@ -1306,6 +1311,11 @@
     "reason": "Separate audit path selection from startup effects. Preserve operator data on invalid input or a concurrent edit. Publish the audit diagnostic independently from raw failure messages. Use the candidate audit without repair before handover and preserve normal startup policy without a running owner.",
     "test": "tests/issue-4461-preflight.test.mjs"
   },
+  "src/lib/agents/effective-thinking.mjs": {
+    "digest": "c50b1e4f0df6ce7208d69715",
+    "reason": "Use the executed attempt's recorded effort including explicit unknown. Otherwise derive the supported tier or a prompt hint, reject unsupported automatic mode and avoid guessing provider defaults. The issue-4365-thinking suite checks the alias matrix.",
+    "test": "tests/issue-4461-thinking.test.mjs"
+  },
   "src/lib/agents/gemini/auth-docker.mjs": {
     "digest": "46cd405b18cfb2b8b1684c04",
     "reason": "Only Gemini projects these parents. Reject ambiguous mount delimiters, propagate each selected identity and recheck the original selection after planning before any mount.",
@@ -1367,6 +1377,16 @@
     "digest": "22e6b8aad3c5675844ed4d8e",
     "reason": "Only absent records or absent worktrees on idle stores qualify for removal. Recheck identity and ownership before removal and require observed absence afterward. Malformed records and permissions keep the store. Report partial measurements.",
     "test": "tests/issue-4461-agent-store.test.mjs"
+  },
+  "src/lib/agents/think-level.mjs": {
+    "digest": "7af7c8ed6ab27c2fc4e88cd4",
+    "reason": "Normalize known level synonyms and finite numeric scales once. Reject overflow and unknown modes before building a CLI invocation. The normalization suite exercises percentages, numeric endpoints and adaptive validation.",
+    "test": "tests/issue-4461-thinking.test.mjs"
+  },
+  "src/lib/agents/thinking-prompt.mjs": {
+    "digest": "9820cadb0669980aa5450e9c",
+    "reason": "Only defined hint strings on compatible Claude-like models without structured support are eligible. Unavailable hints clear the observation, including prototype names, so a later report cannot inherit an earlier effort.",
+    "test": "tests/issue-4461-thinking.test.mjs"
   },
   "src/lib/agents/tools/agent-commander.mjs": {
     "digest": "8d4568fe0b735fdc9c30ecb6",
@@ -2511,6 +2531,11 @@
     "digest": "52ed2deba23eb0235a4db5b8",
     "reason": "Both catalogue refresh and CI reject incomplete Qwen preset sets and ambiguous or empty Gemini inventories. Walk aliases iteratively with cycle detection and reuse resolved suffixes. Unsupported syntax requires parser review before updating bundled IDs.",
     "test": "tests/model-catalogue-freshness-4162.test.mjs"
+  },
+  "src/lib/models/reasoning.mjs": {
+    "digest": "59ac7e6b5e33dabb834bf180",
+    "reason": "Pure capability lookup ignores malformed and failed sources. Prefer usable fresh models, then exact bundled entries, then stale models and metadata. Ignore inherited keys and unsupported tiers. Null lets the provider choose when no level is verified.",
+    "test": "tests/issue-4461-thinking.test.mjs"
   },
   "src/lib/network/operations.mjs": {
     "digest": "0bc7f9981304c7c6042d65ca",

@@ -86,11 +86,12 @@ export const fractionToThinkLevel = fraction => {
 export const parseNumericThinkValue = raw => {
   const text = String(raw).trim();
   const percentMatch = /^([0-9]+(?:\.[0-9]+)?)\s*%$/.exec(text);
-  if (percentMatch) {
+  if (percentMatch && Number.isFinite(Number(percentMatch[1]))) {
     return Math.min(1, Math.max(0, Number(percentMatch[1]) / 100));
   }
   if (/^[0-9]+(?:\.[0-9]+)?$/.exec(text)) {
     const num = Number(text);
+    if (!Number.isFinite(num)) return null;
     // Bare integers greater than 1 are treated as a 0..100 style percentage so
     // `--think 50` behaves like `--think 50%`; 0 and 1 stay canonical fraction
     // endpoints (off and max).
@@ -126,7 +127,7 @@ export const normalizeThinkLevel = raw => {
     throw new Error(`Invalid --think value: "${raw}". Use a level (${CANONICAL_THINK_LEVELS.join(', ')}, adaptive, auto, minimum, default), ` + `an off synonym (off/disable/disabled/no/none), a percentage (0%..100%), or a fraction (0.0..1.0).`);
   }
 
-  if (typeof raw === 'number') {
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
     const fraction = raw > 1 ? Math.min(1, raw / 100) : Math.min(1, Math.max(0, raw));
     return fractionToThinkLevel(fraction);
   }

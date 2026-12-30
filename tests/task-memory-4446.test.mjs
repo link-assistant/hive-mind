@@ -160,3 +160,29 @@ test('a stopped container rechecks its own parent after a resize without using t
   assert.equal((await apply(saved)).success, false);
   assert.equal(applied, 1000);
 });
+
+import { describeKillCause, findDiskFullMarker } from '../src/lib/sessions/kill/diagnostics.mjs';
+import { killRecoveryHeadline } from '../src/lib/sessions/kill/recovery.mjs';
+
+test('storage refusals distinguish quotas from volume exhaustion and omit private operands', () => {
+  for (const [message, cause, code] of [
+    ['EDQUOT: write /SECRET', 'disk-quota', 'EDQUOT'],
+    ['cp: /SECRET: Disk quota exceeded', 'disk-quota', 'EDQUOT'],
+    ['ENOSPC: write /SECRET', 'disk-full', 'ENOSPC'],
+  ]) {
+    const logText = '[2026-12-28T01:22:05Z] [ERROR] ' + message;
+    const diagnosis = describeKillCause({ logText, exitCode: 1 });
+    assert.equal(diagnosis.cause, cause);
+    assert.match(diagnosis.summary, new RegExp(code));
+    assert.doesNotMatch(JSON.stringify(diagnosis), /SECRET/);
+    assert.notEqual(describeKillCause({ logText, exitCode: 0 }).cause, cause);
+  }
+  assert.match(killRecoveryHeadline('disk-quota'), /quota/);
+});
+test('nested command output and historical examples are not terminal disk evidence', () => {
+  const nested = JSON.stringify({ type: 'item.completed', item: { exit_code: 0, aggregated_output: 'No space left on device' } });
+  for (const text of [nested, '[STDERR] ' + nested, '[STDOUT] ENOSPC', 'grep ENOSPC example.txt', 'An earlier run reported no space left on device.']) {
+    assert.equal(findDiskFullMarker(text), null);
+    assert.equal(describeKillCause({ logText: text, exitCode: 137 }).cause, 'forced-kill');
+  }
+});

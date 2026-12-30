@@ -29,19 +29,21 @@ import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
 import { withTarget } from '../../git-hosting/context.mjs';
 import { publishRecoveryNotice, findRecoveryComment } from '../../github/comments/recovery.mjs';
 import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs'; // issue #2156: this body is published to a pull request
-import { SURVIVED_TITLE, SURVIVED_DETAIL, KILL_CAUSE_DISK_FULL, KILL_CAUSE_FORCED_KILL, KILL_CAUSE_OUT_OF_MEMORY } from './diagnostics.mjs';
+import { SURVIVED_TITLE, SURVIVED_DETAIL, KILL_CAUSE_DISK_QUOTA, KILL_CAUSE_DISK_FULL, KILL_CAUSE_FORCED_KILL, KILL_CAUSE_OUT_OF_MEMORY } from './diagnostics.mjs';
 import { ON_SESSION_KILL_RESUME } from './policy.mjs';
 
 /** Marker used to recognise (and avoid duplicating) our own notices. */
 export const KILL_RECOVERY_NOTICE_MARKER = '<!-- hive-mind:solution-draft-log -->';
 
 const CAUSE_HEADLINES = {
+  [KILL_CAUSE_DISK_QUOTA]: 'recovered from a disk quota error',
   [KILL_CAUSE_OUT_OF_MEMORY]: 'recovered from out of memory',
   [KILL_CAUSE_FORCED_KILL]: 'recovered from forced kill',
   [KILL_CAUSE_DISK_FULL]: 'recovered from disk exhaustion',
 };
 
 const CAUSE_TITLES = {
+  [KILL_CAUSE_DISK_QUOTA]: 'Working session ended after a disk quota error',
   [KILL_CAUSE_OUT_OF_MEMORY]: 'Working session was killed: out of memory',
   [KILL_CAUSE_DISK_FULL]: 'Working session was killed: disk full',
   [KILL_CAUSE_FORCED_KILL]: 'Working session was force-killed',

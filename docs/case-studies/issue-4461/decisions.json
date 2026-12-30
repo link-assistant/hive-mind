@@ -391,6 +391,16 @@
     "reason": "Two distinct safe memory readings and a queue reservation precede recovery. Probe errors leave the wait pending, while a policy floor is terminal.",
     "test": "tests/issue-3530-recovery-admission.test.mjs"
   },
+  "src/lib/sessions/kill/diagnostics.mjs": {
+    "digest": "d84db1b39e13d238131fc1fa",
+    "reason": "Only use normalized refusal markers from abnormal runs. Exclude quoted command output, redact file operands and distinguish quota errors from exhausted volume space.",
+    "test": "tests/task-memory-4446.test.mjs"
+  },
+  "src/lib/sessions/kill/recovery.mjs": {
+    "digest": "6c64aa84ebd6913e8fec0a72",
+    "reason": "Name quota refusals separately from capacity failures in the original and recovered notices.",
+    "test": "tests/task-memory-4446.test.mjs"
+  },
   "src/lib/sessions/kill/resume.mjs": {
     "digest": "7b1c68e234f0600698eb9b61",
     "reason": "Only a successful launch consumes a recovery. Pending admission and cancellation yield the monitor and release the queue reservation on every path.",

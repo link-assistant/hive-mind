@@ -27,13 +27,14 @@ import { exec as execCallback } from 'child_process';
 import { promisify } from 'util';
 import { t } from '../../i18n/i18n.mjs';
 import { formatBytes, formatHeapUsage, parseResourceMarkers } from '../../cli/solve/resource-sampling.mjs';
-import { readExitMarkers, findFatalMemoryMarker, isQuotedMemoryReason } from '../../runtime/child-exit.mjs';
+import { readExitMarkers, findFatalMemoryMarker, isQuotedMemoryReason, stripSessionLogPrefix } from '../../runtime/child-exit.mjs';
 import { readLogTextBounded } from '../../logging/bounded-read.mjs';
 import { describeSolveProgressForDiagnostics, parseSolveProgressEvent } from '../../cli/solve/progress.mjs'; // Issue #4091
 
 const exec = promisify(execCallback);
 
 export const KILL_CAUSE_OUT_OF_MEMORY = 'out-of-memory';
+export const KILL_CAUSE_DISK_QUOTA = 'disk-quota';
 export const KILL_CAUSE_DISK_FULL = 'disk-full';
 export const KILL_CAUSE_FORCED_KILL = 'forced-kill';
 export const KILL_CAUSE_UNKNOWN = 'unknown';
@@ -308,23 +309,19 @@ function describeDisk(disk, timestamp) {
   return `disk ${disk?.path || '/'}: ${parts.join(' ')}${at}`;
 }
 
-const DISK_FULL_LINE_PATTERN = /\bENOSPC\b|no space left on device/i;
-const DISK_FULL_LINE_MAX_LENGTH = 300;
-
-/**
- * Issue #2303: the last line of a log that reports the disk as full
- * (`ENOSPC` / "No space left on device"). Scans from the end, because the line
- * that matters is the one written as the session died.
- *
- * @param {string|null} logText
- * @returns {{line: string}|null}
- */
+// Keep only a normalized refusal. A nested result can quote arbitrary
+// historical failures, command arguments and private paths.
+const STORAGE_REFUSAL = /(?:^|[:(]\s*|\berror\s+)(ENOSPC|no space left on device|EDQUOT|disk quota exceeded)\b/i;
 export function findDiskFullMarker(logText) {
   if (typeof logText !== 'string' || !logText) return null;
   const lines = logText.split('\n');
   for (let index = lines.length - 1; index >= 0; index--) {
-    const line = lines[index].trim();
-    if (line && DISK_FULL_LINE_PATTERN.test(line)) return { line: line.length > DISK_FULL_LINE_MAX_LENGTH ? `${line.slice(0, DISK_FULL_LINE_MAX_LENGTH)}…` : line };
+    const raw = lines[index];
+    if (!/ENOSPC|EDQUOT|no space left|disk quota/i.test(raw) || isQuotedMemoryReason(raw)) continue;
+    const line = stripSessionLogPrefix(raw).replace(/^\[STDERR\]\s*/i, '');
+    const refusal = line.match(STORAGE_REFUSAL)?.[1];
+    if (!refusal) continue;
+    return /quota|EDQUOT/i.test(refusal) ? { code: 'EDQUOT', line: 'EDQUOT: disk quota exceeded' } : { code: 'ENOSPC', line: 'ENOSPC: no space left on device' };
   }
   return null;
 }
@@ -440,7 +437,7 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   }
   const fatalMemoryMarker = abnormalExit && (!cgroupEvidence || exitCode === 134) && !stoppedByOperator ? findFatalMemoryMarker(logText) : null;
   const diskFullMarker = abnormalExit ? findDiskFullMarker(logText) : null;
-  if (diskFullMarker) evidence.push(`the log reports a full disk: \`${diskFullMarker.line}\``);
+  if (diskFullMarker) evidence.push(`the log reports a storage refusal: \`${diskFullMarker.line}\``);
   if (fatalMemoryMarker) {
     evidence.push(`the ${fatalMemoryMarker.runtime} runtime aborted on its own heap limit: \`${fatalMemoryMarker.line}\` (a self-abort is invisible to \`docker inspect\` and to cgroup OOM counters)`);
   }
@@ -498,6 +495,8 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
     cause = KILL_CAUSE_FORCED_KILL;
   } else if (victims.length > 0 || (cgroupOomKills !== null && cgroupOomKills > 0) || containerOomExplainsExit || memoryExhausted || fatalMemoryMarker || heapExhausted || reportedMemoryExhaustion) {
     cause = KILL_CAUSE_OUT_OF_MEMORY;
+  } else if (diskFullMarker?.code === 'EDQUOT') {
+    cause = KILL_CAUSE_DISK_QUOTA;
   } else if (diskFull) {
     cause = KILL_CAUSE_DISK_FULL;
   } else if (exitCode !== null && exitCode > 128) {
@@ -526,6 +525,8 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   } else if (cause === KILL_CAUSE_OUT_OF_MEMORY) {
     const victim = victims.length > 0 ? `, kernel OOM killer terminated \`${victims[victims.length - 1].comm || 'unknown'}\` (pid ${victims[victims.length - 1].pid ?? '?'})` : '';
     summary = `out of memory${memoryLine ? ` — ${memoryLine}` : ''}${victim}`;
+  } else if (cause === KILL_CAUSE_DISK_QUOTA) {
+    summary = diskFullMarker.line;
   } else if (cause === KILL_CAUSE_DISK_FULL) {
     const fullDiskLine = markerDiskFull ? diskLine : observedDiskFull ? `host ${observedDiskLine}` : diskFullMarker ? `\`${diskFullMarker.line}\`` : diskLine;
     summary = `disk full${fullDiskLine ? ` — ${fullDiskLine}` : ''}`;

@@ -194,3 +194,8 @@ for (const scenario of ['concurrent edit', 'equal timestamp', 'removed canonical
     assert.ok((await readdir(work)).includes(file));
   });
 }
+
+test('concurrent turn metadata, launch snapshot and repeated cleanup preserve mapped payloads and polling', { timeout: 30000 }, async t => {
+  const { verifyHistoryLoad } = await import('../experiments/issue-4461/history-load.mjs');
+  t.diagnostic(JSON.stringify(await verifyHistoryLoad()));
+});

@@ -4,6 +4,7 @@
  * @hive-mind-test-suite default
  */
 import test from 'node:test';
+import { parseDockerContainerWritableLayerSizeOutput } from '../src/lib/docker/isolation/inventory.mjs';
 import assert from 'node:assert/strict';
 import { resumeKilledSessionInPlace, IN_PLACE_SKIP_REASONS } from '../src/lib/sessions/kill/resume.in-place.mjs';
 import { recoverKilledSession } from '../src/lib/sessions/kill/resume.mjs';
@@ -145,4 +146,76 @@ test('accepted Docker recovery reports the mode returned by the launcher', async
     assert.ok(events.find(event => event.stage === 'accepted')?.reason.includes(`Resume accepted (${mode})`));
     assert.ok(events.every(event => !event.reason?.includes('no snapshot needed')));
   }
+});
+
+test('a synchronous queue notice failure cannot open the FIFO behind an active snapshot', async () => {
+  const queue = createSnapshotQueue();
+  const order = [];
+  const gate = Promise.withResolvers();
+  const first = queue.run(async () => {
+    await gate.promise;
+    order.push(1);
+  });
+  const second = queue.run(() => order.push(2), {
+    onQueued() {
+      throw new Error('delivery failed');
+    },
+  });
+  const third = queue.run(() => order.push(3));
+  const done = Promise.allSettled([first, second, third]);
+  await new Promise(resolve => setImmediate(resolve));
+  gate.resolve();
+  await done;
+  assert.deepEqual(order, [1, 2, 3]);
+  assert.equal(queue.pending(), 0);
+});
+
+test('stop during queueing or launch notice prevents cache mutation or resume', async () => {
+  for (const timing of ['queued', 'snapshot', 'handoff']) {
+    const sessionInfo = info('x', 1);
+    const queue = createSnapshotQueue();
+    const runner = fakeRunner({ freeGiB: 100 });
+    runner.inspectDockerTaskLaunch = () => ({ commandHandoff: timing === 'handoff', startGate: 'fail-closed' });
+    let prunes = 0;
+    runner.pruneStoppedContainerCaches = () => {
+      prunes++;
+    };
+    const gate = Promise.withResolvers();
+    const first = queue.run(() => gate.promise);
+    const notify = ({ reason }) => {
+      if (/^Waiting for 1 other/.test(reason)) {
+        if (timing === 'queued') sessionInfo.stopPending = {};
+        gate.resolve();
+      } else sessionInfo.stopPending = {};
+    };
+    if (timing === 'handoff') gate.resolve();
+    const result = await resumeKilledSessionInPlace({ sessionName: 'x', sessionInfo, plan, runner, notify, snapshotGuard: { queue } });
+    await first;
+    assert.equal(prunes, timing === 'snapshot' ? 1 : 0);
+    assert.equal(result.reason, 'stopped-by-user');
+    assert.equal(runner.state.resumed.length, 0);
+  }
+});
+
+test('measure the stopped layer after pruning and refuse stale or failed disk samples', async () => {
+  for (const failure of ['disk', 'layer', 'stale']) {
+    const runner = fakeRunner({ freeGiB: 100 });
+    runner.getDockerContainerWritableLayerSize = () => {
+      if (failure === 'layer') throw new Error('inspect refused');
+      return 80 * GIB;
+    };
+    if (failure === 'disk')
+      runner.checkDockerDiskSpace = () => {
+        throw new Error('data root unavailable');
+      };
+    const result = await resumeKilledSessionInPlace({ sessionName: 'x', sessionInfo: info('x', 1), plan, runner, snapshotGuard: { queue: createSnapshotQueue(), waitMs: 0 } });
+    assert.equal(result.unverifiedDisk, failure !== 'stale');
+    assert.equal(result.resumed, false);
+    assert.equal(runner.state.resumed.length, 0);
+  }
+});
+
+test('a partial Docker layer size is unknown', () => {
+  for (const value of ['123oops', '1\n2', '99999999999999999', '-1', '0.5']) assert.equal(parseDockerContainerWritableLayerSizeOutput(value), null);
+  assert.equal(parseDockerContainerWritableLayerSizeOutput('0\n'), 0);
 });

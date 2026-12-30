@@ -1036,9 +1036,9 @@
     "test": "tests/issue-3530-identity.test.mjs"
   },
   "src/lib/docker/isolation/inventory.mjs": {
-    "digest": "66b56befee06ce826d6d5838",
-    "reason": "A failed daemon query or a malformed ID cannot confirm an idle queue. Propagate failure to admission.",
-    "test": "tests/issue-2917-docker.test.mjs"
+    "digest": "b0d39fca4ba18808a43fed9b",
+    "reason": "A failed daemon query or a malformed ID cannot confirm an idle queue. Propagate failure to admission. Docker SizeRw requires a successful probe and one complete safe byte count. Unknown samples must be retried by admission, never treated as empty layers.",
+    "test": "tests/snapshot-serial-2889.test.mjs"
   },
   "src/lib/docker/isolation/mounts.mjs": {
     "digest": "e6a9355a01df830493ffdf4b",
@@ -1588,6 +1588,11 @@
     "reason": "Render a fresh retry when no resume handle exists. This formatter makes no delivery decision.",
     "test": "tests/issue-4461-monitor.test.mjs"
   },
+  "src/lib/sessions/kill-recovery-snapshot-guard.mjs": {
+    "digest": "7878074b7da42fe81614b97b",
+    "reason": "Session recovery owns FIFO order even on synchronous reporting failures. Poll read-only Docker capacity and fresh stopped size after pruning, rejecting unknown values on snapshot-capable runners. Recheck cancellation before prune and after status reporting. Do not replay snapshot writes.",
+    "test": "tests/snapshot-serial-2889.test.mjs"
+  },
   "src/lib/sessions/kill/admission.mjs": {
     "digest": "e02ea544541e2a23bd705ecd",
     "reason": "Two distinct safe memory readings and a queue reservation precede recovery. Probe errors leave the wait pending, while a policy floor is terminal.",
@@ -1624,14 +1629,14 @@
     "test": "tests/issue-3785-codex-rollout-preservation.test.mjs"
   },
   "src/lib/sessions/kill/resume.in-place.mjs": {
-    "digest": "dc7db8327d31ed7f3212d244",
-    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace.",
-    "test": "tests/issue-4461-fix-checkpoint.test.mjs"
+    "digest": "e691e156b179c0c074d960a3",
+    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Recheck the pending stop and admission signal at both launch paths. An explicit retained resume can override the previous stop only. A reporting error cannot release the next snapshot.",
+    "test": "tests/snapshot-serial-2889.test.mjs"
   },
   "src/lib/sessions/kill/resume.mjs": {
-    "digest": "7b1c68e234f0600698eb9b61",
-    "reason": "Only a successful launch consumes a recovery. Pending admission and cancellation yield the monitor and release the queue reservation on every path. Only the temporary plan discounts a launch that never ran. Advance the deferral on successful registration without exposing a reduced counter to snapshots.",
-    "test": "tests/issue-4461-monitor.test.mjs"
+    "digest": "ca9df3ff8b5a1c464c6467fb",
+    "reason": "Only a successful launch consumes a recovery. Pending admission and cancellation yield the monitor and release the queue reservation on every path. Only the temporary plan discounts a launch that never ran. Advance the deferral on successful registration without exposing a reduced counter to snapshots. Forward cancellation through the queue and prevent a cancelled snapshot from falling through to fresh execution.",
+    "test": "tests/snapshot-serial-2889.test.mjs"
   },
   "src/lib/sessions/kill/resume.start-failure.mjs": {
     "digest": "dea941d3cd8b191fb15f6347",

@@ -22,9 +22,9 @@ export async function checkDockerContainerExists(containerName, verbose = false)
 
 export function parseDockerContainerWritableLayerSizeOutput(output) {
   const text = String(output || '').trim();
-  if (!text) return null;
-  const bytes = Number.parseInt(text.split(/\s+/)[0], 10);
-  return Number.isFinite(bytes) && bytes >= 0 ? bytes : null;
+  if (!/^\d+$/.test(text)) return null;
+  const bytes = Number(text);
+  return Number.isSafeInteger(bytes) ? bytes : null;
 }
 /**
  * Best-effort size of a Docker task container's writable layer.
@@ -42,6 +42,7 @@ export async function getDockerContainerWritableLayerSize(containerName, verbose
   try {
     const $ = await getCommandStreamDollar();
     const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker inspect --size -f ${'{{.SizeRw}}'} ${containerName}`;
+    if (result.code !== 0) return null;
     const bytes = parseDockerContainerWritableLayerSizeOutput(result.stdout?.toString() || '');
     if (verbose) {
       const label = bytes === null ? 'unknown' : `${bytes} bytes`;

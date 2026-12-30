@@ -217,7 +217,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
       return blocked || sessionInfo.stopPending || sessionInfo.stopRequestedByUser || recoveryAdmission?.signal?.aborted;
     };
     if (await check()) return sessionInfo.stopRequestedByUser ? stopped() : fail('task-active');
-    const inPlace = skipInPlace ? { resumed: false, reason: 'previous-in-place-start-failed', error: skipInPlace, sessionId: null, executionUuid: null, mode: null } : await resumeKilledSessionInPlace({ sessionName, sessionInfo, plan, runner, notify, snapshotGuard, verbose });
+    const inPlace = skipInPlace ? { resumed: false, reason: 'previous-in-place-start-failed', error: skipInPlace, sessionId: null, executionUuid: null, mode: null } : await resumeKilledSessionInPlace({ sessionName, sessionInfo, plan, runner, notify, snapshotGuard, signal: recoveryAdmission?.signal, verbose });
     let newSessionId = inPlace.sessionId;
     let executionUuid = inPlace.executionUuid;
     let logPath = inPlace.resumed ? sessionInfo?.logPath || null : null;
@@ -227,6 +227,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
     let freshResume = null;
 
     if (!inPlace.resumed) {
+      if (inPlace.reason === 'stopped-by-user') return stopped();
       if (sessionInfo.stopRequestedByUser) return stopped();
       if (plan.command.retainedFix) {
         await notify({ phase: 'failed', attempt: plan.attempt, reason: 'The /fix checkpoint requires the original container. ' + (inPlace.error || inPlace.reason) });

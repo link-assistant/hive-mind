@@ -42,6 +42,14 @@
     "reason": "Remove manual dispatch and publishing of modified Codex builds. Verify official distribution and probe selection in CI.",
     "test": "tests/upstream-agents.mjs"
   },
+  ".github/workflows/dependabot-health.yml": {
+    "digest": "cf7ec4a15a1ece4075e8e302",
+    "reason": "Automation runs policy tests on PRs and live reads on dispatch or schedule. Checkout, dependency setup, test and report failures propagate within ten minutes. Only a newer synchronization cancels that PR check. Read-only permissions prevent this monitor from applying updates.",
+    "test": "tests/dependabot-health-4430.test.mjs",
+    "upstream": "https://github.com/dependabot/dependabot-core/issues/16791",
+    "affected": "Hosted Dependabot grouped updates observed through December 2026, including the 52-day wait for PR 2285. No hosted version is exposed.",
+    "removeWhen": "Retire the group stall check after the hosted service refreshes an existing grouped PR with newly outdated dependencies across scheduled runs. Keep the repository review deadline independent."
+  },
   ".github/workflows/docker-image-check.yml": {
     "digest": "ec3abd1bade539915e1dcb1f",
     "reason": "Build and verify the chosen Docker variant without a replacement CLI argument. A failed verification fails the job.",
@@ -1290,6 +1298,14 @@
     "reason": "Inspect paginated references before deletion and preserve protected branches when a safety check is incomplete.",
     "test": "tests/issue-4441-preview.test.mjs"
   },
+  "src/lib/github/automation/commands/dependabot-health.mjs": {
+    "digest": "a14f3f8962160804a0c0320a",
+    "reason": "Scheduled GitHub health reads use the paged CLI wrapper with its 180 second command deadline and safe read retries. Reject missing configuration, partial pages, ambiguous authors, wrong links and duplicates before reporting totals. The report exits nonzero for stuck updates. No writes occur.",
+    "test": "tests/dependabot-health-4430.test.mjs",
+    "upstream": "https://github.com/dependabot/dependabot-core/issues/16791",
+    "affected": "Hosted Dependabot grouped updates observed through December 2026, including the 52-day wait for PR 2285. No hosted version is exposed.",
+    "removeWhen": "Retire the group stall check after the hosted service refreshes an existing grouped PR with newly outdated dependencies across scheduled runs. Keep the repository review deadline independent."
+  },
   "src/lib/github/automation/commands/dispatch-checks.mjs": {
     "digest": "c2ac6e1b14734b2b4eca290c",
     "reason": "The dispatch command captures the original branch revision and only allowlisted workflows. On uncertain POST it looks for the effect on that revision before returning a receipt, without blind redispatch. Explicit denials terminate. Keep rejected status causes available for diagnosis.",
@@ -1309,6 +1325,14 @@
     "digest": "2520f1f1110521b64e7234fc",
     "reason": "Draft setup records binary and selection failures. Unavailable source metadata stays null. Require the digest receipt and time remaining before launching once. Stop on unavailable census, reject ambiguous PR attribution and moving diff evidence. Late labels are advisory. Process status alone cannot establish useful change.",
     "test": "tests/formal-ai-draft-4072.test.mjs"
+  },
+  "src/lib/github/automation/dependabot-health.mjs": {
+    "digest": "64cb9fd1d1c63572a51a1dce",
+    "reason": "An invalid creation time fails evaluation. Only a matching retired group title and branch can suppress the age alarm, never the repeated rebase alarm. Active updates are checked against elapsed time. An empty result is meaningful only after the command validates all pages. No mutation or retry occurs here.",
+    "test": "tests/dependabot-health-4430.test.mjs",
+    "upstream": "https://github.com/dependabot/dependabot-core/issues/16791",
+    "affected": "Hosted Dependabot grouped updates observed through December 2026, including the 52-day wait for PR 2285. No hosted version is exposed.",
+    "removeWhen": "Retire the group stall check after the hosted service refreshes an existing grouped PR with newly outdated dependencies across scheduled runs. Keep the repository review deadline independent."
   },
   "src/lib/github/automation/dependency-freshness.mjs": {
     "digest": "9a03ca0240bf8a737b76ec70",

@@ -33,3 +33,16 @@ test('PATH selection admits no unverified command and executes no version probe'
   await assert.rejects(verifyNativeGeminiCommand({ command: 'gemini', searchPath: f.searchPath }), /execution were refused/u);
   await assert.rejects(fs.stat(f.ran), { code: 'ENOENT' });
 });
+
+import { locateNativeCommand } from '../src/lib/agents/native/native-agent-command.mjs';
+
+test('native command lookup skips directories but preserves execution denial and the selected bin link', async t => {
+  const f = await fixture(t);
+  const shadow = path.join(f.root, 'command directory');
+  await fs.mkdir(path.join(shadow, 'gemini'), { recursive: true });
+  assert.equal(await locateNativeCommand('gemini', [shadow, f.searchPath].join(path.delimiter)), f.command);
+  await assert.rejects(locateNativeCommand(path.join(shadow, 'gemini'), f.searchPath), { code: 'EACCES' });
+  await fs.chmod(f.entrypoint, 0o600);
+  await assert.rejects(locateNativeCommand('gemini', f.searchPath), { code: 'EACCES' });
+  await assert.rejects(fs.stat(f.ran), { code: 'ENOENT' });
+});

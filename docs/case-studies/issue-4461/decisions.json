@@ -641,6 +641,16 @@
     "reason": "Refuse unsupported split storage before the native tool starts with different data.",
     "test": "tests/issue-4461-image-command.test.mjs"
   },
+  "src/lib/agents/native/native-agent-command.mjs": {
+    "digest": "566f1323326dde503e64dd8b",
+    "reason": "Check regular file type after access and retain the selected bin link. Ignore relative PATH entries and keep execution denial distinct from absence. Never invoke a candidate during lookup.",
+    "test": "tests/issue-3785-native-gemini-command.test.mjs"
+  },
+  "src/lib/agents/native/native-auth-docker.mjs": {
+    "digest": "dc8b9205d8a1acd509e6495a",
+    "reason": "Selectors apply to disjoint tools. An unsupported tool has no projection, while an error from the matching tool propagates and prevents a fallback identity or mount.",
+    "test": "tests/issue-3785-claude-docker-auth-projection.test.mjs"
+  },
   "src/lib/agents/native/native-codex-command.mjs": {
     "digest": "fc4eac825620c63a0ac197d9",
     "reason": "Refuse unsupported split storage before the native tool starts with different data.",

@@ -15,15 +15,23 @@ export async function locateNativeCommand(command, searchPath) {
           .filter(entry => path.isAbsolute(entry))
           .map(entry => path.join(entry, command))
       : [];
+  let denied = false;
   for (const candidate of candidates) {
     try {
       await fs.access(candidate, constants.X_OK);
+      // X_OK on a directory grants traversal, not execution as a program.
+      if (!(await fs.stat(candidate)).isFile()) {
+        denied = true;
+        continue;
+      }
     } catch (error) {
+      if (error.code === 'EACCES') denied = true;
       if (['ENOENT', 'ENOTDIR', 'EACCES'].includes(error.code)) continue;
       throw error;
     }
     // Retain the selected bin link so activation can check its identity again.
     return path.join(await fs.realpath(path.dirname(candidate)), path.basename(candidate));
   }
+  if (denied) throw Object.assign(new Error('Installed command is not executable.'), { code: 'EACCES' });
   throw new Error('Installed command is unavailable.');
 }

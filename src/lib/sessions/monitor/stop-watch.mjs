@@ -16,7 +16,8 @@ export function createStopWatch({ sessions, getRunner, stop, check, busy, onErro
       if (signal?.aborted || sessions.get(name) !== info) return;
       const intent = request?.force ? { ...info.stopPending, ...request } : info.stopPending || request;
       const container = info.dockerContainerName || session;
-      if (intent && !busy.has(name)) {
+      const exhausted = intent?.stopAttempts && (intent.stopAttempts >= 2 || info.isolationBackend !== 'docker');
+      if (intent && !exhausted && !busy.has(name)) {
         // An execution can be registered before Docker creates its container.
         // Leave the request pending until there is something to signal.
         if (info.launchPending && info.isolationBackend === 'docker' && live && !live.has(container)) return;

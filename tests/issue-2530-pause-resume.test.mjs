@@ -600,3 +600,64 @@ test('pending stop warns when a restart could lose the request', async () => {
   assert.equal(task.stopPending.force, true);
   assert.equal(task.stopRequestedByUser, undefined);
 });
+
+test('interrupted /stop helper preserves intent across restart and retries only the same live execution', async () => {
+  let sends = 0,
+    identity = EXECUTION;
+  setup({
+    querySessionStatus: async () => ({ exists: true, uuid: identity, sessionName: SESSION }),
+    stopIsolatedSession: async id => {
+      assert.equal(id, EXECUTION);
+      sends++;
+      return { success: sends === 2, error: sends === 1 ? 'stop helper SIGTERM' : null };
+    },
+  });
+  const task = info();
+  monitor.trackSession(SESSION, task);
+  const first = await monitor.stopTrackedDockerSession(SESSION, { requestedBy: 'operator' });
+  assert.equal(first.pending, true);
+  assert.equal(first.interrupted, true);
+  assert.equal(task.stopDeliveredAt, undefined);
+  const saved = JSON.parse(JSON.stringify(task));
+  assert.equal(saved.stopPending.executionUuid, EXECUTION);
+  identity = SESSION;
+  monitor.trackSession(SESSION, saved);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sends, 1);
+  assert.equal(saved.executionUuid, EXECUTION);
+  assert.ok(saved.stopPending);
+  identity = EXECUTION;
+  const retried = await monitor.stopTrackedDockerSession(SESSION, saved.stopPending);
+  assert.equal(retried.success, true);
+  assert.equal(sends, 2);
+  assert.equal(saved.stopRequestedBy, 'operator');
+  assert.equal(saved.stopPending, undefined);
+});
+
+test('helper loss after task exit reports the observation without claiming the signal caused it', async () => {
+  setup({ stopIsolatedSession: async () => ({ success: false, error: 'helper SIGTERM' }) }, { docker: 'exited' });
+  const task = info();
+  monitor.trackSession(SESSION, task);
+  const response = await monitor.stopTrackedDockerSession(EXECUTION);
+  assert.equal(response.exited, true);
+  assert.match(response.warning, /helper/);
+  assert.equal(task.stopRequestedByUser, undefined);
+  assert.equal(task.stopDeliveredAt, undefined);
+  assert.equal(task.stopPending, undefined);
+});
+
+test('repeated stop helper timeouts bound mutations while retaining unresolved cancellation', async () => {
+  let sends = 0;
+  setup({
+    stopIsolatedSession: async () => {
+      sends++;
+      return { success: false, interrupted: true, error: 'deadline' };
+    },
+  });
+  const task = info();
+  monitor.trackSession(SESSION, task);
+  for (let i = 0; i < 6; i++) await monitor.stopTrackedDockerSession(EXECUTION, task.stopPending);
+  assert.equal(sends, 2);
+  assert.ok(task.stopPending);
+  assert.equal(task.stopDeliveredAt, undefined);
+});

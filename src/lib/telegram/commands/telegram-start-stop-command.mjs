@@ -502,7 +502,9 @@ export function registerStartStopCommands(bot, options) {
     if (!result.success) console.error('[telegram-bot] session_stop_failed', { sessionId, executionUuid: track?.executionUuid, url: sanitizeCredentialText(track?.url || extractStopTarget(message.text, message.reply_to_message).value || ''), tracked: Boolean(track), launchPending: track?.launchPending, error: trimmedError });
     const warning = sanitizeCredentialText(result.warning || '').trim();
     const lines = [];
-    if (result.pending) {
+    if (result.pending && result.interrupted) {
+      lines.push(`⏳ Stop pending for session \`${sessionId}\`. Task termination is unconfirmed.`);
+    } else if (result.pending) {
       lines.push(`⏳ Stop pending for session \`${sessionId}\`. It will be sent as soon as the execution is registered.`);
     } else if (result.exited) {
       lines.push(`✅ Session \`${sessionId}\` has exited.`);

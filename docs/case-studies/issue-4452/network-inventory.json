@@ -868,7 +868,7 @@
   "src/lib/sessions/monitor/status-query.mjs": "1abc8dddf0200e24 image=18",
   "src/lib/sessions/monitor/stop-watch.mjs": "8853081b045cb37f http=4 image=1",
   "src/lib/sessions/monitor/unobserved-exit.mjs": "4b8d6fdbf19a2565 image=8",
-  "src/lib/sessions/pause.mjs": "ca5fadadb25b3c28 bot=1 dependency=2 identity=2 image=31 process=3",
+  "src/lib/sessions/pause.mjs": "865b8e99e3badb1a bot=1 dependency=2 http=2 identity=2 image=35 process=3",
   "src/lib/sessions/progress.mjs": "1cc545296ea6e027 attachment=1 checks=3 dependency=1",
   "src/lib/sessions/recovery-lifecycle.mjs": "27bdb921c25f76c6 bot=6 dependency=1 process=2",
   "src/lib/sessions/recovery-notice.mjs": "aabfbf4df8238bf7 dependency=1 process=4",

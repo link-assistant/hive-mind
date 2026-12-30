@@ -189,7 +189,33 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
           pending: true,
           ...(warnings.size && { warning: sanitizeCredentialText([...warnings, 'The pending stop may be lost on restart. Check status and retry if needed.'].join(' ')) }),
         });
-        const intent = { requestedBy: options.requestedBy || null, force: Boolean(options.force), timeoutSeconds: options.timeoutSeconds };
+        const docker = info.isolationBackend === 'docker';
+        const container = info.dockerContainerName || info.sessionId || sessionName;
+        const intent = { requestedBy: options.requestedBy || null, force: Boolean(options.force), timeoutSeconds: options.timeoutSeconds, executionUuid: options.executionUuid || info.executionUuid, container: options.container || container, containerId: options.containerId || info.observedContainerId, stopAttempts: options.stopAttempts || 0 };
+        const current = () => activeSessions.get(sessionName) === info && info.executionUuid === intent.executionUuid && !info.completionNotifiedAt && !info.retainedForResume;
+        const observe = async () => {
+          if (!intent.executionUuid || !current()) return;
+          const status = await runner.querySessionStatus(intent.executionUuid, options.verbose);
+          if (!status?.exists || status.uuid !== intent.executionUuid || status.sessionName !== intent.container || intent.container !== container) return;
+          const id = status.processIds?.containerId;
+          if (intent.containerId && id !== intent.containerId) return;
+          const state = await runner.inspectDockerContainerState(id || container, options.verbose);
+          if (current()) return state;
+        };
+        const interrupted = warning => ({ success: true, pending: true, interrupted: true, warning: sanitizeCredentialText([deferred().warning, warning].filter(Boolean).join(' ')) });
+        const observedExit = async () => {
+          delete info.stopPending;
+          await save();
+          return { success: true, exited: true, warning: 'Stop helper interrupted. The task has exited. The cause is unconfirmed.' };
+        };
+        if (intent.stopAttempts) {
+          // The monitor (including after a restart) must never resend a stop
+          // by a reused session name or against an unconfirmed execution.
+          if (intent.stopAttempts >= 2 || !docker) return interrupted('Stop helper interrupted. Automatic retry unavailable. Verify /status before another request.');
+          const state = await observe().catch(() => null);
+          if (['exited', 'dead'].includes(state)) return observedExit();
+          if (!isLive(state) || options.signal?.aborted) return interrupted('Stop deferred until the original running execution can be verified.');
+        }
         info.stopPending = intent;
         delete info.stopRequestedByUser;
         delete info.stopRequestedBy;
@@ -208,9 +234,14 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
           return { success: true };
         }
         if (info.launchPending && !info.executionUuid && !options.deliver) return deferred();
-        const container = info.dockerContainerName || info.sessionId || sessionName;
+        // Persist the attempt before invoking the helper. A lost response or
+        // a bot restart must not reset the automatic retry budget.
+        if (intent.executionUuid && !info.launchPending) {
+          intent.stopAttempts++;
+          await save();
+          if (!current()) return fail('The tracked execution changed before stop.');
+        }
         let marked = false;
-        const docker = info.isolationBackend === 'docker';
         if (docker && info.command === 'solve' && !intent.force) {
           try {
             await runner.markDockerTaskForStop(container);
@@ -221,9 +252,19 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
         }
         let result;
         try {
-          result = await runner.stopIsolatedSession(info.executionUuid || container, options.verbose, { force: intent.force, timeoutSeconds: intent.timeoutSeconds, signal: options.signal, backend: info.isolationBackend });
+          if (intent.executionUuid && !current()) return fail('The tracked execution changed before stop.');
+          result = await runner.stopIsolatedSession(intent.executionUuid || container, options.verbose, { force: intent.force, timeoutSeconds: intent.timeoutSeconds, signal: options.signal, backend: info.isolationBackend });
         } catch (error) {
-          result = fail(error.message);
+          result = { ...fail(error.message), interrupted: Boolean(error.signal || options.signal?.aborted) };
+        }
+        if (!result.success && (result.interrupted || /SIG(?:TERM|KILL|INT)\b|timed? out/i.test(result.error))) {
+          intent.stopAttempts ||= 1;
+          const state = docker ? await observe().catch(() => null) : null;
+          if (!current()) return fail('Stop helper interrupted and the tracked execution changed. Verify /status.');
+          logEvent('session_stop_interrupted', { ...identity, state, attempt: intent.stopAttempts });
+          if (['exited', 'dead'].includes(state)) return observedExit();
+          await save();
+          return interrupted(intent.stopAttempts === 1 && docker ? 'Stop helper interrupted. Retry requires the same live execution.' : 'Stop helper interrupted. Check /status before another request.');
         }
         if (!result.success && info.launchPending && /No execution found|no such container|not running/i.test(result.error)) return deferred();
         delete info.stopPending;
@@ -247,7 +288,8 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
         if (docker)
           try {
             const after = await inspect(entry, runner, options.verbose, { readOnly: true });
-            if (result.success && ['exited', 'dead', 'removed'].includes(after.state)) result = { ...result, exited: true };
+            if (intent.executionUuid && after.status.uuid && after.status.uuid !== intent.executionUuid) throw new Error('Execution changed during stop');
+            if (result.success && ['exited', 'dead'].includes(after.state)) result = { ...result, exited: true };
             if (result.success || isLive(after.state)) await reconcileObservedState(entry, after, save);
           } catch (error) {
             warnings.add(`Could not verify Docker state after stop: ${error.message}`);

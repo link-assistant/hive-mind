@@ -2720,9 +2720,9 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/index.mjs": {
-    "digest": "ba2a9e8fac78fd837897e065",
-    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics. If hook publication fails, omit the unavailable mount, retain transport settings and emit one actionable warning without exposing host details. Covered by issue-4461-git-guard.test.mjs.",
-    "test": "tests/issue-4461-history-queue.test.mjs"
+    "digest": "be36a928947dc33ea905a7d9",
+    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics. If hook publication fails, omit the unavailable mount, retain transport settings and emit one actionable warning without exposing host details. Covered by issue-4461-git-guard.test.mjs. Report lost or signalled stop helpers separately from explicit refusals and reject missing exit status.",
+    "test": "tests/issue-2530-pause-resume.test.mjs"
   },
   "src/lib/docker/isolation/inventory.mjs": {
     "digest": "b0d39fca4ba18808a43fed9b",
@@ -4674,9 +4674,9 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/sessions/monitor/stop-watch.mjs": {
-    "digest": "5c9fb61baec513b80d0f09dc",
-    "reason": "Reconcile persisted stop requests after restart and protect a replacement from an old stop acknowledgement.",
-    "test": "tests/issue-4439-task-control.test.mjs"
+    "digest": "61c550294fb5b0245c4934b6",
+    "reason": "Reconcile persisted stop requests after restart and protect a replacement from an old stop acknowledgement. Allow monitor completion checks to run when the bounded helper retry budget is exhausted.",
+    "test": "tests/issue-2530-pause-resume.test.mjs"
   },
   "src/lib/sessions/monitor/unobserved-exit.mjs": {
     "digest": "c6dc645751e8923e6074ff77",
@@ -4684,8 +4684,8 @@
     "test": "tests/unobserved-docker-exit-2303.test.mjs"
   },
   "src/lib/sessions/pause.mjs": {
-    "digest": "f293c2742a95a924e11d7303",
-    "reason": "Surface persistence failure during launch as a sanitized restart warning. Keep pending intent distinct from stop delivery.",
+    "digest": "4e10c038f8ba6eb65e95c95b",
+    "reason": "Surface persistence failure during launch as a sanitized restart warning. Keep pending intent distinct from stop delivery. Persist stop intent and attempt count before signalling. Reconcile execution, session and available container identity after a helper interruption. One retry only against the original live target, with observed exit separate from delivered stop.",
     "test": "tests/issue-2530-pause-resume.test.mjs"
   },
   "src/lib/sessions/recovery-footer.mjs": {
@@ -4820,8 +4820,8 @@
   },
   "src/lib/telegram/commands/telegram-start-stop-command.mjs": {
     "digest": "fcbd4a9093a73ee00ed7099b",
-    "reason": "Cancellation must be authorized before mutation. Confirm the rendered Telegram card with its topic and business connection before dropping its address. A failed edit does not reverse a cancellation or send a second card. Session lookup errors keep availability unknown. Recheck the queue identity after authorization and collect every stop result even if acknowledgement fails.",
-    "test": "tests/issue-4452-recovery.test.mjs"
+    "reason": "Cancellation must be authorized before mutation. Confirm the rendered Telegram card with its topic and business connection before dropping its address. A failed edit does not reverse a cancellation or send a second card. Session lookup errors keep availability unknown. Recheck the queue identity after authorization and collect every stop result even if acknowledgement fails. Tell the operator that target termination remains unconfirmed after a stopped helper.",
+    "test": "tests/issue-2530-pause-resume.test.mjs"
   },
   "src/lib/telegram/commands/telegram-task-command.mjs": {
     "digest": "15446a4bacd3b9758faef0a5",

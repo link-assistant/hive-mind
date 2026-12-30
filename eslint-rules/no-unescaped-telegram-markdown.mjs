@@ -40,7 +40,7 @@
  * @see https://core.telegram.org/bots/api#markdown-style
  */
 
-import { BASELINE_SCHEMA, createBaselineReporter, findVariable, hasReasonedMarker } from './hive-rule-support.mjs';
+import { BASELINE_SCHEMA, createBaselineReporter, findVariable, hasReasonedMarker, importedName, staticMemberName } from './hive-rule-support.mjs';
 
 const MARKER = 'telegram-markdown-ok';
 const ANNOTATION = /@telegram-markdown\b/;
@@ -519,7 +519,7 @@ export default {
       const sinks = [];
       const pending = [];
       for (const call of calls) {
-        const name = call.callee.type === 'Identifier' ? call.callee.name : null;
+        const name = call.callee.type === 'Identifier' ? (importedName(sourceCode, call.callee) ?? call.callee.name) : staticMemberName(call.callee);
         if (!name || !SINK_TEXT_ARGUMENT.has(name)) continue;
         const index = SINK_TEXT_ARGUMENT.get(name);
         if (nonMarkdownOptions(call.arguments[index + SINK_OPTIONS_OFFSET])) continue;

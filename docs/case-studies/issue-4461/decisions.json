@@ -198,9 +198,9 @@
     "test": "tests/issue-4461-inventory.test.mjs"
   },
   "eslint-rules/hive-rule-support.mjs": {
-    "digest": "7f20b4fe27119e9ca2845b25",
-    "reason": "ESLint validates baseline counts and nonempty explanations. Scope lookups can return unresolved for a global. Suppressions must be line comments belonging to the operation. String literals and unrelated trailing comments fail controls.",
-    "test": "tests/issue-4461-inventory.test.mjs"
+    "digest": "50d206233e8b638beaa7ad94",
+    "reason": "ESLint validates baseline counts and nonempty explanations. Scope lookups can return unresolved for a global. Suppressions must be line comments belonging to the operation. String literals and unrelated trailing comments fail controls. Shared lint helpers distinguish literal members from computed variables and resolve named imports by scope. Unresolved bindings are not assumed to be imported helpers. Shadowing and negative controls exercise this distinction.",
+    "test": "tests/issue-4461-lint-contracts.test.mjs"
   },
   "eslint-rules/no-direct-gh-exec.mjs": {
     "digest": "9e5f28bfd7017b96d7b29528",
@@ -212,6 +212,16 @@
     "reason": "Command diagnostics need both streams. A payload exception needs explicit success with no later spread or computed override. The rule reports both direct and computed stream conversions. Dynamic diagnostic builders require runtime checks.",
     "test": "tests/issue-4461-inventory.test.mjs"
   },
+  "eslint-rules/no-leaked-streams.mjs": {
+    "digest": "343e522958766ccee15eb50d",
+    "reason": "Lint flags discarded Node read and write handles, including named aliases and literal bracket calls. Assignment, consumption and return transfer cleanup responsibility to the caller. This syntax check cannot verify later destruction.",
+    "test": "tests/issue-4461-lint-contracts.test.mjs"
+  },
+  "eslint-rules/no-leaked-timers.mjs": {
+    "digest": "28d6bdf028a781d6243e9d08",
+    "reason": "Lint reports uncaptured global and imported timer calls, including unowned Promise rejection timers. Captured handles belong to their enclosing cleanup path. Promise-based sleeps do not create a disposable handle for the caller.",
+    "test": "tests/issue-4461-lint-contracts.test.mjs"
+  },
   "eslint-rules/no-slow-await-in-telegram-handler.mjs": {
     "digest": "86bfc20241f35682f0533308",
     "reason": "The handler rule follows local aliases and optional awaits for directly registered handlers. A visited set bounds cycles. Detached callbacks have a separate execution owner. Unknown dynamic dispatch requires the bot dependency scan and runtime lag tests.",
@@ -222,20 +232,45 @@
     "reason": "Reject synchronous polling primitives and blocking imports through loader aliases. Nested callback waits cannot release a busy loop. Only the restricted exit flush can drain pending writes synchronously. The bot gate also checks indirect CommonJS calls and getBuiltinModule aliases. Unresolved builtin names fail closed. Nested loop and switch breaks do not yield an outer spin loop. The RuleTester controls live in tests/no-sync-in-bot-process-rule-3206.test.mjs.",
     "test": "tests/lint-enforcement-3278.test.mjs"
   },
+  "eslint-rules/no-underscore-passthrough-wrapper.mjs": {
+    "digest": "4ce071635e0ae898cf0c4f49",
+    "reason": "Lint checks identical forwarding after all module imports are known. Dynamic destructuring and static aliases require the same lexical binding. Shadowed parameters, transformations and multiple statements can have independent effects and are left intact.",
+    "test": "tests/issue-4461-lint-contracts.test.mjs"
+  },
+  "eslint-rules/no-unescaped-telegram-markdown.mjs": {
+    "digest": "786303960671cd793bcf6345",
+    "reason": "The legacy Markdown lint pass follows safe-send aliases, local formatters and wrapper arguments, with cycle and depth guards. Explicit other modes, escaped values, code and URL contexts use separate rendering rules. Runtime validation and fallback own delivery when static analysis lacks the value. Also exercised by no-unescaped-telegram-markdown-rule-3505.test.mjs.",
+    "test": "tests/issue-4461-lint-contracts.test.mjs"
+  },
   "eslint-rules/no-unretried-git-network.mjs": {
     "digest": "3f395e581101aa6b3e7c5559",
     "reason": "Git network lint reports unprotected remote operations. Clone has separate fresh-destination rules. Tests ensure a blank exception or an earlier unrelated one cannot suppress fetch.",
     "test": "tests/issue-4461-inventory.test.mjs"
+  },
+  "eslint-rules/no-unsafe-telegram-send.mjs": {
+    "digest": "43555931bb859203e233ac21",
+    "reason": "Lint rejects direct formatted sends through ordinary or literal computed members. Unformatted sends, runtime options and safety funnel implementations remain subject to adapter validation, routing and receipt checks. Also covered by test-telegram-send-funnel-issue-2166.mjs.",
+    "test": "tests/issue-4461-lint-contracts.test.mjs"
   },
   "eslint-rules/require-exec-timeout.mjs": {
     "digest": "e176519da4f71a72dd9a9e56",
     "reason": "Inspect the per-call quiet probe signal. Missing options and numeric timeouts do not bound a command-stream child. RuleTester covers positive and negative calls and the repository baseline test checks the remaining exceptions.",
     "test": "tests/lint-enforcement-3278.test.mjs"
   },
+  "eslint-rules/require-gh-paginate.mjs": {
+    "digest": "86480f14120483afd0bfc9ec",
+    "reason": "List read lint checks include dependency, reaction, event and sub-issue pages across whitespace and templates. Writes and single-resource reads do not page. GraphQL and runtime argv callers own pagination separately. Missing pagination is an error before execution. See test-require-gh-paginate-rule.mjs.",
+    "test": "tests/issue-4461-lint-contracts.test.mjs"
+  },
   "eslint-rules/require-network-retry.mjs": {
     "digest": "e3ca3b901fc071d9749fbf87",
     "reason": "The network rule checks known HTTP transports, clones and downloads at dispatch. A deferred callback invokes retries. Explicit probe exceptions require a reason on a dedicated preceding line. This syntax check does not verify the remote effect.",
     "test": "tests/issue-4461-inventory.test.mjs"
+  },
+  "eslint-rules/require-sanitized-output.mjs": {
+    "digest": "157c4065e9c5d3e489de6083",
+    "reason": "Lint rejects unverified generated GitHub publication arguments, including close and reopen comments, computed executors and inline body flags. Literal and known sanitized values are accepted. This local data-flow check supplements mandatory runtime scanning for dynamic file, stdin and argv sinks. See test-require-sanitized-output-rule.mjs.",
+    "test": "tests/issue-4461-lint-contracts.test.mjs"
   },
   "eslint.config.mjs": {
     "digest": "a148f22c732974f6350b34c5",

@@ -155,10 +155,6 @@
     "count": 5,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
-  "src/lib/github/solve/progress-monitoring.mjs": {
-    "count": 4,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
   "src/lib/github/repositories/repo-setup.mjs": {
     "count": 8,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."

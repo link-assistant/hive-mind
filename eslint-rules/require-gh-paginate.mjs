@@ -12,6 +12,7 @@
 // These patterns match normalized endpoint paths after template expressions,
 // query strings, quotes, and leading slashes are stripped.
 const LIST_ENDPOINT_PATTERNS = [
+  /^repos\/[^/]+\/(?:[^/]+\/)?issues\/[^/]+\/(?:sub_issues|reactions|events|dependencies\/(?:blocked_by|blocking))$/,
   // Issues and PRs
   /^repos\/[^/]+\/(?:[^/]+\/)?issues$/,
   /^repos\/[^/]+\/(?:[^/]+\/)?issues\/[^/]+\/comments$/,
@@ -216,7 +217,7 @@ export default {
     return {
       TemplateLiteral(node) {
         const quasis = node.quasis.map(q => q.value.raw).join('${...}');
-        if (!quasis.includes('gh api') && !quasis.includes('gh\napi')) {
+        if (!/\bgh\s+api\b/.test(quasis)) {
           return;
         }
         checkCommandString(context, node, quasis);
@@ -228,7 +229,7 @@ export default {
         }
 
         const str = node.value;
-        if (!str.includes('gh api')) {
+        if (!/\bgh\s+api\b/.test(str)) {
           return;
         }
         checkCommandString(context, node, str);

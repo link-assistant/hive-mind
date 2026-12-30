@@ -91,3 +91,17 @@ export function createBaselineReporter(context, baseline = {}) {
     },
   };
 }
+
+// Do not treat obj[variable] as a literal method named "variable".
+export function staticMemberName(node) {
+  if (node?.type !== 'MemberExpression') return null;
+  if (!node.computed) return node.property.name;
+  return node.property.type === 'Literal' ? node.property.value : null;
+}
+
+// Resolve named imports by scope, including aliases shadowed in a local function.
+export function importedName(sourceCode, identifier, builtin) {
+  const definition = findVariable(sourceCode, identifier)?.defs.find(def => def.node.type === 'ImportSpecifier');
+  if (!definition || (builtin && definition.parent.source.value.replace(/^node:/, '') !== builtin)) return null;
+  return definition.node.imported.name ?? definition.node.imported.value;
+}

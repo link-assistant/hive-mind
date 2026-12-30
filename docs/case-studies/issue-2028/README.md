@@ -129,7 +129,7 @@ All changes are in PR #2030. They port already-vetted patterns from the
 `link-foundation/*-ai-driven-development-pipeline-template` repositories, which
 had already fixed both bugs.
 
-### `scripts/setup-npm.mjs` — pin npm 11 and validate
+### `scripts/setup-npm.mjs` — original npm 11 pin and validation
 
 - Install `npm@11` instead of `npm@latest`, so the pipeline can never pick up the
   npm 12 sigstore regression.
@@ -138,6 +138,17 @@ had already fixed both bugs.
   failing loudly here rather than silently three steps later.
 - Version comparison helpers (`parseVersion`, `compareVersions`,
   `isVersionAtLeast`, `isSupportedNpmVersion`) are exported and unit-tested.
+
+**December 30 recheck in [PR #4462](https://github.com/link-assistant/hive-mind/pull/4462).**
+[npm/cli#9740](https://github.com/npm/cli/pull/9740) shipped in
+[12.0.1](https://github.com/npm/cli/releases/tag/v12.0.1).
+Registry tarball listings for 11.21.3, 12.0.1 and 12.2.3 place sigstore in
+`package/node_modules/sigstore`, accessible from the bundled libnpmpublish.
+The 12.0.0 tarball places it under pacote and a separate workspace. The
+release job now accepts stable 12.x from 12.0.1 and stable 11.x from 11.5.1.
+It still uses npm 11 when replacement is needed. Revisit the fallback when
+all supported runners provide a verified compatible version. The packaging
+check did not publish a package or exercise OIDC.
 
 ### `scripts/publish-to-npm.mjs` — never report an unverified success
 
@@ -168,8 +179,8 @@ workflow right after the npm upgrade, in both publish jobs.
 - `tests/test-publish-failure-classifier-2028.mjs`
 - `tests/test-publish-to-npm-2028.mjs` — reproduces the exact false-positive
   (exit 0 + `packages failed to publish`) and asserts it is now caught.
-- `tests/test-setup-npm-2028.mjs` — asserts npm 12.x is rejected and npm 11 is
-  pinned.
+- `tests/test-setup-npm-2028.mjs` — checks the 12.0.0 exclusion, the released
+  fix and the npm 11 fallback.
 - `tests/test-sanitize-npm-userconfig-2028.mjs`
 
 All runners are mocked, so the tests never touch the network, npm, or git.

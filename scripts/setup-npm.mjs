@@ -3,19 +3,10 @@
 /**
  * Prepare npm for OIDC trusted publishing.
  *
- * npm trusted publishing (provenance) requires npm >= 11.5.1. Node.js 20.x/22.x
- * ships with npm 10.x, so the release runner must upgrade npm first.
- *
- * Why this pins npm@11 (issue #2028, CI run 29035249489):
- *   The previous version ran `npm install -g npm@latest`. At the time of the
- *   failure `npm@latest` was 12.0.0, which has a regression (npm/cli#9722):
- *   `npm publish --provenance` crashes with
- *   "Cannot find module 'sigstore'" (MODULE_NOT_FOUND) because the sigstore
- *   dependency is not bundled. That broke every provenance publish. Pinning to
- *   the npm 11 line keeps a version that supports trusted publishing AND is not
- *   affected by the npm 12 sigstore regression. We additionally validate that
- *   the installed version is >= 11.5.1 so a bad install fails loudly here rather
- *   than silently downstream.
+ * npm 11.5.1 introduced trusted publishing. Issue #2028 reproduced a
+ * missing sigstore dependency in 12.0.0 (npm/cli#9722). The packaging
+ * correction shipped in 12.0.1 (npm/cli#9740). Keep compatible installed
+ * versions, using the known working 11 line when setup is needed.
  *
  * Version helpers are ported from
  * link-foundation/js-ai-driven-development-pipeline-template.
@@ -30,6 +21,7 @@ import { spawn } from 'node:child_process';
 export const NPM_TARGET_MAJOR = 11;
 // Minimum npm version that supports OIDC trusted publishing / provenance.
 export const NPM_MIN_VERSION = '11.5.1';
+const stableVersion = /^v?(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u;
 
 /**
  * Parse a semver-ish version string into numeric components.
@@ -72,16 +64,14 @@ export function isVersionAtLeast(version, minimum) {
 
 /**
  * Whether an npm version supports OIDC trusted publishing and is free of the
- * npm 12 sigstore regression.
+ * npm 12.0.0 sigstore regression.
  * @param {string} version
  * @returns {boolean}
  */
 export function isSupportedNpmVersion(version) {
+  if (!stableVersion.test(version)) return false;
   const { major } = parseVersion(version);
-  // Reject npm 12.x (sigstore regression, npm/cli#9722) and anything below the
-  // minimum that supports provenance.
-  if (major >= 12) return false;
-  return isVersionAtLeast(version, NPM_MIN_VERSION);
+  return (major === 11 && isVersionAtLeast(version, NPM_MIN_VERSION)) || (major === 12 && isVersionAtLeast(version, '12.0.1'));
 }
 
 /**
@@ -116,7 +106,9 @@ export const runCommand = (command, args, { spawner = spawn } = {}) =>
  */
 export async function getNpmVersion(runner) {
   const result = await runner('npm', ['--version']);
-  return result.stdout.trim();
+  const version = result.stdout?.trim();
+  if (result.code !== 0 || !stableVersion.test(version)) throw new Error('Failed npm version probe (exit ' + result.code + ')');
+  return version;
 }
 
 /**
@@ -135,9 +127,8 @@ export async function setupNpm({ runner, logger = console }) {
     return { ok: true, version: currentVersion };
   }
 
-  // Pin to the npm 11 line. Do NOT use npm@latest — it can resolve to npm 12.x
-  // which has the sigstore provenance regression (npm/cli#9722).
-  logger.log(`Installing npm@${NPM_TARGET_MAJOR} (avoiding npm 12 sigstore regression)...`);
+  // Use the known compatible line if the runner needs a replacement.
+  logger.log(`Installing npm@${NPM_TARGET_MAJOR} (avoiding npm 12.0.0 sigstore regression)...`);
   const installResult = await runner('npm', ['install', '-g', `npm@${NPM_TARGET_MAJOR}`]);
   if (installResult.code !== 0) {
     const reason = `npm install -g npm@${NPM_TARGET_MAJOR} failed with exit code ${installResult.code}`;
@@ -149,7 +140,7 @@ export async function setupNpm({ runner, logger = console }) {
   logger.log(`Updated npm version: ${updatedVersion}`);
 
   if (!isSupportedNpmVersion(updatedVersion)) {
-    const reason = `Installed npm ${updatedVersion} is not a supported version for trusted publishing ` + `(need >= ${NPM_MIN_VERSION} and < 12.0.0). Aborting so the failure is visible here.`;
+    const reason = `Installed npm ${updatedVersion} is not a supported version for trusted publishing ` + `(need >= ${NPM_MIN_VERSION} on npm 11 or >= 12.0.1 on npm 12). Aborting so the failure is visible here.`;
     logger.error(reason);
     return { ok: false, reason, version: updatedVersion };
   }

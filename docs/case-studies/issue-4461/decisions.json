@@ -510,6 +510,16 @@
     "reason": "Mask the selected token before writing step outputs. Missing default and unavailable output files stop the credential step. Use the capability result separately from token presence for repository cleanup.",
     "test": "tests/optional-automation-2324.test.mjs"
   },
+  "scripts/sanitize-npm-userconfig.mjs": {
+    "digest": "533fa72bf68a64557380b470",
+    "reason": "Release cleanup treats only ENOENT as absent, rejects nonregular files, stages a private flushed replacement and validates unchanged input and final content. Read, write and cleanup failures block publication. Retire when supported runner versions no longer set always-auth.",
+    "test": "tests/issue-4461-release.test.mjs"
+  },
+  "scripts/setup-npm.mjs": {
+    "digest": "24256c361dfe8f310a7c3c1c",
+    "reason": "Release setup requires exit zero and one stable version before and after an install. Failed probes stop before mutation. Keep the npm 11 replacement for incompatible runners. npm/cli#9740 restored the sigstore dependency in 12.0.1. Tarball comparison, tested lines and retirement criteria are in issue-2028/README.md.",
+    "test": "tests/issue-4461-release.test.mjs"
+  },
   "scripts/simulate-fresh-merge.sh": {
     "digest": "b03ae67ecccebfd7dbb9aba7",
     "reason": "CI verifies the base ref, explicitly refreshes the tracking ref even without default fetch mappings and compares it with FETCH_HEAD. Git failures and missing ancestry after a merge stop the job. Only fetch uses the shared network retry.",

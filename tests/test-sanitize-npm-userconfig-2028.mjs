@@ -54,7 +54,7 @@ await test('sanitizeNpmUserConfig rewrites the file when an entry is removed', a
   const result = sanitizeNpmUserConfig({
     env: { NPM_CONFIG_USERCONFIG: '/fake/.npmrc' },
     exists: () => true,
-    reader: () => 'always-auth=true\n//registry.npmjs.org/:_authToken=x\n',
+    reader: () => written?.data ?? 'always-auth=true\n//registry.npmjs.org/:_authToken=x\n',
     writer: (path, data) => {
       written = { path, data };
     },

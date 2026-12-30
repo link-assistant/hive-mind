@@ -147,3 +147,42 @@ test('a lost publish reply is reconciled before a second upload', async () => {
   assert.equal(result.ok, true);
   assert.equal(writes, 1);
 });
+
+test('npm setup requires a successful, unambiguous version read before and after installation', async () => {
+  const { setupNpm } = await import('../scripts/setup-npm.mjs');
+  const logger = { log() {}, error() {} };
+  for (const result of [
+    { code: 1, stdout: '11.21.3' },
+    { code: 0, stdout: '11.5.1-rc.0' },
+    { code: 0, stdout: '11.21.3\n12.0.0' },
+    { code: 0, stdout: '11.21.3broken' },
+    { code: 0, stdout: '' },
+  ]) {
+    for (const initial of [[], [{ code: 0, stdout: '10.0.0' }, { code: 0 }]]) {
+      const calls = [...initial, result];
+      await assert.rejects(setupNpm({ runner: async () => calls.shift(), logger }), /npm version probe/u);
+      assert.equal(calls.length, 0);
+    }
+  }
+});
+
+test('npm user config is verified and cannot overwrite another file through a symlink', async t => {
+  const { sanitizeNpmUserConfig } = await import('../scripts/sanitize-npm-userconfig.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'npmrc-4461-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const npmrc = join(root, 'config');
+  const target = join(root, 'existing');
+  const data = 'always-auth=true\nregistry=https://example.invalid/\n';
+  const run = options => sanitizeNpmUserConfig({ env: { NPM_CONFIG_USERCONFIG: npmrc }, logger: { log() {} }, ...options });
+  await writeFile(target, data);
+  await symlink(target, npmrc);
+  assert.throws(() => run(), /regular file/u);
+  assert.equal(await readFile(target, 'utf8'), data);
+  await rm(npmrc);
+  await writeFile(npmrc, data);
+  assert.throws(() => run({ writer() {} }), /verification/u);
+  assert.equal(run().changed, true);
+  assert.equal(await readFile(npmrc, 'utf8'), 'registry=https://example.invalid/\n');
+  assert.equal(run().changed, false);
+  assert.deepEqual((await readdir(root)).sort(), ['config', 'existing']);
+});

@@ -64,3 +64,17 @@ test('incomplete additional meters and malformed balances cannot break the rest 
     assert.equal(hasDisplayableCodexLimits({ success: true, credits }), false);
   }
 });
+
+test('invalid or unavailable metadata cannot revive live credentials, invent a price, or publish private budget data', async () => {
+  const { previousSamples } = await import('../src/lib/limits/sample-health.mjs');
+  const { shouldPublishBudgetStats } = await import('../src/lib/limits/budget-stats-policy.mjs');
+  const { getCodexMonthlyPlanUsd, getClaudeMonthlyPlanUsd } = await import('../src/lib/limits/plan-size.mjs');
+  const { calculateTimePassedPercentage } = await import('../src/lib/limits/window-format.mjs');
+  assert.deepEqual(previousSamples('{'), {});
+  assert.deepEqual(previousSamples('{"providerHistory":{"codex":[{"checkedAt":"yesterday"}]}}'), {});
+  for (const argv of [null, {}, { tokensBudgetStats: true }, { attachLogs: true }]) assert.equal(shouldPublishBudgetStats(argv), false);
+  assert.equal(shouldPublishBudgetStats({ 'tokens-budget-stats': true, 'attach-logs': true }), true);
+  assert.equal(getCodexMonthlyPlanUsd('unrecognized', 'pro'), null);
+  assert.equal(getClaudeMonthlyPlanUsd({ planType: 'unrecognized', hasSessionWindow: false, weeklyPercentage: 4 }), null);
+  assert.equal(calculateTimePassedPercentage('not-a-time', 5), null);
+});

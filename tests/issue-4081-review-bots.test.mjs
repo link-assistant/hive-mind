@@ -292,13 +292,13 @@ test('review gate: bounded wait, restart reasons and the start-up description', 
   assert.equal(createReviewGate({ options: resolveReviewGateOptions({ reviewBots: 'none' }) }).describeReviewBots(), 'none (--review-bots none)');
 });
 
-test('review gate: unreadable activity fails open, and --review-bots none reads nothing', async () => {
+test('review gate: unreadable activity is unknown, and --review-bots none reads nothing', async () => {
   const logs = [];
   const broken = createReviewGate({ owner: OWNER, repo: REPO, prNumber: PR, commandRunner: gateGitHub({ fail: true }), options: resolveReviewGateOptions({ reviewBotsWaitMinutes: 15 }), log: async message => logs.push(message) });
   const state = await broken.checkReviewBots();
   assert.equal(state.ok, false);
   assert.deepEqual(state.pending, []);
-  assert.match(logs.join('\n'), /not waiting for them/);
+  assert.match(logs.join('\n'), /status is unknown/);
   const off = createReviewGate({ owner: OWNER, repo: REPO, prNumber: PR, commandRunner: async () => assert.fail('no read with --review-bots none'), options: resolveReviewGateOptions({ reviewBots: 'none' }) });
   assert.deepEqual((await off.checkReviewBots()).pending, []);
   assert.equal(resolveReviewGateOptions({}).reviewBotsWaitMinutes, 0, 'direct callers do not wait unless asked');

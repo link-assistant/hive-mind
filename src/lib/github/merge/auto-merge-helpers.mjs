@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { networkFailure } from '../../network/policy.mjs';
 import { supersededFailures } from '../../../ci-state/lib/provider.mjs';
 import { pullUrlFor as hostingPullUrl } from '../../git-hosting/context.mjs';
 import { currentHost, conversationPath } from '../../git-hosting/context.mjs';
@@ -307,42 +308,37 @@ export const checkForNonBotComments = async (owner, repo, prNumber, issueNumber,
       return comments;
     };
 
-    // Fetch PR conversation comments
-    const prCommentsResult = await commandRunner`gh api ${conversationPath(owner, repo, prNumber)} --paginate`;
-    let prComments = [];
-    if (prCommentsResult.code === 0 && prCommentsResult.stdout?.toString()) {
-      prComments = markReviewBotFeedback('issue_comment', JSON.parse(prCommentsResult.stdout.toString() || '[]'));
-    }
-
-    // Fetch PR review comments (inline code comments)
-    const prReviewCommentsResult = await commandRunner`gh api repos/${owner}/${repo}/pulls/${prNumber}/comments --paginate`;
-    let prReviewComments = [];
-    if (prReviewCommentsResult.code === 0 && prReviewCommentsResult.stdout?.toString()) {
-      prReviewComments = markReviewBotFeedback('review_comment', JSON.parse(prReviewCommentsResult.stdout.toString() || '[]'));
-    }
-
-    // Fetch issue comments if we have an issue number
-    let issueComments = [];
-    if (issueNumber && (issueNumber !== prNumber || currentHost().name !== 'github')) {
-      const issueCommentsResult = await commandRunner`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate`;
-      if (issueCommentsResult.code === 0 && issueCommentsResult.stdout?.toString()) {
-        issueComments = JSON.parse(issueCommentsResult.stdout.toString() || '[]');
+    const failures = [];
+    async function read(source, request) {
+      try {
+        const result = await request();
+        if (result?.code !== 0) {
+          failures.push(networkFailure({ message: result?.stderr?.toString() }, { cli: true, stage: source }));
+          return [];
+        }
+        const rows = JSON.parse(result.stdout?.toString());
+        if (!Array.isArray(rows)) throw new SyntaxError('Invalid response');
+        return rows.filter(row => {
+          const review = source === 'reviews';
+          // GitLab returns current approvals without a submission event.
+          // Bitbucket identifies the participant instead of a review object.
+          if (review && currentHost().name !== 'github' && row?.user && row.state === 'APPROVED' && !row.body) return false;
+          if (review && currentHost().name === 'bitbucket' && !row?.id && row?.user?.uuid) row.id = `participant:${row.user.uuid}:${row.submitted_at}`;
+          const pending = review && ['PENDING', 'DISMISSED'].includes(row?.state);
+          const date = review ? row?.submitted_at : row?.created_at;
+          if (row?.id && (pending || (Number.isFinite(Date.parse(date)) && (review ? typeof row.state === 'string' : typeof row.body === 'string')))) return true;
+          if (failures.at(-1)?.stage !== source) failures.push({ stage: source, code: 'invalid-response' });
+          return false;
+        });
+      } catch (error) {
+        failures.push(error instanceof SyntaxError ? { stage: source, code: 'invalid-response' } : networkFailure(error, { cli: true, stage: source }));
+        return [];
       }
     }
-
-    // Issue #4082 (cases 1, 3): a submitted review (BLOCK / changes needed)
-    // lives in pulls/N/reviews, which this check never read, so a review
-    // posted after "Ready to merge" needed a manual restart. Its own failure
-    // must not hide the comments read above.
-    let reviews = [];
-    try {
-      const reviewsResult = await commandRunner`gh api repos/${owner}/${repo}/pulls/${prNumber}/reviews --paginate`;
-      if (reviewsResult.code === 0 && reviewsResult.stdout?.toString()) {
-        reviews = reviewsAsFeedbackComments(JSON.parse(reviewsResult.stdout.toString() || '[]'), isBot, isReviewBot);
-      }
-    } catch (reviewsError) {
-      if (verbose) console.log(`[VERBOSE] Could not read pull request reviews: ${reviewsError.message}`);
-    }
+    const prComments = markReviewBotFeedback('issue_comment', await read('conversation', () => commandRunner`gh api ${conversationPath(owner, repo, prNumber)} --paginate`));
+    const prReviewComments = markReviewBotFeedback('review_comment', await read('inline', () => commandRunner`gh api repos/${owner}/${repo}/pulls/${prNumber}/comments --paginate`));
+    const issueComments = issueNumber && (issueNumber !== prNumber || currentHost().name !== 'github') ? await read('issue', () => commandRunner`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate`) : [];
+    const reviews = reviewsAsFeedbackComments(await read('reviews', () => commandRunner`gh api repos/${owner}/${repo}/pulls/${prNumber}/reviews --paginate`), isBot, isReviewBot);
 
     // Combine all comments
     const allComments = [...prComments, ...prReviewComments, ...issueComments, ...reviews];
@@ -379,6 +375,7 @@ export const checkForNonBotComments = async (owner, repo, prNumber, issueNumber,
     return {
       hasNewComments: newNonBotComments.length > 0,
       comments: newNonBotComments,
+      ...(failures.length ? { incomplete: true, failures } : {}),
     };
   } catch (error) {
     reportError(error, {
@@ -388,7 +385,7 @@ export const checkForNonBotComments = async (owner, repo, prNumber, issueNumber,
       prNumber,
       operation: 'fetch_comments',
     });
-    return { hasNewComments: false, comments: [] };
+    return { hasNewComments: false, comments: [], incomplete: true, failures: [networkFailure(error, { stage: 'feedback' })] };
   }
 };
 

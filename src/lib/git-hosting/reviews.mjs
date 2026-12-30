@@ -40,22 +40,14 @@ export async function reviewActivity(p, target) {
   const pr = await p.getPullRequest(target);
   const comments = (await p.comments(target)).map(row => ({ ...row, login: row.author?.login }));
   const activity = { headSha: pr.headRefOid, headCommittedAt: null, timelineEvents: [], comments, reviews: [], reactions: [] };
-  if (pr.headRefOid) {
-    const source = p.path({ owner: pr.headRepositoryOwner.login, repo: pr.headRepository.name });
-    try {
-      const commit = await p.client.request(source + (p.gl ? '/repository/commits/' : '/commit/') + encodeURIComponent(pr.headRefOid));
-      activity.headCommittedAt = commit.committed_date || commit.date;
-    } catch {
-      // Private or deleted fork. Use the caller's session anchor.
-    }
-  }
+  if (!pr.headRefOid) throw new Error('Missing review head');
+  const source = p.path({ owner: pr.headRepositoryOwner.login, repo: pr.headRepository.name });
+  const commit = await p.client.request(source + (p.gl ? '/repository/commits/' : '/commit/') + encodeURIComponent(pr.headRefOid));
+  activity.headCommittedAt = commit.committed_date || commit.date;
+  if (!Number.isFinite(Date.parse(activity.headCommittedAt))) throw new Error('Missing commit date');
   if (p.gl) {
-    try {
-      const awards = await p.client.list(p.route(target) + '/award_emoji');
-      activity.reactions = awards.map(row => ({ login: row.user?.username, content: row.name === 'thumbsup' ? '+1' : row.name, createdAt: row.created_at }));
-    } catch {
-      // Award visibility is independent of discussion visibility.
-    }
+    const awards = await p.client.list(p.route(target) + '/award_emoji');
+    activity.reactions = awards.map(row => ({ login: row.user?.username, content: row.name === 'thumbsup' ? '+1' : row.name, createdAt: row.created_at }));
   } else {
     activity.reviews = (pr.participants || []).filter(row => row.approved || row.state === 'changes_requested').map(row => ({ login: user(row.user)?.login, state: row.approved ? 'APPROVED' : 'CHANGES_REQUESTED', submittedAt: row.participated_on }));
   }

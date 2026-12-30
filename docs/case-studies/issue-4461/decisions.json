@@ -914,6 +914,11 @@
     "reason": "Display defaults must never turn unknown pull state, local identity or missing descriptions into absence. Keep explicit null descriptions valid.",
     "test": "tests/issue-4439-discovery.test.mjs"
   },
+  "src/lib/git-hosting/reviews.mjs": {
+    "digest": "9b00bcc09edbe10bc17446a8",
+    "reason": "Do not infer review completion from missing commit dates or unavailable GitLab awards. Preserve provider-specific reviews and approval snapshots. Propagate failed history requests so callers can defer edits and link repair.",
+    "test": "tests/issue-4461-review-reads.test.mjs"
+  },
   "src/lib/git-hosting/routing.mjs": {
     "digest": "cece14591bc9daab1900517a",
     "reason": "Keep native gh fallback detection and validate provider project paths before direct Git transfers. Stream stderr for counters and empty remotes.",
@@ -1046,9 +1051,14 @@
     "test": "tests/issue-3723-codex-evidence.test.mjs"
   },
   "src/lib/github/merge/auto-merge-helpers.mjs": {
-    "digest": "ff61ab02e234ea8a1d7c9077",
-    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression.",
-    "test": "tests/issue-4258-merge-blockers.test.mjs"
+    "digest": "efc49bbfbda2b8095885885e",
+    "reason": "Preserve independent feedback and sanitized causes on failed or malformed pages. GitLab approvals do not represent dated feedback events. Bound runner waits and distinguish capacity errors as covered by issue-4258-merge-blockers.",
+    "test": "tests/issue-4461-review-reads.test.mjs"
+  },
+  "src/lib/github/merge/auto-merge-review-gate.mjs": {
+    "digest": "2a94a112ce6c81b84b5d192e",
+    "reason": "Disabled checks explicitly succeed. Incomplete checks keep their unknown result, preventing a readiness decision while allowing recovery on the next read.",
+    "test": "tests/issue-4461-review-reads.test.mjs"
   },
   "src/lib/github/merge/auto-merge-stuck-ci.mjs": {
     "digest": "71941540488cb1787e5979e7",
@@ -1056,9 +1066,9 @@
     "test": "tests/issue-4258-merge-blockers.test.mjs"
   },
   "src/lib/github/merge/auto-merge.mjs": {
-    "digest": "5f41db7f9eee8099f581ad13",
-    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression.",
-    "test": "tests/issue-4258-merge-blockers.test.mjs"
+    "digest": "1714d4899f2aa680ffc05ffb",
+    "reason": "Preserve the feedback cutoff across incomplete polls. Stop with unknown readiness after three attempts. Continue bounding CI waits and surfacing runner errors as covered by issue-4258-merge-blockers.",
+    "test": "tests/issue-4461-review-reads.test.mjs"
   },
   "src/lib/github/merge/merge-prerequisites.mjs": {
     "digest": "b7e9718b2f0d0e789d424e2e",
@@ -1115,6 +1125,16 @@
     "reason": "Keep the existing guidance for a fork of a fork. Validate the checkout root and HEAD after the bounded transfer and preserve partial work on cancellation or interruption.",
     "localPolicy": true,
     "test": "tests/issue-4461-checkout.test.mjs"
+  },
+  "src/lib/github/reviews/review-bots.mjs": {
+    "digest": "3c661d66ee8a2501d3452b9d",
+    "reason": "A missing or mismatched head, partial GraphQL response or unreadable reaction list leaves review status unknown. Keep configured exclusions and avoid exposing raw provider diagnostics in the gate.",
+    "test": "tests/issue-4461-review-reads.test.mjs"
+  },
+  "src/lib/github/reviews/review-threads.mjs": {
+    "digest": "6697f6af441abdb0ef87d4f7",
+    "reason": "Require thread identity, resolution state, first comment and complete pagination. Stop on malformed data, GraphQL errors, repeated cursors or the page cap without certifying an empty list.",
+    "test": "tests/issue-4461-review-reads.test.mjs"
   },
   "src/lib/github/solve/escalate.mjs": {
     "digest": "883d0146279d6cb665f2b13d",

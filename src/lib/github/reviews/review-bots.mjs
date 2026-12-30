@@ -146,15 +146,17 @@ export const fetchReviewBotActivity = async ({ owner, repo, prNumber, commandRun
   const pr = data?.data?.repository?.pullRequest;
   if (!pr) return { ok: false, error: data?.errors?.[0]?.message || 'no pullRequest in the GraphQL answer' };
 
-  let reactions = [];
+  const headCommit = pr.commits?.nodes?.[0]?.commit;
+  if (data.errors?.length || !pr.headRefOid || headCommit?.oid !== pr.headRefOid || toTime(headCommit.committedDate) === null || [pr.timelineItems, pr.comments, pr.reviews].some(connection => !Array.isArray(connection?.nodes) || connection.nodes.some(node => !node))) return { ok: false, error: 'Incomplete review activity or mismatched head' };
+  let reactions;
   try {
-    const reactionsResult = await commandRunner`gh api repos/${owner}/${repo}/issues/${prNumber}/reactions --paginate`;
-    if (reactionsResult?.code === 0) reactions = JSON.parse(reactionsResult.stdout.toString() || '[]');
+    const result = await commandRunner`gh api repos/${owner}/${repo}/issues/${prNumber}/reactions --paginate`;
+    if (result?.code !== 0) return { ok: false, error: 'Could not read review reactions' };
+    reactions = JSON.parse(result.stdout.toString());
+    if (!Array.isArray(reactions) || reactions.some(row => !row?.content || toTime(row.created_at) === null)) return { ok: false, error: 'Incomplete review reactions' };
   } catch {
-    // Reactions only refine the picture (👀 while running, 👍 when clean).
+    return { ok: false, error: 'Could not read review reactions' };
   }
-
-  const headCommit = pr.commits?.nodes?.[0]?.commit || null;
   return {
     ok: true,
     activity: {

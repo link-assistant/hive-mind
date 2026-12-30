@@ -85,7 +85,7 @@ export const createReviewGate = ({ owner, repo, prNumber, issueNumber, commandRu
       if (!options.threadsEnabled) return { ok: true, all: [], fresh: [], alreadyReported: [] };
       const result = await fetchUnresolvedReviewThreads({ owner, repo, prNumber, commandRunner });
       if (!result.ok) {
-        await log(formatAligned('⚠️', 'Review threads:', `could not be read (${result.error}); not holding the pull request back`, 2), { level: 'warning' });
+        await log(formatAligned('⚠️', 'Review threads:', `could not be read. Review status is unknown`, 2), { level: 'warning' });
         return { ok: false, all: [], fresh: [], alreadyReported: [] };
       }
       const { fresh, alreadyReported } = tracker.split(result.threads);
@@ -111,7 +111,7 @@ export const createReviewGate = ({ owner, repo, prNumber, issueNumber, commandRu
       if (reviewBots.length === 0) return none;
       const result = await fetchReviewBotActivity({ owner, repo, prNumber, commandRunner });
       if (!result.ok) {
-        await log(formatAligned('⚠️', 'Review bots:', `activity could not be read (${result.error}); not waiting for them`, 2), { level: 'warning' });
+        await log(formatAligned('⚠️', 'Review bots:', `activity could not be read. Review status is unknown`, 2), { level: 'warning' });
         return { ...none, ok: false };
       }
       const waitMinutes = options.reviewBotsWaitMinutes || 0;
@@ -240,3 +240,6 @@ export default {
   buildReadyForReviewBlockedComment,
   createReviewGate,
 };
+
+// Disabled checks explicitly return ok. A failed read never confirms absence.
+export const reviewReadsComplete = (feedback, threads, bots) => !feedback.incomplete && threads.ok === true && bots.ok === true;

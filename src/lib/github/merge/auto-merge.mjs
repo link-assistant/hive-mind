@@ -64,7 +64,7 @@ const { buildCiFailureGuidance, buildPreExistingCiFeedback, detectPreExistingCiF
 const { buildEmptyPullRequestBlocker, getPullRequestChangeStats } = await import('../pulls/pull-request-changes.mjs');
 const { getPullRequestLeftInDraft } = await import('../pulls/pr-draft-state.mjs');
 const { appendIssueClosingSection, formatIssueClosingReport, issueClosingOptions } = await import('../issues/post-merge-issue-closing.mjs');
-const { createReviewGate, resolveReviewGateOptions } = await import('./auto-merge-review-gate.mjs');
+const { createReviewGate, resolveReviewGateOptions, reviewReadsComplete } = await import('./auto-merge-review-gate.mjs');
 const { buildReadyCiLine, createReadyCommentState, postReadyStatusComment, resetReadyCommentState } = await import('./auto-merge-ready-comment.mjs');
 const shouldDeleteBranchAfterMerge = argv => argv.autoDeleteBranchOnMerge || argv.deleteBranchAfterMerge || false;
 
@@ -120,6 +120,7 @@ const runWatchLoop = async (params, watch) => {
   // we silently restored "ready for review" on a pull request left as a draft.
   // Mutable on purpose: the guard helpers update it in place.
   const guardState = { consecutiveMergeFailures: 0, draftSelfHealCount: 0 };
+  let incompleteReviewReads = 0;
   const reviewGate = createReviewGate({ owner, repo, prNumber, issueNumber, commandRunner: quietProbe($), options: resolveReviewGateOptions(argv), log, formatAligned });
 
   await log('');
@@ -295,7 +296,7 @@ const runWatchLoop = async (params, watch) => {
       // Check for new comments from non-bot users. At this point the AI tool
       // is not executing, so same-account non-tool comments can be trusted as
       // human feedback while known tool comments remain filtered by markers/IDs.
-      const { hasNewComments, comments } = await checkForNonBotComments(owner, repo, prNumber, issueNumber, lastCheckTime, argv.verbose, quietProbe($), { trustAuthenticatedUserComments: true, reviewBots: reviewGate.options.reviewBots, countReviewBotInlineComments: !reviewGate.options.threadsEnabled }); // Issue #4081: review apps' findings count; CI bots stay ignored
+      const feedbackRead = await checkForNonBotComments(owner, repo, prNumber, issueNumber, lastCheckTime, argv.verbose, quietProbe($), { trustAuthenticatedUserComments: true, reviewBots: reviewGate.options.reviewBots, countReviewBotInlineComments: !reviewGate.options.threadsEnabled }); // Issue #4081: review apps' findings count; CI bots stay ignored
       // Issue #2007: Detect issue title/description edits (user-owned feedback
       // surfaces) so the fallback resumes the AI with them. The first iteration
       // seeds the baseline and never reports a change.
@@ -304,6 +305,18 @@ const runWatchLoop = async (params, watch) => {
       const hasNewReviewThreads = threadState.fresh.length > 0;
       // Issue #4081: review apps still reviewing the head commit, and findings their summaries report.
       const botState = await reviewGate.checkReviewBots();
+      // Keep the feedback cutoff until all enabled sources have answered.
+      if (!reviewReadsComplete(feedbackRead, threadState, botState)) {
+        reviewGate.resetReviewWindow();
+        const missing = [...(feedbackRead.failures || []).map(item => item.stage + ' (' + item.code + ')'), ...(!threadState.ok ? ['threads'] : []), ...(!botState.ok ? ['review activity'] : [])];
+        const message = 'Merge readiness is unknown. Could not verify ' + missing.join(', ') + '.';
+        if (++incompleteReviewReads >= 3) return await stopWatch('review_status_unavailable', message);
+        await log(message + ' Retrying without advancing the feedback cutoff.', { level: 'warning' });
+        await interruptibleSleep(currentBackoffSeconds * 1000);
+        continue;
+      }
+      incompleteReviewReads = 0;
+      const { hasNewComments, comments } = feedbackRead;
       const hasNewReviewBotFindings = botState.fresh.length > 0;
       const metadataCheck = await checkForIssueMetadataChanges(owner, repo, issueNumber, issueMetadataSnapshot, argv.verbose, quietProbe($), { pullRequestNumber: prNumber });
       issueMetadataSnapshot = metadataCheck.snapshot || issueMetadataSnapshot;

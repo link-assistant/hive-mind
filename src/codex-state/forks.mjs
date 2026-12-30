@@ -1,3 +1,5 @@
+import { historyDiagnosis, startupCode } from '../lib/cli/tasks/launch-failure.mjs';
+import { mergeGeneration } from './maintenance/generation.mjs';
 import { settle } from './settlement.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -19,52 +21,65 @@ export function taskDatabaseDirectory(sqlite, sessionId, env) {
   return mode === 'shared' || !sessionId ? sqlite : forkPaths(sqlite, sessionId).work;
 }
 
-export async function prepareTaskDatabases({ sqlite, sessionId, env = process.env, warn = console.warn, worker }) {
-  const options = { warn, verbose: env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' };
+export async function prepareTaskDatabases({ sqlite, sessionId, env = process.env, warn = console.warn, worker, signal }) {
+  const options = { warn, signal, verbose: env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' };
   const directory = taskDatabaseDirectory(sqlite, sessionId, env);
   if (directory === sqlite) {
     await ensureCodexHistory(sqlite, options);
     return sqlite;
   }
   const { root, baseline, work } = forkPaths(sqlite, sessionId);
-  await withCodexStorage(sqlite, async ({ lockFd }) => {
-    await runMaintenance({ operation: 'prepare', sqlite, root, baseline, work, sessionId, verbose: options.verbose }, lockFd, warn, { worker });
-  });
+  await withCodexStorage(
+    sqlite,
+    async ({ lockFd }) => {
+      await runMaintenance({ operation: 'prepare', sqlite, root, baseline, work, sessionId, verbose: options.verbose }, lockFd, warn, { worker, signal });
+    },
+    { signal }
+  );
   return work;
 }
 
-export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, deferCleanup, verifyWriter, warn = console.warn, verbose = process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' }) {
+export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, deferCleanup, verifyWriter, signal, warn = console.warn, verbose = process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' }) {
   const { root, baseline, work } = forkPaths(sqlite, sessionId);
   const exists = () =>
     fs.lstat(root).catch(error => {
       if (error.code !== 'ENOENT') throw error;
     });
-  if (!(await exists())) return false;
-  return withCodexStorage(sqlite, async ({ lockFd, assertCurrent }) => {
-    const fork = await exists();
-    if (!fork) return false;
-    for (const directory of [baseline, work]) {
-      if ((await fs.realpath(directory)) !== directory || !(await fs.lstat(directory)).isDirectory()) throw new Error('Unsafe Codex SQLite fork.');
-    }
-    // A poll may have waited for a different maintenance operation. Recheck
-    // ownership under the lock before opening either database for a merge.
-    if (verifyWriter && !(await verifyWriter(fork))) throw new Error('Codex fork ownership changed while waiting for the history lock.');
-    await runMaintenance({ operation: 'merge', sqlite, root, baseline, work, sessionId, verbose }, lockFd, warn);
-    await assertCurrent();
-    if ((await fs.readdir(work)).some(name => name.startsWith('.quarantine-'))) warn(`Retaining ${root} for recovery of quarantined history.`);
-    else if (!retain) {
-      const remove = () => fs.rm(root, { recursive: true, force: true });
-      if (deferCleanup) {
-        deferCleanup(() =>
-          withCodexStorage(sqlite, async () => {
-            const current = await exists();
-            if (current?.ino === fork.ino && current.dev === fork.dev) await remove();
-          })
-        );
-      } else await remove();
-    }
-    return true;
-  });
+  const original = await exists();
+  if (!original) return false;
+  return withCodexStorage(
+    sqlite,
+    async ({ lockFd, assertCurrent }) => {
+      const fork = await exists();
+      if (!fork) return false;
+      if (fork.ino !== original.ino || fork.dev !== original.dev) throw new Error('Codex fork replaced during admission');
+      for (const directory of [baseline, work]) {
+        if ((await fs.realpath(directory)) !== directory || !(await fs.lstat(directory)).isDirectory()) throw new Error('Unsafe Codex SQLite fork.');
+      }
+      // A poll may have waited for a different maintenance operation. Recheck
+      // ownership under the lock before opening either database for a merge.
+      if (verifyWriter && !(await verifyWriter(fork))) throw new Error('Codex fork ownership changed while waiting for the history lock.');
+      await mergeGeneration({ root, baseline, work, sqlite }, () => runMaintenance({ operation: 'merge', sqlite, root, baseline, work, sessionId, verbose }, lockFd, warn, { signal }));
+      await assertCurrent();
+      if ((await fs.readdir(work)).some(name => name.startsWith('.quarantine-'))) warn(`Retaining ${root} for recovery of quarantined history.`);
+      else if (!retain) {
+        const remove = () => fs.rm(root, { recursive: true, force: true });
+        if (deferCleanup) {
+          deferCleanup(() =>
+            mergeTaskDatabases({
+              sqlite,
+              sessionId,
+              warn,
+              verbose,
+              verifyWriter: async current => current.ino === fork.ino && current.dev === fork.dev && (!verifyWriter || (await verifyWriter(current))),
+            })
+          );
+        } else await remove();
+      }
+      return true;
+    },
+    { signal }
+  );
 }
 
 export async function finishCodexTask({ sessionId, homeDir = os.homedir(), retain, deferCleanup, verbose }) {
@@ -82,7 +97,7 @@ export async function finishCodexTask({ sessionId, homeDir = os.homedir(), retai
       original = original.replace(/-resume-\d+$/u, '');
     }
   } catch (error) {
-    console.error(`Codex SQLite merge failed for ${sessionId}. The fork was retained. Stop writers and retry the merge. ${error.message}`);
+    console.error(`Codex SQLite merge failed for ${sessionId}. The fork was retained. Stop writers and retry the merge. ${historyDiagnosis(error)} ${startupCode(error.code)} ${error.message}`);
     return false;
   }
 }

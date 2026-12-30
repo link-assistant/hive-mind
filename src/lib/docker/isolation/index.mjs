@@ -1,5 +1,5 @@
 import { containerEvidencePending, retentionWarning } from '../../github/logs/retention.mjs';
-import { gateDiagnosis } from '../../cli/tasks/launch-failure.mjs';
+import { historyDiagnosis, gateDiagnosis } from '../../cli/tasks/launch-failure.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { listRunningDockerNames, checkDockerContainerRunning, getDockerContainerWritableLayerSize } from './inventory.mjs';
 export { listDockerWork, listRunningDockerNames, checkDockerContainerRunning, checkDockerContainerExists, parseDockerContainerWritableLayerSizeOutput, getDockerContainerWritableLayerSize } from './inventory.mjs';
@@ -530,7 +530,7 @@ export async function executeWithIsolation(command, args, options = {}) {
     // shared with the task; make sure the directories exist on the host and say
     // so when the credential file does not.
     try {
-      const prepared = await prepareDockerIsolationHostPaths({ tool: effectiveOptions.tool, homeDir: effectiveOptions.homeDir || os.homedir(), env: effectiveOptions.env, useRouter: Boolean(router), sessionId, onStage: prepareMark });
+      const prepared = await prepareDockerIsolationHostPaths({ tool: effectiveOptions.tool, homeDir: effectiveOptions.homeDir || os.homedir(), env: effectiveOptions.env, useRouter: Boolean(router), sessionId, signal: options.signal, onStage: prepareMark });
       preparedHostPaths = prepared;
       if (['solve', 'fix', 'task'].includes(command)) {
         effectiveOptions.solveLockMount = await (await import('../../../recovery/ownership.mjs')).solveLockMount(effectiveOptions.homeDir);
@@ -551,7 +551,7 @@ export async function executeWithIsolation(command, args, options = {}) {
       const cleaned = await cleanupFailedLaunch({ ...resources, prepared: preparedHostPaths });
       prepareMark('cleanup');
       // Authority errors name paths and the operator action, never credential contents.
-      return failLaunch(error?.name === 'ClaudeAuthAuthorityError' ? error.message : 'Shared tool storage preparation failed. Verify persisted authentication/history backing and Docker support for selected native storage before retrying.', { preparation: preparationFailure(failedStage, error, await reconciled(cleaned)) });
+      return failLaunch(error?.name === 'ClaudeAuthAuthorityError' ? error.message : historyDiagnosis(error) || 'Shared tool storage preparation failed. Verify persisted authentication/history backing and Docker support for selected native storage before retrying.', { preparation: preparationFailure(failedStage, error, await reconciled(cleaned)) });
     }
   }
   let dockerStart;

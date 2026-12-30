@@ -153,7 +153,8 @@ test('an exclusive SQLite writer blocks Codex preparation without losing history
       assert.deepEqual(stages, ['projection', 'native-auth', 'tool-data', 'history', 'codex-state', 'operator-auth', 'rollout-aliases', 'sqlite-fork']);
       assert.equal(error.errcode, 5);
       const failure = preparationFailure(error.preparationStage, error, true);
-      assert.deepEqual(failure, { stage: 'sqlite-fork', code: 'SQLITE_BUSY', retryable: true, cleanup: 'verified' });
+      assert.ok(failure.elapsedMs >= failure.queueMs && failure.queueMs >= 0);
+      assert.deepEqual(failure, { lock: 'history.lock', category: 'contention', queueMs: failure.queueMs, elapsedMs: failure.elapsedMs, stage: 'sqlite-fork', code: 'SQLITE_BUSY', retryable: true, cleanup: 'verified' });
       assert.equal(preparationFailure(error.preparationStage, error, false).retryable, false);
       const [row] = joinHistory([], [{ sessionName: 'attempt', reason: `Stage ${failure.stage} (${failure.code}), cleanup verified, retryable true.` }]);
       assert.equal(row.code, 'SQLITE_BUSY');
@@ -244,7 +245,7 @@ test('incomplete SQLite fork cleanup preserves the copy error and blocks retry',
   await assert.rejects(prepareDockerIsolationHostPaths({ tool: 'codex', homeDir, sessionId: 'attempt', env: {}, databaseWorker }), error => {
     assert.equal(error.code, 'EBUSY');
     assert.equal(error.cleanupFailed, true);
-    assert.deepEqual(preparationFailure(error.preparationStage, error, true), { stage: 'sqlite-fork', code: 'EBUSY', retryable: false, cleanup: 'unconfirmed' });
+    assert.deepEqual(preparationFailure(error.preparationStage, error, true), { lock: 'history.lock', category: 'contention', queueMs: error.queueMs, elapsedMs: error.elapsedMs, stage: 'sqlite-fork', code: 'EBUSY', retryable: false, cleanup: 'unconfirmed' });
     return true;
   });
 });

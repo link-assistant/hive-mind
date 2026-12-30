@@ -1,4 +1,4 @@
-import { startupEvidence } from '../cli/tasks/launch-failure.mjs';
+import { historyDiagnosis, startupEvidence } from '../cli/tasks/launch-failure.mjs';
 
 // Validate both the originating preparation result and its persisted projection.
 // Older histories record the operator-auth readlink race without its syscall.
@@ -10,7 +10,7 @@ function retryable(stage, code) {
 }
 
 function knownAttempt(value) {
-  const match = typeof value === 'string' && /^([a-z-]+) \(([A-Z_]+)\)$/.exec(value);
+  const match = typeof value === 'string' && /^([a-z-]+) \(([A-Z_]+)\)(?: Codex SQLite history\.lock (?:contention|storage|maintenance) queueMs=\d{1,16} elapsedMs=\d{1,16}\.)?$/.exec(value);
   return match && retryable(match[1], match[2]);
 }
 
@@ -20,7 +20,8 @@ export function recordPreparation(item, preparation) {
   if (!Array.isArray(history) || history.length > 5 || ![...history].every(knownAttempt)) return { retry: false, history: [] };
   const { stage, code, syscall } = failure ?? {};
   const retry = failure?.retryable && failure.cleanup === 'verified' && retryable(stage, code) && (code !== 'EINVAL' || syscall === 'readlink');
-  item.launchHistory = [...history, stage ? stage + ' (' + code + ')' : 'unknown'];
+  const detail = historyDiagnosis(failure);
+  item.launchHistory = [...history, stage ? stage + ' (' + code + ')' + (detail ? ' ' + detail : '') : 'unknown'];
   return { retry: retry === true && history.length < 5, history: item.launchHistory };
 }
 
@@ -30,7 +31,7 @@ export function launchRetryReason({ launchHistory, nextAttemptAt }, now = Date.n
   if (!Array.isArray(launchHistory) || !launchHistory.length || launchHistory.length > 5 || !Number.isSafeInteger(nextAttemptAt) || !(nextAttemptAt > now)) return undefined;
   const deadline = new Date(nextAttemptAt);
   if (![...launchHistory].every(knownAttempt) || !Number.isFinite(deadline.getTime())) return undefined;
-  return `${launchHistory.at(-1)}. Retry ${launchHistory.length}/5 at ${deadline.toISOString()}`;
+  return `${launchHistory.at(-1).replace(/\.$/, '')}. Retry ${launchHistory.length}/5 at ${deadline.toISOString()}`;
 }
 
 // Validate even expired retries so a corrupt deadline cannot bypass the

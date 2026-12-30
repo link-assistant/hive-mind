@@ -12,7 +12,9 @@ export function runMaintenance(request, lockFd, warn, { signal, worker = new URL
       execArgv: ['--max-old-space-size=64'],
       env: { PATH: '/usr/bin:/bin', UV_THREADPOOL_SIZE: '1' },
       signal,
-      timeout: 300_000,
+      // Heavy turn metadata can legitimately exceed five minutes. The
+      // worker deadline is separate from queue admission.
+      timeout: ['prepare', 'merge', 'history'].includes(request.operation) ? 1_800_000 : 300_000,
       killSignal: 'SIGKILL',
     });
     let failure;

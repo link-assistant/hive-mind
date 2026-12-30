@@ -36,7 +36,7 @@ function safeLockFile(info) {
  * lock after the tiny child exits. Parent death closes it in the kernel. Both
  * GNU and BusyBox flock support this FD form; no PID/mtime stale-lock heuristic.
  */
-async function acquire(handle, waitMs, signal) {
+export async function lockDescriptor(handle, waitMs, signal) {
   const deadline = AbortSignal.timeout(waitMs);
   const signals = [deadline, ...(signal ? [signal] : [])];
   const child = spawn('flock', ['-x', '3'], { env: { PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'ignore', 'ignore', handle.fd], signal: AbortSignal.any(signals) });
@@ -46,6 +46,7 @@ async function acquire(handle, waitMs, signal) {
   });
   const code = await new Promise(resolve => child.once('close', resolve));
   if (failure?.name === 'AbortError' && deadline.aborted && !signal?.aborted) throw Object.assign(refused(), { code: 'ETIMEDOUT' });
+  if (failure?.code === 'ENOENT') throw failure;
   if (failure || code !== 0) throw refused();
 }
 
@@ -53,7 +54,8 @@ export async function withSharedAuthRefreshLock({ directory, lockName = '.hive-m
   let handle;
   let assertCurrent;
   try {
-    if (process.platform !== 'linux' || typeof operation !== 'function' || !/^[a-zA-Z0-9_.-]{1,80}$/u.test(lockName) || ['.', '..'].includes(lockName) || !Number.isInteger(waitMs) || waitMs < 1 || waitMs > 300_000) throw refused();
+    const history = lockName === 'history.lock' && typeof directory === 'string' && path.basename(directory) === '.maintenance';
+    if (process.platform !== 'linux' || typeof operation !== 'function' || !/^[a-zA-Z0-9_.-]{1,80}$/u.test(lockName) || ['.', '..'].includes(lockName) || !Number.isInteger(waitMs) || waitMs < 1 || waitMs > (history ? 1_800_000 : 300_000)) throw refused();
     const directoryIdentity = await inspectDirectory(directory);
     const target = path.join(directory, lockName);
     // O_NOFOLLOW refuses a redirected lock. Never truncate, replace, unlink or
@@ -71,7 +73,7 @@ export async function withSharedAuthRefreshLock({ directory, lockName = '.hive-m
         throw refused();
       }
     };
-    await acquire(handle, waitMs, signal);
+    await lockDescriptor(handle, waitMs, signal);
     await assertCurrent();
   } catch (error) {
     await handle?.close();

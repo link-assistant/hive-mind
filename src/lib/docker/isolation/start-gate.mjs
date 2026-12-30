@@ -1,5 +1,5 @@
 import { sqliteCode } from '../../runtime/sqlite-code.mjs';
-import { startupCode, startupSyscall } from '../../cli/tasks/launch-failure.mjs';
+import { historyEvidence, startupCode, startupSyscall } from '../../cli/tasks/launch-failure.mjs';
 import { performance } from 'node:perf_hooks';
 import { shellQuote } from '../../runtime/shell-command.mjs';
 import { CONTAINER_LEGACY_GIT_CONFIG } from './git-config.mjs';
@@ -43,7 +43,7 @@ export function preparationFailure(stage, error, reconciled) {
   const changedLink = stage === 'operator-auth' && error?.syscall === 'readlink' && safe === 'EINVAL';
   const retryable = cleaned && (changedLink || ['EAGAIN', 'EBUSY', 'EIO', 'ESTALE', 'ETIMEDOUT', 'SQLITE_BUSY', 'SQLITE_LOCKED'].includes(safe));
   const syscall = startupSyscall(error?.cause?.syscall ?? error?.syscall);
-  return { stage, code: safe, retryable, cleanup: cleaned ? 'verified' : 'unconfirmed', ...(syscall && { syscall }) };
+  return { stage, code: safe, ...(stage === 'sqlite-fork' && historyEvidence(error)), retryable, cleanup: cleaned ? 'verified' : 'unconfirmed', ...(syscall && { syscall }) };
 }
 
 // Exit 124 confirms the unreleased wrapper timed out. It cannot turn a

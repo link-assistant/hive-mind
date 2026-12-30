@@ -457,9 +457,9 @@
     "test": "tests/issue-4356-codex-failure.test.mjs"
   },
   "src/codex-state/forks.mjs": {
-    "digest": "245dfc2d2f56bdd9bf2f478f",
-    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Revalidate the last writer and directory under the history lock before a legacy merge. Refusal retains work.",
-    "test": "tests/issue-4461-storage.test.mjs"
+    "digest": "e361b2c42a87d5da7a28d49e",
+    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Revalidate the last writer and directory under the history lock before a legacy merge. Refusal retains work. Check task generation under the lock even for deferred cleanup, accept only a completed worker generation and leave ambiguous changes recoverable.",
+    "test": "tests/issue-4461-history-queue.test.mjs"
   },
   "src/codex-state/limit-recovery.mjs": {
     "digest": "1df9f78c00055b3f0cb34c35",
@@ -471,15 +471,25 @@
     "reason": "Local identifiers must be mapped consistently through dependent rows. Keep an incompatible fork when the relationship is uncertain.",
     "test": "tests/issue-4461-storage.test.mjs"
   },
+  "src/codex-state/maintenance/generation.mjs": {
+    "digest": "609c41185d66de0dd638b288",
+    "reason": "Only an unchanged private receipt covering stopped work, baseline and canonical regular files permits skipping an acknowledged merge. Recheck work after repairs and stop on continuing mutations.",
+    "test": "tests/issue-4461-history-queue.test.mjs"
+  },
   "src/codex-state/maintenance/integrity.mjs": {
     "digest": "8af32c76daa5b428b0bfb7b7",
     "reason": "Check integrity before publication and block on ambiguous damage. Recheck staged index repair before replacing a damaged store.",
     "test": "tests/issue-4461-index.test.mjs"
   },
+  "src/codex-state/maintenance/queue.mjs": {
+    "digest": "feb4dd036f4616a9b311736f",
+    "reason": "Order live waiters under a short admission flock. Wait on older descriptors including after predecessor cancellation, then take the persistent history lock within one deadline. Release only owned tickets.",
+    "test": "tests/issue-4461-history-queue.test.mjs"
+  },
   "src/codex-state/maintenance/run.mjs": {
-    "digest": "86856d1f5820493c6c298393",
-    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes.",
-    "test": "tests/issue-4461-storage.test.mjs"
+    "digest": "dd87a2ab6483b3ef18798057",
+    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Propagate cancellation to the maintenance child while retaining the lock until child close. Keep heavy history work bounded separately from admission.",
+    "test": "tests/issue-4461-history-queue.test.mjs"
   },
   "src/codex-state/maintenance/schedule.mjs": {
     "digest": "56dd344dbc39b992bf998582",
@@ -492,9 +502,9 @@
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/merge.mjs": {
-    "digest": "ff13a6c180a47065b555df4d",
-    "reason": "Verify inputs before publication and roll back before repair (issue-4461-index). Report statement type and duration without SQL or values in debug mode. Test indexed deletes, resumption at observed scale and host-only metadata retention.",
-    "test": "tests/issue-4461-storage.test.mjs"
+    "digest": "5075b50e2865904a1376978b",
+    "reason": "Verify inputs before publication and roll back before repair (issue-4461-index). Report statement type and duration without SQL or values in debug mode. Test indexed deletes, resumption at observed scale and host-only metadata retention. Retain the incoming fork and roll back ambiguous same-field conflicts, independently created keys and host deletions instead of breaking ties by arrival order.",
+    "test": "tests/issue-4461-history-queue.test.mjs"
   },
   "src/codex-state/migrate-rollout-paths.mjs": {
     "digest": "7b7f4fdceaa6f3902e07375e",
@@ -532,9 +542,9 @@
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/storage-lock.mjs": {
-    "digest": "826476d94a6a17aea961cf62",
-    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes.",
-    "test": "tests/issue-4461-storage.test.mjs"
+    "digest": "1688d66a281a78febb3d4dc2",
+    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Track queue and elapsed time separately. Label admission, cancellation, contention, storage and worker faults with safe history details.",
+    "test": "tests/issue-4461-history-queue.test.mjs"
   },
   "src/docker-retained-resume/docker": {
     "digest": "d73d6e3ddbd7d084669a792b",
@@ -943,9 +953,9 @@
     "test": "tests/issue-4461-reclaim-estimates.test.mjs"
   },
   "src/lib/auth/shared-auth-refresh-lock.mjs": {
-    "digest": "92dbfb962c07c8dcc094c596",
-    "reason": "Treat lock errors as storage failures and retain the cause code without exposing credential paths.",
-    "test": "tests/issue-4461-storage.test.mjs"
+    "digest": "241b5097505c1c83c3c17e8a",
+    "reason": "Treat lock errors as storage failures and retain the cause code without exposing credential paths. Only private history.lock permits a thirty minute wait. Distinguish deadline from caller cancellation after reaping flock. Credential deadlines are unchanged.",
+    "test": "tests/issue-4461-history-queue.test.mjs"
   },
   "src/lib/automation/auto-restart-exhaustion.mjs": {
     "digest": "139688f4beeb0a50646392de",
@@ -1129,9 +1139,9 @@
     "test": "tests/issue-4461-memory-evidence.test.mjs"
   },
   "src/lib/cli/tasks/launch-failure.mjs": {
-    "digest": "ff669526ba1d7642cfa3b2f7",
-    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Allow the historical copy stage through the same bounded evidence projection as current preparation stages. Do not surface unrecognized stage text from persisted launch history.",
-    "test": "tests/issue-4461-queue-retry.test.mjs"
+    "digest": "4844fc20d4c5d2e9e32ef0dc",
+    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Allow the historical copy stage through the same bounded evidence projection as current preparation stages. Do not surface unrecognized stage text from persisted launch history. Reconstruct only allowlisted Codex wait diagnostics and safe nonnegative timings from manager records and legacy reasons.",
+    "test": "tests/issue-4461-history-queue.test.mjs"
   },
   "src/lib/docker/container-control.mjs": {
     "digest": "cd9c3be28691379b9cb1bba5",
@@ -1199,9 +1209,9 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/index.mjs": {
-    "digest": "5ef01252c14af8c8ed5ec2d0",
-    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts.",
-    "test": "tests/issue-4461-router-grants.test.mjs"
+    "digest": "70255bbf70c19db536c732ad",
+    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures.",
+    "test": "tests/issue-4461-history-queue.test.mjs"
   },
   "src/lib/docker/isolation/inventory.mjs": {
     "digest": "b0d39fca4ba18808a43fed9b",
@@ -1215,8 +1225,8 @@
   },
   "src/lib/docker/isolation/mounts.mjs": {
     "digest": "225c3696b19c308eb7b04edf",
-    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Mount preparation differentiates absent credentials, broken links and storage errors. Propagate uncertain access and lstat results to staged cleanup before repair, launch or fallback.",
-    "test": "tests/issue-4461-docker.test.mjs"
+    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Mount preparation differentiates absent credentials, broken links and storage errors. Propagate uncertain access and lstat results to staged cleanup before repair, launch or fallback. Abort SQLite preparation when the launch is cancelled without granting retry or launching the task.",
+    "test": "tests/issue-4461-history-queue.test.mjs"
   },
   "src/lib/docker/isolation/parsers.mjs": {
     "digest": "9c4a4136c1112fc78a4bfdb3",
@@ -1244,9 +1254,9 @@
     "test": "tests/snapshot-cleanup-2889.test.mjs"
   },
   "src/lib/docker/isolation/start-gate.mjs": {
-    "digest": "8387fcae6d842f906e323646",
-    "reason": "Bound pre-execution setup and require positive gate and entry evidence before attributing an exit to a task.",
-    "test": "tests/issue-4461-gate.test.mjs"
+    "digest": "a175a82bf6bb7d8aedfbb66d",
+    "reason": "Bound pre-execution setup and require positive gate and entry evidence before attributing an exit to a task. Project bounded history evidence only for SQLite preparation. Keep cleanup and retry eligibility separate.",
+    "test": "tests/issue-4461-history-queue.test.mjs"
   },
   "src/lib/docker/isolation/task-exec.mjs": {
     "digest": "55d369de3cdbb45af80c96c2",
@@ -1922,9 +1932,9 @@
     "test": "tests/issue-4461-queue-retry.test.mjs"
   },
   "src/lib/queue/launch-retry.mjs": {
-    "digest": "f8084a83bca89b984d27a62e",
-    "reason": "Validate every prior attempt against startup stages and known transient codes, limit retries to five with confirmed cleanup and never retry an ambiguous launch. Recreate the status from bounded fields at restart. Reject malformed histories or invalid deadlines before enqueueing. Tests include unknown stages, malformed budgets, operator overrides and no automatic second dispatch.",
-    "test": "tests/issue-4461-queue-retry.test.mjs"
+    "digest": "a9b11cd66dbfc58ccf6d644a",
+    "reason": "Validate every prior attempt against startup stages and known transient codes, limit retries to five with confirmed cleanup and never retry an ambiguous launch. Recreate the status from bounded fields at restart. Reject malformed histories or invalid deadlines before enqueueing. Tests include unknown stages, malformed budgets, operator overrides and no automatic second dispatch. Preserve allowlisted history lock timing for task status through retry and restart without trusting free-form queue reasons.",
+    "test": "tests/issue-4461-history-queue.test.mjs"
   },
   "src/lib/queue/start-reservation.mjs": {
     "digest": "064562435ade9dcd0a8bb501",

@@ -245,6 +245,12 @@ test('an older retained writer can resume after a host adds nullable metadata wi
   t.after(() => task.close());
   host.exec("ALTER TABLE notes ADD COLUMN metadata TEXT; UPDATE notes SET metadata='host'; INSERT INTO notes VALUES('c','new','host')");
   task.exec("UPDATE notes SET body='edited' WHERE id='a'; DELETE FROM notes WHERE id='b'; INSERT INTO notes VALUES('c','task'),('d','old')");
+  // Independent inserts for c disagree. Resolve the content explicitly
+  // before retrying, keeping the column unknown to the old writer.
+  await assert.rejects(mergeTaskDatabases(options), { code: 'SQLITE_HISTORY_CONFLICT' });
+  assert.equal(host.prepare("SELECT body FROM notes WHERE id='c'").get().body, 'new');
+  assert.equal(task.prepare("SELECT body FROM notes WHERE id='c'").get().body, 'task');
+  host.exec("UPDATE notes SET body='task' WHERE id='c'");
   await mergeTaskDatabases(options);
   assert.equal(host.prepare("SELECT group_concat(id || ':' || body || ':' || coalesce(metadata,'-') ORDER BY id) AS result FROM notes").get().result, 'a:edited:host,b:base:host,c:task:host,d:old:-');
   for (const dir of [work, path.join(work, '..', 'base')]) {

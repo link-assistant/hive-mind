@@ -23,9 +23,34 @@ function deleteStaleRows(db, table, fields, keys, hasBase, source) {
   )`);
 }
 
+// A stale fork must not recreate a deleted row or break a tie by
+// arrival order. Leave both copies available for offline resolution.
+function rejectConflicts(db, host, source, base, keys, fields, mutable) {
+  const time = timestampField(mutable);
+  const tied = time ? `(h.${quote(time)} IS NULL OR f.${quote(time)} IS NULL OR h.${quote(time)} IS f.${quote(time)})` : '1';
+  if (!mutable.length) return;
+  const conflicts = existing => {
+    const different = mutable.map(quote).map(field => {
+      const changed = existing ? ` AND h.${field} IS NOT b.${field} AND f.${field} IS NOT b.${field}` : '';
+      return `(h.${field} IS NOT f.${field}${changed})`;
+    });
+    return `EXISTS (SELECT 1 FROM ${host} h WHERE ${match(keys, 'h', 'f')} AND ${tied} AND (${different.join(' OR ')}))`;
+  };
+  const test = base
+    ? `CASE WHEN EXISTS (SELECT 1 FROM ${base} b WHERE ${match(keys, 'b', 'f')})
+    THEN EXISTS (SELECT 1 FROM ${base} b WHERE ${match(keys, 'b', 'f')} AND NOT (${match(fields, 'b', 'f')})
+      AND (NOT EXISTS (SELECT 1 FROM ${host} h WHERE ${match(keys, 'h', 'f')}) OR ${conflicts(true)}))
+    ELSE ${conflicts(false)} END`
+    : conflicts(false);
+  if (db.prepare(`SELECT 1 FROM ${source} f WHERE ${test} LIMIT 1`).get()) {
+    throw Object.assign(new Error('Conflicting Codex history changes. Retaining the fork.'), { code: 'SQLITE_HISTORY_CONFLICT' });
+  }
+}
+
 function mergeRegularTable(db, table, shape, hasBase, source, keys = shape.pk, updateFields = null) {
   const fields = shape.columns.map(column => column.name);
   const mutable = (updateFields ?? fields.filter(field => !keys.includes(field))).filter(field => !shape.derived?.has(field));
+  rejectConflicts(db, qualified('main', table), source, hasBase, keys, fields, mutable);
   deleteStaleRows(db, table, fields, keys, hasBase, source);
   if (mutable.length) {
     const time = timestampField(mutable);

@@ -389,9 +389,9 @@
     "test": "tests/issue-4091-unstarted-ci-runs.test.mjs"
   },
   "src/cli/cleanup.mjs": {
-    "digest": "cd193d09093c900fbf930560",
-    "reason": "Cleanup passes the original checkout classification and user dirty override through confirmation, rechecks publication markers and records failed removals separately. Dry runs and cancelled prompts never authorize deletion. Pass the entire Docker selection to removal. An uncertain removal warns with the task identity and is excluded from the success count.",
-    "test": "tests/issue-4461-selective-cleanup.test.mjs"
+    "digest": "b354f75c406cbab35d3818ab",
+    "reason": "Cleanup passes the original checkout classification and user dirty override through confirmation, rechecks publication markers and records failed removals separately. Dry runs and cancelled prompts never authorize deletion. Pass the entire Docker selection to removal. An uncertain removal warns with the task identity and is excluded from the success count. Recheck the project record and snapshot directory after user confirmation. Warn when the list is partial or removal unverified.",
+    "test": "tests/issue-4461-agent-store.test.mjs"
   },
   "src/cli/fix.mjs": {
     "digest": "e6a862c0107c5d29e5802bec",
@@ -824,6 +824,11 @@
     "reason": "Reject unverified image launchers before probing or executing and tell operators how to reinstall.",
     "test": "tests/issue-4461-image-command.test.mjs"
   },
+  "src/lib/agents/snapshot-store.mjs": {
+    "digest": "22e6b8aad3c5675844ed4d8e",
+    "reason": "Only absent records or absent worktrees on idle stores qualify for removal. Recheck identity and ownership before removal and require observed absence afterward. Malformed records and permissions keep the store. Report partial measurements.",
+    "test": "tests/issue-4461-agent-store.test.mjs"
+  },
   "src/lib/agents/tools/agent-commander.mjs": {
     "digest": "113ccba03a7f999bd88b9f7a",
     "reason": "Keep supported headless event framing, provider settings and quota detection. Failed requests and missing usage cannot manufacture a successful assistant response.",
@@ -981,9 +986,9 @@
     "test": "tests/issue-2498-cgroup-memory-diagnostics.test.mjs"
   },
   "src/lib/cli/solve/resource-sampling.mjs": {
-    "digest": "15549b4e29ca4fbdfef4e75c",
-    "reason": "Collect v1 and v2 ancestors in bounded batches for shared pressure. Never count a parent OOM event as a leaf kill when the local counters are absent.",
-    "test": "tests/issue-2838-container-budget.test.mjs"
+    "digest": "a1866293b8af80af1015ae46",
+    "reason": "Collect v1 and v2 ancestors in bounded batches for shared pressure. Never count a parent OOM event as a leaf kill when the local counters are absent. Carry incomplete snapshot storage measurements into the resource marker. A failed probe leaves its volume and count unknown without dropping other metrics.",
+    "test": "tests/issue-4461-agent-store.test.mjs"
   },
   "src/lib/cli/solve/resume-command.mjs": {
     "digest": "63bbff4222d8479c8db18f0b",

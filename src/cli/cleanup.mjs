@@ -40,7 +40,7 @@ import { isConfirmationYes, readConfirmationLine } from '../lib/cli/tasks/confir
 import { classifyEntries, summarize, formatBytes, describeReason, buildActiveMatchers, DEFAULT_PROTECTED_NAMES, formatEntryContext, formatTaskSummary, DEFAULT_DOCKER_ISOLATION_CLEANUP_MODE, describeDockerIsolationReason, formatDockerIsolationContainerSummary, normalizeDockerIsolationCleanupMode, planDockerIsolationCleanup, resolveCleanupLogPaths } from '../lib/cli/cleanup/index.mjs';
 import { getTempRoot, listTempEntries, getPathSize, readFolderGitInfo, listProcessHeldPaths, getActiveTasks, listSessionTasks, removePath, runSystemCleanup, collectProcessDebugReport, signalOrphanedAgentTrees, listDockerIsolationContainers, removeDockerContainer } from '../lib/cli/cleanup/os.mjs';
 import { formatProcessDebugReport } from '../lib/runtime/process-debug.mjs';
-import { classifyAgentSnapshotStores, describeAgentSnapshotReason, getAgentDataHome } from '../lib/agents/snapshot-store.mjs';
+import { removeAgentSnapshotStore, classifyAgentSnapshotStores, describeAgentSnapshotReason, getAgentDataHome } from '../lib/agents/snapshot-store.mjs';
 import { setupStdioLogInterceptor } from '../lib.mjs';
 import { sanitizeCredentialText } from '../lib/logging/sanitize/credential-sanitization-core.mjs';
 
@@ -412,7 +412,8 @@ async function main() {
     for (const item of [...agentSnapshotPlan.keep, ...agentSnapshotPlan.orphaned]) item.size = await getPathSize(item.path);
     const orphanBytes = agentSnapshotPlan.orphaned.reduce((total, item) => total + (item.size || 0), 0);
     await log(`\n🗄️  Agent snapshot stores (${path.join(agentDataHome, 'snapshot')}):`);
-    if (agentSnapshotPlan.keep.length === 0 && agentSnapshotPlan.orphaned.length === 0) {
+    if (agentSnapshotPlan.incomplete) await log('   ⚠️  Agent snapshot inventory incomplete.', { level: 'warn' });
+    if (!agentSnapshotPlan.incomplete && agentSnapshotPlan.keep.length === 0 && agentSnapshotPlan.orphaned.length === 0) {
       await log('   (none)');
     } else {
       await log('   KEPT:');
@@ -477,7 +478,10 @@ async function main() {
       let deleted = 0;
       let failed = 0;
       for (const item of agentSnapshotPlan.orphaned) {
-        const ok = await removePath(item.path);
+        const ok = await removeAgentSnapshotStore(item).catch(async error => {
+          await vlog('   Snapshot removal error: ' + (error.code || error.name));
+          return false;
+        });
         if (ok) {
           deleted++;
           await vlog(`   removed ${item.path}`);

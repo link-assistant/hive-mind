@@ -509,6 +509,7 @@ export function buildResourceMarker(snapshot) {
     agentState ? `agentStatePath=${encodeValue(agentState.path)}` : null,
     agentState ? numberField('agentStoreCount', finiteNumber(agentState.count)) : null,
     agentState ? numberField('agentStoreBytes', finiteNumber(agentState.bytes)) : null,
+    agentState?.truncated ? 'agentStoreTruncated=1' : null,
     // Issue #2498: the same, for the cgroup the OOM killer acts on.
     ...(cgroup ? [numberField('cgroupVersion', cgroup.version), numberField('cgroupMemLimitBytes', cgroup.limitBytes), numberField('cgroupMemCurrentBytes', cgroup.currentBytes), numberField('cgroupMemPeakBytes', cgroup.peakBytes), numberField('cgroupOomEvents', cgroup.oomEvents), numberField('cgroupOomKills', cgroup.oomKills)] : []),
   ]
@@ -569,6 +570,7 @@ function parseMarkerLine(line) {
           path: decodeURIComponent(fields.agentStatePath),
           count: parseNumber(fields.agentStoreCount),
           bytes: parseNumber(fields.agentStoreBytes),
+          truncated: fields.agentStoreTruncated === '1',
         }
       : null,
     // Issue #2498: absent in markers written before cgroup memory was read.
@@ -621,7 +623,9 @@ export function formatResourceSnapshotForLog(snapshot, label = null) {
   const lines = [`📈 Resource usage (${phaseLabel}):`, `   CPU load: ${formatNumber(cpu.load1)} ${formatNumber(cpu.load5)} ${formatNumber(cpu.load15)}${Number.isFinite(cpu.cpuCount) ? ` (${cpu.cpuCount} CPUs)` : ''}`, `   Memory: ${formatBytes(memory.availableBytes)} available / ${formatBytes(memory.totalBytes)} total (${formatBytes(memory.usedBytes)} used)`, `   Process RSS: ${formatBytes(memory.processRssBytes)}, V8 heap: ${formatHeapUsage(memory)}`, `   Disk (${disk.path || '/'}): ${formatBytes(disk.availableBytes)} available / ${formatBytes(disk.totalBytes)} total${Number.isFinite(disk.usedPercent) ? ` (${disk.usedPercent.toFixed(1)}% used)` : ''}`];
   // Issue #2186: `/` alone hid ~5 GB/h of agent snapshot growth under
   // `~/.local/share`, so name the directory that is actually filling up.
-  if (s.agentState && Number(s.agentState.count) > 0) {
+  if (s.agentState?.truncated && !s.agentState.count) {
+    lines.push('   Agent snapshot stores unavailable. Check data directory permissions.');
+  } else if (s.agentState && Number(s.agentState.count) > 0) {
     lines.push(`   Agent snapshot stores (${s.agentState.path}): ${s.agentState.count} store(s), ${formatBytes(s.agentState.bytes)}${s.agentState.truncated ? '+ (measurement truncated)' : ''}`);
   }
   if (s.topProcesses?.length) lines.push('   Top processes by RSS: ' + describeProcesses(s.topProcesses));
@@ -658,9 +662,9 @@ export async function recordResourceSnapshot({ phase, log, diskPath = '/', label
     if (typeof measureAgentState === 'function') {
       try {
         const agentState = await measureAgentState();
-        if (agentState && Number(agentState.count) > 0) snapshot.agentState = agentState;
+        if (agentState && (Number(agentState.count) > 0 || agentState.truncated)) snapshot.agentState = agentState;
       } catch {
-        /* agent state is a diagnostic extra, not a precondition */
+        snapshot.agentState = { truncated: true, path: 'unknown', count: null, bytes: null };
       }
     }
     await log(formatResourceSnapshotForLog(snapshot, label));

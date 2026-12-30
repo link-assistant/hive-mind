@@ -1220,6 +1220,11 @@
     "reason": "Validate native link metadata before filtering a pull list by closing reference or returning a requested PR body.",
     "test": "tests/issue-4439-discovery.test.mjs"
   },
+  "src/lib/git-hosting/hierarchy.mjs": {
+    "digest": "bd4078fafdf182db8cc72725",
+    "reason": "GitLab hierarchy reads require stable work item IDs, complete page information and progress without cycles. Verify attachment by rereading the same parent and child after a successful or lost mutation. An existing link prevents a duplicate write. Bitbucket parent markers must be reciprocal. The hosting workflow tests also exercise reopen events separately from blockers.",
+    "test": "tests/issue-4461-hierarchy.test.mjs"
+  },
   "src/lib/git-hosting/records.mjs": {
     "digest": "902dedb1ecdebc5d6cad89eb",
     "reason": "Display defaults must never turn unknown pull state, local identity or missing descriptions into absence. Keep explicit null descriptions valid.",
@@ -1556,6 +1561,11 @@
     "digest": "c421666865421b94987b96a4",
     "reason": "Require confirmed absence through the final page before auto attachment. Retain uncertain outcomes on failed reads or lost receipts. Watch passes null on failed boundary capture to exclude unrelated log bytes on recovery.",
     "test": "tests/issue-4461-attempt-log.test.mjs"
+  },
+  "src/lib/github/task/split-section.mjs": {
+    "digest": "3929a83a0e8b31e96bf519e8",
+    "reason": "Allow a new batch only when neither split marker exists. Reject partial, duplicate and invalid entries before child creation or hierarchy traversal. Operators must reconcile damaged records against the existing children.",
+    "test": "tests/issue-4461-hierarchy.test.mjs"
   },
   "src/lib/limits/antigravity.mjs": {
     "digest": "cf9ac9a26b27a08ebaa2dd55",

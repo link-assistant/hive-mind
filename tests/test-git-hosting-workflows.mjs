@@ -227,6 +227,7 @@ test('tool environments and publication are scoped to one host', async () => {
 
 test('GitLab hierarchy distinguishes local issue numbers from global IDs and blockers', async () => {
   const { hierarchy, attachChild, reopenEvents } = await import('../src/lib/git-hosting/hierarchy.mjs');
+  let linked = false;
   const p = getProvider('gitlab', {
     run: missing,
     fetch: async (url, { body }) => {
@@ -235,10 +236,11 @@ test('GitLab hierarchy distinguishes local issue numbers from global IDs and blo
       const { query, variables } = JSON.parse(body);
       if (query.startsWith('mutation')) {
         assert.deepEqual(variables, { id: 'gid://gitlab/WorkItem/123', child: 'gid://gitlab/WorkItem/234' });
+        linked = true;
         return response({ data: { workItemUpdate: { errors: [], workItem: { id: variables.id } } } });
       }
       assert.equal(variables.iid, '13');
-      const children = { nodes: [{ iid: '14', state: 'OPEN', project: { fullPath: 'team/tools/project' } }], pageInfo: { hasNextPage: false } };
+      const children = { nodes: [{ id: 'gid://gitlab/WorkItem/200', iid: '14', state: 'OPEN', project: { fullPath: 'team/tools/project' } }, ...(linked ? [{ id: 'gid://gitlab/WorkItem/234', iid: '15', state: 'OPEN', project: { fullPath: 'team/tools/project' } }] : [])], pageInfo: { hasNextPage: false } };
       return response({ data: { namespace: { workItem: { id: 'gid://gitlab/WorkItem/123', features: { hierarchy: { children } } } } } });
     },
   });
@@ -439,7 +441,7 @@ test('Hive sees open children as well as native GitLab blockers', async () => {
   const p = getProvider('gitlab', {
     run: missing,
     fetch: async url => {
-      if (url.endsWith('graphql')) return response({ data: { namespace: { workItem: { features: { hierarchy: { children: { nodes: [{ iid: '14', state: 'OPENED', webUrl: gl + '/-/work_items/14', project: { fullPath: 'team/tools/project' } }], pageInfo: { hasNextPage: false } } } } } } } });
+      if (url.endsWith('graphql')) return response({ data: { namespace: { workItem: { id: 'gid://gitlab/WorkItem/123', features: { hierarchy: { children: { nodes: [{ id: 'gid://gitlab/WorkItem/200', iid: '14', state: 'OPENED', webUrl: gl + '/-/work_items/14', project: { fullPath: 'team/tools/project' } }], pageInfo: { hasNextPage: false } } } } } } } });
       if (url.includes('/links?')) return response([{ link_type: 'is_blocked_by', state: 'opened', web_url: gl + '/-/issues/15' }]);
       assert.ok(url.endsWith('/issues/13'));
       return response({ iid: 13, state: 'opened', web_url: issue });

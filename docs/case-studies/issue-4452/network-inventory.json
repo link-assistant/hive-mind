@@ -499,7 +499,7 @@
   "src/lib/git-hosting/checks.mjs": "6e9e0730a88efdf1 checks=4 hosting=26 http=9",
   "src/lib/git-hosting/commands.mjs": "aa8c16f0f8b7e745 attachment=1 checks=8 dependency=1 git=1 hosting=17 http=12 identity=4 manager=1",
   "src/lib/git-hosting/context.mjs": "4fb78143c63bb206 dependency=1 http=2",
-  "src/lib/git-hosting/hierarchy.mjs": "8e6f87985971757f hosting=2 http=1",
+  "src/lib/git-hosting/hierarchy.mjs": "88631b43aa141c51 hosting=2 http=2",
   "src/lib/git-hosting/hosts.mjs": "20c876b8234939f9 hosting=3 http=1 process=1",
   "src/lib/git-hosting/index.mjs": "a4eb23dae4898801 attachment=5 hosting=3 process=1",
   "src/lib/git-hosting/organize.mjs": "68de77e3f0a39b55 attachment=1 hosting=5 http=3 identity=1",

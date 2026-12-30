@@ -1,5 +1,7 @@
 /** @hive-mind-test-suite default,pr-essential */
 import test from 'node:test';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { scan, check, hasTest } from '../scripts/failure-inventory.mjs';
 test('changed silent failures need a decision, exact digest and test even when the original catch line is unchanged', () => {
@@ -76,4 +78,24 @@ test('the base review cannot disappear by restoring a fallback or deleting a pos
   assert.deepEqual(check({}, {}, tombstone, exists, prior), []);
   assert.deepEqual(check({}, {}, tombstone, exists, tombstone), []);
   assert.match(check({}, {}, { [file]: { ...tombstone[file], digest: 'unknown' } }, exists, prior)[0], /requires review/);
+});
+
+test('every decision references a selected default test or a launcher or stock-package probe in CI', () => {
+  const read = file => readFileSync(file, 'utf8');
+  const reviews = JSON.parse(read('docs/case-studies/issue-4461/decisions.json'));
+  const selected = new Set(execFileSync(process.execPath, ['scripts/run-tests.mjs', '--suite', 'default', '--list'], { encoding: 'utf8' }).trim().split(/\r?\n/));
+  const script = 'scripts/test-docker-task-pause.sh';
+  const fallbacks = 'experiments/issue-4461/start-compat.sh';
+  assert.ok(read('.github/workflows/release.yml').includes('run: bash ' + script));
+  assert.ok(
+    read(script)
+      .split('\n')
+      .includes('bash ' + fallbacks)
+  );
+  selected.add(fallbacks);
+  for (const name of [script, fallbacks, '.github/workflows/upstream-agents.yml']) {
+    for (const match of read(name).matchAll(/^\s*(?:bun|node|python3) (experiments\/\S+)/gm)) selected.add(match[1]);
+  }
+  const missing = [...new Set(Object.values(reviews).map(review => review.test))].filter(file => !selected.has(file));
+  assert.deepEqual(missing, []);
 });

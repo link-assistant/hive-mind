@@ -61,7 +61,7 @@
   "scripts/check-web-archive.mjs": "20bb945ef13f8829 dependency=3 http=2 process=3",
   "scripts/create-manifest-list.sh": "6de2e261a53d1170 attachment=1 image=3",
   "scripts/create-manual-changeset.mjs": "280462ee8b227a90 agent=1 dependency=2 identity=1 package=2 process=1",
-  "scripts/detect-code-changes.mjs": "4687168a0787a4b1 agent=1 checks=4 dependency=2 git=1 http=5 identity=2 image=3 manager=1 package=2 process=20",
+  "scripts/detect-code-changes.mjs": "48a7bac978d767d1 agent=1 checks=4 dependency=2 git=1 http=5 identity=2 image=3 manager=1 package=2 process=20",
   "scripts/dind/clear-stale-dind-pids.sh": "8127e851446693ef image=2",
   "scripts/dind/hive-mind-dind-entrypoint.sh": "381ad3d38ade000e process=1",
   "scripts/dispatch-checks.mjs": "5928a32923ce9533 checks=1",

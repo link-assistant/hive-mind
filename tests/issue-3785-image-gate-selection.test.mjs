@@ -44,6 +44,9 @@ test('the real detector requires image checks for packaged runtime and gate upda
     ['experiments/issue-4311-local-deploy.sh', true, { workflow: true }],
     ['experiments/issue-1193-sidecars.sh', false, { workflow: true }],
     ['experiments/issue-4289/start-command-terminal-evidence.mjs', false, { workflow: true }],
+    ['experiments/issue-4452-start.mjs', false, { workflow: true }],
+    ['experiments/issue-4461/start-compat.sh', false, { workflow: true }],
+    ['docs/case-studies/issue-4461/decisions.json', false, { workflow: true }],
     // Issue #4029: helpers docker-pr-check mounts into the image under test.
     ['scripts/verify-capability-lifecycle.mjs', true],
     ['scripts/lib/capability-lifecycle-state.mjs', true],

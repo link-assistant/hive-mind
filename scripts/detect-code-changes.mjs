@@ -484,7 +484,7 @@ async function detectChanges() {
   setOutput('docs', docsChanged ? 'true' : 'false');
 
   // Smoke tests invoked from scripts/test-*.sh are CI inputs even under experiments/.
-  const executionProbes = new Set(['experiments/issue-1193-hive.mjs', 'experiments/issue-1193-sidecars.sh', 'experiments/issue-2530-pause-resume.mjs', 'experiments/issue-4200-docker-git-config.mjs', 'experiments/issue-4271/start-command-list.mjs', 'experiments/issue-4289/start-command-terminal-evidence.mjs', 'experiments/issue-4311-local-deploy.sh', 'src/hive-manager/task/apply-start-command-fixes.sh']);
+  const executionProbes = new Set(['experiments/issue-1193-hive.mjs', 'experiments/issue-1193-sidecars.sh', 'experiments/issue-2530-pause-resume.mjs', 'experiments/issue-4200-docker-git-config.mjs', 'experiments/issue-4271/start-command-list.mjs', 'experiments/issue-4289/start-command-terminal-evidence.mjs', 'experiments/issue-4452-start.mjs', 'experiments/issue-4461/start-compat.sh', 'docs/case-studies/issue-4461/decisions.json', 'experiments/issue-4311-local-deploy.sh', 'src/hive-manager/task/apply-start-command-fixes.sh']);
   const workflowChanged = changedFiles.some(file => executionProbes.has(file) || file.startsWith('.github/workflows/') || file.startsWith('.github/actions/') || /^scripts\/check-(?:mjs-syntax|file-line-limits|pipeline-status)\.sh$/u.test(file));
   setOutput('workflow', workflowChanged ? 'true' : 'false');
 

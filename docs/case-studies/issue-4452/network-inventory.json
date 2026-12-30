@@ -933,7 +933,7 @@
   "src/lib/telegram/state/state-migrations.mjs": "93203c0dade7e32a dependency=1",
   "src/lib/telegram/state/state-store.mjs": "17e2bba640903477 dependency=3 identity=1",
   "src/lib/telegram/state/task-issues.mjs": "2d98c5ab3c48401d dependency=1 hosting=4 identity=3 image=3 process=1",
-  "src/lib/telegram/state/uploads.mjs": "bc9bd2dbf73da790 agent=5 attachment=14 bot=1 dependency=4 image=3 process=1",
+  "src/lib/telegram/state/uploads.mjs": "b03cfb9414a0bbae agent=6 attachment=16 bot=2 dependency=4 image=3 process=1",
   "src/lib/telegram/subscribers.mjs": "a381df6a6d5bc4c1 attachment=1 bot=13 identity=5",
   "src/lib/telegram/subscription-block-telegram.mjs": "b4210492ba4b97e3 identity=3",
   "src/lib/telegram/task-pause-display.mjs": "d21031bcd357b32c bot=6 image=3",

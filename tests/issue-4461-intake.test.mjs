@@ -307,3 +307,33 @@ test('a previous intake lease cannot reserve the replacement queue ticket', asyn
   assert.equal(prior.reserve('current'), false);
   assert.ok(current.reserve('current'));
 });
+
+import { PassThrough } from 'node:stream';
+for (const open of [openIntake, openBackgroundIntake]) {
+  test(open.name + ' cancels a stalled upload without staging a retry', { timeout: 10000 }, async t => {
+    const dir = await fixture(t);
+    const store = await open(dir);
+    t.after(() => store.close());
+    const db = new DatabaseSync(join(dir, 'telegram-intake.sqlite'), { readOnly: true });
+    t.after(() => db.close());
+    const chunks = () => db.prepare('SELECT count(*) AS n FROM upload_chunks').get().n;
+    const source = new PassThrough();
+    t.after(() => source.destroy());
+    const controller = new AbortController();
+    const call = t.mock.fn(async () => ({ message_id: 1, chat: { id: 21 } }));
+    const pending = store.events.send(10, 42, call, 'sendDocument', { chat_id: 21, document: { source } }, { signal: controller.signal });
+    source.write(Buffer.from('first'));
+    for (let i = 0; i < 100 && !chunks(); i++) await delay(10);
+    assert.equal(chunks(), 1);
+    const end = setTimeout(() => source.end(), 1000);
+    try {
+      controller.abort(new Error('upload cancelled'));
+      await assert.rejects(pending, /abort|upload cancelled/i);
+      assert.equal(chunks(), 0);
+      assert.equal(db.prepare("SELECT count(*) AS n FROM network_operations WHERE service='bot-api'").get().n, 0);
+      assert.equal(call.mock.callCount(), 0);
+    } finally {
+      clearTimeout(end);
+    }
+  });
+}

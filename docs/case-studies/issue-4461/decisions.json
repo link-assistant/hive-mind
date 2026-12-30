@@ -258,6 +258,11 @@
     "reason": "Security requires regular SARIF reports, successful invocations and no contradictory exits, warnings or findings. Collect findings across reports while propagating read and parse failures. Inspect retained artifacts before rerunning analysis.",
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
+  "scripts/check-dependency-freshness.mjs": {
+    "digest": "e329b6815cdea44f33604591",
+    "reason": "CI validates npm outdated JSON on both accepted exits and requires entries on exit 1. Bad output, missing mandatory copies, unreadable event metadata, refresh and cleanup failures surface. Only absent optional .npmrc is allowed. The shared report retains PR blocking and main advisory policy.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
+  },
   "scripts/check-github-retry-shell.mjs": {
     "digest": "e624afe3cce0c544aa344216",
     "reason": "Shell and workflow scans reject bare remote calls and preserve source line numbers. A reasoned probe exception covers only its own command line. Command enumeration or source read errors propagate to CI. The fake CLI verifies transient retry and separate stdout and stderr.",

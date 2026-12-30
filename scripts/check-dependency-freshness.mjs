@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { appendFile, copyFile, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -14,14 +13,25 @@ const run = promisify(execFile);
 const npmOptions = { maxBuffer: 64 * 1024 * 1024, timeout: 5 * 60 * 1000 };
 
 // npm outdated exits 1 for outdated packages; other failures are fatal.
-let outdated;
-try {
-  outdated = JSON.parse((await run('npm', ['outdated', '--json'], npmOptions)).stdout || '{}');
-} catch (error) {
-  if (error.code !== 1 || !error.stdout?.trim()) throw error;
-  outdated = JSON.parse(error.stdout);
-  if (outdated.error) throw new Error(JSON.stringify(outdated.error), { cause: error });
-}
+const outdatedResponse = await run('npm', ['outdated', '--json'], npmOptions).catch(error => {
+  if (error.code !== 1 || error.signal || error.killed) throw error;
+  return error;
+});
+const parseOutdated = ({ stdout, code }) => {
+  let records;
+  try {
+    records = JSON.parse(stdout);
+  } catch {
+    throw new Error('Invalid npm outdated response (expected JSON)');
+  }
+  const invalid = !records || typeof records !== 'object' || Array.isArray(records) || (code === 1 && !Object.keys(records).length);
+  if (invalid || Object.values(records).some(entry => typeof entry?.latest !== 'string' || !entry.latest.trim() || (entry.current !== undefined && typeof entry.current !== 'string'))) {
+    const cause = records?.error?.code;
+    throw new Error('Invalid npm outdated response' + (typeof cause === 'string' && /^E[A-Z0-9_]{1,32}$/u.test(cause) ? ' (' + cause + ')' : ''));
+  }
+  return records;
+};
+const outdated = parseOutdated(outdatedResponse);
 
 // Refresh a copy of the lockfile without installing anything, so the check
 // also works on a runner with no node_modules (`npm outdated --all` reads the
@@ -29,7 +39,13 @@ try {
 const refreshedLockfile = async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'hive-lockfile-'));
   try {
-    for (const file of ['package.json', 'package-lock.json', '.npmrc']) if (existsSync(file)) await copyFile(file, path.join(directory, file));
+    for (const file of ['package.json', 'package-lock.json', '.npmrc']) {
+      try {
+        await copyFile(file, path.join(directory, file));
+      } catch (error) {
+        if (file !== '.npmrc' || error.code !== 'ENOENT') throw error;
+      }
+    }
     await run('npm', ['update', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'], { ...npmOptions, cwd: directory });
     return JSON.parse(await readFile(path.join(directory, 'package-lock.json'), 'utf8'));
   } finally {
@@ -45,7 +61,7 @@ for (const [name, entry] of Object.entries(outdated)) {
   if (!current || current !== entry.latest) records.push({ kind: 'npm', name, current: current || 'missing', policy: 'exact', location: `package-lock.json#${name}`, minimumNode: minimumNodeByPackage.get(name) });
 }
 // An exception may not link an issue this pull request closes (issue #4025).
-const pullRequestBody = process.env.GITHUB_EVENT_PATH && existsSync(process.env.GITHUB_EVENT_PATH) ? JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH, 'utf8')).pull_request?.body : undefined;
+const pullRequestBody = process.env.GITHUB_EVENT_PATH ? JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH, 'utf8')).pull_request?.body : undefined;
 const result = await checkDependencyRecords(records, { closingIssues: issuesClosedBy(pullRequestBody, process.env.GITHUB_REPOSITORY) });
 // Transitive lockfile entries must be at the newest version their dependents allow (`npm update`).
 const lockfileLag = lockfileLagRecords(lock, await refreshedLockfile());

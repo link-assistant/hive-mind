@@ -185,3 +185,24 @@ test('the merge check verifies the branch just fetched when tracking refs are st
   await assert.rejects(run('main:refs/heads/unintended'));
   await assert.rejects(run('main~1'));
 });
+
+test('dependency checks reject empty, partial and error-shaped npm outdated output before probing registries', { timeout: 15000 }, async t => {
+  const root = await fixture(t);
+  const script = resolve('scripts/check-dependency-freshness.mjs');
+  await writeFile(join(root, 'npm'), '#!/bin/sh\nprintf "%s" "$REPLY"\nexit "$CODE"\n', { mode: 0o755 });
+  for (const [REPLY, CODE] of [
+    ['', '0'],
+    ['{}', '1'],
+    ['[]', '0'],
+    ['{"error":{"code":"E403","detail":"private-detail"}}', '0'],
+    ['{"a":{}}', '1'],
+    ['{"a":{"latest":3}}', '0'],
+    ['{"a":', '0'],
+  ]) {
+    await assert.rejects(execute(process.execPath, [script], { cwd: root, env: { ...process.env, REPLY, CODE, PATH: root } }), error => {
+      assert.match(error.stderr, /Invalid npm outdated response/u);
+      assert.doesNotMatch(error.stderr, /private-detail/u);
+      return true;
+    });
+  }
+});

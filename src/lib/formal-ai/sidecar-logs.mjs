@@ -108,7 +108,8 @@ export const describeFormalAiLoggingFailure = (failures, { memoryVolume = null, 
 // Docker sends the container's stderr to stderr even on a successful read.
 function logOutput(result) {
   if (!confirmedDockerResult(result) || result.killed || result.signal || (result.code !== undefined && result.code !== 0) || typeof result.stdout !== 'string') throw new Error('Incomplete Docker logs response');
-  return result.stderr ? result.stdout + '\n' + result.stderr : result.stdout;
+  const diagnostic = result.stderr?.toString();
+  return diagnostic ? result.stdout + '\n' + diagnostic : result.stdout;
 }
 
 /**

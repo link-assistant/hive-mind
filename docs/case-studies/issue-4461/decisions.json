@@ -1300,7 +1300,7 @@
   },
   "src/lib/formal-ai/sidecar-logs.mjs": {
     "digest": "813f5e2a4973f39f8421a372",
-    "reason": "Failed probes are unknown and a complete read can include genuine stderr. Retain a private streamed log only on clean exit. Link without replacing a previous capture, prune only recognized regular archives and return cleanup warnings separately. Keep zero honors the operator opt-out.",
+    "reason": "Failed probes are unknown and a complete read can include genuine stderr. Retain a private streamed log only on clean exit. Link without replacing a previous capture, prune only recognized regular archives and return cleanup warnings separately. Keep zero honors the operator opt-out. The startup reader converts Docker stderr to text before deciding whether to append it. Empty output is normal and the command-stream suite checks against raw stream truthiness.",
     "test": "tests/issue-4461-sidecar-log.test.mjs"
   },
   "src/lib/formal-ai/sidecar.mjs": {

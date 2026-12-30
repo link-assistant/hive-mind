@@ -505,7 +505,7 @@ test('shouldRunPrivilegedDockerIsolation ignores HIVE_MIND_IMAGE_VARIANT=dind wh
   assert.equal(args.includes('--privileged'), false);
 });
 
-test('acquireRouterSidecar resolves credential mounts and reaps Created container when run fails', async t => {
+test('acquireRouterSidecar verifies a Created container on the next acquisition after a failed launch', async t => {
   const home = await makeTempDir(t);
   await fs.chmod(home, 0o700);
   await fs.mkdir(path.join(home, '.claude'), { recursive: true, mode: 0o700 });
@@ -517,36 +517,54 @@ test('acquireRouterSidecar resolves credential mounts and reaps Created containe
 
   const dockerCalls = [];
   let resolveCallCount = 0;
+  let created = false;
+  const id = 'a'.repeat(64);
+  const name = 'hive-mind-router';
   const run = async (cmd, args) => {
     dockerCalls.push([cmd, ...args]);
     if (args[0] === 'image' && args[1] === 'inspect') return { stdout: 'sha256:abc' };
     if (args[0] === 'network' && args[1] === 'inspect') return { stdout: 'true|0', stderr: '' };
     if (args[0] === 'volume' && args[1] === 'inspect') return { stdout: args.at(-1), stderr: '' };
-    if (args[0] === 'inspect') return { stdout: 'false|router:old|sha256:abc|exited', stderr: '' };
-    if (args[0] === 'container' && args[1] === 'rm') return { stdout: '', stderr: '' };
-    if (args[0] === 'rm') return { stdout: '', stderr: '' };
-    if (args[0] === 'run') throw new Error('simulated docker run failure after create');
+    if (args[0] === 'inspect' || (args[0] === 'container' && args[1] === 'inspect')) {
+      const key = args[0] === 'inspect' ? args[1] : args.at(-1);
+      if (!created || ![id, name].includes(key)) throw Object.assign(new Error('gone'), { code: 1, stderr: 'Error: No such container: ' + key });
+      return { stdout: args[0] === 'inspect' ? 'false|router:old|sha256:abc|created' : JSON.stringify([id, '/' + name, 'sidecar', 'created', '0001-01-01T00:00:00Z']) };
+    }
+    if (args[0] === 'rm') {
+      assert.deepEqual(args, ['rm', '--', id]);
+      created = false;
+      return { stdout: id };
+    }
+    if (args[0] === 'run' && !args.includes('--rm')) {
+      created = true;
+      throw new Error('simulated docker run failure after create');
+    }
     return { stdout: '', stderr: '' };
   };
-  const outcome = await acquireRouterSidecar({
-    sessionId: 'reap-test',
-    tool: 'codex',
-    homeDir: home,
-    env: { DOCKER_HOST: 'unix:///var/run/docker.sock', HIVE_MIND_STATE_DIR: path.join(home, '.hive-mind-state') },
-    run,
-    resolveCodexMounts: mounts => {
-      resolveCallCount++;
-      return mounts.map(m => ({ ...m, source: `/daemon${m.source}` }));
-    },
-    resolveCredentialMounts: mounts => {
-      resolveCallCount++;
-      return mounts.map(m => ({ ...m, source: `/daemon${m.source}` }));
-    },
-  });
-  assert.equal(outcome.baseUrl, null);
-  assert.match(outcome.error, /simulated docker run failure/u);
-  assert.equal(resolveCallCount, 2);
-  assert.ok(dockerCalls.some(call => call[0] === 'docker' && call[1] === 'rm' && call[2] === '--force'));
+  const acquire = () =>
+    acquireRouterSidecar({
+      sessionId: 'reap-test',
+      tool: 'codex',
+      homeDir: home,
+      env: { DOCKER_HOST: 'unix:///var/run/docker.sock', HIVE_MIND_STATE_DIR: path.join(home, '.hive-mind-state') },
+      run,
+      resolveCodexMounts: mounts => {
+        resolveCallCount++;
+        return mounts.map(m => ({ ...m, source: `/daemon${m.source}` }));
+      },
+      resolveCredentialMounts: mounts => {
+        resolveCallCount++;
+        return mounts.map(m => ({ ...m, source: `/daemon${m.source}` }));
+      },
+    });
+  for (const attempt of [1, 2]) {
+    const outcome = await acquire();
+    assert.equal(outcome.baseUrl, null);
+    assert.match(outcome.error, /simulated docker run failure/u);
+    assert.equal(resolveCallCount, 2 * attempt);
+    assert.equal(created, true);
+    assert.equal(dockerCalls.filter(call => call[1] === 'rm').length, attempt - 1);
+  }
 });
 
 test('AUDITABLE_TOOLS includes all 7 tools with clean unconfigured homes and targeted findings when drifted', async t => {

@@ -10,12 +10,19 @@ import path from 'node:path';
  * The source is retained, including when publication fails or collides.
  */
 export async function publishCodexRollout({ source, target, fsImpl = fs, retainConflict = false }) {
+  const before = await fsImpl.lstat(source, { bigint: true });
+  if (!before.isFile()) throw new Error('Codex rollout source must be a regular file.');
   const directory = path.dirname(target);
   const staging = await fsImpl.mkdtemp(path.join(directory, '.hive-mind-rollout-'));
   let retained = false;
   try {
     const snapshot = path.join(staging, 'snapshot');
     await fsImpl.copyFile(source, snapshot, constants.COPYFILE_EXCL);
+    const after = await fsImpl.lstat(source, { bigint: true });
+    const staged = await fsImpl.lstat(snapshot, { bigint: true });
+    if (!staged.isFile() || staged.size !== before.size || ['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs'].some(key => before[key] !== after[key])) {
+      throw new Error('Codex rollout source changed or copy is incomplete.');
+    }
     await fsImpl.chmod(snapshot, 0o600);
     const file = await fsImpl.open(snapshot, 'r');
     try {
@@ -23,10 +30,19 @@ export async function publishCodexRollout({ source, target, fsImpl = fs, retainC
     } finally {
       await file.close();
     }
+    let failure;
     try {
       await fsImpl.link(snapshot, target);
     } catch (error) {
-      if (error.code === 'EEXIST') {
+      failure = error;
+    }
+    // The reply can disappear after the link is committed. Only the staged
+    // inode proves that this attempt created the visible name.
+    const existing = await fsImpl.lstat(target, { bigint: true }).catch(error => {
+      throw error.code === 'ENOENT' && failure ? failure : error;
+    });
+    if (!existing.isFile() || existing.dev !== staged.dev || existing.ino !== staged.ino) {
+      if (failure?.code === 'EEXIST') {
         if (retainConflict) {
           const metadata = await fsImpl.open(path.join(staging, 'metadata.json'), 'wx', 0o600);
           try {
@@ -39,11 +55,10 @@ export async function publishCodexRollout({ source, target, fsImpl = fs, retainC
           await syncDirectory(directory, fsImpl);
           retained = true;
         }
-        const existing = await fsImpl.lstat(target);
         if (!existing.isFile() || existing.isSymbolicLink()) throw Object.assign(new Error('Canonical Codex rollout destination is not a regular file.'), { conflictFile: retained ? snapshot : null });
         return { published: false, conflictFile: retained ? snapshot : null };
       }
-      throw error;
+      throw failure ?? new Error('Codex rollout publication could not be verified.');
     }
     await syncDirectory(directory, fsImpl);
     return { published: true, conflictFile: null };

@@ -1191,6 +1191,11 @@
     "reason": "TOML declarations are advisory. Distinguish absent from unreadable, oversized and malformed input. Ignore unresolved or escaping paths and protect existing MCP entries. Refuse linked task files and persist skill changes privately before reporting them.",
     "test": "tests/issue-3785-repository-agent-config.test.mjs"
   },
+  "src/lib/agents/codex/rollout-publication.mjs": {
+    "digest": "e48b02ce523518fa84a29ff3",
+    "reason": "Codex recovery compares stable regular-file identity, version and copied size, flushes evidence and verifies the hard link by inode even on lost replies. Never replace a competing writer. Retain container conflicts separately and surface storage failures.",
+    "test": "tests/issue-3785-codex-rollout-preservation.test.mjs"
+  },
   "src/lib/agents/codex/runtime-probe.mjs": {
     "digest": "180bb6e9e51855429f55bb79",
     "reason": "Require an exact stock version, one correlated result per request and matching discovered files. Allow interleaved notifications. Reject duplicate, conflicting or unreadable responses, server exit and expiry without printing native inputs. Always stop the probe before returning.",
@@ -1215,6 +1220,11 @@
     "digest": "19978507dca07753d150a12e",
     "reason": "Prefer explicit provider metadata. Probe only the selected local CLI and cached remote catalogues. On lookup failure warn with a bounded cause and retain the local model policy.",
     "test": "tests/codex-flags-4446.test.mjs"
+  },
+  "src/lib/agents/codex/sessions.mjs": {
+    "digest": "7efa73330944f964e3d9ab02",
+    "reason": "Codex scope setup keeps old history aside and refuses unrecognized private entries, lock migration or unreadable destinations. Accept a lost symlink response only after the intended target resolves. Only missing directories permit the first-attempt fallback.",
+    "test": "tests/issue-3785-codex-rollout-preservation.test.mjs"
   },
   "src/lib/agents/codex/skill-catalog.mjs": {
     "digest": "de0a21927569340a12db064e",
@@ -2849,8 +2859,8 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/kill/resume.fresh-session.mjs": {
-    "digest": "e2d4d68f8618716ad38d9a07",
-    "reason": "Check native and archived session stores before copying. A failed canonical read blocks recovery and a conflicting publication retains both histories. The original container remains the source for retry.",
+    "digest": "b3ffd0f5f551c4ab2291118b",
+    "reason": "Check native and archived session stores before copying. A failed canonical read blocks recovery and a conflicting publication retains both histories. The original container remains the source for retry. Fresh Docker recovery tries each supported history layout once, checks storage components and retains canonical conflicts. Report unavailable copies and cleanup warnings separately from the decision to keep resume. Never expose raw runner errors.",
     "test": "tests/issue-3785-codex-rollout-preservation.test.mjs"
   },
   "src/lib/sessions/kill/resume.in-place.mjs": {

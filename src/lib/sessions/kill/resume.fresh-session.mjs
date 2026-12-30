@@ -31,6 +31,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { buildCodexCapabilityStatePath } from '../../agents/codex/capability-preflight.mjs';
 import { CODEX_SESSIONS_DIRNAME, CODEX_ARCHIVED_SESSIONS_DIRNAME, findCodexRolloutFile, findCodexThreadRollout } from '../../agents/codex/sessions.mjs';
+import { prepareStorageDirectory } from '../../runtime/storage-directory.mjs';
 import { publishCodexRollout } from '../../agents/codex/rollout-publication.mjs';
 
 import { DOCKER_ISOLATION_TOOL_MOUNTS } from '../../docker/isolation/index.mjs';
@@ -70,11 +71,13 @@ export function withoutResume(command) {
   return { ...command, args, display: `${quoteArg(command.binary)} ${argDisplay}`, chatDisplay: `${chatPrefix} ${argDisplay}` };
 }
 
+const recoveryCode = error => (/^E[A-Z0-9_]{1,25}$/u.test(error?.code) ? error.code : 'unknown');
+
 /**
  * Copy `threadId`'s rollout out of the stopped container into the host
  * sessions directory the next container mounts. Never throws.
  *
- * @returns {Promise<{restored: boolean, file: string|null, conflictFile?: string|null, error: string|null}>}
+ * @returns {Promise<{restored: boolean, file: string|null, conflictFile?: string|null, warning?: string, error: string|null}>}
  */
 export async function restoreCodexRolloutFromContainer({ containerName, sessionInfo, threadId, hostSessionsDir, runner, fsImpl = fs, tmpDir = os.tmpdir(), verbose = false }) {
   const parsed = sessionInfo?.url ? parseGitHubUrl(sessionInfo.url) : null;
@@ -82,6 +85,8 @@ export async function restoreCodexRolloutFromContainer({ containerName, sessionI
   if (!parsed?.valid || !parsed.owner || !parsed.repo) return { restored: false, file: null, error: 'repository unknown' };
   const scopedHome = buildCodexCapabilityStatePath({ baseCodexHome: TASK_CONTAINER_CODEX_HOME, owner: parsed.owner, repo: parsed.repo });
   const sources = [TASK_CONTAINER_CODEX_HOME, scopedHome].flatMap(home => [CODEX_SESSIONS_DIRNAME, CODEX_ARCHIVED_SESSIONS_DIRNAME].map(directory => ({ source: path.posix.join(home, directory), directory })));
+  const failures = new Set();
+  let result;
   let staging = null;
   try {
     staging = await fsImpl.mkdtemp(path.join(tmpDir, 'hive-mind-codex-rollout-'));
@@ -91,24 +96,36 @@ export async function restoreCodexRolloutFromContainer({ containerName, sessionI
       let copied;
       try {
         copied = await runner.copyFromDockerContainer(containerName, `${source}/.`, destination, verbose);
-      } catch {
+      } catch (error) {
+        failures.add(recoveryCode(error));
         continue;
       }
-      if (!copied?.success) continue;
+      if (copied?.success !== true) {
+        failures.add(recoveryCode(copied));
+        continue;
+      }
       const found = await findCodexRolloutFile({ sessionsDir: destination, threadId, fsImpl });
       if (!found) continue;
       const hostDirectory = directory === CODEX_SESSIONS_DIRNAME ? hostSessionsDir : path.join(path.dirname(hostSessionsDir), directory);
       const file = path.join(hostDirectory, path.relative(destination, found));
-      await fsImpl.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+      await prepareStorageDirectory(path.dirname(file), { io: fsImpl });
       const publication = await publishCodexRollout({ source: found, target: file, fsImpl, retainConflict: true });
-      return { restored: true, file, conflictFile: publication.conflictFile, error: null };
+      result = { restored: true, file, conflictFile: publication.conflictFile, error: null };
+      break;
     }
-    return { restored: false, file: null, error: `no recoverable rollout for ${threadId} in ${containerName}` };
+    const detail = failures.size ? ` (docker cp failed for some paths: ${[...failures].join(', ')})` : '';
+    result ??= { restored: false, file: null, error: `no recoverable rollout for ${threadId} in ${containerName}${detail}` };
   } catch (error) {
-    return { restored: false, file: null, conflictFile: error?.conflictFile || null, error: error?.message || String(error) };
-  } finally {
-    if (staging) await fsImpl.rm(staging, { recursive: true, force: true }).catch(() => {});
+    result = { restored: false, file: null, conflictFile: error?.conflictFile || null, error: `rollout recovery failed (${recoveryCode(error)})` };
   }
+  if (staging) {
+    try {
+      await fsImpl.rm(staging, { recursive: true, force: true });
+    } catch (error) {
+      result.warning = ` Temporary rollout cleanup failed (${recoveryCode(error)}). Check private recovery storage.`;
+    }
+  }
+  return result;
 }
 
 /**
@@ -140,12 +157,13 @@ export async function resolveFreshRecoveryCommand({ sessionName, sessionInfo, co
   }
   const containerName = sessionInfo?.containerName || sessionInfo?.dockerContainerName || sessionInfo?.sessionId || sessionName || null;
   const restored = await restoreCodexRolloutFromContainer({ containerName, sessionInfo, threadId, hostSessionsDir, runner, fsImpl, tmpDir, verbose });
+  const warning = restored.warning ?? '';
   if (restored.restored) {
     if (restored.conflictFile) {
-      return keep(FRESH_RESUME_OUTCOMES.RESTORED, `Kept the concurrently written canonical Codex thread ${threadId}; preserved recovered evidence at ${restored.conflictFile}.`);
+      return keep(FRESH_RESUME_OUTCOMES.RESTORED, `Kept the concurrently written canonical Codex thread ${threadId}; preserved recovered evidence at ${restored.conflictFile}.${warning}`);
     }
     if (verbose) console.log(`[VERBOSE] Fresh recovery of ${sessionName}: copied Codex rollout of ${threadId} from ${containerName} to ${restored.file}`);
-    return keep(FRESH_RESUME_OUTCOMES.RESTORED, `Copied Codex thread ${threadId} out of the killed container so the new one can resume it.`);
+    return keep(FRESH_RESUME_OUTCOMES.RESTORED, `Copied Codex thread ${threadId} out of the killed container so the new one can resume it.${warning}`);
   }
-  return drop(`Codex thread ${threadId} is not in ${hostSessionsDir} and could not be copied out of ${containerName || 'the killed container'} (${restored.error}). Starting a new Codex session on the same branch instead.`);
+  return drop(`Codex thread ${threadId} is not in ${hostSessionsDir} and could not be copied out of ${containerName || 'the killed container'} (${restored.error}).${warning} Starting a new Codex session on the same branch instead.`);
 }

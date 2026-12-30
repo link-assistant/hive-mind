@@ -26,6 +26,8 @@ import { TERMINAL_CI_BLOCKER_TYPES } from '../../../ci-state/lib/decision.mjs';
  */
 
 import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry } from '../rate-limit.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller
+import { resolveCommentAuthorLogins } from '../solve/session-comments.mjs';
+import { networkFailure } from '../../network/policy.mjs';
 import { quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #2130: keep read-only probe payloads out of the attached log
 import { extractFrameText, logFinalPrompts } from '../../logging/prompt-log.mjs'; // PR #4083: print every live frame the tool receives
 import { getLiveInputCapability, getLiveInputCapabilityRows, getLiveInputMode, isLiveInputSupported, LIVE_INPUT_MODE_FALLBACK, LIVE_INPUT_MODE_STREAM } from '../../agents/tools/runtime/live-input-capabilities.mjs';
@@ -185,23 +187,12 @@ const writeFrameToStdin = async (stream, jsonFrame, logFn, verbose = false) => {
  */
 export const createBidirectionalHandler = options => {
   const { owner, repo, prNumber, issueNumber, tempDir, $, log, verbose = false, pollInterval = CONFIG.DEFAULT_POLL_INTERVAL, excludeOwnComments = false, deliveryMode = 'stream', streamStatusToInput = false, statusPollInterval = 60000, toolLabel = 'AI tool' } = options;
-  // Resolved lazily on first check, cached for the lifetime of the handler
-  let ownUserLogin = null;
-  let ownUserResolved = false;
-  const resolveOwnUserLogin = async () => {
-    if (ownUserResolved) return ownUserLogin;
-    try {
-      const result = await quietProbe($)`gh api user --jq .login`;
-      ownUserLogin = (result.stdout?.toString() || '').trim() || null;
-    } catch (error) {
-      if (verbose) {
-        await log(`⚠️ Bidirectional mode: Could not resolve current gh user: ${error.message}`, { verbose: true });
-      }
-      ownUserLogin = null;
-    }
-    ownUserResolved = true;
-    return ownUserLogin;
-  };
+  let ownLogins;
+  let generation = 0;
+  let polling;
+  const unreadable = new Set();
+  const missingBaseline = new Map();
+  const keyFor = comment => (comment.inline ? 'inline:' + comment.id : comment.id);
 
   // State tracking for the handler
   const state = {
@@ -255,9 +246,13 @@ export const createBidirectionalHandler = options => {
       // or pull request, re-read on a poll interval; mirroring it copied the
       // whole conversation into the log once per poll.
       const result = await quietProbe($)`gh api ${apiPath} --paginate --slurp`;
-      const parsed = JSON.parse(result.stdout?.toString() || '[]');
+      if (result.code != null && result.code !== 0) throw Object.assign(new Error('Comment read failed'), { cause: result });
+      const parsed = JSON.parse(result.stdout.toString());
       const comments = Array.isArray(parsed) && parsed.every(Array.isArray) ? parsed.flat() : parsed;
+      if (!Array.isArray(comments) || comments.some(item => item?.id == null || typeof item.body !== 'string')) throw new SyntaxError('Incomplete comment response');
+      unreadable.delete(source);
       return comments.map(comment => ({
+        inline: comment.pull_request_review_id != null,
         id: comment.id,
         body: comment.body || '',
         created_at: comment.created_at,
@@ -265,9 +260,8 @@ export const createBidirectionalHandler = options => {
         source,
       }));
     } catch (error) {
-      if (verbose) {
-        await log(`⚠️ Bidirectional mode: Failed to fetch ${source} comments: ${error.message}`, { verbose: true });
-      }
+      if (!unreadable.has(source) || verbose) await log(`⚠️ Bidirectional mode: Failed to fetch ${source} comments (${networkFailure(error).code}). Retrying next poll.`, { level: 'warning' });
+      unreadable.add(source);
       return [];
     }
   };
@@ -295,7 +289,7 @@ export const createBidirectionalHandler = options => {
     const seenKeys = new Set();
     const uniqueComments = [];
     for (const comment of comments) {
-      const key = comment.id == null ? `${comment.source}:${comment.created_at}:${comment.user}:${comment.body}` : String(comment.id);
+      const key = String(keyFor(comment));
       if (seenKeys.has(key)) continue;
       seenKeys.add(key);
       uniqueComments.push(comment);
@@ -415,7 +409,7 @@ export const createBidirectionalHandler = options => {
    * Check for new user comments and queue them as feedback
    * @private
    */
-  const checkForNewComments = async () => {
+  const pollComments = async epoch => {
     if (!state.isMonitoring) {
       return;
     }
@@ -423,32 +417,41 @@ export const createBidirectionalHandler = options => {
     try {
       const comments = await fetchRecentComments();
 
-      if (comments.length === 0) {
+      if (generation !== epoch || comments.length === 0) {
         return;
       }
 
       // Resolve current user login once if we need to exclude own comments
-      const ownLogin = excludeOwnComments ? await resolveOwnUserLogin() : null;
+      if (excludeOwnComments && !ownLogins) {
+        // An assumed Actions identity could feed our own text back to the agent.
+        ownLogins = await resolveCommentAuthorLogins({ $, log, env: {} });
+        if (!ownLogins) {
+          await log('⚠️ Bidirectional mode: Cannot confirm comment author identity. Retrying next poll.', { level: 'warning' });
+          return;
+        }
+      }
 
       // Filter for new comments we haven't processed yet
       for (const comment of comments) {
         // Skip if already processed
-        if (state.processedCommentIds.has(comment.id)) {
+        if (!state.isMonitoring || generation !== epoch) return;
+        const key = keyFor(comment);
+        if (state.processedCommentIds.has(key) || (missingBaseline.has(comment.source) && !(Date.parse(comment.created_at) >= missingBaseline.get(comment.source)))) {
           continue;
         }
 
         // Skip if this is a system-generated comment (comments generated by our own solve command)
         if (isSystemComment(comment.body)) {
-          state.processedCommentIds.add(comment.id);
+          state.processedCommentIds.add(keyFor(comment));
           continue;
         }
 
         // Issue #817: Optionally skip comments authored by the same GitHub user that solve runs as
-        if (excludeOwnComments && ownLogin && comment.user === ownLogin) {
+        if (excludeOwnComments && (!comment.user || ownLogins.includes(comment.user))) {
           if (verbose) {
-            await log(`⏭️ Bidirectional mode: Skipping comment #${comment.id} from own user @${ownLogin} (--exclude-all-own-incomming-comments-from-input)`, { verbose: true });
+            await log(`⏭️ Bidirectional mode: Skipping comment #${comment.id} from excluded or unknown author (--exclude-all-own-incomming-comments-from-input)`, { verbose: true });
           }
-          state.processedCommentIds.add(comment.id);
+          state.processedCommentIds.add(keyFor(comment));
           continue;
         }
 
@@ -463,6 +466,8 @@ export const createBidirectionalHandler = options => {
             formattedMessage,
           });
           state.totalFeedbackQueued++;
+          state.processedCommentIds.add(key);
+          state.totalCommentsProcessed++;
 
           if (verbose) {
             await log(`📥 Bidirectional mode: Queued feedback from @${comment.user} (${comment.source || 'comment'} #${comment.id})`, { verbose: true });
@@ -470,24 +475,32 @@ export const createBidirectionalHandler = options => {
 
           // Issue #817 / #1708: Dispatch through the delivery-mode router so
           // queue-comments-to-input can hold the frame until the AI is idle.
+          if (generation !== epoch) return;
           await dispatchFrame(formattedMessage, {
             kind: 'comment',
             label: `${comment.source || 'comment'} #${comment.id} from @${comment.user}`,
           });
         } else {
           if (verbose) {
-            await log(`⚠️ Bidirectional mode: Feedback queue full, skipping comment #${comment.id}`, { verbose: true });
+            await log(`⚠️ Bidirectional mode: Feedback queue full, deferring comment #${comment.id}`, { verbose: true });
           }
+          break;
         }
-
-        state.processedCommentIds.add(comment.id);
-        state.totalCommentsProcessed++;
       }
     } catch (error) {
       if (verbose) {
-        await log(`⚠️ Bidirectional mode: Error checking comments: ${error.message}`, { verbose: true });
+        await log(`⚠️ Bidirectional mode: Error checking comments: ${networkFailure(error).code}`, { verbose: true });
       }
     }
+  };
+
+  // Slow API reads and prompt logging can span multiple poll intervals.
+  const checkForNewComments = () => {
+    const epoch = generation;
+    polling ??= pollComments(epoch).finally(() => {
+      if (epoch === generation) polling = null;
+    });
+    return polling;
   };
 
   /**
@@ -669,10 +682,13 @@ export const createBidirectionalHandler = options => {
     }
 
     state.isMonitoring = true;
+    const epoch = ++generation;
+    polling = null;
 
     // Do initial check
     await checkForNewComments();
 
+    if (epoch !== generation) return;
     // Set up polling interval
     const interval = Math.max(pollInterval, CONFIG.MIN_POLL_INTERVAL);
     state.pollIntervalId = setInterval(async () => {
@@ -691,6 +707,7 @@ export const createBidirectionalHandler = options => {
       // Take an initial snapshot so the first real diff is meaningful.
       if (prNumber) state.lastPrSnapshot = await fetchMetadataSnapshot('pr', prNumber);
       if (issueNumber && (currentHost().name !== 'github' || issueNumber !== prNumber)) state.lastIssueSnapshot = await fetchMetadataSnapshot('issue', issueNumber);
+      if (epoch !== generation) return;
       const statusInterval = Math.max(statusPollInterval, CONFIG.MIN_POLL_INTERVAL);
       state.statusPollIntervalId = setInterval(async () => {
         try {
@@ -718,6 +735,7 @@ export const createBidirectionalHandler = options => {
     }
 
     state.isMonitoring = false;
+    generation++;
 
     if (state.pollIntervalId) {
       clearInterval(state.pollIntervalId);
@@ -821,9 +839,11 @@ export const createBidirectionalHandler = options => {
    * @returns {Promise<number>} Number of existing comments marked
    */
   const initializeFromCurrentComments = async () => {
+    const cutoff = Math.floor(Date.now() / 1000) * 1000;
     const comments = await fetchRecentComments();
+    for (const source of unreadable) missingBaseline.set(source, cutoff);
     for (const comment of comments) {
-      state.processedCommentIds.add(comment.id);
+      state.processedCommentIds.add(keyFor(comment));
     }
     if (verbose) {
       await log(`📋 Bidirectional mode: Initialized with ${comments.length} existing comments`, { verbose: true });
@@ -895,6 +915,7 @@ export const createBidirectionalHandler = options => {
     isMonitoring: state.isMonitoring,
     feedbackQueueLength: state.feedbackQueue.length,
     processedCommentCount: state.processedCommentIds.size,
+    unreadableSources: [...unreadable],
     totalCommentsProcessed: state.totalCommentsProcessed,
     totalFeedbackQueued: state.totalFeedbackQueued,
     totalFeedbackStreamed: state.totalFeedbackStreamed,

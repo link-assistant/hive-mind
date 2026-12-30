@@ -864,6 +864,11 @@
     "reason": "Differentiate a provider capacity rejection from a scheduled job. A pending run with no job start is bounded separately.",
     "test": "tests/issue-4091-unstarted-ci-runs.test.mjs"
   },
+  "src/lib/github/comments/bidirectional-interactive.mjs": {
+    "digest": "7ed1e7c735b5565e742ff938",
+    "reason": "Discard partial pages, retry uncertain identity and source reads and keep independent inline feedback. Stop invalidates delayed polls. Ignore failures to log already accepted input so a logger cannot force duplicate delivery.",
+    "test": "tests/issue-4461-live-comments.test.mjs"
+  },
   "src/lib/github/comments/session-changes.mjs": {
     "digest": "4fec8d76a394aa3e764b9e30",
     "reason": "Inspect nested workspaces before accepting parent changes. A rejected child push must preserve the pending work.",

@@ -566,7 +566,7 @@
   "src/lib/github/cli/review.mjs": "eec9dbce11cc1bf6 agent=1 hosting=11 http=11 identity=14 package=4 telemetry=1",
   "src/lib/github/cli/reviewers-hive.mjs": "439a6edc8d3d91fe agent=2 bot=2 hosting=14 http=7 identity=3 package=1 process=2",
   "src/lib/github/command-retry.mjs": "f1f28429d41dc657 hosting=3 http=2 identity=4",
-  "src/lib/github/comments/bidirectional-interactive.mjs": "163d14f42f4ab0a1 agent=17 bot=1 checks=7 hosting=5 http=16 identity=11",
+  "src/lib/github/comments/bidirectional-interactive.mjs": "303af1ea31ff4f61 agent=17 bot=6 checks=7 hosting=3 http=16 identity=9",
   "src/lib/github/comments/interactive-image-upload.mjs": "2efe6ee587ee6bbe attachment=16 dependency=1 hosting=1 http=2 process=1",
   "src/lib/github/comments/interactive-mode.mjs": "3d393047acf16bb6 agent=2 attachment=9 bot=1 hosting=15 identity=32 process=2",
   "src/lib/github/comments/interactive-mode.shared.mjs": "de35f860d459d9e0 attachment=1 dependency=1 process=2",

@@ -43,6 +43,7 @@
 
 import fs from 'node:fs';
 
+import { removeSidecar, removeSidecarNetwork } from '../docker/sidecar-removal.mjs';
 import { dockerExecFileAsync } from '../docker/pull-detached.mjs';
 import { FORMAL_AI_MINIMUM_VERSION, isFormalAiVersionAtLeast } from './version.mjs';
 import { ensureFormalAiSidecarImage, readAcceptedFormalAiImage, readFormalAiImageCommand, resolveFormalAiSidecarImage } from './image.mjs';
@@ -424,23 +425,17 @@ export const reconcileFormalAiSidecar = async ({ env = process.env, fsImpl = fs,
  * untouched — see invariant 6.
  */
 export const stopFormalAiSidecar = async ({ env = process.env, fsImpl = fs, run = execFileAsync, timeoutMs, log = null, verbose = false, reason = 'idle' } = {}) => {
-  const container = await inspectDockerContainer(FORMAL_AI_SIDECAR_CONTAINER_NAME, { run, timeoutMs });
-  if (container.exists) {
-    await dockerOk(run, ['stop', FORMAL_AI_SIDECAR_CONTAINER_NAME], { timeoutMs });
-    // Issue #3583: `docker rm` is the end of the sidecar's stdout, so it is
-    // copied out first — after `stop`, so the copy holds the shutdown too.
-    await archiveFormalAiSidecarLogs({ containerName: FORMAL_AI_SIDECAR_CONTAINER_NAME, env, fsImpl, run, timeoutMs, log, verbose });
-    // `--volumes` removes anonymous volumes only; the named memory volume is
-    // never touched by it (issue #2305).
-    await dockerOk(run, ['rm', '--force', '--volumes', FORMAL_AI_SIDECAR_CONTAINER_NAME], { timeoutMs });
-  }
-  await dockerOk(run, ['network', 'rm', FORMAL_AI_SIDECAR_NETWORK_NAME], { timeoutMs });
-
   const state = await readFormalAiSidecarState({ env, fsImpl });
+  if (state.leases.length) throw new Error('Sidecar removal refused while leases remain');
+  const options = { run, timeoutMs, label: FORMAL_AI_SIDECAR_LABEL, name: FORMAL_AI_SIDECAR_CONTAINER_NAME, network: FORMAL_AI_SIDECAR_NETWORK_NAME };
+  const outcome = await removeSidecar({ ...options, anonymousVolumes: true, archive: containerName => archiveFormalAiSidecarLogs({ containerName, env, fsImpl, run, timeoutMs, log, verbose }) });
+  const networkWarning = await removeSidecarNetwork(options);
+  const warnings = [...(outcome.warnings ?? []), networkWarning].filter(Boolean);
+  for (const warning of warnings) if (log) await log('⚠️ Sidecar cleanup: ' + warning);
   await writeFormalAiSidecarState({ ...state, startedAt: null, leases: [], loggingWarning: null }, { env, fsImpl });
   if (log) await log(`🛑 Formal AI sidecar stopped (${reason}); memory volume '${FORMAL_AI_MEMORY_VOLUME_NAME}' preserved`);
-  if (verbose && log) await log(`[VERBOSE] formal-ai-sidecar: removed container=${container.exists} network='${FORMAL_AI_SIDECAR_NETWORK_NAME}'`);
-  return { stopped: container.exists };
+  if (verbose && log) await log(`[VERBOSE] formal-ai-sidecar: removed container=${outcome.stopped} checked network='${FORMAL_AI_SIDECAR_NETWORK_NAME}'`);
+  return { stopped: outcome.stopped, warnings };
 };
 
 /**
@@ -462,8 +457,8 @@ export const acquireFormalAiSidecar = async ({ sessionId, tool = null, model = n
         // A stopped container may predate an image change; recreate instead of
         // resurrecting an unknown revision. It may also be the one that crashed,
         // so its stdout is kept first (issue #3583).
-        await archiveFormalAiSidecarLogs({ containerName: FORMAL_AI_SIDECAR_CONTAINER_NAME, env, fsImpl, run, timeoutMs, log, verbose });
-        await dockerOk(run, ['rm', '--force', '--volumes', FORMAL_AI_SIDECAR_CONTAINER_NAME], { timeoutMs });
+        const outcome = await removeSidecar({ name: FORMAL_AI_SIDECAR_CONTAINER_NAME, label: FORMAL_AI_SIDECAR_LABEL, run, timeoutMs, allowStop: false, anonymousVolumes: true, archive: containerName => archiveFormalAiSidecarLogs({ containerName, env, fsImpl, run, timeoutMs, log, verbose }) });
+        for (const warning of outcome.warnings ?? []) await log?.('⚠️ Sidecar cleanup: ' + warning);
         container = { exists: false, running: false, image: null, imageDigest: null };
       }
 

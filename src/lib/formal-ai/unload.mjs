@@ -29,11 +29,13 @@
 import fs from 'node:fs';
 
 import { dockerExecFileAsync } from '../docker/pull-detached.mjs';
-import { dockerOk, dockerText } from '../docker/sidecar.mjs';
+import { removeSidecar, removeSidecarNetwork } from '../docker/sidecar-removal.mjs';
+import { confirmedDockerOutput } from '../docker/receipt.mjs';
+import { DEFAULT_DOCKER_TIMEOUT_MS } from '../docker/sidecar.mjs';
 import { resolveFormalAiFallbackImage } from './image.mjs';
 import { describeBytesFreed, inspectDockerImage, removeFormalAiImages } from './image-store.mjs';
 import { archiveFormalAiSidecarLogs } from './sidecar-logs.mjs';
-import { FORMAL_AI_MEMORY_VOLUME_NAME, FORMAL_AI_SIDECAR_LABEL, FORMAL_AI_SIDECAR_NETWORK_NAME, isFormalAiSidecarEnabled, readFormalAiSidecarState, reconcileFormalAiSidecar, withFormalAiSidecarLock, writeFormalAiSidecarState } from './sidecar.mjs';
+import { FORMAL_AI_SIDECAR_CONTAINER_NAME, FORMAL_AI_MEMORY_VOLUME_NAME, FORMAL_AI_SIDECAR_LABEL, FORMAL_AI_SIDECAR_NETWORK_NAME, isFormalAiSidecarEnabled, readFormalAiSidecarState, reconcileFormalAiSidecar, withFormalAiSidecarLock, writeFormalAiSidecarState } from './sidecar.mjs';
 import { describeFormalAiUsage, formatFormalAiDuration, isFormalAiPrefetchEnabled, resolveFormalAiUnloadAfterMs } from './usage.mjs';
 
 // The shared runner, so archiving a sidecar's log streams it to disk instead
@@ -52,15 +54,12 @@ export const resolveFormalAiUnloadDisabledReason = (env = process.env) => {
 
 /** Every container the sidecar lifecycle ever created, running or not. */
 const listFormalAiSidecarContainers = async ({ run, timeoutMs }) => {
-  try {
-    const raw = await dockerText(run, ['ps', '--all', '--quiet', '--no-trunc', '--filter', `label=${FORMAL_AI_SIDECAR_LABEL}=sidecar`], { timeoutMs });
-    return raw
-      .split('\n')
-      .map(line => line.trim())
-      .filter(Boolean);
-  } catch {
-    return [];
-  }
+  const result = await run('docker', ['ps', '--all', '--quiet', '--no-trunc', '--filter', `label=${FORMAL_AI_SIDECAR_LABEL}=sidecar`], { timeout: timeoutMs ?? DEFAULT_DOCKER_TIMEOUT_MS, encoding: 'utf8' });
+  if (!confirmedDockerOutput(result)) throw new Error('Incomplete Formal AI container inventory');
+  const raw = result.stdout.trim();
+  const ids = raw ? raw.split('\n') : [];
+  if (ids.some(id => !/^[a-f0-9]{64}$/u.test(id)) || new Set(ids).size !== ids.length) throw new Error('Incomplete Formal AI container inventory');
+  return ids;
 };
 
 /**
@@ -92,11 +91,18 @@ export const unloadIdleFormalAiSidecar = async ({ env = process.env, fsImpl = fs
       // named volumes — the memory volume above all — are never touched. Each
       // container's stdout is saved before it goes (issue #3583).
       const containers = await listFormalAiSidecarContainers({ run, timeoutMs });
-      for (const container of containers) {
-        await archiveFormalAiSidecarLogs({ containerName: container, env, fsImpl, run, timeoutMs, log, verbose });
-        await dockerOk(run, ['rm', '--force', '--volumes', container], { timeoutMs });
+      const options = { run, timeoutMs, name: FORMAL_AI_SIDECAR_CONTAINER_NAME, label: FORMAL_AI_SIDECAR_LABEL, network: FORMAL_AI_SIDECAR_NETWORK_NAME };
+      const warnings = [];
+      for (const expectedId of containers) {
+        const removed = await removeSidecar({ ...options, expectedId, anonymousVolumes: true, archive: containerName => archiveFormalAiSidecarLogs({ containerName, env, fsImpl, run, timeoutMs, log, verbose }) });
+        if (!removed.stopped) throw new Error('Formal AI container removal could not be confirmed');
+        warnings.push(...removed.warnings);
       }
-      if (containers.length > 0) await dockerOk(run, ['network', 'rm', FORMAL_AI_SIDECAR_NETWORK_NAME], { timeoutMs });
+      if (containers.length > 0) {
+        const warning = await removeSidecarNetwork(options);
+        if (warning) warnings.push(warning);
+      }
+      for (const warning of warnings) await log?.('⚠️ Sidecar cleanup: ' + warning);
 
       const images = await removeFormalAiImages({ env, run, timeoutMs, log, verbose });
       if (containers.length === 0 && images.removed.length === 0 && images.failed.length === 0) {
@@ -117,7 +123,7 @@ export const unloadIdleFormalAiSidecar = async ({ env = process.env, fsImpl = fs
         await log(`🧹 Formal AI unloaded (${why}): removed ${images.removed.length} image(s) and ${containers.length} container(s), freeing ${describeBytesFreed(images.bytesFreed, images.bytesFreedSource)}; memory volume '${FORMAL_AI_MEMORY_VOLUME_NAME}' preserved`);
         if (images.failed.length > 0) await log(`⚠️ Could not remove Formal AI image(s): ${images.failed.map(image => `${image.repoTags[0] ?? image.id}: ${image.error}`).join('; ')}`);
       }
-      return { status: 'unloaded', ...lastUnload };
+      return { status: 'unloaded', ...lastUnload, warnings };
     },
     { env, fsImpl, sleepImpl, log, ...lockOptions }
   );

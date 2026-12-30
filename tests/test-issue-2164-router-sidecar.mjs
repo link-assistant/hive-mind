@@ -153,12 +153,19 @@ console.log('\n=== issue #2164: acquire and release against a fake docker ===');
  * boolean because the assertions here are about the command sequence, not about
  * reproducing Docker's own semantics.
  */
+const sidecarId = 'f'.repeat(64);
 const makeDocker = ({ tokenSubject = 'aaaaaaaa-0000-4000-8000-00000000000a', liveContainers = [], recording = false } = {}) => {
   const calls = [];
   let containerRunning = false;
+  let stopped = false;
   const run = async (binary, args) => {
     calls.push(args.join(' '));
     const [verb, second] = args;
+    if (verb === 'container') {
+      if (![sidecarId, ROUTER_SIDECAR_CONTAINER_NAME].includes(args.at(-1)) || (!containerRunning && !stopped)) throw Object.assign(new Error('gone'), { code: 1, stderr: 'Error: No such container: ' + args.at(-1) });
+      return { stdout: JSON.stringify([sidecarId, '/' + ROUTER_SIDECAR_CONTAINER_NAME, 'sidecar', containerRunning ? 'running' : 'exited', '2026-10-20T08:00:00Z']) };
+    }
+    if (verb === 'network' && second === 'inspect' && args.includes('--')) throw Object.assign(new Error('gone'), { code: 1, stderr: 'Error: No such network: ' + args.at(-1) });
     if (verb === 'run') {
       containerRunning = true;
       return { stdout: 'container-id\n' };
@@ -192,7 +199,8 @@ const makeDocker = ({ tokenSubject = 'aaaaaaaa-0000-4000-8000-00000000000a', liv
     }
     if (verb === 'stop' || verb === 'rm') {
       containerRunning = false;
-      return { stdout: '' };
+      stopped = verb === 'stop';
+      return { stdout: args.at(-1) };
     }
     return { stdout: '' };
   };
@@ -497,7 +505,7 @@ const liveOutcome = await stopIdleRouterSidecar({ env: liveLease.env, run: liveL
 assertEqual(liveOutcome.leaseCount, 1, 'a lease whose task container is still running is kept');
 assertEqual(liveOutcome.stopped, false, 'and the router keeps serving it');
 assertEqual(
-  liveLease.fake.calls.some(call => call === `stop ${ROUTER_SIDECAR_CONTAINER_NAME}`),
+  liveLease.fake.calls.some(call => call.startsWith('stop ')),
   false,
   'no stop is even attempted while a task holds a lease'
 );

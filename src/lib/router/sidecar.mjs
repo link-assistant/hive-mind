@@ -28,6 +28,7 @@
  * @see https://github.com/link-assistant/router
  */
 
+import { removeSidecar, removeSidecarNetwork } from '../docker/sidecar-removal.mjs';
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -404,18 +405,17 @@ export const reconcileRouterSidecar = async ({ env = process.env, fsImpl = fs, r
  * the point of the feature is that it outlives the tasks it recorded.
  */
 export const stopRouterSidecar = async ({ env = process.env, fsImpl = fs, run = execFileAsync, timeoutMs, log = null, verbose = false, reason = 'idle' } = {}) => {
-  const container = await inspectDockerContainer(ROUTER_SIDECAR_CONTAINER_NAME, { run, timeoutMs });
-  if (container.exists) {
-    await dockerOk(run, ['stop', ROUTER_SIDECAR_CONTAINER_NAME], { timeoutMs });
-    await dockerOk(run, ['rm', '--force', ROUTER_SIDECAR_CONTAINER_NAME], { timeoutMs });
-  }
-  await dockerOk(run, ['network', 'rm', ROUTER_SIDECAR_NETWORK_NAME], { timeoutMs });
-
   const state = await readRouterSidecarState({ env, fsImpl });
+  if (state.leases.length) throw new Error('Sidecar removal refused while leases remain');
+  const options = { run, timeoutMs, label: ROUTER_SIDECAR_LABEL, name: ROUTER_SIDECAR_CONTAINER_NAME, network: ROUTER_SIDECAR_NETWORK_NAME };
+  const outcome = await removeSidecar(options);
+  const networkWarning = await removeSidecarNetwork(options);
+  const warnings = [...(outcome.warnings ?? []), networkWarning].filter(Boolean);
+  for (const warning of warnings) if (log) await log('⚠️ Sidecar cleanup: ' + warning);
   await writeRouterSidecarState({ ...state, startedAt: null, leases: [] }, { env, fsImpl });
   if (log) await log(`🛑 Router sidecar stopped (${reason}); data volume '${ROUTER_DATA_VOLUME_NAME}' preserved for audit`);
-  if (verbose && log) await log(`[VERBOSE] ${LOG_PREFIX}: removed container=${container.exists} network='${ROUTER_SIDECAR_NETWORK_NAME}'`);
-  return { stopped: container.exists };
+  if (verbose && log) await log(`[VERBOSE] ${LOG_PREFIX}: removed container=${outcome.stopped} checked network='${ROUTER_SIDECAR_NETWORK_NAME}'`);
+  return { stopped: outcome.stopped, warnings };
 };
 
 /**
@@ -486,6 +486,12 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool,
     const resolvedCodexMounts = codexMounts.length ? await codexMountResolver(codexMounts) : [];
     const codexAuth = resolvedCodexMounts.some(mount => mount.envVar === 'CODEX_HOME');
     const user = codexAuth && process.getuid() !== 0 ? `${process.getuid()}:${process.getgid()}` : undefined;
+    const removeIdle = async (allowStop = true) => {
+      if (state.leases.length) throw new Error('Router removal refused while leases remain');
+      const outcome = await removeSidecar({ name: ROUTER_SIDECAR_CONTAINER_NAME, label: ROUTER_SIDECAR_LABEL, run, timeoutMs, allowStop });
+      for (const warning of outcome.warnings ?? []) await log?.('⚠️ Sidecar cleanup: ' + warning);
+      return outcome;
+    };
     const verifyStorage = () => verifyRouterSidecarStorage({ run, timeoutMs, codexMounts: resolvedCodexMounts, recordConversations: env.HIVE_MIND_ROUTER_RECORD_CONVERSATIONS === '1', user });
 
     // Issue #2190: a router created before the internal-only bind is still
@@ -497,7 +503,7 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool,
       if (primaryNetwork && primaryNetwork !== ROUTER_SIDECAR_NETWORK_NAME) {
         if (state.leases.length === 0) {
           if (log) await log(`🔀 Router sidecar was created on '${primaryNetwork}' and listens beyond the internal network; restarting it bound to '${ROUTER_SIDECAR_NETWORK_NAME}' only (issue #2190)`);
-          await dockerOk(run, ['rm', '--force', ROUTER_SIDECAR_CONTAINER_NAME], { timeoutMs });
+          await removeIdle();
           container = { exists: false, running: false, image: null, imageDigest: null };
         } else if (log) {
           await log(`⚠️ Router sidecar was created on '${primaryNetwork}' and is reachable from it; it will be restarted on the internal network once its ${state.leases.length} lease(s) end (issue #2190)`);
@@ -506,14 +512,14 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool,
     }
 
     if (container.running && !(await verifyStorage()).valid && state.leases.length === 0) {
-      if (!(await dockerOk(run, ['rm', '--force', ROUTER_SIDECAR_CONTAINER_NAME], { timeoutMs }))) {
+      if (!(await removeIdle()).stopped) {
         return { baseUrl: null, token: null, tokenId: null, leaseCount: 0, external: false, error: 'Router sidecar storage settings changed and the previous sidecar could not be removed.' };
       }
       container = { exists: false, running: false, image: null, imageDigest: null };
     }
 
     if (!container.running) {
-      if (container.exists) await dockerOk(run, ['rm', '--force', ROUTER_SIDECAR_CONTAINER_NAME], { timeoutMs });
+      if (container.exists) await removeIdle(false);
       if (!(await readDockerImageDigest(image, { run, timeoutMs }))) {
         if (log) await log(`📦 Pulling router image ${image}…`);
         if (!(await dockerOk(run, ['pull', image], { timeoutMs: imageTimeoutMs }))) {
@@ -539,7 +545,7 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool,
         }
         await dockerText(run, buildRouterSidecarRunArgs({ image, tokenSecret, credentialMounts, user, env }), { timeoutMs });
       } catch (error) {
-        await dockerOk(run, ['rm', '--force', ROUTER_SIDECAR_CONTAINER_NAME], { timeoutMs }).catch(() => {});
+        // A failed launch might be a name conflict. Reconcile ownership on the next acquisition.
         return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: dockerErrorMessage(error) };
       }
       startedAt = now().toISOString();
@@ -555,13 +561,14 @@ export const acquireRouterSidecar = async ({ sessionId, githubRepo = null, tool,
     if (!upstream.attached) {
       // Only tear the container down when nobody else is on it; a lease held
       // by another task means its router is already serving.
-      if (state.leases.length === 0) await dockerOk(run, ['rm', '--force', ROUTER_SIDECAR_CONTAINER_NAME], { timeoutMs });
+      if (state.leases.length === 0) await removeIdle();
       return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: `router sidecar could not be connected to its upstream network '${resolveRouterUpstreamNetwork(env)}': ${upstream.error}` };
     }
     // Same for the internal network, which is normally already the primary one
     // (issue #2190); this keeps a container that lost it re-attachable.
-    await attachDockerNetwork({ network: ROUTER_SIDECAR_NETWORK_NAME, container: ROUTER_SIDECAR_CONTAINER_NAME, alias: ROUTER_SIDECAR_NETWORK_ALIAS, run, timeoutMs, log, verbose, logPrefix: LOG_PREFIX });
+    const internal = await attachDockerNetwork({ network: ROUTER_SIDECAR_NETWORK_NAME, container: ROUTER_SIDECAR_CONTAINER_NAME, alias: ROUTER_SIDECAR_NETWORK_ALIAS, run, timeoutMs, log, verbose, logPrefix: LOG_PREFIX });
 
+    if (!internal.attached) return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: 'Router internal network attachment failed: ' + internal.error };
     const health = await waitForRouterSidecarHealth({ run, attempts: healthAttempts, delayMs: healthDelayMs, sleepImpl, log, verbose, env });
     if (!health.healthy) {
       return { baseUrl: null, token: null, tokenId: null, leaseCount: state.leases.length, external: false, error: 'router sidecar did not become healthy' };

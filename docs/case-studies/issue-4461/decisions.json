@@ -1248,6 +1248,11 @@
     "reason": "Recovery admission rejects inconsistent block and inode counters. An abort or pending stop wins even while filesystem probes finish, and unknown measurements stay blocked until bounded remeasurement.",
     "test": "tests/task-memory-4446.test.mjs"
   },
+  "src/lib/docker/sidecar-removal.mjs": {
+    "digest": "67d234366ef688bcd684814a",
+    "reason": "Hive owns lifecycle cleanup. Require full ID, role, name, start generation and stopped state before non-forced removal. Recheck absence by both ID and name after lost replies without replay. Keep foreign or attached networks and report incomplete reads.",
+    "test": "tests/issue-4461-sidecar-removal.test.mjs"
+  },
   "src/lib/docker/sidecar.mjs": {
     "digest": "d1599f99da35000d4c3c588f",
     "reason": "Router and Formal AI lease owners propagate uncertain container and image reads, preserve existing grants on failed state reads, and require network isolation readback and matching volume names. Optional IP lookup may defer to service DNS. Docker effect helpers return false on failure. Periodic reconciliation serializes ticks, logs failures and retries on the next interval.",
@@ -1274,9 +1279,14 @@
     "test": "tests/issue-4461-sidecar-log.test.mjs"
   },
   "src/lib/formal-ai/sidecar.mjs": {
-    "digest": "481fbb3fbcb5f0f1c14eef63",
-    "reason": "Carry an unavailable startup probe as a specific warning on the successful lease without inferring a memory or dialog failure. Keep the state and user-visible warning aligned for later leases.",
-    "test": "tests/formal-ai-memory-ownership-3583.test.mjs"
+    "digest": "fb9c52030edb52c018f6c4a8",
+    "reason": "Carry an unavailable startup probe as a specific warning on the successful lease without inferring a memory or dialog failure. Keep the state and user-visible warning aligned for later leases. Refuse cleanup with remaining leases. Read back ownership and stopped generation before a best-effort log copy and again before deleting anonymous volumes. Retain warnings after a lost response. Memory probes and incompatible health block or warn through the existing lifecycle contracts in formal-ai-memory-ownership-3583.",
+    "test": "tests/issue-4461-sidecar-removal.test.mjs"
+  },
+  "src/lib/formal-ai/unload.mjs": {
+    "digest": "99a201276185159d2eb7950f",
+    "reason": "Respect disable, prefetch, active leases and recent usage under the lifecycle lock. Abandon an incomplete container inventory before image removal. Require checked container IDs and report network, log and image failures separately from retained volumes.",
+    "test": "tests/test-issue-2305-formal-ai-unload.mjs"
   },
   "src/lib/formal-ai/version.mjs": {
     "digest": "b56cdb691e34560f4cbdcebd",
@@ -1922,15 +1932,20 @@
     "reason": "Use the same validated console path as the Telegram reader. An invalid session or backend has no candidate file. Before exporting, inspect the sidecar identity and data mount or require an existing named volume. Reject a nonempty destination, partial fallback and missing output. Return a warning for a recovered live copy failure. Docker does not provide an atomic inspect and mount operation.",
     "test": "tests/issue-4461-router-archive.test.mjs"
   },
+  "src/lib/router/maintenance.mjs": {
+    "digest": "50b98c64fc973a65cd9bf3ea",
+    "reason": "Tick failures retain a sanitized diagnostic separately from sink failures and never assert a successful stop on exception. The next scheduled reconciliation must recheck ownership.",
+    "test": "tests/issue-4461-sidecar-removal.test.mjs"
+  },
   "src/lib/router/session-drain.mjs": {
     "digest": "01891998141ee3d0119f869e",
     "reason": "Only the exact missing source response permits omission. Keep ownership failures, missing readback and cleanup errors visible to lease finalization. Create a private per-session archive exclusively, verify entries and read the manifest back. Do not retry uncertain writes or keep a sidecar lease solely on a reporting error.",
     "test": "tests/issue-4461-router-archive.test.mjs"
   },
   "src/lib/router/sidecar.mjs": {
-    "digest": "19cc4d05643ad9dfe68c2045",
-    "reason": "Validate shared history under the storage lock and retain unverified data on failure.",
-    "test": "tests/issue-4461-index.test.mjs"
+    "digest": "10c511bd910c2c8d296a3f2f",
+    "reason": "Validate shared history under the storage lock and retain unverified data on failure. Stop only a labelled and idle router, recheck by ID before removal and preserve conflicting launches. Require attachment before issuing a task credential. Storage, health and token failures abort issuance. Keep the audit volume during recovery.",
+    "test": "tests/issue-4461-sidecar-removal.test.mjs"
   },
   "src/lib/router/storage-contract.mjs": {
     "digest": "86ba8a578b549cd28ec2cf86",

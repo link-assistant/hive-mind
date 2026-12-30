@@ -198,6 +198,8 @@ for (const valid of [false, true]) {
     const env = { HIVE_MIND_STATE_DIR: root };
     let minted = 0;
     let inspected = 0;
+    let status = 'running';
+    const id = 'a'.repeat(64);
     const result = await acquireRouterSidecar({
       sessionId: 'synthetic-task',
       env,
@@ -207,6 +209,15 @@ for (const valid of [false, true]) {
       lockOptions: { env },
       healthAttempts: 1,
       run: async (_binary, args) => {
+        if (args[0] === 'container') {
+          if (status === 'removed') throw Object.assign(new Error('absent'), { code: 1, stderr: 'No such container: ' + args.at(-1) });
+          return { stdout: JSON.stringify([id, '/hive-mind-router', 'sidecar', status, '2026-12-28T00:00:00Z']) };
+        }
+        if (args[0] === 'stop' || args[0] === 'rm') {
+          assert.equal(args.at(-1), id);
+          status = args[0] === 'stop' ? 'exited' : 'removed';
+          return { stdout: id };
+        }
         if (args[0] === 'inspect') {
           if (args.at(-1) === ROUTER_STORAGE_INSPECT_FORMAT) {
             inspected++;

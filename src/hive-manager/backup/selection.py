@@ -25,7 +25,7 @@ STOPPED = {"created", "exited"}
 NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*")
 CONTAINER_ID = re.compile(r"[a-f0-9]{64}")
 INSPECT = ('{"id":{{json .Id}},"name":{{json .Name}},'
-           '"state":{{json .State}},"mounts":{{json .Mounts}}}')
+           '"state":{{json .State}},"mounts":{{if .Mounts}}{{json .Mounts}}{{else}}[]{{end}}}')
 DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 READ_FLAGS = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW
 
@@ -68,19 +68,42 @@ def archive_identity(member):
 
 
 def docker(*args):
-    return subprocess.check_output(["docker", *args], encoding="utf-8", errors="surrogateescape").strip()
+    try:
+        return subprocess.check_output(["docker", *args], encoding="utf-8", errors="surrogateescape",
+                                       stderr=subprocess.DEVNULL, timeout=30).strip()
+    except subprocess.TimeoutExpired as error:
+        raise ValueError(f"Docker {args[1]} timed out after 30 seconds") from error
+    except subprocess.CalledProcessError as error:
+        raise ValueError(f"Docker {args[1]} failed with exit code {error.returncode}") from error
 
 
 def inspect_container(reference):
     if not NAME.fullmatch(reference):
         raise ValueError(f"Invalid container reference: {reference!r}")
     data = json.loads(docker("container", "inspect", "--format", INSPECT, "--", reference))
-    if not CONTAINER_ID.fullmatch(data["id"]):
-        raise ValueError("Docker did not return a full container ID")
-    state = data["state"]
-    mounts = data["mounts"] or []
+    if (not isinstance(data, dict) or not isinstance(data.get("id"), str)
+            or not CONTAINER_ID.fullmatch(data["id"]) or not isinstance(data.get("name"), str)
+            or not data["name"].startswith("/") or not NAME.fullmatch(data["name"][1:])):
+        raise ValueError("Invalid Docker container identity")
+    if CONTAINER_ID.fullmatch(reference) and data["id"] != reference:
+        raise ValueError("Docker returned a different container ID")
+    state = data.get("state")
+    keys = ("Status", "StartedAt", "FinishedAt")
+    if not isinstance(state, dict) or any(not isinstance(state.get(k), str) or not state[k] for k in keys):
+        raise ValueError("Incomplete Docker container state")
+    mounts = data.get("mounts")
+    if not isinstance(mounts, list):
+        raise ValueError("Missing Docker mount list")
+    destinations = set()
+    for mount in mounts:
+        if (not isinstance(mount, dict) or not isinstance(mount.get("Type"), str) or not mount["Type"]
+                or not isinstance(mount.get("Destination"), str) or mount["Destination"] in destinations
+                or (mount["Type"] in {"bind", "volume"} and
+                    (not isinstance(mount.get("Source"), str) or not mount["Source"].startswith("/")))):
+            raise ValueError("Invalid or ambiguous Docker mount")
+        destinations.add(canonical_path(mount["Destination"]))
     data["mounts"] = sorted(mounts, key=lambda mount: mount["Destination"])
-    data["state"] = {key: state[key] for key in ("Status", "StartedAt", "FinishedAt")}
+    data["state"] = {key: state[key] for key in keys}
     if state["Status"] not in STOPPED:
         raise ValueError(f"Stop container {data['name']} before planning or taking a backup")
     return data
@@ -91,7 +114,7 @@ def deployment_container(name):
                  rf"name=^/{re.escape(name)}$", "--format", "{{.ID}}").splitlines()
     if not ids:
         return None
-    if len(ids) != 1:
+    if len(ids) != 1 or not CONTAINER_ID.fullmatch(ids[0]):
         raise ValueError(f"Ambiguous deployment container: {name}")
     container = inspect_container(ids[0])
     if container["name"] != "/" + name:
@@ -117,17 +140,39 @@ def host_source(kind, path, destination, mounts):
             "root": host_identity(info), "excluded_mounts": nested_mounts(resolved, mounts)}
 
 
+class CheckedHeader(tarfile.TarInfo):
+    @classmethod
+    def frombuf(cls, buf, encoding, errors):
+        try:
+            return super().frombuf(buf, encoding, errors)
+        except tarfile.EOFHeaderError:
+            raise
+        except tarfile.HeaderError as error:
+            # TarFile.next otherwise treats a damaged later header as EOF.
+            raise ValueError("Invalid archive header or missing archive end marker") from error
+
+
+def verify_archive_end(archive, label):
+    # tarfile accepts EOF after any complete member. Require the second zero
+    # block after next() consumed the first, then drain through the transport.
+    if archive.fileobj.read(tarfile.BLOCKSIZE) != b"\0" * tarfile.BLOCKSIZE:
+        raise ValueError(f"Missing {label} archive end marker")
+    while block := archive.fileobj.read(128 * 1024):
+        if block.strip(b"\0"):
+            raise ValueError(f"Unexpected data after the {label} archive")
+
+
 @contextlib.contextmanager
 def docker_tar(container, path, *, preview=False):
     with subprocess.Popen(["docker", "container", "cp", f"{container}:{path}", "-"],
                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE) as child:
         try:
-            with tarfile.open(fileobj=child.stdout, mode="r|") as archive:
+            with tarfile.open(fileobj=child.stdout, mode="r|", tarinfo=CheckedHeader) as archive:
                 yield archive
+                if not preview:
+                    verify_archive_end(archive, "Docker")
             if not preview:
-                while child.stdout.read(64 * 1024):
-                    pass
-                if child.wait():
+                if child.wait(timeout=30):
                     raise ValueError(f"Docker could not read selected path {path!r}")
         finally:
             if child.poll() is None:

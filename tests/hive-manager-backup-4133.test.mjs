@@ -14,7 +14,7 @@ const manager = fileURLToPath(new URL('../src/hive-manager/cli.sh', import.meta.
 const magic = Buffer.from('HIVE-MIND-PRIVATE-BACKUP 1\n');
 const containerId = 'a'.repeat(64);
 
-function fixture(t) {
+function fixture(t, { truncate = false } = {}) {
   const cwd = mkdtempSync(join(tmpdir(), 'hive-backup-test-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const executable = (name, body) => writeFileSync(join(cwd, name), `#!/usr/bin/env bash\nset -eu\n${body}\n`, { mode: 0o700 });
@@ -55,7 +55,7 @@ function fixture(t) {
   'container ls') cat <<< '${containerId}' ;;
   'container inspect') [[ "${'${!#}'}" == example || "${'${!#}'}" == '${containerId}' ]]; cat inspect.json ;;
   'container diff') printf 'A /legacy\\nA /legacy/marker\\n' ;;
-  'container cp') [[ "$4" == - ]]; tar -cf - -C containerfs "${'${3#*:/}'}" ;;
+  'container cp') [[ "$4" == - ]]; tar -cf - -C containerfs "${'${3#*:/}'}" ${truncate ? '| head -c 512' : ''} ;;
   *) exit 88 ;;
 esac`
   );
@@ -190,4 +190,34 @@ test('a changed plan or corrupted stream cannot publish a private backup or rest
 
   setInspect({ ...inspect, state: { ...inspect.state, Status: 'running' } });
   assert.match(run(preview).stderr.toString(), /Stop container/);
+});
+
+test('backup refuses mismatched identity or incomplete Docker evidence before selecting sources', { timeout: 15000 }, t => {
+  const { state, run, deploy, inspect, setInspect } = fixture(t);
+  const preview = deploy(state, 'backup', '--plan', '--state');
+  for (const patch of [{ id: 'b'.repeat(64) }, { state: { Status: 'exited' } }, { mounts: null }, { mounts: [null] }, { mounts: [inspect.mounts[0], inspect.mounts[0]] }, { mounts: [{ Type: 'bind', Destination: '/etc' }] }]) {
+    setInspect({ ...inspect, ...patch });
+    const result = run(preview);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout.length, 0);
+    assert.match(result.stderr.toString(), /^hive-manager: .*Docker/);
+    assert.doesNotMatch(result.stderr.toString(), /Traceback/);
+  }
+  setInspect({ ...inspect, mounts: [] });
+  success(run(preview));
+});
+
+test('a successful Docker exit after a truncated tar cannot publish a partial backup', { timeout: 15000 }, t => {
+  const { cwd, state, run, deploy } = fixture(t, { truncate: true });
+  const input = success(run(deploy(state, 'backup', '--plan', '--mount', 'database=/volume')));
+  const result = run(deploy(state, 'backup', '--plan-file', '-', '--output', 'partial.bundle'), { input });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr.toString(), /archive end marker/);
+  assert.equal(existsSync(join(cwd, 'partial.bundle')), false);
+});
+
+test('unknown backup actions cannot dispatch a restore', () => {
+  const result = spawnSync('python3', ['-B', join(manager, '..', 'backup', 'main.py'), 'typo', 'example', 'state'], { encoding: 'utf8' });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Expected backup or restore/);
 });

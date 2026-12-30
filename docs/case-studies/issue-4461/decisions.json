@@ -1150,6 +1150,21 @@
     "reason": "Parse integer limits strictly and keep status, apply and preview arguments separate. Worker invocation stays internal to the detached lock holder. A receipt or preview is JSON. Blocked, interrupted and uncertain status exits nonzero without retry.",
     "test": "tests/hive-manager-auto-fix-4131.test.mjs"
   },
+  "src/hive-manager/backup/bundle.py": {
+    "digest": "ed8e17b343c86a2ae78c37b3",
+    "reason": "Capture checks inode changes and archive framing. Restore rejects unsafe entries, missing manifest, checksum or ownership discrepancies before publication. Private files use an exclusive link and staged restore verifies the no-clobber move. On disk or publication failure inspect the destination before retrying.",
+    "test": "tests/hive-manager-backup-4133.test.mjs"
+  },
+  "src/hive-manager/backup/main.py": {
+    "digest": "8c08ec1b40cb9ccbf03bc85b",
+    "reason": "Backup and restore require separate actions. Reject unknown scopes, changed plans and terminal binary streams before writing. A failed copy or invalid input exits nonzero. Discard partial redirected output and replan before any retry.",
+    "test": "tests/hive-manager-backup-4133.test.mjs"
+  },
+  "src/hive-manager/backup/selection.py": {
+    "digest": "47684657aee12d027e1df955",
+    "reason": "Docker metadata probes are read-only with a 30 second deadline. Empty deployment lists allow host-only selection. Ambiguous IDs, missing mount evidence, live containers and changed mounts or roots stop review. Preview terminates the copy after root inspection. Capture requires the full stream, tar terminator and successful child exit.",
+    "test": "tests/hive-manager-backup-4133.test.mjs"
+  },
   "src/hive-manager/cli.sh": {
     "digest": "26fec5069d45190140f3a277",
     "reason": "Read the bundled command as a literal heredoc for macOS Bash 3.2, tolerating EOF with no NUL. Keep host snapshots distinct from Docker storage and local fallbacks. Missing samples cannot establish admission on another filesystem. Allow preservation of stopped exit-zero tasks. Retain generation, archive, checkpoint and execution checks before explicit removal. Automatic rollback requires the unique trial ID in the locked rollout journal. A stale or lost reply cannot undo an operator update. Manual rollback still accepts earlier journals.",

@@ -81,12 +81,16 @@ def selected_restore(state_dir, args):
 
 
 if __name__ == "__main__":
-    action, name, state_dir, *args = sys.argv[1:]
     os.umask(0o077)
     try:
+        action, name, state_dir, *args = sys.argv[1:]
         if action == "backup":
             selected_backup(name, state_dir, args)
-        else:
+        elif action == "restore":
             selected_restore(state_dir, args)
+        else:
+            raise ValueError("Expected backup or restore")
+    except subprocess.TimeoutExpired:
+        sys.exit("hive-manager: Docker copy did not exit after delivering its archive")
     except (EOFError, OSError, ValueError, OverflowError, subprocess.CalledProcessError, tarfile.TarError) as error:
         sys.exit(f"hive-manager: {error}")

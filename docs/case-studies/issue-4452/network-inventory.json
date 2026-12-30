@@ -627,7 +627,7 @@
   "src/lib/github/issues/post-merge-issue-closing.mjs": "70a1977a02f8d361 checks=1 hosting=3 http=9 identity=2",
   "src/lib/github/issues/pull-request-issue-url.mjs": "34fb505ba1f0cfbc http=2 process=1",
   "src/lib/github/issues/requirements.mjs": "3b0d584168e08fe9 hosting=2 process=3",
-  "src/lib/github/issues/youtrack-sync.mjs": "1add98a901b51860 hosting=5 http=2 process=3",
+  "src/lib/github/issues/youtrack-sync.mjs": "25fa7a5356193e03 hosting=5 http=2 process=3",
   "src/lib/github/linking.mjs": "24826bf5c3644a94 checks=1",
   "src/lib/github/logs/development-log.finalize.mjs": "682ceb3672dbeaa1 attachment=2",
   "src/lib/github/logs/development-log.mjs": "1940e87a704686c5 agent=1 attachment=40 dependency=3 git=2 hosting=1 http=1 manager=3",
@@ -1012,6 +1012,6 @@
   "src/x-bot/lib/commands.mjs": "e1bccd4c48d6c302 hosting=1 identity=2 process=2",
   "src/x-bot/lib/journal-worker.mjs": "7d0b52a754538c36 dependency=3 identity=2 image=4 process=4",
   "src/x-bot/lib/poller.mjs": "144d7308bbf11269 bot=3 dependency=1 hosting=2 http=10 identity=1",
-  "src/youtrack/index.mjs": "b13826a9d181e970 http=9 identity=7 package=1",
+  "src/youtrack/index.mjs": "f6d72548bed1f5f0 http=9 identity=7 package=1",
   "src/youtrack/solve.mjs": "1a023255d5a58a89 http=1"
 }

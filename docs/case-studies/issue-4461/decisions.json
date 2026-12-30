@@ -3481,6 +3481,11 @@
     "reason": "Use the requested issue and all slurped comment pages. Check issue identity, totals, unique IDs and complete bodies before collecting requirements. CLI, API and partial results go to capability policy without copying issue text.",
     "test": "tests/issue-3785-scoped-codex-config.test.mjs"
   },
+  "src/lib/github/issues/youtrack-sync.mjs": {
+    "digest": "bf9490ab8959449015bbbc55",
+    "reason": "Enumerate the complete destination once per Hive scan before mutation. Denial, duplicate matches and unknown receipts fail the scan. Skip closed matches and verify open content, label and target URL.",
+    "test": "tests/issue-4461-youtrack.test.mjs"
+  },
   "src/lib/github/linking.mjs": {
     "digest": "48dbed9e3b30194419ac10a6",
     "reason": "Review discovery rejects unsafe closing numbers and retains only representable endpoints of mentions. Bound range expansion by offset to prevent non-advancing increments, and distinguish negated phrases from provider effects.",
@@ -5147,5 +5152,15 @@
     "digest": "3b852c2803c9e09d97fa2575",
     "reason": "Move journal work off the polling loop. Keep saved cursors and cooldowns across worker restarts. Distinguish absent environment files from other failures.",
     "test": "tests/x-bot.test.mjs"
+  },
+  "src/youtrack/index.mjs": {
+    "digest": "004b01852cd64ef5bdcfdcfa",
+    "reason": "Check identity and response shape, page by readable ID with duplicate detection, and propagate malformed pages. Require matching issue and comment content or stage readback. An ambiguous POST is not retried.",
+    "test": "tests/issue-4461-youtrack.test.mjs"
+  },
+  "src/youtrack/solve.mjs": {
+    "digest": "da03238ae2e7cc1d8c5516b7",
+    "reason": "Missing configuration blocks the requested CLI path. Hold stage changes on unconfirmed comments and return a distinct failure after rejected updates.",
+    "test": "tests/issue-4461-youtrack.test.mjs"
   }
 }

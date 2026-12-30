@@ -68,7 +68,7 @@ export async function validateYouTrackUrl(issueUrl) {
  */
 export async function updateYouTrackIssue(youTrackIssueId, youTrackConfig, prUrl, log) {
   if (!youTrackIssueId || !youTrackConfig || !prUrl) {
-    return;
+    return false;
   }
 
   await log(`\n🔗 Updating YouTrack issue ${youTrackIssueId}...`);
@@ -79,7 +79,8 @@ export async function updateYouTrackIssue(youTrackIssueId, youTrackConfig, prUrl
   if (commentAdded) {
     await log('✅ Added comment to YouTrack issue');
   } else {
-    await log('⚠️ Failed to add comment to YouTrack issue', { level: 'warning' });
+    await log('⚠️ Failed to confirm comment on YouTrack issue. Stage unchanged.', { level: 'warning' });
+    return false;
   }
 
   // Update issue stage if nextStage is configured
@@ -89,8 +90,10 @@ export async function updateYouTrackIssue(youTrackIssueId, youTrackConfig, prUrl
       await log(`✅ Updated YouTrack issue stage to "${youTrackConfig.nextStage}"`);
     } else {
       await log('⚠️ Failed to update YouTrack issue stage', { level: 'warning' });
+      return false;
     }
   }
+  return true;
 }
 
 /**

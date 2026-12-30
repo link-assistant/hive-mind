@@ -68,8 +68,8 @@ export const createThinkingBlockRecovery = ({ argv, tempDir, branchName, $, log,
         } else {
           await log(`   ℹ️ Transcript repair made no change (${repairResult?.reason || 'unknown'}) — resuming as-is (Issue #1834).`, { verbose: true });
         }
-      } catch {
-        // Repair must never block recovery — fall through to a plain resume attempt.
+      } catch (error) {
+        await log(`⚠️ Transcript repair failed (${error?.code || 'unknown'}). Resuming without a verified repair.`, { level: 'warning' });
       }
       argv.resume = sessionId;
       await waitWithCountdown(waitMs, log);

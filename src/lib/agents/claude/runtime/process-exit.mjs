@@ -23,7 +23,7 @@ const SIGNAL_NAMES = { 129: 'SIGHUP', 130: 'SIGINT', 134: 'SIGABRT', 137: 'SIGKI
  * @param {number} code
  * @returns {string} e.g. "143 (SIGTERM)"
  */
-export const describeExitCode = code => (SIGNAL_NAMES[code] ? `${code} (${SIGNAL_NAMES[code]})` : `${code}`);
+export const describeExitCode = code => (code == null ? 'unknown' : SIGNAL_NAMES[code] ? `${code} (${SIGNAL_NAMES[code]})` : `${code}`);
 
 /**
  * Decide what a Claude CLI exit code means for the session.
@@ -33,12 +33,13 @@ export const describeExitCode = code => (SIGNAL_NAMES[code] ? `${code} (${SIGNAL
  * @param {boolean} options.forceExitTriggered - The solver killed the process itself
  * @param {boolean} options.resultCloseTimeoutFired - The kill came from the post-result close timeout
  * @param {boolean} options.resultSuccessReceived - The last result event was `success` with `is_error !== true`
- * @returns {{ exitCode: number, failed: boolean, ignored: boolean, reason: string|null }}
+ * @returns {{ exitCode: number|null, failed: boolean, ignored: boolean, reason: string|null }}
  *   `exitCode` is the code to record, `failed` whether it fails the session on its own,
  *   `ignored` whether the code was discarded as a solver-initiated post-result kill.
  */
 export const interpretClaudeExitCode = ({ code, forceExitTriggered = false, resultCloseTimeoutFired = false, resultSuccessReceived = false } = {}) => {
-  if (typeof code !== 'number' || code === 0) return { exitCode: 0, failed: false, ignored: false, reason: null };
+  if (!Number.isSafeInteger(code) || code < 0) return { exitCode: null, failed: false, ignored: false, reason: 'Missing or invalid Claude CLI exit status' };
+  if (code === 0) return { exitCode: 0, failed: false, ignored: false, reason: null };
   if (resultCloseTimeoutFired && resultSuccessReceived) {
     return { exitCode: 0, failed: false, ignored: true, reason: `Claude CLI did not exit after its successful result; the solver stopped it (exit ${describeExitCode(code)}), which is not a session failure` };
   }

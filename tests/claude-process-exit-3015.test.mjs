@@ -101,3 +101,16 @@ test('isProcessGroupAlive sees a real group until it is killed', { skip: process
   await exited;
   assert.equal(isProcessGroupAlive(child.pid), false);
 });
+
+test('missing exit codes are separate from a confirmed zero', () => {
+  for (const code of [null, undefined, NaN, '0']) assert.equal(interpretClaudeExitCode({ code }).exitCode, null);
+});
+test('structured stderr severity survives arbitrary line splits', async () => {
+  const { createClaudeStderrObserver } = await import('../src/lib/agents/claude/runtime/stderr.mjs');
+  const errors = [];
+  const observer = createClaudeStderrObserver({ evidence: { observeRawLine: () => ({ isDebugOutput: false }) }, errors });
+  observer.write('{"level":"warn","message":"failed"}\n{"level":"fa');
+  observer.write('tal","message":"denied"}');
+  observer.flush();
+  assert.deepEqual(errors, ['{"level":"fatal","message":"denied"}']);
+});

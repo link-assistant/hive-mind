@@ -435,7 +435,7 @@ const runTask = async (params, taskEnv) => {
         await log(formatAligned('🍴', 'Fork:', forkedRepo, 2));
       }
       await log(`\n${formatAligned('▶️', 'Streaming output:', '')}\n`);
-      let exitCode = 0;
+      let exitCode = null;
       let stdoutLineBuffer = '';
       const stderrObserver = createClaudeStderrObserver({ evidence: usageLimitEvidence, errors: stderrErrors });
       let resultEventReceived = false;
@@ -462,7 +462,7 @@ const runTask = async (params, taskEnv) => {
               try {
                 // Issue #3015: result.code is set once the shell exits, while the CLI in its group can still run.
                 const pid = execCommand.pid || execCommand._pid;
-                if (pid ? isProcessGroupAlive(pid) : !execCommand.result?.code) {
+                if (pid ? isProcessGroupAlive(pid) : execCommand.result?.code == null) {
                   log(`⚠️ Process tree did not exit after SIGTERM, sending SIGKILL (Issue #1516)`, { verbose: true });
                   killProcessTree('SIGKILL');
                 }
@@ -907,7 +907,7 @@ const runTask = async (params, taskEnv) => {
       }
       resultClose.stop(); // Issue #1280
       if (resultEventReceived) {
-        await log(forceExitTriggered ? '⚠️ Stream exited via force-kill timeout' : '✅ Stream closed normally after result event', { verbose: true });
+        await log(forceExitTriggered ? '⚠️ Stream exited via force-kill timeout' : 'Stream closed after result event', { verbose: true });
       }
       if (execCommand.result && typeof execCommand.result.code === 'number') {
         const resultExitCode = execCommand.result.code;
@@ -916,7 +916,7 @@ const runTask = async (params, taskEnv) => {
           commandFailed = true;
           await log(`\n❌ Command not found (exit code 127) - "${claudePath}" is not installed or not in PATH\n   Please ensure Claude CLI is installed: npm install -g @anthropic-ai/claude-code`, { level: 'error' });
         }
-        if (exitCode === 0 && resultExitCode !== 0) {
+        if (exitCode === null || (exitCode === 0 && resultExitCode !== 0)) {
           // A real CLI failure takes precedence over an earlier in-session tool failure.
           // A forced close is judged by the timeout/recovery logic (Issue #3015: same helper as the exit chunk).
           const exitVerdict = interpretClaudeExitCode({ code: resultExitCode, forceExitTriggered, resultCloseTimeoutFired: resultClose.state().timeoutFired, resultSuccessReceived });
@@ -924,6 +924,11 @@ const runTask = async (params, taskEnv) => {
           if (exitVerdict.failed) commandFailed = true;
           await log(exitVerdict.ignored ? `ℹ️ ${exitVerdict.reason} (Issue #3015)` : `⚠️ Updated exit code from command result: ${resultExitCode}`, { verbose: true });
         }
+      }
+      if (exitCode === null && !forceExitTriggered) {
+        commandFailed = true;
+        if (!lastMessage || resultSuccessReceived) lastMessage = 'Claude CLI stream closed without a verified exit status';
+        await log('⚠️ Claude CLI stream closed without a verified exit status', { level: 'warning' });
       }
       // Issue #1472: Flush remaining queued comments, log diagnostic summary, warn on zero events
       if (interactiveHandler) {

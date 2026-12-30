@@ -135,3 +135,19 @@ test('Claude connection fallback rechecks Router credentials after a pipe failur
   await assert.rejects(validateClaudeConnection('claude-opus-4-8'), { code: 'ROUTER_AUTH_VIOLATION' });
   assert.equal(commands.length, 2, 'the timeout fallback must not be created');
 });
+
+test('Claude connection requires a complete response even when the process returns zero', async () => {
+  for (const [reply, expected] of [
+    [{ code: 0, stdout: ' ' }, false],
+    [{ stdout: 'hello' }, false],
+    [{ code: 0, signal: 'SIGTERM', stdout: 'hello' }, false],
+    [{ code: 0, stdout: '{"type":"result","subtype":"success","is_error":true}' }, false],
+    [{ code: 0, stdout: '{"type":"error","error":' }, false],
+    [{ code: 0, stdout: 'ok', stderr: '{"type":"error","error":{"type":"forbidden","message":"denied"}}' }, false],
+    [{ code: 0, stdout: '{"type":"result","error":null,"result":"hello"}' }, true],
+    [{ code: 0, stdout: 'hello' }, true],
+  ]) {
+    nativeCommand = command => (command.includes('--version') ? { code: 0, stdout: '2.1.344' } : reply);
+    assert.equal(await validateClaudeConnection('claude-opus-4-8'), expected, JSON.stringify(reply));
+  }
+});

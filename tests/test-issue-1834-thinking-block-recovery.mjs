@@ -476,19 +476,23 @@ await testAsync('Phase 1 invokes transcript repair before setting argv.resume', 
 });
 
 await testAsync('Phase 1 still resumes even if repair throws (repair must never block recovery)', async () => {
+  const warnings = [];
   const argv = {};
   const recover = createThinkingBlockRecovery({
     argv,
     tempDir: '/tmp/none',
     branchName: 'b',
     $: makeFake$(''),
-    log: noopLog,
+    log: async (message, options) => {
+      if (options?.level === 'warning') warnings.push(message);
+    },
     waitMs: 0,
     repair: async () => {
       throw new Error('boom');
     },
   });
   const proceed = await recover({ classified, source: 'result', sessionId: 'sess-xyz' });
+  assert.match(warnings.join(' '), /repair failed/i);
   assert.strictEqual(proceed, true, 'A repair failure must not abort recovery');
   assert.strictEqual(argv.resume, 'sess-xyz', 'Phase 1 must still resume after a failed repair');
 });

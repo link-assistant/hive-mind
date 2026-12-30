@@ -61,19 +61,25 @@ export const startHeartbeat = ({ name, log, intervalMs = DEFAULT_HEARTBEAT_MS, d
   const startedAt = now();
   let detail = '';
   let stopped = false;
+  let pending = false;
   const beat = async () => {
-    if (stopped) return;
-    if (typeof describe === 'function') {
-      try {
-        detail = (await describe()) || detail;
-      } catch {
-        // keep the previous detail
+    if (stopped || pending) return;
+    pending = true;
+    try {
+      if (typeof describe === 'function') {
+        try {
+          detail = (await describe()) || detail;
+        } catch {
+          // keep the previous detail
+        }
       }
+      if (stopped) return;
+      const at = now();
+      const suffix = [detail ? ` (${detail})` : '', deadlineAt ? ` — deadline ${iso(deadlineAt)}` : ''].join('');
+      await callLog(log, `  💓 ${iso(at)} ${name}: running for ${formatElapsed(at - startedAt)}${suffix}`);
+    } finally {
+      pending = false;
     }
-    if (stopped) return;
-    const at = now();
-    const suffix = [detail ? ` (${detail})` : '', deadlineAt ? ` — deadline ${iso(deadlineAt)}` : ''].join('');
-    await callLog(log, `  💓 ${iso(at)} ${name}: running for ${formatElapsed(at - startedAt)}${suffix}`);
   };
   // The beat never rejects; returning its promise lets fake timers in tests await it.
   const handle = timers.setInterval(() => beat(), intervalMs);

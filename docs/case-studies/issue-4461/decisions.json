@@ -2083,6 +2083,11 @@
     "reason": "The relaunch builder shares solve definitions, including the inline model options. It drops only the selectors reset by the caller and old positionals. No execution occurs here. Resume tests check explicit merge, branch and think options and replacement of stale IDs.",
     "test": "tests/issue-4461-fix-target.test.mjs"
   },
+  "src/lib/cli/solve/interrupt.mjs": {
+    "digest": "ac06a74d131223e840191a1d",
+    "reason": "Solve interruption attempts preservation and draft restoration before log publication. Require positive attachment confirmation before recording completion. Report ambiguous outcomes and private tail cleanup failures. Leave the source available if Docker escalates.",
+    "test": "tests/issue-4461-interrupt-evidence.test.mjs"
+  },
   "src/lib/cli/solve/linux-budget.mjs": {
     "digest": "9febe90f369ea7b6522a7f25",
     "reason": "Limit admission by the host and all visible cgroups. Fail when capped usage is unknown and do not credit a leaf swap allowance across an unverified parent.",
@@ -2896,6 +2901,11 @@
     "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports.",
     "test": "tests/bot-import-closure-3206.test.mjs"
   },
+  "src/lib/github/logs/log-upload-snapshot.mjs": {
+    "digest": "03991e762686b1e5c0d92a9b",
+    "reason": "Shutdown uses known uploaded bytes and a capped tail. Continue short reads from the exact offset, refuse premature EOF and isolate simultaneous writes with exclusive private files. The caller cleans up each temporary tail after attachment.",
+    "test": "tests/issue-4461-interrupt-evidence.test.mjs"
+  },
   "src/lib/github/logs/publication-policy.mjs": {
     "digest": "d309928780568d3d11e69122",
     "reason": "Respect target ignores, size and hook constraints. Pin omitted evidence and reject a committed tree with missing, altered or additional evidence.",
@@ -3677,6 +3687,16 @@
     "digest": "65d9781e95a938fcc30e1e6b",
     "reason": "Check namespace and process evidence asynchronously before reclaiming a lock. A failed probe alone cannot authorize takeover.",
     "test": "tests/test-issue-4143-state-recovery.test.mjs"
+  },
+  "src/lib/runtime/storage-directory.mjs": {
+    "digest": "694562b6b3e4a746b87ee962",
+    "reason": "Recovery and Codex storage reject ambiguous paths. Concurrent EEXIST requires fresh directory and public inode checks. Linux uses descriptor-relative parents. Other hosts check for links and identity changes without claiming atomic path traversal. Propagate storage and close failures before use.",
+    "test": "tests/issue-4461-interrupt-evidence.test.mjs"
+  },
+  "src/lib/runtime/wait-watchdog.mjs": {
+    "digest": "ebd242e03699c106848fe80b",
+    "reason": "One heartbeat probe at a time, stopped on operation failure, completion or deadline. Unavailable progress retains the last detail. A failed telemetry sink cannot change the verdict. Deadline returns a pending decision to the upload owner, never a success receipt.",
+    "test": "tests/issue-4461-interrupt-evidence.test.mjs"
   },
   "src/lib/sessions/completion-state.mjs": {
     "digest": "f550837219e3d002449d261c",

@@ -5,6 +5,7 @@
  * uploads session logs if --attach-logs is enabled.
  */
 
+import { sanitizeTerminalText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 import { markMonitoringEnded } from '../../github/comments/tool-comments.mjs';
 import { describeSolveProgressForDiagnostics, getLastSolveProgress } from './progress.mjs';
 import { prepareInterruptedLogUpload } from '../../github/logs/log-upload-snapshot.mjs';
@@ -64,7 +65,7 @@ export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChan
         );
         await trace('auto-commit: done');
       } catch (commitError) {
-        await log(`⚠️  Could not auto-commit changes on interrupt: ${commitError.message}`, {
+        await log(`⚠️  Could not auto-commit changes on interrupt: ${sanitizeTerminalText(commitError?.message ?? 'unknown error')}`, {
           level: 'warning',
         });
       }
@@ -78,10 +79,11 @@ export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChan
     try {
       const { restorePullRequestsLeftInDraft } = await import('../../github/pulls/pr-draft-state.mjs');
       await trace('draft-restore: start');
-      await restorePullRequestsLeftInDraft({ $, log, reason: `session interrupted (${signal})` });
-      await trace('draft-restore: done');
+      const restored = await restorePullRequestsLeftInDraft({ $, log, reason: `session interrupted (${signal})` });
+      if (restored.every(result => result.ok)) await trace('draft-restore: done');
+      else await log('⚠️  Pull request draft restoration is unconfirmed. Check the current review state.', { level: 'warning' });
     } catch (restoreError) {
-      await log(`⚠️  Could not restore pull request draft state on interrupt: ${restoreError.message}`, {
+      await log(`⚠️  Could not restore pull request draft state on interrupt: ${sanitizeTerminalText(restoreError?.message ?? 'unknown error')}`, {
         level: 'warning',
       });
     }
@@ -90,17 +92,19 @@ export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChan
     if (shouldAttachLogs && ctx.prNumber && ctx.owner && ctx.repo) {
       await log('📎 Uploading interrupted session logs to Pull Request...');
       await trace('log-upload: start');
+      let upload;
       try {
         // Issue #4091: Docker may escalate to SIGKILL. Upload only the
         // part not uploaded yet, capped, so the upload fits in that window.
-        let upload = { logFile: getLogFile(), tail: false };
+        const logFile = getLogFile();
         try {
-          upload = await prepareUpload({ logFile: getLogFile() });
-          if (upload.tail) await log(`📎 Uploading ${upload.description}`);
+          upload = await prepareUpload({ logFile });
         } catch (tailError) {
-          await log(`⚠️  Could not prepare the log tail, uploading the whole log: ${tailError.message}`, { level: 'warning' });
+          upload = { logFile, tail: false };
+          await log(`⚠️  Could not prepare the log tail, uploading the whole log: ${sanitizeTerminalText(tailError?.message ?? 'unknown error')}`, { level: 'warning' });
         }
-        await attachLogToGitHub({
+        if (upload.tail) await log(`📎 Uploading ${upload.description}`);
+        const attached = await attachLogToGitHub({
           logFile: upload.logFile,
           ...(upload.tail ? { customTitle: '🤖 Interrupted session log (tail since the last upload)' } : {}),
           targetType: 'pr',
@@ -117,11 +121,18 @@ export const createInterruptWrapper = ({ cleanupContext, checkForUncommittedChan
           requestedModel: ctx.argv.model,
           tool: ctx.argv.tool || 'claude',
         });
-        await trace('log-upload: done');
+        if (attached === true) await trace('log-upload: done');
+        else await log('⚠️  Interrupted session log upload is unconfirmed. Check the PR and preserve the session log.', { level: 'warning' });
       } catch (uploadError) {
-        await log(`⚠️  Could not upload logs on interrupt: ${uploadError.message}`, {
+        await log(`⚠️  Could not upload logs on interrupt: ${sanitizeTerminalText(uploadError?.message ?? 'unknown error')}`, {
           level: 'warning',
         });
+      } finally {
+        try {
+          await upload?.cleanup?.();
+        } catch (error) {
+          await log(`⚠️  Could not remove private log tail: ${sanitizeTerminalText(error?.message ?? 'unknown error')}`, { level: 'warning' });
+        }
       }
     }
   };

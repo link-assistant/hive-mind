@@ -214,6 +214,16 @@
     "reason": "A failed daemon query or a malformed ID cannot confirm an idle queue. Propagate failure to admission.",
     "test": "tests/issue-2917-docker.test.mjs"
   },
+  "src/lib/git-hosting/commands.mjs": {
+    "digest": "2d0d10d29c76135535171d24",
+    "reason": "Validate native link metadata before filtering a pull list by closing reference or returning a requested PR body.",
+    "test": "tests/issue-4439-discovery.test.mjs"
+  },
+  "src/lib/git-hosting/records.mjs": {
+    "digest": "902dedb1ecdebc5d6cad89eb",
+    "reason": "Display defaults must never turn unknown pull state, local identity or missing descriptions into absence. Keep explicit null descriptions valid.",
+    "test": "tests/issue-4439-discovery.test.mjs"
+  },
   "src/lib/git-hosting/routing.mjs": {
     "digest": "cece14591bc9daab1900517a",
     "reason": "Keep native gh fallback detection and validate provider project paths before direct Git transfers. Stream stderr for counters and empty remotes.",
@@ -228,6 +238,11 @@
     "digest": "5546b0319547c86a1a7b3108",
     "reason": "A bounded read must return exactly one recognized visibility before public upload is possible. Unknown values stay private.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
+  },
+  "src/lib/github/pulls/open-for-issue.mjs": {
+    "digest": "5219b436deccfa436aa0c68d",
+    "reason": "Reject contradictory open records and malformed PR identities before creation. Coalesce equivalent duplicates and permit known terminal results.",
+    "test": "tests/issue-4439-discovery.test.mjs"
   },
   "src/lib/github/repositories/clone-transfer.mjs": {
     "digest": "c380b96fb13964a3254476a7",

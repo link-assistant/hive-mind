@@ -97,7 +97,8 @@ async function run(p, defaultRepo, values, o, fields) {
     if (needsLabels) row.labels = await p.labels(item);
   }
   if (action === 'list') {
-    const rows = await p.listEntities({ ...target, head: o.head, state: o.state, label: o.labels?.join(','), limit: o.search || o.base || o.author ? undefined : limit });
+    const requirePullLinks = kind === 'pr' && (keys.includes('body') || /(?:linked:issue-|#)\d+/.test(o.search || ''));
+    const rows = await p.listEntities({ ...target, requirePullLinks, head: o.head, state: o.state, label: o.labels?.join(','), limit: o.search || o.base || o.author ? undefined : limit });
     const matches = rows.filter(row => searchMatches(row, o.search, target) && (!o.base || o.base === row.baseRefName) && (!o.author || o.author === row.author?.login)).slice(0, limit);
     if (needsChecks || needsLabels) {
       for (const row of matches) await addBitbucketFields(row);

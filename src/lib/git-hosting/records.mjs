@@ -35,7 +35,16 @@ export function comment(data, target) {
   return { ...data, ...dateFields(data), body, url, html_url: url, author, user: author, databaseId: data.id };
 }
 
+// Display defaults (a global ID, empty text or CLOSED) are unsafe for
+// deciding whether an issue already has an open pull request.
+function validatePullLink(data, provider) {
+  const local = provider === 'gitlab' ? data?.iid : provider === 'bitbucket' ? data?.id : data?.number;
+  const text = provider === 'github' ? data?.body : data?.description;
+  if (!Number.isSafeInteger(local) || local <= 0 || local !== (data.iid ?? data.number ?? data.id) || !/^(?:open|opened|closed|merged|declined|superseded)$/i.test(data.state) || (text !== null && typeof text !== 'string')) throw new Error('Incomplete PR lookup for ' + provider);
+}
+
 export function entity(data, target) {
+  if (target.requirePullLinks) validatePullLink(data, target.provider);
   const { type, owner, repo } = target;
   const number = data.iid ?? data.number ?? data.id;
   if (target.requireIssueIdentity) {

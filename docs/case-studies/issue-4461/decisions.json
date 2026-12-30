@@ -539,8 +539,8 @@
     "test": "tests/model-catalogue-freshness-4162.test.mjs"
   },
   "scripts/lib/mounted-native-runtime.mjs": {
-    "digest": "4175597906ac2859d6d70d20",
-    "reason": "Package, copy, hash and loader errors abort the gate. The bounded memory probe permits only the recognized nested cgroup refusal with a data limit, after removal or exact absence. All three Claude gates must surface cleanup failure even if launch also failed. Use a unique fixture label and full IDs on the same daemon after a probe, including a failed launch. Reject interrupted or malformed listings and unknown names. Recheck absence before fallback or deleting files. An unacknowledged removal with verified absence warns.",
+    "digest": "9008774d24d600acd91c770a",
+    "reason": "Package, copy, hash and loader errors abort the gate. The bounded memory probe permits only the recognized nested cgroup refusal with a data limit, after removal or exact absence. All three Claude gates must surface cleanup failure even if launch also failed. Use a unique fixture label and full IDs on the same daemon after a probe, including a failed launch. Reject interrupted or malformed listings and unknown names. Recheck absence before fallback or deleting files. An unacknowledged removal with verified absence warns. Use one bounded execFile adapter for the handover, launch and standalone probes. Preserve stdout so labelled peers can be inventoried and cleanup confirmed even after a lost receipt. An unavailable inventory still blocks completion.",
     "test": "tests/issue-4461-peer-memory.test.mjs"
   },
   "scripts/lib/npm-installable.mjs": {

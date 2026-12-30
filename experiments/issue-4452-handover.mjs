@@ -42,8 +42,8 @@ function dockerOptions(homeDir, sessionId) {
 }
 async function launchPeer(home, id, command, hold = false) {
   const image = process.env.HIVE_HANDOVER_IMAGE;
-  const { peerMemoryArgs } = await import('/lib/mounted-native-runtime.mjs');
-  const limits = await peerMemoryArgs({ docker: args => docker(...args), image, bytes: 128 * 1024 ** 2 });
+  const { peerMemoryArgs, fixtureDocker } = await import('/lib/mounted-native-runtime.mjs');
+  const limits = await peerMemoryArgs({ docker: fixtureDocker, image, bytes: 128 * 1024 ** 2 });
   if (limits.length) return executeWithIsolation('sh', ['-c', command], { ...dockerOptions(home, id), ...(hold && { stopPending: () => true }) });
 
   // The stock nested daemon can lack a delegated memory controller. Use

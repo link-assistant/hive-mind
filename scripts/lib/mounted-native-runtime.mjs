@@ -9,6 +9,9 @@ import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
 
+// Keep the full execFile receipt for label-based inventory and cleanup.
+export const fixtureDocker = args => execute('docker', args, { maxBuffer: 262144, signal: AbortSignal.timeout(30_000) });
+
 // Resolve npm's launcher symlink before looking for the installed libraries.
 // Published versions have used both src/hive.mjs and src/cli/hive.mjs.
 export async function installedHiveSource(launcher) {

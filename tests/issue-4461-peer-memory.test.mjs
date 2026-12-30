@@ -86,3 +86,32 @@ test('removing file controls keeps the shared refresh peers running', async () =
   await peers.cleanup(['shared', 'file']);
   assert.equal(running.size, 0);
 });
+
+test('the standalone memory probe keeps Docker inventory stdout for cleanup', async t => {
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const dir = await mkdtemp(join(tmpdir(), 'peer-cli-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(
+    join(dir, 'docker'),
+    `#!/bin/sh
+set -eu
+case "$1" in
+  run) while [ "$1" != --name ]; do shift; done; echo "$2" > peer ;;
+  ps) if [ -e peer ]; then echo "${'a'.repeat(64)} $(cat peer)"; else touch verified; fi ;;
+  rm) test "$3" = "${'a'.repeat(64)}"; rm peer ;;
+  *) exit 1 ;;
+esac
+`,
+    { mode: 0o700 }
+  );
+  const { fileURLToPath } = await import('node:url');
+  const script = fileURLToPath(new URL('../experiments/issue-3785/probe-peer-memory-args.mjs', import.meta.url));
+  const { stdout } = await promisify(execFile)(process.execPath, [script, 'fixture'], { cwd: dir, env: { PATH: dir + ':/bin:/usr/bin' } });
+  assert.deepEqual(JSON.parse(stdout), ['--memory', '134217728']);
+  const { access } = await import('node:fs/promises');
+  await access(join(dir, 'verified'));
+});

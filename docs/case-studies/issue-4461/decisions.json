@@ -3701,10 +3701,30 @@
     "reason": "Bound GitHub input and response handling, reject partial GraphQL and missing cursors, verify stable issue identity while paging labels and require matching mutation receipts. Rate and transient retries use read semantics only on queries. Preserve complete labels before updating.",
     "test": "tests/issue-4461-organize.test.mjs"
   },
+  "src/lib/github/pulls/auto-pr-compare-readiness.mjs": {
+    "digest": "578683c4b6192e7fe5983182",
+    "reason": "Only a transient compare failure can proceed to local and remote commit checks. An unreadable fork lookup after a 404 rejects without claiming an unrelated repository.",
+    "test": "tests/issue-4461-auto-pr.test.mjs"
+  },
   "src/lib/github/pulls/auto-pr-fork-diagnostic.mjs": {
     "digest": "eb3e8f9abaf696b34561dc9c",
     "reason": "A failed or partial local remote probe cannot prove absence. Emit a warning without disclosing URLs or raw errors and quote manual recovery arguments. This GitHub CLI hint does not apply to other providers.",
     "test": "tests/issue-4461-fork-diagnostics.test.mjs"
+  },
+  "src/lib/github/pulls/auto-pr-placeholder.mjs": {
+    "digest": "5c4ee264bf5d1ae7f4b8548e",
+    "reason": "Ignore removal needs Git status 1 for absence, a readable literal worktree rule and successful staging. Permission and index failures cannot be mistaken for removal. Force-add remains opt-in.",
+    "test": "tests/issue-4461-auto-pr.test.mjs"
+  },
+  "src/lib/github/pulls/auto-pr-push-sync.mjs": {
+    "digest": "95fcefa2f2defb5c6fd3a88a",
+    "reason": "Positive numeric compare counts require complete output. A 404 permits an explicit non-forced push only after Git independently confirms absence. Read back the branch and exact local commit on the selected source before publication.",
+    "test": "tests/issue-4461-auto-pr.test.mjs"
+  },
+  "src/lib/github/pulls/auto-pr.mjs": {
+    "digest": "2132bc9fea9f81d29c974294",
+    "reason": "An initial commit, remote branch, local count and open request on the same target, source, base and SHA gate creation. Uncertain writes reconcile before retry, and an existing PR is not attributed to this run. Optional assignment, issue link diagnostics and temporary file cleanup cannot certify creation.",
+    "test": "tests/issue-4461-auto-pr.test.mjs"
   },
   "src/lib/github/pulls/list-solution-drafts.mjs": {
     "digest": "bb7a88641bb99cc305b7e330",
@@ -3721,10 +3741,25 @@
     "reason": "Reject contradictory open records and malformed PR identities before creation. Coalesce equivalent duplicates and permit known terminal results.",
     "test": "tests/issue-4439-discovery.test.mjs"
   },
+  "src/lib/github/pulls/pr-base-command-intervention.mjs": {
+    "digest": "99df5fbdb3a94fe785561d28",
+    "reason": "Only explicit delivery or stop acknowledgements count. Failed session feedback leaves a correction pending and reports a warning. Input interception does not establish the base was restored.",
+    "test": "tests/issue-4461-auto-pr.test.mjs"
+  },
+  "src/lib/github/pulls/pr-base-guard.mjs": {
+    "digest": "2fbee2bb38f3d9d9f822f87c",
+    "reason": "Interrupted or malformed branch reads block action. A mismatched explicit base requires readback after repair. An absent explicit base leaves selection to the caller.",
+    "test": "tests/issue-4461-auto-pr.test.mjs"
+  },
   "src/lib/github/pulls/pr-draft-state.mjs": {
     "digest": "b36f720b0c2ea0d5bf857ce7",
     "reason": "Do not mark a draft ready when the solve failed or the placeholder still lacks publication evidence. Read back the state after conversion even on transport failure. An unreadable or changed head, inconsistent state or an error envelope cannot acknowledge the conversion. Keep the draft obligation on uncertainty and never replay a write based solely on lost output.",
     "test": "tests/issue-4461-merge-guards.test.mjs"
+  },
+  "src/lib/github/pulls/pr-idempotency.mjs": {
+    "digest": "fd8a1185a442a0b242e4b7c0",
+    "reason": "Recover only one unambiguous open request with matching repository, source and branch. Creation supplies the expected base and commit too. Lookup errors or saturated results leave publication unconfirmed.",
+    "test": "tests/issue-4461-auto-pr.test.mjs"
   },
   "src/lib/github/pulls/pr-issue-link-merge-gate.mjs": {
     "digest": "8091409b2e820eed401bb2f0",
@@ -4354,8 +4389,8 @@
     "test": "tests/issue-4452-network.test.mjs"
   },
   "src/lib/runtime/exec-receipt.mjs": {
-    "digest": "3d2cb0fc81f9863856404587",
-    "reason": "Require resolved text output with clean diagnostics and successful process status. A signal, rejection, killed process or conflicting flag invalidates the read. The caller must verify mutation effects independently. Explicit command receipts require zero exit with no contradictory status, error, signal, timeout or truncation before CI, restart or replacement decisions.",
+    "digest": "b2cf949439378b2a4f6d2bbd",
+    "reason": "Require resolved text output with clean diagnostics and successful process status. A signal, rejection, killed process or conflicting flag invalidates the read. The caller must verify mutation effects independently. Explicit command receipts require zero exit with no contradictory status, error, signal, timeout or truncation before CI, restart or replacement decisions. Read-only Git absence checks can require a specific documented nonzero exit while rejecting contradictory signal and timeout evidence.",
     "test": "tests/issue-4461-cli-preservation.test.mjs"
   },
   "src/lib/runtime/exit-handler.mjs": {

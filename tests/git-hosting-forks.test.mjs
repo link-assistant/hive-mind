@@ -128,7 +128,7 @@ test('duplicate merge request recovery uses the complete source path and keeps A
       headRef: 'dev/team/new:task',
       execGh: async cmd => {
         assert.match(cmd, /--head dev\/team\/new:task /);
-        return { stdout: JSON.stringify([{ url, number: 3, state: 'OPEN' }]) };
+        return { stdout: JSON.stringify([{ url, number: 3, state: 'OPEN', headRefName: 'task', headRepository: { nameWithOwner: 'dev/team/new' } }]) };
       },
     });
     assert.equal(recovered, url);

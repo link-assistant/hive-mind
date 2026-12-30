@@ -3,14 +3,16 @@ import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { validPath } from '../../git-hosting/hosts.mjs';
 import { comparisonSource, namespaceOf } from '../repositories/repository-names.mjs';
-import { currentHost } from '../../git-hosting/context.mjs';
+import { confirmedCommand } from '../../runtime/exec-receipt.mjs';
+import { shellQuote } from '../../runtime/shell-command.mjs';
+import { currentHost, pullUrlFor } from '../../git-hosting/context.mjs';
 /**
  * Auto PR creation functionality for solve.mjs
  * Handles automatic creation of draft pull requests with initial commits
  */
 
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
-import { closingIssueNumbersContain, parseClosingIssueNumbers } from './pr-issue-linking.mjs';
+import { fetchClosingIssueReferences, issueKey } from '../issues/issue-link-verification.mjs';
 import { classifyIssueLinkStatus, buildNonDefaultBranchExplanation } from '../issues/issue-auto-close.mjs'; // Issue #1895: explain non-default-base-branch linking failures instead of the misleading "add Fixes #N" advice.
 import { handleRejectedPushForAutoPr, synchronizeExistingIssueBranchBeforeAutoPrCreation } from '../repositories/branch-divergence.mjs';
 import { emitForkAwareDiagnostic } from './auto-pr-fork-diagnostic.mjs';
@@ -23,7 +25,7 @@ import { quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #2130: keep
 import { stagePlaceholderFileOrExplain, explainNothingStagedAndThrow } from './auto-pr-placeholder.mjs'; // Issue #1825: handles the seed placeholder when the target repo gitignores it.
 import { sanitizeForPublication, writeSanitizedPublicationFile } from '../../logging/sanitize/token-sanitization.mjs';
 import { markPullRequestCreatedByThisRun } from './pr-draft-state.mjs'; // Issue #2312: a draft this run created is never left behind.
-import { isPullRequestAlreadyExistsError, findExistingPullRequestUrl } from './pr-idempotency.mjs'; // Issue #2168: a retried `gh pr create` must not fail because the first (5xx'd) attempt already created the PR.
+import { matchesPullRequest, isPullRequestAlreadyExistsError, findExistingPullRequestUrl } from './pr-idempotency.mjs'; // Issue #2168: a retried `gh pr create` must not fail because the first (5xx'd) attempt already created the PR.
 import { isPrepareOnly } from '../../formal-ai/index.mjs';
 
 export async function handleAutoPrCreation({ argv, tempDir, branchName, issueNumber, owner, repo, defaultBranch, forkedRepo, isContinueMode, prNumber, log, formatAligned, $, reportError, path, fs }) {
@@ -292,7 +294,7 @@ Proceed.
     // Use explicit cwd option for better reliability
     const commitResult = await $({ cwd: tempDir })`git commit -m ${commitMessage}`;
 
-    if (commitResult.code !== 0) {
+    if (!confirmedCommand(commitResult)) {
       const commitStderr = commitResult.stderr?.toString() ? commitResult.stderr.toString() : '';
       const commitStdout = commitResult.stdout?.toString() ? commitResult.stdout.toString() : '';
 
@@ -343,11 +345,12 @@ Proceed.
 
       // Get the commit hash of the CLAUDE.md commit we just created
       const commitHashResult = await $({ cwd: tempDir })`git log --format=%H -1 2>&1`;
-      if (commitHashResult.code === 0) {
+      if (confirmedCommand(commitHashResult)) {
         claudeCommitHash = commitHashResult.stdout.toString().trim();
         await log(`   Commit hash: ${claudeCommitHash.substring(0, 7)}...`, { verbose: true });
       }
 
+      if (!/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(claudeCommitHash)) throw new Error('Cannot confirm initial commit before push');
       // Verify commit was created before pushing
       const verifyCommitResult = await $({ cwd: tempDir })`git log --format="%h %s" -1 2>&1`;
       if (verifyCommitResult.code === 0) {
@@ -391,10 +394,10 @@ Proceed.
         }
       }
 
-      let branchReadyForPrCreation = pushResult.code === 0;
+      let branchReadyForPrCreation = confirmedCommand(pushResult);
       let recoveredFromPushRejection = false;
 
-      if (pushResult.code !== 0) {
+      if (!confirmedCommand(pushResult)) {
         const errorOutput = commandOutput(pushResult) || 'Unknown error';
 
         // Check for archived repository error
@@ -556,7 +559,7 @@ Proceed.
         } else {
           await log(`${formatAligned('✅', 'Branch pushed:', 'Successfully to remote')}`);
         }
-        if (argv.verbose && pushResult.code === 0) {
+        if (argv.verbose && confirmedCommand(pushResult)) {
           await log(`   Push output: ${pushResult.stdout.toString().trim()}`, { verbose: true });
         }
 
@@ -564,7 +567,7 @@ Proceed.
         // poll + branch visibility check) lives in lib/github/pulls/auto-pr-push-sync.mjs
         // to keep this file under the 1350-line warning threshold.
         await waitForCompareApiReady({ argv, defaultBranch, branchName, forkedRepo, owner, repo, issueNumber, log, formatAligned, $, isTransientCompareApiError, handleCompareApiNotReady });
-        await verifyBranchOnGitHub({ argv, tempDir, branchName, forkedRepo, owner, repo, log, $ });
+        await verifyBranchOnGitHub({ expectedSha: claudeCommitHash, argv, tempDir, branchName, forkedRepo, owner, repo, log, $ });
 
         // Get issue title for PR title
         await log(formatAligned('📋', 'Getting issue:', 'Title from GitHub...'), { verbose: true });
@@ -656,8 +659,10 @@ Proceed.
           mirror: false,
         })`git rev-list --count origin/${targetBranch}..HEAD 2>&1`;
 
-        if (commitCheckResult.code === 0) {
-          const commitCount = parseInt(commitCheckResult.stdout.toString().trim(), 10);
+        if (confirmedCommand(commitCheckResult)) {
+          const countText = commitCheckResult.stdout.toString().trim();
+          if (!/^\d+$/.test(countText)) throw new Error('Invalid local commit count');
+          const commitCount = Number(countText);
           if (argv.verbose) {
             await log(`   Commits ahead of origin/${targetBranch}: ${commitCount}`, { verbose: true });
           }
@@ -732,12 +737,7 @@ Proceed.
             await log(formatAligned('✅', 'Commits found:', `${commitCount} commit(s) ahead`));
           }
         } else {
-          await log('⚠️ Warning: Could not verify commit count', { level: 'warning' });
-          if (argv.verbose) {
-            await log(`   Check output: ${commandOutput(commitCheckResult) || 'none'}`, {
-              verbose: true,
-            });
-          }
+          throw new Error('Could not verify local commit count');
         }
 
         if (argv.autoContinue && issueNumber) await guardIssueCreation({ $, owner, repo, issueNumber });
@@ -809,9 +809,9 @@ ${prBody}`,
           let command;
           if (argv.fork && forkedRepo) {
             const forkUser = namespaceOf(forkedRepo);
-            command = `cd "${tempDir}" && gh pr create --draft --title "$(cat '${prTitleFile}')" --body-file "${prBodyFile}" --base ${targetBranch} --head ${forkUser}:${branchName} --repo ${owner}/${repo}`;
+            command = `gh pr create --draft --title "$(cat ${shellQuote(prTitleFile)})" --body-file ${shellQuote(prBodyFile)} --base ${shellQuote(targetBranch)} --head ${forkUser}:${shellQuote(branchName)} --repo ${owner}/${repo}`;
           } else {
-            command = `cd "${tempDir}" && gh pr create --draft --title "$(cat '${prTitleFile}')" --body-file "${prBodyFile}" --base ${targetBranch} --head ${branchName} --repo ${owner}/${repo}`;
+            command = `gh pr create --draft --title "$(cat ${shellQuote(prTitleFile)})" --body-file ${shellQuote(prBodyFile)} --base ${shellQuote(targetBranch)} --head ${shellQuote(branchName)} --repo ${owner}/${repo}`;
           }
           // Only add assignee if user has permissions
           if (currentUser && canAssign) {
@@ -830,11 +830,10 @@ ${prBody}`,
           const prCreateRetryLogger = msg => log(msg, { level: 'warn' });
           const prHeadRef = argv.fork && forkedRepo ? `${comparisonSource(forkedRepo)}:${branchName}` : branchName;
 
-          // Issue #2168: `execGhWithRetry` now retries GitHub 5xx / GraphQL
-          // internal errors. A mutation that GitHub committed but failed to
-          // acknowledge would make the retry report "a pull request already
-          // exists" — which is success, not failure. Resolve the existing PR
-          // instead of aborting the session.
+          // Issue #2168: reconcile an uncertain write before considering any further action.
+          const expected = { owner, repo, headRef: prHeadRef, source: argv.fork && forkedRepo ? forkedRepo : owner + '/' + repo, base: targetBranch, expectedSha: claudeCommitHash };
+          const recover = () => findExistingPullRequestUrl({ ...expected, execGh: (cmd, options) => execGhWithRetry(cmd, { execOptions: prCreateExecOptions, log: prCreateRetryLogger, ...options }), log });
+          let recovered = false;
           const runPrCreate = async (cmd, label) => {
             if (currentHost().name !== 'github' && argv.fork && forkedRepo) {
               if (!validPath(forkedRepo)) throw new Error('Invalid fork path');
@@ -843,21 +842,16 @@ ${prBody}`,
             try {
               const result = await execGhWithRetry(cmd, {
                 execOptions: prCreateExecOptions,
+                transientMaxAttempts: 1,
                 label,
                 log: prCreateRetryLogger,
               });
               return { stdout: result.stdout, stderr: result.stderr?.toString() || '' };
             } catch (error) {
-              if (!isPullRequestAlreadyExistsError(error)) throw error;
-              await log(`   ${label}: GitHub reports a pull request already exists for ${prHeadRef} — treating the retried creation as already applied.`, { level: 'warn' });
-              const existingUrl = await findExistingPullRequestUrl({
-                owner,
-                repo,
-                headRef: prHeadRef,
-                execGh: (lookupCommand, lookupOptions) => execGhWithRetry(lookupCommand, { execOptions: prCreateExecOptions, log: prCreateRetryLogger, ...lookupOptions }),
-                log: msg => log(msg),
-              });
+              if (isPullRequestAlreadyExistsError(error)) await log('A pull request already exists. Verifying the source and commit.', { level: 'warn' });
+              const existingUrl = await recover();
               if (!existingUrl) throw error;
+              recovered = true;
               return { stdout: existingUrl, stderr: '' };
             }
           };
@@ -870,7 +864,7 @@ ${prBody}`,
           } catch (firstError) {
             // Check if the error is specifically about assignee validation
             const errorMsg = firstError.message || '';
-            if ((errorMsg.includes('could not assign user') || errorMsg.includes('not found')) && currentUser && canAssign) {
+            if ((errorMsg.includes('could not assign user') || /assignee.*not found/i.test(errorMsg)) && currentUser && canAssign) {
               // Assignee validation failed - retry without assignee
               assigneeFailed = true;
               await log('');
@@ -882,9 +876,9 @@ ${prBody}`,
               // Rebuild command without --assignee flag (Issue #1774: --repo always pinned)
               if (argv.fork && forkedRepo) {
                 const forkUser = namespaceOf(forkedRepo);
-                command = `cd "${tempDir}" && gh pr create --draft --title "$(cat '${prTitleFile}')" --body-file "${prBodyFile}" --base ${targetBranch} --head ${forkUser}:${branchName} --repo ${owner}/${repo}`;
+                command = `gh pr create --draft --title "$(cat ${shellQuote(prTitleFile)})" --body-file ${shellQuote(prBodyFile)} --base ${shellQuote(targetBranch)} --head ${forkUser}:${shellQuote(branchName)} --repo ${owner}/${repo}`;
               } else {
-                command = `cd "${tempDir}" && gh pr create --draft --title "$(cat '${prTitleFile}')" --body-file "${prBodyFile}" --base ${targetBranch} --head ${branchName} --repo ${owner}/${repo}`;
+                command = `gh pr create --draft --title "$(cat ${shellQuote(prTitleFile)})" --body-file ${shellQuote(prBodyFile)} --base ${shellQuote(targetBranch)} --head ${shellQuote(branchName)} --repo ${owner}/${repo}`;
               }
 
               if (argv.verbose) {
@@ -916,19 +910,14 @@ ${prBody}`,
             await log('⚠️ Warning: PR created but no URL returned', { level: 'warning' });
             await log(`   Output: ${output}`, { verbose: true });
 
-            // Try to get the PR URL using gh pr list
-            await log('   Attempting to find PR using gh pr list...', { verbose: true });
-            const prListResult = await $({ cwd: tempDir, signal: AbortSignal.timeout(60_000) })`gh pr list --repo ${owner}/${repo} --head ${currentHost().name === 'github' ? branchName : prHeadRef} --json url --jq '.[0].url'`;
-            if (prListResult.code === 0 && prListResult.stdout.toString().trim()) {
-              prUrl = prListResult.stdout.toString().trim();
-              await log(`   Found PR URL: ${prUrl}`, { verbose: true });
-            }
+            prUrl = await recover();
+            recovered = true;
           }
 
           // Extract PR number from URL
           if (prUrl) {
             const prMatch = prUrl.match(/\/(?:pull|merge_requests|pull-requests)\/(\d+)/);
-            if (prMatch) {
+            if (prMatch && prUrl.toLowerCase() === pullUrlFor(owner, repo, Number(prMatch[1])).toLowerCase()) {
               localPrNumber = prMatch[1];
 
               // CRITICAL: Verify the PR was actually created by querying GitHub API
@@ -955,12 +944,12 @@ ${prBody}`,
 
                 lastVerifyResult = await $({
                   mirror: false,
-                })`gh pr view ${localPrNumber} --repo ${owner}/${repo} --json number,url,state 2>&1`;
+                })`gh pr view ${localPrNumber} --repo ${owner}/${repo} --json number,url,state,headRefName,headRefOid,baseRefName,headRepository,headRepositoryOwner 2>&1`;
 
-                if (lastVerifyResult.code === 0) {
+                if (confirmedCommand(lastVerifyResult)) {
                   try {
                     const prData = JSON.parse(lastVerifyResult.stdout.toString().trim());
-                    if (prData.number && prData.url) {
+                    if (matchesPullRequest(prData, expected) && String(prData.number) === localPrNumber) {
                       await log(formatAligned('✅', 'Verification:', `PR exists on GitHub (attempt ${verifyAttempts}/${maxVerifyAttempts})`), { verbose: true });
                       // Update prUrl and localPrNumber from verified data
                       prUrl = prData.url;
@@ -985,12 +974,12 @@ ${prBody}`,
                 const verifyStderr = lastVerifyResult && lastVerifyResult.stderr?.toString() ? lastVerifyResult.stderr.toString().trim() : '';
                 const stderrInfo = prCreateStderr ? ` (gh pr create stderr: ${prCreateStderr.trim()})` : '';
                 const verifyInfo = verifyStderr ? ` (gh pr view stderr: ${verifyStderr})` : '';
-                throw new Error(`PR verification failed - gh pr create returned URL "${prUrl}" but PR #${localPrNumber} does not exist on GitHub after ${maxVerifyAttempts} verification attempts${stderrInfo}${verifyInfo}`);
+                throw new Error(`PR verification failed - gh pr create returned URL "${prUrl}" but PR #${localPrNumber} could not be matched to the pushed commit and base after ${maxVerifyAttempts} verification attempts${stderrInfo}${verifyInfo}`);
               }
               // Store PR info globally for error handlers
               global.createdPR = { number: localPrNumber, url: prUrl };
-              markPullRequestCreatedByThisRun({ owner, repo, prNumber: localPrNumber });
-              await log(formatAligned('✅', 'PR created:', `#${localPrNumber}`));
+              if (!recovered) markPullRequestCreatedByThisRun({ owner, repo, prNumber: localPrNumber });
+              await log(formatAligned('✅', recovered ? 'Existing PR verified:' : 'PR created:', `#${localPrNumber}`));
               await log(formatAligned('📍', 'PR URL:', prUrl));
               if (assigneeFailed) {
                 // Show detailed information about why assignee failed and how to fix it
@@ -1046,7 +1035,7 @@ ${prBody}`,
                   const issueNodeQuery = `query { ${repositorySelector} { issue(number: ${issueNumber}) { id } } }`;
                   const issueNodeResult = await quietProbe($)`gh api graphql -f query=${issueNodeQuery} --jq .data.repository.issue.id`;
 
-                  if (issueNodeResult.code !== 0) {
+                  if (!confirmedCommand(issueNodeResult)) {
                     throw new Error(`Failed to get issue node ID: ${issueNodeResult.stderr}`);
                   }
 
@@ -1056,7 +1045,7 @@ ${prBody}`,
                   const prNodeQuery = `query { ${repositorySelector} { pullRequest(number: ${localPrNumber}) { id } } }`;
                   const prNodeResult = await quietProbe($)`gh api graphql -f query=${prNodeQuery} --jq .data.repository.pullRequest.id`;
 
-                  if (prNodeResult.code !== 0) {
+                  if (!confirmedCommand(prNodeResult)) {
                     throw new Error(`Failed to get PR node ID: ${prNodeResult.stderr}`);
                   }
 
@@ -1070,75 +1059,64 @@ ${prBody}`,
                   // 2. For cross-repo (fork) PRs, we need "Fixes owner/repo#N"
 
                   // Let's verify the link was created
-                  const linkCheckQuery = `query { ${repositorySelector} { pullRequest(number: ${localPrNumber}) { closingIssuesReferences(first: 10) { nodes { number } } } } }`;
-                  const linkCheckResult = await quietProbe($)`gh api graphql -f query=${linkCheckQuery} --jq '.data.repository.pullRequest.closingIssuesReferences.nodes[].number'`;
+                  const linkedIssues = await fetchClosingIssueReferences({ owner, repo, prNumber: localPrNumber });
+                  if (linkedIssues.includes(issueKey({ owner, repo, number: issueNumber }))) {
+                    await log(formatAligned('✅', 'Link verified:', `Issue #${issueNumber} → PR #${localPrNumber}`));
+                  } else {
+                    // The link wasn't registered by GitHub. Issue #1895: this is
+                    // expected (not a body problem) when the PR targets a
+                    // non-default branch, because GitHub only registers closing
+                    // references for PRs into the default branch. Diagnose the
+                    // real root cause instead of telling the user to add a
+                    // "Fixes #N" line that is already present.
+                    const targetBranch = argv.baseBranch || defaultBranch;
+                    const linkStatus = classifyIssueLinkStatus({
+                      prBody,
+                      issueNumber,
+                      owner,
+                      repo,
+                      baseBranch: targetBranch,
+                      defaultBranch,
+                      githubLinked: false,
+                    });
 
-                  if (linkCheckResult.code === 0) {
-                    const linkedIssues = parseClosingIssueNumbers(linkCheckResult.stdout);
-                    if (closingIssueNumbersContain(linkedIssues, issueNumber)) {
-                      await log(formatAligned('✅', 'Link verified:', `Issue #${issueNumber} → PR #${localPrNumber}`));
-                    } else {
-                      // The link wasn't registered by GitHub. Issue #1895: this is
-                      // expected (not a body problem) when the PR targets a
-                      // non-default branch, because GitHub only registers closing
-                      // references for PRs into the default branch. Diagnose the
-                      // real root cause instead of telling the user to add a
-                      // "Fixes #N" line that is already present.
-                      const targetBranch = argv.baseBranch || defaultBranch;
-                      const linkStatus = classifyIssueLinkStatus({
-                        prBody,
-                        issueNumber,
-                        owner,
-                        repo,
-                        baseBranch: targetBranch,
-                        defaultBranch,
-                        githubLinked: false,
-                      });
-
+                    await log('');
+                    if (linkStatus.reason === 'non-default-base-branch') {
+                      // Keyword present + non-default base: GitHub will not
+                      // auto-close. This is handled later by the explicit
+                      // post-merge close fallback, so surface it as info.
+                      await log(formatAligned('ℹ️', 'ISSUE LINK DEFERRED:', `PR targets non-default branch '${targetBranch}'`));
                       await log('');
-                      if (linkStatus.reason === 'non-default-base-branch') {
-                        // Keyword present + non-default base: GitHub will not
-                        // auto-close. This is handled later by the explicit
-                        // post-merge close fallback, so surface it as info.
-                        await log(formatAligned('ℹ️', 'ISSUE LINK DEFERRED:', `PR targets non-default branch '${targetBranch}'`));
-                        await log('');
-                        for (const line of buildNonDefaultBranchExplanation({ issueNumber, baseBranch: targetBranch, defaultBranch, issueRef })) {
-                          await log(`   ${line}`);
-                        }
-                      } else {
-                        await log(formatAligned('⚠️', 'ISSUE LINK MISSING:', 'PR not linked to issue'), {
+                      for (const line of buildNonDefaultBranchExplanation({ issueNumber, baseBranch: targetBranch, defaultBranch, issueRef })) {
+                        await log(`   ${line}`);
+                      }
+                    } else {
+                      await log(formatAligned('⚠️', 'ISSUE LINK MISSING:', 'PR not linked to issue'), {
+                        level: 'warning',
+                      });
+                      await log('');
+
+                      if (argv.fork) {
+                        await log("   The PR was created from a fork but wasn't linked to the issue.", {
+                          level: 'warning',
+                        });
+                        await log(`   Expected: "Fixes ${owner}/${repo}#${issueNumber}" in PR body`, {
                           level: 'warning',
                         });
                         await log('');
-
-                        if (argv.fork) {
-                          await log("   The PR was created from a fork but wasn't linked to the issue.", {
-                            level: 'warning',
-                          });
-                          await log(`   Expected: "Fixes ${owner}/${repo}#${issueNumber}" in PR body`, {
-                            level: 'warning',
-                          });
-                          await log('');
-                          await log('   To fix manually:', { level: 'warning' });
-                          await log(`   1. Edit the PR description at: ${prUrl}`, { level: 'warning' });
-                          await log(`   2. Add this line: Fixes ${owner}/${repo}#${issueNumber}`, { level: 'warning' });
-                        } else {
-                          await log(`   The PR wasn't linked to issue #${issueNumber}`, { level: 'warning' });
-                          await log(`   Expected: "Fixes #${issueNumber}" in PR body`, { level: 'warning' });
-                          await log('');
-                          await log('   To fix manually:', { level: 'warning' });
-                          await log(`   1. Edit the PR description at: ${prUrl}`, { level: 'warning' });
-                          await log(`   2. Ensure it contains: Fixes #${issueNumber}`, { level: 'warning' });
-                        }
+                        await log('   To fix manually:', { level: 'warning' });
+                        await log(`   1. Edit the PR description at: ${prUrl}`, { level: 'warning' });
+                        await log(`   2. Add this line: Fixes ${owner}/${repo}#${issueNumber}`, { level: 'warning' });
+                      } else {
+                        await log(`   The PR wasn't linked to issue #${issueNumber}`, { level: 'warning' });
+                        await log(`   Expected: "Fixes #${issueNumber}" in PR body`, { level: 'warning' });
+                        await log('');
+                        await log('   To fix manually:', { level: 'warning' });
+                        await log(`   1. Edit the PR description at: ${prUrl}`, { level: 'warning' });
+                        await log(`   2. Ensure it contains: Fixes #${issueNumber}`, { level: 'warning' });
                       }
-                      await log('');
                     }
-                  } else {
-                    // Could not verify but show what should have been used
-                    const expectedRef = argv.fork ? `${owner}/${repo}#${issueNumber}` : `#${issueNumber}`;
-                    await log('⚠️ Could not verify issue link (API error)', { level: 'warning' });
-                    await log(`   PR body should contain: "Fixes ${expectedRef}"`, { level: 'warning' });
-                    await log(`   Please verify manually at: ${prUrl}`, { level: 'warning' });
+                    await log('');
                   }
                 } catch (linkError) {
                   reportError(linkError, {
@@ -1153,13 +1131,12 @@ ${prBody}`,
                   await log(`   Please check manually at: ${prUrl}`, { level: 'warning' });
                 }
             } else {
-              await log(formatAligned('✅', 'PR created:', 'Successfully'));
-              await log(formatAligned('📍', 'PR URL:', prUrl));
+              throw new Error('Unconfirmed pull request URL');
             }
 
             // CLAUDE.md will be removed after Claude command completes
           } else {
-            await log('⚠️ Draft pull request created but URL could not be determined', { level: 'warning' });
+            throw new Error('Draft pull request creation unconfirmed. Verify the branch before retrying.');
           }
         } catch (prCreateError) {
           reportError(prCreateError, {

@@ -16,11 +16,11 @@ export function createPullRequestBaseBranchCommandIntervention({ expectedBaseBra
     if (!violation) return;
 
     const message = buildPullRequestBaseBranchInterventionMessage(violation);
-    await log(`\n⚠️ Forbidden PR base retarget command observed from ${toolLabel}: ${command}`, { level: 'warning' });
+    await log(`\n⚠️ Forbidden PR base retarget command observed from ${toolLabel}`, { level: 'warning' });
 
     if (sendInput) {
       try {
-        sent = await sendInput(message);
+        sent = (await sendInput(message)) === true;
       } catch (sendError) {
         await log(`   Could not send requested base-branch correction to ${toolLabel} input: ${sendError.message}`, { level: 'warning' });
       }
@@ -35,7 +35,7 @@ export function createPullRequestBaseBranchCommandIntervention({ expectedBaseBra
     if (stopSession) {
       try {
         const stopped = await stopSession();
-        if (stopped) {
+        if (stopped === true) {
           await log(`   Stopped ${toolLabel} session to resume with requested base-branch correction.`, { level: 'warning' });
         }
       } catch (stopError) {

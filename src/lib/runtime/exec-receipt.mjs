@@ -10,5 +10,10 @@ export function confirmedExecOutput(result) {
 
 // command-stream results must carry an explicit exit code even when stdout is empty.
 export function confirmedCommand(result) {
-  return confirmedResult(result) && result.code === 0 && (result.exitCode === undefined || result.exitCode === 0) && !result.signal && !result.killed && !result.truncated && !result.timedOut;
+  return confirmedExit(result, 0);
+}
+
+// A few read-only Git probes use a documented nonzero status for absence.
+export function confirmedExit(result, code) {
+  return confirmedResult(result) && result.code === code && (result.exitCode === undefined || result.exitCode === code) && !result.signal && !result.killed && !result.truncated && !result.timedOut;
 }

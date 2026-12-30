@@ -80,15 +80,15 @@ runTest('command builder still has fork + non-fork branches in both paths', () =
 
 // Test 3: the fork-mode head reference (forkUser:branchName) is preserved.
 runTest('fork-mode preserves --head ${forkUser}:${branchName}', () => {
-  if (!autoPrContent.includes('--head ${forkUser}:${branchName} --repo ${owner}/${repo}')) {
+  if (!autoPrContent.includes('--head ${forkUser}:${shellQuote(branchName)} --repo ${owner}/${repo}')) {
     throw new Error('Fork-mode head reference no longer matches expected pattern');
   }
 });
 
-// Test 4: the non-fork branch uses --head ${branchName} --repo ${owner}/${repo}
-runTest('non-fork branch uses --head ${branchName} --repo ${owner}/${repo}', () => {
-  if (!autoPrContent.includes('--head ${branchName} --repo ${owner}/${repo}')) {
-    throw new Error('Non-fork branch is missing --head ${branchName} --repo ${owner}/${repo}');
+// Test 4: the non-fork branch uses --head ${shellQuote(branchName)} --repo ${owner}/${repo}
+runTest('non-fork branch uses --head ${shellQuote(branchName)} --repo ${owner}/${repo}', () => {
+  if (!autoPrContent.includes('--head ${shellQuote(branchName)} --repo ${owner}/${repo}')) {
+    throw new Error('Non-fork branch is missing --head ${shellQuote(branchName)} --repo ${owner}/${repo}');
   }
 });
 

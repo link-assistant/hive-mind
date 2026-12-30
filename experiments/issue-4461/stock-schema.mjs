@@ -13,6 +13,8 @@ import { once } from 'node:events';
 import path from 'node:path';
 import os from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
+import { migrateLegacyCodexRolloutPaths } from '../../src/codex-state/migrate-rollout-paths.mjs';
+import { codexStatePaths } from '../../src/codex-state/shared.mjs';
 import { definitions } from '../../src/codex-state/schema.mjs';
 import { prepareTaskDatabases, mergeTaskDatabases } from '../../src/codex-state/forks.mjs';
 
@@ -102,9 +104,35 @@ async function invoke(bin, profile, sqlite, id, stores) {
   if (id) assert.equal(thread, id);
   return thread;
 }
+async function verifyRolloutMigration(dir, sqlite, id) {
+  const home = path.dirname(dir);
+  const states = (await fs.readdir(sqlite)).filter(file => /^state_\d+\.sqlite$/.test(file));
+  assert.equal(states.length, 1);
+  const file = path.join(sqlite, states[0]);
+  const db = new DatabaseSync(file);
+  let original;
+  try {
+    original = db.prepare('SELECT rollout_path FROM threads WHERE id = ?').get(id).rollout_path;
+    const relative = path.relative(dir, original);
+    assert.ok(relative.startsWith('sessions/'));
+    const legacy = path.join(home, '.hive-mind', 'codex-execution', relative);
+    assert.equal(db.prepare('UPDATE threads SET rollout_path = ? WHERE id = ?').run(legacy, id).changes, 1);
+  } finally {
+    db.close();
+  }
+  assert.equal(await migrateLegacyCodexRolloutPaths(home), 1);
+  assert.equal(await migrateLegacyCodexRolloutPaths(home), 0);
+  const migrated = new DatabaseSync(file, { readOnly: true });
+  try {
+    const row = migrated.prepare('SELECT rollout_path FROM threads WHERE id = ?').get(id);
+    assert.equal(await fs.realpath(row.rollout_path), original);
+  } finally {
+    migrated.close();
+  }
+}
 async function profileFor(name) {
-  const dir = path.join(root, name);
-  const sqlite = path.join(dir, 'databases');
+  const dir = path.join(root, name, '.codex');
+  const { sqlite } = codexStatePaths(path.dirname(dir));
   await fs.mkdir(sqlite, { recursive: true });
   await fs.writeFile(path.join(dir, 'config.toml'), 'model = "gpt-5.4"\nmodel_provider = "offline"\n[model_providers.offline]\nname = "Offline"\nwire_api = "responses"\nrequires_openai_auth = false\nbase_url = "http://127.0.0.1:' + server.address().port + '/v1"\n[analytics]\nenabled = false\n[features]\nplugins = false\nremote_plugin = false\napps = false\nmemories = false\nexternal_agent_memory_import = false\n');
   return { dir, sqlite };
@@ -118,6 +146,7 @@ try {
   const { dir, sqlite } = await profileFor('fresh');
   const stores = Object.keys(expected.schema);
   const id = await invoke(current, dir, sqlite, undefined, stores);
+  await verifyRolloutMigration(dir, sqlite, id);
   const schema = await inspect(sqlite);
   const info = { version, schema };
   if (process.env.SCHEMA_REPORT) await fs.writeFile(process.env.SCHEMA_REPORT, JSON.stringify(info, null, 2) + '\n');
@@ -135,6 +164,7 @@ try {
     const previousVersion = await run(previous, ['--version'], { cwd: root, env: { HOME: root, PATH: '/usr/bin:/bin' } });
     assert.equal(previousVersion.stdout.trim(), 'codex-cli ' + supported.version);
     const legacy = await invoke(previous, old.dir, old.sqlite, undefined, Object.keys(supported.schema));
+    await verifyRolloutMigration(old.dir, old.sqlite, legacy);
     const prior = await inspect(old.sqlite);
     const retained = { sqlite: old.sqlite, sessionId: 'legacy' };
     const fork = await prepareTaskDatabases(retained);

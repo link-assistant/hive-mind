@@ -571,6 +571,8 @@ To preserve SQLite history from a legacy deployment, stop all Codex processes, i
 node "$(dirname "$(readlink -f "$(command -v hive)")")/codex-state/migrate-rollout-paths.mjs"
 ```
 
+The command takes the history lock and checks the schema of each retained state index before changing any paths. It commits one database at a time. If an index is incompatible or a write fails, keep the volumes and the backups, correct the reported cause with the writers stopped, and rerun the command. Previously migrated paths are left intact.
+
 Keep the root `~/.agents` directory free of user-level skills. Task capabilities declared by the repository are resolved in a private scope.
 
 ### What a `--isolation docker` task receives (issue #2190)

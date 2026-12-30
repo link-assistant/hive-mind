@@ -337,6 +337,11 @@
     "reason": "Verify inputs before publication and roll back before repair (issue-4461-index). Report statement type and duration without SQL or values in debug mode. Test indexed deletes, resumption at observed scale and host-only metadata retention.",
     "test": "tests/issue-4461-storage.test.mjs"
   },
+  "src/codex-state/migrate-rollout-paths.mjs": {
+    "digest": "7b7f4fdceaa6f3902e07375e",
+    "reason": "Before rebasing legacy rollout paths, check each retained index and sidecars under the history lock. Refuse unknown column types, extra trigger effects, skipped rows and foreign key damage. A stopped migration is safe to repeat per database.",
+    "test": "tests/issue-4461-rollout-migration.test.mjs"
+  },
   "src/codex-state/schema.mjs": {
     "digest": "532eff1596ac8e02aa498ed2",
     "reason": "Allow host-only secondary lookup indexes and plain nullable additions on disposable snapshots. Refuse dropped columns, modified constraints, unknown ledger fields and unfinished SQLx migrations (issue-4461-index).",

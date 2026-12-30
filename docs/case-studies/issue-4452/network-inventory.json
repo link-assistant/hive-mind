@@ -163,7 +163,7 @@
   "src/codex-state/maintenance/schedule.mjs": "73d37f051f5bea53 dependency=4",
   "src/codex-state/maintenance/worker.mjs": "612841b6c88ccf37 dependency=4 http=10 identity=1",
   "src/codex-state/merge.mjs": "98c27f4bdf20b607 agent=4 dependency=4 image=27 process=17",
-  "src/codex-state/migrate-rollout-paths.mjs": "82d0dc739e2d154c dependency=5 process=2",
+  "src/codex-state/migrate-rollout-paths.mjs": "1678c275e90117b9 dependency=4 image=4 process=2",
   "src/codex-state/operator.mjs": "b96ba7e0d7c47911 dependency=2 identity=4",
   "src/codex-state/router-config.mjs": "64bae870f019568e dependency=6 hosting=2",
   "src/codex-state/schema.mjs": "7b30c684194c2659 dependency=1 identity=2 image=13",

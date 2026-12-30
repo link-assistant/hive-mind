@@ -392,8 +392,8 @@
     "test": "tests/issue-4091-unstarted-ci-runs.test.mjs"
   },
   "src/ci-state/lib/provider.mjs": {
-    "digest": "1f99ffa8d80b697728063e7c",
-    "reason": "Differentiate a provider capacity rejection from a scheduled job. A pending run with no job start is bounded separately.",
+    "digest": "819c834eb58bdc2ae291d524",
+    "reason": "Differentiate a provider capacity rejection from a scheduled job. A pending run with no job start is bounded separately. Reject error pages, duplicate IDs, incomplete totals and mismatched workflow commit or branch before evaluating a queue gate.",
     "test": "tests/issue-4091-unstarted-ci-runs.test.mjs"
   },
   "src/cli/cleanup.mjs": {
@@ -1579,6 +1579,11 @@
     "reason": "Diff, process, verification, prerequisites and external publication are independent. Reject incoherent success or deferral claims, missing or duplicate checks, and wrong-run artifact links. Keep prior compiler and optional upload failures separate from the terminal result.",
     "test": "tests/formal-ai-draft-outcome-3910.test.mjs"
   },
+  "src/lib/github/ci/branch-ci-health.mjs": {
+    "digest": "fbc92217fb0ae638d8a8307f",
+    "reason": "Missing head or inconsistent revision and conclusions block branch verification. Preserve bounded first-parent lookback, freshness grace, optional no-CI branches and nonblocking approval policy. Separate permission to proceed from proof of passing runs.",
+    "test": "tests/issue-4461-merge-verification.test.mjs"
+  },
   "src/lib/github/ci/ci-run-url.mjs": {
     "digest": "4be3073ef9d9557ad4b6e8e5",
     "reason": "The log location formatter accepts HTTP(S) destinations only after URL parsing, credential and Markdown checks. Reject invalid repository segments, invalid IDs and server query suffixes. Return null on any failure. This pure formatter performs no network retry or verification of artifact retention.",
@@ -1720,14 +1725,19 @@
     "reason": "Preserve the feedback cutoff across incomplete polls. Stop with unknown readiness after three attempts. Continue bounding CI waits and surfacing runner errors as covered by issue-4258-merge-blockers. Preserve an unreadable pre-iteration log boundary as unknown so a killed iteration cannot publish earlier work.",
     "test": "tests/issue-4461-attempt-log.test.mjs"
   },
+  "src/lib/github/merge/ci.mjs": {
+    "digest": "f9d57b9a47a081f48681ad84",
+    "reason": "Require the same branch head before and after collecting first-parent workflow evidence. Treat missing heads, denied reads, inconsistent or stale runs as unverified. Retry temporary read failures within the polling budget, observe cancellation after reads, and avoid a final unbounded request on timeout. Parse only valid PR states and merge commit IDs. Preserve the no-runs policy after ten complete observations.",
+    "test": "tests/issue-4461-merge-verification.test.mjs"
+  },
   "src/lib/github/merge/merge-prerequisites.mjs": {
     "digest": "b7e9718b2f0d0e789d424e2e",
     "reason": "Keep explicit automation independent of free-form merge instructions while honoring structured prerequisites.",
     "test": "tests/issue-4452-review.test.mjs"
   },
   "src/lib/github/merge/merge.mjs": {
-    "digest": "798330a62ad84f921f0e4aa1",
-    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression.",
+    "digest": "75163198e5db1d1d99f9065b",
+    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression. Require complete workflow inventories for branch and revision lookups, escape the branch filter and propagate failed default-branch reads to strict gate callers.",
     "test": "tests/issue-4258-merge-blockers.test.mjs"
   },
   "src/lib/github/merge/unsafe-merge.mjs": {
@@ -2566,6 +2576,11 @@
     "digest": "93bd25a1fae084d7a6e3405b",
     "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails.",
     "test": "tests/issue-4461-limits.test.mjs"
+  },
+  "src/lib/telegram/merge/branch-gate.mjs": {
+    "digest": "532f36321238b41aeffde4eb",
+    "reason": "Never assume main after a failed default-branch lookup. Stop on unverified branch evidence, recheck after waits, and distinguish optional nonblocking results from all checks passing. Explicitly disabled gates remain operator policy.",
+    "test": "tests/issue-4461-merge-verification.test.mjs"
   },
   "src/lib/telegram/merge/command.mjs": {
     "digest": "ba3b91a6ff285efb41978b7a",

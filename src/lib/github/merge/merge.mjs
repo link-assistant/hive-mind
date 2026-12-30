@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
-import { runnerCapacityDiagnostic, checkIdentity, checksForHead, statusesForHead } from '../../../ci-state/lib/provider.mjs';
+import { runnerCapacityDiagnostic, checkIdentity, checksForHead, statusesForHead, workflowRunsForRef } from '../../../ci-state/lib/provider.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 /**
@@ -692,21 +692,18 @@ export async function getActiveBranchRuns(owner, repo, branch = 'main', verbose 
   const seen = new Set();
   const runs = [];
   for (const status of ACTIVE_RUN_STATUSES) {
-    const { stdout } = await exec(`gh api "repos/${owner}/${repo}/actions/runs?branch=${branch}&status=${status}&per_page=100" --paginate --slurp`);
-    const pages = JSON.parse(stdout.trim() || '[]');
-    for (const page of pages) {
-      for (const run of page.workflow_runs || []) {
-        if (seen.has(run.id)) continue;
-        seen.add(run.id);
-        runs.push({
-          id: run.id,
-          name: run.name,
-          status: run.status,
-          event: run.event || null,
-          created_at: run.created_at,
-          html_url: run.html_url,
-        });
-      }
+    const { stdout } = await exec(`gh api "repos/${owner}/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&status=${status}&per_page=100" --paginate --slurp`);
+    for (const run of workflowRunsForRef(JSON.parse(stdout), { branch })) {
+      if (seen.has(run.id)) continue;
+      seen.add(run.id);
+      runs.push({
+        id: run.id,
+        name: run.name,
+        status: run.status,
+        event: run.event || null,
+        created_at: run.created_at,
+        html_url: run.html_url,
+      });
     }
   }
 
@@ -731,7 +728,7 @@ export async function getActiveBranchRuns(owner, repo, branch = 'main', verbose 
  * @param {boolean} verbose - Whether to log verbose output
  * @returns {Promise<string>} Default branch name (e.g., 'main' or 'master')
  */
-export async function getDefaultBranch(owner, repo, verbose = false) {
+export async function getDefaultBranch(owner, repo, verbose = false, { throwOnError = false } = {}) {
   try {
     const { stdout } = await exec(`gh api repos/${owner}/${repo} --jq '.default_branch'`);
     const branch = stdout.trim();
@@ -740,8 +737,10 @@ export async function getDefaultBranch(owner, repo, verbose = false) {
       console.log(`[VERBOSE] /merge: Default branch for ${owner}/${repo}: ${branch}`);
     }
 
-    return branch || 'main';
+    if (!branch || branch === 'null' || /\s/.test(branch)) throw new Error('Missing default branch');
+    return branch;
   } catch (error) {
+    if (throwOnError) throw error;
     if (verbose) {
       console.log(`[VERBOSE] /merge: Error getting default branch, falling back to 'main': ${error.message}`);
     }
@@ -1131,11 +1130,9 @@ export async function getDetailedCIStatus(owner, repo, prNumber, verbose = false
 export async function getWorkflowRunsForSha(owner, repo, sha, verbose = false, { throwOnError = false } = {}) {
   try {
     const { stdout } = await exec(`gh api "repos/${owner}/${repo}/actions/runs?head_sha=${sha}&per_page=100" --paginate --slurp`);
-    const runs = JSON.parse(stdout.trim() || '[]')
-      .flatMap(page => page.workflow_runs || [])
+    const runs = workflowRunsForRef(JSON.parse(stdout), { sha })
       // Issue #4048: event/checkSuiteId tell out-of-band (workflow_dispatch, schedule) runs apart;
       // createdAt/runStartedAt let callers detect runs that have been queued for hours.
-      .filter(run => run.head_sha === sha)
       .map(run => ({ sha: run.head_sha, provider: 'github-actions', id: run.id, status: run.status, conclusion: run.conclusion, name: run.name, html_url: run.html_url, path: run.path, event: run.event || null, checkSuiteId: run.check_suite_id ?? null, createdAt: run.created_at || null, runStartedAt: run.run_started_at || null, updatedAt: run.updated_at || null }));
 
     if (verbose) {

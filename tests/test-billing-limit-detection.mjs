@@ -573,7 +573,15 @@ await asyncTest('getWorkflowRunsForSha returns empty array for nonexistent SHA',
 
 await asyncTest('getWorkflowRunsForSha maps every paginated workflow run', async () => {
   const run = id => ({ id, head_sha: 'abc1234def', status: 'completed', conclusion: 'cancelled', name: `CI ${id}`, html_url: `https://github.com/acme/app/actions/runs/${id}`, path: '.github/workflows/ci.yml', event: 'pull_request', check_suite_id: id * 10, created_at: '2026-01-01T00:00:00Z', run_started_at: null, updated_at: null });
-  useFakeGh([{ match: /^api repos\/acme\/app\/actions\/runs\?head_sha=abc1234def&per_page=100 --paginate --slurp$/, stdout: [{ workflow_runs: [run(1)] }, { workflow_runs: [run(2)] }] }]);
+  useFakeGh([
+    {
+      match: /^api repos\/acme\/app\/actions\/runs\?head_sha=abc1234def&per_page=100 --paginate --slurp$/,
+      stdout: [
+        { total_count: 2, workflow_runs: [run(1)] },
+        { total_count: 2, workflow_runs: [run(2)] },
+      ],
+    },
+  ]);
   const result = await getWorkflowRunsForSha('acme', 'app', 'abc1234def', false);
   useFakeGh();
   assert.deepEqual(

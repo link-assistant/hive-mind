@@ -62,9 +62,9 @@ if (state.mode === 'maxbuffer') {
   // "stdout maxBuffer length exceeded". With the fix, the function handles
   // a 2 MB response cleanly. Other status queries return empty.
   if (args.includes('status=in_progress')) {
-    await emit(JSON.stringify([{ workflow_runs: Array.from({ length: 4000 }, (_, i) => ({ id: i, name: 'CI', status: 'in_progress', created_at: 't', html_url: 'u' })) }]));
+    await emit(JSON.stringify([{ total_count:4000, workflow_runs: Array.from({ length: 4000 }, (_, i) => ({ id: i+1, head_branch:'main',name: 'CI', status: 'in_progress', created_at: 't', html_url: 'u' })) }]));
   } else {
-    await emit('[]');
+    await emit('[{"total_count":0,"workflow_runs":[]}]');
   }
   process.exit(0);
 }
@@ -73,26 +73,26 @@ if (state.mode === 'fail') {
   process.exit(1);
 }
 if (state.mode === 'idle') {
-  process.stdout.write('[]');
+  process.stdout.write('[{"total_count":0,"workflow_runs":[]}]');
   process.exit(0);
 }
 if (state.mode === 'in-progress') {
   if (args.includes('status=in_progress')) {
-    process.stdout.write(JSON.stringify([{ workflow_runs: [{ id: 1, name: 'CI', status: 'in_progress', created_at: 't', html_url: 'u' }] }]));
+    process.stdout.write(JSON.stringify([{ total_count:1, workflow_runs: [{head_branch:'main', id: 1, name: 'CI', status: 'in_progress', created_at: 't', html_url: 'u' }] }]));
   } else {
-    process.stdout.write('[]');
+    process.stdout.write('[{"total_count":0,"workflow_runs":[]}]');
   }
   process.exit(0);
 }
 if (state.mode === 'duplicates') {
   if (args.includes('status=in_progress') || args.includes('status=queued')) {
-    process.stdout.write(JSON.stringify([{ workflow_runs: [{ id: 42, name: 'CI', status: 'in_progress' }] }]));
+    process.stdout.write(JSON.stringify([{ total_count:1, workflow_runs: [{head_branch:'main', id: 42, name: 'CI', status: 'in_progress' }] }]));
   } else {
-    process.stdout.write('[]');
+    process.stdout.write('[{"total_count":0,"workflow_runs":[]}]');
   }
   process.exit(0);
 }
-process.stdout.write('[]');
+process.stdout.write('[{"total_count":0,"workflow_runs":[]}]');
 process.exit(0);
 `;
 

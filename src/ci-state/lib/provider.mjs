@@ -18,11 +18,17 @@ export function codacyFeedback({ owner, repo, prNumber }) {
 }
 
 function inventory(pages, key, sha) {
-  if (!sha || !Array.isArray(pages) || !pages.length || pages.some(page => !Array.isArray(page?.[key]) || page.truncated)) throw new Error('Missing CI inventory: ' + key);
+  if (!sha || !Array.isArray(pages) || !pages.length || pages.some(page => !Array.isArray(page?.[key]) || page.truncated || page.message || page.error || (page.errors != null && (!Array.isArray(page.errors) || page.errors.length)))) throw new Error('Missing CI inventory: ' + key);
   const rows = pages.flatMap(page => page[key]);
   const ids = new Set(rows.map(row => String(row?.id)));
   if (ids.size !== rows.length || rows.some(row => !(Number.isSafeInteger(row?.id) && row.id > 0) && !(typeof row?.id === 'string' && row.id.trim())) || pages.some(page => page.total_count !== rows.length)) throw new Error('Incomplete CI inventory: ' + key);
   return rows;
+}
+
+export function workflowRunsForRef(pages, { sha, branch }) {
+  const runs = inventory(pages, 'workflow_runs', sha || branch);
+  if (runs.some(run => !run.name?.trim() || !run.status || run.error || run.errors?.length || (sha && run.head_sha !== sha) || (branch && run.head_branch !== branch))) throw new Error('Missing workflow identity or mismatched revision');
+  return runs;
 }
 
 export function checksForHead(pages, sha) {

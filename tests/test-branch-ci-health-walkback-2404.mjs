@@ -148,9 +148,10 @@ await asyncTest('Runs without an event field still count as branch CI (backwards
   assert.equal(result.checkedSha, SHA['6702efe']);
 });
 
-await asyncTest('Empty commit list → healthy with no SHA (API problem is not a merge blocker)', async () => {
+await asyncTest('Empty commit list cannot establish branch identity', async () => {
   const result = await evaluateBranchCIHealth({ branch: 'main', commits: [], getRuns: async () => [] });
-  assert.equal(result.healthy, true);
+  assert.equal(result.healthy, false);
+  assert.equal(result.unverified, true);
   assert.equal(result.headSha, null);
 });
 

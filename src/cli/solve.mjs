@@ -325,7 +325,7 @@ if (!prepareOnly && !hasWriteAccess) {
 const entityCheck = await (await import('../lib/github/entity-validation.mjs')).validateGitHubEntityExistence({ owner, repo, number: urlNumber, type: isIssueUrl ? 'issue' : isPrUrl ? 'pull' : undefined, baseBranch: argv.baseBranch, verbose: argv.verbose, autoAcceptInvite: !!autoAcceptInvite });
 if (!entityCheck.valid) {
   await log(`\n❌ ${entityCheck.error}\n`, { level: 'error' });
-  await safeExit(1, `${hosting.displayName} entity not found (${entityCheck.level})`);
+  await safeExit(1, `${hosting.displayName} entity unavailable (${entityCheck.level})`);
 }
 // Detect repository visibility once and reuse for downstream decisions (auto-cleanup default + Issue #1716 private-repo fork bypass)
 const { detectRepositoryVisibility } = githubLib;

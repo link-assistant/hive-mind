@@ -574,7 +574,7 @@
   "src/lib/github/comments/session-changes.mjs": "3b55b83f744eb32f agent=10 dependency=4 git=1 hosting=2 http=4 process=1",
   "src/lib/github/comments/tool-comments.mjs": "159de348d42bb028 agent=2 attachment=2 checks=1 hosting=5 http=3 identity=2 package=1",
   "src/lib/github/cost-info.mjs": "b9b543dee9977b24 dependency=1 identity=14",
-  "src/lib/github/entity-validation.mjs": "2772b036efb5c845 agent=1 hosting=7 http=4 identity=1 package=1",
+  "src/lib/github/entity-validation.mjs": "fb9600a594f8af3a agent=1 dependency=1 hosting=7 http=4 identity=1 package=1",
   "src/lib/github/error-reporter.mjs": "0a9e90feeac9727a agent=1 attachment=18 dependency=1 hosting=5 identity=3 package=1 process=4 telemetry=3",
   "src/lib/github/fix/ci-wait.mjs": "11c6d36813e56d4a automation=1 checks=1 dependency=3 hosting=1 process=4",
   "src/lib/github/fix/dependabot-ci.mjs": "62db29231a6339dc hosting=1 process=2",

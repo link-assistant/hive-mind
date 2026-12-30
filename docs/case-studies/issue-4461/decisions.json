@@ -198,9 +198,9 @@
     "test": "tests/issue-2838-container-budget.test.mjs"
   },
   "src/cli/solve.mjs": {
-    "digest": "c08f37ba4f57d426a4d68697",
-    "reason": "Do not mark a draft ready when the solve failed or the placeholder still lacks publication evidence.",
-    "test": "tests/issue-3434-readiness.test.mjs"
+    "digest": "aa229c7008833b2655b3449f",
+    "reason": "Report an unavailable preflight target without asserting that it was deleted. Keep drafts blocked on solve failure or missing publication evidence (also tests/issue-3434-readiness.test.mjs).",
+    "test": "tests/issue-4461-entities.test.mjs"
   },
   "src/cli/start-screen.mjs": {
     "digest": "d88ee4c5a62389091f4efa75",
@@ -878,6 +878,11 @@
     "digest": "7445e7f2dd39d1cf745ed36a",
     "reason": "Compare only actionable feedback against the attempt boundary and ignore historical termination notices.",
     "test": "tests/issue-4031-feedback.test.mjs"
+  },
+  "src/lib/github/entity-validation.mjs": {
+    "digest": "18ed009148fe5e425bd7712d",
+    "reason": "HTTP 404 or unresolved GraphQL entities do not prove deletion. HTTP 410 is terminal. Preserve sanitized uncertainty for downstream verification after malformed, mismatched, denied or transient reads. Bound branch suggestion batches.",
+    "test": "tests/issue-4461-entities.test.mjs"
   },
   "src/lib/github/fix/ci-wait.mjs": {
     "digest": "4a8afacf26a1da2781658dc7",

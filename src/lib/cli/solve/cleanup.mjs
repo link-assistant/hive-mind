@@ -66,15 +66,15 @@ export const cleanupSupersededDockerImages = async argv => {
 
   try {
     const plan = await collectDockerImageReclaimPlan({ mode });
-    // No docker, or nothing superseded — stay silent.
+    if (!plan) await log('⚠️  Docker image or container inventory unavailable. Skipped image cleanup.', { level: 'warning' });
     if (!plan || plan.remove.length === 0) return;
 
     await log(`\n🧹 Reclaiming ${plan.remove.length} superseded docker image(s) (${formatBytes(plan.reclaimableBytes)})`);
     const result = await reclaimDockerImages({ plan, log: async message => await log(message) });
     for (const failure of result.failed) {
-      await log(`   ⚠️  Kept ${formatDockerImageReclaimSummary(failure)}: ${failure.error}`, { level: 'warning' });
+      await log(`   ⚠️  ${formatDockerImageReclaimSummary(failure)} — ${failure.error}`, { level: 'warning' });
     }
-    if (result.removed.length > 0) await log(`   ✅ Reclaimed ${formatBytes(result.reclaimedBytes)} of image storage`);
+    if (result.removed.length > 0) await log(`   ✅ Removed images with a combined listed size of ${formatBytes(result.reclaimedBytes)}`);
   } catch (cleanupError) {
     reportError(cleanupError, {
       context: 'cleanup_superseded_docker_images',

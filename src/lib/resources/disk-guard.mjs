@@ -232,9 +232,11 @@ const reclaimSupersededImages = async ({ mode, exec, log }) => {
   if (normalizeDockerImageReclaimMode(mode, 'none') === 'none') return { removed: [], reclaimedBytes: 0 };
   try {
     const plan = await collectDockerImageReclaimPlan({ exec, mode });
+    if (!plan) await log('   ⚠️  Docker image or container inventory unavailable. Skipped image cleanup.', { level: 'warning' });
     if (!plan || plan.remove.length === 0) return { removed: [], reclaimedBytes: 0 };
     await log(`   🐳 Reclaiming ${plan.remove.length} superseded docker image(s) before deferring work`);
     const result = await reclaimDockerImages({ plan, exec, log });
+    for (const failure of result.failed) await log(`   ⚠️  ${failure.reference} — ${failure.error}`, { level: 'warning' });
     return { removed: result.removed.map(image => image.reference), reclaimedBytes: result.reclaimedBytes };
   } catch (error) {
     await log(`   ⚠️  Could not reclaim docker images: ${error.message}`, { level: 'warning' });

@@ -69,8 +69,8 @@ await fs.mkdir(path.join(homeDir, '.nvm', 'alias'), { recursive: true });
 await fs.writeFile(path.join(homeDir, '.nvm', 'alias', 'default'), '24\n');
 
 const DOCKER_IMAGES = [
-  { ID: 'sha256:new', Repository: 'konard/hive-mind', Tag: 'latest', CreatedAt: '2026-08-30 10:00:00 +0000 UTC', Size: '12GB' },
-  { ID: 'sha256:old', Repository: 'konard/hive-mind', Tag: 'v2.16.0', CreatedAt: '2026-08-20 10:00:00 +0000 UTC', Size: '8GB' },
+  { ID: 'sha256:' + 'a'.repeat(64), Repository: 'konard/hive-mind', Tag: 'latest', CreatedAt: '2026-08-30 10:00:00 +0000 UTC', Size: '12GB' },
+  { ID: 'sha256:' + 'b'.repeat(64), Repository: 'konard/hive-mind', Tag: 'v2.16.0', CreatedAt: '2026-08-20 10:00:00 +0000 UTC', Size: '8GB' },
 ];
 const DOCKER_SYSTEM_DF = ['TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE', 'Images          2         1         20GB      8GB (40%)', 'Containers      1         0         0B        0B', 'Local Volumes   3         0         16GB      16GB (100%)', 'Build Cache     12        0         0B        0B'].join('\n');
 
@@ -192,7 +192,11 @@ const guardDocker = async (file, args) => {
   dockerCalls.push(`${file} ${command}`);
   if (command.startsWith('image ls')) return { stdout: DOCKER_IMAGES.map(image => JSON.stringify(image)).join('\n') };
   if (command.startsWith('ps')) return { stdout: '' };
-  if (command.startsWith('image rm')) return { stdout: 'Untagged: konard/hive-mind:v2.16.0' };
+  if (command.startsWith('image inspect')) {
+    const image = DOCKER_IMAGES.find(item => item.ID === args.at(-1) || item.Repository + ':' + item.Tag === args.at(-1));
+    return { stdout: JSON.stringify([image.ID, [image.Repository + ':' + image.Tag], []]) };
+  }
+  if (command.startsWith('image rm')) return { stdout: 'Deleted: ' + DOCKER_IMAGES[1].ID };
   throw new Error(`unexpected docker command: ${command}`);
 };
 const recovered = await ensureDiskSpaceForWorker({
@@ -204,8 +208,8 @@ const recovered = await ensureDiskSpaceForWorker({
 });
 check(recovered.ok === true && recovered.reason === 'reclaimed', 'the gate continues once the superseded image is gone instead of stopping the run');
 check(recovered.reclaimedImages.includes('konard/hive-mind:v2.16.0'), 'the reclaimed image is reported');
-check(dockerCalls.includes('docker image rm konard/hive-mind:v2.16.0'), 'the superseded tag is removed by reference');
-check(!dockerCalls.some(call => call.includes('konard/hive-mind:latest')), 'the image the next task needs is never removed');
+check(dockerCalls.includes('docker image rm --no-prune -- ' + DOCKER_IMAGES[1].ID), 'the superseded image is removed by ID');
+check(!dockerCalls.some(call => call.includes('image rm') && (call.includes('konard/hive-mind:latest') || call.includes(DOCKER_IMAGES[0].ID))), 'the image the next task needs is never removed');
 
 dockerCalls.length = 0;
 const withoutDocker = await ensureDiskSpaceForWorker({ ...guardOptions, getFreeMB: async () => 100, exec: guardDocker });

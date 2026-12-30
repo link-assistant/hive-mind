@@ -924,6 +924,11 @@
     "reason": "Report cloning while it is in progress. End progress on failure and bound remote output without hiding the final status.",
     "test": "tests/issue-4461-checkout.test.mjs"
   },
+  "src/lib/cli/solve/cleanup.mjs": {
+    "digest": "6a3b8bfe3183c0365887c7a7",
+    "reason": "Solve reports unavailable Docker inventory and unconfirmed removal without claiming bytes freed or changing task status. Cache pruning and snapshot cleanup errors remain diagnostic. Pause-marker access and checkout preservation need separate checks.",
+    "test": "tests/issue-4461-image-reclaim.test.mjs"
+  },
   "src/lib/cli/solve/config.mjs": {
     "digest": "48013b2040c5bec249fa6b6e",
     "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup.",
@@ -1044,6 +1049,11 @@
     "digest": "56a56d8ba12dc1fc681591da",
     "reason": "Registry denial, missing manifest and unknown errors stop without switching tags or disclosing signed URLs. Retry known transient reads only inside the draft budget. Pin the run to a single reported digest, rejecting conflicts with explicit selections.",
     "test": "tests/formal-ai-draft-3248.test.mjs"
+  },
+  "src/lib/docker/image-reclaim.mjs": {
+    "digest": "82bca342fecc25f6582f1677",
+    "reason": "Docker image cleanup refuses incomplete daemon listings, retains pinned and referenced images and checks current replacement, tags and immutable ID before nonforced removal. Missing or conflicting deletion receipts remain unconfirmed. Report listed sizes separately from actual disk measurements.",
+    "test": "tests/issue-4461-image-reclaim.test.mjs"
   },
   "src/lib/docker/isolation/docker-cp.mjs": {
     "digest": "e299684afccd4de3ffa9b77a",
@@ -1642,6 +1652,11 @@
     "reason": "Apply saved user changes to a clean checkout after a reverse check.",
     "localPolicy": true,
     "test": "tests/recovery-branch-restore-4079.test.mjs"
+  },
+  "src/lib/resources/disk-guard.mjs": {
+    "digest": "332548496aa3b191ef029e62",
+    "reason": "Low disk is a deferral, image cleanup is opt-in. Report missing inventory and unconfirmed deletions, remeasure free space independently before admission. Workspace reclamation requires separate preservation checks.",
+    "test": "tests/issue-4461-image-reclaim.test.mjs"
   },
   "src/lib/resources/resource-probes.mjs": {
     "digest": "349a62a0d79b15d4aef80704",

@@ -82,7 +82,7 @@
   "scripts/install-image-ubuntu.sh": "f0416bf83f53f0b3 package=1",
   "scripts/install-lychee.sh": "93e724d1e5b39539 attachment=4 http=6",
   "scripts/instant-version-bump.mjs": "381b8db1cf1079a0 dependency=2 identity=1 package=4",
-  "scripts/lib/capability-lifecycle-provider.mjs": "19c650170851c84b agent=12 attachment=3 dependency=7 hosting=2 http=24 identity=9 manager=4 process=2",
+  "scripts/lib/capability-lifecycle-provider.mjs": "cdd4a860a9b2d222 agent=13 attachment=3 dependency=7 hosting=2 http=30 identity=9 manager=4 process=2",
   "scripts/lib/capability-lifecycle-state.mjs": "7226224671d39723 agent=4 dependency=3 http=1 identity=1 manager=2",
   "scripts/lib/changeset-file.mjs": "3a5f978d2106187b dependency=2",
   "scripts/lib/check-package-manager.mjs": "10eec0a2d8fda8d8 package=5",

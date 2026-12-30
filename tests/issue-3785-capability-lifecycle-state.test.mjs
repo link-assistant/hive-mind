@@ -184,3 +184,32 @@ test('malformed Claude plugin state cannot produce a clean manifest', async t =>
   await fs.writeFile(path.join(root, '.claude/plugins/installed_plugins.json'), '{');
   await assert.rejects(scanCapabilityManifest(root, { parseToml: parse }), /unreadable/u);
 });
+
+test('a download tunnel requires a readable system trust bundle', { timeout: 30_000 }, async t => {
+  const root = await scratch(t);
+  await assert.rejects(
+    async () => {
+      const provider = await startSyntheticVendorProvider({ root, systemBundle: path.join(root, 'missing.pem') });
+      await provider.close();
+    },
+    { code: 'ENOENT' }
+  );
+});
+
+test('synthetic proxy refuses ambiguous CONNECT authorities even on vendor hosts', { timeout: 30_000 }, async t => {
+  const provider = await startSyntheticVendorProvider({ root: await scratch(t), tunnelHosts: [] });
+  t.after(() => provider.close());
+  const { port } = new URL(provider.proxy);
+  for (const path of ['api.anthropic.com:80', 'api.anthropic.com:443:1', 'registry.npmjs.org:443:44']) {
+    const status = await new Promise((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port, method: 'CONNECT', path });
+      req.once('connect', (res, socket) => {
+        socket.destroy();
+        resolve(res.statusCode);
+      });
+      req.once('error', reject);
+      req.end();
+    });
+    assert.equal(status, 502);
+  }
+});

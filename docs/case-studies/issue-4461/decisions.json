@@ -403,6 +403,11 @@
     "reason": "Manual release requires a successful npm command, the requested semver increment and matching manifest and lock versions before writing the changelog. Fail the disposable job on partial writes. Do not retry a bump in the same checkout or advance to publication.",
     "test": "tests/issue-4461-release.test.mjs"
   },
+  "scripts/lib/capability-lifecycle-provider.mjs": {
+    "digest": "df84a01ebae4c6b26cd9324b",
+    "reason": "Lifecycle CI terminates synthetic vendor traffic locally, limits download tunnels to approved hosts on HTTPS, and records masked request paths even when a body aborts. Trust material, fixture generation, listen and shutdown failures propagate. A disconnected client closes its tunnel. No system roots are needed when tunnelling is disabled.",
+    "test": "tests/issue-3785-capability-lifecycle-state.test.mjs"
+  },
   "scripts/lib/capability-lifecycle-state.mjs": {
     "digest": "21916beb6c5c48c3455fa09d",
     "reason": "Capability fixture scans propagate invalid state instead of treating malformed plugin data as empty. Canonical comparisons require file identity except explicit restore and append cases. The isolated restart requires an exclusive grant, matching token ID, revocation and confirmed last release.",

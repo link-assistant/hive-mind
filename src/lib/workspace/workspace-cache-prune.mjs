@@ -37,7 +37,7 @@ export async function workspaceCachePruneBlocker(tempDir, { argv = {}, limitReac
   if (limitReached || (argv.autoResumeOnLimitReset && global.limitResetTime)) return 'the workspace is kept for a resume';
   const git = async args => (await run('git', ['-C', tempDir, ...args], { timeout: GIT_TIMEOUT_MS })).stdout.trim();
   try {
-    if ((await git(['status', '--porcelain'])).length > 0) return 'the workspace has uncommitted changes';
+    if ((await git(['status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none'])).length > 0) return 'the workspace has uncommitted changes';
   } catch (error) {
     return `git status failed: ${error?.message || error}`;
   }
@@ -47,8 +47,11 @@ export async function workspaceCachePruneBlocker(tempDir, { argv = {}, limitReac
   } catch {
     return 'the branch has no upstream';
   }
+  if (!upstream || upstream.startsWith('-') || /\s/.test(upstream)) return 'could not verify the upstream branch';
   try {
-    const ahead = Number(await git(['rev-list', '--count', `${upstream}..HEAD`]));
+    const count = await git(['rev-list', '--count', `${upstream}..HEAD`, '--']);
+    if (!/^\d+$/.test(count)) return 'could not verify the number of unpushed commits';
+    const ahead = Number(count);
     if (ahead !== 0) return `${ahead} commit${ahead === 1 ? ' is' : 's are'} not pushed to ${upstream}`;
   } catch (error) {
     return `git rev-list failed: ${error?.message || error}`;

@@ -1588,6 +1588,11 @@
     "reason": "Render a fresh retry when no resume handle exists. This formatter makes no delivery decision.",
     "test": "tests/issue-4461-monitor.test.mjs"
   },
+  "src/lib/sessions/kill-recovery-snapshot-cleanup.mjs": {
+    "digest": "aa47c187ac8ad1266ef5fb83",
+    "reason": "Snapshot cache cleanup passes paths by argv, rejects newline paths, nested repositories, tracked files, unignored files and failed inventory reads. Count only successful deletions and never retry a failed destructive command blindly.",
+    "test": "tests/snapshot-cleanup-2889.test.mjs"
+  },
   "src/lib/sessions/kill-recovery-snapshot-guard.mjs": {
     "digest": "7878074b7da42fe81614b97b",
     "reason": "Session recovery owns FIFO order even on synchronous reporting failures. Poll read-only Docker capacity and fresh stopped size after pruning, rejecting unknown values on snapshot-capable runners. Recheck cancellation before prune and after status reporting. Do not replay snapshot writes.",
@@ -2082,6 +2087,11 @@
     "digest": "3df383011aa0356e3a69ff71",
     "reason": "Pause state edits use the same single task card. Preserve separate timed pause alerts. Validate the topic before advancing the pause state.",
     "test": "tests/issue-4452-recovery.test.mjs"
+  },
+  "src/lib/workspace/workspace-cache-prune.mjs": {
+    "digest": "a02a95daab531c3b0fb3b215",
+    "reason": "Workspace cleanup checks tracked and untracked changes, submodules, upstream identity and an explicit zero ahead count. Missing or malformed Git evidence retains caches. Parse only per-path deletion receipts, retaining failures for diagnostics.",
+    "test": "tests/workspace-cache-prune-2293.test.mjs"
   },
   "src/memory-check.mjs": {
     "digest": "5801ef54ca9961ee4b52e2bb",

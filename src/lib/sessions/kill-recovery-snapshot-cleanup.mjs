@@ -86,23 +86,39 @@ export function canPruneStoppedContainer(launch) {
 export function buildSnapshotCachePruneScript({ roots = SNAPSHOT_PRUNE_ROOTS, requireGate = true } = {}) {
   const quoted = roots.map(shellQuote).join(' ');
   const protectedDirs = ['/', ...roots].map(shellQuote).join('|');
+  // Never parse find output as lines. A cache name may contain a newline
+  // and its prefix can be an unrelated directory with work in progress.
+  const prune = [
+    `sig=${shellQuote(CACHEDIR_TAG_SIGNATURE)}`,
+    'for hit do',
+    '  case "$hit" in *\'\n\'*) continue ;; esac',
+    '  case "$hit" in */CACHEDIR.TAG) dir=${hit%/CACHEDIR.TAG}; [ "$(head -c 43 "$hit" 2>/dev/null)" = "$sig" ] || continue ;; */node_modules/.cache) dir=$hit ;; *) continue ;; esac',
+    `  case "$dir" in ''|${protectedDirs}) continue ;; esac`,
+    '  [ "${dir%/*}" = /home ] && continue',
+    '  [ -d "$dir" ] && [ ! -L "$dir" ] || continue',
+    '  [ -e "$dir/Cargo.toml" ] || [ -e "$dir/package.json" ] && continue',
+    // Include worktree pointer files and repositories nested below a cache.
+    '  nested=$(find "$dir" -name .git -print -quit) || continue',
+    '  [ -z "$nested" ] || continue',
+    '  case "$dir" in /*) parent=$dir ;; *) continue ;; esac',
+    '  while [ -n "$parent" ] && [ ! -e "$parent/.git" ] && [ ! -L "$parent/.git" ]; do parent=${parent%/*}; done',
+    '  if [ -n "$parent" ]; then',
+    '    files=$(git -c core.fsmonitor=false -C "$dir" ls-files --cached --others --directory --exclude-standard -- .) || continue',
+    '    [ -z "$files" ] || continue',
+    '  fi',
+    '  kib=$(du -sk "$dir") || continue',
+    '  kib=${kib%%[!0-9]*}',
+    '  [ -n "$kib" ] || continue',
+    '  rm -rf -- "$dir" && printf "pruned %s %s\\n" "$kib" "$dir"',
+    'done',
+  ].join('\n');
   return [
     // The marker is assembled at run time, so this script's own command line
     // (PID 1 when it is not run through `docker exec`) never matches it.
     requireGate ? `marker="hive-mind-disk"-"baseline-"; case "$(tr '\\000' ' ' < /proc/1/cmdline 2>/dev/null)" in *"$marker"*) ;; *) echo gate-open; exit ${GATE_OPEN_EXIT} ;; esac` : null,
-    `sig=${shellQuote(CACHEDIR_TAG_SIGNATURE)}`,
     `for root in ${quoted}; do`,
     '  [ -d "$root" ] || continue',
-    '  find "$root" -xdev -name .git -prune -o -type f -name CACHEDIR.TAG -print 2>/dev/null',
-    '  find "$root" -xdev -name .git -prune -o -type d -path \'*/node_modules/.cache\' -print -prune 2>/dev/null',
-    'done | while IFS= read -r hit; do',
-    '  case "$hit" in */CACHEDIR.TAG) dir=${hit%/CACHEDIR.TAG}; [ "$(head -c 43 "$hit" 2>/dev/null)" = "$sig" ] || continue ;; *) dir=$hit ;; esac',
-    `  case "$dir" in ''|${protectedDirs}) continue ;; esac`,
-    '  [ "${dir%/*}" = /home ] && continue',
-    '  [ -d "$dir" ] || continue',
-    '  [ -e "$dir/.git" ] || [ -e "$dir/Cargo.toml" ] || [ -e "$dir/package.json" ] && continue',
-    '  kib=$(du -sk "$dir" 2>/dev/null | cut -f1)',
-    '  rm -rf -- "$dir" && echo "pruned ${kib:-0} $dir"',
+    `  find "$root" -xdev -name .git -prune -o \\( -type f -name CACHEDIR.TAG -o -type d -path '*/node_modules/.cache' -prune \\) -exec sh -c ${shellQuote(prune)} prune {} + || exit 1`,
     'done',
     'exit 0',
   ]

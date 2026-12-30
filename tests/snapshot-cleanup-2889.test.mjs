@@ -207,6 +207,8 @@ test('the prune script removes only tagged caches and node_modules/.cache, never
   write('ws/project/package.json');
   write('ws/web/node_modules/.cache/babel/x');
   write('ws/web/node_modules/left-pad/index.js');
+  execFileSync('git', ['init', '-q', path.join(root, 'ws')]);
+  write('ws/.gitignore', '/target/\n/web/node_modules/\n');
   write('ws/.git/target/CACHEDIR.TAG', `${CACHEDIR_TAG_SIGNATURE}\n`);
   const script = buildSnapshotCachePruneScript({ roots: [root], requireGate: false });
   const out = execFileSync('sh', ['-c', script], { encoding: 'utf8' });
@@ -244,4 +246,16 @@ test('pruning holds the container in its closed gate, then kills it, even when t
     }
   })();
   assert.equal(parseSnapshotCachePruneOutput(refused).gateOpen, true);
+});
+
+test('cache discovery treats newline-containing paths as indivisible names', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cache-path-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'changes'));
+  fs.writeFileSync(path.join(root, 'changes', 'untracked'), 'local edits');
+  const cache = path.join(root, 'changes\nignored', 'node_modules', '.cache');
+  fs.mkdirSync(cache, { recursive: true });
+  const script = buildSnapshotCachePruneScript({ roots: [root], requireGate: false });
+  execFileSync('sh', ['-c', script], { cwd: root });
+  assert.ok(fs.existsSync(path.join(root, 'changes', 'untracked')));
 });

@@ -128,15 +128,50 @@
     "reason": "Resolve indirect and dynamic local imports through aliased loaders and factories. Unresolved executable imports and a failed traversal must block the scan.",
     "test": "tests/bot-import-closure-3206.test.mjs"
   },
+  "eslint-rules/github-operation-detect.mjs": {
+    "digest": "0a9da7d21fa1d887d10f941f",
+    "reason": "GitHub lint resolves executors and imports before accepting a wrapped call. Failed local source reads cannot establish a retry wrapper. Injected executors belong to callers. Only a real adjacent comment with a reason can justify a single shot.",
+    "test": "tests/issue-4461-inventory.test.mjs"
+  },
+  "eslint-rules/hive-rule-support.mjs": {
+    "digest": "7f20b4fe27119e9ca2845b25",
+    "reason": "ESLint validates baseline counts and nonempty explanations. Scope lookups can return unresolved for a global. Suppressions must be line comments belonging to the operation. String literals and unrelated trailing comments fail controls.",
+    "test": "tests/issue-4461-inventory.test.mjs"
+  },
+  "eslint-rules/no-direct-gh-exec.mjs": {
+    "digest": "9e5f28bfd7017b96d7b29528",
+    "reason": "The GitHub rule reports unwrapped gh command strings, argv and tagged templates to ESLint. Shared analysis owns injection and retry-wrapper classification. The test covers valid exceptions and failures for missing or detached rationale.",
+    "test": "tests/issue-4461-inventory.test.mjs"
+  },
+  "eslint-rules/no-discarded-command-stream.mjs": {
+    "digest": "7f50c62dd8f2fe9bb027b7a4",
+    "reason": "Command diagnostics need both streams. A payload exception needs explicit success with no later spread or computed override. The rule reports both direct and computed stream conversions. Dynamic diagnostic builders require runtime checks.",
+    "test": "tests/issue-4461-inventory.test.mjs"
+  },
+  "eslint-rules/no-slow-await-in-telegram-handler.mjs": {
+    "digest": "86bfc20241f35682f0533308",
+    "reason": "The handler rule follows local aliases and optional awaits for directly registered handlers. A visited set bounds cycles. Detached callbacks have a separate execution owner. Unknown dynamic dispatch requires the bot dependency scan and runtime lag tests.",
+    "test": "tests/issue-4461-inventory.test.mjs"
+  },
   "eslint-rules/no-sync-in-bot-process.mjs": {
     "digest": "412f8021947b18fbab5d700f",
     "reason": "Reject synchronous polling primitives and blocking imports through loader aliases. Nested callback waits cannot release a busy loop. Only the restricted exit flush can drain pending writes synchronously.",
     "test": "tests/lint-enforcement-3278.test.mjs"
   },
+  "eslint-rules/no-unretried-git-network.mjs": {
+    "digest": "3f395e581101aa6b3e7c5559",
+    "reason": "Git network lint reports unprotected remote operations. Clone has separate fresh-destination rules. Tests ensure a blank exception or an earlier unrelated one cannot suppress fetch.",
+    "test": "tests/issue-4461-inventory.test.mjs"
+  },
   "eslint-rules/require-exec-timeout.mjs": {
     "digest": "e176519da4f71a72dd9a9e56",
     "reason": "Inspect the per-call quiet probe signal. Missing options and numeric timeouts do not bound a command-stream child. RuleTester covers positive and negative calls and the repository baseline test checks the remaining exceptions.",
     "test": "tests/lint-enforcement-3278.test.mjs"
+  },
+  "eslint-rules/require-network-retry.mjs": {
+    "digest": "e3ca3b901fc071d9749fbf87",
+    "reason": "The network rule checks known HTTP transports, clones and downloads at dispatch. A deferred callback invokes retries. Explicit probe exceptions require a reason on a dedicated preceding line. This syntax check does not verify the remote effect.",
+    "test": "tests/issue-4461-inventory.test.mjs"
   },
   "eslint.config.mjs": {
     "digest": "a148f22c732974f6350b34c5",
@@ -183,6 +218,11 @@
     "digest": "4286359f986dcadd08aeddd4",
     "reason": "Resolve indirect and dynamic local imports. Unresolved executable imports and a failed traversal must block the scan.",
     "test": "tests/bot-import-closure-3206.test.mjs"
+  },
+  "scripts/check-github-retry-shell.mjs": {
+    "digest": "e624afe3cce0c544aa344216",
+    "reason": "Shell and workflow scans reject bare remote calls and preserve source line numbers. A reasoned probe exception covers only its own command line. Command enumeration or source read errors propagate to CI. The fake CLI verifies transient retry and separate stdout and stderr.",
+    "test": "tests/github/retry-shell-3552.test.mjs"
   },
   "scripts/check-lifecycle-cases.mjs": {
     "digest": "fb353619cda9e1dba95075f7",

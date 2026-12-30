@@ -81,3 +81,10 @@ test('github-retry.mjs retries a transient gh failure, keeps stdout clean, and r
   assert.equal(local.status, 1, 'the exit code is passed through');
   assert.equal(count(), 4, 'a local command is not retried');
 });
+
+test('empty, quoted and unrelated exceptions cannot hide unprotected commands', () => {
+  assert.deepEqual(detectUnretried('# github-retry-ok:\ngit fetch'), ['2:git fetch']);
+  assert.deepEqual(detectUnretried('echo "# github-retry-ok: sample"\ngit fetch'), ['2:git fetch']);
+  assert.deepEqual(detectUnretried('gh auth status # github-retry-ok: probe\ngit fetch'), ['2:git fetch']);
+  assert.equal(findUnretriedShellOperations(workflowRunLines('# github-retry-ok:  \n- run: git fetch')).length, 1);
+});

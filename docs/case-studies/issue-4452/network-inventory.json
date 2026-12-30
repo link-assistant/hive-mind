@@ -46,7 +46,7 @@
   "scripts/check-codeql-results.mjs": "ad53617c9f5d7f91 attachment=1 dependency=3",
   "scripts/check-dependency-freshness.mjs": "031d04293b40421b dependency=6 package=4 process=2",
   "scripts/check-file-line-limits.sh": "f6a20d916b7fc9fd process=1",
-  "scripts/check-github-retry-shell.mjs": "ad27ce6ed6259f0d dependency=3 git=1 hosting=3 http=1 process=10",
+  "scripts/check-github-retry-shell.mjs": "c3386966db804d39 dependency=3 git=1 hosting=3 http=1 process=11",
   "scripts/check-lifecycle-cases.mjs": "7d72bfe4e474d0c2 agent=1 attachment=2 bot=5 dependency=2 process=1",
   "scripts/check-mjs-syntax.sh": "e851880b00dff564 process=1",
   "scripts/check-network-recovery.sh": "f370f89d9d779c5e bot=1",

@@ -167,3 +167,36 @@ test('a changed operation requires review even when the catch fingerprint stays 
   const expected = reviewBaseRemovals('a'.repeat(40), current, old, {}, () => file + '\0', touched);
   assert.deepEqual(check(current, expected, {}, undefined, {}, touched), [file + ' requires review']);
 });
+
+for (const [name, line, message] of [
+  ['no-direct-gh-exec', "exec('gh api user')", 'directGhExec'],
+  ['no-unretried-git-network', "spawn('git', ['fetch'])", 'unretriedGitNetwork'],
+  ['require-network-retry', 'fetch(url)', 'http'],
+  ['no-slow-await-in-telegram-handler', 'bot.command("solve", async () => { await sleep(5); })', 'slowAwait'],
+]) {
+  test(name + ' requires a real line comment with a reason local to the operation', async () => {
+    const { Linter } = await import('eslint');
+    const { default: rule } = await import('../eslint-rules/' + name + '.mjs');
+    const linter = new Linter();
+    const checkSource = code => linter.verify(code, { plugins: { local: { rules: { [name]: rule } } }, rules: { ['local/' + name]: 'error' } }).map(diagnostic => diagnostic.messageId);
+    const marker = name === 'no-slow-await-in-telegram-handler' ? 'hive-handler-slow-ok' : name === 'require-network-retry' ? 'network-retry-ok' : 'github-retry-ok';
+    const reason = '// ' + marker + ': deliberate probe';
+    assert.deepEqual(checkSource(reason + '\n' + line), []);
+    assert.deepEqual(checkSource('const example = "' + reason + '"; ' + line), [message]);
+    assert.deepEqual(checkSource('// ' + marker + ':   \n' + line), [message]);
+    assert.deepEqual(checkSource('other(); ' + reason + '\n' + line), [message]);
+    if (name === 'no-slow-await-in-telegram-handler') {
+      assert.deepEqual(checkSource('const handle = async () => { await sleep?.(1); }; const alias = handle; bot["command"]("solve", alias);'), [message]);
+    }
+  });
+}
+
+test('command diagnostics cannot discard a stream behind a computed conversion or an overridden success flag', async () => {
+  const { Linter } = await import('eslint');
+  const { default: rule } = await import('../eslint-rules/no-discarded-command-stream.mjs');
+  const linter = new Linter();
+  const checkSource = code => linter.verify(code, { plugins: { local: { rules: { streams: rule } } }, rules: { 'local/streams': 'error' } }).map(diagnostic => diagnostic.messageId);
+  assert.deepEqual(checkSource('const result = {...other, success:true, output:r.stdout || r.stderr}'), []);
+  assert.deepEqual(checkSource('const result = {success:true, ...other, output:r.stdout || r.stderr}'), ['discarded']);
+  assert.deepEqual(checkSource('r.stderr["trim"]() || r.stdout'), ['discarded']);
+});

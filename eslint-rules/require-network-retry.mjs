@@ -1,3 +1,4 @@
+import { hasReasonedMarker } from './hive-rule-support.mjs';
 import { gitSubcommand } from '../src/lib/github/operation-retry.mjs';
 import { staticArgv } from './github-operation-detect.mjs';
 
@@ -59,7 +60,7 @@ export default {
       }
       if (!messageId) return;
       if (messageId === 'clone' ? isDeferred(node, 'retryFreshClone', 1) : isDeferred(node, 'retryNetwork', 0)) return;
-      if (source.getAllComments().some(comment => comment.loc.end.line === node.loc.start.line - 1 && /^\s*network-retry-ok:\s*\S/.test(comment.value))) return;
+      if (hasReasonedMarker(source, node, 'network-retry-ok', { inline: false })) return;
       context.report({ node, messageId });
     }
     return {

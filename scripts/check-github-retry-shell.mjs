@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { classifyGitHubCommand } from '../src/lib/github/operation-retry.mjs';
 
 export const ESCAPE_COMMENT = 'github-retry-ok:';
+const reasonedComment = line => /^\s*#\s*github-retry-ok:\s*\S/.test(line);
 const RETRY_CLI = 'github-retry.mjs';
 const EXCLUDED_DIRS = /^(experiments|examples|docs|dev|node_modules)\//;
 
@@ -84,8 +85,9 @@ export const findUnretriedShellOperations = lines => {
   const functions = shellFunctions(lines);
   const violations = [];
   lines.forEach((raw, index) => {
-    const escaped = raw.includes(ESCAPE_COMMENT) || (index > 0 && lines[index - 1].includes(ESCAPE_COMMENT));
-    for (const segment of segmentsOf(stripComment(raw))) {
+    const command = stripComment(raw);
+    const escaped = reasonedComment(raw.slice(command.length)) || (index > 0 && reasonedComment(lines[index - 1]));
+    for (const segment of segmentsOf(command)) {
       let words = commandWords(segment);
       // `retry gh ...` through a local function: fine when it calls the CLI.
       if (functions.has(words[0]) && (words[1] === 'gh' || words[1] === 'git')) {
@@ -119,7 +121,8 @@ export const workflowRunLines = yaml => {
     const value = match[2].trim();
     if (!/^[|>][-+0-9]*$/.test(value)) {
       // A one-line `run: gh ...`; an escape comment on the YAML line above still applies.
-      shell[i] = value.replace(/^(['"])(.*)\1$/, '$2') + (i > 0 && lines[i - 1].includes(ESCAPE_COMMENT) ? ` # ${ESCAPE_COMMENT}` : '');
+      shell[i] = value.replace(/^(['"])(.*)\1$/, '$2');
+      if (i > 0 && reasonedComment(lines[i - 1])) shell[i - 1] = lines[i - 1];
       continue;
     }
     for (let j = i + 1; j < lines.length; j++) {

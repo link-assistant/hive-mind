@@ -79,3 +79,28 @@ test('reported gate timeouts remain available for cleanup but hold no running sl
   trackSession('timeout', { ...finished, explicitResumePending: { resumeCount: 1 } });
   assert.equal(getActiveSessionCount(), 6);
 });
+
+test('a waiting completion does not delay an unrelated completion until the next poll', { timeout: 10000 }, async t => {
+  const deliveries = listen(t);
+  const entered = Promise.withResolvers(),
+    wait = Promise.withResolvers();
+  trackSession('slow', { ...done(), sessionId: 'slow', completionDelivery: 'waiting' });
+  trackSession('ready', done());
+  const tick = monitor({
+    telegram: {
+      deliverCompletion: async () => {
+        entered.resolve();
+        await wait.promise;
+        return { pending: 'waiting' };
+      },
+    },
+  });
+  await entered.promise;
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(deliveries, ['ready']);
+  } finally {
+    wait.resolve();
+    await tick;
+  }
+});

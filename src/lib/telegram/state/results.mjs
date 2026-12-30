@@ -25,19 +25,24 @@ export function createResultQueue({ db, transaction, now, readReceipt }) {
   // Session notifications share Telegram pacing and the delivery journal,
   // but have no incoming command to replay. Use a disjoint non-numeric ID.
   async function completion(bot, send, session, info, text, signal) {
-    const id =
-      'completion-' +
-      createHash('sha256')
-        .update(JSON.stringify([session, info.executionUuid, info.startTime, info.killRecoveryAttempts || 0, info.chatId, info.messageId, info.messageThreadId, ...(info.businessConnectionId ? [info.businessConnectionId] : [])]))
-        .digest('hex');
-    const key = { service, owner: bot, operation: id, part: 0 };
+    const target = [session, info.executionUuid, info.startTime, info.killRecoveryAttempts || 0, info.chatId, info.messageId, info.messageThreadId, ...(info.businessConnectionId ? [info.businessConnectionId] : [])];
+    if (info.completionRevision) target.push({ revision: info.completionRevision });
+    const identify = fields => 'completion-' + createHash('sha256').update(JSON.stringify(fields)).digest('hex');
+    const legacy = identify(target);
+    // Keep first launches and old snapshots addressable. An existing pending
+    // delivery from before the upgrade still owns its original receipt.
+    const key = { service, owner: bot, operation: info.launchAttempt > 1 ? identify([...target, { attempt: info.launchAttempt }]) : legacy, part: 0 };
+    if (info.completionDelivery && info.completionDelivery !== 'confirmed' && key.operation !== legacy && !operations.get(key) && operations.get({ ...key, operation: legacy })) key.operation = legacy;
+    const id = key.operation;
     if (text == null && !operations.get(key)) return { pending: 'missing' };
     if (!operations.get(key)) {
       const chunks = splitTelegramMessageText(await sanitizeForPublication(text));
       if (!chunks.length) throw new Error('Empty completion');
       transaction(() => {
         if (operations.get(key)) return;
-        for (const [part, chunk] of chunks.entries()) operations.enqueue({ ...key, part, intent: { correlation: randomUUID(), chat_id: info.chatId, ...(info.businessConnectionId && { business_connection_id: info.businessConnectionId }), reply_to_message_id: info.replyToMessageId, message_thread_id: info.messageThreadId, ...(part === 0 && info.messageId && { message_id: info.messageId }), text: chunk, parse_mode: 'Markdown' } });
+        const end = typeof info.endedAt === 'number' ? info.endedAt : Date.parse(info.endedAt);
+        const timing = { endedAt: Number.isFinite(end) ? end : undefined, observedAt: Number.isSafeInteger(info.observedAt) ? info.observedAt : undefined, queuedAt: now() };
+        for (const [part, chunk] of chunks.entries()) operations.enqueue({ ...key, part, intent: { timing, correlation: randomUUID(), chat_id: info.chatId, ...(info.businessConnectionId && { business_connection_id: info.businessConnectionId }), reply_to_message_id: info.replyToMessageId, message_thread_id: info.messageThreadId, ...(part === 0 && info.messageId && { message_id: info.messageId }), text: chunk, parse_mode: 'Markdown' } });
       });
     }
     await deliver(bot, send, { id, signal });
@@ -81,7 +86,7 @@ export function createResultQueue({ db, transaction, now, readReceipt }) {
         return { status: 'unknown' };
       },
       async apply({ intent, checkpoint, attempt, signal: attemptSignal }) {
-        const { correlation = deliveryId(), ...payload } = intent;
+        const { correlation = deliveryId(), timing, ...payload } = intent;
         if (checkpoint?.direct) delete payload.message_id;
         if (checkpoint?.plain) {
           delete payload.parse_mode;
@@ -94,6 +99,7 @@ export function createResultQueue({ db, transaction, now, readReceipt }) {
         }
         const method = edit ? 'editMessageText' : 'sendMessage';
         const started = Date.now();
+        if (timing && process.env.HIVE_MIND_NETWORK_DEBUG === '1') console.info('[completion-queue]', JSON.stringify({ correlation, attempt, endedAt: timing.endedAt, observedAt: timing.observedAt, queuedAt: timing.queuedAt, dequeuedAt: now() }));
         return deliveryContext.run({ stage: 'result', durable: true, id: correlation, signal: attemptSignal }, async () => {
           try {
             const result = await send(method, payload, { signal: attemptSignal });

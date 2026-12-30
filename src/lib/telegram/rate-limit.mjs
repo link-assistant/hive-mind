@@ -681,6 +681,7 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
       throwIfAborted(parent);
       throwIfAborted(signal);
       try {
+        if (context?.stage === 'result' && process.env.HIVE_MIND_NETWORK_DEBUG === '1') console.info('[telegram-api]', JSON.stringify({ correlation: id, attempt: attempt + 1, admittedAt: Date.now() }));
         const result = await originalCallApi.call(this, method, payload, ...rest);
         tracker.recordSuccess(pending);
         if (attempt || verbose) recordDelivery(method, 'delivered', { attempt: attempt + 1, id, started, verbose: true });

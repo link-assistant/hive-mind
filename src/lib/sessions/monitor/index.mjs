@@ -579,34 +579,43 @@ export async function monitorSessions(bot, verbose = false, options = {}) {
           options
         )
       : null;
-  for (const entry of sessions) {
-    // Issue #2408: the monitor ticks every 30 s whether or not the previous
-    // tick has finished, and a completion (pull request lookup, log upload,
-    // recovery launch, Telegram edit) takes minutes. Overlapping ticks used to
-    // run the same completion three and six times over: every copy uploaded the
-    // log and posted a notice, and the later copies — finding the recovery
-    // budget already spent — overwrote "recovering" with "❌ failed".
-    // This pass may have waited on another session while a newer poll
-    // finalized, replaced or resumed the current item.
-    if (activeSessions.get(entry.sessionName) !== entry.sessionInfo) continue;
-    if (sessionsInFlight.has(entry.sessionName) || dockerControlsInFlight.has(entry.sessionName)) {
-      // Monitor age is reported by the heartbeat. Overlap alone is expected.
-      continue;
-    }
-    sessionsInFlight.add(entry.sessionName);
-    const finish = observeWork('monitor', entry.sessionName);
-    try {
-      await monitorTrackedSession(bot, entry, verbose, options);
-    } catch (error) {
-      finish('error');
-      throw error;
-    } finally {
-      finish();
-      sessionsInFlight.delete(entry.sessionName);
+  // A slow upload or notification must not serialize unrelated sessions.
+  // Keep a bounded number of workers per pass and wait for every worker,
+  // including after a failed probe. Overlapping ticks share the same latch.
+  const remaining = sessions.values();
+  let failure;
+  async function poll() {
+    for (const entry of remaining) {
+      // Issue #2408: the monitor ticks every 30 s whether or not the previous
+      // tick has finished, and a completion (pull request lookup, log upload,
+      // recovery launch, Telegram edit) takes minutes. Overlapping ticks used to
+      // run the same completion three and six times over: every copy uploaded the
+      // log and posted a notice, and the later copies — finding the recovery
+      // budget already spent — overwrote "recovering" with "❌ failed".
+      // This pass may have waited on another session while a newer poll
+      // finalized, replaced or resumed the current item.
+      if (activeSessions.get(entry.sessionName) !== entry.sessionInfo) continue;
+      if (sessionsInFlight.has(entry.sessionName) || dockerControlsInFlight.has(entry.sessionName)) {
+        // Monitor age is reported by the heartbeat. Overlap alone is expected.
+        continue;
+      }
+      sessionsInFlight.add(entry.sessionName);
+      const finish = observeWork('monitor', entry.sessionName);
+      try {
+        await monitorTrackedSession(bot, entry, verbose, options);
+      } catch (error) {
+        finish('error');
+        failure ??= error;
+      } finally {
+        finish();
+        sessionsInFlight.delete(entry.sessionName);
+      }
     }
   }
+  await Promise.all(Array.from({ length: Math.min(3, sessions.length) }, poll));
   await cpuPenaltyPass;
   await deliverPending(bot, options, verbose);
+  if (failure) throw failure;
 }
 function runCpuPenaltyPass(sessions, verbose, options) {
   // A session completed while the pass ran must not be written back to the durable snapshot.
@@ -818,6 +827,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   }
   if (activeSessions.get(sessionName) !== sessionInfo) return;
   if (!stillRunning) {
+    const observedAt = Date.now();
     console.log(`Session ${sessionName} has finished. Sending notification to chat ${sessionInfo.chatId}`);
     try {
       const decision = await (await import('../../../recovery/terminal.mjs')).readDecision({ ...sessionInfo, sessionName }, { home: options.homeDir });
@@ -1165,7 +1175,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         // A resumed worker takes ownership of the old card. Never leave a
         // stale completion edit queued against its replacement.
         if (bot.telegram.deliverCompletion && !killRecovery.resumed) {
-          const result = await bot.telegram.deliverCompletion(sessionName, sessionInfo, message);
+          const result = await bot.telegram.deliverCompletion(sessionName, { ...sessionInfo, observedAt, endedAt: statusResult?.endTime }, message);
           if (!result?.message_id) {
             const state = result?.pending || 'verify';
             if (sessionInfo.completionDelivery !== state) logEvent('session_completion_pending', { sessionName, state });

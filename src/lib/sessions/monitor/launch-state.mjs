@@ -185,6 +185,10 @@ export function hasUnknownExitLatch(sessionInfo) {
  */
 export function releaseCompletionLatch(sessionName, sessionInfo, { verbose = false, persistSnapshot = () => {}, logEvent = () => {} } = {}) {
   const notifiedAt = sessionInfo.completionNotifiedAt;
+  // A real completion must edit the old card even after a restart. Keep
+  // the same execution identity, but invalidate the premature receipt.
+  sessionInfo.completionRevision = (sessionInfo.completionRevision || 0) + 1;
+  delete sessionInfo.completionDelivery;
   delete sessionInfo.completionNotifiedAt;
   delete sessionInfo.completionExitCode;
   delete sessionInfo.completionStatus;

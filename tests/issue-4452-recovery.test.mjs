@@ -392,3 +392,72 @@ test('business route survives queue and session persistence and cannot complete 
   assert.match(output.join(' '), /"outcome":"uncertain"/);
   assert.doesNotMatch(output.join(' '), /acknowledged/);
 });
+
+test('completion delivery distinguishes attempts at the same timestamp and survives a restart', async t => {
+  const dir = folder(t);
+  let store = await openIntake(dir);
+  const info = { chatId: 12, messageId: 19, executionUuid: 'exec', startTime: 100 };
+  const calls = [];
+  const send = async (method, payload) => {
+    assert.equal(method, 'editMessageText');
+    assert.equal(payload.timing, undefined);
+    calls.push(payload.text);
+    return { message_id: 19, chat: { id: 12 } };
+  };
+  for (const launchAttempt of [1, 2, 2]) {
+    assert.deepEqual(await store.results.completion(9, send, 'worker', { ...info, launchAttempt }, 'attempt ' + launchAttempt), { message_id: 19 });
+    store.close();
+    store = await openIntake(dir);
+  }
+  store.close();
+  assert.deepEqual(calls, ['attempt 1', 'attempt 2']);
+});
+
+test('opt-in completion timeline links the monitor, queue and API without private payloads', async t => {
+  const { installTelegramRateLimitTracker, TelegramRateLimitTracker } = await import('../src/lib/telegram/rate-limit.mjs');
+  const saved = process.env.HIVE_MIND_NETWORK_DEBUG;
+  t.after(() => {
+    if (saved === undefined) delete process.env.HIVE_MIND_NETWORK_DEBUG;
+    else process.env.HIVE_MIND_NETWORK_DEBUG = saved;
+  });
+  const store = await openIntake(folder(t), { now: () => 5000 });
+  t.after(() => store.close());
+  const telegram = installTelegramRateLimitTracker({ callApi: async (_method, payload) => ({ message_id: payload.message_id, chat: { id: payload.chat_id } }) }, { tracker: new TelegramRateLimitTracker() });
+  const lines = [];
+  t.mock.method(console, 'info', (...args) => lines.push(args));
+  const info = { chatId: 12345, messageId: 19, startTime: 100, observedAt: 3000, endedAt: new Date(1000).toISOString() };
+  const run = key => store.results.completion(9, telegram.callApi, key, info, 'private-message');
+  delete process.env.HIVE_MIND_NETWORK_DEBUG;
+  await run('old');
+  assert.deepEqual(lines, []);
+  process.env.HIVE_MIND_NETWORK_DEBUG = '1';
+  await run('new');
+  const event = label => JSON.parse(lines.find(([name]) => name === label)[1]);
+  const queue = event('[completion-queue]');
+  const api = event('[telegram-api]');
+  assert.deepEqual([queue.endedAt, queue.observedAt, queue.queuedAt, queue.dequeuedAt], [1000, 3000, 5000, 5000]);
+  assert.equal(queue.correlation, api.correlation);
+  assert.ok(api.admittedAt > 0);
+  assert.doesNotMatch(JSON.stringify(lines), /private-message|chat_id|message_id/);
+});
+
+test('an obsolete unknown-exit receipt cannot acknowledge the corrected result after restart', async t => {
+  const { releaseCompletionLatch, pendingCompletion } = await import('../src/lib/sessions/monitor/launch-state.mjs');
+  const { serializeSessionInfo, deserializeSessionInfo } = await import('../src/lib/sessions/store.mjs');
+  const store = await openIntake(folder(t));
+  t.after(() => store.close());
+  const info = { chatId: 12, messageId: 19, executionUuid: 'exec', startTime: new Date(1000), completionDelivery: 'confirmed', completionNotifiedAt: 2000 };
+  const calls = [];
+  const send = async (_method, payload) => {
+    calls.push(payload.text);
+    return { message_id: 19, chat: { id: 12 } };
+  };
+  const complete = (session, text) => store.results.completion(9, send, 'worker', session, text);
+  await complete(info, 'unknown');
+  releaseCompletionLatch('worker', info);
+  const live = deserializeSessionInfo(serializeSessionInfo(info));
+  assert.equal(pendingCompletion(live), false);
+  await complete(live, 'verified');
+  await complete(live, 'replay');
+  assert.deepEqual(calls, ['unknown', 'verified']);
+});

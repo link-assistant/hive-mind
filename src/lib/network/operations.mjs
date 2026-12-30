@@ -73,22 +73,27 @@ export function createOperations({ db, transaction, now = Date.now, random = Mat
     let fault;
     let evidence;
     try {
-      verdict = await withNetworkSlot(row.service, signal, async () => {
-        const prior = verifying ? await boundedProbe('verify effect', () => adapter.verify(entry), signal) : { status: 'absent' };
-        // A failed probe or an indeterminate read can never authorize a write.
-        if (!['absent', 'replayable'].includes(prior?.status)) return prior;
-        signal.throwIfAborted();
-        // A slot or an absence check can outlive this owner. Fence the
-        // actual write, including replay after another replica took over.
-        const at = now();
-        const renewed = db.prepare('UPDATE network_operations SET lease=? WHERE ' + where + " AND generation=? AND lease>? AND status='verify'").run(at + attemptMs + 5000, ...key(row), claim.generation, at);
-        if (!renewed.changes) return lostLease;
-        verifying = false;
-        dispatched = true;
-        const reply = await boundedProbe('apply effect', () => adapter.apply(entry), signal);
-        verifying = true;
-        return boundedProbe('verify receipt', () => adapter.verify(entry, reply), signal);
-      });
+      const request = () =>
+        withNetworkSlot(row.service, signal, async () => {
+          const prior = verifying ? await boundedProbe('verify effect', () => adapter.verify(entry), signal) : { status: 'absent' };
+          // A failed probe or an indeterminate read can never authorize a write.
+          if (!['absent', 'replayable'].includes(prior?.status)) return prior;
+          signal.throwIfAborted();
+          // A slot or an absence check can outlive this owner. Fence the
+          // actual write, including replay after another replica took over.
+          const at = now();
+          const renewed = db.prepare('UPDATE network_operations SET lease=? WHERE ' + where + " AND generation=? AND lease>? AND status='verify'").run(at + attemptMs + 5000, ...key(row), claim.generation, at);
+          if (!renewed.changes) return lostLease;
+          verifying = false;
+          dispatched = true;
+          const reply = await boundedProbe('apply effect', () => adapter.apply(entry), signal);
+          verifying = true;
+          return boundedProbe('verify receipt', () => adapter.verify(entry, reply), signal);
+        });
+      // Admit paced destinations before taking a shared service slot. Waiting
+      // on one chat must leave capacity for other chats and control messages.
+      const destination = adapter.destination?.(entry);
+      verdict = destination == null ? await request() : await withNetworkSlot(JSON.stringify([row.service, String(row.owner), String(destination)]), signal, request, 2);
     } catch (error) {
       fault = networkFailure(error, { write: !verifying, stage: verifying ? 'verify' : 'apply' });
       evidence = encode({ ...fault, ...diagnoseFailure('Network ' + fault.stage, error, { attempt: entry.attempt, at: new Date(now()).toISOString() }) });

@@ -129,6 +129,7 @@ export function createEvents(db, transaction, now, retentionDays, readReceipt) {
   // each native method, all JSON parameters and the original event linkage.
   function adapter(send, immediate) {
     return {
+      destination: ({ intent }) => intent.payload.chat_id,
       async verify(entry, result) {
         const { intent } = entry;
         if (result === undefined && readReceipt) {

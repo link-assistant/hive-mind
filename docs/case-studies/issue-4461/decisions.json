@@ -290,6 +290,11 @@
     "reason": "Keep distinct current launcher handles for legacy logs while hiding redundant IDs and superseded aliases in Telegram.",
     "test": "tests/issue-3530-identity.test.mjs"
   },
+  "src/lib/network/operations.mjs": {
+    "digest": "0bc7f9981304c7c6042d65ca",
+    "reason": "Limit paced destinations before acquiring the service slot. The existing attempt deadline, lease check and verification still fence the write.",
+    "test": "tests/issue-4452-traffic.test.mjs"
+  },
   "src/lib/prompts/task-memory.mjs": {
     "digest": "62322ec30502b96b41879011",
     "reason": "Propagate the finite cgroup limit even for standalone tasks in containers, retaining standalone host behavior.",
@@ -400,6 +405,11 @@
     "digest": "167d5ed4d0befb49a4432ee5",
     "reason": "Require verified RAM, CPU and disk before restarting a memory casualty without changing normal admission defaults.",
     "test": "tests/issue-3530-recovery-admission.test.mjs"
+  },
+  "src/lib/telegram/state/events.mjs": {
+    "digest": "e29fe2ceb522be09fd8e4ddb",
+    "reason": "Use the destination chat of a saved Bot API operation to prevent a burst of paced replies from stalling unrelated destinations.",
+    "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/lib/telegram/state/history.mjs": {
     "digest": "8408aecb53bc04775283f96e",

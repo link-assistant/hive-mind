@@ -1058,3 +1058,24 @@ test('opening an old receipt journal migrates the connection once without replay
   assert.ok(second.begin(10, update(7, '/limits')).claim());
   assert.equal(second.begin(10, update(8, '/limits')), false);
 });
+
+test('paced replies for one chat cannot monopolize the shared Bot API slots', { timeout: 5000 }, async t => {
+  const { store } = await fixture(t);
+  const gate = Promise.withResolvers();
+  const sent = [];
+  const send = async (_, payload) => {
+    sent.push(payload.chat_id);
+    if (payload.chat_id === 42) await gate.promise;
+    return { message_id: Number(payload.text), chat: { id: payload.chat_id } };
+  };
+  const post = (chat, n) => store.events.send(10, null, send, 'sendMessage', { chat_id: chat, text: String(n) });
+  const pending = Array.from({ length: 8 }, (_, i) => post(42, i + 1));
+  pending.push(post(43, 9));
+  await new Promise(resolve => setImmediate(resolve));
+  const before = [...sent];
+  gate.resolve();
+  await Promise.all(pending);
+  assert.ok(before.includes(43));
+  assert.ok(before.length <= 6);
+  assert.equal(sent.length, 9);
+});

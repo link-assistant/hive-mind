@@ -457,6 +457,11 @@
     "reason": "Remove custom registry publication checks and validate upstream provenance instead.",
     "test": "tests/upstream-agents.mjs"
   },
+  "scripts/verify-playwright-mcp.mjs": {
+    "digest": "994db7c9097ceaeec067e81b",
+    "reason": "Docker build verifies an enabled Codex stdio transport, tools capability, loopback GET, page title, close reply and successful server exit. Abort on broken pipes, invalid envelopes, oversized output or a missed deadline. Keep registration and protocol payloads private. Stop the disposable server on failure and rerun the image gate after repair.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
+  },
   "src/ci-state/index.mjs": {
     "digest": "acc62d1d815e07db306422c0",
     "reason": "The CI entry point re-exports the shared decision and I/O functions. Import errors propagate before any merge decision. Regression tests exercise these exports directly.",

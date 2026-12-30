@@ -62,3 +62,43 @@ test('layout rejects a linked subtree instead of counting it as one source file'
   assert.equal(checkSourceLayout(root, { error: message => errors.push(message) }), false);
   assert.match(errors[0], /linked/u);
 });
+
+test('browser probe verifies navigation and close, keeping private protocol diagnostics out of CI', { timeout: 15000 }, async t => {
+  const root = await fixture(t);
+  const server = join(root, 'server.cjs');
+  await writeFile(
+    join(root, 'codex'),
+    `#!${process.execPath}
+console.log(JSON.stringify({enabled:true,transport:{type:'stdio',command:process.execPath,args:[${JSON.stringify(server)}]}}))
+`,
+    { mode: 0o700 }
+  );
+  await writeFile(
+    server,
+    `
+const input = require('node:readline').createInterface({input: process.stdin});
+const mode=process.env.MODE;
+input.on('line',async line=>{
+  const {id,method,params}=JSON.parse(line);
+  if(!id)return;
+  let result={protocolVersion:'2025-06-18',capabilities:{tools:{}}};
+  if(method==='tools/call'){
+    if(params.name==='browser_navigate'){
+      if(mode!=='stale')await (await fetch(params.arguments.url)).text();
+      result={content:[{type:'text',text:'Hive Mind browser check'}]};
+    } else {
+      result={content:[]};
+      if(mode==='error')result={isError:true,content:[{text:'private-canary'}]};
+      if(mode==='malformed')result={};
+      if(mode==='exit')process.exitCode=9;
+    }
+  }
+  console.log(JSON.stringify({jsonrpc:'2.0',method:'notifications/progress'}));
+  console.log(JSON.stringify({jsonrpc:'2.0',id,result}));
+});
+`
+  );
+  const check = mode => execute(process.execPath, ['scripts/verify-playwright-mcp.mjs'], { env: { PATH: root, MODE: mode } });
+  assert.match((await check('ok')).stdout, /browser_close passed/u);
+  for (const mode of ['stale', 'malformed', 'error', 'exit']) await assert.rejects(check(mode), error => error.code === 1 && !error.stderr.includes('private-canary') && !error.stdout.includes('passed'), mode);
+});

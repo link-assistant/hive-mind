@@ -130,7 +130,7 @@
   "scripts/verify-mounted-claude-refresh.mjs": "12da0248393ee93c agent=2 dependency=9 hosting=37 http=17 identity=45 image=17 manager=3 process=13 telemetry=1",
   "scripts/verify-mounted-task-backing.mjs": "991f66cb929b2a1c dependency=13 identity=16 image=11 process=3",
   "scripts/verify-mounted-tool-data.mjs": "e088329f4613a1e1 dependency=8 identity=11 image=10 process=4",
-  "scripts/verify-playwright-mcp.mjs": "b337f8af1905a933 agent=3 bot=2 dependency=5 hosting=2 http=4 process=3",
+  "scripts/verify-playwright-mcp.mjs": "79b89f98564b25b4 agent=9 attachment=4 bot=6 dependency=4 hosting=2 http=6 process=3",
   "scripts/version-and-commit.mjs": "d1b10ce27054e12b dependency=1 identity=2 package=1",
   "scripts/wait-for-npm.mjs": "7f0c2e5d1a97ef53 identity=1 package=8 process=3",
   "src/ci-state/index.mjs": "78d872989283360e http=1",

@@ -47,6 +47,7 @@ if (!parentScenario)
   stub(
     'lib/github/hive/issue-relations.mjs',
     `
+export * from ${JSON.stringify(url('lib/github/hive/issue-relations.mjs?production'))};
 let waiting = [];
 export const createGhGraphQLRunner = () => {}, createIssueRelationsFetcher = () => {};
 export const createIssueRelationsGate = () => ({
@@ -55,6 +56,14 @@ checkIssueReady: async () => ({ ready: true }),
 shouldStartAnotherOnceRound: () => false, getWaitingCount: () => waiting.length, getWaitingIssues: () => waiting.map(issue => issue.url)
 });`
   );
+// Keep the real discovery and recheck parsers. Replace only the transports.
+stub(
+  'lib/github/issues/issue-link-verification.mjs',
+  `
+  export * from ${JSON.stringify(url('lib/github/issues/issue-link-verification.mjs?production'))};
+  export {answerGh as runLinkGh} from ${JSON.stringify(new URL('parent-pr-fixture-data.mjs', import.meta.url).href)};
+`
+);
 if (parentScenario) {
   stub('lib/github/rate-limit.mjs', `export { answerGh as execGhWithRetry } from ${JSON.stringify(new URL('parent-pr-fixture-data.mjs', import.meta.url).href)}; export const wrapDollarWithGhRetry = value => value, ghWithRateLimitRetry = fn => fn();`);
 }
@@ -86,11 +95,6 @@ stub('lib/github/issues/youtrack-sync.mjs', `export const syncYouTrackToGitHub =
 registerHooks({
   load(moduleUrl, context, nextLoad) {
     if (stubs.has(moduleUrl)) return { format: 'module', source: stubs.get(moduleUrl), shortCircuit: true };
-    if (parentScenario && moduleUrl === url('lib/github/hive/recheck.mjs')) {
-      // Stub only the issue-state transport; exercise the production PR recheck.
-      const source = readFileSync(new URL(moduleUrl), 'utf8').replace("const { execSync } = await import('child_process');", "const execSync = () => 'open';");
-      return { format: 'module', source, shortCircuit: true };
-    }
     if (moduleUrl === url('cli/hive.mjs')) {
       // Speed up polling without changing queue or outcome behavior.
       const source = readFileSync(new URL(moduleUrl), 'utf8').replaceAll('interruptibleDelay(5000)', 'interruptibleDelay(10)');

@@ -255,3 +255,15 @@ With a claimed administration grant, a failed owner lookup previously advertised
 [CI on c768bc60d](https://github.com/link-assistant/hive-mind/actions/runs/52716336800/job/163153177297) failed at combined line 50396 and exited at 50451. The restored queue fixture returned a topic and ID without text. The same assertion failed locally and passed with the edited text in the response on 174bc2d90.
 
 The change audit now rejects editing an unreviewed operation while leaving the original catch in place. All ten inventory controls passed. The strict audit identifies 700 outstanding files among 1,073. File-level decisions for the other 373 still require operation-level reconciliation. Live deployments, original receipts and independent host evidence remain unavailable as described above.
+
+#### Task admission, stopping and native receipt verification
+
+On c76c58469 a 5,000-character information block and an admission card near the Telegram limit exercise both normal and formatting-refusal paths. Before the change, solve and fix accepted the wrong topic and sent continuations. A launch also lost the command reference. The combined progress, queue, recovery and launch run passed 335 checks. Lookup commands retain multipart output.
+
+On f1a015f78 the stop regression distinguishes an inaccessible session store from an empty queue, checks a replacement item during authorization and waits for both failed acknowledgements. The former behavior reported absence and exposed the raw lookup error. The focused task-control run passed 57 checks. The network recovery run passed 217, including the separate multiple-failure case.
+
+On db7163bc4 the six negative controls in issue-4452-adapters and issue-4452-traffic cover contradictory native messages on all five account transports and a stale direct acknowledgement. Before correction all five transports advanced and the reminder ran on the wrong content. ID-only MTProto responses still establish an API acknowledgement. Neither those nor the controlled adapter responses establish human readership. TDLib also rejects a changed hidden link.
+
+The ten inventory controls passed. The first local recovery run during snapshot preparation caught three changed boundaries at TAP line 571. The committed snapshot covers the new routing, acknowledgement and lifecycle checks. Against main 0076dd113 the change audit passed. The strict audit still reports 694 pending files of 1,073. Its other 379 records are file-level decisions.
+
+With the committed snapshot, bash scripts/check-network-recovery.sh passed 224 tests with zero skips and no pending tests.

@@ -4,11 +4,11 @@ Each row identifies the decision under test and a regression file in `tests/` (o
 
 | Issue | Decision checked | Revision and regression |
 | --- | --- | --- |
-| #4193 | A checking state can be shown during GitHub admission delay | 20bb89c83, da44bd39c · issue-4193-admission.test |
-| #2747 | Route queued fix work through task control and admission | d1fb24743, da44bd39c · issue-4439-task-control.test, issue-4461-intake.test |
+| #4193 | A checking state can be shown during GitHub admission delay | 20bb89c83, da44bd39c, c76c58469 · issue-4193-admission.test, issue-4452-recovery.test |
+| #2747 | Route queued fix work through task control and admission | d1fb24743, da44bd39c, c76c58469 · issue-4439-task-control.test, issue-4461-intake.test, issue-4452-recovery.test |
 | #2917 | Count isolated workers after restart for display and dispatch | e9cf11345 · issue-2917-docker.test |
-| #4267 | Match a repository URL when stopping tasks | d1fb24743 · test-issue-1871-stop-running-session-by-url |
-| #3689 | Address repository-wide work and avoid stopping unrelated tasks | d1fb24743 · issue-4439-telegram-links.test, issue-4439-task-control.test |
+| #4267 | Match a repository URL when stopping tasks | d1fb24743, f1a015f78 · test-issue-1871-stop-running-session-by-url, issue-4452-recovery.test |
+| #3689 | Address repository-wide work and avoid stopping unrelated tasks | d1fb24743, f1a015f78 · issue-4439-telegram-links.test, issue-4439-task-control.test, issue-4452-recovery.test |
 | #4219 | Reconcile active and stale linked PRs before creating another | 6aade1c4f, be85b7152 · solve-auto-continue-active-pr-4071.test, issue-4439-discovery.test |
 | #4031 | Disregard historical termination notices when measuring new feedback | 3c3249b7f · issue-4031-feedback.test |
 | #4032 | Keep exhausted restart budgets terminal and preserve recovery commits | dac3dd359 · test-auto-restart-budget-2119, failure-auto-commit-direct-to-pr-branch-4252.test |

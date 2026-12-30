@@ -15,7 +15,12 @@ import { normalizeSubIssueEntry } from '../solve/ensure-sub-issues.detect.mjs';
 import { extractBranchIssueNumber, extractClosingIssueReferences, extractOpenIssueMentions, extractPartialIssueMentions, prClosesIssue, pullRequestClosesIssue, resolvePullRequestIssueNumber } from '../linking.mjs';
 
 const execFileAsync = routeRunner(promisify(execFile));
-export const runLinkGh = args => ghWithRateLimitRetry(() => execFileAsync('gh', args, { maxBuffer: 20 * 1024 * 1024, timeout: githubLimits.execTimeoutMs }), { label: `issue links: gh ${args[0]}`, retryTruncatedReply: classifyGitHubCommand('gh', args)?.readOnly === true });
+export const runLinkGh = (args, { singleAttempt = false } = {}) =>
+  ghWithRateLimitRetry(() => execFileAsync('gh', args, { maxBuffer: 20 * 1024 * 1024, timeout: githubLimits.execTimeoutMs }), {
+    label: `issue links: gh ${args[0]}`,
+    retryTruncatedReply: classifyGitHubCommand('gh', args)?.readOnly === true,
+    ...(singleAttempt ? { maxAttempts: 1, transientMaxAttempts: 1 } : {}),
+  });
 
 export const issueKey = issue => `${issue?.owner}/${issue?.repo}#${issue?.number}`.toLowerCase();
 

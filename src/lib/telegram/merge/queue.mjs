@@ -262,7 +262,7 @@ export class MergeQueueProcessor {
           this.log(`Synced 'ready' tag: ${syncResult.synced} item(s) updated`);
         }
         if (syncResult.errors > 0) {
-          this.log(`Tag sync had ${syncResult.errors} error(s) (non-fatal, proceeding)`);
+          return { success: false, error: 'Could not verify ready labels. ' + (syncResult.errorDetails?.[0]?.error || 'Refresh the queue before merging.') };
         }
         // Fetch all ready PRs
         readyPRs = await this.getAllReadyPRs(this.owner, this.repo, this.verbose);

@@ -142,7 +142,7 @@ async function entityRequest(p, target, tail, query, method, body) {
     return p.setLabels(target, labels);
   }
   if (action === 'timeline') {
-    const candidates = await p.listPullRequests({ ...target, state: 'all' });
+    const candidates = await p.listPullRequests({ ...target, state: 'all', requirePullLinks: true });
     return candidates.filter(pr => pullRequestClosesIssue(pr, id, target.owner, target.repo)).map(pr => ({ event: 'cross-referenced', source: { issue: { ...restEntity(pr), pull_request: { merged_at: pr.merged_at } } } }));
   }
   if (action === 'parent') return (await hierarchy(p, target)).parent;
@@ -264,6 +264,7 @@ export async function api(p, endpoint, { method = 'GET', body = {}, paginate, de
     if (action === 'status') return { statuses: items, total_count: items.length, state: items.some(s => s.state === 'failure') ? 'failure' : items.length && items.every(s => s.state === 'success') ? 'success' : 'pending' };
     if (action === 'statuses') return items;
   }
+  if (kind === 'labels' && p.gl && !key && method === 'GET' && paginate) return p.client.list(root + '/labels');
   if (kind === 'labels' && p.gl) return p.client.request(`${root}/labels${key ? '/' + encode(key) : ''}`, { method, body: method === 'GET' ? undefined : { ...body, color: '#' + body.color } });
   if (kind === 'collaborators') {
     const me = await p.getCurrentUser();

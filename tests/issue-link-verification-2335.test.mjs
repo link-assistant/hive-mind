@@ -359,9 +359,11 @@ test('the actual shared merge boundary blocks missing links and merges once they
     await symlink(fileURLToPath(ghFixture), join(directory, 'gh'));
     const f = fixture();
     f.responses.set('repos/link-assistant/agent/issues/322/timeline', [
-      { event: 'cross-referenced', source: { issue: { number: 326, state: 'open', html_url: 'https://github.com/link-assistant/agent/pull/326', pull_request: {}, body: 'Fixes #322' } } },
-      { event: 'cross-referenced', source: { issue: { number: 7, state: 'open', html_url: 'https://github.com/link-assistant/agent/pull/7', pull_request: {}, body: 'Related to #322. Does not close #322.' } } },
-      { event: 'cross-referenced', source: { issue: { number: 8, state: 'open', html_url: 'https://github.com/foreign/project/pull/8', pull_request: {}, body: 'Fixes link-assistant/agent#322' } } },
+      [
+        { event: 'cross-referenced', source: { issue: { number: 326, state: 'open', html_url: 'https://github.com/link-assistant/agent/pull/326', pull_request: {}, body: 'Fixes #322' } } },
+        { event: 'cross-referenced', source: { issue: { number: 7, state: 'open', html_url: 'https://github.com/link-assistant/agent/pull/7', pull_request: {}, body: 'Related to #322. Does not close #322.' } } },
+        { event: 'cross-referenced', source: { issue: { number: 8, state: 'open', html_url: 'https://github.com/foreign/project/pull/8', pull_request: {}, body: 'Fixes link-assistant/agent#322' } } },
+      ],
     ]);
     const invoke = async (method = 'merge') => {
       await writeFile(fixtureFile, JSON.stringify(Object.fromEntries(f.responses)));

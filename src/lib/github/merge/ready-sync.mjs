@@ -1,262 +1,146 @@
-#!/usr/bin/env node
-import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
-/**
- * GitHub Merge Ready Tag Sync Library
- *
- * Provides utilities for syncing 'ready' tags between linked PRs and issues,
- * and for finding genuinely linked PRs via the GitHub issue timeline API.
- * Split from lib/github/merge/merge.mjs to maintain file size limits.
- *
- * @see https://github.com/link-assistant/hive-mind/issues/1413
- */
+/** Current, repository-scoped /merge evidence and ready label sync (#1367, #1413). */
+import { issueUrlFor, pullUrlFor, repositoryUrl } from '../../git-hosting/context.mjs';
+import { validItemNumber, validPath, parseCloudUrl } from '../../git-hosting/hosts.mjs';
+import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
+import { listRecords } from '../automation/actions.mjs';
+import { ghJson, runLinkGh } from '../issues/issue-link-verification.mjs';
+import { extractDeclaredClosingReferences, prClosesIssue } from '../linking.mjs';
+import { selectSessionPullRequest } from '../pulls/session-own-pr.mjs';
 
-import { promisify } from 'util';
-import { exec as execCallback } from 'child_process';
-import { ghWithRateLimitRetry, isReadOnlyGhCommand } from '../rate-limit.mjs';
-import { runShell } from '../../git-hosting/routing.mjs';
-import { githubLimits } from '../../config/config.mjs';
-
-const execRaw = promisify(execCallback);
-// Issue #1726: rate-limit safe gh wrapper.
-// hive-exec-timeout-ok: every call gets githubLimits.execTimeoutMs unless it passes its own timeout
-const exec = (cmd, opts) =>
-  ghWithRateLimitRetry(() => runShell(execRaw, cmd, { timeout: githubLimits.execTimeoutMs, ...opts }), {
-    label: `gh exec (${cmd.split(/\s+/).slice(0, 3).join(' ')})`,
-    retryTruncatedReply: isReadOnlyGhCommand(cmd),
-  });
-
-import { extractLinkedIssueNumber, pullRequestClosesIssue } from '../linking.mjs';
-
-// READY_LABEL is also exported from lib/github/merge/merge.mjs (which re-exports it from here)
-export const READY_LABEL = {
-  name: 'ready',
-  description: 'Is ready to be merged',
-  color: '0E8A16', // Green color
-};
-
-/**
- * Add a label to a GitHub issue or pull request
- * @param {'issue'|'pr'} type - Whether to add to issue or PR
- * @param {string} owner - Repository owner
- * @param {string} repo - Repository name
- * @param {number} number - Issue or PR number
- * @param {string} labelName - Label name to add
- * @param {boolean} verbose - Whether to log verbose output
- * @returns {Promise<{success: boolean, error: string|null}>}
- */
-async function addLabel(type, owner, repo, number, labelName, verbose = false) {
-  const cmd = type === 'issue' ? 'issue' : 'pr';
+export const READY_LABEL = { name: 'ready', description: 'Is ready to be merged', color: '0E8A16' };
+const fields = 'number,title,url,createdAt,state,labels';
+const fieldsFor = kind => (kind === 'pr' ? fields + ',body,headRefName,author,mergeable,mergeStateStatus,isDraft' : fields);
+const named = label => typeof label?.name === 'string' && label.name.trim();
+const hasReady = row => row.labels.some(label => label.name.toLowerCase() === READY_LABEL.name);
+export const closesReadyIssue = (pr, number, owner, repo) => prClosesIssue(pr.body, number, owner, repo, { declaredOnly: true });
+export function mergeRepository(owner, repo) {
+  if (!validPath(owner) || !validPath(repo) || repo.includes('/')) throw new Error('Invalid merge repository');
+  return owner + '/' + repo;
+}
+export function mergeDiagnostic(error) {
+  return sanitizeCredentialText(error instanceof SyntaxError ? 'Invalid merge response JSON' : error?.stderr?.toString().trim() || error?.message || 'Unknown merge response').slice(0, 500);
+}
+export async function mergeRead(run, args) {
   try {
-    await exec(`gh ${cmd} edit ${number} --repo ${owner}/${repo} --add-label "${labelName}"`);
-    if (verbose) console.log(`[VERBOSE] /merge: Added '${labelName}' label to ${type} #${number}`);
-    return { success: true, error: null };
+    return await ghJson(run, args);
   } catch (error) {
-    if (verbose) console.log(`[VERBOSE] /merge: Failed to add label to ${type} #${number}: ${error.message}`);
-    return { success: false, error: error.message };
+    throw new Error(mergeDiagnostic(error), { cause: error });
+  }
+}
+// An edit may have succeeded even if its transport failed. Call once and let
+// the caller establish the effect separately by reading the same object.
+export async function editOnce(run, args) {
+  try {
+    const result = await run(args, { singleAttempt: true });
+    if ((result?.code ?? 0) !== 0) throw new Error(result.stderr?.toString() || 'Label edit failed');
+    return null;
+  } catch (error) {
+    return mergeDiagnostic(error);
   }
 }
 
-/**
- * Get open PRs that are genuinely linked to an issue via GitHub's issue timeline.
- *
- * Issue #1413: This replaces the previous full-text body search approach which
- * caused false positives. For example, a search for `fixes #1411` would incorrectly
- * match PR #843 because its body contained the string `1411→` as a source code line
- * number in a code snippet — not as an issue closing reference.
- *
- * Timeline cross-references include ordinary mentions and foreign PRs. Require
- * a current positive closing declaration and the queue's exact PR repository.
- *
- * @param {string} owner - Repository owner
- * @param {string} repo - Repository name
- * @param {number} issueNumber - Issue number to find linked PRs for
- * @param {boolean} verbose - Whether to log verbose output
- * @returns {Promise<Array<{number: number, title: string}>>} Array of open PRs that close this issue
- */
-export async function getLinkedPRsFromTimeline(owner, repo, issueNumber, verbose = false) {
-  try {
-    const { stdout: timelineJson } = await exec(`gh api repos/${owner}/${repo}/issues/${issueNumber}/timeline --paginate`);
-    const timeline = JSON.parse(timelineJson.trim() || '[]');
-
-    // Extract cross-referenced events where the source is an open PR
-    // (source.issue.pull_request != null means the source is a PR, not a plain issue)
-    const linkedPRNumbers = new Set();
-    const linkedPRs = [];
-
-    for (const event of timeline) {
-      if (event.event === 'cross-referenced' && event.source?.issue?.pull_request != null && event.source?.issue?.state === 'open') {
-        const source = event.source.issue;
-        if (!source.html_url?.toLowerCase().startsWith(`${hostingRepositoryUrl(owner, repo)}/pull/`.toLowerCase()) || !pullRequestClosesIssue(source, issueNumber, owner, repo)) continue;
-        const prNumber = event.source.issue.number;
-        if (!linkedPRNumbers.has(prNumber)) {
-          linkedPRNumbers.add(prNumber);
-          linkedPRs.push({
-            number: prNumber,
-            title: event.source.issue.title || '',
-          });
-        }
-      }
-    }
-
-    if (verbose) {
-      console.log(`[VERBOSE] /merge: Issue #${issueNumber} has ${linkedPRs.length} genuinely linked open PR(s) via timeline`);
-      for (const pr of linkedPRs) {
-        console.log(`[VERBOSE] /merge:   PR #${pr.number}: ${pr.title}`);
-      }
-    }
-
-    return linkedPRs;
-  } catch (error) {
-    if (verbose) {
-      console.log(`[VERBOSE] /merge: Error fetching timeline for issue #${issueNumber}: ${error.message}`);
-    }
-    return [];
-  }
+function validateTarget(row, kind, owner, repo, number) {
+  const expected = (kind === 'pr' ? pullUrlFor : issueUrlFor)(owner, repo, number);
+  const native = parseCloudUrl(row?.url);
+  const same = native?.valid ? native.canonical === expected : typeof row?.url === 'string' && row.url.toLowerCase() === expected.toLowerCase();
+  if (!same || row.number !== Number(number) || row.state !== 'OPEN' || row.error || row.errors || typeof row.createdAt !== 'string' || !Number.isFinite(Date.parse(row.createdAt)) || !Array.isArray(row.labels) || !row.labels.every(named)) throw new Error('Unverified open merge target for ' + kind + ' #' + number);
+  if (kind === 'pr' && (typeof row.body !== 'string' || typeof row.headRefName !== 'string' || !row.headRefName.trim())) throw new Error('Incomplete pull request target');
+  return row;
 }
 
-/**
- * Sync 'ready' tags between linked pull requests and issues
- *
- * Issue #1367: Before building the merge queue, ensure that:
- * 1. If a PR has 'ready' label and is clearly linked to an issue (via standard GitHub
- *    keywords in the PR body/title), the issue also gets 'ready' label.
- * 2. If an issue has 'ready' label and has a clearly linked open PR, the PR also gets
- *    'ready' label.
- *
- * This ensures the final list of ready PRs reflects all ready work, regardless of
- * where the 'ready' label was originally applied.
- *
- * @param {string} owner - Repository owner
- * @param {string} repo - Repository name
- * @param {boolean} verbose - Whether to log verbose output
- * @returns {Promise<{synced: number, errors: number, details: Array<Object>}>}
- */
-export async function syncReadyTags(owner, repo, verbose = false) {
-  const synced = [];
-  const errors = [];
+export async function readMergeEntity(kind, owner, repo, number, run = runLinkGh) {
+  if (!validItemNumber(number)) throw new Error('Invalid merge target number');
+  const row = await mergeRead(run, [kind, 'view', String(number), '--repo', mergeRepository(owner, repo), '--json', fieldsFor(kind)]);
+  return validateTarget(row, kind, owner, repo, number);
+}
 
-  if (verbose) {
-    console.log(`[VERBOSE] /merge: Syncing 'ready' tags for ${owner}/${repo}...`);
+/** Use the repository connection so text search cannot cap or approximate links. */
+export async function listMergeEntities(kind, owner, repo, run = runLinkGh, onlyReady = true) {
+  const filter = onlyReady ? ['--label', READY_LABEL.name] : [];
+  const rows = await mergeRead(run, [kind, 'list', '--repo', mergeRepository(owner, repo), ...filter, '--state', 'open', '--json', fieldsFor(kind), '--limit', '1000000']);
+  if (!Array.isArray(rows) || rows.length >= 1000000) throw new Error('Incomplete merge inventory');
+  const seen = new Set();
+  for (const row of rows) {
+    if (!Number.isSafeInteger(row?.number) || row.number < 1 || seen.has(row.number)) throw new Error('Invalid or duplicate merge inventory entry');
+    validateTarget(row, kind, owner, repo, row.number);
+    if (onlyReady && !hasReady(row)) throw new Error('Unconfirmed ready label in merge inventory');
+    seen.add(row.number);
   }
+  return rows.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+}
 
-  try {
-    // Fetch open PRs with 'ready' label (including body for link detection)
-    const { stdout: prsJson } = await exec(`gh pr list --repo ${owner}/${repo} --label "${READY_LABEL.name}" --state open --json number,title,body,labels --limit 100`);
-    const readyPRs = JSON.parse(prsJson.trim() || '[]');
+/** Select open PRs on the current host. REST url can name an API issue even
+ * for a PR, so check the browser URL against the actual PR number. */
+export async function getLinkedPRsFromTimeline(owner, repo, issueNumber, verbose = false, run = runLinkGh) {
+  if (!validItemNumber(issueNumber)) throw new Error('Invalid issue number');
+  const endpoint = 'repos/' + mergeRepository(owner, repo) + '/issues/' + issueNumber + '/timeline';
+  const timeline = listRecords(await mergeRead(run, ['api', endpoint, '--paginate', '--slurp']));
+  const linked = new Map();
+  for (const event of timeline) {
+    if (typeof event.event !== 'string' || !event.event) throw new Error('Invalid timeline event');
+    if (event.event !== 'cross-referenced') continue;
+    const source = event.source?.issue;
+    if (!source && event.source?.type !== 'commit') throw new Error('Missing timeline cross-reference');
+    if (!source?.pull_request || source.state === 'closed') continue;
+    if (typeof source.html_url !== 'string' || !Number.isSafeInteger(source.number) || source.number < 1 || source.state !== 'open') throw new Error('Missing timeline PR identity');
+    if (!source.html_url.toLowerCase().startsWith(repositoryUrl(owner, repo).toLowerCase() + '/')) continue;
+    if (source.html_url.toLowerCase() !== pullUrlFor(owner, repo, source.number).toLowerCase() || (source.body !== null && typeof source.body !== 'string')) throw new Error('Mismatched timeline PR target');
+    if (closesReadyIssue(source, issueNumber, owner, repo)) linked.set(source.number, { number: source.number, title: source.title || '' });
+  }
+  if (verbose) console.log('[VERBOSE] /merge: Linked open PRs for issue #' + issueNumber + ': ' + linked.size);
+  return [...linked.values()];
+}
 
-    if (verbose) {
-      console.log(`[VERBOSE] /merge: Found ${readyPRs.length} open PRs with 'ready' label for tag sync`);
-    }
+async function copyReady(kind, owner, repo, issueNumber, prNumber, run) {
+  const pr = await readMergeEntity('pr', owner, repo, prNumber, run);
+  const issue = await readMergeEntity('issue', owner, repo, issueNumber, run);
+  const [source, target] = kind === 'pr' ? [issue, pr] : [pr, issue];
+  if (!hasReady(source) || !closesReadyIssue(pr, issueNumber, owner, repo)) throw new Error('Ready source or closing declaration changed');
+  if (hasReady(target) || (kind === 'pr' && !selectSessionPullRequest([pr], issueNumber))) return false;
+  const error = await editOnce(run, [kind, 'edit', String(target.number), '--repo', mergeRepository(owner, repo), '--add-label', READY_LABEL.name]);
+  const current = await readMergeEntity(kind, owner, repo, target.number, run);
+  if (!hasReady(current)) throw new Error(error || 'Ready label not confirmed after edit');
+  return true;
+}
 
-    // Fetch open issues with 'ready' label
-    const { stdout: issuesJson } = await exec(`gh issue list --repo ${owner}/${repo} --label "${READY_LABEL.name}" --state open --json number,title --limit 100`);
-    const readyIssues = JSON.parse(issuesJson.trim() || '[]');
-
-    if (verbose) {
-      console.log(`[VERBOSE] /merge: Found ${readyIssues.length} open issues with 'ready' label for tag sync`);
-    }
-
-    // Build a set of issue numbers that already have 'ready'
-    const readyIssueNumbers = new Set(readyIssues.map(i => String(i.number)));
-
-    // Step 1: For each PR with 'ready', find linked issue and sync label to it
-    for (const pr of readyPRs) {
-      try {
-        const prBody = pr.body || '';
-        const linkedIssueNumber = extractLinkedIssueNumber(prBody, owner, repo);
-
-        if (!linkedIssueNumber) {
-          if (verbose) {
-            console.log(`[VERBOSE] /merge: PR #${pr.number} has no linked issue (no closing keyword in body)`);
-          }
-          continue;
-        }
-
-        if (readyIssueNumbers.has(String(linkedIssueNumber))) {
-          if (verbose) {
-            console.log(`[VERBOSE] /merge: Issue #${linkedIssueNumber} already has 'ready' label (linked from PR #${pr.number})`);
-          }
-          continue;
-        }
-
-        // Issue doesn't have 'ready' label yet - add it
-        if (verbose) {
-          console.log(`[VERBOSE] /merge: PR #${pr.number} has 'ready', adding to linked issue #${linkedIssueNumber}`);
-        }
-
-        const result = await addLabel('issue', owner, repo, linkedIssueNumber, READY_LABEL.name, verbose);
-        if (result.success) {
-          synced.push({ type: 'pr-to-issue', prNumber: pr.number, issueNumber: Number(linkedIssueNumber) });
-          // Mark this issue as now having 'ready' so we don't process it again
-          readyIssueNumbers.add(String(linkedIssueNumber));
-        } else {
-          errors.push({ type: 'pr-to-issue', prNumber: pr.number, issueNumber: Number(linkedIssueNumber), error: result.error });
-        }
-      } catch (err) {
-        if (verbose) {
-          console.log(`[VERBOSE] /merge: Error syncing label from PR #${pr.number}: ${err.message}`);
-        }
-        errors.push({ type: 'pr-to-issue', prNumber: pr.number, error: err.message });
+export async function syncReadyTags(owner, repo, verbose = false, run = runLinkGh) {
+  const details = [];
+  const errorDetails = [];
+  const attempted = new Set();
+  const copy = async (kind, issueNumber, prNumber) => {
+    const key = kind + ':' + (kind === 'issue' ? issueNumber : prNumber);
+    if (attempted.has(key)) return;
+    const item = { type: kind === 'issue' ? 'pr-to-issue' : 'issue-to-pr', prNumber, issueNumber };
+    try {
+      if (await copyReady(kind, owner, repo, issueNumber, prNumber, run)) {
+        details.push(item);
+        attempted.add(key);
       }
+    } catch (error) {
+      attempted.add(key);
+      errorDetails.push({ ...item, error: mergeDiagnostic(error) });
     }
-
-    // Build a set of PR numbers that already have 'ready'
-    const readyPRNumbers = new Set(readyPRs.map(p => String(p.number)));
-
-    // Step 2: For each issue with 'ready', find linked PRs and sync label to them
-    for (const issue of readyIssues) {
-      try {
-        // Issue #1413: Use the GitHub issue timeline API to find PRs that genuinely
-        // close this issue via closing keywords. This avoids false positives from
-        // full-text search, which can match PRs that contain the issue number as a
-        // source code line number (e.g. "1411→  await log(...)") rather than as a
-        // real closing reference.
-        const linkedPRs = await getLinkedPRsFromTimeline(owner, repo, issue.number, verbose);
-
-        for (const linkedPR of linkedPRs) {
-          if (readyPRNumbers.has(String(linkedPR.number))) {
-            if (verbose) {
-              console.log(`[VERBOSE] /merge: PR #${linkedPR.number} already has 'ready' label (linked from issue #${issue.number})`);
-            }
-            continue;
-          }
-
-          // PR doesn't have 'ready' label yet - add it
-          if (verbose) {
-            console.log(`[VERBOSE] /merge: Issue #${issue.number} has 'ready', adding to linked PR #${linkedPR.number}`);
-          }
-
-          const result = await addLabel('pr', owner, repo, linkedPR.number, READY_LABEL.name, verbose);
-          if (result.success) {
-            synced.push({ type: 'issue-to-pr', issueNumber: issue.number, prNumber: linkedPR.number });
-            // Mark this PR as now having 'ready'
-            readyPRNumbers.add(String(linkedPR.number));
-          } else {
-            errors.push({ type: 'issue-to-pr', issueNumber: issue.number, prNumber: linkedPR.number, error: result.error });
-          }
-        }
-      } catch (err) {
-        if (verbose) {
-          console.log(`[VERBOSE] /merge: Error syncing label from issue #${issue.number}: ${err.message}`);
-        }
-        errors.push({ type: 'issue-to-pr', issueNumber: issue.number, error: err.message });
-      }
-    }
-  } catch (error) {
-    if (verbose) {
-      console.log(`[VERBOSE] /merge: Error during tag sync: ${error.message}`);
-    }
-    errors.push({ type: 'fetch', error: error.message });
-  }
-
-  if (verbose) {
-    console.log(`[VERBOSE] /merge: Tag sync complete. Synced: ${synced.length}, Errors: ${errors.length}`);
-  }
-
-  return {
-    synced: synced.length,
-    errors: errors.length,
-    details: synced,
-    errorDetails: errors,
   };
+  try {
+    const prs = await listMergeEntities('pr', owner, repo, run);
+    const issues = await listMergeEntities('issue', owner, repo, run);
+    const labeledIssues = new Set(issues.map(row => row.number));
+    const labeledPulls = new Set(prs.map(row => row.number));
+    for (const pr of prs) {
+      const ref = extractDeclaredClosingReferences(pr.body).find(r => !r.owner || (r.owner + '/' + r.repo).toLowerCase() === (owner + '/' + repo).toLowerCase());
+      if (ref && !labeledIssues.has(Number(ref.number))) await copy('issue', Number(ref.number), pr.number);
+    }
+    for (const issue of issues) {
+      try {
+        const links = await getLinkedPRsFromTimeline(owner, repo, issue.number, verbose, run);
+        for (const pr of links) if (!labeledPulls.has(pr.number)) await copy('pr', issue.number, pr.number);
+      } catch (error) {
+        errorDetails.push({ type: 'issue-to-pr', issueNumber: issue.number, error: mergeDiagnostic(error) });
+      }
+    }
+  } catch (error) {
+    errorDetails.push({ type: 'fetch', error: mergeDiagnostic(error) });
+  }
+  if (verbose) console.log('[VERBOSE] /merge: Synced ' + details.length + ' labels, ' + errorDetails.length + ' errors');
+  return { synced: details.length, errors: errorDetails.length, details, errorDetails };
 }

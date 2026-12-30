@@ -339,6 +339,10 @@ export function registerMergeCommand(bot, options) {
     try {
       // Check permissions
       const permCheck = await withTarget(target.url, () => checkLabelPermissions(owner, repo, VERBOSE));
+      if (permCheck.error) {
+        await updateProgress(ctx, statusMessage, 'Could not verify repository permissions. ' + permCheck.error);
+        return;
+      }
       if (!permCheck.canManageLabels) {
         await updateProgress(ctx, statusMessage, `No permission to manage repository ${escapeMarkdownV2(owner)}/${escapeMarkdownV2(repo)}\\.\n\nPlease ensure you have write access to this repository\\.`, { parse_mode: 'MarkdownV2' });
         return;

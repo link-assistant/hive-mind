@@ -93,6 +93,12 @@ async function run(p, defaultRepo, values, o, fields) {
     target.requireIssueReceipt = true;
     target.requireIssueBody = keys.includes('body');
   }
+  // Queue reads require native identities before display defaults are applied.
+  if (['list', 'view'].includes(action) && ['url', 'labels', 'state', 'number', 'createdAt'].every(key => keys.includes(key))) {
+    if (kind === 'issue') target.requireIssueReceipt = true;
+    else target.requirePullLinks = true;
+    target.requireMergeIdentity = true;
+  }
   const needsChecks = p.bb && kind === 'pr' && keys.some(key => ['mergeable', 'mergeStateStatus'].includes(key));
   const needsLabels = p.bb && keys.includes('labels') && !(action === 'list' && o.labels?.length);
   async function addBitbucketFields(row) {

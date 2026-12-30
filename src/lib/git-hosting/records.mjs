@@ -45,6 +45,7 @@ function validatePullLink(data, provider) {
 
 export function entity(data, target) {
   if (target.requirePullLinks) validatePullLink(data, target.provider);
+  if (target.requireMergeIdentity && (!web(data) || data.error || data.errors || (target.provider !== 'bitbucket' && !Array.isArray(data.labels)))) throw new Error('Missing native merge target identity or labels');
   const { type, owner, repo } = target;
   const number = data.iid ?? data.number ?? data.id;
   if (target.requireIssueIdentity || target.requireIssueReceipt) {

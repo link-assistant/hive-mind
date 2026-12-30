@@ -2426,8 +2426,8 @@
   },
   "src/lib/git-hosting/api.mjs": {
     "digest": "05c645a935acd7a2f0445c8f",
-    "reason": "The compatibility layer dispatches by endpoint and HTTP method. Reject merge writes on a GET, wrong entity or unknown verb. Preserve collection creation, scope comment readback to one native ID and refuse malformed edits before writing. Hosting workflows also exercise pagination, reviews, comparisons, labels and commit statuses. Task inventory requests on GitLab and Bitbucket require native identities, state on open pages and original content for reconciliation.",
-    "test": "tests/issue-4461-task-receipts.test.mjs"
+    "reason": "The compatibility layer dispatches by endpoint and HTTP method. Reject merge writes on a GET, wrong entity or unknown verb. Preserve collection creation, scope comment readback to one native ID and refuse malformed edits before writing. Hosting workflows also exercise pagination, reviews, comparisons, labels and commit statuses. Task inventory requests on GitLab and Bitbucket require native identities, state on open pages and original content for reconciliation. GitLab repository label discovery collects all pages, and native timeline projections require source link evidence.",
+    "test": "tests/issue-4461-ready.test.mjs"
   },
   "src/lib/git-hosting/checks.mjs": {
     "digest": "a8967c33537510f0ba5a8ff4",
@@ -2436,8 +2436,8 @@
   },
   "src/lib/git-hosting/commands.mjs": {
     "digest": "646dbff4fb7ead0b31249845",
-    "reason": "Validate native link metadata before filtering a pull list by closing reference or returning a requested PR body. Keep issue and PR mutations separate even for identical local numbers. Reject wrong types before merge or ready. The hosting command suites also check native route selection, field mapping, credential isolation, forks, label writes and pagination. Unsupported commands surface as errors. The CLI adapter requests a native receipt before returning an issue URL to a creator or a numbered view.",
-    "test": "tests/issue-4461-task-receipts.test.mjs"
+    "reason": "Validate native link metadata before filtering a pull list by closing reference or returning a requested PR body. Keep issue and PR mutations separate even for identical local numbers. Reject wrong types before merge or ready. The hosting command suites also check native route selection, field mapping, credential isolation, forks, label writes and pagination. Unsupported commands surface as errors. The CLI adapter requests a native receipt before returning an issue URL to a creator or a numbered view. Require native issue and pull receipts when listing or viewing merge queue candidates.",
+    "test": "tests/issue-4461-ready.test.mjs"
   },
   "src/lib/git-hosting/context.mjs": {
     "digest": "1f83c4e842eaa83f20850dd0",
@@ -2480,9 +2480,9 @@
     "test": "tests/issue-4461-hosting-validation.test.mjs"
   },
   "src/lib/git-hosting/records.mjs": {
-    "digest": "95b37c0f26403fd0a0e29e5a",
-    "reason": "Display defaults must never turn unknown pull state, local identity or missing descriptions into absence. Keep explicit null descriptions valid. Organizer readback requires an explicit component or GitLab labels and state so a truncated response cannot confirm label removal. Task issue receipts require a matching provider web link and local ID before follow-up edits, including nested GitLab projects and Bitbucket permalinks.",
-    "test": "tests/issue-4461-task-receipts.test.mjs"
+    "digest": "524cfb04d38c32e981a9fe65",
+    "reason": "Display defaults must never turn unknown pull state, local identity or missing descriptions into absence. Keep explicit null descriptions valid. Organizer readback requires an explicit component or GitLab labels and state so a truncated response cannot confirm label removal. Task issue receipts require a matching provider web link and local ID before follow-up edits, including nested GitLab projects and Bitbucket permalinks. Do not substitute a generated URL or empty labels for missing native merge candidate data. Bitbucket labels are read separately under the account identity.",
+    "test": "tests/issue-4461-ready.test.mjs"
   },
   "src/lib/git-hosting/reviews.mjs": {
     "digest": "9b00bcc09edbe10bc17446a8",
@@ -2812,9 +2812,9 @@
     "test": "tests/solve-auto-continue-detection-1895.test.mjs"
   },
   "src/lib/github/issues/issue-link-verification.mjs": {
-    "digest": "4e2de27a25801b2cac74a921",
-    "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence.",
-    "test": "tests/merged-pr-sweeper-3356.test.mjs"
+    "digest": "c801fb323664d089974150d9",
+    "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence. Ready label setters use the single attempt option to reconcile uncertain outcomes before any retry. Read retries retain their existing budget.",
+    "test": "tests/issue-4461-ready.test.mjs"
   },
   "src/lib/github/issues/post-merge-issue-closing.mjs": {
     "digest": "7fd89602f2518d853dbce372",
@@ -2947,9 +2947,14 @@
     "test": "tests/issue-4461-merge.test.mjs"
   },
   "src/lib/github/merge/merge.mjs": {
-    "digest": "4d08761439dad3cc0128b469",
-    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression. Require complete workflow inventories for branch and revision lookups, escape the branch filter and propagate failed default-branch reads to strict gate callers. Reject a changed CI revision before writing. A failed reply, queued merge or mismatched head, base or merge commit requires a fresh host read before closing issues. A confirmed write wins over reply loss with a diagnostic. Validate paginated Actions inventory before filtering active rows. The merge driver tests repository workflow and external check interaction. test-billing-limit-detection exercises bounded argv reads for repository visibility and paged Actions jobs and annotation evidence. Denial, stale run or head, and incomplete pages cannot establish public visibility or full billing coverage. Non-GitHub hosts skip this Actions-specific probe. Recheck orders against the issue snapshot and paginated session summaries before the pinned write. Unverified orders prevent mutation. Ignore out-of-band workflow jobs for PR billing and capacity diagnosis. Their API errors cannot mask a current Codacy blocker. A relevant job read that fails still prevents an all-billing verdict. See tests/issue-4258-merge-blockers.test.mjs.",
-    "test": "tests/issue-4461-merge.test.mjs"
+    "digest": "eb21cefcafac7563c700eb0b",
+    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression. Require complete workflow inventories for branch and revision lookups, escape the branch filter and propagate failed default-branch reads to strict gate callers. Reject a changed CI revision before writing. A failed reply, queued merge or mismatched head, base or merge commit requires a fresh host read before closing issues. A confirmed write wins over reply loss with a diagnostic. Validate paginated Actions inventory before filtering active rows. The merge driver tests repository workflow and external check interaction. test-billing-limit-detection exercises bounded argv reads for repository visibility and paged Actions jobs and annotation evidence. Denial, stale run or head, and incomplete pages cannot establish public visibility or full billing coverage. Non-GitHub hosts skip this Actions-specific probe. Recheck orders against the issue snapshot and paginated session summaries before the pinned write. Unverified orders prevent mutation. Ignore out-of-band workflow jobs for PR billing and capacity diagnosis. Their API errors cannot mask a current Codacy blocker. A relevant job read that fails still prevents an all-billing verdict. See tests/issue-4258-merge-blockers.test.mjs. Read complete label inventories before creation and after a single POST. Distinguish unavailable permissions from an explicit denial. Select open PRs in creation order from current declarations, rejecting partial lists and other issue branches.",
+    "test": "tests/issue-4461-ready.test.mjs"
+  },
+  "src/lib/github/merge/ready-sync.mjs": {
+    "digest": "b5c094c0a10ffb4393b6ce1a",
+    "reason": "Queue discovery validates each slurped page, item, URL, open state and positive link. Refresh both label endpoints before a single edit and verify the target even on EOF. A failed read or stale label stops initialization with a bounded diagnostic.",
+    "test": "tests/issue-4461-ready.test.mjs"
   },
   "src/lib/github/merge/reconcile-notice.mjs": {
     "digest": "e7fc3a1ac63b76450601928e",
@@ -2960,6 +2965,11 @@
     "digest": "9c2bc9ebdc55c438e5aee3b8",
     "reason": "Merge monitoring reads complete status inventories, compares GitHub PR base and head with the expected total beyond the 250-commit connection, and validates routed histories. Missing heads, duplicate or partial pages and failed workflow lookups cannot grant consensus. Shared read retries handle interruptions, denials stop the wait, cancellation stops further status probes, and a failed progress callback warns without changing the evidence.",
     "test": "tests/issue-4461-repo-actions.test.mjs"
+  },
+  "src/lib/github/merge/targets.mjs": {
+    "digest": "bbc4a20920fab0b62c901403",
+    "reason": "Only accept supported standalone reply links. Target lookup verifies host, repository, PR number, state, branch, creation date and current closing text before enqueueing. Incomplete evidence throws to queue initialization.",
+    "test": "tests/issue-4461-ready.test.mjs"
   },
   "src/lib/github/merge/unsafe-merge.mjs": {
     "digest": "c345bf2edd3e637f163d5a63",
@@ -3934,14 +3944,14 @@
     "test": "tests/issue-4461-merge-verification.test.mjs"
   },
   "src/lib/telegram/merge/command.mjs": {
-    "digest": "ba3b91a6ff285efb41978b7a",
-    "reason": "Auto-resolution uses the same positive launch check for the selected orchestrator or local screen. Reject missing task IDs and uncertain screen output without spawning a fallback. The merge queue owns subsequent PR observation. Progress and failure notification delivery have separate best-effort boundaries.",
-    "test": "tests/orchestrator.test.mjs"
+    "digest": "c9a4c32ee66c58c04abf9d61",
+    "reason": "Auto-resolution uses the same positive launch check for the selected orchestrator or local screen. Reject missing task IDs and uncertain screen output without spawning a fallback. The merge queue owns subsequent PR observation. Progress and failure notification delivery have separate best-effort boundaries. Distinguish a failed permission probe from actual write denial in the status edit.",
+    "test": "tests/issue-4461-ready.test.mjs"
   },
   "src/lib/telegram/merge/queue.mjs": {
-    "digest": "500bb453801c1a307e533038",
-    "reason": "Require a complete passing revision before writes. Cancellation skips the item, uncertain merge stops the queue and a missing merge commit prevents declaring the post-merge checks successful, including auto-resolution. The target wait delegates progress cleanup to the gate.",
-    "test": "tests/issue-4461-merge-verification.test.mjs"
+    "digest": "7cc99cd7e8e94d1a8a184877",
+    "reason": "Require a complete passing revision before writes. Cancellation skips the item, uncertain merge stops the queue and a missing merge commit prevents declaring the post-merge checks successful, including auto-resolution. The target wait delegates progress cleanup to the gate. A sync error now ends initialization before an incomplete inventory can become an empty or partial queue.",
+    "test": "tests/issue-4461-ready.test.mjs"
   },
   "src/lib/telegram/messages/task-status.mjs": {
     "digest": "4d4212e128cebcca3a77591d",

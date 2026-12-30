@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { sanitizeTerminalText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { currentHost, repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
@@ -65,11 +66,11 @@ const quoteShellArg = value => {
 
 const formatGhUploadLogCommand = args => `gh-upload-log ${args.map(quoteShellArg).join(' ')}`;
 
-const runGhUploadLogCommand = async args => {
+const runGhUploadLogCommand = async (args, { signal }) => {
   const { spawn } = await use('child_process');
 
   return new Promise(resolve => {
-    const child = spawn('gh-upload-log', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn('gh-upload-log', args, { signal, killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     let settled = false;
@@ -81,6 +82,8 @@ const runGhUploadLogCommand = async args => {
       }
     };
 
+    child.stdout?.setEncoding('utf8');
+    child.stderr?.setEncoding('utf8');
     child.stdout?.on('data', chunk => {
       stdout += chunk.toString();
     });
@@ -91,21 +94,37 @@ const runGhUploadLogCommand = async args => {
       const errorText = stderr ? `${stderr}\n${error.message}` : error.message;
       settle({ code: error.code === 'ENOENT' ? 127 : 1, stdout, stderr: errorText });
     });
-    child.on('close', code => {
-      settle({ code: code ?? 1, stdout, stderr });
+    child.on('close', (code, exitSignal) => {
+      settle({ code, signal: exitSignal, stdout, stderr });
     });
   });
 };
 
 // Compare hostnames, not substrings: `includes('github.com')` also matches
 // `github.com.example.net` (CodeQL js/incomplete-url-substring-sanitization).
-const hostnameOf = url => {
-  try {
-    return url ? new URL(url).hostname : '';
-  } catch {
-    return '';
-  }
-};
+// gh-upload-log prints one page receipt to stdout. Type labels cannot
+// establish the host. A raw link is optional and must refer to the same upload.
+function uploadPage(url) {
+  if (!url || /[\\?#()[\]<>\p{Cc}\s]/u.test(url)) return null;
+  const gist = /^https:\/\/gist\.github\.com\/([\w-]+)\/([a-f\d]+)$/iu.exec(url);
+  if (gist) return { type: 'gist', rawPrefix: 'https://gist.githubusercontent.com/' + gist[1] + '/' + gist[2] + '/raw/' };
+  const repo = /^https:\/\/github\.com\/([\w-]+\/[\w.-]+)(?:\/tree\/([\w.-]+)\/([\w./%-]+))?$/u.exec(url);
+  if (!repo || new URL(url).href !== url) return null;
+  return { type: 'repository', rawPrefix: 'https://raw.githubusercontent.com/' + repo[1] + '/' + (repo[2] || 'main') + '/' + (repo[3] ? repo[3] + '/' : '') };
+}
+
+function verifiedSnippet(host, { id, url } = {}) {
+  if (typeof url !== 'string' || /\s/u.test(url)) return false;
+  if (host === 'gitlab') return Number.isSafeInteger(id) && id > 0 && /^https:\/\/gitlab\.com\/(?:-\/)?snippets\/([1-9]\d*)$/u.exec(url)?.[1] === String(id);
+  return host === 'bitbucket' && typeof id === 'string' && /^https:\/\/bitbucket\.org\/snippets\/[\w-]+\/([\w-]+)(?:\/[\w-]+)?$/u.exec(url)?.[1] === id;
+}
+
+function matchingRawUrl(page, rawUrl) {
+  if (!page || !rawUrl?.startsWith(page.rawPrefix) || /[\\#()[\]<>\p{Cc}\s]/u.test(rawUrl)) return null;
+  const raw = new URL(rawUrl);
+  if (raw.href !== rawUrl || !raw.pathname.split('/').at(-1)) return null;
+  return rawUrl;
+}
 
 export const parseGhUploadLogOutput = outputValue => {
   const output = outputValue?.toString?.() || '';
@@ -118,30 +137,24 @@ export const parseGhUploadLogOutput = outputValue => {
     repositoryPath: null,
   };
 
-  const urlMatch = output.match(/(?:^|\n)🔗\s+(https:\/\/[^\s\n]+)/u);
-  if (urlMatch) {
-    parsed.url = urlMatch[1].trim();
-  }
+  const receipts = [...output.matchAll(/^🔗[ \t]+(\S+)[ \t]*$/gmu)];
+  const page = receipts.length === 1 && uploadPage(receipts[0][1]);
+  if (!page || (output.includes('Type: 📝 Gist') && page.type !== 'gist') || (output.includes('Type: 📦 Repository') && page.type !== 'repository')) return parsed;
+  const raw = output.match(/^📄[ \t]+(\S+)[ \t]*$/mu);
 
-  const rawUrlMatch = output.match(/(?:^|\n)📄\s+(https:\/\/[^\s\n]+)/u);
-  if (rawUrlMatch) {
-    parsed.rawUrl = rawUrlMatch[1].trim();
-  }
-
-  const urlHost = hostnameOf(parsed.url);
-  if (output.includes('Type: 📝 Gist') || urlHost === 'gist.github.com') {
-    parsed.type = 'gist';
-  } else if (output.includes('Type: 📦 Repository') || urlHost === 'github.com') {
-    parsed.type = 'repository';
-  }
-
-  const fileCountMatch = output.match(/File count:\s*(\d+)/i);
+  const fileCountMatch = output.match(/File count:[ \t]*(\S+)/i);
+  if (fileCountMatch && !/^\d+$/.test(fileCountMatch[1])) return parsed;
   const chunkMatch = output.match(/split into (\d+) chunks/i);
   if (fileCountMatch) {
     parsed.chunks = parseInt(fileCountMatch[1], 10);
   } else if (chunkMatch) {
     parsed.chunks = parseInt(chunkMatch[1], 10);
   }
+
+  if (!Number.isSafeInteger(parsed.chunks) || parsed.chunks < 1) return parsed;
+  parsed.url = receipts[0][1];
+  parsed.type = page.type;
+  if (parsed.chunks === 1) parsed.rawUrl = matchingRawUrl(page, raw?.[1]);
 
   const repositoryMatch = output.match(/Repository:\s*([^\s\n]+)/i);
   if (repositoryMatch) {
@@ -166,7 +179,9 @@ const resolveUploadUrls = async (result, verbose) => {
   if (result.url) {
     result.success = true;
 
-    if (result.type === 'gist') {
+    // Never log or publish expiring private links, even on a visibility mismatch.
+    if (result.rawUrl?.includes('?')) result.rawUrl = null;
+    if (result.type === 'gist' && !result.rawUrl && result.chunks === 1) {
       // For gist: get raw URL from gist API
       const gistId = result.url.split('/').pop();
       try {
@@ -182,13 +197,10 @@ const resolveUploadUrls = async (result, verbose) => {
           const gistOwner = gistDetails.owner;
           const commitSha = gistDetails.history?.[0]?.version;
           const fileNames = Array.isArray(gistDetails.fileNames) ? gistDetails.fileNames : [];
-          const fileName = fileNames.length > 0 ? fileNames[0] : 'log.txt';
-
-          if (commitSha) {
-            result.rawUrl = `https://gist.githubusercontent.com/${gistOwner}/${gistId}/raw/${commitSha}/${fileName}`;
-          } else {
-            result.rawUrl = `https://gist.githubusercontent.com/${gistOwner}/${gistId}/raw/${fileName}`;
-          }
+          const fileName = fileNames[0];
+          if (fileNames.length !== 1 || !fileName || gistOwner !== new URL(result.url).pathname.split('/')[1]) return;
+          const raw = 'https://gist.githubusercontent.com/' + gistOwner + '/' + gistId + '/raw/' + (commitSha ? commitSha + '/' : '') + encodeURIComponent(fileName);
+          result.rawUrl = matchingRawUrl(uploadPage(result.url), raw);
           if (verbose) {
             await log(`  🧩 Gist metadata resolved owner=${gistOwner}, commitSha=${commitSha || 'latest'}, fileName=${fileName}`, { verbose: true });
           }
@@ -236,8 +248,8 @@ const resolveUploadUrls = async (result, verbose) => {
               .trim()
               .split('\n')
               .filter(f => f && !f.startsWith('.'));
-            if (files.length > 0) {
-              const fileName = files[0];
+            if (files.length === 1) {
+              const fileName = encodeURIComponent(files[0]);
               const rawPath = treePath ? `${treePath}/${fileName}` : fileName;
               const baseRepoUrl = repoOwner && repoName ? hostingRepositoryUrl(repoOwner, repoName) : repoUrl;
               result.rawUrl = `${baseRepoUrl}/raw/${branchName}/${rawPath}`;
@@ -335,6 +347,7 @@ export { GH_UPLOAD_LOG_LONG_RUN_ISSUE_URL, GH_UPLOAD_LOG_MAX_RECORD_BYTES, GH_UP
  * @returns {Promise<string[]>} Part paths in order.
  */
 export const splitLogIntoLineAlignedParts = async ({ sourcePath, directory, baseName = 'session-log', partSizeBytes = LOG_UPLOAD_PART_SIZE_BYTES, maxPartSizeBytes = Math.max(partSizeBytes, Math.min(partSizeBytes * 2, LOG_UPLOAD_MAX_PART_BYTES)), isolatedRunBytes = LOG_UPLOAD_ISOLATED_RUN_BYTES, stats = {} }) => {
+  if (![partSizeBytes, maxPartSizeBytes, isolatedRunBytes].every(value => Number.isSafeInteger(value) && value > 0) || maxPartSizeBytes < partSizeBytes) throw new RangeError('Invalid log part size');
   const { createReadStream } = await import('node:fs');
   const parts = [];
   let handle = null;
@@ -379,8 +392,12 @@ export const splitLogIntoLineAlignedParts = async ({ sourcePath, directory, base
       handle = await fs.open(partPath, 'w', 0o600);
       written = 0;
     }
-    await handle.write(buffer);
-    written += buffer.length;
+    for (let offset = 0; offset < buffer.length;) {
+      const { bytesWritten } = await handle.write(buffer, offset, buffer.length - offset);
+      if (!bytesWritten) throw new Error('Short write while splitting sanitized log');
+      offset += bytesWritten;
+      written += bytesWritten;
+    }
   };
   const write = async buffer => {
     let start = 0;
@@ -467,30 +484,43 @@ const runUploadWithRetries = async ({ commandArgs, runUpload, sleep, delaysMs, l
     }
     // Issue #4091: a heartbeat line every 30 s while gh-upload-log runs, and a
     // deadline after which the upload is given up instead of waited for.
-    const watched = await withWatchdog(`uploading the ${label} (attempt ${attempt}/${maxAttempts})`, () => runUpload(commandArgs), {
-      log: line => log(line),
-      deadlineMs: watch.attemptDeadlineMs ?? LOG_UPLOAD_ATTEMPT_DEADLINE_MS,
-      heartbeatMs: watch.heartbeatMs ?? DEFAULT_HEARTBEAT_MS,
-      now: watch.now,
-      timers: watch.timers,
-      onTimeout: async () => ({ decision: 'give up this upload (the session continues without it)' }),
-    });
+    const controller = new AbortController();
+    const uncertain = reason => ({ ok: false, parsed: null, output: 'Upload unconfirmed. Verify the remote log before retrying. ' + reason, attempts: attempt, uncertain: true });
+    const watched = await withWatchdog(
+      `uploading the ${label} (attempt ${attempt}/${maxAttempts})`,
+      async () => {
+        try {
+          return await runUpload(commandArgs, { signal: controller.signal });
+        } catch (error) {
+          return { code: null, stderr: error?.message || 'Upload command interrupted' };
+        }
+      },
+      {
+        log: line => log(line),
+        deadlineMs: watch.attemptDeadlineMs ?? LOG_UPLOAD_ATTEMPT_DEADLINE_MS,
+        heartbeatMs: watch.heartbeatMs ?? DEFAULT_HEARTBEAT_MS,
+        now: watch.now,
+        timers: watch.timers,
+        onTimeout: async () => {
+          controller.abort();
+          return { decision: 'give up this upload (the session continues without it)' };
+        },
+      }
+    );
     if (watched.timedOut) {
       output = `gh-upload-log did not finish within ${formatDelay(watch.attemptDeadlineMs ?? LOG_UPLOAD_ATTEMPT_DEADLINE_MS)}`;
-      return { ok: false, parsed: null, output, attempts: attempt, permanent: true };
+      return uncertain(output);
     }
-    const uploadResult = watched.value;
-    output = (uploadResult.stdout?.toString() || '') + (uploadResult.stderr?.toString() || '');
-    if (uploadResult.code === 0) {
-      const parsed = parseGhUploadLogOutput(output);
-      if (parsed.url) return { ok: true, parsed, output, attempts: attempt };
-      await log(`  ⚠️  gh-upload-log exited 0 but printed no log URL (${label}, attempt ${attempt}/${maxAttempts}): ${output}`);
-    } else {
-      // Issue #4221: one attempt is not the outcome. A retry, the split upload or
-      // the pull-request-branch fallback follows, and the caller logs ❌ only
-      // when all of them fail, so a run that preserved its log showed no error.
-      await log(`  ⚠️  gh-upload-log failed (${label}, attempt ${attempt}/${maxAttempts}): ${output}`);
+    const uploadResult = watched.value || {};
+    const stdout = uploadResult.stdout?.toString() || '';
+    output = sanitizeTerminalText(stdout + '\n' + (uploadResult.stderr?.toString() || ''));
+    if (uploadResult.code === 0 && !uploadResult.signal) {
+      const parsed = parseGhUploadLogOutput(stdout);
+      if (parsed.url && !/^🔗\s/mu.test(uploadResult.stderr?.toString() || '')) return { ok: true, parsed, output, attempts: attempt };
+      return uncertain('gh-upload-log exited 0 without a valid log receipt.');
     }
+    await log('  ⚠️  gh-upload-log failed (' + label + ', attempt ' + attempt + '/' + maxAttempts + '): ' + summarizeUploadFailure(output));
+    if (uploadResult.signal || !Number.isInteger(uploadResult.code) || /^(?:🔗|📄)\s|connection reset|ECONNRESET|socket hang up|\bEOF\b|timed? ?out|ETIMEDOUT|(?:create gist|POST).*HTTP 5\d\d/im.test(output)) return uncertain(summarizeUploadFailure(output));
     const refusal = uploadResult.code !== 0 ? detectGhUploadLogSanitizerRefusal(output) : null;
     if (refusal) {
       await log(`  ⚠️  gh-upload-log's own sanitizer refused the ${label} (${refusal}); the same bytes are refused every time, so not retrying (${GH_UPLOAD_LOG_REFUSAL_ISSUE_URL})`);
@@ -584,11 +614,12 @@ export const uploadLogWithGhUploadLog = async ({ logFile, isPublic, description,
       if ((await fs.stat(privateLogFile)).size <= MB) {
         try {
           const { getProvider } = await import('../../git-hosting/index.mjs');
-          const { url } = await getProvider().createGist({ filePath: privateLogFile, description: sanitizedDescription, isPublic });
-          if (url) return { ...result, success: true, url, type: 'snippet', attempts: 1 };
-          result.failureReason = 'No snippet URL returned';
+          const receipt = await getProvider().createGist({ filePath: privateLogFile, description: sanitizedDescription, isPublic });
+          if (verifiedSnippet(currentHost().name, receipt)) return { ...result, success: true, url: receipt.url, type: 'snippet', attempts: 1 };
+          throw new Error('Missing or mismatched snippet receipt');
         } catch (error) {
-          result.failureReason = summarizeUploadFailure(error.message);
+          result.failureReason = summarizeUploadFailure(sanitizeTerminalText(error?.message || 'Snippet request failed'));
+          if (![400, 401, 403, 404, 405, 413, 415, 422, 429].includes(error?.status)) return { ...result, uncertain: true, attempts: 1, failureReason: 'Upload unconfirmed. Verify the remote log before retrying. ' + result.failureReason };
         }
       } else result.failureReason = 'Log exceeds the in-memory snippet limit';
       return await fallback();
@@ -618,7 +649,8 @@ export const uploadLogWithGhUploadLog = async ({ logFile, isPublic, description,
       Object.assign(result, whole.parsed);
       await resolveUploadUrls(result, verbose);
     } else {
-      result.failureReason = summarizeUploadFailure(whole.output);
+      result.failureReason = whole.uncertain ? whole.output : summarizeUploadFailure(whole.output);
+      if (whole.uncertain) return { ...result, uncertain: true };
       const { size } = await fs.stat(privateLogFile);
       // A refused file that fits in one part would only be refused again as that
       // part, unless the split isolates a long run (upstream #172, ERR_SANITIZATION).
@@ -648,6 +680,7 @@ export const uploadLogWithGhUploadLog = async ({ logFile, isPublic, description,
         const partUpload = await runUploadWithRetries({ commandArgs: partArgs, runUpload, sleep, delaysMs: partRetryDelaysMs, label: `log ${partLabel}`, verbose, watch });
         result.attempts += partUpload.attempts;
         if (!partUpload.ok) {
+          if (partUpload.uncertain) return { ...result, uncertain: true, failureReason: partLabel + ': ' + partUpload.output };
           result.failureReason = summarizeUploadFailure(partUpload.output);
           await log(`  ⚠️  Uploading the log as parts stopped at ${partLabel}`);
           return await fallback();
@@ -686,7 +719,7 @@ export const uploadLogWithGhUploadLog = async ({ logFile, isPublic, description,
     return result;
   } finally {
     if (privateTempDirectory) {
-      await fs.rm(privateTempDirectory, { recursive: true, force: true }).catch(() => {});
+      await fs.rm(privateTempDirectory, { recursive: true, force: true }).catch(error => log('⚠️  Could not remove temporary upload directory: ' + sanitizeTerminalText(error.message), { level: 'warning' }));
     }
   }
 };

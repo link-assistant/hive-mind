@@ -2833,8 +2833,8 @@
   },
   "src/lib/github/index.mjs": {
     "digest": "07dd00079cd5ea237e7bef2c",
-    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports.",
-    "test": "tests/bot-import-closure-3206.test.mjs"
+    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports. Suppress repeat publication on an uncertain receipt across multiple pending log targets. Report lack of evidence even when the uploader exited zero.",
+    "test": "tests/issue-4461-upload-receipts.test.mjs"
   },
   "src/lib/github/issue-branch.mjs": {
     "digest": "7fc07bb256d633ba4e38e227",
@@ -2897,14 +2897,19 @@
     "test": "tests/issue-2613-regressions.test.mjs"
   },
   "src/lib/github/logs/log-upload-failure.mjs": {
-    "digest": "9e34b684d0fe91c268b5486d",
-    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports.",
-    "test": "tests/bot-import-closure-3206.test.mjs"
+    "digest": "e10d80b878be5f21eccad2aa",
+    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports. Missing evidence requires checking remote state before replay. Do not publish a manual command on an uncertain result.",
+    "test": "tests/issue-4461-upload-receipts.test.mjs"
   },
   "src/lib/github/logs/log-upload-snapshot.mjs": {
     "digest": "03991e762686b1e5c0d92a9b",
     "reason": "Shutdown uses known uploaded bytes and a capped tail. Continue short reads from the exact offset, refuse premature EOF and isolate simultaneous writes with exclusive private files. The caller cleans up each temporary tail after attachment.",
     "test": "tests/issue-4461-interrupt-evidence.test.mjs"
+  },
+  "src/lib/github/logs/log-upload.mjs": {
+    "digest": "080a0d7210448e85ba15d7b6",
+    "reason": "Sanitize before publication. Require the expected provider, path and snippet ID or one validated gh-upload-log stdout receipt. Suppress replay through split or branch fallback on timeout, signal, ambiguous response or lost acknowledgement. Kill the timed-out uploader. Retry incomplete part writes from the byte offset and stop on zero progress.",
+    "test": "tests/issue-4461-upload-receipts.test.mjs"
   },
   "src/lib/github/logs/publication-policy.mjs": {
     "digest": "d309928780568d3d11e69122",

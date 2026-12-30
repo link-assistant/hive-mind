@@ -148,8 +148,9 @@ export const buildLogUploadFailureComment = ({ errorMessage = null, failureReaso
   const refusal = detectGhUploadLogSanitizerRefusal(failureReason);
   // A 2 MiB part never holds enough of one run to trigger sanitizer #172.
   const partSize = refusal === 'ERR_SANITIZATION' ? '2M' : '20M';
+  const uncertain = /Upload unconfirmed/.test(failureReason);
   const publishHint =
-    location?.kind === 'ephemeral-container'
+    uncertain || location?.kind === 'ephemeral-container'
       ? ''
       : refusal
         ? `
@@ -164,7 +165,7 @@ To publish it from there:
 gh-upload-log "${logFile}" ${visibility}
 \`\`\``;
   return `${heading}
-The complete ${errorMessage ? 'failure' : 'working session'} log (${formatSize(logSizeBytes)}) could not be uploaded${attemptText}, so it is not attached here. A partial log is not posted instead, because it could be mistaken for the complete trace.${reason}
+The complete ${errorMessage ? 'failure' : 'working session'} log (${formatSize(logSizeBytes)}) ${uncertain ? 'has no verified upload receipt' : 'could not be uploaded'}${attemptText}, so it is not attached here. A partial log is not posted instead, because it could be mistaken for the complete trace.${reason}
 
 ${formatLogLocationSection(logFile, location)}${publishHint}
 

@@ -512,7 +512,7 @@ let lastLogAttachOutcome = { attached: false, failureCommentPosted: false };
 export const getLastLogAttachOutcome = () => ({ ...lastLogAttachOutcome });
 
 // Remember a lost log comment response across the final upload safety net.
-let uncertainLogComment = null;
+const uncertainLogComments = new Set();
 const logCommentKey = options => [options.owner, options.repo, options.targetType, options.targetNumber, options.logFile, global.aiSessionsFinished || 0].join(':');
 
 /**
@@ -531,8 +531,8 @@ export async function attachLogToGitHub(options) {
   // The safety net can run immediately after a lost POST reply. Do not send
   // the same session log again when the first comment may already exist.
   const key = logCommentKey(options);
-  if (key === uncertainLogComment) {
-    await options.log('⚠️  Previous log comment delivery is unconfirmed after EOF. Skipping a possible duplicate.');
+  if (uncertainLogComments.has(key)) {
+    await options.log('⚠️  Previous log delivery is unconfirmed. Skipping a possible duplicate.');
     return false;
   }
   // Issue #2563: every upload renders cost estimation, context and tokens usage and models used, also when its caller has no usage data.
@@ -791,6 +791,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
           ...(uploadRetryDelaysMs ? { retryDelaysMs: uploadRetryDelaysMs, partRetryDelaysMs: uploadRetryDelaysMs } : {}),
         });
         failureReport.attempts = uploadResult.attempts;
+        if (uploadResult.uncertain) uncertainLogComments.add(logCommentKey(options));
         if (uploadResult.success) {
           // Use rawUrl for direct file access (single chunk) or url for repository (multiple chunks) Requirements: 1 chunk = direct raw link, >1 chunks = repo link Private repository raw URLs can contain short-lived tokens, so keep private uploads on the stable repository/tree page URL.
           const logUrl = selectLogUploadUrl({ uploadResult, isPublicRepo });
@@ -885,7 +886,7 @@ ${sessionEndFooter}`;
             global.logAttachedToGitHub = true;
             return true;
           } else {
-            if (hasNetworkEof(posted.stderr)) uncertainLogComment = logCommentKey(options);
+            if (hasNetworkEof(posted.stderr)) uncertainLogComments.add(logCommentKey(options));
             await log(`  ❌ Failed to post comment with log link: ${posted.stderr?.toString() || 'unknown error'}`);
             return false;
           }
@@ -961,7 +962,7 @@ async function attachRegularComment(options, logComment) {
     await log(`  📊 Log size: ${Math.round(logStats.size / 1024)}KB`);
     return true;
   } else {
-    if (hasNetworkEof(posted.stderr)) uncertainLogComment = logCommentKey(options);
+    if (hasNetworkEof(posted.stderr)) uncertainLogComments.add(logCommentKey(options));
     await log(`  ❌ Failed to upload log to ${targetName}: ${posted.stderr?.toString() || 'unknown error'}`);
     return false;
   }

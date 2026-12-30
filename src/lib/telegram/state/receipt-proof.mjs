@@ -26,9 +26,15 @@ function matchesText(message, payload) {
   return (expected.entities ?? []).every(want => entities.some(got => same(want, got))) && entities.every(got => !['text_link', 'text_mention'].includes(got.type) || expected.entities?.some(want => same(want, got)));
 }
 
-export function matchesMessage(message, payload, edit = false, method, bot, { independent = false } = {}) {
+export function matchesMessage(message, payload, edit = false, method, bot, { independent = false, index = 0 } = {}) {
   if (!Number.isSafeInteger(message?.message_id) || message.message_id <= 0) return false;
   if (!matchesText(message, payload)) return false;
+  // Captions on an album belong to the corresponding entry, not the envelope.
+  const media = method === 'sendMediaGroup' ? payload.media?.[index] : method === 'editMessageMedia' ? payload.media : payload;
+  if (typeof media?.caption === 'string' && method !== 'copyMessage') {
+    const actual = { text: message.caption ?? '', entities: message.caption_entities };
+    if (!matchesText(actual, { text: media.caption, parse_mode: media.parse_mode, entities: media.caption_entities })) return false;
+  }
   if (edit && message.message_id !== payload.message_id) return false;
   const idOnly = method === 'copyMessage';
   if ((!idOnly || message.chat) && (payload.chat_id == null || message.chat?.id !== payload.chat_id)) return false;

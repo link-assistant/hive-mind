@@ -12,6 +12,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2015
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import { parseSessionStatusOutput } from '../src/lib/docker/isolation/index.mjs';
 import { initI18n, preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
 import { monitorSessions, resetSessionMonitorForTests, trackSession, getActiveSessionCount, STALE_EXECUTING_MIN_AGE_MS, DOCKER_BACKEND_GONE_GRACE_MS } from '../src/lib/sessions/monitor/index.mjs';
@@ -31,9 +32,9 @@ function makeBot() {
   return {
     edits,
     telegram: {
-      editMessageText: async (chatId, messageId, _inline, text, options) => {
+      editMessageText: withEditReceipt(async (chatId, messageId, _inline, text, options) => {
         edits.push({ chatId, messageId, text, options });
-      },
+      }),
       sendMessage: async () => {
         throw new Error('sendMessage should not be used when messageId is present');
       },

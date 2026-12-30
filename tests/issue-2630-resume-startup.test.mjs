@@ -2,6 +2,7 @@
  * Bounded Docker startup inspection and removal of failed resume artifacts.
  * @hive-mind-test-suite default
  */
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as startup from '../src/lib/docker/isolation/resume.mjs';
@@ -119,7 +120,7 @@ test('same-phase fallback reasons reach both GitHub and Telegram', async () => {
     pullRequestUrl: sessionInfo.url,
     phase: 'launching',
     attempt: 1,
-    bot: { telegram: { editMessageText: async (_chat, _id, _inline, body) => edits.push(body) } },
+    bot: { telegram: { editMessageText: withEditReceipt(async (_chat, _id, _inline, body) => edits.push(body)) } },
     options: {
       runCommand: async (_binary, args) => {
         const { readFile } = await import('node:fs/promises');

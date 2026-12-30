@@ -534,3 +534,14 @@ test('merge and invitation MarkdownV2 receipts verify escapes, offsets and link 
   assert.equal(matchesMessage({ ...message, entities: message.entities.slice(0, 1) }, payload, true), false);
   assert.equal(matchesMessage(message, { ...payload, text: payload.text.replace('/r)', '/s)') }, true), false);
 });
+
+test('a direct recovery edit must return the rendered card before it can be latched', async () => {
+  const { editTaskStatus } = await import('../src/lib/telegram/messages/task-status.mjs');
+  const card = { message_id: 19, chat: { id: 12 }, text: 'running' };
+  const api = { editMessageText: async () => card };
+  for (const invalid of [card, { ...card, text: 'don' }, { ...card, text: 'done', message_id: 20 }, true, undefined]) {
+    await assert.rejects(editTaskStatus({ editMessageText: async () => invalid }, 12, 19, undefined, 'done'), /receipt/);
+  }
+  card.text = 'done';
+  assert.equal(await editTaskStatus(api, 12, 19, undefined, 'done'), card);
+});

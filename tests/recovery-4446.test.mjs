@@ -1,4 +1,5 @@
 /** @hive-mind-test-suite default */
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
@@ -148,10 +149,10 @@ test('two bot restarts edit all 14 original cards and skip a cancellation and a 
   const telegram = {
     restoreReceipt: id => receipts.restore(10, id),
     reconcileReceipts: tasks => receipts.reconcile(10, tasks),
-    editMessageText: async (chat, message, _, text) => {
+    editMessageText: withEditReceipt(async (chat, message, _, text) => {
       edits.push([chat, message]);
       cards.push(text);
-    },
+    }),
   };
   const original = new SolveQueue({ autoStart: false });
   for (let i = 0; i < 14; i++) {

@@ -13,6 +13,7 @@
  *   B5. a resumed solve child killed by a signal made the auto-continue parent exit 0 (success);
  *   B7. the stop markers matched anywhere in a line, e.g. inside quoted tool output.
  */
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs/promises';
@@ -38,7 +39,7 @@ function makeHarness(statusProvider) {
   const edits = [];
   const comments = [];
   const launches = [];
-  const bot = { telegram: { editMessageText: async (_chatId, messageId, _inline, message) => edits.push({ messageId, message }), sendMessage: async () => ({ chat: { id: 4242 }, message_id: 1 }) } };
+  const bot = { telegram: { editMessageText: withEditReceipt(async (_chatId, messageId, _inline, message) => edits.push({ messageId, message })), sendMessage: async () => ({ chat: { id: 4242 }, message_id: 1 }) } };
   const options = {
     statusProvider,
     exitFromLog: () => null,

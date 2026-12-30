@@ -10,6 +10,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1979
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import { __setIsolationRunnerForTests, buildDockerTaskContainerCompletionAction, getActiveSessionCount, monitorSessions, resetSessionMonitorForTests, resolveDockerTaskContainerKeepPolicy, trackSession } from '../src/lib/sessions/monitor/index.mjs';
 import { assert, getFailCount, printSummary } from './test-helpers.mjs';
 
@@ -50,9 +51,9 @@ async function runCompletedDockerSession({ status, exitCode, env = {} }) {
 
   const bot = {
     telegram: {
-      editMessageText: async (chatId, messageId, _inlineMessageId, text, options) => {
+      editMessageText: withEditReceipt(async (chatId, messageId, _inlineMessageId, text, options) => {
         edits.push({ chatId, messageId, text, options });
-      },
+      }),
       sendMessage: async () => {
         throw new Error('Expected monitor to edit the original Telegram message');
       },

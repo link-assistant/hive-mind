@@ -9,6 +9,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1688
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import { addSubscriber, removeSubscriber, isSubscribed, getSubscriberCount, notifySubscribers, resetSubscribersForTests } from '../src/lib/telegram/subscribers.mjs';
 import { appendPullRequestLine, formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
 import { trackSession, monitorSessions, resetSessionMonitorForTests, getActiveSessionCount, extractPullRequestUrlFromText } from '../src/lib/sessions/monitor/index.mjs';
@@ -187,10 +188,10 @@ const editCalls = [];
 const forwardCalls2 = [];
 const monitorBot = {
   telegram: {
-    editMessageText: async (chatId, messageId, _inline, text, options) => {
+    editMessageText: withEditReceipt(async (chatId, messageId, _inline, text, options) => {
       editCalls.push({ chatId, messageId, text, options });
       return true;
-    },
+    }),
     sendMessage: async () => {
       throw new Error('Should edit the original message, not send a new one');
     },
@@ -255,10 +256,10 @@ try {
   const issue1905EditCalls = [];
   const issue1905Bot = {
     telegram: {
-      editMessageText: async (chatId, messageId, _inline, text, options) => {
+      editMessageText: withEditReceipt(async (chatId, messageId, _inline, text, options) => {
         issue1905EditCalls.push({ chatId, messageId, text, options });
         return true;
-      },
+      }),
       sendMessage: async () => {
         throw new Error('Should edit the original message, not send a new one');
       },

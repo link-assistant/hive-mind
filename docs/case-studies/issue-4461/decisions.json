@@ -1708,8 +1708,8 @@
     "test": "tests/issue-4461-limits.test.mjs"
   },
   "src/lib/telegram/messages/task-status.mjs": {
-    "digest": "a237c85cf4e204646e422e76",
-    "reason": "Cap the sanitized task card before dispatch and retry a parse refusal once as a plain edit. No continuation or send fallback.",
+    "digest": "457809b24c633c3854946fe3",
+    "reason": "Cap the sanitized task card before dispatch and retry a parse refusal once as a plain edit. No continuation or send fallback. Direct progress, pause and recovery edits verify the bounded rendered card and immutable target before latching. A stale, boolean or partial response cannot advance delivery.",
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/messages/telegram-command-execution.mjs": {
@@ -1758,14 +1758,14 @@
     "test": "tests/issue-3530-recovery-admission.test.mjs"
   },
   "src/lib/telegram/state/archive.mjs": {
-    "digest": "dc639b8db6ee5fd5dc450127",
-    "reason": "An absent page supplies no evidence. Reject unverified files, mismatched routes, timestamps, repeated identities or ambiguous effects even when reading pages created outside the local producer. Only a scoped independent receipt confirms delivery. Verify the reviewed message content including any plain fallback before signing the matching receipt.",
-    "test": "tests/issue-4452-recovery.test.mjs"
+    "digest": "7a1030b04fad278a93626f14",
+    "reason": "An absent page supplies no evidence. Reject unverified files, mismatched routes, timestamps, repeated identities or ambiguous effects even when reading pages created outside the local producer. Only a scoped independent receipt confirms delivery. Verify the reviewed message content including any plain fallback before signing the matching receipt. Apply per-position caption checks to independently supplied evidence too, including the full route on copies.",
+    "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/lib/telegram/state/events.mjs": {
     "digest": "c9bdd157b092eb4776e6ccaf",
-    "reason": "Reject malformed albums before dispatch and verify the exact response count on recovery. Preserve destination chat pacing so delayed replies cannot stall other destinations. Use the same rendered intent for replay and verification. Partial message responses stay unresolved.",
-    "test": "tests/issue-4452-recovery.test.mjs"
+    "reason": "Reject malformed albums before dispatch and verify the exact response count on recovery. Preserve destination chat pacing so delayed replies cannot stall other destinations. Use the same rendered intent for replay and verification. Partial message responses stay unresolved. Verify each returned message against its own input caption before committing an album or a plain caption retry.",
+    "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/lib/telegram/state/handover.mjs": {
     "digest": "f052e6be3d47a3697860ecd2",
@@ -1828,9 +1828,9 @@
     "test": "tests/issue-4461-intake.test.mjs"
   },
   "src/lib/telegram/state/receipt-proof.mjs": {
-    "digest": "7cb289871734b52d426120b0",
-    "reason": "Ambiguous delivery requires an independent receipt with distinct positive message IDs and the expected count. Ignore unsupported edits, malformed albums and incomplete route data. Require matching text and explicit entities as well as route. Reject stale messages and substituted hidden links. Check escaped MarkdownV2 progress text and link targets against the rendered receipt.",
-    "test": "tests/issue-4452-recovery.test.mjs"
+    "digest": "12b96c014c77f0fec155724c",
+    "reason": "Ambiguous delivery requires an independent receipt with distinct positive message IDs and the expected count. Ignore unsupported edits, malformed albums and incomplete route data. Require matching text and explicit entities as well as route. Reject stale messages and substituted hidden links. Check escaped MarkdownV2 progress text and link targets against the rendered receipt. Compare the caption and its rendered entities at each album position. A copy operation returns only its ID, so independent confirmation needs the full caption.",
+    "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/lib/telegram/state/results.mjs": {
     "digest": "38db6be70a8631f8feeb8968",

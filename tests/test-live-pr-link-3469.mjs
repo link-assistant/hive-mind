@@ -8,6 +8,7 @@
  * @hive-mind-test-suite default
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -38,10 +39,10 @@ function createMockBot() {
   return {
     edits,
     telegram: {
-      editMessageText: async (chatId, messageId, inlineId, text, extra) => {
+      editMessageText: withEditReceipt(async (chatId, messageId, inlineId, text, extra) => {
         edits.push({ chatId, messageId, text, extra });
         return true;
-      },
+      }),
       sendMessage: async () => {
         throw new Error('status updates must edit the original reply');
       },

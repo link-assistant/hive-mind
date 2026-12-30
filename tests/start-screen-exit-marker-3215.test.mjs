@@ -9,6 +9,7 @@
  * status in a file the monitor reads; a session without one says it is no
  * longer tracked instead of claiming it ended.
  */
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
@@ -77,9 +78,9 @@ function screenBot() {
     edits,
     bot: {
       telegram: {
-        editMessageText: async (_chatId, _messageId, _inline, message) => {
+        editMessageText: withEditReceipt(async (_chatId, _messageId, _inline, message) => {
           edits.push(message);
-        },
+        }),
         sendMessage: async () => ({ chat: { id: 1 }, message_id: 1 }),
       },
     },

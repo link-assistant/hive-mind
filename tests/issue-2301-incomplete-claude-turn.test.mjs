@@ -2,6 +2,7 @@
  * @hive-mind-test-suite default
  * Regression for the links-notation#315 print-mode exit in issue #2301.
  */
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs/promises';
@@ -141,9 +142,9 @@ test('the monitor resumes an exit-1 session after a child OOM event and reports 
   const comments = [];
   const bot = {
     telegram: {
-      editMessageText: async (_chatId, _messageId, _inline, message) => {
+      editMessageText: withEditReceipt(async (_chatId, _messageId, _inline, message) => {
         edits.push(message);
-      },
+      }),
       sendMessage: async () => ({ chat: { id: 4242 }, message_id: 1 }),
     },
   };

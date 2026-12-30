@@ -13,6 +13,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2109
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -36,9 +37,9 @@ function makeBot() {
   return {
     edits,
     telegram: {
-      editMessageText: async (_chatId, _messageId, _inline, text) => {
+      editMessageText: withEditReceipt(async (_chatId, _messageId, _inline, text) => {
         edits.push(text);
-      },
+      }),
       sendMessage: async () => ({ chat: { id: 555 }, message_id: 999 }),
     },
   };

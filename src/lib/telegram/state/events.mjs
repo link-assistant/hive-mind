@@ -21,7 +21,7 @@ const receiptOf = (method, result, payload, bot) => {
   if ((method === 'sendMediaGroup') !== Array.isArray(result)) return;
   const messages = Array.isArray(result) ? result : [result];
   if (method === 'sendMediaGroup' && (!validMediaGroup(payload.media) || messages.length !== payload.media.length)) return;
-  if (messages.length && messages.every(m => matchesMessage(m, payload, method.startsWith('edit'), method, bot)) && new Set(messages.map(m => m.message_id)).size === messages.length) return { messages: messages.map(m => m.message_id) };
+  if (messages.length && messages.every((m, index) => matchesMessage(m, payload, method.startsWith('edit'), method, bot, { index })) && new Set(messages.map(m => m.message_id)).size === messages.length) return { messages: messages.map(m => m.message_id) };
   if (method.startsWith('editMessage') && (result === unchanged || (result === true && payload.inline_message_id))) return { accepted: true };
 };
 export function createEvents(db, transaction, now, retentionDays, readReceipt) {

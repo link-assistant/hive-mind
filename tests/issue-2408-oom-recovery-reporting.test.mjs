@@ -14,6 +14,7 @@
  *   5. a tool process SIGKILLed inside the container (exit 137) stopped the solve loop;
  *   6. the queue and the headline did not show the total time or the recovery count.
  */
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
@@ -69,7 +70,7 @@ function makeHarness(statusProvider) {
   const launches = [];
   const bot = {
     telegram: {
-      editMessageText: async (_chatId, messageId, _inline, message) => edits.push({ messageId, message }),
+      editMessageText: withEditReceipt(async (_chatId, messageId, _inline, message) => edits.push({ messageId, message })),
       sendMessage: async () => ({ chat: { id: 4242 }, message_id: 1 }),
     },
   };
@@ -360,12 +361,12 @@ for (const shared of [false, true])
     let exitCode;
     const { bot, options } = makeHarness(async () => ({ exists: true, status: exitCode === null ? 'executing' : 'executed', exitCode, exitEvidence: { mainOom: exitCode === 137 }, cgroupMemory: { oomKills: 0, oomEvents: 0, limitBytes: 2079809536 }, isolation: 'docker', logPath, uuid: executionUuid }));
     let telegramFailed = false;
-    bot.telegram.editMessageText = async (_chat, _id, _inline, message) => {
+    bot.telegram.editMessageText = withEditReceipt(async (_chat, _id, _inline, message) => {
       if (!telegramFailed && message.includes('Work session still in progress')) {
         telegramFailed = true;
         throw new Error('Telegram unavailable after launch');
       }
-    };
+    });
     options.exitFromLog = readSessionExitFromLog;
     options.backendAlive = async () => exitCode === null;
     options.runCommand = async (_, args) => {

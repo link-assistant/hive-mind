@@ -1,4 +1,5 @@
 import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs';
+import { matchesMessage } from '../state/receipt-proof.mjs';
 import { deliveryContext } from '../delivery.mjs';
 import { isTelegramFormattingError, stripTelegramMarkdown, TELEGRAM_TEXT_LIMIT } from './telegram-safe-reply.mjs';
 
@@ -29,14 +30,16 @@ export function taskStatus(text, plain = false) {
 export async function editTaskStatus(telegram, chatId, messageId, inlineMessageId, text, options = {}) {
   if (!messageId) throw new Error('Missing Telegram task card');
   const sanitized = await sanitizeForPublication(text);
-  const edit = plain => {
+  const edit = async plain => {
     const card = taskStatus(sanitized, plain);
     const extra = { ...options, parse_mode: card.parse_mode };
     for (const key of ['verbose', 'locale', 'fallbackLocale', 'message_thread_id', 'reply_to_message_id', 'reply_parameters']) delete extra[key];
     if (!card.parse_mode) delete extra.parse_mode;
     // The global formatting wrapper can split messages. We already applied
     // publication filtering and own the single permitted plain-text retry.
-    return deliveryContext.run({ ...deliveryContext.getStore(), formatted: true }, () => telegram.editMessageText(chatId, messageId, inlineMessageId, card.text, extra));
+    const response = await deliveryContext.run({ ...deliveryContext.getStore(), formatted: true }, () => telegram.editMessageText(chatId, messageId, inlineMessageId, card.text, extra));
+    if (!matchesMessage(response, { ...card, chat_id: chatId, message_id: messageId, business_connection_id: extra.business_connection_id }, true, 'editMessageText')) throw new Error('Invalid Telegram task receipt');
+    return response;
   };
   try {
     return await edit(false);

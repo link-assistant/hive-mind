@@ -2,6 +2,7 @@
  * @hive-mind-test-suite default,pr-essential
  * Recovery launch acceptance must not be mistaken for completed work (#2498).
  */
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -19,7 +20,7 @@ function harness(logPath, status = 'executing', oomKilled = false) {
   const edits = [],
     comments = [];
   const info = { startTime: new Date(), chatId: 42, messageId: 77, command: 'solve', tool: 'claude', isolationBackend: 'docker', sessionId: 'replacement', logPath, url: pr, urlContext: { type: 'pull', owner: 'link-assistant', repo: 'hive-mind', number: 2499 }, locale: 'en', args: [pr, '--on-session-kill=report'], killRecoveryResumed: true, killRecoveryAttempts: 1, killRecoveryOfSession: 'original', rootSessionName: 'original' };
-  const bot = { telegram: { editMessageText: async (_chat, _id, _inline, body) => edits.push(body), sendMessage: async (_chat, body) => (edits.push(body), { message_id: 88 }) } };
+  const bot = { telegram: { editMessageText: withEditReceipt(async (_chat, _id, _inline, body) => edits.push(body)), sendMessage: async (_chat, body) => (edits.push(body), { message_id: 88 }) } };
   const options = {
     statusProvider: async () => ({ exists: true, status, exitCode: status === 'executing' ? null : 1, oomKilled, logPath }),
     exitFromLog: readSessionExitFromLog,

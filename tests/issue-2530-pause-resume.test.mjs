@@ -1,4 +1,5 @@
 /** @hive-mind-test-suite default */
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdtemp, rm, writeFile, mkdir, readFile } from 'node:fs/promises';
@@ -161,11 +162,11 @@ test('external termination of a paused task retains its files without starting r
     {
       telegram: {
         sendMessage: async () => assert.fail('continuation'),
-        editMessageText: async (chat, id, inline, message) => {
+        editMessageText: withEditReceipt(async (chat, id, inline, message) => {
           assert.equal(chat, -100);
           assert.equal(id, 19);
           notices.push(message);
-        },
+        }),
       },
     },
     false,
@@ -415,7 +416,7 @@ test('Docker cleanup protects both a manually frozen task and a stopped retained
 
 test('one alert after the pause threshold and the previous progress on unpause', async () => {
   const calls = [];
-  const bot = { telegram: { editMessageText: async (...args) => calls.push(['edit', args[3]]), sendMessage: async (...args) => calls.push(['send', args[1]]) } };
+  const bot = { telegram: { editMessageText: withEditReceipt(async (...args) => calls.push(['edit', args[3]])), sendMessage: async (...args) => calls.push(['send', args[1]]) } };
   const sessionInfo = info({ paused: true, pausedAt: WHEN, messageId: 7, locale: 'en', solveProgress: { header: '⏳ Monitoring for 17m 0s' } });
   const report = now => reportDockerPause({ bot, sessionName: SESSION, sessionInfo, running: true, now: () => now, persist: () => {} });
   await report(Date.parse(WHEN));

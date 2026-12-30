@@ -11,6 +11,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1670
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import { parseSessionStatusOutput, shouldFallbackToScreenStatus } from '../src/lib/docker/isolation/index.mjs';
 import { trackSession, hasActiveSessionForUrlAsync, getActiveSessionCount, getRunningTrackedIsolationSessions, formatSessionCompletionMessage } from '../src/lib/sessions/monitor/index.mjs';
 import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
@@ -130,7 +131,7 @@ queue.stop();
 
 console.log('\n  Telegram message formatting:');
 const queuedEdits = [];
-const messageQueue = new SolveQueue({ verbose: false });
+const messageQueue = new SolveQueue({ verbose: false, autoStart: false });
 messageQueue.executeCallback = async () => ({
   success: true,
   sessionId: 'issue-1670-format-session',
@@ -143,9 +144,9 @@ const messageItem = messageQueue.enqueue({
   ctx: {
     chat: { id: 42 },
     telegram: {
-      editMessageText: async (_chatId, _messageId, _inline, text) => {
+      editMessageText: withEditReceipt(async (_chatId, _messageId, _inline, text) => {
         queuedEdits.push(text);
-      },
+      }),
     },
   },
   requester: '@tester',

@@ -350,7 +350,7 @@ test('a refused caption falls back inside the same ordered operation with the or
     for await (const bytes of payload.document.source) data += bytes;
     sent.push([method, payload.caption, payload.parse_mode, data]);
     if (sent.length === 1) throw Object.assign(new Error("Bad Request: can't parse entities"), { response: { error_code: 400 } });
-    return { message_id: 77, chat: { id: payload.chat_id } };
+    return { message_id: 77, chat: { id: payload.chat_id }, caption: payload.caption };
   };
   const telegram = { sendDocument: (chatId, document, options) => store.events.send(10, 42, call, 'sendDocument', { chat_id: chatId, document, ...options }) };
   const result = await safeSendDocument(telegram, 42, { source: Buffer.from('bytes') }, { caption: '*title*', parse_mode: 'Markdown' });
@@ -1096,4 +1096,17 @@ test('malformed media groups cannot start delivery or generate independent recei
   }
   assert.equal(send.mock.callCount(), 0);
   assert.deepEqual(store.health().events.outbound, []);
+});
+
+test('Telegram caption receipts require the requested content for each album position', async () => {
+  const { matchesMessage } = await import('../src/lib/telegram/state/receipt-proof.mjs');
+  const message = { chat: { id: 42 }, message_id: 19, caption: 'new' };
+  const payload = { chat_id: 42, caption: 'new' };
+  assert.equal(matchesMessage(message, payload), true);
+  for (const caption of ['old', 'ne', undefined]) assert.equal(matchesMessage({ ...message, caption }, payload), false);
+  const album = { chat_id: 42, media: [{ caption: 'old' }, { caption: '*new*', parse_mode: 'Markdown' }] };
+  const rendered = { ...message, caption_entities: [{ type: 'bold', offset: 0, length: 3 }] };
+  assert.equal(matchesMessage(rendered, album, false, 'sendMediaGroup', null, { index: 0 }), false);
+  assert.equal(matchesMessage(message, album, false, 'sendMediaGroup', null, { index: 1 }), false);
+  assert.equal(matchesMessage(rendered, album, false, 'sendMediaGroup', null, { index: 1 }), true);
 });

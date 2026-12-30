@@ -132,9 +132,9 @@ export function trustedArchive(env = process.env, now = Date.now) {
     const payload = globalThis.structuredClone(query.intent.payload ?? query.intent);
     const proof = await verify(globalThis.structuredClone(query));
     if (proof?.unique !== true || proof.key !== key || !Array.isArray(proof.messages) || proof.messages.length !== count) throw new Error('Unverified receipt');
-    const messages = proof.messages.map(m => {
+    const messages = proof.messages.map((m, index) => {
       // Independent evidence must include the full route even for copyMessage.
-      if (!matchesMessage(m, renderedPayload(payload, query.checkpoint), false, 'sendMessage', bot, { independent: true })) throw new Error('Invalid receipt route');
+      if (!matchesMessage(m, renderedPayload(payload, query.checkpoint), false, method === 'copyMessage' ? 'sendMessage' : method, bot, { independent: true, index })) throw new Error('Invalid receipt route');
       return m.message_id;
     });
     if (new Set(messages).size !== count) throw new Error('Duplicate receipt');

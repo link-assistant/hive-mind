@@ -10,6 +10,7 @@
  * OOM notice is published — neither by the bot after the session ends, nor by solve's in-process
  * retry of a killed AI tool.
  */
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs/promises';
@@ -61,7 +62,7 @@ async function runCompletion({ exitCode, pullRequestState, stop = false, launche
   const lookups = [];
   const bot = {
     telegram: {
-      editMessageText: async (_chatId, messageId, _inline, message) => edits.push({ messageId, message }),
+      editMessageText: withEditReceipt(async (_chatId, messageId, _inline, message) => edits.push({ messageId, message })),
       sendMessage: async (_chatId, message) => (edits.push({ messageId: null, message }), { chat: { id: 4242 }, message_id: 1 }),
     },
   };

@@ -24,6 +24,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2303
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -240,7 +241,7 @@ test('end to end: killed, diagnosed as disk full, announced and auto-resumed', a
   const edits = [];
   const bot = {
     telegram: {
-      editMessageText: async (chatId, messageId, _inline, text) => edits.push({ chatId, messageId, text }),
+      editMessageText: withEditReceipt(async (chatId, messageId, _inline, text) => edits.push({ chatId, messageId, text })),
       sendMessage: async () => {
         throw new Error('sendMessage should not be used when messageId is present');
       },

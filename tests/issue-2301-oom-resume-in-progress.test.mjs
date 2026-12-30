@@ -9,6 +9,7 @@
  * Now the message stays "in progress" until the recovery session actually ends, the notice goes to
  * the pull request the session was started on, and the thread keeps its original message with the latest session id.
  */
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs/promises';
@@ -49,7 +50,7 @@ test('the monitor keeps an OOM-recovered session in progress on its pull request
   const comments = [];
   const bot = {
     telegram: {
-      editMessageText: async (_chatId, messageId, _inline, message) => edits.push({ messageId, message }),
+      editMessageText: withEditReceipt(async (_chatId, messageId, _inline, message) => edits.push({ messageId, message })),
       sendMessage: async () => ({ chat: { id: 4242 }, message_id: 1 }),
     },
   };

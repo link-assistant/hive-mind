@@ -15,6 +15,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2303
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -188,7 +189,7 @@ test('end to end: status query keeps failing, container gone, kill reported and 
   };
   trackSession(SESSION, sessionInfo, false);
   const edits = [];
-  const bot = { telegram: { editMessageText: async (chatId, messageId, _inline, text) => edits.push({ chatId, messageId, text }), sendMessage: async () => assert.fail('the original reply is edited') } };
+  const bot = { telegram: { editMessageText: withEditReceipt(async (chatId, messageId, _inline, text) => edits.push({ chatId, messageId, text })), sendMessage: async () => assert.fail('the original reply is edited') } };
   const recoveryLaunches = [];
   const removedContainers = [];
   const options = {

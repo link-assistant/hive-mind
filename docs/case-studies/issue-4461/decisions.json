@@ -172,6 +172,16 @@
     "reason": "Check the same reviewed Qwen distribution as standard and DinD. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.1 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
+  "coolify/docker-compose.yml": {
+    "digest": "09e7913a2e287020bd768f91",
+    "reason": "Forward CLI options explicitly through Compose, persist the Hive state directory and bound health checks. A missing Hive process is unhealthy even if manual setup is available. Container restart policy does not authorize a second task or establish success.",
+    "test": "tests/issue-3785-deployment-admission.test.mjs"
+  },
+  "coolify/start.sh": {
+    "digest": "0b6486892bd5034dd8e8e691",
+    "reason": "Deployment setup stops on failed ownership or runtime checks. A single unsuccessful auth probe leaves a setup terminal and reports its status without claiming invalid credentials. Pass literal arguments, parse extra quoted words without expansion, reject incomplete parsing, hide argument values and propagate Hive exit status.",
+    "test": "tests/issue-3785-deployment-admission.test.mjs"
+  },
   "do.mjs": {
     "digest": "fe001bdddf4b5104a7f513be",
     "reason": "Send the prompt as a single argv item. Stream formatted JSON once and require both the direct Claude exit and a complete main-thread success with no interrupted background tasks. Fail on malformed or trailing partial records. Forward cancellation with bounded escalation and avoid printing prompts on spawn failure. No automatic repeat.",
@@ -183,8 +193,8 @@
     "test": "tests/issue-4461-workspace.test.mjs"
   },
   "docker-restore-auth.sh": {
-    "digest": "67d6891a8cbd76867f23dbf6",
-    "reason": "Absent optional mounts allow env-only operation. Supplied GitHub and Claude Code data require verified copies and GitHub authentication. Claude profile failure propagates. One-shot restoration avoids blocking solve on a watcher. In Compose only, treat an inspected empty bind mount as absent. Unreadable, linked or incomplete configurations block execution. Test missing and supplied configurations through the parsed Compose entrypoint.",
+    "digest": "650dd8f6855dfeb451bc95a6",
+    "reason": "Absent optional mounts allow env-only operation. Supplied GitHub and Claude Code data require verified copies and GitHub authentication. Claude profile failure propagates. One-shot restoration avoids blocking solve on a watcher. In Compose only, treat an inspected empty bind mount as absent. Unreadable, linked or incomplete configurations block execution. Test missing and supplied configurations through the parsed Compose entrypoint. Pass full credential paths to the optional mount check to distinguish the gh directory from an executable during shell review.",
     "test": "tests/issue-4461-workspace.test.mjs"
   },
   "docker-solve.sh": {

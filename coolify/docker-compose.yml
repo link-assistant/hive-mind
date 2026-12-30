@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   hive-mind:
     build:
@@ -22,6 +20,7 @@ services:
       - GEMINI_API_KEY
 
       # YouTrack Configuration
+      - YOUTRACK_MODE
       - YOUTRACK_URL
       - YOUTRACK_API_KEY
       - YOUTRACK_PROJECT_CODE
@@ -42,6 +41,15 @@ services:
       - ATTACH_LOGS
       - VERBOSE
       - TARGET_BRANCH
+      - DRY_RUN
+      - ONCE
+      - MIN_DISK_SPACE
+      - AUTO_CLEANUP
+      - PROJECT_NUMBER
+      - PROJECT_OWNER
+      - PROJECT_STATUS
+      - PROJECT_MODE
+      - HIVE_ARGS
 
       # Coolify/Container Settings
       - PORT

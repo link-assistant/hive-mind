@@ -9,15 +9,15 @@ copy="$(dirname -- "$0")/scripts/copy-auth-config.sh"
 # Only those empty mounts are optional. A failed inspection or an incomplete
 # nonempty config still stops startup before solve.
 mounted() {
-  local source="$backup/$1" entry
+  local source="$1" entry
   [[ -e "$source" || -L "$source" ]] || return 1
-  [[ -d "$source" && ! -L "$source" ]] || { echo "Invalid $1 credential directory" >&2; exit 1; }
+  [[ -d "$source" && ! -L "$source" ]] || { echo "Invalid credential directory" >&2; exit 1; }
   if [[ ${2:-} == --compose ]]; then
     entry=$(find "$source" -mindepth 1 -print -quit) || exit 1
     [[ -n "$entry" ]] || return 1
   fi
 }
-if mounted gh "${2:-}"; then
+if mounted "$backup/gh" "${2:-}"; then
   bash "$copy" "$backup/gh" "$HOME/.config/gh" hosts.yml
   # github-retry-ok: a failed login must stop this invocation before solve
   env -u GH_TOKEN -u GITHUB_TOKEN GH_CONFIG_DIR="$HOME/.config/gh" gh auth status
@@ -25,13 +25,13 @@ if mounted gh "${2:-}"; then
 else
   echo "No GitHub configuration mounted"
 fi
-if mounted claude-code "${2:-}"; then
+if mounted "$backup/claude-code" "${2:-}"; then
   bash "$copy" "$backup/claude-code" "$HOME/.config/claude-code" config
   echo "✅ Claude Code configuration copied"
 else
   echo "No Claude Code configuration mounted"
 fi
-if mounted claude "${2:-}"; then
+if mounted "$backup/claude" "${2:-}"; then
   # A foreground watcher would prevent the wrapper from reaching solve.
   watch=(--watch docker --verbose --log)
   if [[ ${1:-} == --once ]]; then watch=(); fi

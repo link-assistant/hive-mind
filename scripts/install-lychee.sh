@@ -15,7 +15,7 @@ set -euo pipefail
 
 version="${LYCHEE_VERSION:?LYCHEE_VERSION is required, e.g. v0.24.2}"
 if ! [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "::error title=lychee install::LYCHEE_VERSION must be a pinned release such as v0.24.2, got '$version'." >&2
+  echo "::error title=lychee install::LYCHEE_VERSION must be a pinned release such as v0.24.2." >&2
   exit 1
 fi
 install_dir="${1:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/lychee/bin}"
@@ -42,25 +42,32 @@ fetch() {
     --output "$2" "$1"
 }
 
-echo "Downloading ${base_url}/${asset}"
+echo "Downloading lychee ${version} (${asset})"
 if ! fetch "${base_url}/${asset}" "$work/$asset" || ! fetch "${base_url}/${asset}.sha256" "$work/$asset.sha256"; then
   echo "::error title=lychee install::Could not download lychee ${version} (${asset}) after retries. GitHub's release download service may be unavailable; re-run the job." >&2
   exit 1
 fi
 
-expected="$(awk '{print $1; exit}' "$work/$asset.sha256")"
+expected="$(awk 'NF { if (++lines > 1) exit 1; print $1 }' "$work/$asset.sha256")"
 actual="$(sha256sum "$work/$asset" | awk '{print $1}')"
 if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
-  echo "::error title=lychee install::Checksum mismatch for ${asset}: expected '${expected}', got '${actual}'." >&2
+  echo "::error title=lychee install::Checksum mismatch for ${asset}: check the release assets." >&2
   exit 1
 fi
 
 tar -xzf "$work/$asset" -C "$work"
-binary="$(find "$work" -type f -name lychee -perm -u+x | head -n 1)"
-if [ -z "$binary" ]; then
-  echo "::error title=lychee install::No lychee binary in ${asset}; the archive layout changed." >&2
+find "$work" -type f -name lychee -perm -u+x -print0 > "$work/binaries"
+mapfile -d '' -t binaries < "$work/binaries"
+if [ "${#binaries[@]}" -ne 1 ]; then
+  echo "::error title=lychee install::Expected exactly one lychee binary in ${asset}." >&2
   exit 1
 fi
-install -D -m 0755 "$binary" "$install_dir/lychee"
+if ! reported="$("${binaries[0]}" --version)" || [[ "$reported" == *$'\n'* ]] ||
+  [[ "$reported" != "lychee ${version#v}" && "$reported" != "lychee ${version#v} ("*")" ]]; then
+  echo "::error title=lychee install::Could not verify the lychee ${version} executable." >&2
+  exit 1
+fi
+install -D -m 0755 "${binaries[0]}" "$install_dir/lychee"
+cmp "${binaries[0]}" "$install_dir/lychee"
 [ -n "${GITHUB_PATH:-}" ] && echo "$install_dir" >> "$GITHUB_PATH"
-"$install_dir/lychee" --version
+echo "$reported"

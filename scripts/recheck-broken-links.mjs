@@ -34,7 +34,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-import { extractErrorsSection } from './check-web-archive.mjs';
+import { parseFailureEntries } from './check-web-archive.mjs';
 
 const verbose = process.env.RECHECK_VERBOSE === 'true';
 
@@ -57,19 +57,15 @@ export function isTransientStatus(status) {
 /**
  * Parse the errors of a lychee markdown report.
  * @param {string} content - lychee markdown report
- * @returns {{transient: string[], final: string[]}} Unique http(s) URLs worth
+ * @returns {{transient: string[], final: string[], complete:boolean}} Unique http(s) URLs worth
  *   re-checking, and every other broken link (kept broken)
  */
 export function classifyBrokenLinks(content) {
-  const section = extractErrorsSection(content);
+  const { entries, complete } = parseFailureEntries(content);
   const transient = new Set();
   const final = new Set();
-  const entryPattern = /^\s*(?:\*|-)\s+\[(4\d\d|5\d\d|ERROR|TIMEOUT|UNKNOWN)\]\s+<?([^\s>|)]+)>?/gim;
-  let match;
-  while ((match = entryPattern.exec(section)) !== null) {
-    const link = match[2].trim().replace(/[.,;!?]+$/, '');
-    if (!link) continue;
-    if (/^https?:\/\//i.test(link) && isTransientStatus(match[1].toUpperCase())) {
+  for (const { link, status } of entries) {
+    if (/^https?:\/\//i.test(link) && isTransientStatus(status)) {
       transient.add(link);
     } else {
       final.add(link);
@@ -77,7 +73,7 @@ export function classifyBrokenLinks(content) {
   }
   // A URL that failed definitively anywhere stays broken.
   for (const link of final) transient.delete(link);
-  return { transient: [...transient], final: [...final] };
+  return { transient: [...transient], final: [...final], complete };
 }
 
 const sleep = ms => new Promise(resolve => globalThis.setTimeout(resolve, ms));
@@ -102,11 +98,20 @@ export async function recheckUrl(url, delays, fetchImpl = fetch) {
       });
       status = String(response.status);
       if (verbose) console.log(`  attempt ${attempt + 1}: ${status}`);
-      if (response.ok) return { ok: true, status };
+      if (response.ok) {
+        // Drain incrementally so a reset after headers stays retryable.
+        if (response.body) for await (const chunk of response.body) void chunk;
+        return { ok: true, status };
+      }
+      try {
+        await response.body?.cancel();
+      } catch {
+        if (verbose) console.warn('  Response cancellation unconfirmed');
+      }
       if (!isTransientStatus(status)) return { ok: false, status };
     } catch (error) {
       status = 'ERROR';
-      if (verbose) console.log(`  attempt ${attempt + 1}: ${error.message}`);
+      if (verbose) console.log(`  attempt ${attempt + 1}: ${error.name}`);
     }
   }
   return { ok: false, status };
@@ -115,7 +120,11 @@ export async function recheckUrl(url, delays, fetchImpl = fetch) {
 async function main() {
   const lycheeOutput = process.env.LYCHEE_OUTPUT || 'lychee/out.md';
   const recoveredOutput = process.env.RECOVERED_OUTPUT || 'lychee/recovered.txt';
-  const delays = (process.env.RECHECK_DELAYS_MS || '5000,15000,30000').split(',').map(Number);
+  const schedule = (process.env.RECHECK_DELAYS_MS || '5000,15000,30000').split(',');
+  if (schedule.length > 10 || schedule.some(delay => !/^\d+$/.test(delay) || Number(delay) > 300000)) {
+    throw new Error('RECHECK_DELAYS_MS requires up to ten delays between 0 and 300000 ms');
+  }
+  const delays = schedule.map(Number);
 
   console.log('=== Re-check transient link failures ===\n');
   if (!existsSync(lycheeOutput)) {
@@ -124,9 +133,15 @@ async function main() {
     return;
   }
 
-  const { transient, final } = classifyBrokenLinks(readFileSync(lycheeOutput, 'utf-8'));
+  const { transient, final, complete } = classifyBrokenLinks(readFileSync(lycheeOutput, 'utf-8'));
   console.log(`${transient.length} URL(s) with a transient failure, ${final.length} definite failure(s).\n`);
 
+  if (!complete) {
+    console.warn('Incomplete lychee failure list. Inspect the original report.');
+    writeFileSync(recoveredOutput, '');
+    setOutput('all_recovered', 'false');
+    return;
+  }
   const recovered = [];
   for (const url of transient) {
     console.log(`Re-checking: ${url}`);
@@ -140,7 +155,7 @@ async function main() {
   }
 
   writeFileSync(recoveredOutput, recovered.map(url => `${url}\n`).join(''));
-  const allRecovered = final.length === 0 && recovered.length === transient.length;
+  const allRecovered = transient.length > 0 && final.length === 0 && recovered.length === transient.length;
   setOutput('all_recovered', allRecovered ? 'true' : 'false');
 }
 

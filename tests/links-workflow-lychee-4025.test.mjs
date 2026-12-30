@@ -24,6 +24,7 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -57,7 +58,7 @@ const SUMMARY = total => `# Summary
 `;
 
 /** Run the step with a stub `lychee` that writes `report` (or nothing) and exits `code`. */
-function runStep({ code, report }) {
+function runStep({ code, report, stale }) {
   const dir = mkdtempSync(join(tmpdir(), 'links-4025-'));
   try {
     const bin = join(dir, 'bin');
@@ -81,6 +82,10 @@ exit ${code}
     chmodSync(join(bin, 'lychee'), 0o755);
     const work = join(dir, 'work');
     mkdirSync(work);
+    if (stale) {
+      mkdirSync(join(work, 'lychee'));
+      writeFileSync(join(work, 'lychee', 'out.md'), SUMMARY(42));
+    }
     const output = join(dir, 'output');
     const summary = join(dir, 'summary');
     writeFileSync(output, '');
@@ -144,17 +149,21 @@ check('the report is kept as an artifact and the checkout holds no credentials',
 // --- the installer ---------------------------------------------------------
 
 /** Build a fake release directory with a lychee archive and its checksum. */
-function fakeRelease(dir, { corruptChecksum = false } = {}) {
+function fakeRelease(dir, { corruptChecksum = false, binaryVersion = '9.9.9', duplicate = false } = {}) {
   const arch = { x64: 'x86_64', arm64: 'aarch64' }[process.arch];
   const version = 'v9.9.9';
   const release = join(dir, 'release', `lychee-${version}`);
   const staging = join(dir, 'staging');
   mkdirSync(release, { recursive: true });
   mkdirSync(staging);
-  writeFileSync(join(staging, 'lychee'), '#!/usr/bin/env bash\necho "lychee 9.9.9 (stub)"\n');
+  writeFileSync(join(staging, 'lychee'), '#!/usr/bin/env bash\necho "lychee ' + binaryVersion + ' (stub)"\n');
   chmodSync(join(staging, 'lychee'), 0o755);
+  if (duplicate) {
+    mkdirSync(join(staging, 'extra'));
+    writeFileSync(join(staging, 'extra', 'lychee'), readFileSync(join(staging, 'lychee')), { mode: 0o755 });
+  }
   const asset = `lychee-${arch}-unknown-linux-gnu.tar.gz`;
-  execFileSync('tar', ['-czf', join(release, asset), '-C', staging, 'lychee']);
+  execFileSync('tar', ['-czf', join(release, asset), '-C', staging, '.']);
   const sum = corruptChecksum
     ? '0'.repeat(64)
     : createHash('sha256')
@@ -234,3 +243,26 @@ check('the installer retries every transient error', () => {
 });
 
 console.log(`\nlinks-workflow-lychee-4025.test.mjs: ${passed} checks passed`);
+
+test('only fresh, complete and consistent summaries can pass the links step', () => {
+  for (const report of ['# Summary', SUMMARY(2).replace('Total', 'Missing'), SUMMARY(2).replace('Errors', 'Missing'), SUMMARY(2).replace('Errors      | 0', 'Errors      | 1'), SUMMARY(2).repeat(2)]) {
+    assert.notEqual(runStep({ code: 0, report }).status, 0, report);
+  }
+  assert.notEqual(runStep({ code: 0, stale: true }).status, 0);
+  assert.notEqual(runStep({ code: 2, report: SUMMARY(2) }).status, 0);
+});
+
+test('ambiguous binaries and a mismatched version never reach GITHUB_PATH', () => {
+  if (process.platform !== 'linux' || !['x64', 'arm64'].includes(process.arch)) return;
+  for (const options of [{ binaryVersion: '9.9.90' }, { duplicate: true }]) {
+    const dir = mkdtempSync(join(tmpdir(), 'lychee-4461-'));
+    try {
+      const { version, baseUrl } = fakeRelease(dir, options);
+      const r = install({ LYCHEE_VERSION: version, LYCHEE_DOWNLOAD_BASE_URL: baseUrl }, join(dir, 'out', 'bin'));
+      assert.notEqual(r.status, 0);
+      assert.equal(r.githubPath, '');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});

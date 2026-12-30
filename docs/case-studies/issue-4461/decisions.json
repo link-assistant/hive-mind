@@ -70,6 +70,11 @@
     "reason": "Formal AI separates health, credential resolution, draft launch and evidence. Preserve original SHA and workflow dispatch receipts across jobs and require the reporter to reject uncertain checks. The attempt deadline reserves evidence time and cancelled work is not relaunched.",
     "test": "tests/formal-ai-draft-checks-3248.test.mjs"
   },
+  ".github/workflows/links.yml": {
+    "digest": "af22398f08f6f9c3a0c19652",
+    "reason": "Links CI deletes stale outputs, requires one positive Total and numeric Errors matching exit status, retains diagnostics and fails incomplete or cancelled jobs. Only a successful checker step can diagnose broken links. A recovered list needs complete evidence and an archive never overrides a broken live URL.",
+    "test": "tests/links-workflow-lychee-4025.test.mjs"
+  },
   ".github/workflows/native-codex-auth-experiment.yml": {
     "digest": "23bb8274ec995de3fa9ef51d",
     "removed": true,
@@ -349,6 +354,11 @@
     "reason": "Compare actual top-level versions at the merge base and checkout with argv Git reads. Fail on unresolvable refs, parse errors, removed versions or manual changes. The existing manual changeset branch exemption is separate from the required changeset gate.",
     "test": "tests/validate-changeset-stacked-pr-4248.test.mjs"
   },
+  "scripts/check-web-archive.mjs": {
+    "digest": "1dc0d14dcc6ece447093ef3a",
+    "reason": "Shared lychee parser counts failures before deduplication. Missing reports and unknown bullets cannot prove success. Wayback GETs share network retry with a ten second deadline and distinguish absent, matching dated snapshot and unverified results. File or annotation failures remain fatal.",
+    "test": "tests/issue-4461-link-evidence.test.mjs"
+  },
   "scripts/copy-auth-config.sh": {
     "digest": "286b29e0f92661921e9c5b84",
     "reason": "Linux workspace transfer rejects missing, special or linked inputs. Verify a private staged tree and each file after rename. Existing unrelated settings are preserved and credentials are replaced last. A failed multi-file transfer can leave earlier settings copied and must be checked before retrying.",
@@ -452,6 +462,11 @@
     "digest": "6ed6eb5596945149824f2944",
     "reason": "Build only with signed Ubuntu sources. Apt retries downloads three times. Refuse partial metadata and propagate update or install failure before the next image step.",
     "test": "tests/ci-apt-4350.test.mjs"
+  },
+  "scripts/install-lychee.sh": {
+    "digest": "addc3fa5d36c2994e56dede9",
+    "reason": "Pinned release installation owns bounded curl retries and SHA comparison for CDN failures (#4025). Fail closed before publishing PATH on bad pins, missing or ambiguous assets, wrong version or copy failure. Replace this installer once the action retries release downloads and verifies the selected binary in the same controls.",
+    "test": "tests/links-workflow-lychee-4025.test.mjs"
   },
   "scripts/instant-version-bump.mjs": {
     "digest": "2fc5f389047f1737b44e0a07",
@@ -584,6 +599,11 @@
     "digest": "4a1a5d5b807fbe3c2bb34e6b",
     "reason": "CI owns npm publication and the bounded propagation window. Stop on an advanced checkout or indeterminate registry response. Require the exact version after success, conflict or an ambiguous attempt before retrying an immutable upload. Fatal denial and oversized payloads retain operator guidance. Output writes propagate.",
     "test": "tests/issue-4461-release.test.mjs"
+  },
+  "scripts/recheck-broken-links.mjs": {
+    "digest": "2112980aecd02c9bccd5b4fb",
+    "reason": "Bound link GET retries for #2423 to explicit transient failures including interrupted bodies. Permanent errors stay final, aborts bound fetches, discarded bodies are cancelled and unknown report entries block recovery. Remove the extra pass when lychee retries failed connections and resolves throttled pages reliably under the same fixtures.",
+    "test": "tests/issue-4461-link-evidence.test.mjs"
   },
   "scripts/resolve-automation-token.mjs": {
     "digest": "eb25220c93cacb366a5f6470",
@@ -2543,6 +2563,11 @@
     "digest": "f271f40550cec2c1cc5e7740",
     "reason": "Only a unique run-matched annotation and consistent job can provide structured health. Preserve legacy diagnostics separately, ignore cancellations and policy skips, and group failures independently of optional uploads. Compare run and job evidence before attempt credit, retain a separate legacy fallback and classify invalid receipts. Only an accessible complete zero-result search justifies advising creation of a tracking issue.",
     "test": "tests/formal-ai-draft-health-3248.test.mjs"
+  },
+  "src/lib/github/automation/links.mjs": {
+    "digest": "77a2eb4db310704c4cadf2a9",
+    "reason": "GitHub throttling fallback (#4149) restricts credentials to the REST origin, refuses redirects, shares deadline and JSON retries and verifies matching repository resource, kind and identity. A denial, missing or malformed payload cannot clear a link failure. Remove this fallback once the upstream HTML checker handles these throttled pages under the gist and contents controls.",
+    "test": "tests/issue-4461-link-evidence.test.mjs"
   },
   "src/lib/github/automation/release/formal-ai-draft-evidence.mjs": {
     "digest": "50aa1e9401a0e652da8a979f",

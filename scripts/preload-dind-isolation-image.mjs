@@ -39,6 +39,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
+import { confirmedDockerOutput, dockerObjectAbsent } from '../src/lib/docker/receipt.mjs';
 
 function parseArgs(argv) {
   const opts = {
@@ -54,6 +55,7 @@ function parseArgs(argv) {
     else if (arg.startsWith('--image=')) opts.image = arg.slice('--image='.length);
     else if (arg === '--verbose' || arg === '-v') opts.verbose = true;
     else if (arg === '--help' || arg === '-h') opts.help = true;
+    else throw new Error('Unknown option. See --help.');
   }
   return opts;
 }
@@ -66,6 +68,7 @@ function run(command, args, { capture = false } = {}) {
   return spawnSync(command, args, {
     stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     encoding: 'utf-8',
+    timeout: capture ? 30000 : 3600000,
   });
 }
 
@@ -92,46 +95,38 @@ function main() {
   }
 
   const { container, image, verbose } = opts;
-  console.log(`>>> Pre-seeding nested daemon of container '${container}' with image '${image}'`);
-
-  // 1. Verify the host has the image locally; pull it once if missing.
-  const hostInspect = run('docker', ['image', 'inspect', image], { capture: true });
-  if (hostInspect.status !== 0) {
-    console.log(`>>> Host does not have '${image}' yet; pulling once...`);
-    const pull = run('docker', ['pull', image]);
-    if (pull.status !== 0) {
-      console.error(`>>> ERROR: failed to pull '${image}' on the host`);
-      return 1;
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(container ?? '') || !/^[a-zA-Z0-9[][a-zA-Z0-9_./:@[\]-]*$/.test(image ?? '')) throw new Error('Invalid or missing Docker container or image. See --help.');
+  const inspect = (kind, ref, prefix = []) => {
+    const result = run('docker', [...prefix, kind, 'inspect', '--format', '{{.Id}}', ref], { capture: true });
+    const receipt = { ...result, code: result.status };
+    if (kind === 'image' && !result.error && dockerObjectAbsent(kind, ref, receipt)) return null;
+    const id = result.stdout?.trim();
+    if (!confirmedDockerOutput(receipt) || !(kind === 'container' ? /^[a-f0-9]{64}$/ : /^sha256:[a-f0-9]{64}$/).test(id)) {
+      const stage = prefix.length ? 'nested' : 'host';
+      throw new Error(`Cannot verify ${stage} ${kind} ${ref} (${result.error?.code ?? result.signal ?? result.status}). Check Docker access and inspect output.`);
     }
-  } else {
-    log(verbose, `host already has ${image}`);
+    return id;
+  };
+  const target = inspect('container', container);
+  const nested = ['exec', target, 'docker'];
+  let expected = inspect('image', image);
+  if (!expected) {
+    log(verbose, `Pulling missing image ${image} on the host`);
+    if (run('docker', ['pull', image]).status !== 0) throw new Error('Host image pull failed. Inspect before retrying.');
+    expected = inspect('image', image);
+    if (!expected) throw new Error('Could not verify host image after pull.');
   }
-
-  // 2. Skip the (potentially multi-GB) copy if the nested daemon already has it.
-  const nestedInspect = run('docker', ['exec', container, 'docker', 'image', 'inspect', image], { capture: true });
-  if (nestedInspect.status === 0) {
-    console.log(`>>> Nested daemon already has '${image}'; nothing to do.`);
+  if (inspect('image', image, nested) === expected) {
+    console.log(`>>> Nested daemon already has '${image}' at ${expected}. Nothing to do.`);
     return 0;
   }
-  log(verbose, `nested daemon is missing ${image}, streaming it in...`);
 
-  // 3. Stream the host image into the nested daemon:
-  //    docker save <image> | docker exec -i <container> docker load
-  // Use a shell pipeline so the tarball is never written to disk.
-  const shellPipeline = `docker save ${image} | docker exec -i ${container} docker load`;
-  console.log(`>>> ${shellPipeline}`);
-  const result = run('sh', ['-c', shellPipeline]);
-  if (result.status !== 0) {
-    console.error('>>> ERROR: failed to copy image into the nested daemon');
-    return result.status || 1;
-  }
-
-  // 4. Confirm.
-  const verify = run('docker', ['exec', container, 'docker', 'image', 'inspect', image], { capture: true });
-  if (verify.status !== 0) {
-    console.error(`>>> ERROR: image '${image}' still not present in nested daemon after load`);
-    return 1;
-  }
+  // Use positional parameters and require both commands to finish. Do not
+  // replay a partial stream. Check both stores for tag movement after loading.
+  log(verbose, `Streaming ${expected} into ${target}`);
+  const result = run('bash', ['-o', 'pipefail', '-c', 'docker save "$1" | docker exec -i "$2" docker load', 'preload', image, target]);
+  if (result.status !== 0) throw new Error('Image copy failed. Inspect both daemons before retrying.');
+  if (inspect('image', image, nested) !== expected || inspect('image', image) !== expected || inspect('container', container) !== target) throw new Error('Image or container identity changed during preload. Check both daemons.');
   console.log(`>>> Done. Nested daemon now has '${image}'.`);
   console.log('>>> Isolated tasks now reuse it automatically (native docker backend pulls only when missing).');
   console.log('>>> Tip: to seed automatically on boot, mount the host socket into the bot container:');
@@ -140,4 +135,9 @@ function main() {
   return 0;
 }
 
-process.exit(main());
+try {
+  process.exitCode = main();
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

@@ -428,6 +428,11 @@
     "reason": "Stage substitutes explicit attempt_record_missing on absent setup evidence. Finalization requires a stored outcome. Invalid modes, staging and output errors fail the Actions step. Count and artifact inputs are validated by withActionsEvidence and do not establish task acceptance.",
     "test": "tests/formal-ai-draft-outcome-3910.test.mjs"
   },
+  "scripts/free-disk-space.mjs": {
+    "digest": "89c78dbdf0ff9905e18bcb32",
+    "reason": "CI requires both disk reports. Optional removal of runner packages or unused Docker images can fail without blocking a build with sufficient space. Give noninteractive per-step diagnostics and a partial result instead of a success claim.",
+    "test": "tests/issue-4461-image-maintenance.test.mjs"
+  },
   "scripts/github-retry.mjs": {
     "digest": "dad0bdb854f560b32079000d",
     "reason": "The workflow CLI forwards argv and final status to the GitHub retry module. A direct invocation invokes main once. Imports expose the runner without command effects. The ref lookup test exercises nonzero exits and checks stdout only after success.",
@@ -588,6 +593,11 @@
     "digest": "e0541f79b716685a2cec51b8",
     "reason": "CI reads back each pinned alias after npm, verified bin repair or a file race. Unknown roots, invalid metadata and denials stop setup. Only recognized registry responses and local contention get short retries, with a separate network deadline. Cancelled installs stop.",
     "test": "tests/network-window-4419.test.mjs"
+  },
+  "scripts/preload-dind-isolation-image.mjs": {
+    "digest": "1205a05842e9936323cd70d7",
+    "reason": "Host inspection must identify an absent image before any pull. Refuse malformed or denied lookups, copy a stale tag via positional arguments to the resolved container ID, require both pipeline exits and reread both stores. A failed stream may have committed. Inspect before rerunning.",
+    "test": "tests/issue-4461-image-maintenance.test.mjs"
   },
   "scripts/publish-custom-codex.sh": {
     "digest": "9dfba96ce6dcdc2469388727",

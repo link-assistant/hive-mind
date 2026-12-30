@@ -12,16 +12,16 @@
  *   node scripts/free-disk-space.mjs
  */
 
-import { execSync } from 'child_process';
+import { execFileSync } from 'node:child_process';
 
 /**
- * Execute a shell command and return the output
+ * Execute a command and stream its diagnostics
  * @param {string} command - The command to execute
- * @returns {string} - The command output
+ * @param {...string} args - Command arguments
  */
-function exec(command) {
+function exec(command, ...args) {
   try {
-    return execSync(command, { encoding: 'utf-8', stdio: 'inherit' });
+    return execFileSync(command, args, { encoding: 'utf-8', stdio: 'inherit' });
   } catch (error) {
     console.error(`Error executing command: ${command}`);
     throw error;
@@ -34,7 +34,7 @@ function exec(command) {
  */
 function showDiskSpace(label) {
   console.log(`\n${label}:`);
-  exec('df -h /');
+  exec('df', '-h', '/');
 }
 
 /**
@@ -49,11 +49,13 @@ function freeDiskSpace() {
   // Remove large pre-installed packages that we don't need
   const packagesToRemove = ['/usr/share/dotnet', '/usr/local/lib/android', '/opt/ghc', '/opt/hostedtoolcache/CodeQL'];
 
+  let incomplete = false;
   for (const packagePath of packagesToRemove) {
     try {
       console.log(`Removing ${packagePath}...`);
-      exec(`sudo rm -rf ${packagePath}`);
+      exec('sudo', '-n', 'rm', '-rf', '--', packagePath);
     } catch {
+      incomplete = true;
       console.warn(`Warning: Could not remove ${packagePath}`);
     }
   }
@@ -61,15 +63,17 @@ function freeDiskSpace() {
   // Prune unused Docker images
   try {
     console.log('Pruning unused Docker images...');
-    exec('sudo docker image prune --all --force');
+    exec('sudo', '-n', 'docker', 'image', 'prune', '--all', '--force');
   } catch {
+    incomplete = true;
     console.warn('Warning: Could not prune Docker images');
   }
 
   // Show disk space after cleanup
   showDiskSpace('Disk space after cleanup');
 
-  console.log('\nDisk space cleanup completed successfully');
+  if (incomplete) console.warn('Partial cleanup. Check available disk space above before building.');
+  else console.log('\nDisk space cleanup completed successfully');
 }
 
 // Run the cleanup

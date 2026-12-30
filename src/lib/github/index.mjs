@@ -610,6 +610,18 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
   const sessionEndFooter = isUsageLimit && isAutoResumeEnabled ? '' : buildSessionEndFooter({ monitoringContinues });
   const targetName = targetType === 'pr' ? 'Pull Request' : 'Issue';
   let uploadPhaseEntered = false;
+  async function sampleUpload(phase, label) {
+    try {
+      await recordResources({ phase, log, label });
+    } catch {
+      // A diagnostic sink can itself fail, including the logger used for samples.
+      try {
+        await log(`  Resource sample unavailable for ${phase}`, { verbose: true });
+      } catch {
+        // Keep the upload receipt authoritative when both diagnostics fail.
+      }
+    }
+  }
   // Issue #2301: every path that leaves the pull request without the log says so there, instead of posting nothing.
   const failureAction = normalizeFailureActionSection(failureActionSection ?? buildIssueFailureActionSection(targetType));
   const failureReport = { logSizeBytes: 0, isPublic: false, attempts: null, failureAction: errorMessage ? failureAction : '' };
@@ -645,7 +657,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
     // heap climbing against its own limit instead of guessing from a machine
     // that still had 10 GB of RAM free.
     uploadPhaseEntered = true;
-    await recordResources({ phase: RESOURCE_PHASE_LOG_UPLOAD_START, log, label: `log upload start, ${formatLogSizeForHumans(logStats.size)} log` });
+    await sampleUpload(RESOURCE_PHASE_LOG_UPLOAD_START, `log upload start, ${formatLogSizeForHumans(logStats.size)} log`);
     // Issue #1173: gh-upload-log handles large files; skip inline comment for files > fileMaxSize
     const useLargeFileMode = logStats.size > githubLimits.fileMaxSize;
     if (useLargeFileMode && verbose) {
@@ -934,13 +946,7 @@ ${sessionEndFooter}`;
     // Issue #2189: the closing sample must run on every exit path, including the
     // failure ones — an upload that died half way through is exactly the case
     // whose memory profile we need.
-    if (uploadPhaseEntered) {
-      try {
-        await recordResources({ phase: RESOURCE_PHASE_LOG_UPLOAD_END, log, label: 'log upload end' });
-      } catch {
-        /* telemetry must never change the outcome of the upload */
-      }
-    }
+    if (uploadPhaseEntered) await sampleUpload(RESOURCE_PHASE_LOG_UPLOAD_END, 'log upload end');
   }
 }
 /**

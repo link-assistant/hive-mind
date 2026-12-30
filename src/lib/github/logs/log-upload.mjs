@@ -519,7 +519,7 @@ const runUploadWithRetries = async ({ commandArgs, runUpload, sleep, delaysMs, l
       if (parsed.url && !/^🔗\s/mu.test(uploadResult.stderr?.toString() || '')) return { ok: true, parsed, output, attempts: attempt };
       return uncertain('gh-upload-log exited 0 without a valid log receipt.');
     }
-    await log('  ⚠️  gh-upload-log failed (' + label + ', attempt ' + attempt + '/' + maxAttempts + '): ' + summarizeUploadFailure(output));
+    await log(`  ⚠️  gh-upload-log failed (${label}, attempt ${attempt}/${maxAttempts}): ${summarizeUploadFailure(output)}`, { level: 'warning' });
     if (uploadResult.signal || !Number.isInteger(uploadResult.code) || /^(?:🔗|📄)\s|connection reset|ECONNRESET|socket hang up|\bEOF\b|timed? ?out|ETIMEDOUT|(?:create gist|POST).*HTTP 5\d\d/im.test(output)) return uncertain(summarizeUploadFailure(output));
     const refusal = uploadResult.code !== 0 ? detectGhUploadLogSanitizerRefusal(output) : null;
     if (refusal) {

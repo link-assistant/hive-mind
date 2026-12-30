@@ -137,9 +137,18 @@ console.log('─'.repeat(60));
   const sigtermBlock = eh.slice(sigtermStart, eh.indexOf('process.on(', sigtermStart + 1));
   assert(sigtermBlock.includes('interruptFunction') && sigtermBlock.includes('interruptHandlerRan'), 'SIGTERM handler runs the interrupt (auto-commit) handler');
 
-  const sleep = await readFile(join(repoRoot, 'src', 'lib/runtime/interruptible-sleep.mjs'), 'utf-8');
-  assert(sleep.includes("process.on('SIGTERM', onInterrupt)"), 'interruptible-sleep resolves early on SIGTERM (idle/CI-wait stops immediately)');
-  assert(sleep.includes("process.on('SIGINT', onInterrupt)"), 'interruptible-sleep still resolves early on SIGINT');
+  const { interruptibleSleep } = await import('../src/lib/runtime/interruptible-sleep.mjs');
+  for (const signal of ['SIGTERM', 'SIGINT']) {
+    const before = process.listenerCount(signal);
+    const waits = [interruptibleSleep(3000), interruptibleSleep(3000)];
+    assert(process.listenerCount(signal) === before + 1, `concurrent waits share one ${signal} listener`);
+    process.emit(signal);
+    assert(
+      (await Promise.all(waits)).every(result => result.interrupted),
+      `${signal} interrupts every pending sleep`
+    );
+    assert(process.listenerCount(signal) === before, `${signal} listener is released`);
+  }
 
   const solveConfig = await readFile(join(repoRoot, 'src', 'lib/cli/solve/config.mjs'), 'utf-8');
   assert(/'do-not-shutdown-in-the-middle-of-working-session':\s*\{[\s\S]*?default:\s*false/.test(solveConfig), 'solve defines the option with default false (standalone behavior unchanged)');

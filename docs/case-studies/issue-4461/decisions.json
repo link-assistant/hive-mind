@@ -2927,8 +2927,8 @@
     "test": "tests/issue-4461-hive-evidence.test.mjs"
   },
   "src/lib/github/index.mjs": {
-    "digest": "a054f0f630e95237c4348887",
-    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports. Suppress repeat publication on an uncertain receipt across multiple pending log targets. Report lack of evidence even when the uploader exited zero. Capture the host, work generation and usage before the first await. Share simultaneous requests and require a matching comment receipt or authenticated readback. A missing receipt cannot authorize another POST. Issue and PR views also reject interrupted, mismatched or malformed records before routing. Unknown visibility preserves work and supplies no publication evidence.",
+    "digest": "61363069bceb94b93123a417",
+    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports. Suppress repeat publication on an uncertain receipt across multiple pending log targets. Report lack of evidence even when the uploader exited zero. Capture the host, work generation and usage before the first await. Share simultaneous requests and require a matching comment receipt or authenticated readback. A missing receipt cannot authorize another POST. Issue and PR views also reject interrupted, mismatched or malformed records before routing. Unknown visibility preserves work and supplies no publication evidence. Failure of either upload memory sample, including its diagnostic logger, cannot stop publication or invalidate a verified receipt. The closing sample is still attempted on exit.",
     "test": "tests/issue-4461-attachment-coverage.test.mjs"
   },
   "src/lib/github/issue-branch.mjs": {
@@ -3002,8 +3002,8 @@
     "test": "tests/issue-4461-interrupt-evidence.test.mjs"
   },
   "src/lib/github/logs/log-upload.mjs": {
-    "digest": "080a0d7210448e85ba15d7b6",
-    "reason": "Sanitize before publication. Require the expected provider, path and snippet ID or one validated gh-upload-log stdout receipt. Suppress replay through split or branch fallback on timeout, signal, ambiguous response or lost acknowledgement. Kill the timed-out uploader. Retry incomplete part writes from the byte offset and stop on zero progress.",
+    "digest": "3fd6f199667db61a0ad358a8",
+    "reason": "Sanitize before publication. Require the expected provider, path and snippet ID or one validated gh-upload-log stdout receipt. Suppress replay through split or branch fallback on timeout, signal, ambiguous response or lost acknowledgement. Kill the timed-out uploader. Retry incomplete part writes from the byte offset and stop on zero progress. An unsuccessful upload attempt emits a summarized warning. Only exhausted or uncertain delivery is a final failure.",
     "test": "tests/issue-4461-upload-receipts.test.mjs"
   },
   "src/lib/github/logs/publication-policy.mjs": {

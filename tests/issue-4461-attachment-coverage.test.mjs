@@ -37,6 +37,20 @@ test('a completed upload only covers sessions finished when it started', async t
   assert.equal(global.aiSessionsAtLatestLogAttach, 2);
 });
 
+test('telemetry errors leave a verified upload intact and still attempt both samples', async t => {
+  let writes = 0;
+  const args = await target(t, body => ({ code: 0, stdout: JSON.stringify({ body, id: ++writes }) }));
+  const phases = [];
+  args.recordResources = ({ phase }) => {
+    phases.push(phase);
+    throw new Error('telemetry unavailable');
+  };
+  assert.equal(await attachLogToGitHub(args), true);
+  assert.equal(writes, 1);
+  assert.equal(phases.length, 2);
+  assert.notEqual(phases[0], phases[1]);
+});
+
 test('simultaneous uploads share a single comment and receipt', async t => {
   let calls = 0;
   const args = await target(t, body => ({ code: 0, stdout: JSON.stringify({ body, id: ++calls }) }));

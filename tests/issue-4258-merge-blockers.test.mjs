@@ -104,6 +104,7 @@ test('a Codacy action on the evaluated head is actionable, never a workflow appr
   assert.equal(result.ciStatus, 'failure', result.output);
   const blocker = result.blockers.find(item => item.type === 'ci_failure');
   assert.ok(blocker, result.output);
+  assert.ok(!result.calls.some(call => /actions\/runs\/\d+\/jobs/.test(call)), 'manual dispatches cannot supply PR billing evidence');
   assert.equal(blocker.checks[0].provider, 'codacy-production');
   assert.match(blocker.checks[0].title, /1 new issue/);
   assert.ok(blocker.checks[0].sha);

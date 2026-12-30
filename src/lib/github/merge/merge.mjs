@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { isOutOfBandRun } from '../../../ci-state/lib/states.mjs';
 import { ghJson, listRecords } from '../automation/actions.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { runnerCapacityDiagnostic, checkIdentity, checksForHead, statusesForHead, workflowInventory, workflowRunsForRef } from '../../../ci-state/lib/provider.mjs';
@@ -851,7 +852,8 @@ export async function checkForBillingLimitError(owner, repo, prNumber, verbose =
     if (prData?.errors || typeof sha !== 'string' || !/^[0-9a-f]{40}$/.test(sha) || (expectedSha !== null && sha !== expectedSha)) throw new Error('Unverified billing check head');
     const runs = listRecords(await ghJson(['api', `repos/${owner}/${repo}/actions/runs?head_sha=${sha}&per_page=100`, '--paginate', '--slurp']), 'workflow_runs');
     if (runs.some(run => run.head_sha !== sha)) throw new Error('Workflow does not match billing check head');
-    const runIds = runs.map(run => run.id);
+    // Unrelated dispatches and schedules cannot explain a PR failure.
+    const runIds = runs.filter(run => !isOutOfBandRun(run)).map(run => run.id);
     if (verbose) {
       console.log(`[VERBOSE] /merge: Found ${runIds.length} workflow runs for PR #${prNumber} at SHA ${sha.substring(0, 7)}`);
     }

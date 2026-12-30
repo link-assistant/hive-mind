@@ -131,3 +131,8 @@ The local test environment has no Docker socket or live deployment records. CI s
 ### Task control and continuation
 
 [Numbered verification for #4439](task-control.md) tracks both rounds of requirements, the three-provider regression and concurrent stop delivery.
+
+### Quota and repository maintenance
+
+- 892f3eb14. Three quota controls reproduced a late lease result, interference with a different worker's poll time and unsafe diagnostics. The focused set passed 30 checks. `issue-4446-recheck.test.mjs` uses a real manager subprocess and simulated Docker responses. It rejects stale, replaced and non-Codex workers. A provider-side subscription change and live worker activity after refresh remain unverified.
+- [Dependency CI for #4457](../../../4457/pulls/4462/README.md) and [maintenance for #4458](../../../4458/pulls/4462/README.md) passed 69 focused checks together at 805e90e5a. GitHub mutations were simulated.

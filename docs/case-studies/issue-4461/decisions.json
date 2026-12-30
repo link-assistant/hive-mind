@@ -608,6 +608,11 @@
     "reason": "Release probes preserve denial and throttling separately. Validate nonempty issued credentials and manifest structure on HTTP 200. Only a same-registry upload cancellation receipt can confirm cleanup. Unknown cleanup stays a warning and an ambiguous upload acceptance cannot authorize another POST.",
     "test": "tests/release-preflight-2221.test.mjs"
   },
+  "scripts/lib/sales-script-diagram.mjs": {
+    "digest": "d12d7349bd629440403f3f9f",
+    "reason": "Reject unknown translations, wrong line counts and missing fallbacks at generation. PNG dimensions alone survive short writes. Check complete chunks, checksums, image data and final marker before accepting the header. The localized document suite also compares original bytes and manifest digests.",
+    "test": "tests/issue-4461-render-evidence.test.mjs"
+  },
   "scripts/lib/shell-lint.mjs": {
     "digest": "09bb6972924b0ba076f68ae4",
     "reason": "Inspect same-depth failure reports after an else. Require a failure command, recorded failure status or a comment with a nonempty reason. Printed commands, incidental assignments and nested exits do not establish assertion failure. This lint supplements the executed script checks.",
@@ -684,6 +689,11 @@
     "digest": "2112980aecd02c9bccd5b4fb",
     "reason": "Bound link GET retries for #2423 to explicit transient failures including interrupted bodies. Permanent errors stay final, aborts bound fetches, discarded bodies are cancelled and unknown report entries block recovery. Remove the extra pass when lychee retries failed connections and resolves throttled pages reliably under the same fixtures.",
     "test": "tests/issue-4461-link-evidence.test.mjs"
+  },
+  "scripts/render-sales-script-diagrams.mjs": {
+    "digest": "bc942f0d2eb93f58a2197214",
+    "reason": "Offline documentation tool. Only an absent browser candidate permits lookup fallback. Bound browser and font commands. Missing fonts, malformed or incomplete measurements, overflow or broken screenshots stop before renames. Stage beside the output and clean up in finally. Renames are atomic per file only. On interruption verify the published set against the manifest written last and regenerate before committing.",
+    "test": "tests/issue-4461-render-evidence.test.mjs"
   },
   "scripts/resolve-automation-token.mjs": {
     "digest": "eb25220c93cacb366a5f6470",

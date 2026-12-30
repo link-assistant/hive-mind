@@ -44,10 +44,10 @@ function findChrome() {
   if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
   for (const candidate of ['google-chrome', 'chromium', 'chromium-browser']) {
     try {
-      execFileSync('which', [candidate], { stdio: 'ignore' });
+      execFileSync('which', [candidate], { timeout: 5000, stdio: 'ignore' });
       return candidate;
-    } catch {
-      // try the next candidate
+    } catch (error) {
+      if (error.status !== 1) throw error;
     }
   }
   throw new Error('Chrome or Chromium not found; set CHROME_BIN');
@@ -55,13 +55,13 @@ function findChrome() {
 
 function assertFonts(language) {
   for (const family of REQUIRED_FONTS[language]) {
-    const found = execFileSync('fc-list', [`:family=${family}`, 'family'], { encoding: 'utf8' }).trim();
+    const found = execFileSync('fc-list', [`:family=${family}`, 'family'], { timeout: 10000, encoding: 'utf8' }).trim();
     if (!found) throw new Error(`Font "${family}" is required to render the ${language} sales script`);
   }
 }
 
 function chrome(binary, args) {
-  return execFileSync(binary, ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--mute-audio', ...args], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
+  return execFileSync(binary, ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--mute-audio', ...args], { timeout: 60000, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
 }
 
 const page = (svg, script = '') => `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;overflow:hidden}svg{display:block}</style></head><body>${svg}${script}</body></html>`;
@@ -91,7 +91,8 @@ document.body.appendChild(out);
 
 function measure(binary, workDir, language) {
   const file = path.join(workDir, `measure.${language}.html`);
-  writeFileSync(file, page(buildSalesScriptSvg(language, { fitMarkers: true }), MEASURE_SCRIPT));
+  const svg = buildSalesScriptSvg(language, { fitMarkers: true });
+  writeFileSync(file, page(svg, MEASURE_SCRIPT));
   const dom = chrome(binary, ['--virtual-time-budget=3000', '--dump-dom', pathToFileURL(file).href]);
   const match = dom.match(/<pre id="fit-result">([\s\S]*?)<\/pre>/);
   if (!match) throw new Error(`Could not measure the ${language} sales script`);
@@ -100,7 +101,12 @@ function measure(binary, workDir, language) {
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&');
-  return JSON.parse(decoded);
+  const result = JSON.parse(decoded);
+  const expected = svg.match(/ data-fit="/g)?.length;
+  if (!expected || !Array.isArray(result?.problems) || !Array.isArray(result.measured) || result.measured.length !== expected || result.measured.some(label => !label?.text || ![label.left, label.right, label.top, label.bottom].every(Number.isFinite) || label.right <= label.left || label.bottom <= label.top)) {
+    throw new Error(`Incomplete measurements for the ${language} sales script`);
+  }
+  return result;
 }
 
 function screenshot(binary, workDir, language, svg, target) {

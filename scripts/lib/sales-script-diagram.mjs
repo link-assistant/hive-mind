@@ -7,6 +7,8 @@
 // tests/test-sales-script-diagrams.mjs). Run scripts/render-sales-script-diagrams.mjs
 // to rewrite the SVG files and their 2400 × 2400 PNG renders.
 
+import { crc32 } from 'node:zlib';
+
 export const SALES_SCRIPT_LANGUAGES = ['en', 'zh', 'hi', 'ru'];
 export const SALES_SCRIPT_ASSET_DIR = 'docs/assets/sales-script';
 export const SALES_SCRIPT_ORIGINAL_SVG = 'docs/case-studies/issue-4236/evidence/sales-1200.svg';
@@ -297,5 +299,20 @@ export function readPngSize(buffer) {
   if (buffer.length < 24 || buffer.subarray(0, 8).toString('hex') !== signature || buffer.subarray(12, 16).toString('latin1') !== 'IHDR') {
     throw new Error('Not a PNG file');
   }
-  return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+  // IHDR survives many interrupted writes. Require intact chunks through
+  // the final IEND before making a new screenshot part of the manifest.
+  let hasData = false;
+  for (let offset = 8; offset + 12 <= buffer.length;) {
+    const size = buffer.readUInt32BE(offset);
+    const end = offset + 8 + size;
+    if (end + 4 > buffer.length || (offset === 8 && size !== 13) || crc32(buffer.subarray(offset + 4, end)) !== buffer.readUInt32BE(end)) break;
+    const type = buffer.toString('latin1', offset + 4, offset + 8);
+    if (type === 'IDAT' && size) hasData = true;
+    if (type === 'IEND') {
+      if (!hasData || size || end + 4 !== buffer.length) break;
+      return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+    }
+    offset = end + 4;
+  }
+  throw new Error('Incomplete or corrupt PNG');
 }

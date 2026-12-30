@@ -81,3 +81,8 @@ The local test environment has no Docker socket or live deployment records. CI s
 |20bb89c83, da44bd39c, b8a96218b|Admission failed to acknowledge before remote checks. A late handler lost its lease and multiple targets reused one receipt. 95 checks passed including late ownership, batch recovery, admission, cancellation and command routing.|
 |14972cf2f, 6ec07b0bb|[Host recovery](../../../../../docs/case-studies/issue-3533/README.md) reproduced three diagnosis errors in the controller and manager. 109 checks passed including host shutdown, missing journal, daemon restart, old child OOM, restored sessions and operator stop. No live reboot performed.|
 |1eb269479, 9c7a6f753|[Codex evidence](../../../../../docs/case-studies/issue-3723/README.md) reproduced advice about unobserved builds and missing telemetry data. 34 checks passed including RSS, stale counters, worker sanitization, split records, links and CLI replay. Public uploads were mocked.|
+
+### Container preflight and Docker regression checks
+
+- #2838 reproduced inflated preflight headroom and missing standalone container guidance. Commit 67b11c0c0 uses the smaller of host availability and cgroup headroom. Two GiB per worker is advisory. The worker count remains operator controlled. The budget, task-memory, adapter and Codex exit suites passed 48 checks.
+- [CI run 52638418773](https://github.com/link-assistant/hive-mind/actions/runs/52638418773) on 20bb89c83 failed at log lines 56533–56553 and 63249–63315. Both failed locally. Reusing the resolved launcher removed the duplicate lookup. The delayed pull fixture now returns a successful empty Docker inventory, since an unavailable inventory must block dispatch. All 21 checks in the two test files passed with unchanged deadlines.

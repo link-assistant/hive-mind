@@ -134,6 +134,11 @@
     "reason": "Ignore disappearing proc entries and stop overlapping optional samples. Record RSS and process names without arguments.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
   },
+  "src/lib/cli/start-command-cli.mjs": {
+    "digest": "a7c43df5b1cc8d628c2e596d",
+    "reason": "Probe the resolved launcher used by the task once, preserving the conservative unknown-version fallback and independent lookups for other callers.",
+    "test": "tests/issue-3785-mount-namespace.test.mjs"
+  },
   "src/lib/cli/tasks/failure-signature.mjs": {
     "digest": "ba61476f0aef0c4afef1fb4b",
     "reason": "Prefer independent host and daemon evidence over sticky memory flags in task failure groups.",

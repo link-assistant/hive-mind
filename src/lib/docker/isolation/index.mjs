@@ -578,7 +578,7 @@ export async function executeWithIsolation(command, args, options = {}) {
   };
   try {
     if (backend === 'docker') {
-      dockerStart = await prepareDockerIsolationStart(command, args, { ...effectiveOptions, supportsLabels: /^(?:[1-9]\d*\.|0\.(?:3[7-9]|[4-9]\d|\d{3,})\.)/.test(await getStartCommandVersion({ verbose })), sessionId, setupToken, routerGrant, useRouter: Boolean(router), routerToken: router?.token ?? null, imageProvenance, resolveMountSources: resolveDockerIsolationMountSources });
+      dockerStart = await prepareDockerIsolationStart(command, args, { ...effectiveOptions, supportsLabels: /^(?:[1-9]\d*\.|0\.(?:3[7-9]|[4-9]\d|\d{3,})\.)/.test(await getStartCommandVersion({ verbose, binary: binPath })), sessionId, setupToken, routerGrant, useRouter: Boolean(router), routerToken: router?.token ?? null, imageProvenance, resolveMountSources: resolveDockerIsolationMountSources });
       startCommandArgs = dockerStart.startArgs;
     } else {
       startCommandArgs = await buildStartCommandArgs(command, args, { ...effectiveOptions, sessionId });

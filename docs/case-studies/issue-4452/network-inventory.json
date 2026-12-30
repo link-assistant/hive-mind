@@ -458,7 +458,7 @@
   "src/lib/docker/isolation/gate-control.mjs": "b0e02bb94642545e dependency=4 identity=1 image=8 process=8",
   "src/lib/docker/isolation/git-config.mjs": "ebcf132476284a2c dependency=5 identity=1 image=4 manager=1 process=2",
   "src/lib/docker/isolation/git-identity.mjs": "c31aa047c74f9fea dependency=1 hosting=2 identity=1 image=3",
-  "src/lib/docker/isolation/index.mjs": "8e0a550195e07db1 agent=3 attachment=5 dependency=6 git=1 hosting=2 http=1 identity=38 image=117 package=1 process=8",
+  "src/lib/docker/isolation/index.mjs": "8f1963e9352d682d agent=3 attachment=5 dependency=6 git=1 hosting=2 http=1 identity=38 image=117 package=1 process=8",
   "src/lib/docker/isolation/inventory.mjs": "9317b09e6eeda99f image=16",
   "src/lib/docker/isolation/launch-cleanup.mjs": "cb9e199bdb4fa5bf image=2",
   "src/lib/docker/isolation/mounts.mjs": "4d87781daccb6718 dependency=3 hosting=2 identity=42 image=11",

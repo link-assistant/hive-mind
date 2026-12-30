@@ -84,12 +84,13 @@ export function parseStartCommandVersion(output) {
  *
  * @param {Object} [options]
  * @param {boolean} [options.verbose]
+ * @param {string} [options.binary] Already resolved launcher path for this task.
  * @returns {Promise<string|null>}
  */
-export async function getStartCommandVersion({ verbose = false } = {}) {
+export async function getStartCommandVersion({ verbose = false, binary } = {}) {
   if (!startCommandVersionPromise) {
     startCommandVersionPromise = (async () => {
-      const binPath = await findStartCommandBinary();
+      const binPath = binary ?? (await findStartCommandBinary());
       if (!binPath) return null;
       const { execFile } = await import('node:child_process');
       const stdout = await new Promise(resolve => {

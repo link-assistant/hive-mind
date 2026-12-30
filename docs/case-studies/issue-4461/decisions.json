@@ -114,12 +114,13 @@
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "Dockerfile.dind": {
-    "digest": "497c4d1a70878338323f7164",
+    "digest": "9285b46514505482f849105c",
     "upstream": "https://github.com/link-foundation/box/issues/133",
-    "affected": "box-dind snapshots with stale pid files",
-    "reason": "Use the reviewed stock Qwen release. Only remove stale daemon PID records before boot, with the separate dind-stale-pid-cleanup-3214 regression. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.1 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release.",
+    "affected": "Older box-dind snapshots without PR 134 and standalone containerd PID files",
+    "reason": "Use the reviewed stock Qwen release. Only remove stale daemon PID records before boot, with the separate dind-stale-pid-cleanup-3214 regression. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.1 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Delegate the two managed PID files to the installed Box entrypoint when its upstream fix is present. Retain scoped compatibility cleanup for older bases and standalone containerd.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs",
-    "removeWhen": "Verify the pinned base restarts a committed snapshot unaided and preserves live owners."
+    "removeWhen": "Retire older custom bases and verify both restart and snapshot recovery for standalone as well as managed records without the wrapper.",
+    "fixed": "https://github.com/link-foundation/box/blob/v2.10.7/ubuntu/24.04/dind/dind-entrypoint.sh#L372-L391"
   },
   "Dockerfile.e2e": {
     "digest": "01e5740382e487b57d875a15",
@@ -237,6 +238,11 @@
     "reason": "Resolve indirect and dynamic local imports. Unresolved executable imports and a failed traversal must block the scan.",
     "test": "tests/bot-import-closure-3206.test.mjs"
   },
+  "scripts/check-bot-state-with-link-cli.sh": {
+    "digest": "c84e39b94be573e5494e22d7",
+    "reason": "The bot-state job takes the Dockerfile pin, installs the locked CLI with the shared installer and requires that executable during serial checkpoint tests. Fail immediately on install, coverage or test errors.",
+    "test": "tests/ci-locks-4301.test.mjs"
+  },
   "scripts/check-github-retry-shell.mjs": {
     "digest": "e624afe3cce0c544aa344216",
     "reason": "Shell and workflow scans reject bare remote calls and preserve source line numbers. A reasoned probe exception covers only its own command line. Command enumeration or source read errors propagate to CI. The fake CLI verifies transient retry and separate stdout and stderr.",
@@ -269,12 +275,22 @@
     "test": "tests/upstream-agents.mjs"
   },
   "scripts/dind/clear-stale-dind-pids.sh": {
-    "digest": "e03ceb78ae313e3b5dddd4b4",
+    "digest": "9f822958ae6b66d95c1c4386",
     "upstream": "https://github.com/link-foundation/box/issues/133",
-    "affected": "box-dind snapshots with stale pid files",
-    "reason": "Only remove stale daemon PID records before boot.",
+    "affected": "Older box-dind snapshots without PR 134 and standalone containerd PID files",
+    "reason": "Only remove stale daemon PID records before boot. Box 2.10.7 includes PR 134. Delegate managed paths when present. In the remaining cases preserve linked or changing files and unknown live owners. Redact malformed PID values and warn when cleanup cannot be verified.",
     "test": "tests/dind-stale-pid-cleanup-3214.test.mjs",
-    "removeWhen": "Verify the pinned base restarts a committed snapshot unaided and preserves live owners."
+    "removeWhen": "Retire older custom bases and verify both restart and snapshot recovery for standalone as well as managed records without the wrapper.",
+    "fixed": "https://github.com/link-foundation/box/blob/v2.10.7/ubuntu/24.04/dind/dind-entrypoint.sh#L372-L391"
+  },
+  "scripts/dind/hive-mind-dind-entrypoint.sh": {
+    "digest": "700dfb386cf5ffb52addd38d",
+    "reason": "Skip cleanup for daemonless clients. Otherwise root or scoped noninteractive sudo attempts legacy PID cleanup before the base entrypoint. Warn on unavailable cleanup and let the daemon readiness probe verify the outcome.",
+    "test": "tests/dind-stale-pid-cleanup-3214.test.mjs",
+    "upstream": "https://github.com/link-foundation/box/issues/133",
+    "affected": "Older box-dind snapshots without PR 134 and standalone containerd PID files",
+    "fixed": "https://github.com/link-foundation/box/blob/v2.10.7/ubuntu/24.04/dind/dind-entrypoint.sh#L372-L391",
+    "removeWhen": "Retire older custom bases and verify both restart and snapshot recovery for standalone as well as managed records without the wrapper."
   },
   "scripts/docker-pr-build.sh": {
     "digest": "0420493a10e38e8d8efd83d1",
@@ -302,6 +318,16 @@
     "reason": "Reject a mismatched executable and unsupported split Gemini storage before running tool data probes.",
     "test": "tests/issue-4461-image-command.test.mjs"
   },
+  "scripts/install-image-crate.sh": {
+    "digest": "fbbd77716b04f260330f770f",
+    "reason": "CI uses the published lock except for three historical yanked dependencies in Formal AI 0.358.1 and 0.359.9 and link-cli 3.6.2. Require known archive and repaired lock hashes. Stop on mismatches or Cargo failure. Remove these exceptions when those image overrides retire. New releases bypass repair.",
+    "test": "tests/ci-locks-4301.test.mjs"
+  },
+  "scripts/install-image-formal-ai-ocr.sh": {
+    "digest": "e416792e4ffd3cde93fac978",
+    "reason": "Reuse both installed OCR languages only after a successful language listing. Missing or unreadable data triggers the signed Ubuntu install including additional requested packages. Preserve transaction errors before cleanup.",
+    "test": "tests/ci-apt-4350.test.mjs"
+  },
   "scripts/install-image-package.sh": {
     "digest": "0b06b1164afd2f14153d92a9",
     "reason": "Abort installation if an executable is bundled or the native distribution differs from the pinned Codex package.",
@@ -311,6 +337,16 @@
     "digest": "8ceeb13c06c8ef79b9d78a53",
     "reason": "Abort installation if an executable is bundled or the native distribution differs from the pinned Codex package.",
     "test": "tests/upstream-agents.mjs"
+  },
+  "scripts/install-image-ubuntu.sh": {
+    "digest": "6ed6eb5596945149824f2944",
+    "reason": "Build only with signed Ubuntu sources. Apt retries downloads three times. Refuse partial metadata and propagate update or install failure before the next image step.",
+    "test": "tests/ci-apt-4350.test.mjs"
+  },
+  "scripts/lib/docker-pr-daemon-ready.mjs": {
+    "digest": "113d1d2d181c41003ee14c47",
+    "reason": "CI verifies client and server version output separately. A missing or malformed client stops immediately. Retry failed read-only daemon startup probes within the minute budget. Invalid replies or deadline exhaustion stop the gate with no raw exec output.",
+    "test": "tests/issue-3785-host-docker-client.test.mjs"
   },
   "scripts/lib/model-catalogue-freshness.mjs": {
     "digest": "8a69c1f844833891eb7a8250",
@@ -383,6 +419,11 @@
     "digest": "4bc118b1713210e78027197b",
     "reason": "CI checks a fresh root or the isolated daemon with strict shell exits. The probe asserts one supervisor and advancing workers across activation and rollback. Compare PID, start and restart counts after the replay and remove only the disposable root. SSH requires an unprivileged runner with sshd.",
     "test": "experiments/issue-4452-container.mjs"
+  },
+  "scripts/verify-dind-exec-defaults.sh": {
+    "digest": "89752a6726d2513bba0c3aee",
+    "reason": "A privileged CI rehearsal checks exec identity, home, daemon, tools, restart and snapshot recovery with a reused PID. Poll a finite number of times and require a cleanup record. Release only confirmed full IDs. Propagate cleanup failures without preemptively deleting named containers.",
+    "test": "tests/dind-stale-pid-cleanup-3214.test.mjs"
   },
   "scripts/verify-mounted-codex-auth.mjs": {
     "digest": "532b865ba806001b2119ab8b",

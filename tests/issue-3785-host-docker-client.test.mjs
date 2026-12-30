@@ -46,6 +46,7 @@ test('a packaged client is checked before waiting for a starting daemon', { time
     docker: async args => {
       commands.push(args);
       if (args[3] === 'info' && attempts++ === 0) throw new Error('starting');
+      return { stdout: args[3] === 'info' ? '29.10.2\n' : 'Docker version 29.10.2, build 123' };
     },
   });
   assert.deepEqual(commands, [
@@ -53,4 +54,12 @@ test('a packaged client is checked before waiting for a starting daemon', { time
     ['exec', 'synthetic', 'docker', 'info', '--format', '{{.ServerVersion}}'],
     ['exec', 'synthetic', 'docker', 'info', '--format', '{{.ServerVersion}}'],
   ]);
+});
+
+test('empty or invalid Docker version output cannot certify a ready daemon', async () => {
+  for (const mode of ['client', 'daemon']) {
+    const { waitForPackagedDockerDaemon } = await import('../scripts/lib/docker-pr-daemon-ready.mjs');
+    const docker = async args => ({ stdout: args[3] === 'info' ? 'private-canary' : mode === 'client' ? '' : 'Docker version 29.1.0, build 123' });
+    await assert.rejects(waitForPackagedDockerDaemon({ docker, name: 'fixture', variant: 'nested' }), error => /Docker/.test(error.message) && !/private-canary/.test(error.message));
+  }
 });

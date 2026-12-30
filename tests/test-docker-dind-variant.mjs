@@ -96,7 +96,7 @@ const dockerPrVerifyContainers = await read('scripts/docker-pr-verify-containers
 assertIncludes(dockerPrVerifyContainers, 'docker run --rm --privileged', 'scripts/docker-pr-verify-containers.sh');
 assertIncludes(dockerPrVerifyContainers, 'bash scripts/verify-dind-exec-defaults.sh "${DIND_IMAGE_NAME}:test"', 'scripts/docker-pr-verify-containers.sh');
 
-assertIncludes(verifyDindExecDefaults, 'container_name="hive-mind-dind-verify"', 'scripts/verify-dind-exec-defaults.sh');
+assertIncludes(verifyDindExecDefaults, 'created=$(docker run -d --privileged "$image" sleep infinity)', 'scripts/verify-dind-exec-defaults.sh');
 assertIncludes(verifyDindExecDefaults, 'docker exec "$container_name" whoami', 'scripts/verify-dind-exec-defaults.sh');
 assertIncludes(verifyDindExecDefaults, 'docker exec "$container_name" bash -lc \'echo $HOME\'', 'scripts/verify-dind-exec-defaults.sh');
 assertIncludes(verifyDindExecDefaults, 'docker exec "$container_name" docker ps', 'scripts/verify-dind-exec-defaults.sh');

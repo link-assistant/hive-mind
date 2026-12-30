@@ -13,7 +13,8 @@
 # name (/proc/<pid>/comm). The image runs this as root before box-dind's
 # entrypoint starts dockerd; see scripts/dind/hive-mind-dind-entrypoint.sh.
 #
-# Workaround until box-dind's own entrypoint clears them:
+# Workaround for older bases and standalone containerd. Box PR 134
+# handles dockerd and its managed containerd in the current image.
 # https://github.com/link-foundation/box/issues/133
 #
 # HIVE_MIND_DIND_STATE_ROOT prefixes /var/run and /proc for tests.
@@ -24,17 +25,34 @@ clear_stale_pid_file() {
   pid_file="$1"
   expected="$2"
   path="${state_root}${pid_file}"
+  if [ -L "$path" ]; then
+    echo "[hive-mind-dind] WARN: refusing linked ${pid_file}" >&2
+    return 0
+  fi
   [ -f "$path" ] || return 0
 
-  pid="$(tr -d '[:space:]' <"$path" 2>/dev/null)" || pid=""
+  before=$(stat -c '%d:%i:%s:%y:%z' "$path") || return 1
+  if ! pid=$(head -c 32 "$path"); then
+    echo "[hive-mind-dind] WARN: cannot read ${pid_file}" >&2
+    return 1
+  fi
   case "$pid" in
-    '' | *[!0-9]*) ;;
+    '' | *[!0-9]*) pid= ;;
     *)
-      comm="$(cat "${state_root}/proc/${pid}/comm" 2>/dev/null)" || comm=""
-      [ "$comm" = "$expected" ] && return 0
+      if [ -d "${state_root}/proc/${pid}" ]; then
+        if ! comm=$(cat "${state_root}/proc/${pid}/comm" 2>/dev/null) || [ -z "$comm" ]; then
+          echo "[hive-mind-dind] WARN: cannot verify owner of ${pid_file}" >&2
+          return 1
+        fi
+        [ "$comm" = "$expected" ] && return 0
+      fi
       ;;
   esac
 
+  if [ "$before" != "$(stat -c '%d:%i:%s:%y:%z' "$path")" ]; then
+    echo "[hive-mind-dind] WARN: ${pid_file} changed during cleanup" >&2
+    return 1
+  fi
   if rm -f "$path"; then
     echo "[hive-mind-dind] removed stale ${pid_file} (pid ${pid:-none} is not a running ${expected})"
   else
@@ -42,7 +60,15 @@ clear_stale_pid_file() {
   fi
 }
 
-clear_stale_pid_file /var/run/docker.pid dockerd
-clear_stale_pid_file /var/run/docker/containerd/containerd.pid containerd
+# Custom bases can predate the upstream fix. Check the entrypoint actually
+# installed, including the call site, rather than inferring it from a tag.
+entry="${state_root}/usr/local/bin/dind-entrypoint.sh"
+if ! { [ -f "$entry" ] &&
+  grep -Eq '^[[:space:]]*clear_stale_pid_files$' "$entry" &&
+  grep -Fq 'remove_stale_pid_file "$DIND_DOCKERD_PID_FILE" dockerd' "$entry" &&
+  grep -Fq 'remove_stale_pid_file "$DIND_CONTAINERD_PID_FILE" containerd' "$entry"; }; then
+  clear_stale_pid_file /var/run/docker.pid dockerd
+  clear_stale_pid_file /var/run/docker/containerd/containerd.pid containerd
+fi
 clear_stale_pid_file /var/run/containerd/containerd.pid containerd
 exit 0

@@ -204,3 +204,69 @@ test('changes to the in-image dind scripts trigger the Docker build checks', () 
   assert.ok(dockerPattern.test('scripts/detect-code-changes.mjs'));
   assert.ok(!dockerPattern.test('scripts/unrelated-example.mjs'));
 });
+
+test('refuse ambiguous owners and keep malformed PID contents private', t => {
+  const root = makeRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  writeFile(root, PID_FILES.docker, '25');
+  fs.mkdirSync(path.join(root, 'proc/25/comm'), { recursive: true });
+  writeFile(root, PID_FILES.containerd, 'private-canary');
+  writeFile(root, 'data', 'private-canary');
+  fs.mkdirSync(path.dirname(path.join(root, PID_FILES.managedContainerd)), { recursive: true });
+  fs.symlinkSync(path.join(root, 'data'), path.join(root, PID_FILES.managedContainerd));
+  const result = runCleanup(root);
+  assert.equal(exists(root, PID_FILES.docker), true);
+  assert.equal(exists(root, PID_FILES.managedContainerd), true);
+  assert.equal(exists(root, PID_FILES.containerd), false);
+  assert.doesNotMatch(result.stderr + result.stdout, /private-canary/);
+  assert.match(result.stderr, /WARN/);
+});
+
+test('Box handles its own managed PID files while legacy standalone records are reconciled', t => {
+  const root = makeRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  writeFile(root, 'usr/local/bin/dind-entrypoint.sh', 'clear_stale_pid_files() {\n  remove_stale_pid_file "$DIND_DOCKERD_PID_FILE" dockerd\n  remove_stale_pid_file "$DIND_CONTAINERD_PID_FILE" containerd\n}\n  clear_stale_pid_files\n');
+  for (const relative of Object.values(PID_FILES)) writeFile(root, relative, '4242');
+  const result = runCleanup(root);
+  assert.equal(result.status, 0);
+  assert.equal(exists(root, PID_FILES.docker), true);
+  assert.equal(exists(root, PID_FILES.managedContainerd), true);
+  assert.equal(exists(root, PID_FILES.containerd), false);
+});
+
+test('DIND verification never deletes a pre-existing container when launch fails', t => {
+  const root = makeRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const bin = path.join(root, 'docker');
+  fs.writeFileSync(bin, '#!/bin/sh\necho "$1" >>"$CALLS"\nprintf "%064d\\n" 1\nexit 1\n', { mode: 0o700 });
+  const calls = path.join(root, 'calls');
+  const result = spawnSync('bash', ['scripts/verify-dind-exec-defaults.sh', 'fixture'], { env: { PATH: root + ':' + process.env.PATH, CALLS: calls } });
+  assert.notEqual(result.status, 0);
+  assert.equal(fs.readFileSync(calls, 'utf8'), 'run\n');
+});
+
+test('DIND restart and snapshot checks consume Box receipts and clean up only confirmed IDs', t => {
+  const root = makeRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const bin = path.join(root, 'docker');
+  fs.writeFileSync(
+    bin,
+    `#!/bin/sh
+case "$1" in
+ run) case "$*" in *sha256*) printf "%064d\\n" 2;; *) printf "%064d\\n" 1;; esac;;
+ commit) printf "sha256:%064d\\n" 3;;
+ exec) case "$3" in whoami) echo box;; bash) echo /home/box;; esac;;
+ logs) echo "[dind-entrypoint] Removed stale /var/run/docker.pid: no dockerd is running in this container";;
+ rm|rmi) echo "$*" >>"$CALLS";;
+ kill|start) exit 0;;
+ *) exit 1;;
+esac
+`,
+    { mode: 0o700 }
+  );
+  const calls = path.join(root, 'calls');
+  const result = spawnSync('bash', ['scripts/verify-dind-exec-defaults.sh', 'fixture'], { env: { PATH: root + ':' + process.env.PATH, CALLS: calls }, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  const id = n => String(n).padStart(64, '0');
+  assert.deepEqual(fs.readFileSync(calls, 'utf8').trim().split('\n'), ['rm -f ' + id(2), 'rm -f ' + id(1), 'rmi sha256:' + id(3)]);
+});

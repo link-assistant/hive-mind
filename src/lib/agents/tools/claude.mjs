@@ -219,6 +219,16 @@ const runTask = async (params, taskEnv) => {
   let incompleteTurnPrompt = null;
   // Issue #1834: resume before a fresh restart; preserve recovery caps across retries.
   const tryThinkingBlockRecovery = createThinkingBlockRecovery({ argv, tempDir, branchName, $, log });
+  const temporaryMcpFiles = new Set();
+  const cleanupMcpFiles = async () => {
+    for (const file of temporaryMcpFiles) {
+      try {
+        await fs.rm(file, { force: true });
+      } catch {
+        await log('⚠️ Claude temporary MCP configuration cleanup failed. Check the temporary directory.', { level: 'warning' });
+      }
+    }
+  };
   const executeWithRetry = async () => {
     const promptForAttempt = [prompt, baseBranchInterventionPrompt, incompleteTurnPrompt].filter(Boolean).join('\n\n');
     if (retryCount === 0) {
@@ -365,6 +375,7 @@ const runTask = async (params, taskEnv) => {
     const claudeWorkLanguage = await import('../../i18n/i18n.mjs').then(i18n => i18n.getWorkLocale?.() ?? null).catch(() => null);
     await ensureClaudeQuietConfig({ log, workLanguage: claudeWorkLanguage });
     const { mcpConfigPath, disallowedToolsList } = await resolveClaudeSessionToolFlags({ argv, log, fallbackBuildMcpConfigWithoutPlaywright: buildMcpConfigWithoutPlaywright, projectDir: tempDir });
+    if (mcpConfigPath) temporaryMcpFiles.add(mcpConfigPath);
     if (initialSessionId) claudeArgs += ' --session-id ' + initialSessionId;
     if (mcpConfigPath) claudeArgs += ` --strict-mcp-config --mcp-config "${mcpConfigPath}"`;
     const { args: repositoryPluginArgs } = await resolveRepositoryClaudePluginArgs({ projectDir: tempDir, log }); // Issue #3785: repository plugins, this session only
@@ -387,7 +398,10 @@ const runTask = async (params, taskEnv) => {
       ],
     });
     const preparedResult = await logPreparedToolCommand({ argv, fullCommand, log, formatAligned });
-    if (preparedResult) return preparedResult;
+    if (preparedResult) {
+      temporaryMcpFiles.delete(mcpConfigPath);
+      return preparedResult;
+    }
     try {
       const { thinkingBudget: resolvedThinkingBudget, thinkLevel, isNewVersion, maxBudget } = await resolveThinkingSettings({ ...argv, model: effectiveModel }, log);
       const { parsed: requestedSubSessionSize, contextWindowTokens: fetchedContextWindowTokens } = await resolveSubSessionSize({ rawValue: argv.subSessionSize, tool: 'claude', modelId: effectiveModel, fetchModelInfo, log });
@@ -1338,7 +1352,10 @@ const runTask = async (params, taskEnv) => {
       await finalizeAttemptInput().catch(() => {});
     }
   }; // End of executeWithRetry function
-  const claudeResult = (await executeWithRetry().finally(() => claudeAttribution.finalize({ branchName }))) || {}; // Start with retry logic; attribution is finalized on every path (issue #3279)
+  const claudeResult =
+    (await executeWithRetry()
+      .finally(cleanupMcpFiles)
+      .finally(() => claudeAttribution.finalize({ branchName }))) || {}; // Start with retry logic; attribution is finalized on every path (issue #3279)
   // Issue #2119, #3279: price by the model that answered (Formal AI: $0); a non-Anthropic model behind a non-Anthropic ANTHROPIC_BASE_URL loses Claude's Anthropic list price.
   const servedPricing = applyServedModelPricing({ tool: 'claude', model: argv.model, servedModels: Object.keys(claudeResult.resultModelUsage || {}), baseUrl: claudeBaseUrl, pricingInfo: claudeResult.pricingInfo ?? null, publicPricingEstimate: claudeResult.publicPricingEstimate ?? null, anthropicTotalCostUSD: claudeResult.anthropicTotalCostUSD ?? null, tokenUsage: claudeResult.streamTokenUsage ?? null, resultModelUsage: claudeResult.resultModelUsage ?? null });
   return { ...claudeResult, ...servedPricing };

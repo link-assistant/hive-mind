@@ -13,13 +13,14 @@
 import { routedAgentEnv } from '../../codex/agent-limit.mjs';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { constants, promises as fs } from 'node:fs';
+import fs from 'node:fs/promises';
+import { ToolProviderProjectionError, readRegularFileText } from '../../../config/regular-file.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createHash } from 'node:crypto';
-import { parseEnv, TextDecoder } from 'node:util';
+import { parseEnv } from 'node:util';
 import { parse as parseToml } from 'smol-toml';
 import { resolveClaudeConfigDirectory } from '../../claude/paths.mjs';
 import { CLAUDE_PROMPT_CACHE_DEFAULTS } from '../../claude/prompt-cache.mjs';
@@ -31,7 +32,6 @@ import modelsDevProviderEnv from '../../../../models/provider-env.mjs';
 import { detectOpenCodeV2, isOpenCodeV2, OPENCODE_CAPABILITY_FIELDS } from '../../opencode/task-config.mjs';
 
 const VALID_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
-const MAX_PROJECTED_BYTES = 1024 * 1024;
 const RESERVED_ENV_NAMES = new Set(['HOME', 'PATH', 'NODE_OPTIONS', 'RUST_LOG', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR', 'HIVE_MIND_CLAUDE_AUTH_IDENTITY', 'CODEX_HOME', 'CODEX_SQLITE_HOME', 'CODEX_AUTH_HOME', 'HIVE_MIND_CODEX_AUTH_IDENTITY', 'HIVE_MIND_CODEX_SPAWN_LIMIT', 'HIVE_MIND_CODEX_V2_THREAD_LIMIT', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'HIVE_MIND_USE_ROUTER', 'HIVE_MIND_ROUTER_TOKEN', 'HIVE_MIND_ROUTER_URL', 'HIVE_MIND_SHARED_TOOL_DATA', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'DYLD_INSERT_LIBRARIES']);
 
 const CLAUDE_PROVIDER_ENV_KEYS = new Set(['API_TIMEOUT_MS', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_CODE_SUBAGENT_MODEL']);
@@ -57,40 +57,7 @@ const isProviderEnvName = name => isAllowedEnvName(name) && !/^(?:OPENCODE|LINK_
 const geminiFamilyConfigDir = (tool, env, homeDir) => (tool === 'gemini' ? path.join(env.GEMINI_CLI_HOME || homeDir, '.gemini') : path.join(homeDir, '.qwen'));
 const xdgConfigNames = ['config.json', 'opencode.json', 'opencode.jsonc'];
 
-// Only messages constructed without operator config values or paths may use
-// this class. Launch diagnostics can appear in Telegram or a task report.
-export class ToolProviderProjectionError extends Error {
-  code = 'PROVIDER_CONFIG';
-}
-
-async function readRegularFileText(filePath, fsImpl = fs) {
-  let handle;
-  try {
-    handle = await fsImpl.open(filePath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-    try {
-      const info = await handle.stat();
-      if (!info.isFile() || !Number.isSafeInteger(info.size) || info.size < 0 || info.size > MAX_PROJECTED_BYTES) throw new ToolProviderProjectionError('Expected a regular provider file of at most 1 MiB.');
-      const buffer = Buffer.alloc(info.size + 1);
-      let offset = 0;
-      while (offset < buffer.length) {
-        const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, offset);
-        if (bytesRead === 0) break;
-        if (!Number.isSafeInteger(bytesRead) || bytesRead < 0 || bytesRead > buffer.length - offset) throw new ToolProviderProjectionError('Invalid provider file read.');
-        offset += bytesRead;
-      }
-      const after = await handle.stat();
-      if (offset !== info.size || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.ctimeMs !== info.ctimeMs) throw new ToolProviderProjectionError('Provider file changed during projection. Retry with stable settings.');
-      return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer.subarray(0, offset));
-    } finally {
-      await handle.close();
-    }
-  } catch (error) {
-    if (!handle && error?.code === 'ENOENT') return null;
-    if (error instanceof ToolProviderProjectionError) throw error;
-    const reason = ['EACCES', 'EPERM', 'ELOOP', 'ENOTDIR', 'EIO', 'EMFILE', 'ERR_ENCODING_INVALID_ENCODED_DATA'].includes(error?.code) ? error.code : 'read failed';
-    throw new ToolProviderProjectionError(`Cannot read or close provider file (${reason}). Check access and encoding.`);
-  }
-}
+export { ToolProviderProjectionError };
 
 function parseSettings(text, allowComments = true) {
   if (text === null) throw new ToolProviderProjectionError('The selected provider configuration is missing.');

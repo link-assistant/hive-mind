@@ -1,5 +1,9 @@
 #!/usr/bin/env node
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { buildFilteredMcpConfig } from '../prompts/useless-tools.mjs';
 import { playwrightMcpOptions } from './mcp-options.mjs';
+import { readRegularFileText } from '../config/regular-file.mjs';
 import { parseConfigContent } from '../config/json-config.mjs';
 import { locateNativeCommand } from '../agents/native/native-agent-command.mjs';
 import { ensureUseM } from '../runtime/modules/use-m-bootstrap.mjs';
@@ -42,8 +46,9 @@ export const hasConnectedPlaywrightMcpServer = output => {
 export const PLAYWRIGHT_MCP_LIST_TIMEOUT_SECONDS_DEFAULT = 30;
 
 export const getPlaywrightMcpListTimeoutSeconds = (env = process.env) => {
-  const parsed = Number.parseInt(env?.PLAYWRIGHT_MCP_PREFLIGHT_TIMEOUT_SECONDS ?? '', 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : PLAYWRIGHT_MCP_LIST_TIMEOUT_SECONDS_DEFAULT;
+  const raw = env?.PLAYWRIGHT_MCP_PREFLIGHT_TIMEOUT_SECONDS;
+  const parsed = /^[0-9]+$/.test(raw) ? Number(raw) : 0;
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : PLAYWRIGHT_MCP_LIST_TIMEOUT_SECONDS_DEFAULT;
 };
 
 const diagLog =
@@ -51,6 +56,8 @@ const diagLog =
   async message => {
     if (log) await log(message, opts);
   };
+
+export const hasInstalledMcpPackage = result => isCommandResultSuccess(result) && /@playwright\/mcp@\d+\./u.test(result.stdout?.toString() || '');
 
 export const checkPlaywrightMcpPackageAvailability = async ({ log } = {}) => {
   const diag = diagLog(log);
@@ -62,11 +69,11 @@ export const checkPlaywrightMcpPackageAvailability = async ({ log } = {}) => {
       return true;
     }
     const npmResult = await $`timeout ${timeoutSeconds} npm ls -g @playwright/mcp 2>&1`.catch(() => null);
-    const available = getCommandResultOutput(npmResult).includes('@playwright/mcp');
+    const available = hasInstalledMcpPackage(npmResult);
     await diag(`🎭 @playwright/mcp global package ${available ? 'is installed' : 'was not found'}`);
     return available;
-  } catch (error) {
-    await diag(`⚠️  @playwright/mcp package availability check threw: ${error.message}`);
+  } catch {
+    await diag('⚠️  @playwright/mcp package availability could not be verified.');
     return false;
   }
 };
@@ -78,7 +85,7 @@ export const ensureConnectedPlaywrightMcpServer = async ({ list, add, hasPackage
     const code = getCommandResultCode(result);
     const output = getCommandResultOutput(result);
     const rows = getPlaywrightMcpListRows(output);
-    await diag(`🎭 Playwright MCP probe: 'mcp list' exit=${code === null ? 'timeout/none' : code}, playwright rows=${rows.length}${rows.length ? ` [${rows.join(' | ')}]` : ''}`);
+    await diag(`🎭 Playwright MCP probe: 'mcp list' exit=${code === null ? 'timeout/none' : code}, playwright rows=${rows.length}`);
 
     // Inconclusive probe: the `mcp list` command itself failed (timed out,
     // crashed, or its binary is missing). That tells us NOTHING about whether
@@ -113,13 +120,14 @@ export const ensureConnectedPlaywrightMcpServer = async ({ list, add, hasPackage
       return false;
     }
     await diag('🎭 No Playwright MCP registration found; registering the default server...');
-    await add().catch(() => null);
+    const registration = await add().catch(() => null);
+    if (!isCommandResultSuccess(registration)) await diag('⚠️  Registration was not acknowledged. Checking the server list before proceeding.');
     const retryResult = await list().catch(() => null);
     const connected = isCommandResultSuccess(retryResult) && hasConnectedPlaywrightMcpServer(getCommandResultOutput(retryResult));
     await diag(`🎭 Playwright MCP registration ${connected ? 'succeeded and is now connected' : 'did not report connected after add'}`);
     return connected;
-  } catch (error) {
-    await diag(`⚠️  Playwright MCP preflight probe threw: ${error.message}`);
+  } catch {
+    await diag('⚠️  Playwright MCP preflight probe failed. Check the installed provider.');
     return false;
   }
 };
@@ -127,14 +135,14 @@ export const ensureConnectedPlaywrightMcpServer = async ({ list, add, hasPackage
 export const ensureClaudePlaywrightMcpServer = async ({ log } = {}) =>
   ensureConnectedPlaywrightMcpServer({
     list: () => $`timeout ${getPlaywrightMcpListTimeoutSeconds()} claude mcp list 2>&1`,
-    add: () => $`claude mcp add playwright -s user -- npx -y @playwright/mcp@latest ${playwrightMcpOptions()}`,
+    add: () => $`timeout ${getPlaywrightMcpListTimeoutSeconds()} claude mcp add playwright -s user -- npx -y @playwright/mcp@latest ${playwrightMcpOptions()}`,
     log,
   });
 
 export const ensureCodexPlaywrightMcpServer = async ({ log } = {}) =>
   ensureConnectedPlaywrightMcpServer({
     list: () => $`timeout ${getPlaywrightMcpListTimeoutSeconds()} codex mcp list 2>&1`,
-    add: () => $`codex mcp add playwright -- npx -y @playwright/mcp@latest ${playwrightMcpOptions()}`,
+    add: () => $`timeout ${getPlaywrightMcpListTimeoutSeconds()} codex mcp add playwright -- npx -y @playwright/mcp@latest ${playwrightMcpOptions()}`,
     log,
   });
 
@@ -176,8 +184,8 @@ export const ensureSolvePlaywrightMcpReady = async ({ argv = {}, log = async () 
       await log(`🎭 Playwright MCP ready for ${label}`, { verbose: true });
       return { ok: true, checkedTools: [tool], skipped: false };
     }
-  } catch (error) {
-    await log(`⚠️  Playwright MCP preflight check threw for ${label}: ${error.message}`, { verbose: true });
+  } catch {
+    await log(`⚠️  Playwright MCP preflight check failed for ${label}`, { verbose: true });
   }
 
   await log('', { level: 'error' });
@@ -208,25 +216,35 @@ export const parseCodexMcpServerNames = output =>
  * The legacy `log`-only call shape remains accepted for downstream callers.
  */
 export const getCodexPlaywrightMcpDisableConfigArgs = async (options = {}) => {
-  const { log, env = process.env } = typeof options === 'function' ? { log: options } : options || {};
+  const { log, env = process.env, codexPath = env.CODEX_PATH || 'codex', cwd = process.cwd() } = typeof options === 'function' ? { log: options } : options || {};
+  let names;
   try {
-    const result = await $({ env })`timeout 5 codex mcp list 2>&1`.catch(() => null);
-    if (!isCommandResultSuccess(result)) return [];
-    const names = parseCodexMcpServerNames(getCommandResultOutput(result)).filter(name => name.toLowerCase().includes('playwright'));
-    if (names.length === 0) {
-      if (log) await log('🎭 No Codex Playwright MCP server registration found to disable for this session', { verbose: true });
-      return [];
+    const { stdout } = await promisify(execFile)(codexPath, ['mcp', 'list'], { env, cwd, timeout: 5000, killSignal: 'SIGKILL' });
+    if (!stdout.trim()) throw new Error('Empty MCP inventory');
+    const rows = getPlaywrightMcpListRows(stdout).filter(row => !row.startsWith('Name '));
+    names = parseCodexMcpServerNames(rows.join('\n'));
+    if (names.length !== rows.length) throw new Error('Invalid MCP registration name');
+  } catch {
+    // Older clients may not support the inventory command. Never synthesize
+    // a server from the operator home when the task uses a different one.
+    if (log) await log('⚠️ Codex MCP listing failed. Checking the selected config.toml only. Verify project and managed registrations separately.', { level: 'warning' });
+    const home = env.CODEX_HOME || path.join(env.HOME || os.homedir(), '.codex');
+    const text = await readRegularFileText(path.resolve(cwd, home, 'config.toml'));
+    if (text === null) return [];
+    const { parse } = await import('smol-toml');
+    try {
+      const servers = parse(text, { maxDepth: 64, integersAsBigInt: 'asNeeded' }).mcp_servers ?? {};
+      if (!isPlainObject(servers)) throw new Error();
+      names = Object.entries(servers)
+        .filter(([name, server]) => /playwright/i.test(name) || /playwright/i.test([server?.command, ...(Array.isArray(server?.args) ? server.args : [])].join(' ')))
+        .map(([name]) => name);
+      if (names.some(name => !/^[A-Za-z0-9_-]+$/.test(name))) throw new Error();
+    } catch {
+      throw new Error('Cannot verify Codex Playwright registrations. Check the selected config.toml and Codex MCP listing.');
     }
-    if (log) {
-      await log(`🎭 Playwright MCP disabled for this Codex session via config override: ${names.join(', ')}`, {
-        verbose: true,
-      });
-    }
-    return names.flatMap(name => ['-c', `mcp_servers.${name}.enabled=false`]);
-  } catch (err) {
-    if (log) await log(`⚠️  Could not build Codex Playwright MCP disable override: ${err.message}`, { verbose: true });
-    return [];
   }
+  if (log) await log(`🎭 Codex Playwright MCP session disable overrides prepared for ${names.length} registration(s)`, { verbose: true });
+  return names.flatMap(name => ['-c', `mcp_servers.${name}.enabled=false`]);
 };
 
 const isPlainObject = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -239,16 +257,15 @@ const mergeDeep = (base, override) => {
   return result;
 };
 
-const readConfigFile = async filePath => {
-  const content = await fs.readFile(filePath, 'utf-8').catch(() => null);
-  return parseConfigContent(content);
+const pathExists = async filePath => {
+  try {
+    await fs.lstat(filePath);
+    return true;
+  } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  }
 };
-
-const pathExists = async filePath =>
-  fs
-    .stat(filePath)
-    .then(() => true)
-    .catch(() => false);
 
 const findUpConfigPaths = async (startDir, filenames) => {
   const results = [];
@@ -311,13 +328,18 @@ export const mergePlaywrightMcpDisableConfigContent = (existingContent = '', ser
   return JSON.stringify(mergeDeep(existingConfig, disableConfig), null, 2);
 };
 
-const collectPlaywrightMcpServerNamesFromFiles = async filePaths => {
+const collectPlaywrightMcpServerNamesFromFiles = async (filePaths, env) => {
   const configs = [];
-  for (const filePath of filePaths) configs.push(await readConfigFile(filePath));
+  for (const filePath of new Set(filePaths)) {
+    const text = await readRegularFileText(filePath);
+    if (text === null && filePath !== env.OPENCODE_CONFIG && filePath !== env.LINK_ASSISTANT_AGENT_CONFIG) continue;
+    if (!text?.trim()) throw new Error('Missing or empty MCP configuration. Restore the selected file before launching.');
+    configs.push(parseConfigContent(text));
+  }
   return collectPlaywrightMcpServerNames(configs);
 };
 
-const getConfigHome = env => env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+const getConfigHome = env => env.XDG_CONFIG_HOME || path.join(env.HOME || os.homedir(), '.config');
 
 const getOpenCodeConfigFilePaths = async ({ env = process.env, cwd = process.cwd() } = {}) => [...configFilesInDir(path.join(getConfigHome(env), 'opencode')), ...(env.OPENCODE_CONFIG ? [env.OPENCODE_CONFIG] : []), ...(await findUpConfigPaths(cwd, ['opencode.jsonc', 'opencode.json'])), ...configFilesInDir(env.OPENCODE_CONFIG_DIR)];
 
@@ -327,11 +349,11 @@ export const getOpenCodePlaywrightMcpDisableEnv = async ({ env = process.env, cw
   const inlineConfig = env.OPENCODE_CONFIG_CONTENT || '';
   const names = collectPlaywrightMcpServerNames(parseConfigContent(inlineConfig));
   if (includeConfigFiles) {
-    names.push(...(await collectPlaywrightMcpServerNamesFromFiles(await getOpenCodeConfigFilePaths({ env, cwd }))));
+    names.push(...(await collectPlaywrightMcpServerNamesFromFiles(await getOpenCodeConfigFilePaths({ env, cwd }), env)));
   }
   const uniqueNames = [...new Set(names)];
   const displayNames = [...new Set(['playwright', ...uniqueNames])];
-  if (log) await log(`🎭 OpenCode Playwright MCP disabled through OPENCODE_CONFIG_CONTENT for: ${displayNames.join(', ')}`, { verbose: true });
+  if (log) await log(`🎭 OpenCode Playwright MCP disabled through OPENCODE_CONFIG_CONTENT for ${displayNames.length} registration(s)`, { verbose: true });
   return {
     OPENCODE_CONFIG_CONTENT: mergePlaywrightMcpDisableConfigContent(inlineConfig, uniqueNames),
   };
@@ -341,12 +363,12 @@ export const getAgentPlaywrightMcpDisableEnv = async ({ env = process.env, cwd =
   const agentInlineConfig = env.LINK_ASSISTANT_AGENT_CONFIG_CONTENT || env.OPENCODE_CONFIG_CONTENT || '';
   const names = collectPlaywrightMcpServerNames(parseConfigContent(agentInlineConfig), parseConfigContent(env.OPENCODE_CONFIG_CONTENT || ''));
   if (includeConfigFiles) {
-    names.push(...(await collectPlaywrightMcpServerNamesFromFiles(await getAgentConfigFilePaths({ env, cwd }))));
+    names.push(...(await collectPlaywrightMcpServerNamesFromFiles(await getAgentConfigFilePaths({ env, cwd }), env)));
   }
   const uniqueNames = [...new Set(names)];
   const displayNames = [...new Set(['playwright', ...uniqueNames])];
   const configContent = mergePlaywrightMcpDisableConfigContent(agentInlineConfig, uniqueNames);
-  if (log) await log(`🎭 Agent Playwright MCP disabled through LINK_ASSISTANT_AGENT_CONFIG_CONTENT for: ${displayNames.join(', ')}`, { verbose: true });
+  if (log) await log(`🎭 Agent Playwright MCP disabled through LINK_ASSISTANT_AGENT_CONFIG_CONTENT for ${displayNames.length} registration(s)`, { verbose: true });
   return {
     LINK_ASSISTANT_AGENT_CONFIG_CONTENT: configContent,
     OPENCODE_CONFIG_CONTENT: mergePlaywrightMcpDisableConfigContent(env.OPENCODE_CONFIG_CONTENT || agentInlineConfig, uniqueNames),
@@ -354,25 +376,7 @@ export const getAgentPlaywrightMcpDisableEnv = async ({ env = process.env, cwd =
 };
 
 /** Build a temporary MCP config JSON excluding Playwright, for use with --strict-mcp-config */
-export const buildMcpConfigWithoutPlaywright = async log => {
-  try {
-    const claudeJsonPath = path.join(os.homedir(), '.claude.json');
-    const claudeJson = JSON.parse(await fs.readFile(claudeJsonPath, 'utf-8'));
-    const mcpServers = claudeJson.mcpServers || {};
-    const filtered = {};
-    for (const [name, config] of Object.entries(mcpServers)) {
-      if (name.toLowerCase().includes('playwright')) continue;
-      filtered[name] = config;
-    }
-    const tempConfigPath = path.join(os.tmpdir(), `claude-mcp-no-playwright-${Date.now()}-${process.pid}.json`);
-    await fs.writeFile(tempConfigPath, JSON.stringify({ mcpServers: filtered }, null, 2));
-    if (log) await log(`🎭 Created filtered MCP config (without Playwright): ${tempConfigPath}`, { verbose: true });
-    return tempConfigPath;
-  } catch (err) {
-    if (log) await log(`⚠️  Could not build filtered MCP config: ${err.message}`, { verbose: true });
-    return null;
-  }
-};
+export const buildMcpConfigWithoutPlaywright = async log => buildFilteredMcpConfig({ excludePlaywright: true, filterUseless: false, log });
 
 /** Cascade --no-playwright-mcp to disable related flags */
 // Issue #2319: every model gets the same Playwright MCP default. The 547 identical

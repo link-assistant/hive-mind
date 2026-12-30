@@ -406,6 +406,11 @@
     "reason": "Cleanup passes the original checkout classification and user dirty override through confirmation, rechecks publication markers and records failed removals separately. Dry runs and cancelled prompts never authorize deletion. Pass the entire Docker selection to removal. An uncertain removal warns with the task identity and is excluded from the success count. Recheck the project record and snapshot directory after user confirmation. Warn when the list is partial or removal unverified. Cleanup repeats the process inventory after confirmation and supplies the original identity to removal. Incomplete process evidence retains the entries with a warning.",
     "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
+  "src/cli/configure-claude.mjs": {
+    "digest": "e6230b21ece78f46cd05bc3d",
+    "reason": "CLI owns target selection and process exit. Invalid, duplicate and empty path arguments fail before any writes. Verify reports drift as exit 1, and apply reports success only after readback.",
+    "test": "tests/issue-4461-claude-settings.test.mjs"
+  },
   "src/cli/fix.mjs": {
     "digest": "faabcf56712e3f47df974f74",
     "reason": "Sanitize the complete diagnostic, including causes and verbose stacks, before writing a terminal coordinator error. Validate a retained issue number and URL together against the selected repository before announcing it or passing it to solve. A mismatch preserves the checkpoint for inspection.",
@@ -797,6 +802,11 @@
     "reason": "Require normalized selected storage, a distinct configuration tree except the reserved authority, and the admitted identity again on execution. Missing selectors after admission stop launch until restored.",
     "test": "tests/issue-3785-claude-docker-auth-projection.test.mjs"
   },
+  "src/lib/agents/claude/configure-claude.mjs": {
+    "digest": "d036a359741e0630393e8137",
+    "reason": "Reject ambiguous destinations before resolving defaults. Verify both changes on disk before reporting success. Propagate partial updates for inspection and idempotent retry.",
+    "test": "tests/issue-4461-claude-settings.test.mjs"
+  },
   "src/lib/agents/claude/paths.mjs": {
     "digest": "036bb847dfef4567c4b05543",
     "reason": "Resolve native NFC configuration and credential selectors independently. A present empty selector pins the conventional store. An admitted identity without its selector refuses before reuse.",
@@ -808,9 +818,9 @@
     "test": "tests/issue-4124-prompt-cache.test.mjs"
   },
   "src/lib/agents/claude/quiet-config.mjs": {
-    "digest": "c1f9ab7a2268a73438ee3aa6",
-    "reason": "Separate audit path selection from startup effects. Preserve operator data on invalid input or a concurrent edit.",
-    "test": "tests/issue-4461-preflight.test.mjs"
+    "digest": "1b4fb6f608d2adaf66259c5b",
+    "reason": "Separate audit path selection from startup effects. Preserve operator data on invalid input or a concurrent edit. Quiet defaults now share the validated writer and report changes only after reading them back.",
+    "test": "tests/issue-4461-claude-settings.test.mjs"
   },
   "src/lib/agents/claude/runtime/budget-stats.mjs": {
     "digest": "a36cce79c414bf49253847bc",
@@ -835,6 +845,11 @@
     "reason": "The Claude entry point remains. It now delegates status, submodule inspection and explicit publication to the same verified workspace check as the other tools.",
     "test": "tests/issue-4461-agent-work.test.mjs",
     "removed": true
+  },
+  "src/lib/agents/claude/settings-file.mjs": {
+    "digest": "715608a39578ebfa762895b4",
+    "reason": "Hive writers wait at most 40 intervals of 25 ms for contention. Stop on invalid shapes, changed lock identity or failed file operations. Verify bytes before and after atomic publication. Inspect stale locks manually. External writers can race the final rename.",
+    "test": "tests/issue-4461-claude-settings.test.mjs"
   },
   "src/lib/agents/cli/agentic-cli-freshness.mjs": {
     "digest": "03d8e8bcb96f7f40799c1865",
@@ -1019,13 +1034,13 @@
     "test": "tests/issue-4461-agent-work.test.mjs"
   },
   "src/lib/agents/tools/claude.mjs": {
-    "digest": "c83e320e5218266dec031b00",
-    "reason": "Respect the requested restart budget and keep provider targets and recovery commands coherent across retries.",
+    "digest": "084ef918e3608122ba1b2222",
+    "reason": "Respect the requested restart budget and keep provider targets and recovery commands coherent across retries. The runner retains the private MCP file for a prepared command. Other exits remove all attempt files in finally and warn on cleanup failure.",
     "test": "tests/issue-4461-resume.test.mjs"
   },
   "src/lib/agents/tools/codex.mjs": {
     "digest": "6d0d8dab0b4c2b60e0755c16",
-    "reason": "Forward every stderr chunk, publish only nonzero exits and remove private trace files in finally. The CLI replay includes a clean exit. Every retry allocates private prompt and response paths. Exclusive creation fails on collision, setup exceptions reach cleanup and linked or partial response artifacts carry read errors. Use CODEX_PATH consistently for connection validation and version detection. Invalid probe output falls back to legacy arguments without logging arbitrary wrapper content. Route codex workspace checks through the shared verified Git status, staging and push path. Incomplete evidence raises WORKSPACE_UNVERIFIED.",
+    "reason": "Forward every stderr chunk, publish only nonzero exits and remove private trace files in finally. The CLI replay includes a clean exit. Every retry allocates private prompt and response paths. Exclusive creation fails on collision, setup exceptions reach cleanup and linked or partial response artifacts carry read errors. Use CODEX_PATH consistently for connection validation and version detection. Invalid probe output falls back to legacy arguments without logging arbitrary wrapper content. Route codex workspace checks through the shared verified Git status, staging and push path. Incomplete evidence raises WORKSPACE_UNVERIFIED. MCP discovery uses the same executable, working directory and task environment before creating overrides. Failed listing warns and consults the selected home.",
     "test": "tests/issue-4461-agent-work.test.mjs"
   },
   "src/lib/agents/tools/gemini.mjs": {
@@ -1049,8 +1064,8 @@
     "test": "tests/issue-4461-reclaim-estimates.test.mjs"
   },
   "src/lib/agents/tools/runtime/provider-projection.mjs": {
-    "digest": "a70da1951dacd9732eeebd19",
-    "reason": "Provider launch owns the settings snapshot. Only optional ENOENT permits defaults. Bound descriptor reads to 1 MiB and reject unstable, invalid, deeply nested or missing selected settings before effects. Docker has one 30 s installation attempt with staged size, process, input and installed digest evidence. On refusal or uncertainty keep the gate closed, report the safe cause and reconcile the container before retry. The file remains mutable after verification.",
+    "digest": "eda2ef550dfcd43a5bf5ba9c",
+    "reason": "Provider launch owns the settings snapshot. Only optional ENOENT permits defaults. Bound descriptor reads to 1 MiB and reject unstable, invalid, deeply nested or missing selected settings before effects. Docker has one 30 s installation attempt with staged size, process, input and installed digest evidence. On refusal or uncertainty keep the gate closed, report the safe cause and reconcile the container before retry. The file remains mutable after verification. Share the bounded regular-file reader with MCP and Claude preparation.",
     "test": "tests/issue-4461-provider-settings.test.mjs"
   },
   "src/lib/agents/tools/runtime/uncommitted-changes.mjs": {
@@ -1307,6 +1322,11 @@
   "src/lib/config/json-config.mjs": {
     "digest": "ec4d03d2509385e6e3a6a548",
     "reason": "Model, MCP and tool configuration consumers require an object before merging. Preserve JSONC comments and trailing commas without joining tokens, reject unterminated comments, invalid shapes or nesting beyond 64 with sanitized errors. Only absent optional content allows an empty override. Correct the input before retry, no write or external effect during parsing.",
+    "test": "tests/issue-4461-provider-settings.test.mjs"
+  },
+  "src/lib/config/regular-file.mjs": {
+    "digest": "cd9e753029ddcb245d9fa9bd",
+    "reason": "Only ENOENT before obtaining a descriptor permits absence. Check the descriptor type, size, full bounded read, change metadata, UTF-8 decoding and close. Reject errors before projecting any settings and strip raw values from diagnostics.",
     "test": "tests/issue-4461-provider-settings.test.mjs"
   },
   "src/lib/docker/container-control.mjs": {
@@ -2162,6 +2182,11 @@
     "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports.",
     "test": "tests/bot-import-closure-3206.test.mjs"
   },
+  "src/lib/playwright/mcp.mjs": {
+    "digest": "3853a49aa723067e3620f7b7",
+    "reason": "Preflight checks exit status, leaves existing rows untouched and rechecks registration without a second add. Timeouts fall back to local availability per #1943. Disable probes redact command arguments and reject missing explicit config. Codex tries listing for five seconds then warns and reads the selected home. Project and managed registrations remain unverified on that fallback.",
+    "test": "tests/issue-4461-claude-settings.test.mjs"
+  },
   "src/lib/prompts/architecture-care.mjs": {
     "digest": "e3a80df4ba5f93b6b03ee80d",
     "reason": "Optional architecture instructions require the enabled flag. Omission is the normal default and missing enabled templates fail prompt construction.",
@@ -2226,6 +2251,11 @@
     "digest": "3bfd686ea0552bdb33884200",
     "reason": "Only explicit dependency updates add the standard paragraphs. Existing solve flags suppress duplicate guidance when they cover every source option. Keep reporting independently selectable.",
     "test": "tests/issue-completion-prompts-2406.test.mjs"
+  },
+  "src/lib/prompts/useless-tools.mjs": {
+    "digest": "e4753512b8463ee38088f47f",
+    "reason": "Session filtering rejects broken operator configuration before repository defaults can win, writes a private exclusive file, checks readback and cleans up failed writes. Block-list updates share the Claude writer and propagate failure.",
+    "test": "tests/issue-4461-claude-settings.test.mjs"
   },
   "src/lib/prompts/work-language.mjs": {
     "digest": "7806fc6657068f4086830f03",

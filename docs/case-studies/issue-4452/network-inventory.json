@@ -636,7 +636,7 @@
   "src/lib/github/logs/log-upload-failure.mjs": "3991b4b9f2dd201b attachment=30 bot=3 dependency=4 hosting=6 http=2 identity=1 image=2 package=1",
   "src/lib/github/logs/log-upload-snapshot.mjs": "3b261bd7972c3c7b attachment=17 dependency=2",
   "src/lib/github/logs/log-upload.mjs": "cdea83c4ff2a68f4 agent=3 attachment=100 dependency=4 hosting=17 http=6 identity=7 manager=2 package=1 process=7 telemetry=1",
-  "src/lib/github/logs/post-finish-sanitization-sweep.mjs": "0d903d03b26893f7 hosting=5 http=1 identity=12",
+  "src/lib/github/logs/post-finish-sanitization-sweep.mjs": "89b43a0351920e4f hosting=5 http=2 identity=13 process=1",
   "src/lib/github/logs/publication-policy.mjs": "49211f9effbc0683 agent=2 attachment=12 dependency=8 package=2",
   "src/lib/github/logs/retention.mjs": "ff6d5e60407a6428 dependency=4 process=2",
   "src/lib/github/logs/visibility.mjs": "57be3edd22f6d04f hosting=1",

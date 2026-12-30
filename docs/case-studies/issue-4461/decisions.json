@@ -3541,6 +3541,11 @@
     "reason": "Sanitize before publication. Require the expected provider, path and snippet ID or one validated gh-upload-log stdout receipt. Suppress replay through split or branch fallback on timeout, signal, ambiguous response or lost acknowledgement. Kill the timed-out uploader. Retry incomplete part writes from the byte offset and stop on zero progress. An unsuccessful upload attempt emits a summarized warning. Only exhausted or uncertain delivery is a final failure.",
     "test": "tests/issue-4461-upload-receipts.test.mjs"
   },
+  "src/lib/github/logs/post-finish-sanitization-sweep.mjs": {
+    "digest": "9f2a48e0b2c75f136e9c8873",
+    "reason": "Unknown login skips authorship-sensitive changes with a warning. Malformed or missing pages, invalid bodies, sanitizer failures and wrong or stale PATCH receipts contribute errors and surface an incomplete sweep. Only matching sanitized content counts as repaired.",
+    "test": "tests/issue-4461-sweep.test.mjs"
+  },
   "src/lib/github/logs/publication-policy.mjs": {
     "digest": "d309928780568d3d11e69122",
     "reason": "Respect target ignores, size and hook constraints. Pin omitted evidence and reject a committed tree with missing, altered or additional evidence.",

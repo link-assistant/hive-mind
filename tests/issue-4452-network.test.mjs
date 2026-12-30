@@ -212,9 +212,9 @@ test('an interrupted invitation list cannot be reported as zero pending invitati
   );
   const list = await pendingInvitations(async args => {
     assert.deepEqual(args.slice(-2), ['--paginate', '--slurp']);
-    return { stdout: args[1].includes('repository') ? '[[],[{"id":42}]]' : '[[]]' };
+    return { stdout: args[1].includes('repository') ? '[[],[{"id":42,"repository":{"full_name":"o/r"}}]]' : '[[]]' };
   });
-  assert.deepEqual(list, { repoInvitations: [{ id: 42 }], pendingOrgs: [] });
+  assert.deepEqual(list, { repoInvitations: [{ id: 42, repository: { full_name: 'o/r' } }], pendingOrgs: [] });
 });
 
 async function helperHost(t) {

@@ -2539,6 +2539,16 @@
     "reason": "Only compare an explicit authenticated login or a resolved installation alias. A missing identity and a generic app marker cannot establish authorship. Leave unknown ownership for the caller to reconcile. Bound identity lookup for comment attribution and readback. Preserve viewer aliases and the established Actions fallback when user lookup is unavailable.",
     "test": "tests/issue-4461-comments.test.mjs"
   },
+  "src/lib/github/auth/invitations.mjs": {
+    "digest": "d8e16b7ac19938828d1674ef",
+    "reason": "GitHub user operations require typed pages and unique targets. Make one PATCH and require 204 or matching active membership. On missing acknowledgement reconcile membership or verify the invitation disappeared and the exact repository is listed under direct collaborations. Denials remain separate from unconfirmed writes.",
+    "test": "tests/issue-4461-invitations.test.mjs"
+  },
+  "src/lib/github/auth/telegram-accept-invitations.mjs": {
+    "digest": "73d2e3438575ee2fb6a3cb91",
+    "reason": "Validate both lists before processing. Update one bounded status with verified counts even on failure and never resend a refused edit. Log an unconfirmed final delivery.",
+    "test": "tests/issue-4461-invitations.test.mjs"
+  },
   "src/lib/github/automation/actions.mjs": {
     "digest": "21e2252c386fc9b3b9fadc82",
     "reason": "GitHub automation checks each slurped page, run and job identity and advertised total after bounded reads, rejecting partial and overlapping inventories before decisions. Writes use a private input file and leave effect confirmation to the caller. Release writers explicitly limit both rate and transport attempts to one before verifying remote state. Ordinary paged reads retain bounded retries.",
@@ -3060,6 +3070,11 @@
     "digest": "8a93fcfae46c172ad71302e7",
     "reason": "Scope shared GitHub quota reads to GitHub and bound observation even if the child stalls. A failed or expired read releases the in-flight request.",
     "test": "tests/issue-4461-github-quota.test.mjs"
+  },
+  "src/lib/github/repositories/accept-invite.mjs": {
+    "digest": "3a8ba7a3b2ae55ea38bdd5d4",
+    "reason": "Check only the named repository and owner. Installation tokens skip invitations. An unavailable list cannot establish absence. Preserve the other independent lookup, report failed verification and keep mutations out of automatic retry loops.",
+    "test": "tests/issue-4461-invitations.test.mjs"
   },
   "src/lib/github/repositories/clone-transfer.mjs": {
     "digest": "c380b96fb13964a3254476a7",
@@ -4010,8 +4025,8 @@
   },
   "src/lib/telegram/messages/task-status.mjs": {
     "digest": "4d4212e128cebcca3a77591d",
-    "reason": "Cap the sanitized task card before dispatch and retry a parse refusal once as a plain edit. No continuation or send fallback. Direct progress, pause and recovery edits verify the bounded rendered card and immutable target before latching. A stale, boolean or partial response cannot advance delivery. Require the saved topic on returned edits, without forwarding the send-only topic option to the API. Oversized task edits prioritize exit and observation facts within the single card.",
-    "test": "tests/issue-4461-monitor.test.mjs"
+    "reason": "Cap the sanitized task card before dispatch and retry a parse refusal once as a plain edit. No continuation or send fallback. Direct progress, pause and recovery edits verify the bounded rendered card and immutable target before latching. A stale, boolean or partial response cannot advance delivery. Require the saved topic on returned edits, without forwarding the send-only topic option to the API. Oversized task edits prioritize exit and observation facts within the single card. Verify the explicitly selected MarkdownV2 rendering on invitation edits and retain the plain edit fallback.",
+    "test": "tests/issue-4461-invitations.test.mjs"
   },
   "src/lib/telegram/messages/telegram-command-args.mjs": {
     "digest": "e4906f7048a2499cd7a04393",

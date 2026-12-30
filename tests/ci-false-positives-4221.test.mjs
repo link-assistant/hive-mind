@@ -514,11 +514,11 @@ test('F16: --auto-accept-invite reads every page of invitations', async () => {
   const run = async cmd => {
     calls.push(cmd);
     const listed = Object.keys(pages).find(path => cmd === `gh api ${path} --paginate --slurp`);
-    return { stdout: listed ? JSON.stringify(pages[listed]) : '{}' };
+    return { stdout: listed ? JSON.stringify(pages[listed]) : 'HTTP/2.0 204 No Content\r\n\r\n' };
   };
   const result = await autoAcceptInviteForRepo('o', 'r', async () => {}, false, { run, installationToken: false });
   assert.equal(result.acceptedRepo, true, 'the invitation on the second page is found');
-  assert.ok(calls.includes('gh api -X PATCH /user/repository_invitations/2'));
+  assert.ok(calls.includes('gh api -X PATCH /user/repository_invitations/2 --include'));
 });
 
 // F17: run checkGitHubPermissions against a fake `gh` that prints the auth

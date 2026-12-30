@@ -13,6 +13,8 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1373
  */
 
+import { autoAcceptInviteForRepo } from '../src/lib/github/repositories/accept-invite.mjs';
+
 console.log('🧪 Running --auto-accept-invite unit tests (Issue #1373)...\n');
 console.log('='.repeat(80));
 console.log('Test Suite: autoAcceptInviteForRepo logic');
@@ -22,31 +24,16 @@ console.log();
 let passed = 0;
 let failed = 0;
 
-/**
- * Simulated version of autoAcceptInviteForRepo for unit testing.
- * Uses injected fetch/exec functions instead of real gh CLI.
- */
-async function autoAcceptInviteForRepoWithMocks(owner, repo, { repoInvitations, orgMemberships, execCalls }) {
-  const result = { acceptedRepo: false, acceptedOrg: false };
-  const fullName = `${owner}/${repo}`;
-
-  // Simulate repo invitation check
-  const matchingInv = repoInvitations.find(inv => inv.repository?.full_name?.toLowerCase() === fullName.toLowerCase());
-  if (matchingInv) {
-    execCalls.push(`gh api -X PATCH /user/repository_invitations/${matchingInv.id}`);
-    result.acceptedRepo = true;
-  }
-
-  // Simulate org membership check
-  const pendingOrgs = orgMemberships.filter(m => m.state === 'pending');
-  const matchingOrg = pendingOrgs.find(m => m.organization?.login?.toLowerCase() === owner.toLowerCase());
-  if (matchingOrg) {
-    const orgName = matchingOrg.organization.login;
-    execCalls.push(`gh api -X PATCH /user/memberships/orgs/${orgName} -f state=active`);
-    result.acceptedOrg = true;
-  }
-
-  return result;
+// Exercise the actual selection and verification paths, substituting only gh.
+function autoAcceptInviteForRepoWithMocks(owner, repo, { repoInvitations, orgMemberships, execCalls }) {
+  const run = async cmd => {
+    if (cmd === 'gh api /user/repository_invitations --paginate --slurp') return { stdout: JSON.stringify([repoInvitations]) };
+    if (cmd === 'gh api /user/memberships/orgs --paginate --slurp') return { stdout: JSON.stringify([orgMemberships]) };
+    execCalls.push(cmd);
+    if (cmd.includes('/repository_invitations/')) return { stdout: 'HTTP/2.0 204 No Content\r\n\r\n' };
+    return { stdout: JSON.stringify({ state: 'active', organization: { login: owner } }) };
+  };
+  return autoAcceptInviteForRepo(owner, repo, async () => {}, false, { run, installationToken: false });
 }
 
 const testCases = [
@@ -60,8 +47,8 @@ const testCases = [
     ],
     orgMemberships: [],
     expectedResult: { acceptedRepo: true, acceptedOrg: false },
-    expectedExecCalls: ['gh api -X PATCH /user/repository_invitations/101'],
-    expectedNotExecCalls: ['gh api -X PATCH /user/repository_invitations/102'],
+    expectedExecCalls: ['gh api -X PATCH /user/repository_invitations/101 --include'],
+    expectedNotExecCalls: ['gh api -X PATCH /user/repository_invitations/102 --include'],
   },
   {
     name: 'Accepts matching organization invitation',
@@ -83,7 +70,7 @@ const testCases = [
     repoInvitations: [{ id: 201, repository: { full_name: 'myorg/myrepo' } }],
     orgMemberships: [{ state: 'pending', organization: { login: 'myorg' } }],
     expectedResult: { acceptedRepo: true, acceptedOrg: true },
-    expectedExecCalls: ['gh api -X PATCH /user/repository_invitations/201', 'gh api -X PATCH /user/memberships/orgs/myorg -f state=active'],
+    expectedExecCalls: ['gh api -X PATCH /user/repository_invitations/201 --include', 'gh api -X PATCH /user/memberships/orgs/myorg -f state=active'],
     expectedNotExecCalls: [],
   },
   {
@@ -97,7 +84,7 @@ const testCases = [
     orgMemberships: [],
     expectedResult: { acceptedRepo: false, acceptedOrg: false },
     expectedExecCalls: [],
-    expectedNotExecCalls: ['gh api -X PATCH /user/repository_invitations/301', 'gh api -X PATCH /user/repository_invitations/302'],
+    expectedNotExecCalls: ['gh api -X PATCH /user/repository_invitations/301 --include', 'gh api -X PATCH /user/repository_invitations/302 --include'],
   },
   {
     name: 'Skips non-pending (active) organization memberships',
@@ -126,7 +113,7 @@ const testCases = [
     repoInvitations: [{ id: 401, repository: { full_name: 'myorg/myrepo' } }],
     orgMemberships: [],
     expectedResult: { acceptedRepo: true, acceptedOrg: false },
-    expectedExecCalls: ['gh api -X PATCH /user/repository_invitations/401'],
+    expectedExecCalls: ['gh api -X PATCH /user/repository_invitations/401 --include'],
     expectedNotExecCalls: [],
   },
   {
@@ -149,8 +136,8 @@ const testCases = [
     ],
     orgMemberships: [],
     expectedResult: { acceptedRepo: true, acceptedOrg: false },
-    expectedExecCalls: ['gh api -X PATCH /user/repository_invitations/502'],
-    expectedNotExecCalls: ['gh api -X PATCH /user/repository_invitations/501'],
+    expectedExecCalls: ['gh api -X PATCH /user/repository_invitations/502 --include'],
+    expectedNotExecCalls: ['gh api -X PATCH /user/repository_invitations/501 --include'],
   },
 ];
 

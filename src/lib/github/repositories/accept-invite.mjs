@@ -15,25 +15,9 @@ import { currentHost } from '../../git-hosting/context.mjs';
  * @see https://github.com/link-assistant/hive-mind/issues/1536
  */
 
-import { promisify } from 'util';
-import { exec as execCallback } from 'child_process';
-import { ghWithRateLimitRetry, isReadOnlyGhCommand } from '../rate-limit.mjs';
-import { runShell } from '../../git-hosting/routing.mjs';
-import { githubLimits } from '../../config/config.mjs';
+import { acceptInvitation, listInvitations } from '../auth/invitations.mjs';
+import { networkFailure } from '../../network/policy.mjs';
 import { isInstallationToken } from './write-access.mjs';
-
-const execRaw = promisify(execCallback);
-// Issue #1726: rate-limit safe gh wrapper.
-// hive-exec-timeout-ok: every call gets githubLimits.execTimeoutMs unless it passes its own timeout
-const exec = (cmd, opts) =>
-  ghWithRateLimitRetry(() => runShell(execRaw, cmd, { timeout: githubLimits.execTimeoutMs, ...opts }), {
-    label: `gh exec (${cmd.split(/\s+/).slice(0, 3).join(' ')})`,
-    retryTruncatedReply: isReadOnlyGhCommand(cmd),
-  });
-
-// Import retry utility (issue #1536)
-const lib = await import('../../../lib.mjs');
-const { ghRetry } = lib;
 
 /**
  * Accepts pending GitHub repository or organization invitation for a specific target.
@@ -50,7 +34,7 @@ const { ghRetry } = lib;
  * @param {boolean} [deps.installationToken] - Whether the GitHub token is an installation token.
  * @returns {Promise<{acceptedRepo: boolean, acceptedOrg: boolean, skipped?: boolean, unchecked?: string[]}>} Result of acceptance attempts
  */
-export async function autoAcceptInviteForRepo(owner, repo, log, verbose, { run = exec, installationToken = isInstallationToken() } = {}) {
+export async function autoAcceptInviteForRepo(owner, repo, log, verbose, { run, installationToken = isInstallationToken() } = {}) {
   if (currentHost().name !== 'github') return { accepted: false };
   const result = { acceptedRepo: false, acceptedOrg: false, unchecked: [] };
   const fullName = `${owner}/${repo}`;
@@ -66,68 +50,36 @@ export async function autoAcceptInviteForRepo(owner, repo, log, verbose, { run =
   }
 
   await log(`🔍 --auto-accept-invite: Checking for pending invitation to ${fullName}...`);
-  // `--slurp` wraps every page in one array, so more than one page still parses.
-  const listAll = async (path, label) => {
-    const { stdout } = await ghRetry(() => run(`gh api ${path} --paginate --slurp`), { label });
-    return JSON.parse(stdout.trim() || '[]').flat();
-  };
-
-  // Check for pending repository invitation
-  try {
-    const repoInvitations = await listAll('/user/repository_invitations', 'fetch repo invitations');
-    verbose && (await log(`   Found ${repoInvitations.length} total pending repo invitation(s)`, { verbose: true }));
-
-    const matchingInv = repoInvitations.find(inv => inv.repository?.full_name?.toLowerCase() === fullName.toLowerCase());
-
-    if (matchingInv) {
-      try {
-        await ghRetry(() => run(`gh api -X PATCH /user/repository_invitations/${matchingInv.id}`), { label: `accept repo invitation for ${fullName}` });
-        await log(`✅ --auto-accept-invite: Accepted repository invitation for ${fullName}`);
-        result.acceptedRepo = true;
-      } catch (e) {
-        await log(`⚠️  --auto-accept-invite: Failed to accept repository invitation for ${fullName}: ${e.message}`, { level: 'warning' });
-      }
-    } else {
-      verbose && (await log(`   No pending repository invitation found for ${fullName}`, { verbose: true }));
+  // Preserve the injectable command-line test runner. Production uses the
+  // argument-vector runner with bounded reads and single-attempt writes.
+  const invoke = run ? (args, options) => run(['gh', ...args].join(' '), options) : undefined;
+  let found = false;
+  for (const kind of ['repository', 'organization']) {
+    const repoInvite = kind === 'repository';
+    const label = repoInvite ? 'repository invitations' : 'organization memberships';
+    const target = repoInvite ? fullName : owner;
+    let rows;
+    try {
+      rows = await listInvitations(kind, invoke);
+    } catch (error) {
+      result.unchecked.push(label);
+      await log(`⚠️  --auto-accept-invite: Could not list ${label} (${networkFailure(error).code}). Pending invitations were not checked for ${target}.`, { level: 'warning' });
+      continue;
     }
-  } catch (e) {
-    result.unchecked.push('repository invitations');
-    verbose && (await log(`   Could not fetch repository invitations: ${e.message}`, { verbose: true }));
-  }
-
-  // Check for pending organization membership
-  try {
-    const orgMemberships = await listAll('/user/memberships/orgs', 'fetch org memberships');
-    const pendingOrgs = orgMemberships.filter(m => m.state === 'pending');
-    verbose && (await log(`   Found ${pendingOrgs.length} total pending org invitation(s)`, { verbose: true }));
-
-    const matchingOrg = pendingOrgs.find(m => m.organization?.login?.toLowerCase() === owner.toLowerCase());
-
-    if (matchingOrg) {
-      const orgName = matchingOrg.organization.login;
-      try {
-        await ghRetry(() => run(`gh api -X PATCH /user/memberships/orgs/${orgName} -f state=active`), { label: `accept org invitation for ${orgName}` });
-        await log(`✅ --auto-accept-invite: Accepted organization invitation for ${orgName}`);
-        result.acceptedOrg = true;
-      } catch (e) {
-        await log(`⚠️  --auto-accept-invite: Failed to accept organization invitation for ${orgName}: ${e.message}`, { level: 'warning' });
-      }
-    } else {
-      verbose && (await log(`   No pending organization invitation found for ${owner}`, { verbose: true }));
+    if (verbose) await log(`   Found ${rows.length} pending ${kind} invitation(s)`, { verbose: true });
+    const item = rows.find(row => (repoInvite ? row.repository.full_name : row.organization.login).toLowerCase() === target.toLowerCase());
+    if (!item) continue;
+    found = true;
+    try {
+      await acceptInvitation(kind, item, invoke);
+    } catch (error) {
+      await log(`⚠️  --auto-accept-invite: ${kind} invitation for ${target}: ${error.message}`, { level: 'warning' });
+      continue;
     }
-  } catch (e) {
-    result.unchecked.push('organization memberships');
-    verbose && (await log(`   Could not fetch organization memberships: ${e.message}`, { verbose: true }));
+    if (repoInvite) result.acceptedRepo = true;
+    else result.acceptedOrg = true;
+    await log(`✅ --auto-accept-invite: Accepted ${kind} invitation for ${target}`);
   }
-
-  if (result.acceptedRepo || result.acceptedOrg) return result;
-  if (result.unchecked.length === 2) {
-    await log(`⚠️  --auto-accept-invite: Could not list ${result.unchecked.join(' or ')}, so pending invitations for ${fullName} were not checked${verbose ? '' : ' (--verbose shows why)'}`, { level: 'warning' });
-  } else if (result.unchecked.length === 1) {
-    await log(`ℹ️  --auto-accept-invite: No pending invitation found for ${fullName} or organization ${owner}; ${result.unchecked[0]} could not be listed${verbose ? '' : ' (--verbose shows why)'}`);
-  } else {
-    await log(`ℹ️  --auto-accept-invite: No pending invitation found for ${fullName} or organization ${owner}`);
-  }
-
+  if (!found && !result.unchecked.length) await log(`ℹ️  --auto-accept-invite: No pending invitation found for ${fullName} or organization ${owner}`);
   return result;
 }

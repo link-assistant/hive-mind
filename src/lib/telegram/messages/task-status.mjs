@@ -32,6 +32,7 @@ export async function editTaskStatus(telegram, chatId, messageId, inlineMessageI
   const sanitized = await sanitizeForPublication(text);
   const edit = async plain => {
     const card = taskStatus(sanitized, plain);
+    if (card.parse_mode && options.parse_mode === 'MarkdownV2') card.parse_mode = 'MarkdownV2';
     const extra = { ...options, parse_mode: card.parse_mode };
     for (const key of ['verbose', 'locale', 'fallbackLocale', 'message_thread_id', 'reply_to_message_id', 'reply_parameters']) delete extra[key];
     if (!card.parse_mode) delete extra.parse_mode;

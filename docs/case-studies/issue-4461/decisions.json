@@ -185,8 +185,8 @@
     "test": "tests/bot-import-closure-3206.test.mjs"
   },
   "scripts/check-lifecycle-cases.mjs": {
-    "digest": "6c1e1cdf029cdbd6878ba4fe",
-    "reason": "Require one passing TAP record per lifecycle, tool, host, transport and fix checkpoint. A missing log, failed case, directive or duplicate cannot prove recovery.",
+    "digest": "3b46677f2d6a0e88f64aa95b",
+    "reason": "Require one passing TAP record per lifecycle, tool, host, transport and fix checkpoint. A missing log, failed case, directive or duplicate cannot prove recovery. Require explicit admission, live progress, completion, stale receipt and cancellation cases.",
     "test": "tests/issue-4461-inventory.test.mjs"
   },
   "scripts/check-network-recovery.sh": {
@@ -1769,9 +1769,9 @@
     "test": "tests/issue-4461-limits.test.mjs"
   },
   "src/lib/telegram/commands/telegram-start-stop-command.mjs": {
-    "digest": "19af8cb3e4b515bf413a130a",
-    "reason": "Cancellation must be authorized before mutation. Confirm the rendered Telegram card with its topic and business connection before dropping its address. A failed edit does not reverse a cancellation or send a second card.",
-    "test": "tests/issue-2571-cancel-card-markdown.test.mjs"
+    "digest": "fcbd4a9093a73ee00ed7099b",
+    "reason": "Cancellation must be authorized before mutation. Confirm the rendered Telegram card with its topic and business connection before dropping its address. A failed edit does not reverse a cancellation or send a second card. Session lookup errors keep availability unknown. Recheck the queue identity after authorization and collect every stop result even if acknowledgement fails.",
+    "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/commands/telegram-task-command.mjs": {
     "digest": "dc190734cc335f81cfc106c5",

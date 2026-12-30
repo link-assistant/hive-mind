@@ -32,6 +32,7 @@ import { taskOperation } from '../../sessions/task-operation.mjs';
 
 import { extractSessionIdFromText } from './telegram-log-command.mjs';
 import { matchesTaskLink, taskLink } from '../../sessions/task-target.mjs';
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 import { getTelegramCommandArgumentsText } from '../messages/telegram-command-text.mjs';
 import { cleanNonPrintableChars, escapeMarkdown } from '../messages/telegram-markdown.mjs';
@@ -245,7 +246,7 @@ export async function updateQueueCardForCancellation(item, url, tool, stopperNam
     item.messageInfo = null;
     return true;
   } catch (error) {
-    console.error('[ERROR] /stop: failed to update queue card for cancellation:', error?.message || error);
+    console.error('[ERROR] /stop: failed to update queue card for cancellation:', diagnoseFailure('Task control', error).publicMessage);
     return false;
   }
 }
@@ -328,9 +329,9 @@ export function registerStartStopCommands(bot, options) {
         return await options.markSessionStopRequested(sessionId, { requestedBy, verbose: VERBOSE });
       }
       const mod = await import('../../sessions/monitor/index.mjs');
-      return mod.markSessionStopRequested(sessionId, { requestedBy, verbose: VERBOSE });
+      return await mod.markSessionStopRequested(sessionId, { requestedBy, verbose: VERBOSE });
     } catch (error) {
-      console.error('[ERROR] /stop: markSessionStopRequested failed:', error);
+      console.error('[ERROR] /stop: markSessionStopRequested failed:', diagnoseFailure('Task control', error).publicMessage);
       return false;
     }
   }
@@ -348,10 +349,10 @@ export function registerStartStopCommands(bot, options) {
         return await options.findRunningSessionByUrl(url, VERBOSE);
       }
       const mod = await import('../../sessions/monitor/index.mjs');
-      return mod.findStoppableSessionByUrl(url, VERBOSE);
+      return await mod.findStoppableSessionByUrl(url, VERBOSE);
     } catch (error) {
-      console.error('[ERROR] /stop: findStoppableSessionByUrl failed:', error);
-      return null;
+      console.error('[ERROR] /stop: findStoppableSessionByUrl failed:', diagnoseFailure('Task control', error).publicMessage);
+      return { unavailable: true };
     }
   }
 
@@ -393,7 +394,7 @@ export function registerStartStopCommands(bot, options) {
         return { valid: false };
       }
     } catch (error) {
-      console.error('[ERROR] Failed to check chat member status:', error);
+      console.error('[ERROR] Failed to check chat member status:', diagnoseFailure('Task control', error).publicMessage);
       await safeReply(ctx, '❌ Failed to verify permissions.', { reply_to_message_id: ctx.message.message_id });
       return { valid: false };
     }
@@ -451,7 +452,7 @@ export function registerStartStopCommands(bot, options) {
         return false;
       }
     } catch (error) {
-      console.error(`[ERROR] /stop <${label}>: getChatMember failed:`, error);
+      console.error(`[ERROR] /stop <${label}>: getChatMember failed:`, diagnoseFailure('Task control', error).publicMessage);
       await safeReply(ctx, '❌ Failed to verify permissions for /stop.', { reply_to_message_id: message.message_id });
       return false;
     }
@@ -552,11 +553,10 @@ export function registerStartStopCommands(bot, options) {
    * Resolve a `/stop <url>` request against the in-memory solve queue.
    * Returns an action descriptor that the dispatcher executes.
    *
-   * @param {string} url - Normalized GitHub issue or PR URL
+   * @param {ReturnType<typeof findQueueCandidateForUrl>} candidate - Matched and authorized queue item
    * @returns {{ action: 'no-queue'|'not-found'|'cancel-queued'|'stop-running'|'running-not-isolated', item?: Object, sessionId?: string|null, tool?: string|null }}
    */
-  function resolveQueueLookupForUrl(url) {
-    const candidate = findQueueCandidateForUrl(url);
+  function resolveQueueLookupForUrl(candidate) {
     if (candidate.action !== 'candidate') return candidate;
     const { item, queue } = candidate;
 
@@ -642,7 +642,7 @@ export function registerStartStopCommands(bot, options) {
       try {
         sessionInfo = target.value === name && namedSession ? namedSession : await lookupTrackedSessionInfo(sessionId);
       } catch (error) {
-        console.error('[ERROR] /stop: getTrackedSessionInfo failed:', sessionId, sanitizeCredentialText(error.message));
+        console.error('[ERROR] /stop: getTrackedSessionInfo failed:', sessionId, diagnoseFailure('Task lookup', error).publicMessage);
       }
       const ok = await authorizeTargetedStop(ctx, 'UUID', { sessionInfo });
       if (!ok) return;
@@ -665,27 +665,25 @@ export function registerStartStopCommands(bot, options) {
           if (new Set(matches.map(([operation]) => operation)).size > 1) {
             return safeReply(ctx, 'Multiple operations match. Choose one:\n' + matches.map(([operation, id]) => escapeMarkdown(operation + ' /stop ' + id)).join('\n'));
           }
-          const stopping = Promise.all(
-            active.map(async ({ sessionName, sessionInfo }) => {
+          const outcomes = await Promise.allSettled([
+            ...active.map(async ({ sessionName, sessionInfo }) => {
               if (!(await authorizeTargetedStop(ctx, 'URL', { sessionInfo }))) return;
               if (sessionInfo.isolationBackend) await runStopIsolatedSessionFlow(ctx, sessionInfo.sessionId || sessionName, sessionInfo);
               else await safeReply(ctx, `Session \`${sessionName}\` is not isolated and cannot be stopped.`);
-            })
-          );
-          await Promise.all(
-            queued.map(async queueItem => {
+            }),
+            ...queued.map(async queueItem => {
               if (!(await authorizeTargetedStop(ctx, 'URL', { queueItem }))) return;
               if (queue.cancel(queueItem.id)) {
                 await updateQueueCardForCancellation(queueItem, queueItem.url, queueItem.tool, ctx.from?.username, { verbose: VERBOSE });
                 await safeReply(ctx, `Cancelled \`${queueItem.id}\` for ${escapeMarkdown(queueItem.url)}.`);
               } else if (UUID_RE.test(queueItem.sessionName)) await runStopIsolatedSessionFlow(ctx, queueItem.sessionName);
               else await safeReply(ctx, `Cannot stop \`${queueItem.id}\` without an isolated session.`);
-            })
-          );
-          await stopping;
+            }),
+          ]);
+          const failures = outcomes.filter(result => result.status === 'rejected').map(result => result.reason);
+          if (failures.length) throw new AggregateError(failures, 'One or more task stop requests could not be confirmed');
           return;
         }
-        console.warn('[telegram-bot] session_stop_failed', { url, tracked: false, error: 'No matching tasks' });
       }
       // Look up the queue item AND any running detached session BEFORE auth so
       // we can allow the original task requester to cancel their own task in a
@@ -697,7 +695,12 @@ export function registerStartStopCommands(bot, options) {
       const ok = await authorizeTargetedStop(ctx, 'URL', { queueItem: candidate.item || null, sessionInfo: runningSession?.sessionInfo || null });
       if (!ok) return;
 
-      const lookup = resolveQueueLookupForUrl(url);
+      // Session lookup and permission checks can outlive the original item.
+      // Do not transfer its cancellation to another requester at the same URL.
+      const current = findQueueCandidateForUrl(url);
+      if (candidate.item !== current.item) return safeReply(ctx, 'The matching task changed. Check the queue and retry /stop with the task ID.', { reply_to_message_id: message.message_id });
+      if (runningSession?.unavailable && !current.item) return safeReply(ctx, 'Could not verify running tasks. Retry /stop or use a session UUID.', { reply_to_message_id: message.message_id });
+      const lookup = resolveQueueLookupForUrl(current);
       VERBOSE && console.log(`[VERBOSE] /stop: queue lookup for ${url} → ${lookup.action}`);
 
       // Issue #1871: when the queue has no record of the task (it started
@@ -731,6 +734,7 @@ export function registerStartStopCommands(bot, options) {
       }
 
       if (lookup.action === 'not-found') {
+        if (!runningSession) console.warn('[telegram-bot] session_stop_failed', { url: sanitizeCredentialText(url), tracked: false, error: 'No matching tasks' });
         // The session monitor also had no stoppable session (otherwise we would
         // have requested a stop above). If it tracked a non-isolation session,
         // explain why it can't be stopped; otherwise report not found.

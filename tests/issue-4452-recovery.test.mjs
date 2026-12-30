@@ -598,3 +598,82 @@ test('the first queued card cannot split on either long text or the formatting w
     assert.ok(replies[0].text.length <= 4096);
   }
 });
+
+test('a failed stop lookup is different from absence and cannot select a replacement queue item', async t => {
+  const { registerStartStopCommands } = await import('../src/lib/telegram/commands/telegram-start-stop-command.mjs');
+  const url = 'https://github.com/o/r/issues/7';
+  const replies = [],
+    cancellations = [],
+    errors = [];
+  const handlers = {};
+  const ctx = { chat: { id: 12, type: 'private' }, message: { message_id: 18, text: '/stop ' + url }, from: { id: 1 } };
+  let candidate;
+  let lookup;
+  const queue = {
+    findByUrl: () => candidate,
+    cancel: id => {
+      cancellations.push(id);
+      return true;
+    },
+  };
+  t.mock.method(console, 'error', (...args) => errors.push(args.map(String).join(' ')));
+  registerStartStopCommands(
+    {
+      command: (key, fn) => {
+        handlers[key] = fn;
+      },
+      on() {},
+    },
+    {
+      isOldMessage: () => false,
+      getSolveQueue: () => queue,
+      findRunningSessionByUrl: () => lookup(),
+      safeReply: async (_, text) => replies.push(text),
+    }
+  );
+  lookup = async () => {
+    throw new Error('Bearer secretLookupToken0000123456789');
+  };
+  await handlers.stop(ctx);
+  assert.match(replies.at(-1), /could not verify/i);
+  assert.doesNotMatch(JSON.stringify([errors, replies]), /secretLookupToken/);
+  lookup = () => null;
+  await handlers.stop(ctx);
+  assert.match(replies.at(-1), /No queued or running/);
+  candidate = { id: 'a', url };
+  lookup = () => {
+    candidate = { id: 'b', url };
+    return null;
+  };
+  await handlers.stop(ctx);
+  assert.deepEqual(cancellations, []);
+  assert.match(replies.at(-1), /changed/i);
+});
+
+test('a failed stop acknowledgement cannot strand other matching attempts', async () => {
+  const { registerStartStopCommands } = await import('../src/lib/telegram/commands/telegram-start-stop-command.mjs');
+  const url = 'https://github.com/o/r';
+  const calls = [];
+  const handlers = {};
+  registerStartStopCommands(
+    {
+      command: (key, fn) => {
+        handlers[key] = fn;
+      },
+      on() {},
+    },
+    {
+      isOldMessage: () => false,
+      getActiveSessions: () => ['one', 'two'].map(sessionName => ({ sessionName, sessionInfo: { url } })),
+      safeReply: async (_, text) => {
+        if (text.includes('one')) throw new Error('first reply refused');
+        await new Promise(resolve => setImmediate(resolve));
+        calls.push(text);
+        throw new Error('second reply refused');
+      },
+    }
+  );
+  const ctx = { chat: { id: 12, type: 'private' }, message: { message_id: 18, text: '/stop ' + url }, from: { id: 1 } };
+  await assert.rejects(handlers.stop(ctx), error => error instanceof AggregateError && error.errors.length === 2);
+  assert.match(calls[0], /two/);
+});

@@ -6,6 +6,13 @@ import { defaultModels } from '../src/models/catalog.mjs';
 import { protocols } from '../src/lib/telegram/state/adapters.mjs';
 
 export const requiredCases = [
+  'the first queued card cannot split on either long text or the formatting warning',
+  ...['solve', 'fix'].map(command => command + ' progress uses one verified business card even for a long info block'),
+  'oversized and Markdown-refused task outcomes only edit the original command reply',
+  'Telegram acknowledgement without the complete rendered text and link is insufficient',
+  'a direct recovery edit must return the rendered card before it can be latched',
+  'a failed stop lookup is different from absence and cannot select a replacement queue item',
+  'a failed stop acknowledgement cannot strand other matching attempts',
   'every registered host, solve tool, adapter and backend returns a complete lifecycle contract',
   'all registered Telegram transports have explicit contracts',
   'remaining repair budget and a prior dependency error survive interruption',

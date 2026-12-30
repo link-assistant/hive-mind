@@ -196,3 +196,24 @@ test('a task verifies quota recovery without the operator link or an auth-file c
   assert.equal(await checkWait(directory, second, { now: () => time + 62000 }), 'resume');
   assert.equal(fetch.mock.callCount(), 2);
 });
+
+test('daemon probes surface unsafe logs once, continue to the legacy file, and recognize split warnings', async t => {
+  const { operator } = await fixture(t);
+  const { daemonProbe } = await import('../src/codex-state/daemon.mjs');
+  const reports = [];
+  let time = Date.now();
+  const probe = daemonProbe(operator, { now: () => time, verify: async () => good, warn: message => reports.push(message) });
+  const dir = join(operator, 'app-server-daemon');
+  await fs.mkdir(dir);
+  await fs.symlink('untrusted', join(dir, 'daemon.stderr.log'));
+  const legacy = join(dir, 'app-server.stderr.log');
+  await fs.writeFile(legacy, privateText + ' refresh token was ');
+  await probe();
+  time += 5000;
+  await fs.appendFile(legacy, 'revoked');
+  await probe();
+  assert.equal(reports.length, 2);
+  assert.match(reports[0], /diagnostics.*ELOOP/);
+  assert.match(reports[1], /daemon restart/);
+  assert.doesNotMatch(reports.join(' '), /synthetic|oauth|Bearer|account_id|example.invalid|12345/);
+});

@@ -297,6 +297,11 @@
     "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes.",
     "test": "tests/issue-4461-storage.test.mjs"
   },
+  "src/codex-state/daemon.mjs": {
+    "digest": "afeb8721f9ce0c67e8216bd5",
+    "reason": "Only verified stored logins can indicate stale daemon sessions. Treat missing logs as optional, report inaccessible logs once, and scan split markers without retaining credential text.",
+    "test": "tests/issue-4439-codex-recovery.test.mjs"
+  },
   "src/codex-state/forks.mjs": {
     "digest": "a6121ac871e000a5631434b0",
     "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes.",
@@ -356,6 +361,11 @@
     "digest": "01323c33ce056a8d2d1f7e65",
     "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes.",
     "test": "tests/issue-4461-storage.test.mjs"
+  },
+  "src/codex-state/shared.mjs": {
+    "digest": "0d98b83116d0065a588331c3",
+    "reason": "Verify file identity, permissions and lock ownership before sharing credentials. Operator logout revokes the canonical target. Run daemon checks separately so failures cannot suppress or delay reconciliation.",
+    "test": "tests/issue-4439-codex-recovery.test.mjs"
   },
   "src/codex-state/sqlite.mjs": {
     "digest": "e0fc270f03abfcb7d9dc3151",

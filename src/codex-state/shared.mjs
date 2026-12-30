@@ -204,7 +204,23 @@ export async function reconcileOperatorAuth({ env = process.env, home = homedir(
 export function watchOperatorAuth(signal) {
   const env = process.env;
   if (env.HIVE_MIND_PARENT_SESSION_ID || env.CODEX_AUTH_HOME || isRoutedCodex(env)) return;
-  const probe = import('./daemon.mjs').then(({ daemonProbe }) => daemonProbe(env.HIVE_MIND_PARENT_CODEX_HOME || env.CODEX_HOME || path.join(homedir(), '.codex')));
+  let probe;
+  let probing = false;
+  let probeFailed = false;
+  async function checkDaemon() {
+    if (probing || signal.aborted) return;
+    probing = true;
+    try {
+      probe ??= (await import('./daemon.mjs')).daemonProbe(env.HIVE_MIND_PARENT_CODEX_HOME || env.CODEX_HOME || path.join(homedir(), '.codex'));
+      if (!signal.aborted) await probe();
+      probeFailed = false;
+    } catch {
+      if (!probeFailed) console.warn('[codex] Daemon diagnostics could not run. Retrying independently of login reconciliation.');
+      probeFailed = true;
+    } finally {
+      probing = false;
+    }
+  }
   let busy = false;
   let warned = false;
   const tick = async () => {
@@ -214,7 +230,7 @@ export function watchOperatorAuth(signal) {
     try {
       await reconcileOperatorAuth();
       // Daemon diagnostics must never delay logout reconciliation.
-      void probe.then(check => check()).catch(() => {});
+      void checkDaemon();
       if (warned) console.info('[codex] Operator authentication reconciliation recovered');
       warned = false;
     } catch (error) {

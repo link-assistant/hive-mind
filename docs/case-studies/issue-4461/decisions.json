@@ -1769,9 +1769,9 @@
     "test": "tests/issue-2917-docker.test.mjs"
   },
   "src/lib/sessions/monitor/filesystem.mjs": {
-    "digest": "e41f1d3eac2f278dc91cc4ee",
-    "reason": "The monitor may reuse diagnostic samples only while no Docker quota is enforced. Measure on each running tick for a quota.",
-    "test": "tests/issue-4461-monitor.test.mjs"
+    "digest": "1b2631f7fbe31b904772443e",
+    "reason": "The monitor may reuse diagnostic samples only while no Docker quota is enforced. Measure on each running tick for a quota. Quota probes run each poll. Size failures and timeouts leave the current reading unknown. Check the execution, name, ID and tracked object before storing any sample. Retry on the next eligible poll.",
+    "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/sessions/monitor/host-boot.mjs": {
     "digest": "902a4e43369d28fc472f437c",
@@ -1784,8 +1784,8 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/index.mjs": {
-    "digest": "0ed200d67c6fabc8730f987c",
-    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning.",
+    "digest": "a43ca7b45afd7e25d3b29185",
+    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes.",
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {

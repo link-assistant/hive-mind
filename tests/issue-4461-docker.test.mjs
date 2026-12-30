@@ -469,3 +469,24 @@ test('quota measurements require the expected execution, name and a complete siz
     assert.equal(await quota.measureQuotaLayer({ containerName: 'worker', executionUuid: 'exec', observedContainerId: 'f'.repeat(64) }), null);
   }
 });
+
+test('filesystem samples stay with the execution that requested them', async () => {
+  const { refreshDockerContainerFilesystemSizeForSession: refresh } = await import('../src/lib/sessions/monitor/filesystem.mjs');
+  for (const change of ['executionUuid', 'dockerContainerName', 'observedContainerId', 'entry', null]) {
+    const session = { isolationBackend: 'docker', executionUuid: 'exec', dockerContainerName: 'worker' };
+    const activeSessions = new Map([['task', session]]);
+    const saved = [];
+    const bytes = await refresh('task', session, {
+      activeSessions,
+      persistSessionSnapshot: (name, info) => saved.push([name, info.containerFilesystemLastBytes]),
+      sizeProvider: async () => {
+        if (change === 'entry') activeSessions.set('task', { ...session });
+        else if (change) session[change] = 'new';
+        return 10;
+      },
+    });
+    assert.equal(bytes, change ? null : 10);
+    assert.deepEqual(saved, change ? [] : [['task', 10]]);
+    assert.equal(session.containerFilesystemLastBytes, change ? undefined : 10);
+  }
+});

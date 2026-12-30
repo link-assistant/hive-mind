@@ -7,10 +7,10 @@ import { startMemoryTrace, finishMemoryTrace } from './memory-trace.mjs';
 import { remainingDelivery, reconcileDeliveries } from './delivery.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { observeMemory, publishMemoryReports, reconcileReadyWarning, memoryCount } from '../memory-report.mjs';
-import { shouldRefreshDockerFilesystemSize } from './filesystem.mjs';
+import { shouldRefreshDockerFilesystemSize, refreshDockerContainerFilesystemSizeForSession, getLastKnownDockerContainerFilesystemSize } from './filesystem.mjs';
 export { DOCKER_FILESYSTEM_REFRESH_INTERVAL_MS, shouldRefreshDockerFilesystemSize } from './filesystem.mjs';
 import { hasMainOom, infrastructureCause } from '../../../recovery/oom.mjs';
-import { observeWork, boundedProbe } from '../../runtime/probe-deadline.mjs';
+import { observeWork } from '../../runtime/probe-deadline.mjs';
 import { cloudItems } from '../../git-hosting/hosts.mjs';
 /**
  * Session monitoring for Telegram bot
@@ -71,7 +71,7 @@ import { createSessionRegistryQueries } from './queries.mjs';
 // Issue #3209: a session is not finished before its execution was observed once.
 import { pendingCompletion, hasUnknownExitLatch, reconcileLaunchObservation, releaseCompletionLatch } from './launch-state.mjs';
 import { getNonIsolationSessionProgress, readScreenExitMarker, removeScreenExitMarker, NON_ISOLATION_SESSION_TIMEOUT_MS, NON_ISOLATION_MARKED_SESSION_TIMEOUT_MS } from '../../cli/start-screen-exit-marker.mjs';
-import { enforceContainerDiskLimitForSession as enforceContainerDiskLimit, formatContainerResourceLimitExceededSection, measureQuotaLayer } from '../../docker/container-resource-monitor.mjs';
+import { enforceContainerDiskLimitForSession as enforceContainerDiskLimit, formatContainerResourceLimitExceededSection } from '../../docker/container-resource-monitor.mjs';
 import { runDockerCpuPenaltyPass, formatDockerCpuPenaltySection } from '../../docker/cpu-penalty.mjs';
 import { applyDockerTaskContainerCompletionAction, buildDockerTaskContainerCompletionAction, retainStoppedDockerTask } from './docker-completion.mjs';
 import { finishCodexTask } from '../../../codex-state/forks.mjs';
@@ -457,62 +457,12 @@ export function extractPullRequestUrlFromText(text, { owner = null, repo = null,
   return links.find(link => (!provider || link.provider === provider) && (!owner || link.owner.toLowerCase() === owner.toLowerCase()) && (!repo || link.repo.toLowerCase() === repo.toLowerCase()))?.canonical ?? null;
 }
 export { buildSessionNotificationOptions };
-async function getDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose = false, sizeProvider = null } = {}) {
-  if (sessionInfo?.isolationBackend !== 'docker') return null;
-  const containerName = sessionInfo.observedContainerId || sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName;
-  if (!containerName) return null;
-  try {
-    if (typeof sizeProvider === 'function') {
-      const bytes = await sizeProvider(containerName, { sessionName, sessionInfo, verbose });
-      return Number.isFinite(bytes) ? bytes : null;
-    }
-    const runner = await getIsolationRunner();
-    if (typeof runner.getDockerContainerWritableLayerSize !== 'function') return null;
-    return await runner.getDockerContainerWritableLayerSize(containerName, verbose);
-  } catch (error) {
-    if (verbose) {
-      console.log(`[VERBOSE] Could not inspect docker filesystem size for ${containerName}: ${error?.message || error}`);
-    }
-    return null;
-  }
-}
-
 export { formatContainerResourceLimitExceededSection };
 export function enforceContainerDiskLimitForSession(sessionName, sessionInfo, observedBytes, options = {}) {
   return enforceContainerDiskLimit(sessionName, sessionInfo, observedBytes, {
     ...options,
     persistSnapshot: () => persistSessionSnapshot(sessionName, sessionInfo),
   });
-}
-async function refreshDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose = false, sizeProvider = null } = {}) {
-  const { observedContainerId, executionUuid } = sessionInfo;
-  const name = () => sessionInfo.dockerContainerName || sessionInfo.containerName || sessionInfo.sessionId || sessionName;
-  const containerName = name();
-  const quota = Number.isFinite(sessionInfo.containerResourceLimits?.diskBytes);
-  const sample = await boundedProbe(
-    'layer size',
-    async () => {
-      if (quota && !sizeProvider) return measureQuotaLayer({ containerName, executionUuid, observedContainerId });
-      return { bytes: await getDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose, sizeProvider }) };
-    },
-    AbortSignal.timeout(5500),
-    sessionName
-  ).catch(() => null);
-  if (activeSessions.get(sessionName) !== sessionInfo || name() !== containerName || sessionInfo.observedContainerId !== observedContainerId || sessionInfo.executionUuid !== executionUuid) return null;
-  if (quota && !sample) {
-    console.warn(`[session-monitor] Could not verify Docker quota for ${sessionName}, retrying on next poll`);
-    return null;
-  }
-  if (sample?.id) sessionInfo.observedContainerId = sample.id;
-  const bytes = sample?.bytes;
-  if (!Number.isFinite(bytes)) return null;
-  sessionInfo.containerFilesystemLastBytes = bytes;
-  sessionInfo.containerFilesystemLastObservedAt = new Date().toISOString();
-  persistSessionSnapshot(sessionName, sessionInfo);
-  return bytes;
-}
-function getLastKnownDockerContainerFilesystemSize(sessionInfo) {
-  return Number.isFinite(sessionInfo?.containerFilesystemLastBytes) ? sessionInfo.containerFilesystemLastBytes : null;
 }
 function isNonIsolationSessionActive(sessionName, sessionInfo, verbose = false) {
   const progress = getNonIsolationSessionProgress(sessionInfo);
@@ -842,6 +792,9 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     observedContainerFilesystemBytes = await refreshDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, {
       verbose,
       sizeProvider: options.dockerContainerSizeProvider,
+      activeSessions,
+      getIsolationRunner,
+      persistSessionSnapshot,
     });
   } else if (sessionInfo?.isolationBackend === 'docker' && verbose) {
     console.log(`[VERBOSE] Session ${sessionName}: reusing the writable-layer size observed at ${sessionInfo.containerFilesystemLastObservedAt} (issue #2189: not re-walking the layer every poll)`);

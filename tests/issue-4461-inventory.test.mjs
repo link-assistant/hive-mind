@@ -131,3 +131,13 @@ test('the first inventory checks paths already removed from the PR against the G
     [file + ' requires review']
   );
 });
+
+test('the lifecycle gate rejects omitted, skipped, pending and duplicate cases despite unrelated passes', async () => {
+  const { requiredCases, verifyLifecycle } = await import('../scripts/check-lifecycle-cases.mjs');
+  const lines = requiredCases.map((name, i) => 'ok ' + (i + 1) + ' - ' + name);
+  verifyLifecycle(lines.join('\n'));
+  const [first, ...others] = lines;
+  for (const result of ['ok 1 - unrelated', first + ' # SKIP', first + ' # TODO', 'not ' + first, '    ' + first, first + '\n' + first]) {
+    assert.throws(() => verifyLifecycle([result, ...others].join('\n')), /exactly one passing result/);
+  }
+});

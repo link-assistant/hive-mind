@@ -18,7 +18,39 @@ import { serializeSessionInfo, deserializeSessionInfo } from '../src/lib/session
 import { observeMemory, publishMemoryReports } from '../src/lib/sessions/memory-report.mjs';
 import { sessionEvidence } from '../src/hive-manager/task/lib/session-evidence.mjs';
 
-async function exercise(provider, tool, isolationBackend, commander) {
+import { FIX_MODES } from '../src/lib/cli/fix/args.mjs';
+import { taskOperation } from '../src/lib/sessions/task-operation.mjs';
+import { planKilledSessionResume } from '../src/lib/sessions/resume.mjs';
+import { isCompletionHandled, markCompletionHandled } from '../src/lib/sessions/completion-state.mjs';
+import { taskStatus } from '../src/lib/telegram/messages/task-status.mjs';
+import { matchesMessage } from '../src/lib/telegram/state/receipt-proof.mjs';
+import { receiptText } from './helpers/telegram-receipt.mjs';
+
+const routes = [{ command: 'solve', mode: 'solve' }, { command: 'task', mode: 'task' }, ...FIX_MODES.map(({ mode, flag }) => ({ command: 'fix', mode, flag }))];
+const restart = session => deserializeSessionInfo(JSON.parse(JSON.stringify(serializeSessionInfo(session))));
+
+function recovery(sessionInfo, mode, prUrl) {
+  assert.equal(taskOperation(sessionInfo), mode);
+  assert.equal(planKilledSessionResume({ sessionInfo }).reason, 'no-session-id');
+  const lastSessionId = 'tool-session-123';
+  const plan = planKilledSessionResume({ sessionInfo, lastSessionId });
+  // Task creates the issue. Multi-stage fixes need the durable stage checkpoint.
+  if (mode === 'task' || mode === 'all') {
+    assert.equal(plan.reason, mode === 'task' ? 'not-resumable' : 'fix-handoff-unverified');
+    assert.equal(plan.command, null);
+    return;
+  }
+  assert.equal(plan.resumable, true);
+  assert.equal(plan.command.binary, 'solve');
+  const { args } = plan.command;
+  assert.ok(args.includes(prUrl));
+  assert.ok(args.includes('--tool'));
+  assert.equal(args[args.indexOf('--tool') + 1], sessionInfo.tool);
+  assert.deepEqual(args.slice(-2), ['--resume', lastSessionId]);
+  assert.equal(planKilledSessionResume({ sessionInfo, lastSessionId, attempts: plan.attempt }).reason, 'max-attempts-reached');
+}
+
+async function exercise(provider, tool, isolationBackend, commander, channel, { command, mode, flag }) {
   const context = { owner: 'owner', repo: 'project', provider, number: 41 };
   const prUrl = buildUrl({ ...context, type: 'pull' });
   const issueUrl = buildUrl({ ...context, type: 'issue', number: provider === 'github' ? 40 : 41 });
@@ -45,7 +77,10 @@ async function exercise(provider, tool, isolationBackend, commander) {
     pricingInfo = summary.pricingInfo;
   }
   assert.match(formatCost(null, null, pricingInfo), /0\.125/);
-  const session = { tool, isolationBackend, operation: 'solve', resolvedIssueUrl: issueUrl, resolvedPullRequestUrl: prUrl };
+  const url = command === 'solve' ? issueUrl : prUrl.split('/').slice(0, 5).join('/');
+  const args = [url, ...(flag ? [flag] : []), '--tool', tool];
+  const routing = channel === 'telegram' ? { chatId: 7, messageId: 19, replyToMessageId: 18, commandAlias: command } : {};
+  const session = { ...routing, url, args, command, tool, isolationBackend, operation: taskOperation({ command, args }), resolvedIssueUrl: issueUrl, resolvedPullRequestUrl: prUrl };
   const status = { cgroupMemory: { oomKills: 1 } };
   observeMemory(session, status, { running: true });
   const cards = new Map();
@@ -70,7 +105,9 @@ async function exercise(provider, tool, isolationBackend, commander) {
   assert.equal(await publishMemoryReports(session, { publish }), false);
   assert.equal(session.memoryReports[0].pending, true);
   assert.equal(session.memoryReports[0].warningUrl, undefined);
-  const restored = deserializeSessionInfo(JSON.parse(JSON.stringify(serializeSessionInfo(session))));
+  const restored = restart(session);
+  assert.equal(isCompletionHandled(restored), false);
+  recovery(restored, mode, prUrl);
   assert.equal(restored.tool, tool);
   assert.equal(restored.isolationBackend, isolationBackend);
   await publishMemoryReports(restored, { publish });
@@ -85,6 +122,19 @@ async function exercise(provider, tool, isolationBackend, commander) {
   assert.equal(evidence.prUrl, prUrl);
   assert.equal(evidence.memoryReports[0].warningUrl, commentUrlFor(prUrl, 1));
   assert.equal(evidence.memoryReports[0].exitCode, 0);
+  if (channel === 'telegram') {
+    assert.equal(restored.replyToMessageId, 18);
+    const payload = { chat_id: restored.chatId, message_id: restored.messageId, ...taskStatus('*Finished*\n⚠ ' + evidence.memoryReports[0].warningUrl) };
+    const receipt = { chat: { id: 7 }, message_id: 19, ...receiptText(payload) };
+    assert.equal(matchesMessage({ ...receipt, text: 'Finished' }, payload, true), false);
+    assert.equal(matchesMessage(receipt, payload, true), true);
+  } else assert.equal(restored.messageId, undefined);
+  assert.equal(markCompletionHandled(restored, { exitCode: 0, status: 'completed' }), true);
+  const finished = restart(restored);
+  assert.equal(isCompletionHandled(finished), true);
+  assert.equal(markCompletionHandled(finished, { exitCode: 137 }), false);
+  assert.equal(finished.completionExitCode, 0);
+  assert.equal(finished.memoryReports[0].warningUrl, commentUrlFor(prUrl, 1));
 }
 
 test('every registered host, solve tool, adapter and backend returns a complete lifecycle contract', async () => {
@@ -97,21 +147,27 @@ test('every registered host, solve tool, adapter and backend returns a complete 
     []
   );
   assert.deepEqual(modes.sort(), ['direct', 'docker', 'screen', 'tmux']);
+  assert.deepEqual(
+    routes.map(route => route.mode),
+    ['solve', 'task', 'ci-cd', 'update-all-dependencies', 'all']
+  );
   const completed = new Set();
   for (const host of providers)
     for (const backend of modes)
       for (const tool of tools)
-        for (const commander of AGENT_COMMANDER_TOOLS.has(tool) ? [false, true] : [false]) {
-          const key = [host, backend, tool, commander ? 'commander' : 'native'].join('/');
-          try {
-            await exercise(host, tool, backend, commander);
-          } catch (error) {
-            error.message = key + ' ' + error.message;
-            throw error;
-          }
-          completed.add(key);
-        }
-  assert.equal(completed.size, providers.length * modes.length * (tools.length + AGENT_COMMANDER_TOOLS.size));
+        for (const commander of AGENT_COMMANDER_TOOLS.has(tool) ? [false, true] : [false])
+          for (const channel of ['cli', 'telegram'])
+            for (const route of routes) {
+              const key = [host, backend, tool, commander ? 'commander' : 'native', channel, route.mode].join('/');
+              try {
+                await exercise(host, tool, backend, commander, channel, route);
+              } catch (error) {
+                error.message = key + ' ' + error.message;
+                throw error;
+              }
+              completed.add(key);
+            }
+  assert.equal(completed.size, providers.length * modes.length * 2 * 5 * (tools.length + AGENT_COMMANDER_TOOLS.size));
 });
 
 import { createJsonOutputStream } from 'agent-commander';

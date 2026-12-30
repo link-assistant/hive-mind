@@ -148,6 +148,16 @@
     "reason": "Resolve indirect and dynamic local imports. Unresolved executable imports and a failed traversal must block the scan.",
     "test": "tests/bot-import-closure-3206.test.mjs"
   },
+  "scripts/check-lifecycle-cases.mjs": {
+    "digest": "6c1e1cdf029cdbd6878ba4fe",
+    "reason": "Require one passing TAP record per lifecycle, tool, host, transport and fix checkpoint. A missing log, failed case, directive or duplicate cannot prove recovery.",
+    "test": "tests/issue-4461-inventory.test.mjs"
+  },
+  "scripts/check-network-recovery.sh": {
+    "digest": "a654f0e510a65ab1e8059c19",
+    "reason": "Run interrupted fixes and verify named TAP cases after checking failures and skip totals.",
+    "test": "tests/issue-4461-inventory.test.mjs"
+  },
   "scripts/check-npm-tarball-size.mjs": {
     "digest": "2d137a6f01b9c78dd173355e",
     "reason": "Keep registry size rejection permanent. Direct remediation toward external tool installation without retrying an unchanged archive.",

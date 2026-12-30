@@ -423,6 +423,11 @@
     "localPolicy": true,
     "test": "tests/issue-4461-inventory.test.mjs"
   },
+  "scripts/formal-ai-draft-evidence.mjs": {
+    "digest": "6efb7f8c7160c20a815cf9cd",
+    "reason": "Stage substitutes explicit attempt_record_missing on absent setup evidence. Finalization requires a stored outcome. Invalid modes, staging and output errors fail the Actions step. Count and artifact inputs are validated by withActionsEvidence and do not establish task acceptance.",
+    "test": "tests/formal-ai-draft-outcome-3910.test.mjs"
+  },
   "scripts/github-retry.mjs": {
     "digest": "dad0bdb854f560b32079000d",
     "reason": "The workflow CLI forwards argv and final status to the GitHub retry module. A direct invocation invokes main once. Imports expose the runner without command effects. The ref lookup test exercises nonzero exits and checks stdout only after success.",
@@ -2527,8 +2532,8 @@
     "test": "tests/formal-ai-draft-health-3248.test.mjs"
   },
   "src/lib/github/automation/commands/formal-ai-draft.mjs": {
-    "digest": "5471367e246d72b51308d163",
-    "reason": "Draft setup records binary and selection failures. Unavailable source metadata stays null. Require the digest receipt and time remaining before launching once. Stop on unavailable census, reject ambiguous PR attribution and moving diff evidence. Late labels are advisory. Process status alone cannot establish useful change.",
+    "digest": "1c71e08aea4aed8646220dbb",
+    "reason": "Draft setup records binary and selection failures. Unavailable source metadata stays null. Require the digest receipt and time remaining before launching once. Stop on unavailable census, reject ambiguous PR attribution and moving diff evidence. Late labels are advisory. Process status alone cannot establish useful change. Limit Docker to remaining launch budget. After the single edit attempt read the draft state and head again, withholding branch outputs on ambiguity. A missing optional label raises an explicit warning. Changed base or count voids prior diff evidence. See formal-ai-draft-4072.",
     "test": "tests/formal-ai-draft-4072.test.mjs"
   },
   "src/lib/github/automation/dependabot-health.mjs": {
@@ -2593,6 +2598,11 @@
     "digest": "f271f40550cec2c1cc5e7740",
     "reason": "Only a unique run-matched annotation and consistent job can provide structured health. Preserve legacy diagnostics separately, ignore cancellations and policy skips, and group failures independently of optional uploads. Compare run and job evidence before attempt credit, retain a separate legacy fallback and classify invalid receipts. Only an accessible complete zero-result search justifies advising creation of a tracking issue.",
     "test": "tests/formal-ai-draft-health-3248.test.mjs"
+  },
+  "src/lib/github/automation/formal-ai-draft.mjs": {
+    "digest": "53902e42d33504341826f279",
+    "reason": "Validated argv and issue gates keep the bot out of repeated attempts. Ambiguous creation lines do not authorize writes. Label creation handles a concurrent creator, then the command reconciles the draft and label. Log read failure reports a safe error code, separately from absence. See formal-ai-draft-label-2625 and formal-ai-draft-session-log-4065.",
+    "test": "tests/formal-ai-draft-4072.test.mjs"
   },
   "src/lib/github/automation/links.mjs": {
     "digest": "77a2eb4db310704c4cadf2a9",

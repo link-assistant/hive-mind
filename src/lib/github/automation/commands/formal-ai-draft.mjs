@@ -235,7 +235,7 @@ let startupBytesRemaining = 1024 * 1024;
 const startedAt = Date.now();
 if (startedAt >= deadlineAtMs) await fail('The draft deadline expired before launch.', 'DRAFT_IMAGE_DEADLINE');
 const processResult = await new Promise(resolve => {
-  const child = spawn('docker', dockerArgv, { timeout: 90 * 60_000, stdio: ['inherit', 'pipe', 'inherit'] });
+  const child = spawn('docker', dockerArgv, { timeout: Math.min(90 * 60_000, deadlineAtMs - startedAt), stdio: ['inherit', 'pipe', 'inherit'] });
   child.stdout.pipe(process.stdout, { end: false });
   const captureStartup = chunk => {
     const captured = chunk.subarray(0, startupBytesRemaining);
@@ -256,16 +256,17 @@ const status = processResult.exitCode ?? 1;
 // is best effort. A solver exit of zero still needs verified implementation paths.
 
 let change = null;
+let unverifiedDraft = false;
 try {
   const number = createdDraftPullRequestNumber(Buffer.concat(startupOutput).toString('utf8'), repository);
-  const view = ['pr', 'view', String(number), '--repo', repository, '--json', 'number,headRefName,isDraft,state,createdAt,headRefOid,baseRefOid,changedFiles'];
+  const view = ['pr', 'view', String(number), '--repo', repository, '--json', 'number,headRefName,isDraft,state,createdAt,headRefOid,baseRefOid,changedFiles,labels'];
   const pullRequest = number ? await ghJson(view) : null;
   if (!isAttemptPullRequest(pullRequest, { number, issueNumber: issue.number, startedAt, previousNumbers })) {
     traceVerification(`reportedPullRequest=${number ?? 'none'} verifiedAttempt=false`);
     console.log(`Could not verify a new draft pull request from this attempt on issue #${issue.number}. See the session log.`);
   } else {
     console.log(`Draft pull request: ${serverUrl}/${repository}/pull/${pullRequest.number}`);
-    setOutput(`head_branch=${pullRequest.headRefName}\npull_request_number=${pullRequest.number}\n`);
+    unverifiedDraft = true;
     traceVerification(`pullRequest=${number} initialCount=${pullRequest.changedFiles} hasHead=${Boolean(pullRequest.headRefOid)} hasBase=${Boolean(pullRequest.baseRefOid)}`);
     if (pullRequest.headRefOid && pullRequest.baseRefOid && Number.isSafeInteger(pullRequest.changedFiles)) {
       try {
@@ -280,20 +281,32 @@ try {
         const headStable = current.headRefOid === pullRequest.headRefOid;
         const baseStable = current.baseRefOid === pullRequest.baseRefOid;
         traceVerification(`pullRequest=${number} paths=${paths.length} initialCount=${pullRequest.changedFiles} currentCount=${current.changedFiles} headStable=${headStable} baseStable=${baseStable}`);
-        if (headStable && baseStable && paths.length === current.changedFiles && paths.length === pullRequest.changedFiles) change = draftChangeEvidence(paths);
+        if (headStable && baseStable && paths.every(path => typeof path === 'string' && path) && paths.length === new Set(paths).size && paths.length === current.changedFiles && paths.length === pullRequest.changedFiles) change = draftChangeEvidence(paths);
       } catch {
         console.log('Could not verify the pull request diff for the attempt outcome.');
       }
     }
-    if (!pullRequest.isDraft) await gh(keepPullRequestAsDraftArgs({ repository, number: pullRequest.number }));
-    await labelDraftPullRequest({ gh, repository, number: pullRequest.number });
+    // An interrupted write can still take effect. Reconcile both effects
+    // once without replaying a conversion or changing a different branch.
+    try {
+      if (!pullRequest.isDraft) await gh(keepPullRequestAsDraftArgs({ repository, number: pullRequest.number }));
+      await labelDraftPullRequest({ gh, repository, number: pullRequest.number });
+    } catch {
+      traceVerification('Draft update response unavailable. Reading current state.');
+    }
+    const final = await ghJson(view);
+    if (!isAttemptPullRequest(final, { number, issueNumber: issue.number, startedAt, previousNumbers }) || !final.isDraft || final.headRefName !== pullRequest.headRefName || final.headRefOid !== pullRequest.headRefOid || /[\r\n]/.test(final.headRefName)) throw new Error('Unverified draft state');
+    if (final.baseRefOid !== pullRequest.baseRefOid || final.changedFiles !== pullRequest.changedFiles) change = null;
+    if (!final.labels?.some(label => label?.name === 'formal-ai-draft')) console.log(formatWorkflowAnnotation('warning', 'Formal AI draft label', 'Could not confirm the draft label. Check pull request labels and repository permissions.'));
+    setOutput(`head_branch=${pullRequest.headRefName}\npull_request_number=${pullRequest.number}\n`);
+    unverifiedDraft = false;
   }
-} catch (error) {
-  console.log(`Could not finalize the draft's state (${error.message}); the pull request itself is unaffected.`);
+} catch {
+  console.log(formatWorkflowAnnotation('warning', 'Formal AI draft verification', 'Could not confirm the draft state. Inspect the pull request before running checks.'));
 }
 
 const { log, session } = await readDraftSessionLog(hostLogDir);
-const infrastructure = [125, 126, 127].includes(status) && !log ? { status: 'failed', stage: 'setup', code: 'docker_run_failed' } : {};
+const infrastructure = unverifiedDraft ? { status: 'failed', stage: 'verification', code: 'draft_state_unverified' } : [125, 126, 127].includes(status) && !log ? { status: 'failed', stage: 'setup', code: 'docker_run_failed' } : {};
 const outcome = await record({ process: processResult, infrastructure, change, session, log });
 traceVerification(`solverExit=${status} measured=${session?.measured} noChanges=${session?.noChanges} evidenceSource=${outcome.solver.source} change=${change ?? 'unverified'} outcome=${outcome.primary.code}`);
 process.exitCode = status;

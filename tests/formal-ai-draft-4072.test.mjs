@@ -49,6 +49,10 @@ if (tool === 'docker' && args[0] === 'run') {
 } else if (tool === 'gh' && args[0] === 'pr' && args[1] === 'view') {
   const pr = after.find(pr => pr.number === Number(args[2]));
   if (pr && baseAfterFiles && readFileSync(calls, 'utf8').includes('/files?')) pr.baseRefOid = baseAfterFiles;
+  if(pr && readFileSync(calls,'utf8').includes('"edit"') && !pr.ignoreEdits) {
+    pr.isDraft=true;
+    pr.labels=[{name:'formal-ai-draft'}];
+  }
   console.log(JSON.stringify(pr && { createdAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'), ...pr }));
 } else if (tool === 'gh' && args[0] === 'pr' && args[1] === 'list') {
   console.log(JSON.stringify([...before, ...after]));
@@ -149,6 +153,7 @@ test('only the PR created by solve is drafted and labelled, even on failure with
       ['gh', 'pr', 'view', '81'],
       ['gh', 'pr', 'ready', '81'],
       ['gh', 'pr', 'edit', '81'],
+      ['gh', 'pr', 'view', '81'],
     ]
   );
   assert.ok(result.calls[4].includes('--undo'));
@@ -213,6 +218,7 @@ test('the creation report must name a new open PR on the issue branch in the cur
   const url = `https://github.com/${repository}/pull/81`;
   const summary = `[2026-11-22T12:30:00.000Z] ✅ PR created:   #81\n[2026-11-22T12:30:00.001Z] 📍 PR URL:   ${url}\n`;
   assert.equal(createdDraftPullRequestNumber(summary, repository), 81);
+  assert.equal(createdDraftPullRequestNumber(summary + summary.replaceAll('81', '82'), repository), null);
   assert.equal(createdDraftPullRequestNumber(`📍 PR URL: ${url}\n`, repository), null);
   assert.equal(createdDraftPullRequestNumber(summary, 'another/repo'), null);
   assert.equal(createdDraftPullRequestNumber(summary.replace('#81', '#82'), repository), null);
@@ -243,4 +249,14 @@ test('the event decision and dry run do not check live occupancy', { timeout: 30
     assert.deepEqual(result.calls, []);
     assert.match(result.output, /^should_run=true$/m);
   }
+});
+
+test('zero exit cannot confirm a draft that remains mergeable after finalization', { timeout: 30000 }, () => {
+  const pr = pullRequest(81, 'issue-4072-draft', { baseRefOid: 'b'.repeat(40), headRefOid: 'a'.repeat(40), changedFiles: 1, ignoreEdits: true });
+  const result = runDraft({ after: [pr], files: ['src/index.mjs'], created: 81 });
+  assert.equal(result.status, 1);
+  const outcome = parseDraftOutcome(/^draft_outcome=(.*)$/m.exec(result.output)?.[1]);
+  assert.equal(outcome.infrastructure.code, 'draft_state_unverified');
+  assert.equal(outcome.task.usefulChange, false);
+  assert.doesNotMatch(result.output, /head_branch|pull_request_number/);
 });

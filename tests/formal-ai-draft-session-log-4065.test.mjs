@@ -112,3 +112,14 @@ exit 0
     assert.doesNotMatch(result.stdout, /without a session log error/u);
   })
 );
+
+test('a denied session log is not evidence of an error-free session', () => {
+  const fileSystem = {
+    readdirSync() {
+      throw Object.assign(new Error('private-canary'), { code: 'EACCES' });
+    },
+  };
+  const message = draftFailureMessage({ logDir: 'test', status: 5, fileSystem });
+  assert.match(message, /unavailable.*EACCES/);
+  assert.doesNotMatch(message, /private-canary/);
+});

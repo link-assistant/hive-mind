@@ -9,17 +9,19 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
+import { stopRuntimeProbe } from '../src/lib/agents/runtime-probe.mjs';
 import { parse, stringify } from 'smol-toml';
 
 const key = 'max_concurrent_threads_per_session';
-async function run(root, args) {
+export async function runAdmissionProbe(root, args, binary = process.env.HIVE_MIND_CODEX_BINARY) {
   const cpu = (await readFile('/proc/self/status', 'utf8')).match(/^Cpus_allowed_list:\s*(\d+)/m)[1];
-  const child = spawn('taskset', ['-c', cpu, 'prlimit', '--core=0', '--as=1073741824', '--stack=4194304', '--', process.env.HIVE_MIND_CODEX_BINARY, 'exec', '--json', '--skip-git-repo-check', ...args], {
+  const child = spawn('taskset', ['-c', cpu, 'prlimit', '--core=0', '--as=1073741824', '--stack=4194304', '--', binary, 'exec', '--json', '--skip-git-repo-check', ...args], {
     // A protocol change can leave the scheduler waiting for a stub.
     timeout: 30000,
     killSignal: 'SIGKILL',
     cwd: root,
-    env: { HOME: root, CODEX_HOME: root, PATH: process.env.PATH, TOKIO_WORKER_THREADS: '1', RAYON_NUM_THREADS: '1' },
+    detached: true,
+    env: { GIT_ALLOW_PROTOCOL: 'file', HOME: root, CODEX_HOME: root, PATH: process.env.PATH, TOKIO_WORKER_THREADS: '1', RAYON_NUM_THREADS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let output = '';
@@ -30,7 +32,15 @@ async function run(root, args) {
   child.stderr.on('data', chunk => {
     diagnostics += chunk;
   });
-  const [code, signal] = await once(child, 'close');
+  const closed = new Promise(resolve => child.once('close', resolve));
+  let result;
+  try {
+    // A plugin helper can retain the pipes or keep writing after leader exit.
+    result = await once(child, 'exit');
+  } finally {
+    await stopRuntimeProbe(child, closed, true);
+  }
+  const [code, signal] = result;
   assert.equal(code, 0, signal || diagnostics.slice(-800));
   const events = output
     .trim()
@@ -97,15 +107,15 @@ export async function verifyAdmission(home, { admitted, reject = false, resume =
       sandbox_mode: 'read-only',
       model_providers: { fixture: { name: 'fixture', base_url: 'http://127.0.0.1:' + server.address().port + route, wire_api: 'responses', request_max_retries: 0, stream_max_retries: 0 } },
       agents: { [key]: source.agents[key] },
-      features: { multi_agent_v2: lower == null ? true : { enabled: true, [key]: lower } },
+      features: { apps: false, plugins: false, remote_plugin: false, multi_agent_v2: lower == null ? true : { enabled: true, [key]: lower } },
     };
     await writeFile(join(root, 'config.toml'), stringify(config));
     if (resume) {
-      const id = await run(root, ['seed']);
+      const id = await runAdmissionProbe(root, ['seed']);
       assert.ok(id);
       seed = false;
-      assert.equal(await run(root, ['resume', id, 'primary']), id);
-    } else await run(root, ['primary']);
+      assert.equal(await runAdmissionProbe(root, ['resume', id, 'primary']), id);
+    } else await runAdmissionProbe(root, ['primary']);
     assert.equal(receipts.size, attempts);
     for (let i = 1; i <= admitted; i++) assert.equal(JSON.parse(receipts.get('mock' + i)).task_name, '/root/stub' + i);
     if (reject) assert.match(receipts.get('mock' + attempts), /agent thread limit reached/);

@@ -1,5 +1,5 @@
 /** @hive-mind-test-suite default */
-import { verifyAdmission } from '../experiments/issue-4452-admission.mjs';
+import { runAdmissionProbe, verifyAdmission } from '../experiments/issue-4452-admission.mjs';
 import { inspectRuntime } from '../experiments/issue-4452-codex-runtime.mjs';
 import { describeAgentLimit, readAgentLimit } from '../src/lib/agents/codex/agent-limit-log.mjs';
 import { agentLimit, routedAgentEnv, withAgentLimit } from '../src/lib/agents/codex/agent-limit.mjs';
@@ -156,4 +156,29 @@ test('malformed Codex settings cannot silently restore the default ceiling or er
   assert.equal(parse(withAgentLimit('features.multi_agent_v2=false', policy)).features.multi_agent_v2, false);
   assert.throws(() => withAgentLimit('features.multi_agent_v2=false', { limit: 3, v2SpawnLimit: 1 }), /conflict/i);
   for (const line of ['spawned_agents=2 source=unknown', 'spawned_agents=9007199254740992 source=operator', 'spawned_agents=2 source=default v2_spawned_agents=9007199254740992']) assert.equal(readAgentLimit('[HIVE-MIND CODEX] ' + line), undefined);
+});
+
+test('stock admission and runtime probes stop late plugin writers before cleanup', { skip: process.platform !== 'linux' }, async t => {
+  const { root } = await fixture(t);
+  const binary = join(root, 'probe');
+  await writeFile(
+    binary,
+    `#!/bin/sh
+(sleep 0.5 && echo late >> "$HOME/plugin-writes") </dev/null >/dev/null 2>&1 &
+if [ "$1" = exec ]; then
+  echo '{"type":"thread.started","thread_id":"mock"}'
+  echo '{"type":"turn.completed"}'
+else
+  read -r request
+  echo '{"id":1,"result":{}}'
+  read -r request
+  echo '{"id":2,"result":{"config":{"agents":{"max_concurrent_threads_per_session":5}}}}'
+fi
+`,
+    { mode: 0o755 }
+  );
+  assert.equal(await runAdmissionProbe(root, ['primary'], binary), 'mock');
+  assert.equal((await inspectRuntime(root, binary)).limit, 5);
+  await new Promise(resolve => setTimeout(resolve, 650));
+  await assert.rejects(readFile(join(root, 'plugin-writes')), { code: 'ENOENT' });
 });

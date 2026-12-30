@@ -37,10 +37,13 @@ const makeFake$ = (statusOutput = '') => {
     calls.push(cmd);
     if (cmd.includes('git status')) return { code: 0, stdout: statusOutput, stderr: '' };
     if (cmd.includes('gh api')) return { code: 0, stdout: '{"id":1}', stderr: '' };
-    // Issue #2315: the work is snapshotted into a private index and committed to recovery/<branch>.
-    if (cmd.includes('write-tree')) return { code: 0, stdout: 'a1b2c3', stderr: '' };
-    if (cmd.includes('HEAD^{tree}')) return { code: 0, stdout: 'f0e0d0', stderr: '' };
-    if (cmd.includes('commit-tree')) return { code: 0, stdout: 'c0ffee00c0ffee00', stderr: '' };
+    if (cmd.includes('git rev-parse --verify HEAD')) return { code: 0, stdout: '4'.repeat(40) };
+    if (cmd.includes('git symbolic-ref')) return { code: 0, stdout: 'issue-1-abc' };
+    if (cmd.includes('git rev-parse --git-path')) return { code: 0, stdout: '.git/MERGE_HEAD' };
+    if (cmd.includes('git ls-remote')) return { code: 0, stdout: '3'.repeat(40) + '\trefs/heads/issue-1-abc' };
+    if (cmd.includes('write-tree')) return { code: 0, stdout: '1'.repeat(40), stderr: '' };
+    if (cmd.includes('HEAD^{tree}')) return { code: 0, stdout: '2'.repeat(40), stderr: '' };
+    if (cmd.includes('commit-tree')) return { code: 0, stdout: '3'.repeat(40), stderr: '' };
     return { code: 0, stdout: '', stderr: '' };
   };
   fake.calls = calls;

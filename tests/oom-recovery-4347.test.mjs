@@ -248,3 +248,17 @@ test('a stale after_clone reading cannot contradict the later cgroup watcher', (
   assert.match(report, /watcher.*5 process.*oom=16/);
   assert.doesNotMatch(report, /session-end|oom=0|0 process/);
 });
+
+test('an older allocation cannot remove a replacement at the same task path', async t => {
+  const home = await temporary(t);
+  const baseCodexHome = join(home, '.codex');
+  const executionHome = dockerCodexExecutionHome(home);
+  const old = createCodexTaskScopeAllocator({ executionHome });
+  await old.createScope({ baseCodexHome });
+  const next = createCodexTaskScopeAllocator({ executionHome });
+  await next.createScope({ baseCodexHome });
+  await fs.writeFile(join(executionHome, 'config.toml'), 'current');
+  await assert.rejects(old.dispose(), /replaced/);
+  assert.equal(await fs.readFile(join(executionHome, 'config.toml'), 'utf8'), 'current');
+  await next.dispose();
+});

@@ -31,20 +31,28 @@ const findSkillsBlock = promptInput => {
   try {
     const parsed = JSON.parse(source);
     promptItems = isPromptItemList(parsed);
-    const visit = value => {
+    const stack = [parsed];
+    while (stack.length) {
+      const value = stack.pop();
       if (typeof value === 'string') candidates.push(value);
-      else if (Array.isArray(value)) value.forEach(visit);
-      else if (value && typeof value === 'object') Object.values(value).forEach(visit);
-    };
-    visit(parsed);
+      else if (value && typeof value === 'object') for (const child of Object.values(value)) stack.push(child);
+    }
   } catch {
+    if (/^\s*[[{"]/u.test(source)) return null;
     candidates.push(source);
   }
+  let found = null;
   for (const candidate of candidates) {
     const normalized = candidate.replace(/\r\n/gu, '\n').replace(/\\n/gu, '\n');
     const block = BLOCK_PATTERN.exec(normalized);
-    if (block) return block[1];
+    if (!block) {
+      if (/<\/?skills_instructions>/u.test(normalized)) return null;
+      continue;
+    }
+    if (found !== null || /<\/?skills_instructions>/u.test(block[1] + normalized.slice(0, block.index) + normalized.slice(block.index + block[0].length))) return null;
+    found = block[1];
   }
+  if (found !== null) return found;
   if (promptItems && !/skills_instructions/iu.test(source)) return '\n### Available skills\n';
   return null;
 };
@@ -78,7 +86,9 @@ export const parseModelVisibleSkillCatalog = (promptInput = '') => {
 
   for (const line of lines) {
     const root = ROOT_PATTERN.exec(line);
-    if (root) roots.set(root[1], path.normalize(root[2]));
+    if (!root) continue;
+    if (!path.isAbsolute(root[2]) || roots.has(root[1])) errors.push('Ambiguous or relative skill root.');
+    else roots.set(root[1], path.normalize(root[2]));
   }
 
   for (const line of lines.slice(availableIndex + 1)) {
@@ -132,7 +142,8 @@ const canonicalPath = async target => {
 const readSystemVersion = async systemRoot => {
   try {
     return (await fs.readFile(path.join(systemRoot, '.codex-system-skills.marker'), 'utf8')).trim() || 'bundled';
-  } catch {
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
     return 'bundled';
   }
 };
@@ -156,7 +167,7 @@ const pluginProvenance = async ({ entry, canonical, codexHome, canonicalCodexHom
  * home cannot redirect instructions back into an operator/global cache.
  */
 export const validateModelVisibleSkillCatalog = async ({ catalog, codexHome, projectDir, selectedPlugins = [], requiredSkills = [], allowSystemSkills = true }) => {
-  const violations = [...(catalog?.errors || [])];
+  const violations = Array.isArray(catalog?.entries) && Array.isArray(catalog?.errors) ? [...catalog.errors] : ['Missing model-visible skill catalog.'];
   const allowed = [];
   // Issue #4057: entries that are refused but have a readable file are
   // returned so the caller can switch them off in the task's own CODEX_HOME
@@ -189,7 +200,13 @@ export const validateModelVisibleSkillCatalog = async ({ catalog, codexHome, pro
     seen.set(entry.name, [...(seen.get(entry.name) || []), entry.path]);
     if (!entry.path) continue;
     const canonical = await canonicalPath(entry.path);
-    if (!canonical) {
+    if (
+      !canonical ||
+      !(await fs.lstat(canonical).then(
+        info => info.isFile(),
+        () => false
+      ))
+    ) {
       violations.push(`Model-visible skill '${entry.name}' points to an unreadable path: ${entry.path}.`);
       continue;
     }

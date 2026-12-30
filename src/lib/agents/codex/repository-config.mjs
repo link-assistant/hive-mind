@@ -27,6 +27,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
 
+import { readTaskConfig, writeTaskConfig } from './task-config-file.mjs';
 import { CODEX_STOCK_SKILLS } from './stock/skills.mjs';
 import { getInstalledCodexStockManifest } from './installed-stock.mjs';
 
@@ -75,17 +76,23 @@ export async function readRepositoryCodexConfig({ projectDir } = {}) {
   if (!projectDir) return empty;
   const root = await realpathOrNull(projectDir);
   const file = path.join(projectDir, REPOSITORY_CODEX_CONFIG);
-  const canonical = await realpathOrNull(file);
-  if (!root || !canonical) return empty;
+  let canonical;
+  try {
+    canonical = await fs.realpath(file);
+  } catch (error) {
+    if (error.code === 'ENOENT') return empty;
+    return { ...empty, found: true, warnings: [`${REPOSITORY_CODEX_CONFIG} could not be resolved and was ignored.`] };
+  }
+  if (!root) return { ...empty, found: true, warnings: ['Unknown checkout path. Repository configuration was ignored.'] };
   if (!isWithin(canonical, root)) return { ...empty, found: true, warnings: [`${REPOSITORY_CODEX_CONFIG} resolves outside the checkout and was ignored.`] };
   let parsed;
   try {
     const info = await fs.stat(canonical);
     if (!info.isFile() || info.size > MAX_REPOSITORY_CONFIG_BYTES) return { ...empty, found: true, warnings: [`${REPOSITORY_CODEX_CONFIG} is not a regular file under ${MAX_REPOSITORY_CONFIG_BYTES} bytes and was ignored.`] };
-    parsed = parseToml(await fs.readFile(canonical, 'utf8'));
+    parsed = parseToml(await readTaskConfig(canonical, fs, MAX_REPOSITORY_CONFIG_BYTES));
   } catch {
     // TOML diagnostics may quote values; keep them out of task logs.
-    return { ...empty, found: true, warnings: [`${REPOSITORY_CODEX_CONFIG} is not valid TOML and was ignored.`] };
+    return { ...empty, found: true, warnings: [`${REPOSITORY_CODEX_CONFIG} is unreadable or invalid TOML and was ignored.`] };
   }
 
   const warnings = [];
@@ -100,7 +107,7 @@ export async function readRepositoryCodexConfig({ projectDir } = {}) {
   for (const [name, server] of Object.entries(mcpDisabled ? {} : serverTable)) {
     if (SERVER_NAME.test(name) && isPlainObject(server) && server.enabled === false) mcpServers[name] = { enabled: false };
     else if (SERVER_NAME.test(name) && isPlainObject(server) && (typeof server.command === 'string' || typeof server.url === 'string')) mcpServers[name] = server;
-    else warnings.push(`MCP server '${String(name).slice(0, 80)}' in ${REPOSITORY_CODEX_CONFIG} has no command, url or enabled = false and was ignored.`);
+    else warnings.push(`MCP server '${SERVER_NAME.test(name) ? name.slice(0, 80) : '[invalid name]'}' in ${REPOSITORY_CODEX_CONFIG} has no command, url or enabled = false and was ignored.`);
   }
 
   const skillConfigs = [];
@@ -108,9 +115,9 @@ export async function readRepositoryCodexConfig({ projectDir } = {}) {
   for (const entry of Array.isArray(declaredSkills) ? declaredSkills : []) {
     if (!isPlainObject(entry) || typeof entry.path !== 'string' || typeof entry.enabled !== 'boolean') continue;
     const resolved = path.resolve(path.dirname(file), entry.path);
-    const canonicalSkill = (await realpathOrNull(resolved)) || resolved;
-    if (isWithin(canonicalSkill, root)) skillConfigs.push({ path: canonicalSkill, enabled: entry.enabled });
-    else warnings.push(`A skills.config path in ${REPOSITORY_CODEX_CONFIG} points outside the checkout and was ignored.`);
+    const canonicalSkill = await realpathOrNull(resolved);
+    if (canonicalSkill && isWithin(canonicalSkill, root)) skillConfigs.push({ path: canonicalSkill, enabled: entry.enabled });
+    else warnings.push(`A skills.config path in ${REPOSITORY_CODEX_CONFIG} is unresolved or points outside the checkout and was ignored.`);
   }
 
   const plugins = Object.entries(isPlainObject(parsed.plugins) ? parsed.plugins : {})
@@ -119,7 +126,13 @@ export async function readRepositoryCodexConfig({ projectDir } = {}) {
     .sort();
 
   const ignoredKeys = Object.keys(parsed).filter(key => !['mcp_servers', 'skills', 'plugins'].includes(key));
-  if (ignoredKeys.length > 0) warnings.push(`${REPOSITORY_CODEX_CONFIG} keys ${ignoredKeys.sort().join(', ')} were not applied: they could change account, provider or sandbox authority.`);
+  if (ignoredKeys.length > 0)
+    warnings.push(
+      `${REPOSITORY_CODEX_CONFIG} keys ${ignoredKeys
+        .sort()
+        .map(key => (SERVER_NAME.test(key) ? key.slice(0, 80) : '[invalid key]'))
+        .join(', ')} were not applied: they could change account, provider or sandbox authority.`
+    );
   return { mcpServers: { ...mcpServers }, mcpDisabled, skillConfigs, plugins, warnings, found: true };
 }
 
@@ -150,7 +163,7 @@ export async function applyRepositoryCodexConfig({ codexHome, projectDir, env = 
   const configPath = path.join(codexHome, 'config.toml');
   let config = {};
   try {
-    config = parseToml(await fs.readFile(configPath, 'utf8'), { integersAsBigInt: 'asNeeded' });
+    config = parseToml(await readTaskConfig(configPath), { integersAsBigInt: 'asNeeded' });
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
@@ -193,7 +206,7 @@ export async function applyRepositoryCodexConfig({ codexHome, projectDir, env = 
   const appended = skillEntries.filter(entry => !seen.has(entry.path) && seen.add(entry.path));
   if (appended.length > 0) config.skills = { ...(isPlainObject(config.skills) ? config.skills : {}), config: [...existing, ...appended] };
 
-  await fs.writeFile(configPath, stringifyToml(config));
+  await writeTaskConfig(configPath, stringifyToml(config));
   for (const warning of declaration.warnings) await log(`   ⚠️  ${warning}`);
   if (addedServers.length > 0) await log(`   🔌 Repository MCP servers enabled for this task only: ${addedServers.join(', ')}`);
   if (declaration.mcpDisabled) await log('   🔌 Repository MCP opt-out applied: every MCP server is disabled for this task');
@@ -226,7 +239,7 @@ export async function disableScopedCodexSkills({ codexHome, skills = [] } = {}) 
   const configPath = path.join(codexHome, 'config.toml');
   let config = {};
   try {
-    config = parseToml(await fs.readFile(configPath, 'utf8'), { integersAsBigInt: 'asNeeded' });
+    config = parseToml(await readTaskConfig(configPath), { integersAsBigInt: 'asNeeded' });
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
@@ -248,7 +261,7 @@ export async function disableScopedCodexSkills({ codexHome, skills = [] } = {}) 
   }
   if (disabled.length === 0) return [];
   config.skills = { ...(isPlainObject(config.skills) ? config.skills : {}), config: entries };
-  await fs.writeFile(configPath, stringifyToml(config));
+  await writeTaskConfig(configPath, stringifyToml(config));
   return disabled;
 }
 

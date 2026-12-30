@@ -1176,6 +1176,11 @@
     "reason": "Read-only Codex operator link resolution retries at most three times with 25 and 50 ms delays for transient file changes. Confirm ENOENT by lstat and recheck link generation after readlink. Unexpected links stay untrusted and permission denial propagates.",
     "test": "tests/issue-3785-codex-limits-authority.test.mjs"
   },
+  "src/lib/agents/codex/repository-config.mjs": {
+    "digest": "cf39a1b2acbffe5b9a708b37",
+    "reason": "TOML declarations are advisory. Distinguish absent from unreadable, oversized and malformed input. Ignore unresolved or escaping paths and protect existing MCP entries. Refuse linked task files and persist skill changes privately before reporting them.",
+    "test": "tests/issue-3785-repository-agent-config.test.mjs"
+  },
   "src/lib/agents/codex/runtime-probe.mjs": {
     "digest": "180bb6e9e51855429f55bb79",
     "reason": "Require an exact stock version, one correlated result per request and matching discovered files. Allow interleaved notifications. Reject duplicate, conflicting or unreadable responses, server exit and expiry without printing native inputs. Always stop the probe before returning.",
@@ -1196,6 +1201,11 @@
     "reason": "Prefer explicit provider metadata. Probe only the selected local CLI and cached remote catalogues. On lookup failure warn with a bounded cause and retain the local model policy.",
     "test": "tests/codex-flags-4446.test.mjs"
   },
+  "src/lib/agents/codex/skill-catalog.mjs": {
+    "digest": "de0a21927569340a12db064e",
+    "reason": "A complete typed prompt alone permits an omitted skills block. Reject truncated input, duplicate blocks, ambiguous roots and unreadable or nonregular skill targets. Only canonical checkout, selected plugin and enabled system entries contribute to the admission fingerprint.",
+    "test": "tests/issue-3785-repository-agent-config.test.mjs"
+  },
   "src/lib/agents/codex/stock/catalog.mjs": {
     "digest": "bc19866419b9450cf625f652",
     "reason": "Codex discovery requires one matching cwd and no native errors. Feature gates can omit pinned skills. Reject empty, duplicate, disabled, plugin or mismatched entries with a fixed diagnostic before admission.",
@@ -1205,6 +1215,16 @@
     "digest": "fef4de389874701e05bacdd0",
     "reason": "Read the versioned upstream skill inventory asynchronously. Preserve local edits on migration.",
     "test": "tests/issue-3785-stock-skills.test.mjs"
+  },
+  "src/lib/agents/codex/task-config-file.mjs": {
+    "digest": "294132370e45e5f1f198dd0e",
+    "reason": "A descriptor, size bound, UTF-8 decoder and file revision protect the read. Propagate missing, changed, unreadable and nonregular input to the policy owner. Flush a private file before rename and never replay a failed publication.",
+    "test": "tests/issue-3785-repository-agent-config.test.mjs"
+  },
+  "src/lib/agents/codex/task-scope.mjs": {
+    "digest": "7745e9c75e80530e8f3dc9db",
+    "reason": "Prepare private directories component by component. Verify existing rollout aliases or fail closed, move interrupted homes aside and compare device and inode before disposal. Missing allocations need no removal. Preserve shared session links during local audit retention.",
+    "test": "tests/oom-recovery-4347.test.mjs"
   },
   "src/lib/agents/config/audit-inputs.mjs": {
     "digest": "1ebb42df9d783fb99bb2ab56",

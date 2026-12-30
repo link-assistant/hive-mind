@@ -86,7 +86,9 @@ assert_log_matches "hive.mjs enables --auto-fork" "Auto-Fork: ENABLED" "hive_dry
 echo ""
 echo "Testing deprecated start-screen.mjs accepts --auto-fork without opening a screen..."
 NODE_BIN="${NODE_BIN:-$(command -v node)}"
-NO_SCREEN_PATH="$(dirname "${NODE_BIN}")"
+NO_SCREEN_PATH="$fixture/without-screen"
+mkdir "$NO_SCREEN_PATH"
+ln -s "$NODE_BIN" "$NO_SCREEN_PATH/node"
 screen_status=0
 PATH="${NO_SCREEN_PATH}" HIVE_MIND_SUPPRESS_DEPRECATIONS=1 "${NODE_BIN}" ./src/cli/start-screen.mjs solve https://github.com/test/repo/issues/1 --auto-fork --dry-run >start_screen_auto_fork.log 2>&1 || screen_status=$?
 if [ "$screen_status" -ne 1 ]; then

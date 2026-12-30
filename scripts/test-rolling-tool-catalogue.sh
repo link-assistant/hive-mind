@@ -6,8 +6,12 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 codex_version=$(sed -n 's/^ARG CODEX_CLI_VERSION=//p' Dockerfile)
 claude_version=$(sed -n 's/^ARG CLAUDE_CODE_VERSION=//p' Dockerfile)
-test -n "$codex_version"
-test -n "$claude_version"
+for version in "$codex_version" "$claude_version"; do
+  if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo 'Expected exactly one pinned version for each runtime in Dockerfile' >&2
+    exit 1
+  fi
+done
 
 node scripts/npm-install-with-retry.mjs install --prefix "$work/codex" --no-audit --no-fund "@openai/codex@$codex_version"
 mkdir -p "$work/claude" "$work/config"

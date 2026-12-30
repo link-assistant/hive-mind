@@ -580,6 +580,11 @@
     "reason": "Actions selects a fixed command from event and default branch. Child environment drops overrides for runner and integration effects. Missing context, failed output writes, signals, invalid status and launch errors block the job. Ordinary exits propagate.",
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
+  "scripts/test-auto-fork-option.sh": {
+    "digest": "7e5d6fb1e303df2c6c38eabc",
+    "reason": "The fork parser and dry run must both succeed and emit the expected markers. A private Node path prevents an installed Screen from changing the negative control or creating a session. Missing logs and unexpected status fail CI.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
+  },
   "scripts/test-docker-task-pause.sh": {
     "digest": "aacf328df777fb1134601134",
     "reason": "Check installed launcher compatibility during the Docker pause exercise and propagate probe failure. Run the published watcher plan and negative receipt controls against the installed pin and each supported backport before Docker scenarios.",
@@ -592,6 +597,16 @@
     "upstream": "https://github.com/npm/cli/issues/9951",
     "affected": "npm 11.17 and later warning or refusal on npm link",
     "removeWhen": "Stock npm passes test-issue-2198-npm-link-scripts without false install script warnings and with the configured prepare policy."
+  },
+  "scripts/test-hive-dry-run-integration.sh": {
+    "digest": "353bade66c73da814839a707",
+    "reason": "Use a disposable configuration and require the dry discovery marker plus clean pipeline status. Reject minimal configuration warnings and propagate the separate integration command failure. Remove the fixture on exit.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
+  },
+  "scripts/test-rolling-tool-catalogue.sh": {
+    "digest": "96187769868e567ffebe7fb7",
+    "reason": "Refuse ambiguous Dockerfile pins before installation. Temporary runtime downloads use the installer retry budget. Check both exact banners and installed, dashed and routed model lookups before successful admission. Installation or cleanup errors stop the check.",
+    "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "scripts/test-telegram-bot-execution.sh": {
     "digest": "ed25cf6c35f2cbd257a083ef",

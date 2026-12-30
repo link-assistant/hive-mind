@@ -304,3 +304,39 @@ test('a silent zero cannot prove Telegram dry-run configuration or a global link
     await assert.rejects(execute('bash', [resolve('scripts/' + script + '.sh')], { cwd, env }), error => error.code === 1);
   }
 });
+
+test('auto-fork compatibility isolates Screen even if installed next to Node', async t => {
+  const cwd = await fixture(t);
+  const { mkdir } = await import('node:fs/promises');
+  await mkdir(join(cwd, 'scripts'));
+  const stub = (file, body) => writeFile(join(cwd, file), '#!/bin/sh\n' + body + '\n', { mode: 0o755 });
+  await stub('timeout', 'echo auto-fork');
+  await stub('scripts/test-hive-dry-run-integration.sh', 'echo "Auto-Fork: ENABLED" > hive_dry_run.log');
+  await stub('screen', 'exit 0');
+  await stub('node', 'if command -v screen; then exit 0; fi\necho "GNU Screen is not installed"\nexit 1');
+  const env = { ...process.env, NODE_BIN: join(cwd, 'node'), PATH: cwd + ':' + process.env.PATH };
+  const { stdout } = await execute('bash', [resolve('scripts/test-auto-fork-option.sh')], { cwd, env });
+  assert.match(stdout, /All --auto-fork option tests passed/);
+});
+
+test('rolling runtime admission rejects ambiguous or floating versions before installation', async t => {
+  const cwd = await fixture(t);
+  await writeFile(join(cwd, 'node'), '#!/bin/sh\nexit 23\n', { mode: 0o755 });
+  const env = { ...process.env, PATH: cwd + ':' + process.env.PATH };
+  for (const version of ['latest', '1.2.3\nARG CODEX_CLI_VERSION=1.2.4', '1.2.3']) {
+    await writeFile(join(cwd, 'Dockerfile'), 'ARG CLAUDE_CODE_VERSION=2.1.0\nARG CODEX_CLI_VERSION=' + version + '\n');
+    await assert.rejects(execute('bash', [resolve('scripts/test-rolling-tool-catalogue.sh')], { cwd, env }), error => error.code === (version === '1.2.3' ? 23 : 1));
+  }
+});
+
+test('hive dry-run requires discovery evidence on a clean exit', async t => {
+  const cwd = await fixture(t);
+  await writeFile(join(cwd, 'node'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  await writeFile(join(cwd, 'timeout'), '#!/bin/sh\necho "$RESULT"\nexit "$STATUS"\n', { mode: 0o755 });
+  const marker = 'Dry-run mode: Skipping actual issue fetching';
+  const run = (RESULT, STATUS = '0') => execute('bash', [resolve('scripts/test-hive-dry-run-integration.sh')], { cwd, env: { ...process.env, PATH: cwd + ':' + process.env.PATH, RESULT, STATUS } });
+  await assert.rejects(run(''));
+  await assert.rejects(run(marker, '1'));
+  await assert.rejects(run(marker + '\nGlobal agent configuration is not minimal'));
+  assert.match((await run(marker)).stdout, /PASS: hive completed/);
+});

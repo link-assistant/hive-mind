@@ -42,3 +42,11 @@ export async function reconcileNotice(post, options) {
     return { ok: false };
   }
 }
+
+// A merge observed on restart may have been manual. Update an existing
+// readiness notice without claiming authorship, issue closure or a new send.
+export async function refreshMergedNotice(post, options, pr, warn = console.warn) {
+  if (pr?.merged !== true || pr.state !== 'closed' || pr.number !== Number(options.targetNumber) || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(pr.head?.sha)) return;
+  const result = await reconcileNotice(post, { ...options, body: '<!-- hive-mind:merge-observed -->\n## 🎉 Pull request merged\n\nThe provider reports this pull request as merged. Check the linked issues for their current state.' });
+  if (result?.ok === false) warn('The pull request merged. Check its previous readiness notice before editing it again.');
+}

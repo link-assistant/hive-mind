@@ -12,10 +12,11 @@ const names = text => findMergePrerequisiteDeclarations(text, { ...target, selfN
 const local = n => target.repo + '#' + n;
 
 test('template 85 scopes dependencies to their reference, independent of closing lines', () => {
-  for (const text of [body, body.replace('affected prerequisites', 'affected jobs'), body.replace('Fixes #83', ''), '### CI prerequisites (#83)', '- [x] Depends on #83', '> Depends on #83', '“Depends on #83” is an example.', 'Example: "Depends on #83".', 'See #83. The runner depends on #88.', 'CI is blocked by #83.', 'Depends on https://docs.example.org/#83', 'Depends on https://docs.example.org/?url=https://github.com/other/lib/pull/83', 'Prerequisites for #83 include a working daemon.', 'Not blocked by #83', 'Depends on [docs #83](https://docs.example.org/jobs#83)', 'Fixes #83 and tracks #81. The CI job needs prerequisites.', 'Keep this PR unmerged. Do not merge.']) {
+  for (const text of [body, body.replace('affected prerequisites', 'affected jobs'), body.replace('Fixes #83', ''), '### CI prerequisites (#83)', '- [x] Depends on #83', '> Depends on #83', '“Depends on #83” is an example.', 'Example: "Depends on #83".', 'See #83. The runner depends on #88.', 'CI is blocked by #83.', 'Depends on https://docs.example.org/#83', 'Depends on https://gitlab.com/docs/guides/#83', 'Depends on https://bitbucket.org/team/repo/src/main/#83', 'Depends on https://docs.example.org/?url=https://github.com/other/lib/pull/83', 'Prerequisites for #83 include a working daemon.', 'Not blocked by #83', 'Depends on [docs #83](https://docs.example.org/jobs#83)', 'Fixes #83 and tracks #81. The CI job needs prerequisites.', 'Keep this PR unmerged. Do not merge.']) {
     assert.deepEqual(findMergePrerequisiteDeclarations(text, { ...target, selfNumbers: [85, 84] }), [], text.slice(0, 75));
   }
   for (const [text, expected] of [
+    ['This pull request is dependent on #12', [local(12)]],
     ['Depends on #12', [local(12)]],
     ['Fixes #83. Do not merge. Depends on #12 and #13, see #14.', [local(12), local(13)]],
     ['Fixes #83, but depends on #12; blocked by #15.', [local(12), local(15)]],

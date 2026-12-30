@@ -31,7 +31,7 @@ export const resetReadyCommentState = state => Object.assign(state, createReadyC
  */
 export const postReadyStatusComment = async ({ $, owner, repo, prNumber, holds = [], ciLine, issueMergeBlockers = [], state, verbose = false, log, formatAligned, checkForExistingComment, postTrackedComment }) => {
   try {
-    const holdsKey = holds.length > 0 ? JSON.stringify(holds.map(h => h.items)) : null;
+    const holdsKey = holds.length > 0 ? JSON.stringify([holds, ciLine]) : null;
     if (holdsKey) {
       // Issue #4082 (case 6): "Ready for review — blocked by …" instead of "Ready to merge",
       // posted again only when the holds change.
@@ -50,6 +50,7 @@ export const postReadyStatusComment = async ({ $, owner, repo, prNumber, holds =
         if (result?.ok !== true) return 'failed';
       }
       state.blockedCommentKey = holdsKey;
+      state.readyToMergeCommentPosted = false;
       return alreadyPosted ? 'skipped' : 'blocked';
     }
     if (state.readyToMergeCommentPosted) {
@@ -95,4 +96,18 @@ export async function postMergedNotice(postTrackedComment, options, warn = conso
   }
   warn(`PR #${options.targetNumber} merged. Check for its success comment before posting again.`);
   return false;
+}
+
+// A CI wait can outlive a close, reopen or push. Never recommend manual
+// action from the issue snapshot taken before that wait.
+export function readinessAfterChecks(fresh, { checkedHeadSha, prNumber, issueNumber, holds }) {
+  if (fresh.terminal) return { action: 'refresh' };
+  const { pr, issue } = fresh.data || {};
+  if (!checkedHeadSha || pr?.state !== 'open' || pr.number !== Number(prNumber) || !pr.head?.sha || pr.errors || pr.error || pr.merged || pr.draft) return { action: 'stop' };
+  if (pr.head.sha !== checkedHeadSha) return { action: 'refresh' };
+  if (issueNumber && String(issueNumber) !== String(prNumber) && (issue?.number !== Number(issueNumber) || issue.error || issue.errors || !['open', 'closed'].includes(issue.state))) {
+    holds.push({ reason: 'issue_unverified', title: 'Linked issue', message: 'Issue state could not be verified.', resolution: 'Check issue access and retry.', items: [] });
+    return { action: 'report', issueMergeBlockers: [] };
+  }
+  return { action: 'report', issueMergeBlockers: fresh.mergeBlockers };
 }

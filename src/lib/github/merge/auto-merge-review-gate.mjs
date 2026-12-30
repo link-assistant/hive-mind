@@ -55,7 +55,7 @@ export const resolveReviewGateOptions = argv => ({
 
 /** The "Ready for review — blocked by …" comment that replaces "Ready to merge" while holds remain. */
 export const buildReadyForReviewBlockedComment = ({ holds, ciLine }) => {
-  const sections = holds.map(hold => `**${hold.title}:**\n${hold.items.join('\n')}${hold.resolution ? `\n\n${hold.resolution}` : ''}`);
+  const sections = holds.map(hold => `**${hold.title}:**\n${hold.items.length ? hold.items.join('\n') : hold.message}${hold.resolution ? `\n\n${hold.resolution}` : ''}`);
   const names = holds.map(hold => hold.title.toLowerCase()).join(' and ');
   return `${READY_FOR_REVIEW_BLOCKED_SIGNATURE} ${names}\n\nProvider checks and merge policy are evaluated separately. Resolve the holds below before merging.\n${ciLine}\n- No merge conflicts\n- No uncommitted changes\n\n${sections.join('\n\n')}`;
 };

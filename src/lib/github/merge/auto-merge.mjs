@@ -65,7 +65,8 @@ const { buildEmptyPullRequestBlocker, getPullRequestChangeStats } = await import
 const { getPullRequestLeftInDraft } = await import('../pulls/pr-draft-state.mjs');
 const { appendIssueClosingSection, formatIssueClosingReport, issueClosingOptions } = await import('../issues/post-merge-issue-closing.mjs');
 const { createReviewGate, resolveReviewGateOptions, reviewReadsComplete } = await import('./auto-merge-review-gate.mjs');
-const { postMergedNotice, buildReadyCiLine, createReadyCommentState, postReadyStatusComment, resetReadyCommentState } = await import('./auto-merge-ready-comment.mjs');
+import { refreshMergedNotice } from './reconcile-notice.mjs';
+const { readinessAfterChecks, postMergedNotice, buildReadyCiLine, createReadyCommentState, postReadyStatusComment, resetReadyCommentState } = await import('./auto-merge-ready-comment.mjs');
 const shouldDeleteBranchAfterMerge = argv => argv.autoDeleteBranchOnMerge || argv.deleteBranchAfterMerge || false;
 
 /** Watch and restart until mergeable with timestamped progress (#4091). */
@@ -193,6 +194,7 @@ const runWatchLoop = async (params, watch) => {
       await log(formatAligned('🎉', 'PR MERGED!', 'Stopping auto-restart-until-mergeable mode'));
       await log(formatAligned('', 'Pull request:', `#${prNumber} has been merged`, 2));
       await log('');
+      await refreshMergedNotice(postTrackedComment, { $, owner, repo, targetNumber: prNumber }, terminalState.data?.pr);
       return { success: true, reason: 'merged', checkedHeadSha: terminalState.data?.pr?.head?.sha, latestSessionId, latestAnthropicCost };
     }
     if (terminalState.terminal) {
@@ -207,9 +209,7 @@ const runWatchLoop = async (params, watch) => {
       await reportAutomationStop({ $, owner, repo, targetNumber: prNumber, reason: terminalState.reason, mode: 'auto-restart-until-mergeable', message: terminalState.message, details: terminalState.details, verbose: argv.verbose, log });
       return { success: false, reason: terminalState.reason, latestSessionId, latestAnthropicCost };
     }
-    // Issue #2144: issue-scoped problems (closed / deleted linked issue) never
-    // stop this loop. They are carried to the merge decision below.
-    // For auto-merge the closing-reference check refreshes the issue after CI.
+    // Issue #2144: refresh linked issue blockers after CI.
     const issueMergeBlockers = terminalState.mergeBlockers.filter(blocker => !isAutoMerge || !['issue_closed', 'issue_unavailable'].includes(blocker.reason));
     if (issueMergeBlockers.length > 0 && iteration === 1) {
       for (const blocker of issueMergeBlockers) {
@@ -488,8 +488,13 @@ const runWatchLoop = async (params, watch) => {
             await log(formatAligned('', 'Will continue monitoring...', '', 2));
           }
         } else {
+          const { action, issueMergeBlockers } = readinessAfterChecks(await checkGitHubTerminalState({ argv, log, owner, repo, issueNumber, prNumber, commandRunner: quietProbe($) }), { checkedHeadSha, prNumber, issueNumber, holds });
+          if (action === 'stop') return stopWatch('ready_status_publish_failed', 'Could not confirm the open pull request and checked head before announcing readiness.');
+          if (action === 'refresh') {
+            await interruptibleSleep(DRAFT_RECHECK_DELAY_MS);
+            continue;
+          }
           await log(formatAligned('', holds.length > 0 ? `PR is ready for review, blocked by: ${holds.map(h => h.message).join(' ')}` : 'PR is ready to be merged manually', '', 2));
-          // Issues #1371/#1567/#4082: "Ready to merge" (or "Ready for review — blocked by …"), deduplicated in memory and on the PR.
           const ciLine = buildReadyCiLine({ noCiConfigured, noCiTriggered, workflowRunConclusions });
           const status = await postReadyStatusComment({ $, owner, repo, prNumber, holds, ciLine, issueMergeBlockers, state: readyCommentState, verbose: argv.verbose, log, formatAligned, checkForExistingComment, postTrackedComment });
           if (status === 'failed') {

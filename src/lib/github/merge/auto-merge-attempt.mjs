@@ -48,7 +48,8 @@ const stopReporting = await import('../../automation/automation-stop-reporting.m
 const { buildAutoMergeBlockedComment, reportAutomationStop } = stopReporting;
 
 // Issues #3354/#3355: mergePullRequest closes (or reports) the intended issues GitHub leaves open.
-import { reconcileNotice } from './reconcile-notice.mjs';
+import { asMergeBlocker, checkMergePrerequisites, prerequisiteHold } from './merge-prerequisites.mjs';
+import { reconcileNotice, refreshMergedNotice } from './reconcile-notice.mjs';
 import { postMergedNotice } from './auto-merge-ready-comment.mjs';
 import { appendIssueClosingSection, formatIssueClosingReport, issueClosingOptions } from '../issues/post-merge-issue-closing.mjs';
 // Issue #2306: never auto-merge a pull request that leaves required issues open.
@@ -96,7 +97,7 @@ export const reportAutoMergeBlockedByIssue = async ({ owner, repo, prNumber, iss
   await log('');
   await log(formatAligned('⚠️', 'AUTO-MERGE HELD BACK:', blockers.map(b => b.message).join('; '), 2), { level: 'warning' });
   for (const blocker of blockers) {
-    if (blocker.resolution) {
+    if (blocker.resolution && !(blockers.length > 1 && blocker.reason === 'issue_closed')) {
       await log(formatAligned('', 'Action:', blocker.resolution, 4), { level: 'warning' });
     }
   }
@@ -166,7 +167,8 @@ export const attemptAutoMerge = async params => {
   if (terminalState.terminal) {
     if (terminalState.success) {
       await log(formatAligned('🎉', 'PR already merged:', `#${prNumber}`, 2));
-      return { success: true, reason: 'merged' };
+      await refreshMergedNotice(postTrackedComment, { $, owner, repo, targetNumber: prNumber }, terminalState.data?.pr);
+      return { success: true, reason: 'merged', checkedHeadSha: terminalState.data?.pr?.head?.sha };
     }
     await log(formatAligned('❌', 'GITHUB TARGET UNAVAILABLE:', terminalState.message, 2), { level: 'error' });
     for (const detail of terminalState.details || []) {
@@ -266,6 +268,12 @@ export const attemptAutoMerge = async params => {
   // Issue #2306: and never merge while required closing references are missing.
   // Issue #2395: and never merge without the "Fixes #N" link to the issue.
   const mergeBlockers = [...issueMergeBlockers, await ensureIssueLinkBeforeMerge({ owner, repo, issueNumber, prNumber, argv, log }), await checkClosingReferencesBeforeMerge({ owner, repo, issueNumber, prNumber, argv })].filter(Boolean);
+  // A closure-only hold permits manual merge. Rule out a simultaneous
+  // dependency hold even though we won't reach the final merge boundary.
+  if (mergeBlockers.some(b => b.reason === 'issue_closed') && (argv.checkMergePrerequisites ?? argv['check-merge-prerequisites'] ?? true)) {
+    const hold = prerequisiteHold(await checkMergePrerequisites({ owner, repo, prNumber, issueNumber }));
+    if (hold) mergeBlockers.push(asMergeBlocker(hold));
+  }
   if (mergeBlockers.length > 0) {
     const notice = await reportAutoMergeBlockedByIssue({ owner, repo, prNumber, issueNumber, mergeBlockers, verbose: argv.verbose });
     return { success: false, notice, reason: mergeBlockers[0].reason, error: mergeBlockers[0].message, mergeBlockers };

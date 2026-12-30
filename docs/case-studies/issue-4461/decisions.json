@@ -2877,9 +2877,9 @@
     "test": "tests/hive-manager-auth-4095.test.mjs"
   },
   "src/lib/github/merge/auto-merge-attempt.mjs": {
-    "digest": "d8c8cd54ef8584465fe27c1c",
-    "reason": "A CI stop or unverified revision blocks the attempt. Restore a rejected draft once only after a definite refusal. Check the same revision again, stop on uncertain results and warn if the merge notice fails. Merge notice verification is shared with the watch loop. Use post-CI issue state and propagate the prerequisite option through draft recovery. Check all pages before attaching a new held notice. A prior matching status is reconciled by ID. On ambiguity log a warning and stop without another write.",
-    "test": "tests/issue-4461-merge-notice.test.mjs"
+    "digest": "bf81159f4d6ebe381050ee43",
+    "reason": "A CI stop or unverified revision blocks the attempt. Restore a rejected draft once only after a definite refusal. Check the same revision again, stop on uncertain results and warn if the merge notice fails. Merge notice verification is shared with the watch loop. Use post-CI issue state and propagate the prerequisite option through draft recovery. Check all pages before attaching a new held notice. A prior matching status is reconciled by ID. On ambiguity log a warning and stop without another write. A one-shot closure may only permit manual merge after checking for simultaneous prerequisites. Respect the explicit opt-out and propagate any unverifiable reads.",
+    "test": "tests/issue-4420-closed-issue-auto-merge.test.mjs"
   },
   "src/lib/github/merge/auto-merge-helpers.mjs": {
     "digest": "e177452bbe776b94e21e5476",
@@ -2887,13 +2887,13 @@
     "test": "tests/issue-4461-review-reads.test.mjs"
   },
   "src/lib/github/merge/auto-merge-ready-comment.mjs": {
-    "digest": "4efd374a1525ad35db97cf28",
-    "reason": "Readiness depends on the current holds, status post acknowledgement and session state. A failed receipt leaves the state available for reconciliation. An uncertain notice after a verified merge emits a warning and never repeats the write. Reconcile readiness and merged notices by current author before writing. A failed receipt keeps readiness unconfirmed and warns after a verified merge without repeating the merge.",
+    "digest": "175bb72930c8098ba3a04aed",
+    "reason": "Readiness depends on the current holds, status post acknowledgement and session state. A failed receipt leaves the state available for reconciliation. An uncertain notice after a verified merge emits a warning and never repeats the write. Reconcile readiness and merged notices by current author before writing. A failed receipt keeps readiness unconfirmed and warns after a verified merge without repeating the merge. Refresh after CI. Provider head drift starts a new check and invalid pull request evidence stops readiness. Unknown issue state becomes a hold. Compare the whole hold and CI result before suppressing a notice.",
     "test": "tests/issue-4461-merge-notice.test.mjs"
   },
   "src/lib/github/merge/auto-merge-review-gate.mjs": {
     "digest": "d79abec530e6a71aadff3fd9",
-    "reason": "Disabled checks explicitly succeed. Incomplete checks keep their unknown result, preventing a readiness decision while allowing recovery on the next read. Shared minute parsing now covers both prompts and the gate. Direct programmatic callers still default to no wait. Hold on unverified prerequisites. Present evidence separately from singular and plural summaries.",
+    "reason": "Disabled checks explicitly succeed. Incomplete checks keep their unknown result, preventing a readiness decision while allowing recovery on the next read. Shared minute parsing now covers both prompts and the gate. Direct programmatic callers still default to no wait. Hold on unverified prerequisites. Present evidence separately from singular and plural summaries. Show the reason even when no detail lines could be read. Follow the policy hold with its resolution.",
     "test": "tests/issue-4461-merge.test.mjs"
   },
   "src/lib/github/merge/auto-merge-stuck-ci.mjs": {
@@ -2902,9 +2902,9 @@
     "test": "tests/issue-4258-merge-blockers.test.mjs"
   },
   "src/lib/github/merge/auto-merge.mjs": {
-    "digest": "0db78be5154fce5090c386a6",
-    "reason": "Preserve the feedback cutoff across incomplete polls. Stop with unknown readiness after three attempts. Continue bounding CI waits and surfacing runner errors as covered by issue-4258-merge-blockers. Preserve an unreadable pre-iteration log boundary as unknown so a killed iteration cannot publish earlier work. Carry the checked revision to the write. Unverified merges stop the watch. Unconfirmed status comments warn without retrying a confirmed merge. Use the shared merge notice to distinguish notification failure from merge failure. Separate provider readiness from policy. Use the current issue lookup and propagate the prerequisite option.",
-    "test": "tests/issue-4461-merge.test.mjs"
+    "digest": "12ad8dae864f9c59ffa580db",
+    "reason": "Preserve the feedback cutoff across incomplete polls. Stop with unknown readiness after three attempts. Continue bounding CI waits and surfacing runner errors as covered by issue-4258-merge-blockers. Preserve an unreadable pre-iteration log boundary as unknown so a killed iteration cannot publish earlier work. Carry the checked revision to the write. Unverified merges stop the watch. Unconfirmed status comments warn without retrying a confirmed merge. Use the shared merge notice to distinguish notification failure from merge failure. Separate provider readiness from policy. Use the current issue lookup and propagate the prerequisite option. On a detected merge reconcile stale notices without claiming ownership. Manual mode checks the current head and linked issue again before publishing readiness.",
+    "test": "tests/issue-4420-closed-issue-auto-merge.test.mjs"
   },
   "src/lib/github/merge/ci-signals.mjs": {
     "digest": "4ecec4653588645b89f7dcde",
@@ -2932,8 +2932,8 @@
     "test": "tests/issue-4461-merge.test.mjs"
   },
   "src/lib/github/merge/reconcile-notice.mjs": {
-    "digest": "3d808b68ff76cf202145bec5",
-    "reason": "Merge reporting owns the scoped paginated read, identity check and bounded reread. Unknown authors, moved targets, changed bodies or lost edit receipts stop the write path. Keep the attached log and never fall back to a second send after an uncertain update.",
+    "digest": "e7fc3a1ac63b76450601928e",
+    "reason": "Merge reporting owns the scoped paginated read, identity check and bounded reread. Unknown authors, moved targets, changed bodies or lost edit receipts stop the write path. Keep the attached log and never fall back to a second send after an uncertain update. A restart only updates an existing notice for a matching merged PR with a valid head, without claiming automatic merge or issue closure.",
     "test": "tests/issue-4461-merge-notice.test.mjs"
   },
   "src/lib/github/merge/unsafe-merge.mjs": {

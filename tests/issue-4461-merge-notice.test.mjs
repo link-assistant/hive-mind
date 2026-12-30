@@ -1,9 +1,10 @@
 // @hive-mind-test-suite default,pr-essential
+import { refreshMergedNotice } from '../src/lib/github/merge/reconcile-notice.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { reportAutoMergeBlockedByIssue } from '../src/lib/github/merge/auto-merge-attempt.mjs';
-import { postMergedNotice, postReadyStatusComment, createReadyCommentState } from '../src/lib/github/merge/auto-merge-ready-comment.mjs';
+import { readinessAfterChecks, postMergedNotice, postReadyStatusComment, createReadyCommentState } from '../src/lib/github/merge/auto-merge-ready-comment.mjs';
 import { postTrackedComment } from '../src/lib/github/comments/tool-comments.mjs';
 
 const stale = readFileSync(new URL('./fixtures/issue-4461/notice-85.txt', import.meta.url), 'utf8').trim();
@@ -71,4 +72,41 @@ test('never overwrite another author, race a changed notice or retry an uncertai
       assert.ok(api.writes.every(c => c.includes('PATCH')));
     }
   }
+});
+
+test('holds with no detail rows still change the rendered status', async () => {
+  const api = fixture();
+  const state = createReadyCommentState();
+  const reportHold = message => postReadyStatusComment({ ...target, $: api.$, state, holds: [{ title: 'Dependencies', reason: 'merge_prerequisite_unverified', message, items: [] }], ciLine: '- Checks passed', postTrackedComment });
+  assert.equal(await reportHold('Unknown state'), 'blocked');
+  assert.equal(await reportHold('Permission denied'), 'blocked');
+  assert.match(api.row.body, /Permission denied/);
+  assert.equal(api.writes.length, 2);
+});
+
+test('a merge discovered after restart updates a prior hold without attributing the merge to automation', async () => {
+  const api = fixture();
+  const options = { ...target, $: api.$, targetNumber: 85 };
+  const pr = { state: 'closed', merged: true, number: 85, head: { sha: 'a'.repeat(40) } };
+  for (const wrong of [{ number: 84 }, { state: 'open' }, { merged: false }, { head: null }]) await refreshMergedNotice(postTrackedComment, options, { ...pr, ...wrong });
+  assert.equal(api.writes.length, 0);
+  await refreshMergedNotice(postTrackedComment, options, pr);
+  await refreshMergedNotice(postTrackedComment, options, pr);
+  assert.equal(api.writes.length, 1);
+  assert.match(api.row.body, /Pull request merged/);
+  assert.doesNotMatch(api.row.body, /Auto-merged|manual|reopen/i);
+});
+
+test('head drift, stale target, malformed issue and provider errors suppress readiness advice', () => {
+  const params = { ...target, checkedHeadSha: 'a'.repeat(40), holds: [] };
+  const pr = { number: 85, state: 'open', head: { sha: params.checkedHeadSha } };
+  const issue = { number: 84, state: 'open' };
+  const check = (pr, issue) => readinessAfterChecks({ data: { pr, issue }, mergeBlockers: [] }, params);
+  assert.equal(check({ ...pr, head: { sha: 'b'.repeat(40) } }, issue).action, 'refresh');
+  for (const wrong of [{ number: 84 }, { errors: ['unavailable'] }, { state: 'closed' }, { draft: true }]) assert.equal(check({ ...pr, ...wrong }, issue).action, 'stop');
+  for (const wrong of [{ number: 85 }, { errors: ['unavailable'] }, { state: 'missing' }]) check(pr, { ...issue, ...wrong });
+  assert.deepEqual(
+    params.holds.map(h => h.reason),
+    Array(3).fill('issue_unverified')
+  );
 });

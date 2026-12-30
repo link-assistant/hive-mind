@@ -1,6 +1,7 @@
 /** Three-way merge for stock Codex SQLite stores. Run in the maintenance worker,
  * after the container stops. Values (including blobs and i64s) stay in SQL. */
 import fs from 'node:fs/promises';
+import { performance } from 'node:perf_hooks';
 import { recordCheckpoint, recoverCheckpoint, recoverCreation } from './checkpoint.mjs';
 import path from 'node:path';
 import { checkDatabase, inspectSet, openDatabase, sameSnapshot, snapshot } from './sqlite.mjs';
@@ -193,10 +194,28 @@ function mergeTable(db, shape) {
   mergeRegularTable(db, name, shape, hasBase, source);
 }
 
-function applyChanges(db, name, hasBase) {
-  checkSchemas(db, name, hasBase);
-  const names = tables(db, 'main').filter(table => table !== '_sqlx_migrations');
-  const shapes = describeSchema(db, names);
+// Trace the cost of delta statements without sending SQL, identifiers or
+// values over IPC. Use the original connection directly outside debug mode.
+function measuredWrites(connection, trace) {
+  if (!trace) return connection;
+  return {
+    prepare: connection.prepare.bind(connection),
+    exec(sql) {
+      const kind = /^(DELETE|INSERT|UPDATE|CREATE|WITH)\b/.exec(sql)?.[1] ?? 'other';
+      const start = performance.now();
+      try {
+        return connection.exec(sql);
+      } finally {
+        trace(kind, performance.now() - start);
+      }
+    },
+  };
+}
+function applyChanges(connection, name, hasBase, trace) {
+  checkSchemas(connection, name, hasBase);
+  const names = tables(connection, 'main').filter(table => table !== '_sqlx_migrations');
+  const shapes = describeSchema(connection, names);
+  const db = measuredWrites(connection, trace);
   let counter = 0;
   const nextTemp = prefix => '__hive_merge_' + ++counter + '_' + prefix;
   const handled = new Set();
@@ -221,7 +240,7 @@ function validateInput(db, name, copy, schema = 'main') {
   checkMigrations(db, name, schema);
 }
 
-export async function mergeDatabase({ name, sqlite, work, baseline, staging, afterCommit }) {
+export async function mergeDatabase({ name, sqlite, work, baseline, staging, afterCommit, trace }) {
   const target = path.join(sqlite, name);
   const file = path.join(staging, name);
   const original = path.join(baseline, name);
@@ -282,7 +301,7 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging, aft
       db.exec('PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE');
       try {
         validateInput(db, name, 'sqlite');
-        applyChanges(db, name, previous.length > 0);
+        applyChanges(db, name, previous.length > 0, trace);
         if (db.prepare('PRAGMA main.foreign_key_check').get()) throw new Error('Codex SQLite merge would break a foreign key.');
         checkDatabase(db);
         await recordCheckpoint(db, original, file);

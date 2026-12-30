@@ -43,14 +43,14 @@
     "test": "tests/issue-4193-admission.test.mjs"
   },
   "src/codex-state/maintenance/worker.mjs": {
-    "digest": "8ea5f4bc10a17fc876e15a7d",
-    "reason": "Retry integrity failures after verified index repair once per copy. Continue independent databases on a schema mismatch and retain the unresolved fork.",
-    "test": "tests/issue-4461-index.test.mjs"
+    "digest": "8131455e6eac9890db266ae9",
+    "reason": "Retry proven index damage once per copy and retain incompatible forks (issue-4461-index). Cap debug IPC timing samples at 64 per database.",
+    "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/merge.mjs": {
-    "digest": "d74a2db3e84004f388e9e7d2",
-    "reason": "Validate each changed input before publication or merge. Roll back before repair, and never commit an incomplete migration or advance its baseline.",
-    "test": "tests/issue-4461-index.test.mjs"
+    "digest": "5f596b49e42654b79c228b22",
+    "reason": "Verify inputs before publication and roll back before repair (issue-4461-index). Report statement type and duration without SQL or values in debug mode. Test indexed deletes and resumption at observed scale.",
+    "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/schema.mjs": {
     "digest": "69ffefccaaee25c4d6cbee95",

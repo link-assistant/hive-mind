@@ -1,4 +1,5 @@
 /** @hive-mind-test-suite default,pr-essential */
+import { performance } from 'node:perf_hooks';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -35,40 +36,66 @@ for (const collision of [true, false])
     }
   });
 
-test('turn metadata collision and resumed merge leave parent timers responsive', { timeout: 30000 }, async t => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'metadata-'));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
-  const sqlite = path.join(root, 'store');
-  await fs.mkdir(sqlite);
-  const file = 'turn_metadata_1.sqlite';
-  const db = new DatabaseSync(path.join(sqlite, file));
-  t.after(() => db.close());
-  db.exec(
-    schema +
-      `WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ids WHERE n<250)
+for (const [parents, collision] of [
+  [250, true],
+  [1050, false],
+  [1050, true],
+])
+  test(`turn metadata merge and resume leave timers responsive (parents=${parents}, collision=${collision})`, { timeout: 30000 }, async t => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'metadata-'));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const sqlite = path.join(root, 'store');
+    await fs.mkdir(sqlite);
+    const file = 'turn_metadata_1.sqlite';
+    const db = new DatabaseSync(path.join(sqlite, file));
+    t.after(() => db.close());
+    db.exec(
+      schema +
+        `WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ids WHERE n<${parents})
   INSERT INTO turns SELECT n,'base' FROM ids;
   INSERT INTO facts SELECT a.id,0,b.id,zeroblob(80) FROM turns a JOIN turns b ON b.id<=67`
-  );
-  const options = { sqlite, sessionId: 'test', env: {} };
-  const work = await prepareTaskDatabases(options);
-  db.exec("INSERT INTO turns VALUES(2000,'host')");
-  const task = new DatabaseSync(path.join(work, file));
-  task.exec("INSERT INTO turns VALUES(2000,'task'); UPDATE facts SET payload=NULL WHERE turn=1");
-  task.close();
-  let ticks = 0;
-  const timer = setInterval(() => ticks++, 10);
-  try {
-    await mergeTaskDatabases({ ...options, retain: true });
-    assert.ok(ticks >= 2);
-  } finally {
-    clearInterval(timer);
-  }
-  await mergeTaskDatabases(options);
-  assert.equal(db.prepare('SELECT count(*) n FROM turns').get().n, 252);
-  assert.equal(db.prepare('SELECT count(*) n FROM facts WHERE payload IS NULL').get().n, 67);
-  assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
-  assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
-});
+    );
+    const options = { sqlite, sessionId: 'test', env: {} };
+    const work = await prepareTaskDatabases(options);
+    db.exec(`INSERT INTO turns VALUES(${collision ? 2000 : 2001},'host')`);
+    const task = new DatabaseSync(path.join(work, file));
+    task.exec("INSERT INTO turns VALUES(2000,'task'); UPDATE facts SET payload=NULL WHERE turn=1");
+    task.close();
+    const messages = [];
+    let ticks = 0,
+      maxGap = 0;
+    const started = performance.now();
+    let last = started;
+    const sample = () => {
+      const now = performance.now();
+      maxGap = Math.max(maxGap, now - last);
+      last = now;
+      ticks++;
+    };
+    const timer = setInterval(sample, 10);
+    try {
+      await mergeTaskDatabases({ ...options, retain: true, verbose: true, warn: line => messages.push(line) });
+      sample();
+      t.diagnostic('mergeMs=' + Math.round(last - started) + ' maxGapMs=' + Math.round(maxGap));
+      assert.ok(maxGap < 1000);
+      assert.ok(messages.some(line => /query=DELETE durationMs=/.test(line)));
+      assert.ok(messages.every(line => !line.includes('payload') && !line.includes('label')));
+      assert.ok(ticks >= 2);
+    } finally {
+      clearInterval(timer);
+    }
+    const resumed = new DatabaseSync(path.join(work, file));
+    resumed.exec("UPDATE turns SET label='resumed' WHERE id=2000");
+    resumed.close();
+    await mergeTaskDatabases(options);
+    assert.equal(db.prepare("SELECT count(*) n FROM turns WHERE label='resumed'").get().n, 1);
+    assert.equal(db.prepare("SELECT count(*) n FROM turns WHERE label='host'").get().n, 1);
+    assert.equal(db.prepare('SELECT count(*) n FROM facts').get().n, parents * 67);
+    assert.equal(db.prepare('SELECT count(*) n FROM turns').get().n, parents + 2);
+    assert.equal(db.prepare('SELECT count(*) n FROM facts WHERE payload IS NULL').get().n, 67);
+    assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
+    assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+  });
 
 test('a lost worker receipt or crash cannot authorize fork deletion', async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'worker-'));

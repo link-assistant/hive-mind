@@ -20,12 +20,20 @@ async function databases(directory) {
 // Reopen all inputs after repair and allow at most one repair per copy.
 async function settle(request, name, warn) {
   const { sqlite, root, baseline, work } = request;
+  // Bound diagnostics even when upstream adds many tables.
+  let count = 0;
+  const trace = request.verbose
+    ? (kind, ms) => {
+        if (++count <= 64) warn(`[codex-sqlite] ${name} query=${kind} durationMs=${ms.toFixed(2)}`);
+        else if (count === 65) warn(`[codex-sqlite] ${name} query sample limit reached`);
+      }
+    : undefined;
   const copies = new Map(Object.entries({ sqlite, baseline, work }));
   for (;;) {
     const staging = await fs.mkdtemp(path.join(root, 'merge-'));
     let directory;
     try {
-      return await mergeDatabase({ name, sqlite, work, baseline, staging });
+      return await mergeDatabase({ name, sqlite, work, baseline, staging, trace });
     } catch (error) {
       if (error.code !== 'SQLITE_INVALID_INPUT' || !copies.has(error.copy)) throw error;
       directory = copies.get(error.copy);

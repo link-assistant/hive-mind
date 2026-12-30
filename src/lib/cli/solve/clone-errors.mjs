@@ -24,7 +24,7 @@ import { isAnonymousDownloadLimit } from '../../github/repositories/git-auth-tra
 export const classifyCloneError = errorOutput => {
   const output = errorOutput.toLowerCase();
   // Issue #1211: ENOSPC (disk full) errors - NOT retryable, requires user action
-  if (isENOSPC(errorOutput) || output.includes('no space left on device') || (output.includes('unable to write file') && output.includes('error')) || output.includes('errno -28')) {
+  if (isENOSPC(errorOutput)) {
     return { type: 'ENOSPC', retryable: false, description: 'No space left on device' };
   }
 

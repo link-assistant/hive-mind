@@ -16,6 +16,7 @@
  * Uses only Node built-ins so it has no dependency on node_modules state.
  */
 
+import { confirmedCommand } from '../runtime/exec-receipt.mjs';
 import { spawn } from 'node:child_process';
 
 /** Error thrown by {@link runStrict} when a command exits non-zero. */
@@ -111,7 +112,7 @@ export const runCommand = (command, args = [], { spawner = spawn, cwd, env, verb
  */
 export async function runStrict(command, args = [], { runner = runCommand, ...opts } = {}) {
   const result = await runner(command, args, opts);
-  if (result?.code !== 0 || result.signal || result.killed || result.error || (result.exitCode !== undefined && result.exitCode !== 0)) {
+  if (!confirmedCommand(result)) {
     throw new CommandFailedError(command, args, { ...result, code: result?.code || result?.exitCode || 1 });
   }
   return result;

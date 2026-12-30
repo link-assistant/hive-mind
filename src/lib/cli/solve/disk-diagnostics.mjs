@@ -63,17 +63,18 @@ async function runDu(flag, targetPath) {
  * @param {string} targetPath
  * @returns {Promise<number|null>} Bytes, or null if the path is missing/unreadable.
  */
-export async function measureDirectorySize(targetPath) {
+export async function measureDirectorySize(targetPath, du = runDu) {
   if (!targetPath) return null;
   // Prefer `du -sb` (GNU coreutils) for byte-accurate sizing.
-  const bytes = await runDu('-sb', targetPath);
+  const bytes = await du('-sb', targetPath);
   if (bytes !== null) return bytes;
   // BSD `du` (macOS) doesn't support -b but does support -sk (kilobytes).
-  const kb = await runDu('-sk', targetPath);
+  const kb = await du('-sk', targetPath);
   if (kb !== null) return kb * 1024;
   // Last resort for single-file paths.
   try {
-    return (await fs.stat(targetPath)).size;
+    const stat = await fs.stat(targetPath);
+    return stat.isFile() ? stat.size : null;
   } catch {
     return null;
   }

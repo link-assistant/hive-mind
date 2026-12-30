@@ -165,7 +165,8 @@ export class LinksNotationManager {
     try {
       await fs.promises.access(this.cacheDir);
       return false;
-    } catch {
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
       await fs.promises.mkdir(this.cacheDir, { recursive: true });
       return true;
     }
@@ -175,20 +176,28 @@ export class LinksNotationManager {
     await this.ensureCacheDir();
     const cacheFile = path.join(this.cacheDir, filename);
     const linksNotation = this.format(values);
-    await fs.promises.writeFile(cacheFile, linksNotation);
+    const staging = await fs.promises.mkdtemp(path.join(this.cacheDir, '.lino-'));
+    try {
+      const pending = path.join(staging, 'pending');
+      await fs.promises.writeFile(pending, linksNotation, { mode: 0o600 });
+      await fs.promises.rename(pending, cacheFile);
+    } finally {
+      await fs.promises.rm(staging, { recursive: true, force: true });
+    }
     return cacheFile;
   }
 
   async loadFromCache(filename) {
     const cacheFile = path.join(this.cacheDir, filename);
 
+    let content;
     try {
-      await fs.promises.access(cacheFile);
-    } catch {
+      content = await fs.promises.readFile(cacheFile, 'utf8');
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
       return null;
     }
 
-    const content = await fs.promises.readFile(cacheFile, 'utf8');
     return {
       raw: content,
       parsed: this.parse(content),
@@ -203,7 +212,8 @@ export class LinksNotationManager {
     try {
       await fs.promises.access(cacheFile);
       return true;
-    } catch {
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
       return false;
     }
   }

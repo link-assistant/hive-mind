@@ -106,8 +106,8 @@ console.log('─'.repeat(60));
   assert(shutdown.includes('forceKillActiveSolveChildren'), 'shutdown lib has a force-kill helper for a second interrupt');
   assert(shutdown.includes('process.kill(-child.pid'), 'force-kill targets the whole process group via negative pid');
   assert(shutdown.includes('Received second'), 'a second interrupt triggers force-stop messaging');
-  // The graceful wait must remain authoritative (Promise.all over workers).
-  assert(shutdown.includes('await Promise.all(issueQueue.workers)'), 'gracefulShutdown still awaits Promise.all(issueQueue.workers)');
+  // The graceful wait must remain authoritative (Promise.allSettled over workers).
+  assert(shutdown.includes('await Promise.allSettled(issueQueue.workers)'), 'gracefulShutdown waits for every worker even on rejection');
   // Issue #1823 (working-session): the first interrupt FORWARDS the operator's CTRL+C to each
   // in-flight solve as SIGTERM (positive pid) so it can finish its AI session and auto-commit.
   assert(shutdown.includes('forwardShutdownToActiveSolveChildren'), 'shutdown lib has a SIGTERM-forwarding helper for the first interrupt');

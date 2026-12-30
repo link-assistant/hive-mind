@@ -1577,9 +1577,9 @@
     "test": "tests/issue-4461-entrypoints.test.mjs"
   },
   "src/lib.mjs": {
-    "digest": "b47aa26081ae835631116f5a",
-    "reason": "Use a sanitized unknown version on read errors. Keep synchronous log writes confined to the final exit flush. The auto-cleanup caller reports incomplete scans and partial or failed command results separately from verified removals. Existing version and exit checks remain in fix-all-4458.",
-    "test": "tests/issue-4461-workspace-removal.test.mjs"
+    "digest": "58201c6136015e2411ef4a7c",
+    "reason": "Use a sanitized unknown version on read errors. Keep synchronous log writes confined to the final exit flush. The auto-cleanup caller reports incomplete scans and partial or failed command results separately from verified removals. Existing version and exit checks remain in fix-all-4458. Only storage-specific evidence qualifies as ENOSPC across agent health, cloning and log sanitization. Generic checkout write errors no longer redirect access failures to disk cleanup.",
+    "test": "tests/issue-4461-cli-preservation.test.mjs"
   },
   "src/lib/agents/agents-md-claude-support.mjs": {
     "digest": "7dc525b1f2cd9a811517875d",
@@ -2254,8 +2254,8 @@
     "test": "tests/issue-4461-cli-evidence.test.mjs"
   },
   "src/lib/ci/run-command.mjs": {
-    "digest": "31935248025340bdf08afe2a",
-    "reason": "CI command owner settles once for synchronous and asynchronous spawn failure and close. Preserve signal and buffered diagnostics, reject missing or conflicting exit receipts in strict jobs and never automatically replay possible writes.",
+    "digest": "22577a7b587da9322984f81e",
+    "reason": "CI command owner settles once for synchronous and asynchronous spawn failure and close. Preserve signal and buffered diagnostics, reject missing or conflicting exit receipts in strict jobs and never automatically replay possible writes. Use the shared explicit command predicate so success false or incomplete results cannot satisfy strict CI jobs.",
     "test": "tests/issue-4461-cli-evidence.test.mjs"
   },
   "src/lib/cli/args-overrides.mjs": {
@@ -2267,6 +2267,11 @@
     "digest": "936ae6a4c23111d9151e7f92",
     "reason": "Spelling recovery splits typographic dashes and joined GitHub flags only before the option terminator. Pure token conversion returns an empty list for non-arrays. The shared parser validates the resulting options.",
     "test": "tests/issue-4461-command-routing.test.mjs"
+  },
+  "src/lib/cli/arguments.mjs": {
+    "digest": "7fe961d227a94889204f6df9",
+    "reason": "The shared CLI parser enriches unknown options and values with diagnostics and rethrows before dispatch. Aliases copy only known input and do not retry invalid configuration.",
+    "test": "tests/issue-2326-input-diagnostics.test.mjs"
   },
   "src/lib/cli/cleanup/active-tasks.mjs": {
     "digest": "f0d9eabe116da5c4d4814c0a",
@@ -2288,6 +2293,11 @@
     "reason": "Keep both errors when the final checkpoint or final repair fails after partial updates. Mask credentials in the checkpoint, summary and progress logs.",
     "test": "tests/fix-all-4458.test.mjs"
   },
+  "src/lib/cli/fix/applied-upgrades.mjs": {
+    "digest": "d3c9e14ae89aa56de749720d",
+    "reason": "Upgrade reporting compares committed manifests only, skips unparseable or incomparable versions and refuses incomplete GitLab diffs. Provider exceptions propagate to the reporting caller without repeating upgrades.",
+    "test": "tests/fix-all-4458.test.mjs"
+  },
   "src/lib/cli/fix/args.mjs": {
     "digest": "706212b9492c77b884fcf623",
     "reason": "Maintenance accepts a single positional repository, rejects ambiguous or malformed targets, separates mode and wait flags and preserves forwarded solve options. Invalid waits and conflicting modes are diagnosed by callers before preparation. CLI and Telegram use identical option definitions to avoid routing to a branch or model. The fix-all suite also checks dry run and no-solve.",
@@ -2297,6 +2307,16 @@
     "digest": "ad246b09f51013f151ea759a",
     "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace.",
     "test": "tests/issue-4461-fix-checkpoint.test.mjs"
+  },
+  "src/lib/cli/fix/ci-cd-issue.mjs": {
+    "digest": "d446883d2d82768001843341",
+    "reason": "Issue preparation retains branch, inventory and commit coverage including missing permission or incomplete queries. Branch history and deduplication are context only. Creation or reuse is delegated to the tracked issue writer.",
+    "test": "tests/issue-4452-ci.test.mjs"
+  },
+  "src/lib/cli/fix/ci-cd.mjs": {
+    "digest": "5b092e03f25f6d3bf27cb6e6",
+    "reason": "Pure CI issue formatting retains incomplete coverage, run status, language and branch fallbacks. Missing workflow data cannot stand for a passed job. No remote effects here.",
+    "test": "tests/repeated-run-idempotency-3684.test.mjs"
   },
   "src/lib/cli/fix/progress.mjs": {
     "digest": "3d2c3f1e2b7b486358e9e132",
@@ -2308,15 +2328,50 @@
     "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace.",
     "test": "tests/issue-4461-fix-checkpoint.test.mjs"
   },
+  "src/lib/cli/fix/update-dependencies.mjs": {
+    "digest": "ca704da2e4e5b9bf0c84c906",
+    "reason": "Manifest and language inference builds advice only. Empty or truncated input and unknown ecosystems leave discovery to the solver. Dependabot suggestion limits do not certify a registry update.",
+    "test": "tests/report-dependencies-issues.test.mjs"
+  },
   "src/lib/cli/hive/bootstrap.mjs": {
     "digest": "ad24339a2dd0d0fa7b0d38b3",
     "reason": "Compare the actual module path for runtimes lacking the main signal. Bound dependency startup, propagate rejection and clear the timer on either outcome. This deadline stops the caller waiting and makes no claim to cancel installation.",
     "test": "tests/issue-4461-entrypoints.test.mjs"
   },
+  "src/lib/cli/hive/config.mjs": {
+    "digest": "75ac4df9d5aea300edb15f26",
+    "reason": "Hive registers selected passthroughs, rejects invalid options by propagating yargs failures and leaves process termination to the caller.",
+    "test": "tests/issue-4283-codex-provider.test.mjs"
+  },
+  "src/lib/cli/hive/issue-queue.mjs": {
+    "digest": "8bd03639c3f42238834b19cc",
+    "reason": "In-memory issue scheduling refuses duplicate active URLs. Empty dequeue, environmental deferral, relation waiting and skipped work remain distinct from a solver completion. The run report owns the final exit.",
+    "test": "tests/hive-outcomes-2685.test.mjs"
+  },
+  "src/lib/cli/hive/mind-image.mjs": {
+    "digest": "e90bd53f24f012329bbb5373",
+    "reason": "Image selection honors explicit overrides, default tags and qualified references. Selection alone cannot certify availability, so Docker admission still checks the image.",
+    "test": "tests/hive-manager-task-image-4144.test.mjs"
+  },
+  "src/lib/cli/hive/models.mjs": {
+    "digest": "fa5580402125fecba28e02f0",
+    "reason": "CLI rejects invalid arguments and reports each failed catalogue. A partial multi-tool response stays available by contract with stderr diagnostics. Unavailable router disables redundant probes in the same invocation.",
+    "test": "tests/issue-4271-cli-and-recovery.test.mjs"
+  },
+  "src/lib/cli/hive/run-outcome.mjs": {
+    "digest": "0be4e63d0b7c01a47b101c03",
+    "reason": "Discovery errors and worker failures take precedence over dry run, no work and incomplete queue outcomes. Bulk submission counts and wait reasons remain visible without certifying merge.",
+    "test": "tests/hive-outcomes-2685.test.mjs"
+  },
   "src/lib/cli/hive/screens.mjs": {
     "digest": "fd935bb7f9ab2a4c75d871b3",
     "reason": "GNU screen listing accepts an explicit no-sockets receipt. Abort the scan before acting on partial captures, report cleanup errors except already absent temporary files and return failure on any refused attach or exit request. A sent command cannot establish shell termination.",
     "test": "tests/issue-4461-cli-evidence.test.mjs"
+  },
+  "src/lib/cli/hive/shutdown.mjs": {
+    "digest": "e92ae64edfdd42d6b2515b9d",
+    "reason": "First interrupt waits for all workers even after rejection, stops progress on settlement and exits nonzero on cleanup failure. Repeated interrupt signals only live child groups, reports uncertain fallback and exits 130.",
+    "test": "tests/issue-4461-cli-preservation.test.mjs"
   },
   "src/lib/cli/hive/startup-checks.mjs": {
     "digest": "1c6d4a97d2596267684dc005",
@@ -2327,6 +2382,11 @@
     "digest": "7d52bf60ee1476e6c8df5ac6",
     "reason": "Pure grouping retains unknown options and consumes values by declared type, retaining original positional indexes even for duplicate strings. Callers own validation and relaunch exclusions. Resume and issue 3190 tests cover aliases, negation, array values and the delimiter.",
     "test": "tests/issue-4461-fix-target.test.mjs"
+  },
+  "src/lib/cli/option-suggestions.mjs": {
+    "digest": "99e8300ea3a321d762ea79bf",
+    "reason": "Input diagnostics suggest known options without changing parsed values or accepting unsupported names. Missing candidates retain the original failure.",
+    "test": "tests/issue-2326-input-diagnostics.test.mjs"
   },
   "src/lib/cli/solve/bootstrap.mjs": {
     "digest": "ea937e076353570c1965883c",
@@ -2348,10 +2408,20 @@
     "reason": "Solve reports unavailable Docker inventory and unconfirmed removal without claiming bytes freed or changing task status. Cache pruning and snapshot cleanup errors remain diagnostic. Pause-marker access and checkout preservation need separate checks. An absent pause marker is insufficient to delete an uncertain checkout. Retain edits, local commits, blocked recovery and metadata failures, including inaccessible shutdown markers. Verify disappearance by lstat before logging successful workspace removal. Probe failure remains a cleanup warning.",
     "test": "tests/issue-4461-workspace-removal.test.mjs"
   },
+  "src/lib/cli/solve/clone-errors.mjs": {
+    "digest": "9ee8e01bfdd4214daba42739",
+    "reason": "Clone distinguishes actual capacity exhaustion from a file write refusal. Certificate and authorization failures stop retries, bounded retry policy handles transfer errors and preserves partial files.",
+    "test": "tests/issue-4461-cli-preservation.test.mjs"
+  },
   "src/lib/cli/solve/config.mjs": {
     "digest": "48013b2040c5bec249fa6b6e",
     "reason": "Limit the bot import graph to the helpers it uses. Keep cleanup probes, cost calculation and escalation outside synchronous module startup.",
     "test": "tests/bot-import-closure-3206.test.mjs"
+  },
+  "src/lib/cli/solve/disk-diagnostics.mjs": {
+    "digest": "0d76d7da7c32f27245668b3f",
+    "reason": "GNU then BSD du are bounded read-only probes. When both fail only regular file size can substitute, directory size remains unknown so callers cannot report a misleading small delta.",
+    "test": "tests/issue-4461-cli-preservation.test.mjs"
   },
   "src/lib/cli/solve/exit-codes.mjs": {
     "digest": "438f8b0ce03e7a885f8824d3",
@@ -2378,6 +2448,11 @@
     "reason": "Solve interruption attempts preservation and draft restoration before log publication. Require positive attachment confirmation before recording completion. Report ambiguous outcomes and private tail cleanup failures. Leave the source available if Docker escalates.",
     "test": "tests/issue-4461-interrupt-evidence.test.mjs"
   },
+  "src/lib/cli/solve/issue-completion.mjs": {
+    "digest": "0eb031305ddf8e62632f93f6",
+    "reason": "Completion restarts are opt-in, bounded and stop at permanent blockers or repeated verification failures. Branch sync timeout warns and keeps local state. The independent merge check remains authoritative.",
+    "test": "tests/issue-completion-2406.test.mjs"
+  },
   "src/lib/cli/solve/linux-budget.mjs": {
     "digest": "9febe90f369ea7b6522a7f25",
     "reason": "Limit admission by the host and all visible cgroups. Fail when capped usage is unknown and do not credit a leaf swap allowance across an unverified parent.",
@@ -2393,10 +2468,25 @@
     "reason": "The solve CLI defers publication only for a fresh delta on matching samples. An injected write-only provider cannot retry a lost create or acknowledge an edit without its ID. The standard provider reconciles receipts.",
     "test": "tests/issue-4461-memory-evidence.test.mjs"
   },
+  "src/lib/cli/solve/minimal-restart-prompt.mjs": {
+    "digest": "21b3d613475cfcfd6e05a7a6",
+    "reason": "Both restart prompts require verified, complete Git status and diff results before describing uncommitted work. Failed probes throw before generating a misleading clean summary.",
+    "test": "tests/issue-4461-cli-preservation.test.mjs"
+  },
+  "src/lib/cli/solve/mode.mjs": {
+    "digest": "a64289e70be5cb85857e3f6a",
+    "reason": "PR and issue continuation distinguish lookup failure, missing link and direct access. The preliminary fork hint is advisory and guardForkSession rechecks admission before continuing.",
+    "test": "tests/issue-4323-fork-access.test.mjs"
+  },
   "src/lib/cli/solve/models.mjs": {
     "digest": "8da9bc73dc22f0c1fa507348",
     "reason": "Resolve explicit Codex provider, discovered defaults and fallbacks before launching. Exit on invalid model and unsupported plan tool. Retain the original model across retries and validate explicit fallbacks against the selected provider.",
     "test": "tests/issue-4283-codex-provider.test.mjs"
+  },
+  "src/lib/cli/solve/pre-pr-failure-notifier.mjs": {
+    "digest": "98314e5fcfa2f41ebf3cf039",
+    "reason": "Notification chooses a verified target, records uploaded or already reported failures before any fallback and surfaces upload errors. Suppression uses target identity to avoid duplicate comments.",
+    "test": "tests/repository-network-4419.test.mjs"
   },
   "src/lib/cli/solve/process-memory.mjs": {
     "digest": "6ca3370bfba2749b6513bcc2",
@@ -2413,6 +2503,16 @@
     "reason": "Report cloning while it is in progress. End progress on failure and bound remote output without hiding the final status.",
     "test": "tests/issue-4461-checkout.test.mjs"
   },
+  "src/lib/cli/solve/repository-recovery-message.mjs": {
+    "digest": "a401386562e809c2f8e97168",
+    "reason": "Pure guidance distinguishes positive divergence and uncertain comparison, recommends preserving existing work and marks possible detachment without asserting recovery.",
+    "test": "tests/repository-network-4419.test.mjs"
+  },
+  "src/lib/cli/solve/repository-safety.mjs": {
+    "digest": "fb1b5d86dd88fecfc6e3c1da",
+    "reason": "Fork replacement is denied on failed Git steps, empty or malformed refs, ambiguous counts and unique commits. Optional subjects describe already-blocking commits. Always remove only the private probe directory.",
+    "test": "tests/issue-4461-cli-preservation.test.mjs"
+  },
   "src/lib/cli/solve/resource-diagnostics.mjs": {
     "digest": "14fc949f28c503e37082e250",
     "removed": true,
@@ -2428,6 +2528,11 @@
     "digest": "63bbff4222d8479c8db18f0b",
     "reason": "Respect the requested restart budget and keep provider targets and recovery commands coherent across retries.",
     "test": "tests/issue-4461-resume.test.mjs"
+  },
+  "src/lib/cli/solve/session.mjs": {
+    "digest": "e548f477e7cd72ab9bcd6473",
+    "reason": "Session runtime metadata is advisory. Start and end comments warn on failed publication and avoid duplicating attached logs. Separate draft and ready guards determine the PR transition.",
+    "test": "tests/pr-ready-on-session-end-2182.test.mjs"
   },
   "src/lib/cli/solve/tool-kill-resume.mjs": {
     "digest": "c0bbd42104e384b5e061547d",
@@ -2519,6 +2624,11 @@
     "reason": "Reject a noncallable parser and prefer the independent factory over the shared default wrapper. The parser compatibility fixture fails before any command is dispatched.",
     "test": "tests/issue-4461-entrypoints.test.mjs"
   },
+  "src/lib/config/config.mjs": {
+    "digest": "11c440683c717ad7a09eda49",
+    "reason": "Configuration import failure is terminal. Invalid numeric values, rates and unsupported model settings throw before execution. Defaults handle optional configuration and do not establish provider availability.",
+    "test": "tests/pricing-tier-2771.test.mjs"
+  },
   "src/lib/config/env-config.mjs": {
     "digest": "fc5676fc73d43239da7bc339",
     "reason": "Reject malformed, unsafe or nonfinite numeric overrides with one warning naming the setting and default. Preserve short numeric typos for correction, withholding arbitrary text in dependency-free bootstrap and CI.",
@@ -2528,6 +2638,16 @@
     "digest": "ec4d03d2509385e6e3a6a548",
     "reason": "Model, MCP and tool configuration consumers require an object before merging. Preserve JSONC comments and trailing commas without joining tokens, reject unterminated comments, invalid shapes or nesting beyond 64 with sanitized errors. Only absent optional content allows an empty override. Correct the input before retry, no write or external effect during parsing.",
     "test": "tests/issue-4461-provider-settings.test.mjs"
+  },
+  "src/lib/config/lenv-reader.mjs": {
+    "digest": "ffd16ad15091ba5d3e8d20ed",
+    "reason": "Optional .lenv absence permits fallback. Propagate access failures from priority checks, preserve explicit empty environment overrides and keep strict parse failures distinct from logged permissive reads.",
+    "test": "tests/issue-4461-cli-preservation.test.mjs"
+  },
+  "src/lib/config/lino.mjs": {
+    "digest": "33ed40407a2549bb66fa9b5e",
+    "reason": "Cache absence is optional until explicitly required. Read and directory errors other than ENOENT propagate, and private staged replacement avoids partial cache contents. Parsing failures cannot confirm an empty cache.",
+    "test": "tests/issue-4461-cli-preservation.test.mjs"
   },
   "src/lib/config/regular-file.mjs": {
     "digest": "cd9e753029ddcb245d9fa9bd",
@@ -4094,9 +4214,9 @@
     "test": "tests/issue-4452-network.test.mjs"
   },
   "src/lib/runtime/exec-receipt.mjs": {
-    "digest": "b5d8d490bd6a7d92dd093bce",
-    "reason": "Require resolved text output with clean diagnostics and successful process status. A signal, rejection, killed process or conflicting flag invalidates the read. The caller must verify mutation effects independently.",
-    "test": "tests/issue-4461-reclaim-estimates.test.mjs"
+    "digest": "3d2cb0fc81f9863856404587",
+    "reason": "Require resolved text output with clean diagnostics and successful process status. A signal, rejection, killed process or conflicting flag invalidates the read. The caller must verify mutation effects independently. Explicit command receipts require zero exit with no contradictory status, error, signal, timeout or truncation before CI, restart or replacement decisions.",
+    "test": "tests/issue-4461-cli-preservation.test.mjs"
   },
   "src/lib/runtime/exit-handler.mjs": {
     "digest": "ca61669552870da35f534e6d",

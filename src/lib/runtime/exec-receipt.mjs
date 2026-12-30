@@ -7,3 +7,8 @@ export function confirmedResult(result) {
 export function confirmedExecOutput(result) {
   return confirmedResult(result) && typeof result.stdout === 'string' && !result.stderr?.toString() && !result.signal && !result.killed && (result.code === undefined || result.code === 0);
 }
+
+// command-stream results must carry an explicit exit code even when stdout is empty.
+export function confirmedCommand(result) {
+  return confirmedResult(result) && result.code === 0 && (result.exitCode === undefined || result.exitCode === 0) && !result.signal && !result.killed && !result.truncated && !result.timedOut;
+}

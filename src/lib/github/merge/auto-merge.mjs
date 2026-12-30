@@ -65,7 +65,7 @@ const { buildEmptyPullRequestBlocker, getPullRequestChangeStats } = await import
 const { getPullRequestLeftInDraft } = await import('../pulls/pr-draft-state.mjs');
 const { appendIssueClosingSection, formatIssueClosingReport, issueClosingOptions } = await import('../issues/post-merge-issue-closing.mjs');
 const { createReviewGate, resolveReviewGateOptions, reviewReadsComplete } = await import('./auto-merge-review-gate.mjs');
-const { buildReadyCiLine, createReadyCommentState, postReadyStatusComment, resetReadyCommentState } = await import('./auto-merge-ready-comment.mjs');
+const { postMergedNotice, buildReadyCiLine, createReadyCommentState, postReadyStatusComment, resetReadyCommentState } = await import('./auto-merge-ready-comment.mjs');
 const shouldDeleteBranchAfterMerge = argv => argv.autoDeleteBranchOnMerge || argv.deleteBranchAfterMerge || false;
 
 /** Watch and restart until mergeable with timestamped progress (#4091). */
@@ -460,17 +460,10 @@ const runWatchLoop = async (params, watch) => {
             await log(formatAligned('🎉', 'PR MERGED SUCCESSFULLY!', ''));
             await log(formatAligned('', 'Pull request:', `#${prNumber} has been auto-merged`, 2));
             for (const line of formatIssueClosingReport(mergeResult.issueClosing)) await log(formatAligned('', 'Linked issues:', line, 2));
-            // Post success comment
-            try {
-              // Issue #1345: Differentiate message when no CI is configured
-              const ciLine = buildReadyCiLine({ noCiConfigured, noCiTriggered, workflowRunConclusions });
-              // Issue #2492: no footer repeating the heading.
-              const commentBody = appendIssueClosingSection(`## 🎉 ${AUTO_MERGED_MARKER}\n\nThis pull request has been automatically merged by hive-mind.\n${ciLine}`, mergeResult.issueClosing);
-              const receipt = await postTrackedComment({ $, owner, repo, targetNumber: prNumber, body: commentBody });
-              if (!receipt?.ok) console.warn(`PR #${prNumber} merged. Verify the missing success comment before posting again.`);
-            } catch {
-              console.warn(`PR #${prNumber} merged. Verify the missing success comment before posting again.`);
-            }
+            const ciLine = buildReadyCiLine({ noCiConfigured, noCiTriggered, workflowRunConclusions });
+            // Issue #2492: no footer repeating the heading.
+            const commentBody = appendIssueClosingSection(`## 🎉 ${AUTO_MERGED_MARKER}\n\nThis pull request has been automatically merged by hive-mind.\n${ciLine}`, mergeResult.issueClosing);
+            await postMergedNotice(postTrackedComment, { $, owner, repo, targetNumber: prNumber, body: commentBody });
             return { success: true, reason: 'auto-merged', checkedHeadSha, latestSessionId, latestAnthropicCost };
           } else {
             if (mergeResult.blocker) {

@@ -37,8 +37,8 @@ export const postReadyStatusComment = async ({ $, owner, repo, prNumber, holds =
       if (holdsKey === state.blockedCommentKey) return 'skipped';
       const alreadyPosted = state.blockedCommentKey === null && (await checkForExistingComment(owner, repo, prNumber, READY_FOR_REVIEW_BLOCKED_SIGNATURE, verbose));
       if (!alreadyPosted) {
-        const result = await postTrackedComment({ $, owner, repo, targetNumber: prNumber, body: buildReadyForReviewBlockedComment({ holds, ciLine }) });
-        if (result?.ok === false) return 'failed';
+        const result = await postTrackedComment({ $, owner, repo, verifyReceipt: true, targetNumber: prNumber, body: buildReadyForReviewBlockedComment({ holds, ciLine }) });
+        if (result?.ok !== true) return 'failed';
       }
       state.blockedCommentKey = holdsKey;
       return alreadyPosted ? 'skipped' : 'blocked';
@@ -64,8 +64,8 @@ export const postReadyStatusComment = async ({ $, owner, repo, prNumber, holds =
     // Issue #2492: "uncommitted" is what was checked, and the comment states checked facts only.
     const body = `## ✅ ${READY_TO_MERGE_MARKER}\n\nThis pull request is now ready to be merged:\n${ciLine}\n- No merge conflicts\n- No uncommitted changes${issueLine}`;
     // Issue #1625: a tracked comment cannot count as an AI-authored comment.
-    const result = await postTrackedComment({ $, owner, repo, targetNumber: prNumber, body });
-    if (result?.ok === false) return 'failed';
+    const result = await postTrackedComment({ $, owner, repo, verifyReceipt: true, targetNumber: prNumber, body });
+    if (result?.ok !== true) return 'failed';
     state.readyToMergeCommentPosted = true;
     return 'ready';
   } catch {
@@ -74,3 +74,14 @@ export const postReadyStatusComment = async ({ $, owner, repo, prNumber, holds =
 };
 
 export default { buildReadyCiLine, createReadyCommentState, resetReadyCommentState, postReadyStatusComment };
+
+/** A lost notification must never trigger a second merge. */
+export async function postMergedNotice(postTrackedComment, options, warn = console.warn) {
+  try {
+    if ((await postTrackedComment({ ...options, verifyReceipt: true }))?.ok === true) return true;
+  } catch {
+    // The diagnostic below excludes the command and private comment text.
+  }
+  warn(`PR #${options.targetNumber} merged. Check for its success comment before posting again.`);
+  return false;
+}

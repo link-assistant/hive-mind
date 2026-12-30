@@ -1610,8 +1610,8 @@
     "test": "tests/issue-3433-submodules.test.mjs"
   },
   "src/lib/github/comments/tool-comments.mjs": {
-    "digest": "4a2f421651a81f0033e2bc51",
-    "reason": "Compare only actionable feedback against the attempt boundary and ignore historical termination notices. Check every page and resolve the author before accepting one recent matching ID after a lost POST. Reject invalid bodies and ambiguous results. Reconcile a truncated PATCH against its exact target without creating a replacement. The issue-2571 suite covers that separate path.",
+    "digest": "161d1cf06d394e0285e8c4b6",
+    "reason": "Compare only actionable feedback against the attempt boundary and ignore historical termination notices. Check every page and resolve the author before accepting one recent matching ID after a lost POST. Reject invalid bodies and ambiguous results. Reconcile a truncated PATCH against its exact target without creating a replacement. The issue-2571 suite covers that separate path. Readiness and merge callers request the same content and identity verification used for summaries. Inconclusive readback stops without a second write.",
     "test": "tests/issue-4461-comments.test.mjs"
   },
   "src/lib/github/entity-validation.mjs": {
@@ -1706,14 +1706,19 @@
     "test": "tests/hive-manager-archive-4108.test.mjs"
   },
   "src/lib/github/merge/auto-merge-attempt.mjs": {
-    "digest": "66177d257f7d40e02b1394a4",
-    "reason": "A CI stop or unverified revision blocks the attempt. Restore a rejected draft once only after a definite refusal. Check the same revision again, stop on uncertain results and warn if the merge notice fails.",
+    "digest": "81d6c5e8b8e44a414e830a81",
+    "reason": "A CI stop or unverified revision blocks the attempt. Restore a rejected draft once only after a definite refusal. Check the same revision again, stop on uncertain results and warn if the merge notice fails. Merge notice verification is shared with the watch loop.",
     "test": "tests/issue-completion-2406.test.mjs"
   },
   "src/lib/github/merge/auto-merge-helpers.mjs": {
     "digest": "efc49bbfbda2b8095885885e",
     "reason": "Preserve independent feedback and sanitized causes on failed or malformed pages. GitLab approvals do not represent dated feedback events. Bound runner waits and distinguish capacity errors as covered by issue-4258-merge-blockers.",
     "test": "tests/issue-4461-review-reads.test.mjs"
+  },
+  "src/lib/github/merge/auto-merge-ready-comment.mjs": {
+    "digest": "c1f3e2bd777d41fa90e8ab78",
+    "reason": "Readiness depends on the current holds, status post acknowledgement and session state. A failed receipt leaves the state available for reconciliation. An uncertain notice after a verified merge emits a warning and never repeats the write.",
+    "test": "tests/issue-4082-review-gate.test.mjs"
   },
   "src/lib/github/merge/auto-merge-review-gate.mjs": {
     "digest": "2a94a112ce6c81b84b5d192e",
@@ -1726,8 +1731,8 @@
     "test": "tests/issue-4258-merge-blockers.test.mjs"
   },
   "src/lib/github/merge/auto-merge.mjs": {
-    "digest": "9ff895c839569851bb438edc",
-    "reason": "Preserve the feedback cutoff across incomplete polls. Stop with unknown readiness after three attempts. Continue bounding CI waits and surfacing runner errors as covered by issue-4258-merge-blockers. Preserve an unreadable pre-iteration log boundary as unknown so a killed iteration cannot publish earlier work. Carry the checked revision to the write. Unverified merges stop the watch. Unconfirmed status comments warn without retrying a confirmed merge.",
+    "digest": "808cec1b13f5018f6f723260",
+    "reason": "Preserve the feedback cutoff across incomplete polls. Stop with unknown readiness after three attempts. Continue bounding CI waits and surfacing runner errors as covered by issue-4258-merge-blockers. Preserve an unreadable pre-iteration log boundary as unknown so a killed iteration cannot publish earlier work. Carry the checked revision to the write. Unverified merges stop the watch. Unconfirmed status comments warn without retrying a confirmed merge. Use the shared merge notice to distinguish notification failure from merge failure.",
     "test": "tests/issue-4461-attempt-log.test.mjs"
   },
   "src/lib/github/merge/ci-wait.mjs": {
@@ -2588,8 +2593,8 @@
     "test": "tests/issue-4461-limits.test.mjs"
   },
   "src/lib/telegram/merge/branch-gate.mjs": {
-    "digest": "ccc325c226e992ba2ce9de13",
-    "reason": "Never assume main after a failed default-branch lookup. Stop on unverified branch evidence, recheck after waits, and distinguish optional nonblocking results from all checks passing. Explicitly disabled gates remain operator policy. Wait on the observed target and signal a distinct verification error if the default branch cannot be read.",
+    "digest": "403d5261ab903e9c46bc1d23",
+    "reason": "Never assume main after a failed default-branch lookup. Stop on unverified branch evidence, recheck after waits, and distinguish optional nonblocking results from all checks passing. Explicitly disabled gates remain operator policy. Wait on the observed target and signal a distinct verification error if the default branch cannot be read. The shared wait clears progress in finally, observes cancellation and rechecks after a wait.",
     "test": "tests/issue-4461-merge-verification.test.mjs"
   },
   "src/lib/telegram/merge/command.mjs": {
@@ -2598,8 +2603,8 @@
     "test": "tests/orchestrator.test.mjs"
   },
   "src/lib/telegram/merge/queue.mjs": {
-    "digest": "0a558d97147cdec24a69aa2f",
-    "reason": "Require a complete passing revision before writes. Cancellation skips the item, uncertain merge stops the queue and a missing merge commit prevents declaring the post-merge checks successful, including auto-resolution.",
+    "digest": "500bb453801c1a307e533038",
+    "reason": "Require a complete passing revision before writes. Cancellation skips the item, uncertain merge stops the queue and a missing merge commit prevents declaring the post-merge checks successful, including auto-resolution. The target wait delegates progress cleanup to the gate.",
     "test": "tests/issue-4461-merge-verification.test.mjs"
   },
   "src/lib/telegram/messages/task-status.mjs": {

@@ -115,3 +115,46 @@ export default {
   MAX_BRANCH_GATE_ROUNDS,
   BRANCH_GATE_RECHECK_DELAY_MS,
 };
+
+/** Keep branch progress scoped to the wait, even when the read rejects. */
+export async function waitForTargetBranch(processor, branch, config) {
+  // Track if we're waiting for CI (for progress updates)
+  processor.waitingForTargetBranchCI = true;
+  processor.targetBranchCIStatus = null;
+  try {
+    // Get the default branch (usually 'main' or 'master')
+    const targetBranch = branch ?? (await processor.getDefaultBranch(processor.owner, processor.repo, processor.verbose, { throwOnError: true }));
+    processor.log(`Checking for active CI runs on ${targetBranch} branch before processing queue...`);
+    const waitResult = await processor.waitForBranchCI(
+      processor.owner,
+      processor.repo,
+      targetBranch,
+      {
+        timeout: config.TARGET_BRANCH_CI_TIMEOUT_MS,
+        pollInterval: config.TARGET_BRANCH_CI_POLL_INTERVAL_MS,
+        onStatusUpdate: async status => {
+          processor.targetBranchCIStatus = status;
+          // Report progress while waiting
+          if (processor.onProgress) {
+            await processor.onProgress(processor.getProgressUpdate());
+          }
+        },
+        // Issue #1588: Pass cancellation check so branch CI wait can abort early
+        isCancelled: () => processor.isCancelled,
+      },
+      processor.verbose
+    );
+    if (!waitResult.success) {
+      // Issue #2404: the branch gate decides whether to proceed by re-checking the HEAD commit's CI
+      if (!processor.isCancelled) console.warn(`[WARN] /merge-queue: Target branch CI wait ended without success: ${waitResult.error}`);
+    } else if (waitResult.waitedForRuns) {
+      processor.log(`Waited for ${waitResult.completedRuns} CI runs to complete on ${targetBranch} branch`);
+    } else {
+      processor.log(`No active CI runs on ${targetBranch} branch.`);
+    }
+    return waitResult;
+  } finally {
+    processor.waitingForTargetBranchCI = false;
+    processor.targetBranchCIStatus = null;
+  }
+}

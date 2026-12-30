@@ -21,7 +21,7 @@ import { getAllReadyPRs, checkPRCIStatus, checkPRMergeable, mergePullRequest, wa
 import { formatIssueClosingReport, summarizeIssueClosing } from '../../github/issues/post-merge-issue-closing.mjs';
 import { resolveMergeTargetItems } from '../../github/merge/targets.mjs';
 import { waitForPRReady as waitForPRReadyHelper } from './wait.mjs';
-import { ensureTargetBranchReady as ensureTargetBranchReadyHelper } from './branch-gate.mjs';
+import { ensureTargetBranchReady as ensureTargetBranchReadyHelper, waitForTargetBranch } from './branch-gate.mjs';
 import { mergeQueue as mergeQueueConfig } from '../../config/config.mjs';
 import { getProgressBar } from '../../limits/index.mjs';
 import { cancellableSleep as cancellableSleepUntil } from '../../runtime/interruptible-sleep.mjs';
@@ -889,45 +889,7 @@ export class MergeQueueProcessor {
    * @returns {Promise<{success: boolean, waitedForRuns: boolean, completedRuns: number, error: string|null}>}
    */
   async waitForTargetBranchCI(branch) {
-    // Track if we're waiting for CI (for progress updates)
-    this.waitingForTargetBranchCI = true;
-    this.targetBranchCIStatus = null;
-    try {
-      // Get the default branch (usually 'main' or 'master')
-      const targetBranch = branch ?? (await this.getDefaultBranch(this.owner, this.repo, this.verbose, { throwOnError: true }));
-      this.log(`Checking for active CI runs on ${targetBranch} branch before processing queue...`);
-      const waitResult = await this.waitForBranchCI(
-        this.owner,
-        this.repo,
-        targetBranch,
-        {
-          timeout: MERGE_QUEUE_CONFIG.TARGET_BRANCH_CI_TIMEOUT_MS,
-          pollInterval: MERGE_QUEUE_CONFIG.TARGET_BRANCH_CI_POLL_INTERVAL_MS,
-          onStatusUpdate: async status => {
-            this.targetBranchCIStatus = status;
-            // Report progress while waiting
-            if (this.onProgress) {
-              await this.onProgress(this.getProgressUpdate());
-            }
-          },
-          // Issue #1588: Pass cancellation check so branch CI wait can abort early
-          isCancelled: () => this.isCancelled,
-        },
-        this.verbose
-      );
-      if (!waitResult.success) {
-        // Issue #2404: the branch gate decides whether to proceed by re-checking the HEAD commit's CI
-        if (!this.isCancelled) console.warn(`[WARN] /merge-queue: Target branch CI wait ended without success: ${waitResult.error}`);
-      } else if (waitResult.waitedForRuns) {
-        this.log(`Waited for ${waitResult.completedRuns} CI runs to complete on ${targetBranch} branch`);
-      } else {
-        this.log(`No active CI runs on ${targetBranch} branch.`);
-      }
-      return waitResult;
-    } finally {
-      this.waitingForTargetBranchCI = false;
-      this.targetBranchCIStatus = null;
-    }
+    return waitForTargetBranch(this, branch, MERGE_QUEUE_CONFIG);
   }
   /**
    * Check if the default branch has any failed CI runs before starting the queue

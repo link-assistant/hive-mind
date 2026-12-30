@@ -48,6 +48,7 @@ const stopReporting = await import('../../automation/automation-stop-reporting.m
 const { AUTO_MERGE_BLOCKED_MARKER, buildAutoMergeBlockedComment, reportAutomationStop } = stopReporting;
 
 // Issues #3354/#3355: mergePullRequest closes (or reports) the intended issues GitHub leaves open.
+import { postMergedNotice } from './auto-merge-ready-comment.mjs';
 import { appendIssueClosingSection, formatIssueClosingReport, issueClosingOptions } from '../issues/post-merge-issue-closing.mjs';
 // Issue #2306: never auto-merge a pull request that leaves required issues open.
 import { checkClosingReferencesBeforeMerge } from '../solve/ensure-sub-issues.mjs';
@@ -286,16 +287,8 @@ export const attemptAutoMerge = async params => {
     // Issue #3355: what the post-merge check closed, and what it could not.
     for (const line of formatIssueClosingReport(mergeResult.issueClosing)) await log(formatAligned('', 'Linked issues:', line, 2));
 
-    // Post success comment
-    try {
-      // Issue #2492: no footer repeating the heading.
-      const commentBody = appendIssueClosingSection(`## 🎉 ${AUTO_MERGED_MARKER}\n\nThis pull request has been automatically merged by hive-mind after all CI checks passed and the PR became mergeable.`, mergeResult.issueClosing);
-      const receipt = await postTrackedComment({ $, owner, repo, targetNumber: prNumber, body: commentBody });
-      if (!receipt?.ok) console.warn(`PR #${prNumber} merged. Verify the missing success comment before posting again.`);
-    } catch {
-      console.warn(`PR #${prNumber} merged. Verify the missing success comment before posting again.`);
-    }
-
+    const commentBody = appendIssueClosingSection(`## 🎉 ${AUTO_MERGED_MARKER}\n\nThis pull request has been automatically merged by hive-mind after all CI checks passed and the PR became mergeable.`, mergeResult.issueClosing);
+    await postMergedNotice(postTrackedComment, { $, owner, repo, targetNumber: prNumber, body: commentBody });
     return { success: true, reason: 'merged' };
   } else {
     if (mergeResult.blocker) {

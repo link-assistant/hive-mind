@@ -500,7 +500,7 @@ export const postTrackedComment = async options => {
     if (process.env.HIVE_MIND_PARENT_SESSION_ID) reportGitHubDelivery(posted?.ok);
   }
 };
-const sendTrackedComment = async ({ $, owner, repo, targetNumber, targetType = 'pull', body, commentId: existingCommentId = null, sanitizationOptions: _sanitizationOptions }) => {
+const sendTrackedComment = async ({ $, owner, repo, targetNumber, targetType = 'pull', body, commentId: existingCommentId = null, verifyReceipt = false, sanitizationOptions: _sanitizationOptions }) => {
   if (!$) {
     throw new Error('postTrackedComment requires a command-stream $ helper');
   }
@@ -524,29 +524,29 @@ const sendTrackedComment = async ({ $, owner, repo, targetNumber, targetType = '
   // replied with HTTP 400 "Whoa there!" *before* the API layer ran. See
   // issue #1631.
   const startedAt = Date.now();
-  const summary = !updating && sanitizedBody.includes(WORKING_SESSION_SUMMARY_AUTOMATION_MARKER);
+  const requireReceipt = verifyReceipt || (!updating && sanitizedBody.includes(WORKING_SESSION_SUMMARY_AUTOMATION_MARKER));
   let result;
   try {
     result = await $({ stdin: payload, mirror: false, signal: AbortSignal.timeout(GH_COMMENT_TIMEOUT_MS) })`gh api ${apiPath} -X ${method} --input -`;
   } catch (err) {
-    if (!summary) return { ok: false, commentId: null, stderr: err && err.message ? err.message : String(err) };
+    if (!requireReceipt) return { ok: false, commentId: null, stderr: err && err.message ? err.message : String(err) };
     result = { code: 1 };
   }
 
   // A lost acknowledgement is not authorization for a second POST.
-  if (summary) {
+  if (requireReceipt) {
     let id;
     if (result.code === 0) {
       try {
         const row = JSON.parse(result.stdout.toString());
-        if (matchesReceipt(row, sanitizedBody)) id = row.id;
+        if (matchesReceipt(row, sanitizedBody) && (!updating || String(row.id) === String(existingCommentId))) id = row.id;
       } catch {
         /* verify below */
       }
     }
     if (!validCommentId(id)) {
-      id = await findPostedComment({ $, apiPath, body: sanitizedBody, since: startedAt });
-      if (!id) return { ok: false, commentId: null, stderr: 'Summary receipt could not be verified' };
+      id = await findPostedComment({ $, apiPath, body: sanitizedBody, since: startedAt, existingCommentId: updating ? existingCommentId : null });
+      if (!id) return { ok: false, commentId: null, stderr: verifyReceipt ? 'Comment receipt could not be verified' : 'Summary receipt could not be verified' };
       result = { code: 0, stdout: JSON.stringify({ id }) };
     }
   }

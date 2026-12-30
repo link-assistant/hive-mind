@@ -172,3 +172,22 @@ test('uncertain merge receipt stops the queue before any following PR', async ()
   assert.equal(result.success, false);
   assert.match(result.error, /not confirmed/);
 });
+
+import { postMergedNotice } from '../src/lib/github/merge/auto-merge-ready-comment.mjs';
+test('a lost status comment warns once without retrying or exposing private text', async () => {
+  const warnings = [];
+  const post = fn => postMergedNotice(fn, { targetNumber: 3 }, message => warnings.push(message));
+  let attempts = 0;
+  assert.equal(
+    await post(async () => {
+      attempts++;
+      throw new Error('private-canary');
+    }),
+    false
+  );
+  assert.equal(attempts, 1);
+  assert.equal(await post(async () => ({ ok: false })), false);
+  assert.equal(await post(async () => ({ ok: true })), true);
+  assert.equal(warnings.length, 2);
+  assert.doesNotMatch(warnings.join(' '), /private-canary/);
+});

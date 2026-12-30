@@ -135,3 +135,19 @@ test('lost summary receipts need one matching author, recent body and valid ID a
   assert.equal((await scan([[]], { id: 14, body: 'old' })).ok, false);
   assert.equal((await scan([[]], { id: 14, message: 'error' })).ok, false);
 });
+
+test('merge notifications cannot count stale or empty content as a receipt', async () => {
+  for (const row of [{}, { id: 9, body: 'old' }, { id: 9, body: 'merged', errors: ['denied'] }, { id: 9, body: 'merged' }]) {
+    let writes = 0;
+    const $ = opts => () => {
+      if (opts.stdin && opts.stdin !== 'ignore') {
+        writes++;
+        return { code: 0, stdout: JSON.stringify(row) };
+      }
+      return { code: 0, stdout: '[[]]' };
+    };
+    const result = await postTrackedComment({ $, owner: 'o', repo: 'r', targetNumber: 3, body: 'merged', verifyReceipt: true });
+    assert.equal(result.ok, row.body === 'merged' && !row.errors);
+    assert.equal(writes, 1);
+  }
+});

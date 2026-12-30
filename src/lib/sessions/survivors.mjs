@@ -20,6 +20,7 @@
 
 import { readdir, readFile, readlink } from 'node:fs/promises';
 import path from 'node:path';
+import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitization-core.mjs';
 
 const MAX_COMMAND_LENGTH = 200;
 
@@ -45,13 +46,14 @@ export const releaseKeptProcess = pid => keptProcesses.delete(pid);
  * @param {number[]} [params.excludePids] - processes to ignore (this process by default)
  * @returns {Promise<Array<{pid: number, cwd: string, command: string}>>}
  */
-export const findProcessesInDirectory = async ({ dir, procRoot = '/proc', excludePids = [process.pid] }) => {
+export const findProcessesInDirectory = async ({ dir, procRoot = '/proc', excludePids = [process.pid], onUnavailable }) => {
   if (!dir) return [];
   const root = path.resolve(dir);
   let entries;
   try {
     entries = await readdir(procRoot);
-  } catch {
+  } catch (error) {
+    onUnavailable?.(error);
     return [];
   }
   const found = [];
@@ -62,12 +64,13 @@ export const findProcessesInDirectory = async ({ dir, procRoot = '/proc', exclud
     let cwd;
     try {
       cwd = await readlink(path.join(procRoot, entry, 'cwd'));
-    } catch {
+    } catch (error) {
+      if (error.code !== 'ENOENT' && error.code !== 'ESRCH') onUnavailable?.(error);
       continue; // exited meanwhile, or owned by another user
     }
     if (cwd !== root && !cwd.startsWith(`${root}${path.sep}`)) continue;
     const cmdline = await readFile(path.join(procRoot, entry, 'cmdline'), 'utf8').catch(() => '');
-    const command = cmdline.split('\0').filter(Boolean).join(' ');
+    const command = sanitizeCredentialText(cmdline.split('\0').filter(Boolean).join(' '));
     found.push({ pid, cwd, command: command.length > MAX_COMMAND_LENGTH ? `${command.slice(0, MAX_COMMAND_LENGTH)}…` : command });
   }
   return found;
@@ -86,24 +89,32 @@ export const findProcessesInDirectory = async ({ dir, procRoot = '/proc', exclud
  */
 export const logProcessesSurvivingSession = async ({ tempDir, argv = {}, log = async () => {}, find = findProcessesInDirectory }) => {
   if (!argv.verbose || !tempDir) return [];
+  const report = (message, options) => log(sanitizeCredentialText(message), options);
   let found;
+  let unavailable;
   try {
-    found = await find({ dir: tempDir });
+    found = await find({
+      dir: tempDir,
+      onUnavailable: error => {
+        unavailable ??= error;
+      },
+    });
   } catch (error) {
-    await log(`🔍 Could not list processes left in ${tempDir}: ${error?.message || error}`, { verbose: true });
+    await report(`🔍 Could not list processes left in ${tempDir}: ${error?.message || error}`, { verbose: true });
     return [];
   }
+  if (unavailable) await report(`🔍 Could not list all processes left in ${tempDir}: ${unavailable.message}`, { verbose: true });
   for (const { pid, command } of found.filter(({ pid }) => keptProcesses.has(pid))) {
-    await log(`🔍 pid ${pid} kept on purpose (${keptProcesses.get(pid)}): ${command || '(no command line)'}`, { verbose: true });
+    await report(`🔍 pid ${pid} kept on purpose (${keptProcesses.get(pid)}): ${command || '(no command line)'}`, { verbose: true });
   }
   const survivors = found.filter(({ pid }) => !keptProcesses.has(pid));
   if (survivors.length === 0) {
-    await log(`🔍 No processes left running in ${tempDir} after the session`, { verbose: true });
+    if (!unavailable) await report(`🔍 No processes left running in ${tempDir} after the session`, { verbose: true });
     return survivors;
   }
-  await log(`⚠️  ${survivors.length} process(es) still running in ${tempDir} after the session ended:`, { level: 'warning' });
+  await report(`⚠️  ${survivors.length} process(es) still running in ${tempDir} after the session ended:`, { level: 'warning' });
   for (const { pid, command } of survivors) {
-    await log(`   pid ${pid}: ${command || '(no command line)'}`, { level: 'warning' });
+    await report(`   pid ${pid}: ${command || '(no command line)'}`, { level: 'warning' });
   }
   return survivors;
 };

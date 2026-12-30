@@ -31,19 +31,10 @@ import { resolveBotLogDir } from '../telegram/state/logger.mjs';
 import { resolveBotStateDir } from '../sessions/store.mjs';
 import { TASK_SESSION_ARCHIVE_DIR } from './session-drain.mjs';
 
+import { START_COMMAND_LOG_ROOT, resolveSessionConsoleLogPath } from '../sessions/log-path.mjs';
+export { START_COMMAND_LOG_ROOT, resolveSessionConsoleLogPath };
+
 const execFileAsync = promisify(execFile);
-
-/** Where `$` (start-command) keeps the console log of an isolated session. */
-export const START_COMMAND_LOG_ROOT = '/tmp/start-command/logs';
-
-/**
- * Path of a task session's own console log.
- *
- * Mirrors `resolveLogPath()` in lib/telegram/commands/telegram-log-command.mjs, which is what the
- * `/log` Telegram command uses; kept in one shape here so a collector and the
- * bot never disagree about where a session's log is.
- */
-export const resolveSessionConsoleLogPath = ({ sessionId, backend = 'docker' }) => (backend ? path.join(START_COMMAND_LOG_ROOT, 'isolation', backend, `${sessionId}.log`) : path.join(START_COMMAND_LOG_ROOT, 'direct', `${sessionId}.log`));
 
 /**
  * Every place Hive Mind writes something an audit might need.

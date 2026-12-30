@@ -1531,9 +1531,9 @@
     "test": "tests/merged-pr-sweeper-3356.test.mjs"
   },
   "src/lib/github/logs/development-log.mjs": {
-    "digest": "0b16a3def685cf0486680a15",
-    "reason": "Check sanitized bytes and exact commit before a push. Keep local evidence and stop publication if a successful hook rewrote it. Verify the remote ref separately.",
-    "test": "tests/development-log-publication-4238.test.mjs"
+    "digest": "3eb8dc830b739347541d1ab9",
+    "reason": "Check sanitized bytes and exact commit before a push. Keep local evidence and stop publication if a successful hook rewrote it. Verify the remote ref separately. Reject invalid session identifiers and symlink inputs before changing permissions. Check each output directory and create private artifacts exclusively. Missing optional transcripts are allowed, while unreadable paths fail collection.",
+    "test": "tests/issue-4461-session-files.test.mjs"
   },
   "src/lib/github/logs/log-upload-branch.mjs": {
     "digest": "0d9a581783e29ab9c1e791bc",
@@ -1902,6 +1902,11 @@
     "reason": "Preserve native exit and decoder errors whether the iterator or completion promise fails first. Clean up worker groups for standalone OpenCode probes.",
     "test": "tests/issue-4292-codex-abort.test.mjs"
   },
+  "src/lib/router/logs.mjs": {
+    "digest": "bcd9aeb274fe412283475ea0",
+    "reason": "Use the same validated console path as the Telegram reader. An invalid session or backend has no candidate file.",
+    "test": "tests/issue-4461-session-files.test.mjs"
+  },
   "src/lib/router/sidecar.mjs": {
     "digest": "19cc4d05643ad9dfe68c2045",
     "reason": "Validate shared history under the storage lock and retain unverified data on failure.",
@@ -2052,6 +2057,16 @@
     "reason": "Live PR status only edits the known task reply. Failed edits keep the prior link eligible for retry.",
     "test": "tests/issue-4452-recovery.test.mjs"
   },
+  "src/lib/sessions/log-path.mjs": {
+    "digest": "679e26a6c7efa0123c399781",
+    "reason": "Reject invalid start-command session and backend components before constructing a console path. A missing path leaves collection unavailable.",
+    "test": "tests/issue-4461-session-files.test.mjs"
+  },
+  "src/lib/sessions/log-rename.mjs": {
+    "digest": "d402f1455a050eaf2bd4c040",
+    "reason": "A missing session or accessor returns its own reason. Link exclusively and check file identity and accessor before removing the original name. Preserve both names on an uncertain transfer and never retry or reverse a rename on a diagnostic failure.",
+    "test": "tests/issue-4461-session-files.test.mjs"
+  },
   "src/lib/sessions/memory-report.mjs": {
     "digest": "38b85c167e8309ff78f8e47b",
     "reason": "Keep attempt deltas for Telegram. Suppress only a late surviving event on verified readiness and reopen on interruption. Serialize concurrent warning updates, verify distinct provider handles for the warning and the confirmed restart, and retain pending delivery on absent or inconsistent acknowledgements. The monitor rejects reused native handles across attempts, unsupported worker deltas and out-of-order confirmations. Failed receipt persistence is retried before the dependent comment and cleared after durable success.",
@@ -2197,10 +2212,20 @@
     "reason": "Respect the requested restart budget and keep provider targets and recovery commands coherent across retries.",
     "test": "tests/issue-4461-resume.test.mjs"
   },
+  "src/lib/sessions/result.mjs": {
+    "digest": "ad04c9ee130f2984414214cf",
+    "reason": "Separate the adapter failure from an observed loop, a configured breaker stop and the optional hosted comment. Preserve subscription errors. Report a denied post as a warning without changing the verdict, replaying a write or forcing a restart outside the selected policy.",
+    "test": "tests/repeated-tool-call-all-tools-2316.test.mjs"
+  },
   "src/lib/sessions/resume.mjs": {
     "digest": "c27d73ed8621bd72083d54ba",
     "reason": "Reconstruct the original mode and target from a verified handoff. Do not replay an accepted preparation stage. Log readers keep the optional null contract for callers without a cache. Cache owners request a read error so a late or denied log can be retried.",
     "test": "tests/issue-4461-monitor.test.mjs"
+  },
+  "src/lib/sessions/runtime-provenance.mjs": {
+    "digest": "74970662ab48ee4601e98f9d",
+    "reason": "Missing solve metadata and a failed local Formal AI health query omit only that field. Keep the five second probe independent of the required model readiness check. Reject multiline and delimiter-bearing labels and sanitize comment content.",
+    "test": "tests/issue-4461-session-files.test.mjs"
   },
   "src/lib/sessions/status.mjs": {
     "digest": "48538b3510807b4921f716f1",
@@ -2221,6 +2246,11 @@
     "digest": "439315325e2247b2662772ac",
     "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278). The snapshot preserves terminal probe timing through restarts. A new launch cannot inherit the earlier observation. Persist the terminal receipt with its attempt identity and sanitized body digest. The reloaded state suppresses a duplicate write and a different launch can post independently.",
     "test": "tests/issue-4461-notice-receipts.test.mjs"
+  },
+  "src/lib/sessions/survivors.mjs": {
+    "digest": "13b3db9d6f1e7143b0a31347",
+    "reason": "A missing process can have exited during the optional verbose scan. Distinguish failed directory reads and partial permission from a clean scan, keep visible survivors and sanitize commands before truncation. No process is signalled.",
+    "test": "tests/issue-4461-session-files.test.mjs"
   },
   "src/lib/sessions/task-links.mjs": {
     "digest": "2e317b53640a77d011c65041",
@@ -2261,6 +2291,11 @@
     "digest": "6e05cc513191958f4cc36864",
     "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails.",
     "test": "tests/issue-4461-limits.test.mjs"
+  },
+  "src/lib/telegram/commands/telegram-log-command.mjs": {
+    "digest": "a018f26605e023ad60c921ba",
+    "reason": "Match the returned session before sending any document, reject invalid path components and require a readable regular log. A missing path cannot justify sending another log.",
+    "test": "tests/issue-4461-session-files.test.mjs"
   },
   "src/lib/telegram/commands/telegram-start-stop-command.mjs": {
     "digest": "fcbd4a9093a73ee00ed7099b",

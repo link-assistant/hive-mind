@@ -1,3 +1,4 @@
+import { isSessionFileId } from '../../sessions/log-path.mjs';
 import { reservePublication } from './retention.mjs';
 import { preparePublication, verifyPublicationCommit } from './publication-policy.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
@@ -84,21 +85,26 @@ export const fetchIssueType = async ({ owner, repo, issueNumber, $, log }) => {
   }
 };
 
+const regularLog = async filePath => {
+  const stat = await fs.lstat(filePath);
+  if (!stat.isFile()) throw new Error('Expected a regular development-log source');
+  return stat;
+};
+
 const fileExists = async filePath => {
   try {
-    const stat = await fs.stat(filePath);
-    return stat.isFile();
-  } catch {
+    await regularLog(filePath);
+    return true;
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
     return false;
   }
 };
 
 const writePrivatePublicationFile = async (destinationPath, content) => {
   const sanitized = await sanitizeForPublication(content);
-  await fs.writeFile(destinationPath, sanitized, { encoding: 'utf8', mode: 0o600 });
-  // writeFile preserves the mode of an existing file, so enforce it after
-  // every write as well.
-  await fs.chmod(destinationPath, 0o600);
+  await fs.rm(destinationPath, { force: true });
+  await fs.writeFile(destinationPath, sanitized, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
 };
 
 // Issue #2189: `sanitizeLogFileToFileBounded` creates its destination exclusively
@@ -140,7 +146,8 @@ const findCodexSessionFile = async ({ sessionId, homeDir }) => {
     const entries = await fs.readdir(sessionsRoot, { recursive: true });
     const match = entries.find(entry => typeof entry === 'string' && entry.includes('rollout-') && entry.endsWith(`-${sessionId}.jsonl`));
     return match ? path.join(sessionsRoot, match) : null;
-  } catch {
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
     return null;
   }
 };
@@ -151,7 +158,7 @@ const findCodexSessionFile = async ({ sessionId, homeDir }) => {
 // directories is the complete log instead of N truncated copies of the same
 // prefix. Returns the byte offset right after the copied slice.
 const copyLogSlice = async ({ logFile, destinationPath, logStartByte = 0 }) => {
-  const stat = await fs.stat(logFile);
+  const stat = await regularLog(logFile);
   await fs.chmod(logFile, 0o600);
   // The log was rotated/truncated since the previous collection: copy it whole.
   const start = Number.isFinite(logStartByte) && logStartByte > 0 && logStartByte <= stat.size ? logStartByte : 0;
@@ -219,7 +226,24 @@ const copyKnownSessionFiles = async ({ repositoryPath, sessionDirectory, session
   return copied;
 };
 
+const ensureSessionDirectory = async (root, relative) => {
+  await fs.mkdir(root, { recursive: true });
+  if (!(await fs.lstat(root)).isDirectory()) throw new Error('Expected a regular development-log root');
+  let sessionDirectory = root;
+  for (const segment of relative.split('/')) {
+    sessionDirectory = path.join(sessionDirectory, segment);
+    await fs.mkdir(sessionDirectory).catch(error => {
+      if (error.code !== 'EEXIST') throw error;
+    });
+    if (!(await fs.lstat(sessionDirectory)).isDirectory()) {
+      throw new Error(`Expected a regular directory in development-log session path ${relative}`);
+    }
+  }
+  return sessionDirectory;
+};
+
 export const writeDevelopmentLogArtifacts = async ({ repositoryPath, artifactRoot = repositoryPath, logFile, issueNumber, prNumber, tool, sessionId, branchName, rawCommand, logStartByte = 0, now = new Date(), homeDir = os.homedir() }) => {
+  if (sessionId != null && sessionId !== '' && !isSessionFileId(sessionId)) throw new Error('Invalid development-log session ID');
   if (!repositoryPath) {
     throw new Error('repositoryPath is required to write development-log artifacts');
   }
@@ -230,9 +254,7 @@ export const writeDevelopmentLogArtifacts = async ({ repositoryPath, artifactRoo
   const timestamp = now.toISOString().replace(/[:.]/g, '-');
   const sessionDirectoryName = safeFileName(sessionId || `run-${timestamp}`);
   const sessionRelativeDirectory = `${relativeDirectory}/sessions/${sessionDirectoryName}`;
-  const sessionDirectory = path.join(artifactRoot, sessionRelativeDirectory);
-
-  await fs.mkdir(sessionDirectory, { recursive: true });
+  const sessionDirectory = await ensureSessionDirectory(artifactRoot, sessionRelativeDirectory);
 
   let copiedLogRelativePath = null;
   let logSlice = { logStartByte: 0, logEndByte: 0 };
@@ -407,16 +429,7 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
       await verifyDevelopmentLogFile(path.join(artifactRoot, relativePath), relativePath);
     }
 
-    let sessionDirectory = repositoryPath;
-    for (const segment of artifacts.sessionRelativeDirectory.split('/')) {
-      sessionDirectory = path.join(sessionDirectory, segment);
-      await fs.mkdir(sessionDirectory).catch(error => {
-        if (error.code !== 'EEXIST') throw error;
-      });
-      if (!(await fs.lstat(sessionDirectory)).isDirectory()) {
-        throw new Error(`Expected a regular directory in development-log session path ${artifacts.sessionRelativeDirectory}`);
-      }
-    }
+    await ensureSessionDirectory(repositoryPath, artifacts.sessionRelativeDirectory);
     sessionPrepared = true;
     if ($) {
       publicationPaths = await preparePublication(repositoryPath, $({ ...QUIET_PROBE, cwd: repositoryPath, signal: AbortSignal.timeout(30000) }), artifactRoot, artifacts);

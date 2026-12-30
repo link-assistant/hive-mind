@@ -217,3 +217,13 @@ test('daemon probes surface unsafe logs once, continue to the legacy file, and r
   assert.match(reports[1], /daemon restart/);
   assert.doesNotMatch(reports.join(' '), /synthetic|oauth|Bearer|account_id|example.invalid|12345/);
 });
+
+test('quota verification cannot drop an exhausted or malformed window alongside a usable one', () => {
+  for (const percentage of ['100', 'unknown', false, [], ' ', '50%']) {
+    assert.equal(quotaUsable({ ...good, usage: { ...good.usage, allModels: { percentage } } }), false);
+  }
+  assert.equal(quotaUsable({ ...good, additionalRateLimits: {} }), false);
+  assert.equal(quotaUsable({ ...good, raw: { rate_limit: { allowed: 'false' } } }), false);
+  assert.equal(quotaUsable({ ...good, additionalRateLimits: [null] }), false);
+  assert.equal(quotaUsable({ ...good, usage: { ...good.usage, allModels: { percentage: '0' } } }), true);
+});

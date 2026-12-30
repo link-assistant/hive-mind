@@ -313,9 +313,9 @@
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/limit-recovery.mjs": {
-    "digest": "d4ab8290faa670d8e2f54413",
-    "reason": "Expired evidence cannot authorize resume. Preserve the shared deadline during manual verification and project only validated quota fields from the persistent store.",
-    "test": "tests/issue-4446-recheck.test.mjs"
+    "digest": "1df9f78c00055b3f0cb34c35",
+    "reason": "Expired, denied, malformed or exhausted quota evidence cannot authorize resume. Preserve the shared deadline during manual verification and project only validated quota fields from the persistent store.",
+    "test": "tests/issue-4439-codex-recovery.test.mjs"
   },
   "src/codex-state/local-ids.mjs": {
     "digest": "f2778d8aecd3e3d49c08e6a8",
@@ -1210,6 +1210,11 @@
     "digest": "3f38761deec3735345871ea8",
     "reason": "Discard malformed and failed API payloads before caching. Keep zero remaining quota distinct from an unavailable account and omit response bodies from diagnostics.",
     "test": "tests/issue-4461-github-quota.test.mjs"
+  },
+  "src/lib/limits/router.mjs": {
+    "digest": "ba5029b41fdc9b0904bd1f0a",
+    "reason": "Recovery bypasses in-flight display samples and preserves explicit denial. Only the latest poll can refresh the account-scoped cache. Temporary authority failures neither erase verified eligibility nor fall back to vendor login.",
+    "test": "tests/issue-4277-telegram-limits.test.mjs"
   },
   "src/lib/limits/usage-limit.mjs": {
     "digest": "138cdcdbb625cf485115b920",

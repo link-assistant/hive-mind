@@ -83,9 +83,23 @@ async function update(directory, operation) {
 export function quotaUsable(response) {
   if (response?.success !== true) return false;
   const primary = response.raw?.rate_limit;
-  const windows = [response.usage, ...(response.additionalRateLimits || [])];
-  const percentages = windows.flatMap(limit => [limit?.currentSession?.percentage, limit?.allModels?.percentage]).filter(Number.isFinite);
-  return primary?.allowed !== false && !primary?.limit_reached && !windows.some(limit => limit?.allowed === false || limit?.limitReached) && (primary?.allowed === true || percentages.length > 0) && percentages.every(value => value >= 0 && value < 100);
+  if (response.raw?.additional_rate_limits != null && !Array.isArray(response.raw.additional_rate_limits)) return false;
+  const extra = response.additionalRateLimits ?? [];
+  if (!Array.isArray(extra)) return false;
+  let verified = primary?.allowed === true;
+  const permits = (allowed, reached) => (allowed == null || allowed === true) && (reached == null || reached === false);
+  if (!permits(primary?.allowed, primary?.limit_reached)) return false;
+  for (const limit of [...(response.usage == null ? [] : [response.usage]), ...extra]) {
+    if (!limit || typeof limit !== 'object' || Array.isArray(limit) || !permits(limit.allowed, limit.limitReached)) return false;
+    for (const window of [limit.currentSession, limit.allModels]) {
+      const value = window?.percentage;
+      if (value == null) continue;
+      if (typeof value !== 'number' && !(typeof value === 'string' && /^\d+(?:\.\d+)?$/u.test(value.trim()))) return false;
+      if (!Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) >= 100) return false;
+      verified = true;
+    }
+  }
+  return verified;
 }
 
 export async function freshUsage(directory = recoveryDirectory()) {

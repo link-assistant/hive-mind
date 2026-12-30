@@ -245,3 +245,21 @@ test('/limits separates credential read problems from provider rejection, withou
   const retried = await getCachedCodexLimits(false, { authPath, fetchLimits: async () => ({ success: true }) });
   assert.equal(retried.success, true);
 });
+
+test('fresh Router recovery bypasses a prior display read and a late response cannot replace its denial', async t => {
+  const env = { HIVE_MIND_USE_ROUTER: '1', HIVE_MIND_ROUTER_URL: 'https://router.example.test', HIVE_MIND_ROUTER_TOKEN: 'fixture-fresh-denial' };
+  const reply = allowed => globalThis.Response.json({ schema_version: 1, subscriptions: [{ provider: 'openai', state: 'available', allowed, windows: [{ name: 'primary', used_percentage: 12 }] }] });
+  const slow = Promise.withResolvers();
+  let count = 0;
+  t.mock.method(globalThis, 'fetch', async () => (++count === 1 ? slow.promise : reply(false)));
+  const display = getSelectedRouterLimits('codex', { env });
+  const fresh = getSelectedRouterLimits('codex', { env, fresh: true });
+  await new Promise(resolve => setImmediate(resolve));
+  slow.resolve(reply(true));
+  const [before, after] = await Promise.all([display, fresh]);
+  assert.equal(count, 2);
+  const { quotaUsable } = await import('../src/codex-state/limit-recovery.mjs');
+  assert.equal(quotaUsable(before), true);
+  assert.equal(quotaUsable(after), false);
+  assert.equal(quotaUsable(await getSelectedRouterLimits('codex', { env })), false);
+});

@@ -656,7 +656,7 @@ export const registerRouterProvider = async ({ providerArgs, containerName = ROU
   } catch (error) {
     return { registered: false, error: dockerErrorMessage(error) };
   }
-  if (verbose && log) await routerDiagnostic(log, `[VERBOSE] ${LOG_PREFIX}: registered provider '${providerArgs[providerArgs.indexOf('--name') + 1]}'`);
+  if (verbose && log) await routerDiagnostic(log, `[VERBOSE] ${LOG_PREFIX}: registered provider`);
   return { registered: true, error: null };
 };
 

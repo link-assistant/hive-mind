@@ -11,7 +11,7 @@ import { prepareDockerIsolationStart } from '../src/lib/docker/isolation/index.m
 import { inspectRouterTaskEnvironment } from '../src/lib/router/task-auth.mjs';
 import { buildRouterTaskEnv, hasUseRouterFlag, resolveRouterBaseUrl, resolveRouterTaskRoute } from '../src/lib/router/isolation.mjs';
 import { resolveRouterRouteDialect, buildRouterServiceUrl } from '../src/lib/router/routes.mjs';
-import { issueRouterTaskToken, acquireRouterSidecar } from '../src/lib/router/sidecar.mjs';
+import { registerRouterProvider, issueRouterTaskToken, acquireRouterSidecar } from '../src/lib/router/sidecar.mjs';
 import { inspectRouterAuthSurface } from '../src/lib/router/auth-guard.mjs';
 
 const key = 'gitlab.com/group/sub/project';
@@ -173,4 +173,17 @@ test('native credential checks refuse ambiguous authentication roots', () => {
     assert.equal(violations[0].kind, 'inspection');
     assert.doesNotMatch(violations[0].reason, /untrusted/);
   }
+});
+
+test('provider registration never copies arguments into diagnostics even when the sink refuses them', async t => {
+  const messages = [];
+  t.mock.method(console, 'warn', value => messages.push(value));
+  const log = async value => {
+    messages.push(value);
+    throw new Error('sink unavailable');
+  };
+  const result = await registerRouterProvider({ providerArgs: ['providers', 'add', '--name', 'canary', '--api-key', 'canary'], run: async () => ({ stdout: '' }), verbose: true, log });
+  assert.equal(result.registered, true);
+  assert.match(messages[0], /registered provider/);
+  assert.doesNotMatch(messages.join(' '), /canary/);
 });

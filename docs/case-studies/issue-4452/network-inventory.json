@@ -791,7 +791,7 @@
   "src/lib/router/native-auth-paths.mjs": "e5ee777c02881f57 dependency=1 identity=6",
   "src/lib/router/routes.mjs": "73ff103a1a33646e identity=1 process=1",
   "src/lib/router/session-drain.mjs": "47fa23687eb27ecb dependency=5 image=2 process=3",
-  "src/lib/router/sidecar.mjs": "3861fc436dc2e445 agent=4 attachment=5 dependency=6 hosting=1 http=1 identity=11 image=16 process=10",
+  "src/lib/router/sidecar.mjs": "00f9831c9f00edd6 agent=4 attachment=5 dependency=6 hosting=1 http=1 identity=11 image=16 process=10",
   "src/lib/router/storage-contract.mjs": "ffb44a2ea000d341 identity=5 image=2",
   "src/lib/router/task-auth.mjs": "ccc89e7dd23d2a62 attachment=1 identity=3",
   "src/lib/router/task-isolation.mjs": "3447b6002f6e3e93 attachment=6 dependency=1 image=13 process=3",

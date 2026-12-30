@@ -2034,7 +2034,7 @@
   },
   "src/lib/router/sidecar.mjs": {
     "digest": "e33727632718fbbf62cce962",
-    "reason": "Validate shared history under the storage lock and retain unverified data on failure. Stop only a labelled and idle router, recheck by ID before removal and preserve conflicting launches. Require attachment before issuing a task credential. Storage, health and token failures abort issuance. Keep the audit volume during recovery. Issuance requires one formatted token with a usable subject for revocation. An unrecognized or lost reply stops launch with no credential in diagnostics. Check for a surviving lease before retry. Logged success is optional and a rejected sink cannot suppress the issued token. External tokens have no local revocation guarantee.",
+    "reason": "Validate shared history under the storage lock and retain unverified data on failure. Stop only a labelled and idle router, recheck by ID before removal and preserve conflicting launches. Require attachment before issuing a task credential. Storage, health and token failures abort issuance. Keep the audit volume during recovery. Issuance requires one formatted token with a usable subject for revocation. An unrecognized or lost reply stops launch with no credential in diagnostics. Check for a surviving lease before retry. Logged success is optional and a rejected sink cannot suppress the issued token. External tokens have no local revocation guarantee. Provider registration diagnostics use a fixed event without reading the argument array containing credentials, including on fallback after a sink failure.",
     "test": "tests/issue-4461-router-grants.test.mjs"
   },
   "src/lib/router/storage-contract.mjs": {

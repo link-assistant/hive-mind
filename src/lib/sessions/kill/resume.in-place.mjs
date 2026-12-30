@@ -239,7 +239,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
     // A stop may arrive while waiting for the snapshot guard. An explicit
     // operator resume intentionally re-enters a stopped retained container.
     if (cancelled()) return { success: false, cancelled: true };
-    return runner.resumeIsolatedSession(decision.identifier, { command, verbose, ...(requireRetained || preserve || replacement?.retainedFix ? { requireRetained: true } : {}) });
+    return runner.resumeIsolatedSession(decision.identifier, { command, verbose, executionUuid: sessionInfo.executionUuid, containerName: decision.containerName, ...(requireRetained || preserve || replacement?.retainedFix ? { requireRetained: true } : {}) });
   };
   // Issue #2889: a replacement command makes `$ --resume` commit the whole
   // writable layer. Several commits after one host-wide kill filled the disk,

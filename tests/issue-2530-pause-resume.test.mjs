@@ -481,6 +481,22 @@ test('guard refuses a fresh launch but forwards a snapshot-derived launch', asyn
   const shim = fileURLToPath(new URL('../src/docker-retained-resume/docker', import.meta.url));
   const env = { ...process.env, HIVE_MIND_RESUME_ORIGINAL_PATH: process.env.PATH, HIVE_MIND_RESUME_DOCKER_BIN: '/bin/echo' };
   await assert.rejects(run(shim, ['run', 'alpine:3.23'], { env }), /retained Docker container is missing/);
+  const label = 'start-command.snapshot-image=start-command-resume/test:1';
+  for (const verb of ['run', 'create']) {
+    for (const args of [
+      ['alpine', '--label', label, 'start-command-resume/test:1'],
+      ['--label', label, 'alpine'],
+      ['--label', label, '--label', label, 'start-command-resume/test:1'],
+      ['--label', label, '-e', 'start-command-resume/test:1', 'alpine'],
+    ]) {
+      await assert.rejects(run(shim, [verb, ...args], { env }), /retained Docker container is missing/);
+    }
+    const runtime = ['--name', 'test-resume-1', '--label', label, '--init', '--user', 'user', '--label', 'start-command.uuid=exec', '-v', '/a b:/c', '--memory=2g', 'start-command-resume/test:1', 'sh', '-c', 'echo hello'];
+    assert.equal((await run(shim, [verb, ...runtime], { env })).stdout.trim(), [verb, ...runtime].join(' '));
+    const bound = { ...env, HIVE_MIND_RESUME_SOURCE: 'test', HIVE_MIND_RESUME_IMAGE: 'start-command-resume/test', HIVE_MIND_RESUME_UUID: 'exec' };
+    assert.equal((await run(shim, [verb, ...runtime], { env: bound })).stdout.trim(), [verb, ...runtime].join(' '));
+    for (const field of ['HIVE_MIND_RESUME_SOURCE', 'HIVE_MIND_RESUME_IMAGE', 'HIVE_MIND_RESUME_UUID']) await assert.rejects(run(shim, [verb, ...runtime], { env: { ...bound, [field]: 'other' } }), /retained Docker container is missing/);
+  }
   assert.match((await run(shim, ['run', '--label', 'start-command.snapshot-image=start-command-resume/test:1', 'start-command-resume/test:1'], { env })).stdout, /^run --label/);
 });
 

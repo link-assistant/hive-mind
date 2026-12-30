@@ -2,19 +2,46 @@
 # start-command may choose a fresh launch if the container disappears after
 # Hive Mind's preflight. Only authorize docker start or snapshot-derived runs.
 export PATH="$HIVE_MIND_RESUME_ORIGINAL_PATH"
+
+# Match start-command's buildSnapshotStartSteps and buildDockerRuntimeArgs.
+# Stop parsing at the image. Task arguments can contain arbitrary Docker flags.
+retained_snapshot() {
+  local snapshot= name= owner=
+  while (( $# )); do
+    case "$1" in
+      --label)
+        case "$2" in
+          start-command.snapshot-image=*)
+            [[ -z $snapshot && $2 =~ ^start-command\.snapshot-image=(start-command-resume/[a-z0-9._-]+:[1-9][0-9]*)$ ]] || return 1
+            snapshot=${BASH_REMATCH[1]} ;;
+          start-command.uuid=*)
+            [[ -z $owner ]] || return 1
+            owner=${2#*=} ;;
+        esac
+        shift 2 || return 1 ;;
+      --name)
+        [[ -z $name ]] || return 1
+        name=$2
+        shift 2 || return 1 ;;
+      -d|--detach|--privileged|--init|--read-only|--memory=*|--memory-swap=*|--memory-reservation=*|--cpus=*|--cpu-quota=*|--cpu-period=*|--pids-limit=*) shift ;;
+      -e|-v|--stop-timeout|--mount|--network|--network-alias|--user|--cap-drop|--cap-add|--security-opt|--tmpfs|--env-file|--pids-limit)
+        shift 2 || return 1 ;;
+      *)
+        [[ -n $snapshot && $1 == "$snapshot" ]] || return 1
+        [[ -z $HIVE_MIND_RESUME_SOURCE || $name == "$HIVE_MIND_RESUME_SOURCE-resume-${snapshot##*:}" ]] || return 1
+        [[ -z $HIVE_MIND_RESUME_IMAGE || ${snapshot%:*} == "$HIVE_MIND_RESUME_IMAGE" ]] || return 1
+        [[ -z $HIVE_MIND_RESUME_UUID || $owner == "$HIVE_MIND_RESUME_UUID" ]]
+        return ;;
+    esac
+  done
+  return 1
+}
+
 case "$1" in
   run|create)
-    previous=
-    for arg in "$@"; do
-      case "$previous:$arg" in
-        --label:start-command.snapshot-image=start-command-resume/*)
-          exec "$HIVE_MIND_RESUME_DOCKER_BIN" "$@"
-          ;;
-      esac
-      previous=$arg
-    done
-    echo "The retained Docker container is missing. Refusing to start with an empty filesystem." >&2
-    exit 1
-    ;;
+    if ! retained_snapshot "${@:2}"; then
+      echo "The retained Docker container is missing. Refusing to start with an empty filesystem." >&2
+      exit 1
+    fi ;;
 esac
 exec "$HIVE_MIND_RESUME_DOCKER_BIN" "$@"

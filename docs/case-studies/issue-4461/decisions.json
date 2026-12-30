@@ -518,6 +518,11 @@
     "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes.",
     "test": "tests/issue-4461-storage.test.mjs"
   },
+  "src/docker-retained-resume/docker": {
+    "digest": "d73d6e3ddbd7d084669a792b",
+    "reason": "For retained work, reject unrecognized runtime options and fresh launches before invoking Docker. Match the image argument to the snapshot label, expected source, owner and derived name. Pass ordinary control commands through and propagate the actual Docker exit. Remove this guard once start-command supplies a verified retained-only mode.",
+    "test": "tests/issue-2530-pause-resume.test.mjs"
+  },
   "src/hive-manager/cli.sh": {
     "digest": "1ca4785f9da7ce0c094ca86c",
     "reason": "Read the bundled command as a literal heredoc for macOS Bash 3.2, tolerating EOF with no NUL. Keep host snapshots distinct from Docker storage and local fallbacks. Missing samples cannot establish admission on another filesystem. Allow preservation of stopped exit-zero tasks. Retain generation, archive, checkpoint and execution checks before explicit removal.",
@@ -1081,8 +1086,8 @@
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/lib/docker/isolation/resume.mjs": {
-    "digest": "c8fb30459ab297cb73c6e7a0",
-    "reason": "Docker startup observations distinguish a current short shell failure from a later task exit or unavailable inspection. Verify failed replacement and original independently. Remove only by immutable IDs in order with explicit receipts and no destructive retries. Failed or missing receipts report the retained pair. A start-command launch response is distinct from successful task completion. Check the resume target and mode, then preserve uncertain acceptance across the launch boundary. Reject incomplete, malformed and duplicate resume-all records instead of treating them as zero unsupervised executions. Parser compatibility for raw display is separate from caller success.",
+    "digest": "8c6fa9a058b2fac9ce7eb4d6",
+    "reason": "Docker startup observations distinguish a current short shell failure from a later task exit or unavailable inspection. Verify failed replacement and original independently. Remove only by immutable IDs in order with explicit receipts and no destructive retries. Failed or missing receipts report the retained pair. A start-command launch response is distinct from successful task completion. Check the resume target and mode, then preserve uncertain acceptance across the launch boundary. Reject incomplete, malformed and duplicate resume-all records instead of treating them as zero unsupervised executions. Parser compatibility for raw display is separate from caller success. Validate the original identifier, UUID, derived name and image together. Treat unrelated argument errors as uncertain effects. Only an unsupported resume verb authorizes the compatibility fallback.",
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/snapshot-proof.mjs": {
@@ -1700,8 +1705,8 @@
   },
   "src/lib/sessions/kill/resume.in-place.mjs": {
     "digest": "981d0a5efd752d1972d7f191",
-    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Recheck the pending stop and admission signal at both launch paths. An explicit retained resume can override the previous stop only. A reporting error cannot release the next snapshot. Pass independent recorded IDs to both cleanup paths. Synchronous removal errors retain the original without replaying the accepted launch. Propagate an uncertain launch separately from a known refusal.",
-    "test": "tests/snapshot-serial-2889.test.mjs"
+    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Recheck the pending stop and admission signal at both launch paths. An explicit retained resume can override the previous stop only. A reporting error cannot release the next snapshot. Pass independent recorded IDs to both cleanup paths. Synchronous removal errors retain the original without replaying the accepted launch. Propagate an uncertain launch separately from a known refusal. Pass the stopped name and separate execution UUID into the resume protocol so a different execution cannot be accepted under an alias.",
+    "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/sessions/kill/resume.mjs": {
     "digest": "5e4bf0e562968f447d75546d",

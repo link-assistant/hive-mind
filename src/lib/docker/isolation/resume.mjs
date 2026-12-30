@@ -25,7 +25,7 @@
  * @see https://github.com/link-foundation/start/issues/162
  */
 
-import { verifySnapshotCleanup } from './snapshot-proof.mjs';
+import { verifySnapshotCleanup, snapshotImageName } from './snapshot-proof.mjs';
 import { probeCommand } from '../../runtime/probe-deadline.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { describeChildExit } from '../../runtime/child-exit.mjs';
@@ -116,7 +116,7 @@ export function isUnsupportedStartCommandVerb(message) {
   // 0.32.1 answers `$ --resume-all` with `Error: Unknown wrapper option:
   // --resume-all` (verified against the pinned pre-0.33.0 binary), and other
   // argument parsers word it differently; match the family, not one string.
-  return /unknown (\w+ )?(option|argument|flag)|unrecognized option|invalid option|no such option/.test(text);
+  return /^(?:error: )?(?:unknown (?:wrapper )?(?:option|argument|flag)|unrecognized option|invalid option|no such option):? ['"`]?--resume(?:-all)?['"`]?$/.test(text.trim());
 }
 
 /**
@@ -139,6 +139,7 @@ export function parseExecutionResumeOutput(output) {
     const data = Array.isArray(parsed) ? parsed[0] : parsed;
     if (data?.success === false || data?.error) return empty;
     return {
+      ...(data?.identifier !== undefined && { identifier: str(data.identifier) }),
       uuid: str(data?.uuid),
       mode: str(data?.mode),
       backend: str(data?.backend),
@@ -158,6 +159,7 @@ export function parseExecutionResumeOutput(output) {
     return str(match?.[1]);
   };
   return {
+    ...(readField('identifier') && { identifier: readField('identifier') }),
     uuid: readField('uuid'),
     mode: readField('mode') || readField('Resume Mode'),
     backend: readField('backend'),
@@ -230,7 +232,19 @@ function interpretStartCommandResult(result, error = null) {
   // ended" (issue #2135); command-stream has already normalized a signalled
   // exit to 128+signum by this point, so the code is all there is to say.
   const message = stderr || source.message || describeChildExit({ command: 'start-command', code });
-  return { ok: false, stdout, message, unsupported: isUnsupportedStartCommandVerb(`${message}\n${stdout}`) };
+  return { ok: false, stdout, message, unsupported: !source.signal && isUnsupportedStartCommandVerb([stderr, stdout].join('\n')) };
+}
+
+function matchesResume(parsed, identifier, executionUuid, containerName) {
+  const { uuid, sessionName, mode, previousSessionName, snapshotImage } = parsed;
+  if (!uuid || !sessionName || (parsed.identifier !== undefined && parsed.identifier !== identifier) || !Object.values(RESUME_MODES).includes(mode)) return false;
+  const source = mode === RESUME_MODES.DOCKER_SNAPSHOT ? previousSessionName : sessionName;
+  if (!source || (executionUuid ? uuid !== executionUuid : ![uuid, source].includes(identifier))) return false;
+  if (mode !== RESUME_MODES.RELAUNCH && (parsed.backend !== 'docker' || (containerName && source !== containerName))) return false;
+  if (mode !== RESUME_MODES.DOCKER_SNAPSHOT) return !previousSessionName && !snapshotImage;
+  if (!sessionName.startsWith(source)) return false;
+  const attempt = /^-resume-([1-9]\d*)$/.exec(sessionName.slice(source.length))?.[1];
+  return !!attempt && snapshotImage === snapshotImageName(source, attempt);
 }
 
 /**
@@ -252,7 +266,7 @@ function interpretStartCommandResult(result, error = null) {
  * @param {boolean} [options.requireRetained] - Refuse a fresh Docker launch
  * @returns {Promise<{success: boolean, unsupported: boolean, uuid: string|null, mode: string|null, backend: string|null, sessionName: string|null, previousSessionName: string|null, snapshotImage: string|null, message: string|null, output: string, error: string|null}>}
  */
-export async function resumeIsolatedSession(identifier, { command = null, verbose = false, requireRetained = false } = {}) {
+export async function resumeIsolatedSession(identifier, { command = null, verbose = false, requireRetained = false, executionUuid, containerName } = {}) {
   const base = { success: false, unsupported: false, uuid: null, mode: null, backend: null, sessionName: null, previousSessionName: null, snapshotImage: null, message: null, output: '', error: null };
   if (!identifier) return { ...base, error: 'No execution identifier was given to resume.' };
 
@@ -267,6 +281,9 @@ export async function resumeIsolatedSession(identifier, { command = null, verbos
     if (requireRetained) {
       const dockerGuard = fileURLToPath(new URL('../../../docker-retained-resume/', import.meta.url));
       const env = { ...process.env };
+      env.HIVE_MIND_RESUME_SOURCE = containerName || '';
+      env.HIVE_MIND_RESUME_IMAGE = containerName ? snapshotImageName(containerName, '').slice(0, -1) : '';
+      env.HIVE_MIND_RESUME_UUID = executionUuid || '';
       env.HIVE_MIND_RESUME_ORIGINAL_PATH = env.PATH;
       env.HIVE_MIND_RESUME_DOCKER_BIN = env.START_DOCKER_BIN || 'docker';
       env.PATH = dockerGuard + delimiter + env.PATH;
@@ -283,7 +300,7 @@ export async function resumeIsolatedSession(identifier, { command = null, verbos
       return { ...base, unsupported, uncertain: !unsupported, output: stdout, error: message };
     }
     const parsed = parseExecutionResumeOutput(stdout);
-    if (!parsed.uuid || !parsed.sessionName || ![parsed.uuid, parsed.sessionName, parsed.previousSessionName].includes(identifier) || !Object.values(RESUME_MODES).includes(parsed.mode) || (parsed.mode !== RESUME_MODES.RELAUNCH && parsed.backend !== 'docker')) {
+    if (!matchesResume(parsed, identifier, executionUuid, containerName)) {
       return { ...base, uncertain: true, output: stdout, error: 'Missing or inconsistent start-command resume receipt. Inspect the execution before retrying.' };
     }
     if (requireRetained && ![RESUME_MODES.DOCKER_START, RESUME_MODES.DOCKER_SNAPSHOT].includes(parsed.mode)) {

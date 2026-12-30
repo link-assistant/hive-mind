@@ -90,6 +90,18 @@ test('resume with no matching receipt leaves the launch outcome unknown', async 
   }
 });
 
+test('a matching string in the wrong role cannot prove a resume', async () => {
+  const valid = { backend: 'docker', identifier: 'exec', uuid: 'exec', sessionName: 'worker-resume-1', previousSessionName: 'worker', snapshotImage: 'start-command-resume/worker:1', mode: 'docker-snapshot' };
+  for (const change of [{ identifier: 'other' }, { uuid: 'other', previousSessionName: 'exec', sessionName: 'exec-resume-1', snapshotImage: 'start-command-resume/exec:1' }, { sessionName: 'worker-resume-2' }, { snapshotImage: null }, { mode: 'docker-start' }, null]) {
+    reply = { code: 0, stdout: JSON.stringify({ ...valid, ...change }) };
+    const result = await resumeIsolatedSession('exec', { executionUuid: 'exec', containerName: 'worker' });
+    assert.equal(result.success, !change);
+    if (change) assert.equal(result.uncertain, true);
+  }
+  reply = { code: 1, stderr: 'docker: invalid option --network' };
+  assert.equal((await resumeIsolatedSession('exec')).uncertain, true);
+});
+
 test('resume-all distinguishes an empty inventory from partial or duplicate records', async () => {
   const record = { uuid: 'exec', backend: 'docker', sessionName: 'worker', action: 'running', state: 'running' };
   for (const stdout of ['', 'not json', JSON.stringify({ count: 1, executions: [] }), JSON.stringify({ error: 'denied', executions: [] }), JSON.stringify([null]), JSON.stringify([record, record]), JSON.stringify([{ ...record, exitCode: '' }])]) {

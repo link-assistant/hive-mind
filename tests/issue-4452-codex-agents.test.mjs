@@ -1,7 +1,8 @@
 /** @hive-mind-test-suite default */
 import { verifyAdmission } from '../experiments/issue-4452-admission.mjs';
 import { inspectRuntime } from '../experiments/issue-4452-codex-runtime.mjs';
-import { describeAgentLimit } from '../src/lib/agents/codex/agent-limit-log.mjs';
+import { describeAgentLimit, readAgentLimit } from '../src/lib/agents/codex/agent-limit-log.mjs';
+import { agentLimit, routedAgentEnv, withAgentLimit } from '../src/lib/agents/codex/agent-limit.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
@@ -139,4 +140,20 @@ test('long task reports retain scoped startup evidence and prefer newer settings
   const latest = await readAttemptEvidence(file, old.length, Infinity, 96);
   assert.equal(summarizeTaskEvidence(latest, {}).codexAgentLimit.limit, 10);
   assert.equal(summarizeTaskEvidence(await readAttemptEvidence(file, old.length + start.length, old.length + start.length + tail.length, 96), {}).codexAgentLimit, undefined);
+});
+
+test('malformed Codex settings cannot silently restore the default ceiling or erase a feature switch', () => {
+  for (const text of ['agents=false', 'agents=[]', 'features="bad"', 'features.multi_agent_v2=12', 'agents=2026-01-01']) {
+    assert.throws(() => routedAgentEnv(text, {}), /table/);
+    assert.throws(() => withAgentLimit(text, { limit: 3 }), /table/);
+  }
+  assert.throws(() => routedAgentEnv('[agents', {}), /malformed TOML/);
+  assert.throws(() => routedAgentEnv('[agents]\nmax_threads=2\n' + key + '=3', {}), /Conflicting/);
+  for (const value of ['9007199254740992', '3.2', '-1', '0', 'true']) {
+    for (const name of ['HIVE_MIND_CODEX_SPAWN_LIMIT', 'HIVE_MIND_CODEX_V2_THREAD_LIMIT']) assert.throws(() => agentLimit({}, { [name]: value }), /integer|forwarded/);
+  }
+  const policy = agentLimit({ features: { multi_agent_v2: false } });
+  assert.equal(parse(withAgentLimit('features.multi_agent_v2=false', policy)).features.multi_agent_v2, false);
+  assert.throws(() => withAgentLimit('features.multi_agent_v2=false', { limit: 3, v2SpawnLimit: 1 }), /conflict/i);
+  for (const line of ['spawned_agents=2 source=unknown', 'spawned_agents=9007199254740992 source=operator', 'spawned_agents=2 source=default v2_spawned_agents=9007199254740992']) assert.equal(readAgentLimit('[HIVE-MIND CODEX] ' + line), undefined);
 });

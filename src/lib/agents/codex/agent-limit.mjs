@@ -18,8 +18,18 @@ function forwardedNumber(value) {
   return checked(Number(value));
 }
 
+function validateTables(config) {
+  // TOML tables have a null prototype. Also accept ordinary objects assembled
+  // by callers, but never spread a string, date or array into the projection.
+  const v2 = config.features?.multi_agent_v2;
+  for (const value of [config.agents, config.features, ...(typeof v2 === 'boolean' ? [] : [v2])]) {
+    if (value !== undefined && (!value || typeof value !== 'object' || ![null, Object.prototype].includes(Object.getPrototypeOf(value)))) throw new Error('Expected a Codex configuration table for agents, features or multi_agent_v2');
+  }
+}
+
 export function agentLimit(config, env = {}) {
-  const agents = config.agents || {};
+  validateTables(config);
+  const agents = config.agents ?? {};
   if (agents[key] !== undefined && agents.max_threads !== undefined) throw new Error('Conflicting Codex agent limits. Use only agents.' + key);
   const explicit = agents[key] ?? agents.max_threads;
   const inherited = forwardedNumber(env[forwarded]);
@@ -48,6 +58,8 @@ export function routedAgentEnv(text, env) {
 }
 
 export function applyAgentLimit(config, policy) {
+  validateTables(config);
+  if (policy.v2SpawnLimit != null && typeof config.features?.multi_agent_v2 === 'boolean') throw new Error('Codex V2 thread limit conflicts with the multi_agent_v2 feature switch');
   config.agents = { [key]: policy.limit };
   if (policy.v2SpawnLimit != null) {
     config.features ??= {};

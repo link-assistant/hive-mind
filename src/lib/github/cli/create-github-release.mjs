@@ -9,22 +9,19 @@ import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
  *
  * Uses link-foundation libraries:
  * - use-m: Dynamic package loading without package.json dependencies
- * - command-stream: Modern shell command execution with streaming support
  * - lino-arguments: Unified configuration from CLI args, env vars, and .lenv files
  */
 
 import { readFileSync } from 'fs';
 import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs';
-import { extractChangelogSection } from '../automation/release/format-release-notes.mjs';
 
-import { wrapDollarWithGhRetry } from '../rate-limit.mjs';
+import { readRelease, reconcileWrite, releaseDiagnostic, validateRelease } from '../automation/release/verification.mjs';
+import { ghApi } from '../automation/actions.mjs';
+import { execFileSync } from 'node:child_process';
+import { extractChangelogSection, buildReleaseDescription, stripGeneratedFooter, normalizeMarkdown } from '../automation/release/format-release-notes.mjs';
 // Load use-m dynamically
 const use = await ensureUseM();
 
-// Import link-foundation libraries
-// Issue #3552: every gh call below is retried on transient GitHub faults.
-const { $: rawDollar$ } = await use('command-stream');
-const $ = wrapDollarWithGhRetry(rawDollar$);
 const { makeConfig } = await use('lino-arguments');
 
 // Parse CLI arguments using lino-arguments
@@ -54,9 +51,10 @@ if (!version || !repository) {
 
 const tag = `v${version}`;
 
-console.log(`Creating GitHub release for ${tag}...`);
-
 try {
+  validateRelease(repository, tag);
+  const head = execFileSync('git', ['rev-parse', '--verify', 'HEAD'], { encoding: 'utf8', timeout: 30000 }).trim();
+  if (!/^[a-f0-9]{40}$/.test(head)) throw new Error('Cannot identify the release checkout');
   // Read CHANGELOG.md
   const changelog = readFileSync('./CHANGELOG.md', 'utf8');
 
@@ -69,19 +67,21 @@ try {
     releaseNotes = `Release ${version}`;
   }
 
-  // Create release using GitHub API with JSON input
-  // This avoids shell escaping issues that occur when passing text via command-line arguments
-  // (Previously caused apostrophes like "didn't" to appear as "didn'''" in releases)
-  const payload = JSON.stringify({
-    tag_name: await sanitizeForPublication(tag),
-    name: await sanitizeForPublication(version),
-    body: await sanitizeForPublication(releaseNotes),
-  });
-
-  await $({ signal: AbortSignal.timeout(180_000), stdin: payload })`gh api repos/${repository}/releases -X POST --input -`;
-
-  console.log(`Created GitHub release: ${tag}`);
+  const endpoint = 'repos/' + repository;
+  const body = await sanitizeForPublication(releaseNotes);
+  const payload = { tag_name: tag, name: version, body, target_commitish: head };
+  const existing = await readRelease(repository, tag, undefined, { allowMissing: true });
+  const verify = async () => {
+    const release = await readRelease(repository, tag);
+    const commit = await ghApi(endpoint + '/commits/' + tag);
+    if (commit?.sha !== head || commit.message || commit.error || commit.errors) throw new Error('Release tag does not resolve to the checked out commit');
+    const formatted = normalizeMarkdown(stripGeneratedFooter(release.body)) === buildReleaseDescription(body).description;
+    if (release.name !== version || (release.body !== body && !(existing && formatted)) || (existing && existing.id !== release.id)) throw new Error('Release readback mismatch. Inspect the published tag and notes.');
+  };
+  if (existing) await verify();
+  else await reconcileWrite(() => ghApi(endpoint + '/releases', { method: 'POST', body: payload, singleAttempt: true }), verify);
+  console.log('Verified GitHub release ' + tag);
 } catch (error) {
-  console.error('Error creating release:', error.message);
-  process.exit(1);
+  console.error('Error creating release:', releaseDiagnostic(error));
+  process.exitCode = 1;
 }

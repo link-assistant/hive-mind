@@ -130,7 +130,10 @@ test('F1: execGhWithRetry decides from the command it runs', async () => {
 });
 
 test('F1: every gh wrapper and script helper forwards the read-only flag', () => {
-  for (const path of ['src/lib/github/automation/actions.mjs', 'src/lib/github/cli/github-retry.mjs', 'src/lib/github/cli/repair-release-notes.mjs', 'src/lib/github/rate-limit.mjs', 'src/lib/github/operation-retry.mjs']) {
+  const repair = read('src/lib/github/cli/repair-release-notes.mjs');
+  assert.match(repair, /ghList\(/);
+  assert.doesNotMatch(repair, /execFile|spawn\(/);
+  for (const path of ['src/lib/github/automation/actions.mjs', 'src/lib/github/cli/github-retry.mjs', 'src/lib/github/rate-limit.mjs', 'src/lib/github/operation-retry.mjs']) {
     assert.match(read(path), /retryTruncatedReply/, `${path} decides whether a truncated reply is retried`);
   }
 });

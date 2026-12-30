@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
-import { wrapDollarWithGhRetry } from '../rate-limit.mjs';
+import { readRelease, releaseDiagnostic, relatedPulls, updateNotes } from '../automation/release/verification.mjs';
+import { ghList } from '../automation/actions.mjs';
 import { PACKAGE_NAME, buildReleaseBody, buildReleaseDescription, hasGeneratedFooter } from '../automation/release/format-release-notes.mjs';
 
 /**
@@ -22,7 +23,6 @@ import { PACKAGE_NAME, buildReleaseBody, buildReleaseDescription, hasGeneratedFo
  *
  * Uses link-foundation libraries:
  * - use-m: Dynamic package loading without package.json dependencies
- * - command-stream: Modern shell command execution with streaming support
  * - lino-arguments: Unified configuration from CLI args, env vars, and .lenv files
  *
  * Note: Uses --release-version instead of --version to avoid conflict with yargs' built-in --version flag.
@@ -31,10 +31,6 @@ import { PACKAGE_NAME, buildReleaseBody, buildReleaseDescription, hasGeneratedFo
 // Load use-m dynamically
 const use = await ensureUseM();
 
-// Import link-foundation libraries
-// Issue #3552: every gh call below is retried on transient GitHub faults.
-const { $: rawDollar$ } = await use('command-stream');
-const $ = wrapDollarWithGhRetry(rawDollar$);
 const { makeConfig } = await use('lino-arguments');
 
 // Parse CLI arguments using lino-arguments
@@ -81,10 +77,8 @@ if (!releaseId || !version || !repository) {
 }
 
 try {
-  // Get current release body
-  const result = await $({ capture: true, signal: AbortSignal.timeout(180_000) })`gh api repos/${repository}/releases/${releaseId}`;
-  const releaseData = JSON.parse(result.stdout);
-
+  const tag = version.startsWith('v') ? version : 'v' + version;
+  const releaseData = await readRelease(repository, tag, releaseId);
   const currentBody = releaseData.body || '';
 
   // Skip if already formatted (has the generated npm badge footer). A
@@ -101,14 +95,13 @@ try {
   // are no longer cut at the first `---` or `###` inside a changeset's text.
   const { description: cleanDescription, sections, commitHashes } = buildReleaseDescription(currentBody);
   if (!cleanDescription) {
-    console.log('Release notes are empty, nothing to format');
-    process.exit(0);
+    throw new Error('Release notes are empty. Check the source changelog.');
   }
   console.log(`Found ${sections.length} change section(s): ${sections.map(section => section.type).join(', ') || 'none'}`);
   console.log(`Found ${commitHashes.length} commit hash(es) in changelog: ${commitHashes.join(', ') || 'none'}`);
   if (verbose) {
     console.log('Formatted description:');
-    console.log(cleanDescription);
+    console.log(await sanitizeForPublication(cleanDescription));
   }
 
   // Find ALL PRs that contain the release commits (Issue #1271 fix, Issue #1452 enhancement)
@@ -124,76 +117,19 @@ try {
   // Issue #1452: When changesets are merged or don't have commit hashes,
   // find all merge commits between the previous version tag and the current one.
   // This ensures we detect ALL related PRs even when multiple PRs merge before a release.
-  try {
-    const versionWithoutV = version.replace(/^v/, '');
-    const currentTag = `v${versionWithoutV}`;
-
-    // Find the previous version tag by listing tags sorted by version
-    const tagsResult = await $({ capture: true, signal: AbortSignal.timeout(180_000) })`gh api "repos/${repository}/tags?per_page=100" --paginate --jq '.[].name'`;
-    const tags = tagsResult.stdout
-      .trim()
-      .split('\n')
-      .filter(t => t.startsWith('v'));
-
-    const currentTagIndex = tags.indexOf(currentTag);
-    const previousTag = currentTagIndex >= 0 && currentTagIndex + 1 < tags.length ? tags[currentTagIndex + 1] : null;
-
-    if (previousTag) {
-      console.log(`Finding merge commits between ${previousTag} and ${currentTag}...`);
-      const mergeCommitsResult = await $({ capture: true, signal: AbortSignal.timeout(180_000) })`gh api "repos/${repository}/compare/${previousTag}...${currentTag}" --paginate --jq '.commits[] | select(.parents | length > 1) | .sha'`;
-      const mergeCommits = mergeCommitsResult.stdout.trim().split('\n').filter(Boolean);
-
-      console.log(`Found ${mergeCommits.length} merge commit(s) between tags`);
-      for (const sha of mergeCommits) {
-        if (!commitsToLookup.includes(sha)) {
-          commitsToLookup.push(sha);
-        }
-      }
-    } else {
-      console.log(`Could not find previous tag before ${currentTag}`);
-    }
-  } catch (error) {
-    console.log(`Could not find merge commits between tags: ${error.message}`);
-    if (process.env.DEBUG) {
-      console.error(error);
+  const endpoint = 'repos/' + repository;
+  const tags = (await ghList(endpoint + '/tags?per_page=100')).map(row => row.name);
+  if (tags.some(name => typeof name !== 'string' || !name) || new Set(tags).size !== tags.length || !tags.includes(tag)) throw new Error('Missing or incomplete release tag list');
+  const previousTag = tags.slice(tags.indexOf(tag) + 1).find(name => name.startsWith('v'));
+  if (previousTag) {
+    const commits = await ghList(endpoint + '/compare/' + encodeURIComponent(previousTag) + '...' + encodeURIComponent(tag), 'commits');
+    for (const commit of commits) {
+      if (!Array.isArray(commit.parents) || !/^[a-f0-9]{40}$/.test(commit.sha)) throw new Error('Invalid release comparison');
+      if (commit.parents.length > 1) commitsToLookup.push(commit.sha);
     }
   }
-
-  if (commitsToLookup.length > 0) {
-    console.log(`Looking up PRs for ${commitsToLookup.length} commit(s)...`);
-
-    for (const sha of commitsToLookup) {
-      const source = commitHashes.includes(sha) ? 'changelog' : sha === passedCommitSha ? 'workflow' : 'tag-range';
-      console.log(`  Checking commit ${sha} (from ${source})...`);
-
-      try {
-        const prResult = await $({ capture: true, signal: AbortSignal.timeout(180_000) })`gh api "repos/${repository}/commits/${sha}/pulls" --paginate`;
-        const prsData = JSON.parse(prResult.stdout);
-
-        // Find PRs that are not version bump PRs (not "chore: version packages")
-        const relevantPrs = prsData.filter(pr => !pr.title.includes('version packages'));
-
-        for (const pr of relevantPrs) {
-          relatedPrNumbers.add(pr.number);
-          console.log(`    Found PR #${pr.number}: ${pr.title}`);
-        }
-
-        if (relevantPrs.length === 0 && prsData.length > 0) {
-          console.log(`    Found ${prsData.length} PR(s) but all are version bump PRs`);
-        } else if (prsData.length === 0) {
-          console.log(`    No PR found for this commit`);
-        }
-      } catch (error) {
-        console.log(`    Could not find PR for commit ${sha}: ${error.message}`);
-        if (process.env.DEBUG) {
-          console.error(error);
-        }
-      }
-    }
-
-    console.log(`Total related PRs found: ${relatedPrNumbers.size}`);
-  } else {
-    console.log('No commit SHAs available - not adding PR links');
+  for (const sha of new Set(commitsToLookup)) {
+    for (const number of await relatedPulls(repository, sha)) relatedPrNumbers.add(number);
   }
 
   // Convert Set to sorted array for consistent output
@@ -203,9 +139,7 @@ try {
   const versionWithoutV = version.replace(/^v/, '');
   const formattedBody = buildReleaseBody({ description: cleanDescription, version: versionWithoutV, prNumbers, packageName: PACKAGE_NAME });
 
-  // Update the release using JSON input to properly handle special characters
-  const updatePayload = JSON.stringify({ body: await sanitizeForPublication(formattedBody) });
-  await $({ signal: AbortSignal.timeout(180_000), stdin: updatePayload })`gh api repos/${repository}/releases/${releaseId} -X PATCH --input -`;
+  await updateNotes(repository, releaseData, await sanitizeForPublication(formattedBody));
 
   console.log(`Formatted release notes for v${versionWithoutV}`);
   if (prNumbers.length > 0) {
@@ -214,6 +148,6 @@ try {
   console.log('   - Added shields.io npm badge');
   console.log('   - Cleaned up formatting');
 } catch (error) {
-  console.error('Error formatting release notes:', error.message);
+  console.error('Error formatting release notes:', releaseDiagnostic(error));
   process.exit(1);
 }

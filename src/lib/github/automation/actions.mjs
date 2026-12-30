@@ -9,14 +9,14 @@ import { ghWithRateLimitRetry } from '../rate-limit.mjs';
 const execFileAsync = promisify(execFile);
 // Issue #4149: a read whose error reply lost its body ("unexpected end of JSON
 // input") is retried like any other transient fault; a write is not (#2571).
-export const gh = async (args, { transientMaxAttempts, beforeRateLimitRetry } = {}) => {
+export const gh = async (args, { transientMaxAttempts, beforeRateLimitRetry, maxAttempts } = {}) => {
   const operation = classifyGitHubCommand('gh', args);
-  return (await ghWithRateLimitRetry(() => execFileAsync('gh', args, { timeout: 180_000, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }), { label: operation?.label, transientMaxAttempts, beforeRateLimitRetry, retryTruncatedReply: operation?.readOnly === true })).stdout;
+  return (await ghWithRateLimitRetry(() => execFileAsync('gh', args, { timeout: 180_000, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }), { label: operation?.label, maxAttempts, transientMaxAttempts, beforeRateLimitRetry, retryTruncatedReply: operation?.readOnly === true })).stdout;
 };
 export const ghJson = async args => JSON.parse(await gh(args));
 
 /** Structured API payloads never enter a shell or command line. */
-export async function ghApi(endpoint, { method = 'GET', body, paginate = false } = {}) {
+export async function ghApi(endpoint, { method = 'GET', body, paginate = false, singleAttempt = false } = {}) {
   const args = ['api', endpoint, '--method', method];
   if (paginate) args.push('--paginate', '--slurp');
   let directory;
@@ -27,7 +27,7 @@ export async function ghApi(endpoint, { method = 'GET', body, paginate = false }
       await writeFile(file, JSON.stringify(body));
       args.push('--input', file);
     }
-    const output = await gh(args);
+    const output = await gh(args, singleAttempt ? { maxAttempts: 1, transientMaxAttempts: 1 } : {});
     return output.trim() ? JSON.parse(output) : null;
   } finally {
     if (directory) await rm(directory, { recursive: true, force: true });

@@ -2454,9 +2454,9 @@
     "test": "tests/issue-4461-comments.test.mjs"
   },
   "src/lib/github/automation/actions.mjs": {
-    "digest": "346bb6e235594d845c4fa3b9",
-    "reason": "GitHub automation checks each slurped page, run and job identity and advertised total after bounded reads, rejecting partial and overlapping inventories before decisions. Writes use a private input file and leave effect confirmation to the caller.",
-    "test": "tests/ci-pagination-4430.test.mjs"
+    "digest": "21e2252c386fc9b3b9fadc82",
+    "reason": "GitHub automation checks each slurped page, run and job identity and advertised total after bounded reads, rejecting partial and overlapping inventories before decisions. Writes use a private input file and leave effect confirmation to the caller. Release writers explicitly limit both rate and transport attempts to one before verifying remote state. Ordinary paged reads retain bounded retries.",
+    "test": "tests/issue-4461-release-evidence.test.mjs"
   },
   "src/lib/github/automation/automation-token.mjs": {
     "digest": "5c07bf48e71f22520ecdcf33",
@@ -2579,6 +2579,26 @@
     "reason": "Diff, process, verification, prerequisites and external publication are independent. Reject incoherent success or deferral claims, missing or duplicate checks, and wrong-run artifact links. Keep prior compiler and optional upload failures separate from the terminal result.",
     "test": "tests/formal-ai-draft-outcome-3910.test.mjs"
   },
+  "src/lib/github/automation/release/format-release-notes.mjs": {
+    "digest": "d3522887c9b6d3057fca84f5",
+    "reason": "Offline release planning treats CRLF headings identically and requires the separator for the generated footer. Absent version sections leave repair unchanged. Formatting preserves nested Markdown and PR references under #3445 controls.",
+    "test": "tests/issue-4461-release-evidence.test.mjs"
+  },
+  "src/lib/github/automation/release/upload-assets.mjs": {
+    "digest": "6cd68b01ad7c4ce132bfcb20",
+    "reason": "Helm hashes each input before remote writes, checks paginated existing assets, skips matches and requires a stable release ID plus uploaded size and SHA-256 after upload. A missing digest, changed release or partial clobber needs inspection. No blind retry.",
+    "test": "tests/issue-4461-release-evidence.test.mjs"
+  },
+  "src/lib/github/automation/release/upload-assets.sh": {
+    "digest": "349cb6c2931822fc968bb1ec",
+    "reason": "Helm asset entrypoint enforces tag and file arguments and execs the Node verifier so errors and signals propagate. The runner gh CLI avoids the obsolete Node 20 action (#2175). Retain until an equivalent supported action verifies digests without replay.",
+    "test": "tests/issue-4461-release-evidence.test.mjs"
+  },
+  "src/lib/github/automation/release/verification.mjs": {
+    "digest": "bde13eb28df636eb9c0cb0aa",
+    "reason": "GitHub publication verifies repo, tag, release ID, published state and content. Only a 404 plus verified write access permits creation. Each ambiguous write is reconciled by an independent read, retaining a diagnostic on recovery. No automatic replay on a lost receipt.",
+    "test": "tests/issue-4461-release-evidence.test.mjs"
+  },
   "src/lib/github/ci/branch-ci-health.mjs": {
     "digest": "fbc92217fb0ae638d8a8307f",
     "reason": "Missing head or inconsistent revision and conclusions block branch verification. Preserve bounded first-parent lookback, freshness grace, optional no-CI branches and nonblocking approval policy. Separate permission to proceed from proof of passing runs.",
@@ -2594,10 +2614,30 @@
     "reason": "Differentiate a provider capacity rejection from a scheduled job. A pending run with no job start is bounded separately.",
     "test": "tests/issue-4091-unstarted-ci-runs.test.mjs"
   },
+  "src/lib/github/cli/create-github-release.mjs": {
+    "digest": "57f6df0df2bdf076b8a07d01",
+    "reason": "Create once from sanitized changelog and local commit, then verify the stored notes, name and tag commit. An existing formatted release is checked for equivalent description. Reconcile transport loss and reject noop writes, denials and moved tags.",
+    "test": "tests/issue-4461-release-evidence.test.mjs"
+  },
+  "src/lib/github/cli/format-github-release.mjs": {
+    "digest": "6dd7a14562e94852313cf6d3",
+    "reason": "Resolve the published release by tag and valid ID before invoking the formatter via direct argv. Denied or failed reads and child failure exit nonzero. The nested formatter owns remote deadlines and receipt verification.",
+    "test": "tests/issue-4461-release-evidence.test.mjs"
+  },
+  "src/lib/github/cli/format-release-notes.mjs": {
+    "digest": "ff56c248baf023fc45998ede",
+    "reason": "Release formatting joins paginated tag, commit and PR data, rejects malformed pages and missing notes, checks the current body before PATCH and verifies exact text afterward. Failed lookups cannot mark incomplete PR discovery formatted.",
+    "test": "tests/issue-4461-release-evidence.test.mjs"
+  },
   "src/lib/github/cli/github-retry.mjs": {
     "digest": "93346ce37682ad6b159d9e80",
     "reason": "Shell adapter preserves the final process exit, emits spawn and stream errors and keeps bounded stderr for transient classification. Delay small read responses until settlement so a failed attempt cannot contaminate the next. After streaming starts return the error for caller reconciliation without replay. The caller owns command deadlines and must discard incomplete output. A missing argv target during import is not a CLI invocation.",
     "test": "tests/github/retry-shell-3552.test.mjs"
+  },
+  "src/lib/github/cli/repair-release-notes.mjs": {
+    "digest": "2824b833360c52f389b96a90",
+    "reason": "Repair validates selection, snapshot and delay. Defaults to a dry run and requires matching live content before applying changes, exclusive verified backup when requested and exact PATCH readback. Failed repairs are counted and fail the command.",
+    "test": "tests/issue-4461-release-evidence.test.mjs"
   },
   "src/lib/github/comments/bidirectional-interactive.mjs": {
     "digest": "aa685a90473073be43374986",

@@ -2,7 +2,7 @@
  * @hive-mind-test-suite default
  */
 
-import { containerEvidencePending, evidencePending } from '../src/lib/github/logs/retention.mjs';
+import { containerEvidencePending, evidencePending, retainPublication } from '../src/lib/github/logs/retention.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
@@ -155,6 +155,31 @@ test('publication only commits its own session files and preserves evidence afte
   assert.match(git('diff', '--cached', '--name-only'), /unstage/);
 });
 
+test('pending verification protects both linked and primary worktrees', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'retained worktrees '));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const primary = join(root, 'primary');
+  const linked = join(root, 'linked');
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+  git('init', '-q', primary);
+  git('-C', primary, '-c', 'user.name=fixture', '-c', 'user.email=test@example.invalid', 'commit', '--allow-empty', '-qm', 'base');
+  git('-C', primary, 'worktree', 'add', '-q', '--detach', linked);
+  const directory = git('-C', linked, 'rev-parse', '--absolute-git-dir').trimEnd();
+  const reservation = join(directory, 'hive-mind-publication-check');
+  assert.equal(await evidencePending(linked), false);
+  await mkdir(reservation);
+  assert.equal(await evidencePending(linked), true);
+  assert.equal(await evidencePending(primary), true);
+  await rm(reservation, { recursive: true });
+  assert.equal(await evidencePending(primary), false);
+  await retainPublication(linked);
+  assert.equal(await evidencePending(linked), true);
+  assert.equal(await evidencePending(primary), true);
+  await writeFile(join(linked, '.git'), 'gitdir: ../primary/.git\n');
+  await assert.rejects(retainPublication(linked));
+  assert.equal(await evidencePending(linked), true);
+});
+
 test('automatic container deletion is blocked for retained evidence and incomplete inventories', async () => {
   assert.equal(await containerEvidencePending('task', async () => ({ stdout: 'A /tmp/repo/.git/hive-mind-pending-evidence\n' })), true);
   assert.equal(await containerEvidencePending('task', async () => ({ stdout: 'A /tmp/repo/.git/hive-mind-publication-check\n' })), true);
@@ -164,6 +189,7 @@ test('automatic container deletion is blocked for retained evidence and incomple
     }),
     true
   );
+  assert.equal(await containerEvidencePending('task', async () => ({ stdout: 'A /tmp/repo/.git/worktrees/task/hive-mind-publication-check\n' })), true);
   assert.equal(await containerEvidencePending('task', async () => ({ stdout: 'C /tmp/repo/.git/config\n' })), false);
 });
 

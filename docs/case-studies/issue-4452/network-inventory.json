@@ -612,7 +612,7 @@
   "src/lib/github/logs/log-upload.mjs": "e051a567bbd46331 agent=3 attachment=87 dependency=4 hosting=17 http=5 identity=7 package=1 process=3 telemetry=1",
   "src/lib/github/logs/post-finish-sanitization-sweep.mjs": "0d903d03b26893f7 hosting=5 http=1 identity=12",
   "src/lib/github/logs/publication-policy.mjs": "49211f9effbc0683 agent=2 attachment=12 dependency=8 package=2",
-  "src/lib/github/logs/retention.mjs": "81e3abe70e488968 dependency=4 process=2",
+  "src/lib/github/logs/retention.mjs": "ff6d5e60407a6428 dependency=4 process=2",
   "src/lib/github/logs/visibility.mjs": "57be3edd22f6d04f hosting=1",
   "src/lib/github/manager/archive.mjs": "222595cb33f6bd0c hosting=3",
   "src/lib/github/manager/commands.sh": "bb3dcb6953ad6abc hosting=3 identity=2 manager=1",

@@ -290,8 +290,8 @@
     "test": "tests/development-log-publication-4238.test.mjs"
   },
   "src/lib/github/logs/retention.mjs": {
-    "digest": "30d96b234d77b9bdb101363a",
-    "reason": "A pending verification blocks later log pushes and cleanup after interrupted publication, just as a pending artifact blocks disposal until retrieval.",
+    "digest": "43849d037846b4bd0eff2c0e",
+    "reason": "Retain pending or unreadable evidence on either side of a linked checkout and during container cleanup. Reject invalid reciprocal Git pointers and never authorize another push over an unverified local commit.",
     "test": "tests/development-log-publication-4238.test.mjs"
   },
   "src/lib/github/logs/visibility.mjs": {

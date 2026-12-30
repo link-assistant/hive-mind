@@ -5,10 +5,26 @@
     "reason": "Retire the custom assembly action including its build and artifact handoff. Only upstream CLI releases are supported.",
     "test": "tests/upstream-agents.mjs"
   },
+  ".github/actions/download-artifact/action.yml": {
+    "digest": "24d30085ca05f27d686c5e71",
+    "reason": "Digest mismatch, deprecation and unsafe extraction must fail the artifact consumer. Raw downloads avoid the v8 extractor reported in actions/download-artifact#484. Retire the extraction wrapper only after upstream passes the collision, link, confinement and layout cases without DEP0005.",
+    "test": "tests/ci-false-positives-4221.test.mjs",
+    "upstream": "https://github.com/actions/download-artifact/issues/484",
+    "affected": "v8 ZIP extraction emits DEP0005 on the Actions runner.",
+    "removeWhen": "A supported release passes the ci-false-positives-4221 extraction cases including layout and confinement without the warning."
+  },
   ".github/actions/resolve-github-token/action.yml": {
-    "digest": "080884bba677e4694c585f94",
-    "reason": "A failed optional mint falls back to the narrower app, configured token or workflow token. Only the explicit owner-wide mint supplies the administration grant to the probe.",
-    "test": "tests/optional-automation-2324.test.mjs"
+    "digest": "a44cf88eb4eeb6291d8b427f",
+    "reason": "A failed optional mint falls back to the narrower app, configured token or workflow token. Only the explicit owner-wide mint supplies the administration grant to the probe. The shared action does not provide a separate deletion result.",
+    "test": "tests/optional-automation-2324.test.mjs",
+    "upstream": "https://github.com/link-foundation/.github/issues/1",
+    "affected": "The shared action on the default branch on 2026-12-30 lacks separate creation and deletion evidence.",
+    "removeWhen": "A pinned shared action passes optional-automation-2324 including an opt-in administration grant, owner checks and independent deletion capability."
+  },
+  ".github/actions/setup-buildx-resilient/action.yml": {
+    "digest": "0bbe637caadefedbc6705f38",
+    "reason": "A failed BuildKit pull uses bounded exponential backoff, then the configured mirror. Cache failure alone warns before setup. Only successful driver startup permits a build and publication.",
+    "test": "tests/setup-buildx-resilient.test.mjs"
   },
   ".github/workflows/bot-lint-fixtures.yml": {
     "digest": "f344817ca937cba66cad72a8",
@@ -58,6 +74,11 @@
     "digest": "1ddbe64ef07010711b1b504f",
     "reason": "Compare source and version inventory before the live upstream review. Propagate query and artifact errors, flag missing repositories for review and retain only issue numbers, tags and fingerprints.",
     "test": "tests/issue-4461-dependencies.test.mjs"
+  },
+  ".github/workflows/sentry-source-maps.yml": {
+    "digest": "4481a4bd0b9fce3c8cf88adb",
+    "reason": "Checkout the published tag with history before invoking the uploader. A missing tag, credential or upload fails the Sentry job independently of Docker publication.",
+    "test": "tests/sentry-release-4238.test.mjs"
   },
   ".github/workflows/upstream-agents.yml": {
     "digest": "18d35333a7e71ca5012fea72",
@@ -213,8 +234,8 @@
     "test": "tests/issue-4461-gate.test.mjs"
   },
   "scripts/failure-inventory.mjs": {
-    "digest": "e86c03b8a875140e17a6e7a9",
-    "reason": "Match removals against Git even on the first review, preserve subsequent records and reject empty or skipped test references. Patch names here are scanner patterns.",
+    "digest": "604f871e8baeff4a66b462b9",
+    "reason": "Match removals against Git even on the first review, preserve subsequent records and reject empty or skipped test references. Patch names here are scanner patterns. Require a disposition on edits to an unreviewed baseline module even when its fallback text is unchanged. Strict mode includes every outstanding module in the failure report.",
     "localPolicy": true,
     "test": "tests/issue-4461-inventory.test.mjs"
   },
@@ -284,6 +305,11 @@
     "digest": "aacf328df777fb1134601134",
     "reason": "Check installed launcher compatibility during the Docker pause exercise and propagate probe failure.",
     "test": "experiments/issue-4461/start-compat.sh"
+  },
+  "scripts/upload-sourcemaps.mjs": {
+    "digest": "b884d8c675db0b7c5921b94b",
+    "reason": "A mismatched checkout or missing CI token stops the Sentry upload. Each strict command must succeed before finalizing or associating commits. Keep partial upload failures visible without retrying release creation blindly.",
+    "test": "tests/sentry-release-4238.test.mjs"
   },
   "scripts/validate-changeset.mjs": {
     "digest": "eb3be96f1efa315e552b997f",

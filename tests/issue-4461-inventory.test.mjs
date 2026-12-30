@@ -156,3 +156,14 @@ test('the lifecycle gate rejects omitted, skipped, pending and duplicate cases d
     assert.throws(() => verifyLifecycle([result, ...others].join('\n')), /exactly one passing result/);
   }
 });
+
+test('a changed operation requires review even when the catch fingerprint stays identical', async () => {
+  const { reviewBaseRemovals } = await import('../scripts/failure-inventory.mjs');
+  const file = 'src/probe.mjs';
+  const old = { [file]: scan(file, 'try { read(); } catch { returnValue = null; }') };
+  const current = { [file]: scan(file, 'try { publish(); } catch { returnValue = null; }') };
+  assert.deepEqual(current, old);
+  const touched = new Set();
+  const expected = reviewBaseRemovals('a'.repeat(40), current, old, {}, () => file + '\0', touched);
+  assert.deepEqual(check(current, expected, {}, undefined, {}, touched), [file + ' requires review']);
+});

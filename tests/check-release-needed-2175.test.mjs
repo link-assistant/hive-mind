@@ -86,7 +86,7 @@ const decide = ({ changesetCount, version = '2.13.5', published }) => decideRele
   assert.equal(
     countChangesets({
       reader: () => {
-        throw new Error('ENOENT');
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
       },
     }),
     0,

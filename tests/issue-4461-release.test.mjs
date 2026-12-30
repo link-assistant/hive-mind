@@ -98,3 +98,52 @@ for (const scenario of ['stale-remote', 'missing-commit', 'noop-version', 'chang
     }
   });
 }
+
+import { runPublishFlow, publishWithRetry } from '../scripts/publish-to-npm.mjs';
+import { countChangesets, githubReleaseExists } from '../src/lib/github/automation/check-release-needed.mjs';
+
+test('release discovery keeps permission errors distinct from a missing changeset folder', () => {
+  assert.throws(
+    () =>
+      countChangesets({
+        reader() {
+          throw Object.assign(new Error('denied'), { code: 'EACCES' });
+        },
+      }),
+    /denied/u
+  );
+});
+
+test('an invalid GitHub result cannot authorize release repair', async () => {
+  for (const result of [
+    { code: 0, stdout: '' },
+    { code: 1, stderr: 'executable not found' },
+    { code: 1, stderr: 'Not Found (HTTP 403)' },
+    { code: 0, stdout: '{"assets":[{}]}' },
+  ]) {
+    assert.equal(await githubReleaseExists({ runner: async () => result, version: '1.2.3', repository: 'owner/repo', requiredAsset: result.stdout?.includes('assets') ? 'artifact.tgz' : undefined }), null);
+  }
+});
+
+for (const scenario of ['advanced', 'denied', 'wrong', 'empty', 'missing-cli']) {
+  test('do not publish or confirm npm on ' + scenario, async () => {
+    let reads = 0,
+      writes = 0;
+    const runner = async (cmd, args) => {
+      if (cmd === 'git') return { code: 0, stdout: args[0] === 'rev-parse' ? (++reads === 1 ? 'a' : 'b').repeat(40) : '' };
+      if (args[0] === 'run') writes++;
+      if (scenario === 'denied') return { code: 1, stderr: 'npm error code E403' };
+      if (scenario === 'missing-cli') return { code: 1, message: 'spawn ENOENT' };
+      return { code: 0, stdout: scenario === 'wrong' ? '1.2.2' : scenario === 'empty' ? '' : '1.2.3' };
+    };
+    await assert.rejects(() => runPublishFlow({ runner, shouldPull: scenario === 'advanced', version: '1.2.3', output() {}, logger: silent, sleeper: async () => {} }), /registry|npm|head|checkout/iu);
+    assert.equal(writes, 0);
+  });
+}
+
+test('a lost publish reply is reconciled before a second upload', async () => {
+  let writes = 0;
+  const result = await publishWithRetry({ version: '1.2.3', runner: async (cmd, args) => (args[0] === 'view' ? { code: 0, stdout: '1.2.3' } : (++writes, { code: 1, stderr: 'npm error code ECONNRESET' })), sleeper: async () => {}, logger: silent });
+  assert.equal(result.ok, true);
+  assert.equal(writes, 1);
+});

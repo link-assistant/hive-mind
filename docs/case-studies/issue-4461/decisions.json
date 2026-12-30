@@ -470,6 +470,11 @@
     "reason": "Keep registry size rejection permanent. Direct remediation toward external tool installation without retrying an unchanged archive.",
     "test": "tests/upstream-agents.mjs"
   },
+  "scripts/publish-to-npm.mjs": {
+    "digest": "4a1a5d5b807fbe3c2bb34e6b",
+    "reason": "CI owns npm publication and the bounded propagation window. Stop on an advanced checkout or indeterminate registry response. Require the exact version after success, conflict or an ambiguous attempt before retrying an immutable upload. Fatal denial and oversized payloads retain operator guidance. Output writes propagate.",
+    "test": "tests/issue-4461-release.test.mjs"
+  },
   "scripts/resolve-automation-token.mjs": {
     "digest": "eb25220c93cacb366a5f6470",
     "reason": "Mask the selected token before writing step outputs. Missing default and unavailable output files stop the credential step. Use the capability result separately from token presence for repository cleanup.",
@@ -2194,6 +2199,11 @@
     "digest": "5c07bf48e71f22520ecdcf33",
     "reason": "Only the selected app with an explicit administration grant and confirmed organization identity or an owner-matched scoped token may advertise repository capabilities. Unavailable, denied and mismatched reads retain branch isolation.",
     "test": "tests/optional-automation-2324.test.mjs"
+  },
+  "src/lib/github/automation/check-release-needed.mjs": {
+    "digest": "fae30df3602714089e29c608",
+    "reason": "Release discovery distinguishes ENOENT from unreadable directories. Treat invalid npm replies, CLI faults, malformed release IDs and incomplete asset records as unknown. Only recognized absence permits repair and output failure stops the job.",
+    "test": "tests/issue-4461-release.test.mjs"
   },
   "src/lib/github/automation/commands/cleanup-task-fixtures.mjs": {
     "digest": "208bdfb41f02d0c6ef5100dd",

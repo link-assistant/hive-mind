@@ -152,7 +152,11 @@ export function analyzePublishResult(result) {
  */
 export async function isVersionPublished(runner, version, { env = process.env } = {}) {
   const result = await runner('npm', ['view', `${PACKAGE_NAME}@${version}`, 'version'], { quiet: env.HIVE_MIND_PUBLISH_VERBOSE !== 'true' });
-  return result.code === 0;
+  const diagnostics = [result.message, result.stderr, result.stdout].join('\n');
+  if (/\b(?:E40[13]|ENEEDAUTH|npm error 40[13])\b/iu.test(diagnostics)) throw new Error('npm registry access denied. Verify registry credentials.');
+  if (result.code === 0 && result.stdout?.trim() === version && !detectPublishFailure(result.stderr)) return true;
+  if (result.code !== 0 && /\b(?:E404|npm error 404)\b/iu.test(diagnostics)) return false;
+  throw new Error('Cannot establish npm registry state for ' + version + ' (exit ' + result.code + '). Check the npm CLI and registry before retrying.');
 }
 
 /**
@@ -269,6 +273,12 @@ export async function publishWithRetry({ runner, version, maxRetries = DEFAULT_M
     if (attempt < maxRetries) {
       logger.log(`Waiting ${retryDelayMs / 1000}s before retry...`);
       await sleeper(retryDelayMs);
+      // A connection failure can follow acceptance. Reconcile the immutable
+      // package version before another upload, even for a masked exit.
+      if (await isVersionPublished(runner, version)) {
+        logger.log('Verified the requested version after an ambiguous publish result.');
+        return { ok: true, attempt, alreadyPublished: true };
+      }
     }
   }
 
@@ -298,11 +308,18 @@ export function readCurrentVersion(path = './package.json') {
  */
 export async function runPublishFlow({ runner, shouldPull, version, output = setOutput, sleeper = sleep, logger = console }) {
   if (shouldPull) {
-    // Pull the changes the version-bump commit just pushed.
-    const pullResult = await runner('git', ['pull', 'origin', 'main']);
-    if (pullResult.code !== 0) {
-      throw new Error(`git pull origin main failed with exit code ${pullResult.code}`);
-    }
+    const head = async () => {
+      const result = await runner('git', ['rev-parse', 'HEAD']);
+      const sha = result.stdout?.trim();
+      if (result.code !== 0 || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(sha)) throw new Error('Cannot identify release checkout HEAD');
+      return sha;
+    };
+    const validated = await head();
+    // version-and-commit already synchronized the checkout. A second writer
+    // may have arrived since then. Never publish those untested changes.
+    const pullResult = await runner('git', ['pull', '--ff-only', 'origin', 'main']);
+    if (pullResult.code !== 0) throw new Error('Release checkout pull failed with exit code ' + pullResult.code);
+    if ((await head()) !== validated) throw new Error('Release checkout HEAD changed before publication. Re-run checks on the updated commit.');
   }
 
   logger.log(`Current version to publish: ${version}`);

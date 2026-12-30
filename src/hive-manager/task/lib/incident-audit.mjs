@@ -27,11 +27,10 @@ const categories = {
   command: /cannot find (?:package|module)|assertionerror|test failed|lint error|compilation failed|certificate verify failed/i,
   cleanup: /docker rm.*failed|waiting for container removal/i,
 };
-export function auditSegment({ available, bounded, text = '' }, source) {
+export function auditSegment({ available, bounded, text = '' }, source, seen = new Set()) {
   if (!available) return { source, coverage: 'missing or unreadable' };
   const observations = segmentObservations();
-  const seen = new Set(),
-    counts = {};
+  const counts = {};
   let repeated = 0;
   let lineNumber = 0;
   for (const line of text.split('\n')) {
@@ -103,15 +102,22 @@ export async function auditAttempts(records, dir = resolveBotLogDir(), execution
   // A journal entry sometimes outlives the execution store. Never infer an
   // attempt number from journal order, or a cause from container removal.
   const retained = Map.groupBy(attempts, a => a.execution);
+  const journal = new Set();
   for (const event of history) {
     const known = retained.get(event.executionUuid);
-    if (known?.some(a => a.session === event.sessionName || !a.session)) continue;
-    attempts.push({ session: event.sessionName, execution: event.executionUuid, attempt: null, outcome: outcomeOf(event), exitCode: event.exitCode, at: event.ts, source: 'journal', coverage: 'missing or unreadable' });
+    if (event.sessionName && known?.some(a => a.session === event.sessionName)) continue;
+    // Absence of a session ID cannot identify a particular execution attempt.
+    // Keep unmatched records visible without assigning them a sequence number.
+    const key = JSON.stringify([event.executionUuid, event.sessionName, event.launchAttempt, event.ts, event.status, event.exitCode]);
+    if (journal.has(key)) continue;
+    journal.add(key);
+    attempts.push({ session: event.sessionName, execution: event.executionUuid, attempt: null, outcome: outcomeOf(event), exitCode: event.exitCode, at: event.ts, ...(known?.some(a => !a.session) && { possibleOverlap: true }), source: 'journal', coverage: 'missing or unreadable' });
   }
   const files = await readdir(dir).catch(() => null);
   const names = retainedBotLogs(files || []);
   const bot = [];
   const joined = new Set();
+  const observed = new Set();
   for (const name of names.slice(0, 8)) {
     const segment = await readAttemptEvidence(join(dir, name), 0, Infinity, 512 * 1024);
     const unique = (segment.text || '').split('\n').filter(line => {
@@ -120,7 +126,7 @@ export async function auditAttempts(records, dir = resolveBotLogDir(), execution
       return true;
     });
     joinBot({ ...segment, text: unique.join('\n') }, attempts);
-    bot.push(auditSegment(segment, 'bot'));
+    bot.push(auditSegment(segment, 'bot', observed));
   }
   const missingWorkerLogs = attempts.filter(a => a.coverage === 'missing or unreadable').length;
   const partialSegments = [...attempts, ...bot].filter(a => a.coverage === 'partial').length;

@@ -356,3 +356,33 @@ test('expired successful and failed executions retain their outcomes and show in
   );
   assert.equal((await readLaunchFailedEvents({ dir })).length, 1);
 });
+
+test('rotated bot logs count a repeated follower warning only once in totals as well as per attempt', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'rotated-audit-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const line = '2026-12-26T02:00:00Z execution sendMessage failed SECRET';
+  await writeFile(join(dir, 'telegram-bot.log'), line);
+  await writeFile(join(dir, 'telegram-bot.log.1'), line + '\n2026-12-26T02:00:01Z execution sendMessage failed SECRET');
+  const { bot, attempts } = await auditAttempts([{ uuid: 'execution', exitCode: 0 }], dir);
+  const total = rows => rows.reduce((n, row) => n + (row.observations.delivery ?? 0), 0);
+  assert.equal(total(attempts[0].bot), 2);
+  assert.equal(total(bot), 2);
+  assert.equal(
+    bot.reduce((n, row) => n + row.repeated, 0),
+    1
+  );
+});
+
+test('a missing launch session cannot hide an earlier failure or duplicate the same expired attempt', async () => {
+  const event = { executionUuid: 'record', sessionName: 'previous', exitCode: 1, status: 'failed', ts: '2026-12-26T02:00:00Z' };
+  const { attempts } = await auditAttempts([{ uuid: 'record', exitCode: 0 }], '/nonexistent', 'available', [event, { ...event }]);
+  assert.equal(attempts.length, 2);
+  assert.equal(attempts[1].outcome, 'failed');
+  assert.equal(attempts[1].attempt, null);
+  assert.equal(attempts[1].possibleOverlap, true);
+  const expired = await auditAttempts([], '/nonexistent', 'available', [event, { ...event }, { ...event, sessionName: 'next', exitCode: 0, status: 'executed' }]);
+  assert.deepEqual(
+    expired.attempts.map(a => a.outcome),
+    ['failed', 'succeeded']
+  );
+});

@@ -90,6 +90,11 @@
     "reason": "Use top-level observed results for action recovery and dropped-turn diagnostics without changing terminal task decisions.",
     "test": "tests/issue-4461-actions.test.mjs"
   },
+  "src/hive-manager/task/lib/incident-audit.mjs": {
+    "digest": "f5c8ab9aa0acc83bca496b34",
+    "reason": "Count repeated observations across rotated bot logs once while retaining distinct timestamps and ambiguous journal outcomes without assigning an attempt.",
+    "test": "tests/recovery-4446.test.mjs"
+  },
   "src/hive-manager/task/lib/worker-observations.mjs": {
     "digest": "196b185c138b94bbd534f89d",
     "reason": "Report router errors and correlate dropped records with original turns only when the same thread and turn are present. Omit raw IDs and arguments.",

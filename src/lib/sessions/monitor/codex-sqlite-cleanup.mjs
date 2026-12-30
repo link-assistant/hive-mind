@@ -6,12 +6,15 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, l
   if (!action?.applies || (sessionInfo?.tool && sessionInfo.tool !== 'codex')) return;
   const options = { homeDir, sessionId: action.containerName, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' };
   if (!(await dockerForkRoot(options))) return;
-  const state = await runner.inspectDockerContainerState?.(action.containerName, verbose).catch(() => null);
+  const inspect = async () => runner.inspectDockerContainerState?.(action.containerName, verbose);
+  const state = await inspect().catch(() => null);
   // A stale footer or an observation timestamp alone cannot prove removal.
   action.containerRemoved = state === 'removed';
   action.deferCodexFork = () => awaitForkRemoval(options);
   action.removeCodexFork = async () => {
-    if (await writerMayBeAlive(action.containerName, runner)) return action.deferCodexFork();
+    // The callback can run after a long delivery wait, across a restart
+    // or after another container claimed the name.
+    if ((await inspect().catch(() => null)) !== 'removed' || (await writerMayBeAlive(action.containerName, runner))) return action.deferCodexFork();
     return finishCodexTask(options);
   };
   if (launchUnobserved || action.containerRemoved || !['created', 'exited', 'dead'].includes(state)) return;

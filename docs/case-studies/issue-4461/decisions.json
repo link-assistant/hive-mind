@@ -916,8 +916,8 @@
   },
   "src/lib/docker/isolation/failed-launch-cleanup.mjs": {
     "digest": "fd25ed2b110be1041a83dbe3",
-    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Reconcile untracked legacy forks only after confirming Docker ownership, both removal probes and no live resume. Bind retries to the execution and full container ID.",
-    "test": "tests/issue-4461-storage.test.mjs"
+    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Reconcile untracked legacy forks only after confirming Docker ownership, both removal probes and no live resume. Bind retries to the execution and full container ID. Missing live inventory leaves ownership unresolved, even when the original name disappeared.",
+    "test": "tests/issue-4356-codex-sqlite.test.mjs"
   },
   "src/lib/docker/isolation/gate-control.mjs": {
     "digest": "994986145ff7ba8fdff78511",
@@ -1496,6 +1496,11 @@
     "digest": "e016c3d3e4b3c0991374b012",
     "reason": "Keep attempt deltas for Telegram. Suppress only a late surviving event on verified readiness and reopen on interruption.",
     "test": "tests/issue-2408-oom-recovery-reporting.test.mjs"
+  },
+  "src/lib/sessions/monitor/codex-sqlite-cleanup.mjs": {
+    "digest": "47052a777f96ce386eaf4c2f",
+    "reason": "The monitor may merge stopped history for resume while retaining the fork. Reinspect the original container after delivery and check for resume writers before final disposal. On unavailable evidence persist the removal marker and retry from the monitor.",
+    "test": "tests/issue-4356-codex-sqlite.test.mjs"
   },
   "src/lib/sessions/monitor/delivery.mjs": {
     "digest": "390c9f8c6091e2a592248c6c",

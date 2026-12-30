@@ -31,6 +31,7 @@ export async function awaitForkRemoval(options) {
 }
 
 export async function writerMayBeAlive(sessionId, runner) {
+  if (!runner?.listRunningDockerNames) return true;
   return recoveryBlocked({ sessionName: sessionId, sessionInfo: { isolationBackend: 'docker' }, runner }).catch(() => true);
 }
 

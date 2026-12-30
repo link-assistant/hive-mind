@@ -516,3 +516,21 @@ test('global formatting wrappers never turn a recovery card edit into a continua
   assert.match(edits[2], /^Exhausted[\s\S]+\/resume abc$/);
   await assert.rejects(editTaskStatus(telegram, 12, null, undefined, 'status'), /Missing/);
 });
+
+test('merge and invitation MarkdownV2 receipts verify escapes, offsets and link destinations', async () => {
+  const { matchesMessage } = await import('../src/lib/telegram/state/receipt-proof.mjs');
+  const payload = { chat_id: 12, message_id: 19, parse_mode: 'MarkdownV2', text: '🔄 *Merge \\- a\\_b*\n[repo](https://example\\.org/r)\\.' };
+  const message = {
+    chat: { id: 12 },
+    message_id: 19,
+    text: '🔄 Merge - a_b\nrepo.',
+    entities: [
+      { type: 'bold', offset: 3, length: 11 },
+      { type: 'text_link', offset: 15, length: 4, url: 'https://example.org/r' },
+    ],
+  };
+  assert.equal(matchesMessage(message, payload, true), true);
+  assert.equal(matchesMessage({ ...message, text: payload.text }, payload, true), false);
+  assert.equal(matchesMessage({ ...message, entities: message.entities.slice(0, 1) }, payload, true), false);
+  assert.equal(matchesMessage(message, { ...payload, text: payload.text.replace('/r)', '/s)') }, true), false);
+});

@@ -1642,6 +1642,11 @@
     "reason": "Defer bare commands on unreadable peer snapshots or incomplete membership, even with a prior failure. Retry pending writes and preserve the server retry floor (also tests/issue-4452-membership.test.mjs). Serialize the optional mirror with one pending snapshot.",
     "test": "tests/issue-4461-peer-state.test.mjs"
   },
+  "src/lib/telegram/messages/telegram-markdown-validator.mjs": {
+    "digest": "afb5929fdfca8f7f63a90cbd",
+    "reason": "For progress MarkdownV2, compare the rendered text and UTF-16 spans for the subset emitted by merge and invitation handlers. Incomplete delimiters do not certify a result.",
+    "test": "tests/issue-4452-recovery.test.mjs"
+  },
   "src/lib/telegram/progress.mjs": {
     "digest": "27f0e1556cdcd46e98785140",
     "reason": "Classify interim edits as progress so a preflight card cannot settle an intake receipt. Record a replacement card only on a verified response. Task card edit refusal stays undelivered. Lookup results retain separate direct send recovery.",
@@ -1744,7 +1749,7 @@
   },
   "src/lib/telegram/state/receipt-proof.mjs": {
     "digest": "7cb289871734b52d426120b0",
-    "reason": "Ambiguous delivery requires an independent receipt with distinct positive message IDs and the expected count. Ignore unsupported edits, malformed albums and incomplete route data. Require matching text and explicit entities as well as route. Reject stale messages and substituted hidden links.",
+    "reason": "Ambiguous delivery requires an independent receipt with distinct positive message IDs and the expected count. Ignore unsupported edits, malformed albums and incomplete route data. Require matching text and explicit entities as well as route. Reject stale messages and substituted hidden links. Check escaped MarkdownV2 progress text and link targets against the rendered receipt.",
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/state/results.mjs": {

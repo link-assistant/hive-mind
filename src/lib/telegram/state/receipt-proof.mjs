@@ -2,7 +2,7 @@
 // verified receipt can resolve an ambiguous send, never authorize a resend.
 import { createHash } from 'node:crypto';
 
-import { parseTelegramLegacyMarkdown } from '../messages/telegram-markdown-validator.mjs';
+import { parseTelegramLegacyMarkdown, renderProgressMarkdownV2 } from '../messages/telegram-markdown-validator.mjs';
 import { stripTelegramMarkdown } from '../messages/telegram-safe-reply.mjs';
 
 export function renderedPayload(payload, checkpoint) {
@@ -16,7 +16,7 @@ export function renderedPayload(payload, checkpoint) {
 
 function matchesText(message, payload) {
   if (typeof payload.text !== 'string') return true;
-  const expected = payload.parse_mode === 'Markdown' ? parseTelegramLegacyMarkdown(payload.text) : payload;
+  const expected = payload.parse_mode === 'Markdown' ? parseTelegramLegacyMarkdown(payload.text) : payload.parse_mode === 'MarkdownV2' ? renderProgressMarkdownV2(payload.text) : payload;
   if (expected.ok === false || typeof message.text !== 'string' || message.text !== expected.text) return false;
   const entities = message.entities ?? [];
   if (!Array.isArray(entities) || !Array.isArray(expected.entities ?? []) || entities.some(entity => !entity) || expected.entities?.some(entity => !entity)) return false;

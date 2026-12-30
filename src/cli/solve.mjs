@@ -366,6 +366,7 @@ if (prNumber) cleanupContext.prNumber = prNumber;
 let limitReached = false;
 let autoMergeResult = null;
 let verificationError = null;
+let publicationIncomplete = false;
 let sessionId = null;
 let branchName = null;
 const finalizeDevelopmentLog = createDevelopmentLogFinalizer({
@@ -1301,7 +1302,10 @@ try {
     logsAttached = (await attachLogAfterAutoMergeBlocked({ autoMergeResult, shouldAttachLogs, prNumber, owner, repo, $, log, sanitizeLogContent, getLogFile, attachLogToGitHub, argv, sessionId, tempDir, anthropicTotalCostUSD, resultModelUsage })) || logsAttached;
   }
   // Issue #1952: Final --attach-logs safety net + logsAttached reconciliation. See lib/logging/attach-logs-guarantee.mjs.
-  logsAttached = (await attachFinalLogIfMissing({ shouldAttachLogs, prNumber, owner, repo, $, log, sanitizeLogContent, getLogFile, attachLogToGitHub, argv, sessionId, tempDir, anthropicTotalCostUSD, resultModelUsage })) || logsAttached;
+  if (shouldAttachLogs && prNumber) {
+    logsAttached = await attachFinalLogIfMissing({ shouldAttachLogs, prNumber, owner, repo, $, log, sanitizeLogContent, getLogFile, attachLogToGitHub, argv, sessionId, tempDir, anthropicTotalCostUSD, resultModelUsage });
+    publicationIncomplete = !logsAttached;
+  }
   await finalizeDevelopmentLog(); // Issue #1596/#2048: idempotent no-op on the success path (already committed before readiness signal); still preserves late/error work.
   await endWorkSession({ isContinueMode, prNumber, argv, log, formatAligned, $, logsAttached, autoMergeResult });
 } catch (error) {
@@ -1339,6 +1343,6 @@ try {
   });
 } finally {
   // Flush publication receipts acquired after the watch ended, before cleanup.
-  if (!prepareOnly) await (await import('../recovery/terminal.mjs')).persistDecision();
-  await finalizeSolveProcess({ restoreDrafts: prepareOnly ? null : async () => (await import('../lib/github/pulls/pr-draft-state.mjs')).restoreDeliberateDraftsAtRunEnd({ $, log, formatAligned, reportError }), tempDir: cleanupContext.tempDir, argv, autoMergeResult, verificationError, limitReached, path, getLogFile, log, closeSentry, logActiveHandles, cleanupTempDirectory, safeExit });
+  if (!prepareOnly) await (await import('../recovery/terminal.mjs')).persistDecision(undefined, Date.now(), { publicationIncomplete });
+  await finalizeSolveProcess({ publicationIncomplete, restoreDrafts: prepareOnly ? null : async () => (await import('../lib/github/pulls/pr-draft-state.mjs')).restoreDeliberateDraftsAtRunEnd({ $, log, formatAligned, reportError }), tempDir: cleanupContext.tempDir, argv, autoMergeResult, verificationError, limitReached, path, getLogFile, log, closeSentry, logActiveHandles, cleanupTempDirectory, safeExit });
 }

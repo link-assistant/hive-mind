@@ -139,10 +139,19 @@ export const formatLogLocationConsoleLines = (logFile, location = describeLogFil
  * @param {Object} [params.location] - Where `logFile` lives ({@link describeLogFileLocation}).
  * @returns {string}
  */
-export const buildLogUploadFailureComment = ({ errorMessage = null, failureReason = null, attempts = null, logSizeBytes, logFile, isPublic = true, failureAction = '', location = describeLogFileLocation(), sessionEndFooter = buildSessionEndFooter() }) => {
+export const buildLogUploadFailureComment = ({ sanitizationBlocked = false, errorMessage = null, failureReason = null, attempts = null, logSizeBytes, logFile, isPublic = true, failureAction = '', location = describeLogFileLocation(), sessionEndFooter = buildSessionEndFooter() }) => {
   const heading = errorMessage ? `## 🚨 ${SOLUTION_DRAFT_FAILED_MARKER}\nThe automated solution draft encountered an error:\n\`\`\`\n${errorMessage}\n\`\`\`${failureAction || ''}\n\n### ⚠️ ${LOG_UPLOAD_FAILED_MARKER}` : `## ⚠️ ${SOLUTION_DRAFT_LOG_MARKER}: ${LOG_UPLOAD_FAILED_MARKER}`;
   const attemptText = attempts > 1 ? ` after ${attempts} attempts` : '';
   const reason = failureReason ? `\n\nLast upload error:\n\`\`\`\n${failureReason}\n\`\`\`` : '';
+  if (sanitizationBlocked || /credential sanitization failed/i.test(failureReason)) {
+    return `${heading}
+The complete log (${formatSize(logSizeBytes)}) was blocked before publication. A failed check alone cannot establish whether credentials were present.${reason}
+
+Keep the original private. On the host, verify the retained file covers this entire attempt. If a complete, stable copy exists, run \`hive-manager archive-session FILE\` into a new private file with restricted permissions. Only share the reviewed, sanitized export after a successful exit and verify its attachment on the target. Leave publication blocked if the original is missing or verification fails.
+
+---
+${errorMessage ? buildSessionEndFooter() : sessionEndFooter}`;
+  }
   // A removed container leaves no file to run gh-upload-log on.
   // Issue #4042: when gh-upload-log's own sanitizer refused the file, the same
   // command refuses it again, so suggest bounded parts (GNU `split --line-bytes`

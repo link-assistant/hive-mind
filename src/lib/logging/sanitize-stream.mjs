@@ -141,7 +141,7 @@ export async function forEachLogBlock(sourcePath, onBlock, options = {}) {
 
     while (position < limit && !stopped) {
       const { bytesRead } = await source.read(buffer, 0, Math.min(step, limit - position), position);
-      if (!bytesRead) break;
+      if (!bytesRead) throw new Error('Source log truncated during sanitization');
       position += bytesRead;
       stats.bytesRead = position - first;
       pending += decoder.write(buffer.subarray(0, bytesRead));
@@ -225,7 +225,7 @@ export async function sanitizeLogFileToFile(options = {}) {
         blockStartChar += text.length;
         const out = transform ? String(transform(sanitized)) : sanitized;
         if (!out) return;
-        await dest.write(out, null, 'utf8');
+        await dest.writeFile(out, 'utf8');
         charsWritten += out.length;
       },
       { chunkBytes, maxHoldBytes, startByte, endByte, fsImpl, onProgress }

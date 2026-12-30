@@ -87,7 +87,7 @@ export interface TaskEvidence {
     incompleteEvidence?: boolean;
     decisionConflict?: boolean;
     decisionSource?: 'receipt';
-    solveDecision?: { prUrl: string; at: string; decision: 'success' | 'stopped'; reason: string; checkedHeadSha?: string; logCommentId?: string };
+    solveDecision?: { prUrl: string; at: string; decision: 'success' | 'stopped'; reason: string; checkedHeadSha?: string; publicationIncomplete?: boolean; logCommentId?: string };
     retries?: number;
     reconnects?: number;
     reconnectScan?: { from: number | null; to: number | null; complete: boolean; indexedThrough?: number; rotations?: number; beforeRotation?: number; unverifiedIndex?: number };

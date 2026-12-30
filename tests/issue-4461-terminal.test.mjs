@@ -144,3 +144,17 @@ test('a persisted prerequisite stop outweighs stale child evidence when stdout t
   assert.equal(item.signature, 'merge-prerequisite');
   assert.equal(item.solveDecision.prUrl, prUrl);
 });
+
+test('a successful merge decision survives failed final publication without confirming delivery', async t => {
+  const { task, target, evidence } = await fixture(t);
+  await notePublishedLog({ ...target, targetType: 'pr', targetNumber: 2 }, { ok: true, commentId: 55 });
+  await persistDecision(result);
+  await persistDecision(undefined, Date.now(), { publicationIncomplete: true });
+  const receipt = await readDecision(task);
+  assert.equal(receipt.decision, 'success');
+  assert.equal(receipt.publicationIncomplete, true);
+  assert.equal(receipt.logCommentId, undefined);
+  const report = await evidence({ prUrl });
+  assert.ok(!report.confirmedSuccess);
+  assert.equal(report.incompleteEvidence, true);
+});

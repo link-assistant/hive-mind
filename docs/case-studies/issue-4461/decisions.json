@@ -926,9 +926,9 @@
     "test": "tests/issue-4461-cli-evidence.test.mjs"
   },
   "src/cli/solve.mjs": {
-    "digest": "9194ce1b1631b6ee00972883",
-    "reason": "Report an unavailable preflight target without asserting that it was deleted. Keep drafts blocked on solve failure or missing publication evidence (also tests/issue-3434-readiness.test.mjs). Record and surface the recovery note for forced limit and failure snapshots, including unconfirmed pushes and unavailable workspaces.",
-    "test": "tests/issue-4461-entities.test.mjs"
+    "digest": "6157ffb49727b6630f59a13c",
+    "reason": "Report an unavailable preflight target without asserting that it was deleted. Keep drafts blocked on solve failure or missing publication evidence (also tests/issue-3434-readiness.test.mjs). Record and surface the recovery note for forced limit and failure snapshots, including unconfirmed pushes and unavailable workspaces. Require current attachment coverage for a requested final PR log, regardless of earlier upload receipts.",
+    "test": "tests/issue-4461-attachment-coverage.test.mjs"
   },
   "src/cli/start-screen.mjs": {
     "digest": "d88ee4c5a62389091f4efa75",
@@ -1101,8 +1101,8 @@
     "test": "tests/hive-manager-archive-4108.test.mjs"
   },
   "src/hive-manager/archive/session.mjs": {
-    "digest": "e816bc4f005414bb748a4645",
-    "reason": "Single session CLI rejects non-files, stages sanitized output privately before streaming and fails on stream or cleanup errors. No upload or automatic replay.",
+    "digest": "ef324b2de1a57abb97ee65cd",
+    "reason": "Single session CLI rejects non-files, stages sanitized output privately before streaming and fails on stream or cleanup errors. No upload or automatic replay. Recheck stable source identity, byte length and residual findings before the host can export staged bytes.",
     "test": "tests/hive-manager-4095.test.mjs"
   },
   "src/hive-manager/archive/sessions.mjs": {
@@ -1400,7 +1400,7 @@
   },
   "src/hive-manager/task/lib/inspection.mjs": {
     "digest": "2672fa8ae96c5cdaab258e04",
-    "reason": "Only promote an observed success after a matching decision receipt. Unreadable or mismatched evidence stays incomplete. Refuse contradictory current and historical attempt identities before selecting log offsets, grouping or publishing. Missing attempt numbers require repair of the input evidence. Consult the matching attempt receipt during grouping as well as inspection so a prior child failure cannot displace a merge decision.",
+    "reason": "Only promote an observed success after a matching decision receipt. Unreadable or mismatched evidence stays incomplete. Refuse contradictory current and historical attempt identities before selecting log offsets, grouping or publishing. Missing attempt numbers require repair of the input evidence. Consult the matching attempt receipt during grouping as well as inspection so a prior child failure cannot displace a merge decision. An incomplete log receipt cannot confirm full success.",
     "test": "tests/issue-4461-terminal.test.mjs"
   },
   "src/hive-manager/task/lib/launch-failures.mjs": {
@@ -2430,8 +2430,8 @@
   },
   "src/lib/cli/solve/finalize.mjs": {
     "digest": "b07ac410f9d05c1769f506a2",
-    "reason": "Do not mark a draft ready when the solve failed or the placeholder still lacks publication evidence.",
-    "test": "tests/issue-3434-readiness.test.mjs"
+    "reason": "Do not mark a draft ready when the solve failed or the placeholder still lacks publication evidence. Report incomplete delivery and a nonzero exit while keeping the watcher decision.",
+    "test": "tests/issue-4461-attachment-coverage.test.mjs"
   },
   "src/lib/cli/solve/fix-receipt.mjs": {
     "digest": "ad1952fd1da63ce8ee71a689",
@@ -3433,7 +3433,7 @@
   },
   "src/lib/github/index.mjs": {
     "digest": "61363069bceb94b93123a417",
-    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports. Suppress repeat publication on an uncertain receipt across multiple pending log targets. Report lack of evidence even when the uploader exited zero. Capture the host, work generation and usage before the first await. Share simultaneous requests and require a matching comment receipt or authenticated readback. A missing receipt cannot authorize another POST. Issue and PR views also reject interrupted, mismatched or malformed records before routing. Unknown visibility preserves work and supplies no publication evidence. Failure of either upload memory sample, including its diagnostic logger, cannot stop publication or invalidate a verified receipt. The closing sample is still attempted on exit.",
+    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports. Suppress repeat publication on an uncertain receipt across multiple pending log targets. Report lack of evidence even when the uploader exited zero. Capture the host, work generation and usage before the first await. Share simultaneous requests and require a matching comment receipt or authenticated readback. A missing receipt cannot authorize another POST. Issue and PR views also reject interrupted, mismatched or malformed records before routing. Unknown visibility preserves work and supplies no publication evidence. Failure of either upload memory sample, including its diagnostic logger, cannot stop publication or invalidate a verified receipt. The closing sample is still attempted on exit. Pass failed preparation through to the notice even for a watchdog or disk failure.",
     "test": "tests/issue-4461-attachment-coverage.test.mjs"
   },
   "src/lib/github/issue-branch.mjs": {
@@ -3527,8 +3527,8 @@
     "test": "tests/issue-2613-regressions.test.mjs"
   },
   "src/lib/github/logs/log-upload-failure.mjs": {
-    "digest": "759160f9346ee4565b4c0705",
-    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports. Missing evidence requires checking remote state before replay. Do not publish a manual command on an uncertain result. Require the right host, issue versus pull endpoint and verified comment ID. Share in-flight reports, retain uncertainty after a lost reply, and unlink only the temporary notice created by this attempt.",
+    "digest": "c545000f8599964b1d9d41bb",
+    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports. Missing evidence requires checking remote state before replay. Do not publish a manual command on an uncertain result. Require the right host, issue versus pull endpoint and verified comment ID. Share in-flight reports, retain uncertainty after a lost reply, and unlink only the temporary notice created by this attempt. Keep failed scanner diagnostics separate from transport refusal. Recommend private verified host export only when a stable complete attempt exists.",
     "test": "tests/issue-4461-attachment-coverage.test.mjs"
   },
   "src/lib/github/logs/log-upload-snapshot.mjs": {
@@ -3537,9 +3537,9 @@
     "test": "tests/issue-4461-interrupt-evidence.test.mjs"
   },
   "src/lib/github/logs/log-upload.mjs": {
-    "digest": "3fd6f199667db61a0ad358a8",
-    "reason": "Sanitize before publication. Require the expected provider, path and snippet ID or one validated gh-upload-log stdout receipt. Suppress replay through split or branch fallback on timeout, signal, ambiguous response or lost acknowledgement. Kill the timed-out uploader. Retry incomplete part writes from the byte offset and stop on zero progress. An unsuccessful upload attempt emits a summarized warning. Only exhausted or uncertain delivery is a final failure.",
-    "test": "tests/issue-4461-upload-receipts.test.mjs"
+    "digest": "d30826ca6c7bc11a008add11",
+    "reason": "Sanitize before publication. Require the expected provider, path and snippet ID or one validated gh-upload-log stdout receipt. Suppress replay through split or branch fallback on timeout, signal, ambiguous response or lost acknowledgement. Kill the timed-out uploader. Retry incomplete part writes from the byte offset and stop on zero progress. An unsuccessful upload attempt emits a summarized warning. Only exhausted or uncertain delivery is a final failure. Retry only local EAGAIN, EBUSY and EINTR once inside the watchdog from a fresh private copy. A failed detector never reaches the host or branch fallback.",
+    "test": "tests/issue-4461-attachment-coverage.test.mjs"
   },
   "src/lib/github/logs/post-finish-sanitization-sweep.mjs": {
     "digest": "9f2a48e0b2c75f136e9c8873",
@@ -4058,9 +4058,9 @@
     "test": "tests/test-issue-2135-log-explosion.mjs"
   },
   "src/lib/logging/sanitize-stream.mjs": {
-    "digest": "e88837f52145e67f995149ff",
-    "reason": "Keep sanitized stream boundaries across chunks and prevent truncation from fabricating a complete worker event.",
-    "test": "tests/issue-3723-codex-evidence.test.mjs"
+    "digest": "06f58e32deb7d2bbc1b4fe10",
+    "reason": "Keep sanitized stream boundaries across chunks and prevent truncation from fabricating a complete worker event. Abort on premature EOF and use complete writes before allowing publication.",
+    "test": "tests/issue-4461-attachment-coverage.test.mjs"
   },
   "src/lib/logging/sanitize/token-sanitization.mjs": {
     "digest": "1422ba9c3a8b04c1dda8a98c",
@@ -5229,8 +5229,8 @@
     "test": "tests/issue-4439-run-evidence.test.mjs"
   },
   "src/recovery/terminal.mjs": {
-    "digest": "d4cddc65ec0d91b1459f4637",
-    "reason": "Missing or ambiguous evidence stays unknown. Serialize writes per run, save acknowledged uploads after a decision without waiting for final cleanup, and record handoff even when the follower fails. Failed persistence warns and cannot confirm success.",
+    "digest": "aa73e8d325efdfcc40cfc6c9",
+    "reason": "Missing or ambiguous evidence stays unknown. Serialize writes per run, save acknowledged uploads after a decision without waiting for final cleanup, and record handoff even when the follower fails. Failed persistence warns and cannot confirm success. Persist publication failure independently from code success and discard stale log coverage.",
     "test": "tests/issue-4461-terminal.test.mjs"
   },
   "src/recovery/tool-start.mjs": {

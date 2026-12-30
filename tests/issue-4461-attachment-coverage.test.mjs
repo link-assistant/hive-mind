@@ -114,3 +114,76 @@ test('failure reports verify the issue receipt separately on each host and never
   assert.equal(await send('bitbucket'), true);
   assert.deepEqual(writes, ['repos/example/project/issues/1/comments', 'repos/example/project/issues/1/comments']);
 });
+
+test('blocked publication d25f41da keeps detector coordinates and private evidence without advising a raw upload', async t => {
+  const { uploadLogWithGhUploadLog } = await import('../src/lib/github/logs/log-upload.mjs');
+  const { CredentialSanitizationError } = await import('../src/lib/logging/sanitize/token-sanitization.mjs');
+  const { buildLogUploadFailureComment } = await import('../src/lib/github/logs/log-upload-failure.mjs');
+  const { logFile } = await target(t);
+  const original = await fs.readFile(logFile);
+  let attempts = 0,
+    uploads = 0;
+  const upload = () => {
+    uploads++;
+  };
+  const result = await uploadLogWithGhUploadLog({
+    logFile,
+    runUpload: upload,
+    publishToBranch: upload,
+    sanitize: async () => {
+      attempts++;
+      throw Object.assign(new CredentialSanitizationError({ stage: 'residual-scan', cause: new Error('private detail') }), { blockIndex: 3, blockStartChar: 754697 });
+    },
+  });
+  assert.equal(attempts, 1);
+  assert.equal(uploads, 0);
+  assert.equal(result.success, false);
+  assert.deepEqual(await fs.readFile(logFile), original);
+  const body = buildLogUploadFailureComment({ ...result, logFile, logSizeBytes: original.length, location: { kind: 'isolated-container', sessionId: 'd25f41da' } });
+  assert.match(body, /residual-scan.*log block 3 starting at character 754697/);
+  assert.doesNotMatch(body, /private detail|docker cp|gh-upload-log|session\.log/);
+  assert.match(body, /hive-manager archive-session/);
+});
+
+test('a transient local sanitize failure starts over before any branch publication', async t => {
+  const { uploadLogWithGhUploadLog } = await import('../src/lib/github/logs/log-upload.mjs');
+  const { logFile } = await target(t);
+  let passes = 0,
+    uploads = 0;
+  const result = await uploadLogWithGhUploadLog({
+    logFile,
+    installationToken: true,
+    sleep: async () => {},
+    sanitize: async ({ destPath }) => {
+      passes++;
+      await fs.writeFile(destPath, passes === 1 ? 'partial' : 'safe', { flag: 'wx' });
+      if (passes === 1) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+    },
+    publishToBranch: async file => {
+      uploads++;
+      assert.equal(await fs.readFile(file, 'utf8'), 'safe');
+      return { success: true, url: 'https://github.com/example/project/blob/main/log' };
+    },
+  });
+  assert.equal(passes, 2);
+  assert.equal(uploads, 1);
+  assert.equal(result.success, true);
+});
+
+test('a truncated source cannot produce a publishable prefix', async t => {
+  const { sanitizeLogFileToFile } = await import('../src/lib/logging/sanitize-stream.mjs');
+  const { logFile } = await target(t);
+  const destPath = logFile + '.sanitized';
+  await assert.rejects(sanitizeLogFileToFile({ sourcePath: logFile, destPath, chunkBytes: 32, sanitize: text => text, onProgress: async () => fs.truncate(logFile, 32) }), /truncated/);
+  await assert.rejects(fs.stat(destPath), { code: 'ENOENT' });
+});
+
+test('an earlier attachment does not turn a failed final upload into a zero exit', async () => {
+  const { finalizeSolveProcess } = await import('../src/lib/cli/solve/finalize.mjs');
+  const noop = async () => {};
+  const latest = await attachFinalLogIfMissing({ shouldAttachLogs: true, prNumber: 239, log: noop, globalState: { logAttachedToGitHub: true, latestLogAttachFailed: true } });
+  const exits = [];
+  await finalizeSolveProcess({ publicationIncomplete: !latest, argv: {}, log: noop, getLogFile: () => null, closeSentry: noop, logActiveHandles: noop, formalAiIdleDuties: noop, safeExit: (code, reason) => exits.push({ code, reason }) });
+  assert.equal(exits[0].code, 1);
+  assert.match(exits[0].reason, /log publication/i);
+});

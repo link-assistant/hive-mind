@@ -105,7 +105,7 @@ export async function attemptEvidence(task, attempts, attempt, maxBytes) {
   if (decision) {
     result.solveDecision = decision;
     const linked = result.prUrl || attempt.prUrl || task.prUrl || (context?.type === 'pull' && task.url);
-    if (attempt.exitCode === 0 && !result.noChanges && decision.decision === 'success' && ['merged', 'auto-merged', 'mergeable'].includes(decision.reason) && decision.checkedHeadSha && linked === decision.prUrl) {
+    if (attempt.exitCode === 0 && !result.noChanges && !decision.publicationIncomplete && decision.decision === 'success' && ['merged', 'auto-merged', 'mergeable'].includes(decision.reason) && decision.checkedHeadSha && linked === decision.prUrl) {
       delete result.incompleteEvidence;
       result.confirmedSuccess = true;
       result.possibleFalseSuccess = false;

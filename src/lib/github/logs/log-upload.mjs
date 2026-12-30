@@ -556,6 +556,7 @@ const runUploadWithRetries = async ({ commandArgs, runUpload, sleep, delaysMs, l
 export const uploadLogWithGhUploadLog = async ({ logFile, isPublic, description, verbose = false, runUpload = runGhUploadLogCommand, sleep = defaultSleep, retryDelaysMs = LOG_UPLOAD_RETRY_DELAYS_MS, partRetryDelaysMs = LOG_UPLOAD_PART_RETRY_DELAYS_MS, partSizeBytes = LOG_UPLOAD_PART_SIZE_BYTES, publishToBranch = null, installationToken = false, sanitize = sanitizeLogFileToFileBounded, watch = {} }) => {
   const result = { success: false, url: null, rawUrl: null, type: null, chunks: 1 };
   let privateTempDirectory = null;
+  let sanitized = false;
 
   try {
     const sanitizedDescription = description ? await sanitizeForPublication(description) : description;
@@ -586,12 +587,25 @@ export const uploadLogWithGhUploadLog = async ({ logFile, isPublic, description,
     const sourceSize = (await fs.stat(logFile)).size;
     const sanitizing = await withWatchdog(
       'sanitizing the log',
-      () =>
-        sanitize({
-          sourcePath: logFile,
-          destPath: privateLogFile,
-          onWorkerFallback: ({ error }) => log(`  ⚠️  Sanitize worker unavailable (${error?.message || error}); sanitizing in-process`, { verbose: true }),
-        }),
+      async () => {
+        const pass = () =>
+          sanitize({
+            sourcePath: logFile,
+            destPath: privateLogFile,
+            onWorkerFallback: ({ error }) => log(`  ⚠️  Sanitize worker unavailable (${error?.message || error}); sanitizing in-process`, { verbose: true }),
+          });
+        try {
+          return await pass();
+        } catch (error) {
+          // Only repeat a local I/O failure. Never retry a detector refusal or
+          // a remote mutation, and never append to an interrupted first pass.
+          if (!['EAGAIN', 'EINTR', 'EBUSY'].includes(error?.code)) throw error;
+          await fs.rm(privateLogFile, { force: true });
+          await log('  Retrying full log sanitization after ' + error.code);
+          await sleep(250);
+          return pass();
+        }
+      },
       {
         log: line => log(line),
         deadlineMs: watch.sanitizeDeadlineMs ?? LOG_SANITIZE_DEADLINE_MS,
@@ -603,6 +617,7 @@ export const uploadLogWithGhUploadLog = async ({ logFile, isPublic, description,
       }
     );
     if (sanitizing.timedOut) throw new Error(`sanitizing the log did not finish within ${formatDelay(watch.sanitizeDeadlineMs ?? LOG_SANITIZE_DEADLINE_MS)}`);
+    sanitized = true;
     const sanitizeStats = sanitizing.value || {};
     if (verbose) {
       await log(`  🧼 Streamed sanitize: ${sanitizeStats.sourceSize} bytes in ${sanitizeStats.blocks} block(s)${sanitizeStats.forcedReleases > 0 ? `, ${sanitizeStats.forcedReleases} forced release(s)` : ''}${sanitizeStats.worker ? ' (bounded worker)' : ''}`, { verbose: true });
@@ -715,6 +730,7 @@ export const uploadLogWithGhUploadLog = async ({ logFile, isPublic, description,
     // failure reason is what the "Log Upload Failed" comment shows.
     const errorDescription = lib.isENOSPC(error) ? `${describeCredentialSanitizationFailure(error)} (no space left on device for the sanitized log copy; free disk space and retry)` : describeCredentialSanitizationFailure(error);
     await log(`  ❌ Error running gh-upload-log: ${errorDescription}`);
+    if (!sanitized) result.sanitizationBlocked = true;
     result.failureReason = result.failureReason || errorDescription;
     return result;
   } finally {

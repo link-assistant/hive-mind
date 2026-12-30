@@ -48,7 +48,7 @@ export async function flushDecision(stream = process.stdout) {
   await saveDecision(run);
 }
 
-export async function persistDecision(result, now = Date.now()) {
+export async function persistDecision(result, now = Date.now(), { publicationIncomplete } = {}) {
   if (!current) return;
   const { data } = current;
   if (result) {
@@ -57,6 +57,10 @@ export async function persistDecision(result, now = Date.now()) {
     data.reason = reason(result.reason);
     data.success = result.success === true;
     data.head = sha(result.checkedHeadSha) ? result.checkedHeadSha : null;
+  }
+  if (publicationIncomplete === true) {
+    data.publicationIncomplete = true;
+    delete data.logCommentId;
   }
   if (data.at) return saveDecision(current);
 }
@@ -101,7 +105,7 @@ export async function readDecision(attempt, { home, root = process.env.HIVE_MIND
       // arbitrary child as proof that the enclosing task succeeded.
       if (decision || !validPath(item.owner) || !validPath(item.repo) || !Number.isSafeInteger(item.prNumber) || item.prNumber <= 0 || targets.some(t => (t.provider || 'github') !== item.provider || t.owner.toLowerCase() !== item.owner.toLowerCase() || t.repo.toLowerCase() !== item.repo.toLowerCase() || (t.type === 'pull' && Number(t.number) !== item.prNumber) || (t.type === 'issue' && Number(t.number) !== item.issueNumber))) return;
       const prUrl = buildUrl({ provider: item.provider, owner: item.owner, repo: item.repo, type: 'pull', number: item.prNumber });
-      decision = { prUrl, at: new Date(item.at).toISOString(), decision: item.success ? 'success' : 'stopped', reason: reason(item.reason), ...(['flushed', 'error', 'closed', 'timeout'].includes(item.output) && { output: item.output }), ...(sha(item.head) && { checkedHeadSha: item.head }), ...(comment(item.logCommentId) && { logCommentId: String(item.logCommentId) }) };
+      decision = { prUrl, at: new Date(item.at).toISOString(), decision: item.success ? 'success' : 'stopped', reason: reason(item.reason), ...(['flushed', 'error', 'closed', 'timeout'].includes(item.output) && { output: item.output }), ...(sha(item.head) && { checkedHeadSha: item.head }), ...(item.publicationIncomplete === true ? { publicationIncomplete: true } : comment(item.logCommentId) && { logCommentId: String(item.logCommentId) }) };
     }
   } catch {
     return undefined;

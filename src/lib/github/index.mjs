@@ -818,6 +818,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
           ...(uploadRetryDelaysMs ? { retryDelaysMs: uploadRetryDelaysMs, partRetryDelaysMs: uploadRetryDelaysMs } : {}),
         });
         failureReport.attempts = uploadResult.attempts;
+        failureReport.sanitizationBlocked = uploadResult.sanitizationBlocked;
         if (uploadResult.uncertain && outcome.key) uncertainLogComments.add(outcome.key);
         if (uploadResult.success) {
           // Use rawUrl for direct file access (single chunk) or url for repository (multiple chunks) Requirements: 1 chunk = direct raw link, >1 chunks = repo link Private repository raw URLs can contain short-lived tokens, so keep private uploads on the stable repository/tree page URL.

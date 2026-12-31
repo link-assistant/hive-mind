@@ -1040,13 +1040,13 @@
     "test": "tests/native-codex-variant-installable-4055.test.mjs"
   },
   "scripts/lib/preflight-credentials.mjs": {
-    "digest": "c92ec4519b9f56523eff8de3",
-    "reason": "Report mode exposes findings for PRs. Only explicit denial or missing credentials in release mode block publication. Keep unverified targets visible in the summary and omit push secrets from all result rows.",
+    "digest": "5f5261122e83b8e2ec2f0ce6",
+    "reason": "Report mode exposes findings for PRs. Only explicit denial or missing credentials in release mode block publication. Keep unverified targets visible in the summary and omit push secrets from all result rows. Enable cancellation scope checks for unattended preflights on both repositories. Unknown writes are excluded from verified counts.",
     "test": "tests/release-preflight-2221.test.mjs"
   },
   "scripts/lib/registry-probe.mjs": {
-    "digest": "6466ad88a563e7fca6c13dec",
-    "reason": "Release probes preserve denial and throttling separately. Validate nonempty issued credentials and manifest structure on HTTP 200. Only a same-registry upload cancellation receipt can confirm cleanup. Unknown cleanup stays a warning and an ambiguous upload acceptance cannot authorize another POST. After opening a probe report missing or rejected cleanup locations separately from DELETE transport and HTTP failures. Keep the outcome unknown and never log signed addresses. Docker Hub refused cancellation using push authorization. Only after an explicit 401, exchange for a separate delete token on the same repository and verify the original session returns 204. Never replay creation or retry ambiguous cleanup.",
+    "digest": "b5918d737c32e0918751eb1c",
+    "reason": "Release probes preserve denial and throttling separately. Validate nonempty issued credentials and manifest structure on HTTP 200. Only a same-registry upload cancellation receipt can confirm cleanup. Unknown cleanup stays a warning and an ambiguous upload acceptance cannot authorize another POST. After opening a probe report missing or rejected cleanup locations separately from DELETE transport and HTTP failures. Keep the outcome unknown and never log signed addresses. Docker Hub refused cancellation using push authorization. Only after an explicit 401, exchange for a separate delete token on the same repository and verify the original session returns 204. Never replay creation or retry ambiguous cleanup. Preflight reserves Docker Hub cancellation credentials before opening uploads. Missing or narrowed scope is unknown. Retry only a refused DELETE on the original validated session and require HTTP 204.",
     "test": "tests/release-preflight-2221.test.mjs"
   },
   "scripts/lib/sales-script-diagram.mjs": {

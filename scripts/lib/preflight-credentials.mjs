@@ -167,7 +167,7 @@ export async function runPreflight({ mode, targets, probes = {}, env = process.e
   const rows = [];
   for (const target of targets) {
     let result;
-    if (target.kind === 'push') result = await write({ registry: target.registry, repository: target.repository, username: target.username, secret: target.secret, fetchImpl });
+    if (target.kind === 'push') result = await write({ registry: target.registry, repository: target.repository, username: target.username, secret: target.secret, requireCancellationToken: true, fetchImpl });
     else if (target.kind === 'pull') result = await pull({ reference: target.reference, fetchImpl });
     else result = await oidc({ env, audience: target.audience, fetchImpl });
 

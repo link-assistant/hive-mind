@@ -78,7 +78,7 @@ After review, refresh the sample with `node experiments/issue-4461/upstream-sign
 
 ## Review records and outstanding coverage
 
-At b71f62ffb, 295 of the 1,070 files with signals had decisions. This includes every file with signals touched by the PR. Each record describes an operation and points to a relevant check. The remaining 775 pre-existing files still need review. A file record does not establish that every branch, caller or deployment mode in that file has been exercised.
+At b71f62ffb, 295 of the 1,070 files with signals had decisions. At 6f5d8edee, all 1,104 files had decisions. Each record describes an operation and points to a relevant check. A file record does not establish that every branch, caller or deployment mode in that file has been exercised.
 
 CI compares decisions with the Git base when available. Restoring the original control flow must retain a review record. To remove the last signal in a module introduced after the inventory was frozen, keep its last reviewed digest, set removed to true and provide a reason and a regression test. This lets later runs distinguish a reviewed deletion from an accidental omission.
 
@@ -132,3 +132,9 @@ Check for nested repositories, hidden Git index entries, active file handles and
 Run `node --test --test-concurrency=1 tests/issue-4461-{memory-evidence,queue-evidence,queue-retry}.test.mjs` in Bash. Keep the command and status IDs separate through restoration. Treat a missing or contradictory launcher receipt as uncertain. Check the reserved session in the worker inventory before retrying. Only a known preparation failure with verified cleanup may schedule a retry. The manager and Telegram reconstruct retry messages from the validated stages, codes and deadline.
 
 The tests exercise simulated isolation, Telegram and hosting receipts. A process-local reservation serializes admission within one queue. Establishing independent host ownership requires live coordination evidence. The [verification ledger](../../../dev/log/issues/4461/pulls/4462/verification.md) distinguishes the local checks and the missing deployment records.
+
+## Recovering missed merge searches
+
+The bot and hive keep a verified search time and the earliest outstanding merge time per hosting service and query in `merged-pr-sweeper.json`. Normal sweeps still overlap 24 hours and leave the newest five minutes to the merge process. After downtime or a failed search, the next run also covers the gap back to the saved time. A manual `--since` query leaves those times unchanged. Before the first recorded window, only the normal lookback and explicit backfills are available.
+
+Run `node --test tests/issue-4461-merged-window.test.mjs` to reproduce three missed searches and a restart. Partial, changing or duplicate GitHub pages leave the window open. A search over 1,000 results splits into disjoint time ranges. If a single second exceeds the cap or the sweep reaches its 40-request search budget, narrow the scope and verify the missing interval before advancing it. A corrupt state file requires restoring the last verified copy. Deleting it resets the activation time and loses pending work.

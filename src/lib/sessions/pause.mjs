@@ -163,13 +163,20 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
       if (!isLive(current.state)) return unavailableState(current.state);
       const pause = action === 'pause';
       const run = pause ? runner.pauseDockerSession : runner.unpauseDockerSession;
-      const result = await run(current.identifier, options);
+      const dispatch = () => run(current.identifier, options);
+      const result = pause ? await dispatch() : await (await import('../../pressure/state.mjs')).withCapacity({ recovery: true }, dispatch);
       if (!result.success) {
         // The CLI may have lost its reply after Docker already changed state.
         await inspect(entry, runner, options.verbose);
         return result;
       }
       const state = pause ? 'paused' : 'running';
+      // A person can take over a policy freeze without another Docker
+      // transition. Keep its original timestamp and count.
+      if (pause && info.pausedBy === 'capacity') {
+        info.pausedBy = options.requestedBy || 'manual';
+        info.pauseReason = options.reason || null;
+      }
       reconcileDockerPause(info, state, { ...result, pausedBy: options.requestedBy, pauseReason: options.reason });
       await persist(sessionName, info);
       logEvent(pause ? 'session_paused' : 'session_unpaused', { sessionName, requestedBy: options.requestedBy || null, status: result.status });

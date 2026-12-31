@@ -107,3 +107,45 @@ test('simultaneous CLI and monitor claims, lost acknowledgement and a later veri
   await assert.rejects(resumeGeneration(id, send, options), /already/);
   assert.equal(calls, 1);
 });
+
+test('an explicit pause takes ownership from policy and manual unpause honors an administrator hold', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'pause-owner-'));
+  const previous = process.env.HIVE_MIND_STATE_DIR;
+  process.env.HIVE_MIND_STATE_DIR = dir;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.HIVE_MIND_STATE_DIR;
+    else process.env.HIVE_MIND_STATE_DIR = previous;
+    await rm(dir, { recursive: true, force: true });
+  });
+  const { saveState } = await import('../src/pressure/state.mjs');
+  await saveState('operator', { hold: true });
+  const info = { isolationBackend: 'docker', executionUuid: randomUUID(), paused: true, pausedBy: 'capacity', pauseCount: 1 };
+  let calls = 0,
+    saved;
+  const controls = createSessionPauseControls({
+    findSession: sessionName => ({ sessionName, sessionInfo: info }),
+    sessionsInFlight: new Set(),
+    persist: async (_, record) => {
+      saved = { ...record };
+    },
+    getRunner: async () => ({
+      querySessionStatus: async () => ({ uuid: info.executionUuid }),
+      inspectDockerContainerState: async () => 'paused',
+      pauseDockerSession: async () => ({ success: true, status: 'already-paused' }),
+      unpauseDockerSession: async () => {
+        calls++;
+        return { success: true, status: 'unpaused' };
+      },
+    }),
+  });
+  assert.equal((await controls.pauseTrackedSession('task', { requestedBy: 'operator', reason: 'maintenance' })).alreadyPaused, true);
+  assert.equal(saved.pausedBy, 'operator');
+  assert.equal(saved.pauseReason, 'maintenance');
+  assert.equal(saved.pauseCount, 1);
+  assert.match((await controls.unpauseTrackedSession('task')).error, /hold/);
+  assert.equal(calls, 0);
+  assert.equal(info.paused, true);
+  await saveState('operator', { hold: false });
+  assert.equal((await controls.unpauseTrackedSession('task')).success, true);
+  assert.equal(calls, 1);
+});

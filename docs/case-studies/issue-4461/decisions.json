@@ -5665,9 +5665,9 @@
     "test": "tests/unobserved-docker-exit-2303.test.mjs"
   },
   "src/lib/sessions/pause.mjs": {
-    "digest": "eb70df64336917188222365e",
-    "reason": "Surface persistence failure during launch as a sanitized restart warning. Keep pending intent distinct from stop delivery. Persist stop intent and attempt count before signalling. Reconcile execution, session and available container identity after a helper interruption. One retry only against the original live target, with observed exit separate from delivered stop. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
-    "test": "tests/issue-4468-terminal.test.mjs"
+    "digest": "5d61fc0e1826c0529fd3b919",
+    "reason": "Surface persistence failure during launch as a sanitized restart warning. Keep pending intent distinct from stop delivery. Persist stop intent and attempt count before signalling. Reconcile execution, session and available container identity after a helper interruption. One retry only against the original live target, with observed exit separate from delivered stop. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt. #4468 Verify direct stop dispatch and adoption. Transfer a policy pause to an explicit owner and enforce capacity on manual unpause.",
+    "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/lib/sessions/progress.mjs": {
     "digest": "f5a041325f634b7dd39ffbb6",

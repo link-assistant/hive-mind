@@ -26,7 +26,9 @@ export async function runAdmissionProbe(root, args, binary = process.env.HIVE_MI
     killSignal: 'SIGKILL',
     cwd: root,
     detached: true,
-    env: { GIT_ALLOW_PROTOCOL: 'file', HOME: root, CODEX_HOME: root, PATH: process.env.PATH, TOKIO_WORKER_THREADS: '1', RAYON_NUM_THREADS: '1', ...scopedEnv },
+    // Keep HTTP clients on loopback. Off-worker telemetry must
+    // not hold process exit open when the runner has no external route.
+    env: { HTTP_PROXY: 'http://127.0.0.1:1', HTTPS_PROXY: 'http://127.0.0.1:1', NO_PROXY: '127.0.0.1,localhost', GIT_ALLOW_PROTOCOL: 'file', HOME: root, CODEX_HOME: root, PATH: process.env.PATH, TOKIO_WORKER_THREADS: '1', RAYON_NUM_THREADS: '1', ...scopedEnv },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let output = '';
@@ -46,6 +48,10 @@ export async function runAdmissionProbe(root, args, binary = process.env.HIVE_MI
     await stopRuntimeProbe(child, closed, true);
   }
   const [code, signal] = result;
+  if (code !== 0 && process.env.HIVE_MIND_ADMISSION_TRACE === '1') {
+    const events = output.match(/"type":"[a-z_.]+"/gu) ?? [];
+    process.stderr.write('Admission probe exit ' + (signal || code) + ', diagnostic bytes ' + diagnostics.length + ', last events ' + events.slice(-6).join(', ') + '\n');
+  }
   assert.equal(code, 0, signal || diagnostics.slice(-800));
   const events = output
     .trim()
@@ -89,6 +95,7 @@ export async function verifyAdmission(home, { admitted, reject = false, resume =
     const body = JSON.parse(raw);
     v1 ??= body.tools.some(tool => tool.name === 'multi_agent_v1');
     const primary = v1 ? !body.input.some(item => item.role === 'user' && JSON.stringify(item.content).includes('empty fixture')) : body.tools.some(tool => tool.name === 'collaboration');
+    if (process.env.HIVE_MIND_ADMISSION_TRACE === '1') process.stderr.write('Probe request ' + n + ' primary=' + primary + ' sent=' + sent + ' prior receipts=' + receipts.size + '\n');
     if (primary) {
       for (const input of body.input) if (input.type === 'function_call_output') receipts.set(input.call_id, input.output);
     }

@@ -33,6 +33,8 @@ export const ciProbes = new Set([
   'experiments/issue-4271/start-command-list.mjs',
   'experiments/issue-4289/start-command-terminal-evidence.mjs',
   'experiments/issue-4311-local-deploy.sh',
+  'experiments/issue-4452-admission.mjs',
+  'experiments/issue-4452-codex-runtime.mjs',
   'experiments/issue-4452-container.mjs',
   'experiments/issue-4452-handover.mjs',
   'experiments/issue-4452-launch.mjs',
@@ -61,5 +63,6 @@ export const ciProbes = new Set([
   'experiments/issue-4461/upstream-signals.mjs',
   'experiments/issue-4461/verify-package.py',
   'experiments/issue-4466/bounded-stream.mjs',
+  'experiments/issue-4466/docker-admission.mjs',
   'experiments/issue-4466/docker-inspect.mjs',
 ]);

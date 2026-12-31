@@ -493,6 +493,16 @@
     "reason": "Validate local deploy and agent config repair in the image using a disposable root. Any failed assertion stops the verification job.",
     "test": "tests/hive-manager-4311.test.mjs"
   },
+  "experiments/issue-4452-admission.mjs": {
+    "digest": "f1f2893205b544fc4636d410",
+    "reason": "Bound the stock admission replay with loopback stubs and require process exits, per-call outcomes and parent activity. Opt-in tracing lists event types and counts only.",
+    "test": "tests/issue-4452-codex-agents.test.mjs"
+  },
+  "experiments/issue-4452-codex-runtime.mjs": {
+    "digest": "7a3dc2499be501f0af4f2506",
+    "reason": "Read the isolated runtime configuration using the unmodified app server and stop the process group on malformed or missing receipts.",
+    "test": "tests/issue-4452-codex-agents.test.mjs"
+  },
   "experiments/issue-4452-container.mjs": {
     "digest": "fe062d14084756b3feb29df1",
     "reason": "Inspect the actual handover container. Verify controller identity after replacement and preserve the earlier session on uncertain state.",
@@ -632,6 +642,11 @@
     "digest": "9b8bc4156946e22e52783b1e",
     "reason": "Fixed-size output with backpressure, small child heaps and an intentional nonzero exit. Keep only byte and exit counts. Stream only synthetic bytes through gzip with backpressure and a private exclusive destination.",
     "test": "tests/log-evidence-4466.test.mjs"
+  },
+  "experiments/issue-4466/docker-admission.mjs": {
+    "digest": "37b5989b846101a1d4d78022",
+    "reason": "Verify the real scheduler under the disposable launcher. Check fresh and resumed settings, lowered and missing policy, admission, refusal and reuse without private account state.",
+    "test": "tests/issue-4452-codex-agents.test.mjs"
   },
   "experiments/issue-4466/docker-inspect.mjs": {
     "digest": "1a40776a7b077503148805bc",
@@ -1020,7 +1035,7 @@
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "scripts/lib/ci-probes.mjs": {
-    "digest": "b7610d88fcfb5f0f357b6620",
+    "digest": "38ab27adb926d419d9d02615",
     "reason": "Keep tracked CI executables and their helpers in the review and change detection paths. Reject new workflow and script references absent from the list.",
     "test": "tests/issue-4461-inventory.test.mjs"
   },

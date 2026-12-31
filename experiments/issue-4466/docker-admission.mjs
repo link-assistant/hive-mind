@@ -59,3 +59,28 @@ for (const recovery of [false, true]) {
   }
 }
 console.log('Docker stock worker verified 256 after projection and regeneration, including resume');
+
+// Use only the synthetic config copied into this disposable worker.
+// Keep the same history authority across all three policy changes.
+const projected = join(baseCodexHome, 'config.toml');
+const backup = await readFile(projected, 'utf8');
+assert.equal(parse(backup).agents[key], 256);
+try {
+  for (const limit of [2, 256]) {
+    await writeFile(projected, stringify({ features: { multi_agent_v2: true }, agents: { ...(limit === 2 && { max_threads: 2 }), custom: { config_file: 'private-role.toml' } } }));
+    const task = await preflight(true);
+    try {
+      assert.equal(task.codexHome, join(baseCodexHome, '.hive-mind-execution'));
+      assert.deepEqual(task.agentLimit, { limit, source: limit === 2 ? 'operator' : 'default' });
+      const scoped = parse(await readFile(join(task.codexHome, 'config.toml'), 'utf8'));
+      assert.deepEqual({ ...scoped.agents }, { [key]: limit });
+      assert.deepEqual(await inspectRuntime(task.codexHome, process.env.HIVE_MIND_CODEX_BINARY), { limit, v2: undefined });
+      if (limit === 2) await verifyAdmission(task.codexHome, { admitted: 2, reject: true, docker: true });
+    } finally {
+      await task.dispose();
+    }
+  }
+} finally {
+  await writeFile(projected, backup);
+}
+console.log('Same worker admitted two under the legacy override, refused the third, reused a slot and restored the default in a clean profile.');

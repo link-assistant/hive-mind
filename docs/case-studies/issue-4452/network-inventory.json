@@ -88,7 +88,7 @@
   "scripts/lib/capability-lifecycle-state.mjs": "253235d2b3617554 agent=5 dependency=3 http=1 identity=1 manager=2",
   "scripts/lib/changeset-file.mjs": "3a5f978d2106187b dependency=2",
   "scripts/lib/check-package-manager.mjs": "10eec0a2d8fda8d8 package=5",
-  "scripts/lib/ci-probes.mjs": "d98c28453c811452 agent=3 bot=1 http=2 identity=2 image=3 manager=2",
+  "scripts/lib/ci-probes.mjs": "72e186cfba340ca2 agent=3 bot=1 http=2 identity=2 image=4 manager=2",
   "scripts/lib/create-manifest-list.mjs": "25d1675241b462f8 dependency=2 image=6 process=3",
   "scripts/lib/docker-pr-daemon-ready.mjs": "a335f3398f352946 dependency=1 image=7 process=2",
   "scripts/lib/helm-release.mjs": "8a08c0e75d3b949c bot=1 dependency=3 git=3 hosting=4 http=5 image=4 manager=3 process=4",

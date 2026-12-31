@@ -5,7 +5,7 @@
  * could not run, not because repository code failed.
  */
 
-const EXTERNAL_REVIEW_SERVICE_PATTERNS = [/coderabbit/i, /code\s*rabbit/i];
+const REVIEW_SERVICE = /^code\s*rabbit(?:ai)?(?:\[bot\])?(?:$|[ /:-])/i;
 
 const EXTERNAL_REVIEW_LIMIT_PATTERNS = [/insufficient\s+(?:review\s+)?credits?/i, /review\s+limit\s+reached/i, /rate\s+limit(?:ed|s)?/i, /run\s+out\s+of\s+usage\s+credits?/i, /out\s+of\s+usage\s+credits?/i, /usage\s+credits?\s+(?:exhausted|reached|insufficient)/i, /insufficient\s+(?:balance|limits?)/i, /no\s+(?:credits?|balance)\s+(?:left|remaining)/i];
 
@@ -17,7 +17,7 @@ const checkText = check => {
 export const isExternalReviewLimitCheck = check => {
   const text = checkText(check);
   if (!text) return false;
-  return EXTERNAL_REVIEW_SERVICE_PATTERNS.some(pattern => pattern.test(text)) && EXTERNAL_REVIEW_LIMIT_PATTERNS.some(pattern => pattern.test(text));
+  return REVIEW_SERVICE.test(check.provider || check.app?.slug || check.context || check.name || '') && EXTERNAL_REVIEW_LIMIT_PATTERNS.some(pattern => pattern.test(text));
 };
 
 export const splitExternalReviewLimitChecks = checks => {

@@ -3786,6 +3786,11 @@
     "reason": "Session recovery accepts merge only for a matching host, repository and pull number with complete head and consistent timestamp. Read retries are routed by target. Invalid or denied responses remain unknown with bounded sanitized verbose diagnostics.",
     "test": "tests/issue-4461-pull-state.test.mjs"
   },
+  "src/lib/github/pulls/pull-request-changes.mjs": {
+    "digest": "071ab6ca2d7898aa558f7d52",
+    "reason": "The GitHub diff reader never treats a signaled or incomplete reply as a measured empty PR. A partial hunk allows one REST recovery, retaining diagnostics. Count blank and signed changes inside hunks while excluding headers and solver scaffolding.",
+    "test": "tests/issue-4452-ci.test.mjs"
+  },
   "src/lib/github/pulls/session-own-pr.mjs": {
     "digest": "7caccf45298183a1e0596a5e",
     "reason": "Scope linked reads to the session host and reject foreign or mismatched numbers even on a matching branch. Log fallbacks consume delimited URL tokens and discard unsafe IDs.",
@@ -3820,6 +3825,11 @@
     "digest": "c380b96fb13964a3254476a7",
     "reason": "Keep a bounded tail on truncated capture, publish counters only and preserve interrupted destinations before the next transfer. Propagate cancellation across rate waits.",
     "test": "tests/issue-4461-checkout.test.mjs"
+  },
+  "src/lib/github/repositories/contributing-guidelines.mjs": {
+    "digest": "2f4f02142e366d1d7455e885",
+    "reason": "Optional contributing documents can be absent or unreadable. Try conventional paths and README, ignoring interrupted content and retaining a link when decoding fails. Approval queries require the full head, complete matching Actions pages and a confirmed command. Surface errors separately from an empty list.",
+    "test": "tests/issue-4452-ci.test.mjs"
   },
   "src/lib/github/repositories/fork-access.mjs": {
     "digest": "80560f50dccd3663e52532ad",
@@ -3861,6 +3871,11 @@
     "digest": "2bbe03782917806d154a57bf",
     "reason": "Evaluate only explicit user roles. Missing grants and installation tokens stay unknown until the provider checks the real write. Never disclose a token or infer a fork from its role flags.",
     "test": "tests/installation-token-access-2324.test.mjs"
+  },
+  "src/lib/github/reviews/external-review-limit.mjs": {
+    "digest": "90ab870c1e7782bafabede45",
+    "reason": "Only classify provider or status identities belonging to CodeRabbit with explicit quota evidence. Keep unrelated job failures actionable even if their text quotes a limit. No mutations occur here.",
+    "test": "tests/issue-4452-ci.test.mjs"
   },
   "src/lib/github/reviews/review-bots-options.mjs": {
     "digest": "60a3fe8eed6a5ea81b3a28b5",

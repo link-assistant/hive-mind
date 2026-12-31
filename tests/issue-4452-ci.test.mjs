@@ -192,3 +192,33 @@ test('approval checks require Actions and the evaluated head, even if a status c
     assert.equal(result.blocker, null);
   }
 });
+
+import { isExternalReviewLimitCheck } from '../src/lib/github/reviews/external-review-limit.mjs';
+import { checkWorkflowApprovalStatus } from '../src/lib/github/repositories/contributing-guidelines.mjs';
+
+test('a failing job quoting a CodeRabbit credit message remains actionable', () => {
+  const description = 'CodeRabbit review limit reached';
+  assert.equal(isExternalReviewLimitCheck({ name: 'lint', description }), false);
+  assert.equal(isExternalReviewLimitCheck({ provider: 'github-actions', name: 'CodeRabbit', description }), false);
+  assert.equal(isExternalReviewLimitCheck({ provider: 'coderabbitai', name: 'Review', description }), true);
+});
+
+test('approval checks reject missing and stale head evidence', async () => {
+  const sha = 'a'.repeat(40);
+  for (const [head, list] of [
+    ['oops', []],
+    [sha, null],
+    [sha, [{ head_sha: 'b'.repeat(40), status: 'action_required', name: 'CI' }]],
+  ]) {
+    const status = await checkWorkflowApprovalStatus('o', 'r', { sha: head, listRuns: async () => list });
+    assert.ok(status.error);
+    assert.equal(status.hasApprovalRequired, false);
+  }
+});
+
+test('a signaled zero exit cannot certify an empty diff, and blank and signed lines count inside hunks', async () => {
+  const probe = reply => getPullRequestChangeStats({ owner: 'o', repo: 'r', prNumber: 1, $: () => async () => ({ code: 0, ...reply }) });
+  assert.equal((await probe({ signal: 'SIGTERM', stdout: '' })).measured, false);
+  const result = await probe({ stdout: 'diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1,2 +1,2 @@\n-\n---value\n+\n+++value\n' });
+  assert.deepEqual([result.additions, result.deletions], [2, 2]);
+});

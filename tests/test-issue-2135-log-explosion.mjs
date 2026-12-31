@@ -152,7 +152,7 @@ test('contributing guidelines are read from the result, not from a chained .raw(
     .filter(line => !/^\s*(\/\/|\*|\/\*)/.test(line))
     .join('\n');
   assert.ok(!code.includes('.raw()'), 'no .raw() is called on the retry-wrapped $');
-  assert.ok(source.includes('checkResult.code === 0'), 'the exit code is read from the command-stream result');
+  assert.ok(source.includes('confirmedCommand(checkResult)'), 'the exit code is read from the command-stream result');
 });
 
 // --- 3. a signalled child is reported as signalled ---------------------------

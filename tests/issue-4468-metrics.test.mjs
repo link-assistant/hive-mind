@@ -2,12 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { credentials } from '../experiments/issue-4468-certificates.mjs';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { metricsServer, privateAddress, requestMetrics, settings, validateSample } from '../src/host-metrics/network.mjs';
+import { metricsServer, privateAddress, requestMetrics, validateSample } from '../src/host-metrics/network.mjs';
 import { definition } from '../src/host-metrics/manage.mjs';
 import { filesystems, gpuCounters, sample } from '../src/host-metrics/sample.mjs';
 
@@ -36,19 +35,7 @@ test('deny public and wildcard binds, stale data and unsafe service paths', () =
 test('mutual TLS, pinned identity, bounded history and reconnect', { timeout: 30000 }, async t => {
   const cwd = await mkdtemp(join(tmpdir(), 'metrics-'));
   t.after(() => rm(cwd, { recursive: true, force: true }));
-  const openssl = (...args) => promisify(execFile)('openssl', args, { cwd });
-  await writeFile(join(cwd, 'ca.cnf'), '[req]\ndistinguished_name=dn\nx509_extensions=ca\n[dn]\n[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n');
-  await openssl('req', '-config', 'ca.cnf', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-keyout', 'ca.key', '-out', 'ca.crt', '-subj', '/CN=test-ca', '-days', '1', '-sha256');
-  await writeFile(join(cwd, 'san'), 'authorityKeyIdentifier=keyid:always\nsubjectKeyIdentifier=hash\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nsubjectAltName=IP:127.0.0.1\n');
-  for (const role of ['server', 'client']) {
-    await writeFile(join(cwd, role + '.json'), JSON.stringify({ host: 'expected' }));
-    await openssl('req', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-keyout', role + '.key', '-out', role + '.csr', '-subj', '/CN=' + role);
-    await chmod(join(cwd, role + '.key'), 0o600);
-    await openssl('x509', '-req', '-in', role + '.csr', '-CA', 'ca.crt', '-CAkey', 'ca.key', '-CAcreateserial', '-out', role + '.crt', '-days', '1', '-extfile', 'san', '-sha256');
-    await openssl('verify', '-CAfile', 'ca.crt', role + '.crt');
-  }
-  const client = await settings(cwd, 'client');
-  const config = await settings(cwd, 'server');
+  const { client, config } = await credentials(cwd);
   const server = metricsServer(config, async ({ host }, sequence) => ({ host, sequence, version: 1, scope: 'host', volumes: [], timestamp: Date.now() }));
   t.after(() => server.close());
   server.listen(0, '127.0.0.1');

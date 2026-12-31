@@ -154,6 +154,7 @@ test('clone EOF leaves destination verification and transfer retries to the chec
     progress: {},
     log: async text => messages.push(text),
   });
+  // github-retry-ok: Exercise the production retry wrapper against a single synthetic EOF.
   assert.equal((await transfer.clone`gh repo clone ${'one/two'} ${'local'} -- --progress 2>&1`).code, 1);
   assert.equal(calls, 1);
   assert.doesNotMatch(messages.join('\n'), /uncertain response|possible write/);

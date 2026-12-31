@@ -1,3 +1,4 @@
+import { parentThread, inspectCodexParents } from './codex-agents.mjs';
 import { reconnectCoverage } from '../../../recovery/event-index.mjs';
 import { readDecision } from '../../../recovery/terminal.mjs';
 import { correlatedEvents } from './correlated-events.mjs';
@@ -95,12 +96,20 @@ export function readSelectedAttempt(task, attempts, attempt, maxBytes) {
   return readAttemptEvidence(task.logPath, start, end, maxBytes);
 }
 
-export async function attemptEvidence(task, attempts, attempt, maxBytes) {
+export async function attemptEvidence(task, attempts, attempt, maxBytes, collect = false) {
   const excerpt = await readSelectedAttempt(task, attempts, attempt, maxBytes);
   const context = taskLink(task.url || task.issueUrl || task.prUrl);
   const links = context && excerpt.available ? discoverTaskLinks(excerpt.text, context) : {};
   const decision = await readDecision({ ...attempt, prUrl: attempt.prUrl || task.prUrl, issueUrl: attempt.issueUrl || task.issueUrl, url: attempt.url || task.url });
   const result = { ...summarizeTaskEvidence(excerpt, { ...attempt, solveDecision: decision }), ...links };
+  if (collect && excerpt.available) {
+    const parents = [...(excerpt.prefixParents || []), ...excerpt.text.split('\n').map(parentThread).filter(Boolean)];
+    if (result.codexAgentLimit || parents.length) {
+      const policy = result.codexAgentLimit;
+      const scope = result.codexAgentScope;
+      result.codexAgents = { configured: policy?.limit ?? null, source: policy?.source ?? 'unknown', forwarded: scope?.forwarded ?? null, forwardedV2Total: scope?.forwardedV2Total ?? null, executionHome: scope?.executionHome ?? 'unknown', forwardingConflict: policy && (scope?.forwarded || scope?.forwardedV2Total) ? Boolean((scope.forwarded && scope.forwarded !== policy.limit) || (scope.forwardedV2Total && scope.forwardedV2Total - 1 !== policy.v2SpawnLimit)) : null, parents: await inspectCodexParents(parents, policy, { container: attempt.containerName ?? task.containerName ?? task.options?.containerName, live: attempt.status === 'executing' }) };
+    }
+  }
   Object.assign(result, await reconnectCoverage(task, attempt, excerpt, result.reconnects));
   if (decision) {
     result.solveDecision = decision;
@@ -242,6 +251,6 @@ export function inspectTaskWindow(tasks, selection) {
 export async function collectTaskEvidence(tasks, selection) {
   const { task, attempts, entry } = selectAttempt(tasks, selection);
   if (!entry) throw new HiveManagerError('ATTEMPT_NOT_FOUND', 'No recorded attempt has the selected number.');
-  const evidence = await attemptEvidence(task, attempts, entry);
+  const evidence = await attemptEvidence(task, attempts, entry, undefined, true);
   return { id: task.uuid, sessionId: task.sessionId, operation: task.operation, issueUrl: task.issueUrl || evidence.issueUrl, prUrl: task.prUrl || evidence.prUrl, attempt: entry.number, status: entry.status, exitCode: entry.exitCode ?? null, startedAt: timestamp(entry.startedAt), finishedAt: timestamp(entry.endTime ?? entry.finishedAt), controller: await correlatedEvents(task, entry), evidence };
 }

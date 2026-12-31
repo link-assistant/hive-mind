@@ -19,6 +19,7 @@ const docker = async args => (await run('docker', args)).stdout.trim();
 const fixture = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-git-config-smoke-'));
 const appFolder = path.join(fixture, 'start');
 const image = `hive-git-config-smoke:${randomUUID()}`;
+const workerImage = 'hive-codex-worker:' + randomUUID();
 const containers = [];
 const detachedSessions = new Set();
 const config = name => `[user]\n  name = ${name}\n  email = task@example.invalid\n`;
@@ -141,6 +142,42 @@ RUN git config --global user.name stale-image-account`
     assert.match(output, /task-git-config-ok/u);
   }
 
+  if (process.env.HIVE_MIND_CODEX_BINARY) {
+    // Copy only the pinned binary and the files required for offline
+    // preflight. No operator directories or test credentials in the image.
+    const context = path.join(fixture, 'build');
+    await fs.mkdir(context);
+    await fs.copyFile(process.env.HIVE_MIND_CODEX_BINARY, path.join(context, 'codex'));
+    for (const item of ['src', 'node_modules/smol-toml', 'node_modules/lino-i18n', 'node_modules/intl-messageformat', 'node_modules/@formatjs', 'experiments/issue-4452-codex-runtime.mjs', 'experiments/issue-4452-admission.mjs', 'experiments/issue-4466/docker-admission.mjs']) {
+      await fs.cp(item, path.join(context, 'app', item), { recursive: true });
+    }
+    await fs.writeFile(
+      path.join(context, 'Dockerfile'),
+      `FROM node:24-bookworm
+RUN userdel node && useradd -m -u ${process.getuid() || 1001} -d /home/box box
+COPY --chmod=0755 codex /usr/local/bin/codex
+COPY app /opt/probe
+ENV HOME=/home/box HIVE_MIND_CODEX_BINARY=/usr/local/bin/codex
+WORKDIR /home/box
+USER box`
+    );
+    await docker(['build', '--quiet', '--tag', workerImage, context]);
+    const homeDir = await makeHome('worker');
+    await fs.mkdir(path.join(homeDir, '.codex'), { mode: 0o700 });
+    await fs.writeFile(path.join(homeDir, '.codex', 'auth.json'), '{}', { mode: 0o600 });
+    await fs.writeFile(path.join(homeDir, '.codex', 'config.toml'), 'features.multi_agent_v2=true\n[agents]\nmax_concurrent_threads_per_session=256\n[agents.custom]\nconfig_file="private-role.toml"\n');
+    const sessionId = randomUUID();
+    containers.push(sessionId);
+    const result = await executeWithIsolation('node', ['/opt/probe/experiments/issue-4466/docker-admission.mjs'], { backend: 'docker', tool: 'codex', sessionId, homeDir, env: { PATH: process.env.PATH, HIVE_MIND_DOCKER_ISOLATION_IMAGE: workerImage, [TASK_IMAGE_PULL_POLICY_ENV]: 'never' } });
+    assert.equal(result.success, true, result.error);
+    detachedSessions.add(sessionId);
+    const code = await docker(['wait', sessionId]);
+    const { stdout, stderr } = await run('docker', ['logs', sessionId]);
+    assert.equal(code, '0', stderr.slice(-2000));
+    assert.match(stdout, /Docker stock worker verified 256/);
+    log(stdout.trim());
+  }
+
   const blockedSession = randomUUID();
   containers.push(blockedSession);
   const blocked = await executeWithIsolation('sh', ['-c', 'echo task-ran'], {
@@ -171,6 +208,7 @@ RUN git config --global user.name stale-image-account`
   try {
     await waitForDetachedSessions();
   } finally {
+    if (process.env.HIVE_MIND_CODEX_BINARY) await docker(['image', 'rm', workerImage]).catch(() => {});
     await docker(['image', 'rm', image]).catch(() => {});
     await fs.rm(fixture, { recursive: true, force: true });
   }

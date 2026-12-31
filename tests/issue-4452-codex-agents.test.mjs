@@ -182,3 +182,56 @@ fi
   await new Promise(resolve => setTimeout(resolve, 650));
   await assert.rejects(readFile(join(root, 'plugin-writes')), { code: 'ENOENT' });
 });
+
+test('universal-translator #99 records three real children, no fourth attempt and a later independent OOM', async t => {
+  const { agentActivity, inspectCodexParents } = await import('../src/hive-manager/task/lib/codex-agents.mjs');
+  const id = '01a2c990-7900-7862-9043-14897c5b384c';
+  const edges = [1, 2, 3].map(n => ({ child_thread_id: id.slice(0, -1) + n, status: 'open' }));
+  const sample = agentActivity(id, edges, { limit: 256 }, true);
+  const send = (type, payload, time = '01:10:00') => sample.observe({ type, payload, timestamp: '2026-12-31T' + time + 'Z' });
+  send('session_meta', { id });
+  send('response_item', { type: 'message', role: 'developer', content: [{ text: '<multi_agent_role>\nThere are 4 available concurrency slots, meaning that up to 4 agents can be active at once, including you.\n</multi_agent_role>' }] });
+  const activity = (edge, kind, time) => send('event_msg', { type: 'item_completed', item: { type: 'SubAgentActivity', kind, agent_thread_id: edge.child_thread_id } }, time);
+  for (const edge of edges) {
+    const invoke = { type: 'function_call', name: 'spawn_agent', namespace: 'collaboration', call_id: edge.child_thread_id, arguments: 'private' };
+    send('response_item', invoke);
+    send('response_item', invoke);
+    activity(edge, 'started');
+  }
+  assert.equal(sample.summary().running, 3);
+  for (const edge of edges) activity(edge, 'completed', '01:10:57');
+  for (let n = 0; n < 3; n++) send('event_msg', { type: 'turn_aborted' }, '06:43:39');
+  const result = sample.summary();
+  assert.deepEqual([result.slots, result.observedSpawnLimit, result.attempts, result.accepted, result.refusals, result.open, result.running, result.completed, result.peak], [4, 3, 3, 3, 0, 3, 0, 3, 3]);
+  assert.equal(result.lastEndedAt, '2026-12-31T01:10:57.000Z');
+  assert.match(result.conflicts[0], /restart/);
+  assert.doesNotMatch(JSON.stringify(result), /private|oom/i);
+  sample.truncate();
+  assert.equal(sample.summary().running, null);
+  assert.equal(sample.summary().refusals, null);
+  const { root } = await fixture(t);
+  assert.deepEqual(await inspectCodexParents([id, id], {}, { home: root }), [{ parent: '01a2c990', coverage: 'unknown' }]);
+});
+
+test('collection exposes safe scope and forwarding conflicts without copying paths, nested output or role data', async t => {
+  const { describeAgentScope } = await import('../src/lib/agents/codex/agent-limit-log.mjs');
+  const { collectTaskEvidence } = await import('../src/hive-manager/task/lib/inspection.mjs');
+  const { root } = await fixture(t);
+  const logPath = join(root, 'worker.log');
+  const uuid = '0f707297-2874-44d2-a083-270f24f138a8';
+  const id = '01a2c990-7900-7862-9043-14897c5b384c';
+  const scope = describeAgentScope('/private/.codex/.hive-mind-execution', { HIVE_MIND_CODEX_SPAWN_LIMIT: '2', HIVE_MIND_CODEX_V2_THREAD_LIMIT: '4' });
+  await writeFile(logPath, [scope, describeAgentLimit({ limit: 256, source: 'operator' }), '📌 Session ID: ' + id, 'fixture 📌 Session ID: ' + uuid, ''].join('\n'));
+  const { evidence } = await collectTaskEvidence([{ uuid, logPath, status: 'executed', exitCode: 0 }], { uuid });
+  const info = evidence.codexAgents;
+  assert.equal(info.forwardingConflict, true);
+  assert.equal(info.forwarded, 2);
+  assert.equal(info.configured, 256);
+  assert.equal(info.executionHome, '~/.codex/.hive-mind-execution');
+  assert.equal(info.source, 'operator');
+  assert.deepEqual(
+    info.parents.map(p => p.parent),
+    ['01a2c990']
+  );
+  assert.doesNotMatch(JSON.stringify(info), /private/);
+});

@@ -1,0 +1,49 @@
+// Disposable worker entrypoint. Use only synthetic operator configuration.
+import assert from 'node:assert/strict';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { parse } from 'smol-toml';
+import { runCodexCapabilityPreflight } from '../../src/lib/agents/codex/capability-preflight.mjs';
+import { verifyAdmission } from '../issue-4452-admission.mjs';
+import { inspectRuntime } from '../issue-4452-codex-runtime.mjs';
+
+const baseCodexHome = join(process.env.HOME, '.codex');
+const projectDir = join(process.env.HOME, 'fixture');
+const key = 'max_concurrent_threads_per_session';
+assert.ok(process.env.HIVE_MIND_PARENT_SESSION_ID);
+assert.equal(await readFile(join(baseCodexHome, '.hive-mind-auth/auth.json'), 'utf8'), '{}');
+await mkdir(projectDir);
+const preflight = async recovery =>
+  runCodexCapabilityPreflight({
+    owner: 'owner',
+    repo: 'example',
+    baseCodexHome,
+    projectDir,
+    env: { ...process.env, HIVE_MIND_CODEX_SYSTEM_SKILLS: '1', ...(recovery && { HIVE_MIND_KILL_RECOVERY: '1' }) },
+    // Keep capability discovery offline. Config, mounts, runtime and scheduler are real.
+    runCommand: async ({ args, env }) => {
+      if (args[0] === 'plugin') return { code: 0, stdout: '{"installed":[],"available":[]}' };
+      assert.equal(args[0], 'debug');
+      const dir = join(env.CODEX_HOME, 'skills', '.system');
+      await mkdir(join(dir, 'imagegen'), { recursive: true });
+      await writeFile(join(dir, '.codex-system-skills.marker'), 'system-fixture-v1\n');
+      const file = join(dir, 'imagegen', 'SKILL.md');
+      await writeFile(file, '---\nname: imagegen\n---\n');
+      const text = ['<skills_instructions>', '## Skills', '### Available skills', '- imagegen: Fixture skill. (file: ' + file + ')', '</skills_instructions>'].join('\n');
+      return { code: 0, stdout: JSON.stringify({ text }) };
+    },
+  });
+for (const recovery of [false, true]) {
+  const task = await preflight(recovery);
+  try {
+    assert.equal(task.codexHome, join(baseCodexHome, '.hive-mind-execution'));
+    const text = await readFile(join(task.codexHome, 'config.toml'), 'utf8');
+    assert.doesNotMatch(text, /private-role/);
+    assert.deepEqual({ ...parse(text).agents }, { [key]: 256 });
+    assert.deepEqual(await inspectRuntime(task.codexHome), { limit: 256, v2: undefined });
+    await verifyAdmission(task.codexHome, { admitted: 5, resume: recovery, docker: true });
+  } finally {
+    await task.dispose();
+  }
+}
+console.log('Docker stock worker verified 256 after projection and regeneration, including resume');

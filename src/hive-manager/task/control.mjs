@@ -1,3 +1,4 @@
+import { collectTaskEvidence } from './lib/inspection.mjs';
 import { execFile } from 'node:child_process';
 import { parseArgs, promisify } from 'node:util';
 import { sanitizeCredentialText } from '../../lib/logging/sanitize/credential-sanitization-core.mjs';
@@ -7,7 +8,7 @@ import { requestLaunchStop, stopGraceSeconds } from '../../lib/sessions/stop-req
 import { outputTasks, selectTargets, trackedRecords } from './lib/targets.mjs';
 
 const run = promisify(execFile);
-const usage = 'Usage: hive-manager tasks status|stop SESSION_OR_EXECUTION_UUID_OR_TASK_URL [--output-format json|text|links-notation] [--force | --stop-timeout SECONDS]\nA repository, issue or PR URL selects all matching tasks. Stop affects live tasks only.';
+const usage = 'Usage: hive-manager tasks status|stop SESSION_OR_EXECUTION_UUID_OR_TASK_URL [--collect] [--output-format json|text|links-notation] [--force | --stop-timeout SECONDS]\nA repository, issue or PR URL selects all matching tasks. Stop affects live tasks only.';
 
 // start-command reports a cancelled pending recovery as successful without
 // delivering a signal. Accept one receipt for the requested execution only.
@@ -34,7 +35,7 @@ async function main() {
   const {
     values,
     positionals: [action, target, ...extra],
-  } = parseArgs({ allowPositionals: true, options: { help: { type: 'boolean', short: 'h' }, force: { type: 'boolean' }, 'stop-timeout': { type: 'string' }, 'output-format': { type: 'string', default: 'text' } } });
+  } = parseArgs({ allowPositionals: true, options: { collect: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, force: { type: 'boolean' }, 'stop-timeout': { type: 'string' }, 'output-format': { type: 'string', default: 'text' } } });
   if (values.help) return console.log(usage);
   const format = values['output-format'];
   if (!target || extra.length || !['json', 'links-notation', 'text'].includes(format) || !['stop', 'status'].includes(action) || (values['stop-timeout'] !== undefined && !/^\d+$/.test(values['stop-timeout']))) throw new Error(usage);
@@ -43,7 +44,15 @@ async function main() {
   const grace = values.force ? 0 : stopGraceSeconds(values['stop-timeout']);
   const args = action === 'stop' ? ['--stop-timeout', String(grace)] : ['--output-format', format];
   const options = { timeout: (grace + 5) * 1000, killSignal: 'SIGKILL', maxBuffer: 8 * 1024 * 1024 };
-  const matches = selectTargets(await trackedRecords(), target);
+  if (values.collect && action !== 'status') throw new Error(usage);
+  const tasks = await trackedRecords({ report: values.collect });
+  const matches = selectTargets(tasks, target);
+  if (values.collect) {
+    if (!matches.length || (!url && matches.length !== 1)) throw new Error('Specify a tracked execution UUID.');
+    const results = [];
+    for (const task of matches) results.push(await collectTaskEvidence(tasks, { uuid: task.uuid }));
+    return outputTasks(url ? results : results[0], format);
+  }
   if (!url && matches.length > 1) throw new Error('Multiple executions match. Specify an unambiguous execution UUID.');
   if (!matches.length && !url) {
     // Preserve start-command aliases and records outside the current list.

@@ -1,8 +1,9 @@
+import { parentThread } from './codex-agents.mjs';
 import { actionObservations } from './action-evidence.mjs';
 import { reconnectEvent, reconnectMessage } from '../../../recovery/event-index.mjs';
 import { checkoutPhases } from '../../../lib/cli/solve/checkout-progress.mjs';
 import { latestWorker } from '../../../lib/sessions/worker-progress.mjs';
-import { readAgentLimit } from '../../../lib/agents/codex/agent-limit-log.mjs';
+import { readAgentLimit, readAgentScope } from '../../../lib/agents/codex/agent-limit-log.mjs';
 import { sessionEvidence } from './session-evidence.mjs';
 import { providerObservations } from './worker-observations.mjs';
 import { stopCode } from '../../../lib/sessions/stop-outcome.mjs';
@@ -32,17 +33,23 @@ export async function readAttemptEvidence(file, start, end, maxBytes = evidenceB
     const text = offset === start ? excerpt : firstNewline < 0 ? '' : excerpt.slice(firstNewline + 1);
     // A long attempt can push preflight outside the log tail. Extract only
     // typed configuration from the prefix, never failure markers or raw text.
-    let initialLimit;
+    let initialLimit, initialScope;
+    const prefixParents = [];
     if (offset > start) {
       const prefix = Buffer.alloc(Math.min(128 * 1024, stop - start));
       const read = await handle.read(prefix, 0, prefix.length, start);
-      for (const line of prefix.toString('utf8', 0, read.bytesRead).split('\n').slice(0, -1)) initialLimit = readAgentLimit(stripSessionLogPrefix(line)) ?? initialLimit;
+      for (const line of prefix.toString('utf8', 0, read.bytesRead).split('\n').slice(0, -1)) {
+        initialLimit = readAgentLimit(stripSessionLogPrefix(line)) ?? initialLimit;
+        initialScope = readAgentScope(stripSessionLogPrefix(line)) ?? initialScope;
+        const id = parentThread(line);
+        if (id) prefixParents.push(id);
+      }
     }
     const short = Number.isFinite(end) && end > info.size;
     const unterminated = buffer.at(-1) !== 10;
     const from = offset === start ? offset : firstNewline < 0 ? stop : offset + buffer.indexOf(10) + 1;
     const bounds = { from, to: stop, partial: offset > start || short || unterminated, short, unterminated, file: info.dev + '/' + info.ino };
-    return { available: true, bounded: offset > start || short, bounds, text, ...(initialLimit && { initialLimit }) };
+    return { available: true, bounded: offset > start || short, bounds, text, ...(initialLimit && { initialLimit }), ...(initialScope && { initialScope }), ...(prefixParents.length && { prefixParents }) };
   } catch {
     return { available: false };
   } finally {
@@ -149,7 +156,7 @@ function streamActivity(lines) {
   return { provider: provider.summary(), droppedItems: provider.droppedItems(), turns: Math.max(turns, assistantMessages, reportedTurns), repeatedCommands, reconnects, ...observations, diagnostics: { ...diagnostics, splitEvents, incompleteEvents } };
 }
 
-export function summarizeTaskEvidence({ available, bounded, text = '', initialLimit }, attempt) {
+export function summarizeTaskEvidence({ available, bounded, text = '', initialLimit, initialScope }, attempt) {
   const signature = classifyTaskFailure(attempt, text);
   const launchFailure = persistenceWarning(attempt.exitReason);
   const launch = {};
@@ -170,9 +177,12 @@ export function summarizeTaskEvidence({ available, bounded, text = '', initialLi
   if (attempt.memoryReports) launch.memoryReports = sessionEvidence(attempt).memoryReports;
   if (attempt.stopOutcome) launch.stopOutcome = attempt.stopOutcome;
   if (!available) return { available, signature, ...launch };
+  if (initialScope) launch.codexAgentScope = initialScope;
   if (initialLimit) launch.codexAgentLimit = initialLimit;
   const lines = text.split('\n').map(stripSessionLogPrefix);
   for (const line of lines) {
+    const scope = readAgentScope(line);
+    if (scope) launch.codexAgentScope = scope;
     const limit = readAgentLimit(line);
     if (limit) launch.codexAgentLimit = limit;
   }

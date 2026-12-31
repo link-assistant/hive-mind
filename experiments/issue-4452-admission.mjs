@@ -1,10 +1,12 @@
 // Opt-in Linux test of the installed scheduler. Provide a native executable,
 // using the opt-in environment variable. No credentials or model required.
+import { tierFlags, reasoningFlags } from '../src/lib/agents/codex/cli-flags.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { inspectCodexParents } from '../src/hive-manager/task/lib/codex-agents.mjs';
+import { mkdir, rename, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,15 +15,18 @@ import { stopRuntimeProbe } from '../src/lib/agents/runtime-probe.mjs';
 import { parse, stringify } from 'smol-toml';
 
 const key = 'max_concurrent_threads_per_session';
-export async function runAdmissionProbe(root, args, binary = process.env.HIVE_MIND_CODEX_BINARY) {
+export async function runAdmissionProbe(root, args, binary = process.env.HIVE_MIND_CODEX_BINARY, scopedEnv = {}) {
   const cpu = (await readFile('/proc/self/status', 'utf8')).match(/^Cpus_allowed_list:\s*(\d+)/m)[1];
-  const child = spawn('taskset', ['-c', cpu, 'prlimit', '--core=0', '--as=1073741824', '--stack=4194304', '--', binary, 'exec', '--json', '--skip-git-repo-check', ...args], {
+  const resume = args.includes('resume');
+  const flags = reasoningFlags(true, 'low');
+  const parameters = resume ? [...args.slice(0, -1), ...flags, args.at(-1)] : [...flags, ...args];
+  const child = spawn('taskset', ['-c', cpu, 'prlimit', '--core=0', '--as=1073741824', '--stack=4194304', '--', binary, 'exec', ...tierFlags(true, ['-c', 'service_tier=default'], resume), '--json', '--skip-git-repo-check', ...parameters], {
     // A protocol change can leave the scheduler waiting for a stub.
     timeout: 30000,
     killSignal: 'SIGKILL',
     cwd: root,
     detached: true,
-    env: { GIT_ALLOW_PROTOCOL: 'file', HOME: root, CODEX_HOME: root, PATH: process.env.PATH, TOKIO_WORKER_THREADS: '1', RAYON_NUM_THREADS: '1' },
+    env: { GIT_ALLOW_PROTOCOL: 'file', HOME: root, CODEX_HOME: root, PATH: process.env.PATH, TOKIO_WORKER_THREADS: '1', RAYON_NUM_THREADS: '1', ...scopedEnv },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let output = '';
@@ -54,14 +59,15 @@ export async function runAdmissionProbe(root, args, binary = process.env.HIVE_MI
 // terminal message. Inspect the scheduler's actual replies on the next turn.
 // Hold child responses until the admission decision. Returning immediately
 // releases capacity and can admit a fourth worker under a three-child cap.
-export async function verifyAdmission(home, { admitted, reject = false, resume = false }) {
-  const attempts = admitted + Number(reject);
+export async function verifyAdmission(home, { admitted, reject = false, resume = false, docker = false }) {
+  let attempts = admitted + Number(reject);
   assert.ok(Number.isSafeInteger(admitted) && admitted > 0 && attempts <= 5);
   const source = parse(await readFile(join(home, 'config.toml'), 'utf8'));
   const lower = source.features?.multi_agent_v2?.[key];
   const root = await mkdtemp(join(tmpdir(), 'admission-'));
   const route = '/' + randomUUID();
   const receipts = new Map();
+  let v1;
   let requests = 0;
   let sent = 0;
   let seed = resume;
@@ -76,7 +82,8 @@ export async function verifyAdmission(home, { admitted, reject = false, resume =
       if (raw.length > 2 ** 20) return res.writeHead(413).end();
     }
     const body = JSON.parse(raw);
-    const primary = body.tools.some(tool => tool.name === 'collaboration');
+    v1 ??= body.tools.some(tool => tool.name === 'multi_agent_v1');
+    const primary = v1 ? !body.input.some(item => item.role === 'user' && JSON.stringify(item.content).includes('empty fixture')) : body.tools.some(tool => tool.name === 'collaboration');
     if (primary) {
       for (const input of body.input) if (input.type === 'function_call_output') receipts.set(input.call_id, input.output);
     }
@@ -85,7 +92,7 @@ export async function verifyAdmission(home, { admitted, reject = false, resume =
     if (receipts.size === attempts) release.resolve();
     if (primary && !seed && !receipts.size && sent) return res.writeHead(409).end();
     const invoke = primary && !seed && sent < attempts;
-    const item = invoke ? { type: 'function_call', name: 'spawn_agent', namespace: 'collaboration', call_id: 'mock' + ++sent, id: 'call' + n, arguments: JSON.stringify({ task_name: 'stub' + sent, message: 'empty fixture', fork_turns: 'none' }) } : { type: 'message', id: 'm' + n, role: 'assistant', content: [{ type: 'output_text', text: 'done' }] };
+    const item = invoke ? { type: 'function_call', name: 'spawn_agent', namespace: v1 ? 'multi_agent_v1' : 'collaboration', call_id: 'mock' + ++sent, id: 'call' + n, arguments: JSON.stringify(v1 ? { message: 'empty fixture' } : { task_name: 'stub' + sent, message: 'empty fixture', fork_turns: 'none' }) } : { type: 'message', id: 'm' + n, role: 'assistant', content: [{ type: 'output_text', text: 'done' }] };
     const id = 'r' + n;
     const emit = (type, data) => res.write('event: ' + type + '\ndata: ' + JSON.stringify({ type, ...data }) + '\n\n');
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -109,16 +116,52 @@ export async function verifyAdmission(home, { admitted, reject = false, resume =
       agents: { [key]: source.agents[key] },
       features: { apps: false, plugins: false, remote_plugin: false, multi_agent_v2: lower == null ? true : { enabled: true, [key]: lower } },
     };
-    await writeFile(join(root, 'config.toml'), stringify(config));
+    // In the disposable launch fixture leave the worker's agents and V2
+    // settings untouched. Override only the model transport and plugin access.
+    const options = [];
+    const env = {};
+    if (docker) {
+      assert.equal(home, join(process.env.HOME, '.codex', '.hive-mind-execution'));
+      assert.equal(process.env.CODEX_SQLITE_HOME, join(process.env.HOME, '.codex', '.hive-mind-sqlite'));
+      Object.assign(env, { HOME: process.env.HOME, CODEX_HOME: home, CODEX_SQLITE_HOME: process.env.CODEX_SQLITE_HOME });
+      for (const line of ['model="gpt-5.4"', 'model_provider="fixture"', 'features.apps=false', 'features.plugins=false', 'features.remote_plugin=false', 'check_for_update_on_startup=false', 'sandbox_mode="read-only"', 'mcp_servers={}', ...Object.entries(config.model_providers.fixture).map(([k, v]) => 'model_providers.fixture.' + k + '=' + JSON.stringify(v))]) options.push('-c', line);
+    } else await writeFile(join(root, 'config.toml'), stringify(config));
+    const invoke = args => runAdmissionProbe(root, [...options, ...args], undefined, env);
+    let id;
     if (resume) {
-      const id = await runAdmissionProbe(root, ['seed']);
+      id = await invoke(['seed']);
       assert.ok(id);
       seed = false;
-      assert.equal(await runAdmissionProbe(root, ['resume', id, 'primary']), id);
-    } else await runAdmissionProbe(root, ['primary']);
+      assert.equal(await invoke(['resume', id, 'primary']), id);
+    } else id = await invoke(['primary']);
     assert.equal(receipts.size, attempts);
-    for (let i = 1; i <= admitted; i++) assert.equal(JSON.parse(receipts.get('mock' + i)).task_name, '/root/stub' + i);
+    if (v1) for (const receipt of receipts.values()) assert.match(JSON.parse(receipt).agent_id, /^[a-f0-9-]{36}$/);
+    else for (let i = 1; i <= admitted; i++) assert.equal(JSON.parse(receipts.get('mock' + i)).task_name, '/root/stub' + i);
     if (reject) assert.match(receipts.get('mock' + attempts), /agent thread limit reached/);
+    // Resume the same parent after the held turns end. Closed turns should
+    // release capacity even if SQLite still stores resumable child threads.
+    if (reject && attempts < 5) {
+      attempts++;
+      assert.equal(await invoke(['resume', id, 'again']), id);
+      assert.equal(JSON.parse(receipts.get('mock' + attempts)).task_name, '/root/stub' + attempts);
+    }
+    if (!docker) {
+      const base = join(root, '.codex');
+      const storage = join(base, '.hive-mind-sqlite');
+      await mkdir(storage, { recursive: true });
+      await rename(join(root, 'sessions'), join(base, 'sessions'));
+      for (const suffix of ['', '-wal', '-shm']) {
+        const name = 'state_5.sqlite' + suffix;
+        await rename(join(root, name), join(storage, name)).catch(e => {
+          if (!suffix || e.code !== 'ENOENT') throw e;
+        });
+      }
+    }
+    const [summary] = await inspectCodexParents([id], { limit: source.agents[key], v2SpawnLimit: lower == null ? undefined : lower - 1 }, { home: docker ? env.HOME : root });
+    assert.equal(summary.attempts, attempts, JSON.stringify(summary));
+    if (!v1) assert.equal(summary.refusals, Number(reject));
+    assert.equal(summary.accepted, attempts - Number(reject));
+    assert.equal(summary.observedSpawnLimit, v1 ? null : Math.min(source.agents[key], lower == null ? Infinity : lower - 1), JSON.stringify(summary));
   } finally {
     release.resolve();
     server.close();

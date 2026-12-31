@@ -34,7 +34,7 @@ async function screenIdentity(runScreen, name) {
     if (error.code === 1 && !error.signal && !error.killed && /^No Sockets found /mu.test(error.stdout ?? '')) return null;
     throw error;
   }
-  if (!result?.stdout || result.signal || result.killed || result.error || result.code) throw new Error('Screen lookup failed');
+  if (typeof result?.stdout !== 'string' || !result.stdout.trim() || result.signal || result.killed || result.error || result.code) throw new Error('Screen lookup failed');
   const ids = Array.from(result.stdout.matchAll(/^\s*(\d+\.([^\s]+))\s+/gmu));
   if (!ids.length) throw new Error('Incomplete screen listing');
   const matches = ids.filter(match => match[2] === name);

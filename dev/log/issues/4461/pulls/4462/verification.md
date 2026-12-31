@@ -731,3 +731,7 @@ In tests/release-preflight-2221.test.mjs, return 202 with an upload location, re
 ### Markerless entry points
 
 An import-only wrapper returned null from scan, so changing its target from read to publish escaped review. The new regression failed before the fix. The scanner now records an entry for each otherwise unclassified file, including thin CLI and release wrappers. Added coverage for the Helm helper, commit hook and manager protocol. All 1,189 current files in scope have a decision and a selected test or probe. The 18 inventory tests passed, including the base deletion and literal argument checks. These file reviews do not prove how every possible input traverses a branch.
+
+### December 31 UTC · Monitor output
+
+[Run on 04ce473bc](https://github.com/link-assistant/hive-mind/actions/runs/52874772493/job/163690678873) listed two failures at combined log lines 98888–98890. The Git probe assertion at 80489 was addressed in 6f449a286. Line 83929 also flagged a raw stdout truthiness check in the Telegram top monitor. The default execFile returns text. A fixture with a non-text object exposing matchAll could authorize a stop. The new test reproduced that call. Require nonblank text before looking for the process identity. The stopped target remains available after a failed lookup.

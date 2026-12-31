@@ -5439,8 +5439,8 @@
     "test": "tests/issue-4461-telegram-commands.test.mjs"
   },
   "src/lib/telegram/commands/telegram-top-command.mjs": {
-    "digest": "7b3b9f4e6e970c0b30507ed2",
-    "reason": "The top monitor checks owner and button identity, bounds screen reads, uses exact names and PID-qualified targets, verifies create and quit against the current listing and retains retry state when cleanup fails. Serialize refresh, reject unsafe output files and only advance displayed state on acknowledgement.",
+    "digest": "8dc314db60658b21f7a37107",
+    "reason": "The top monitor checks owner and button identity, bounds screen reads, uses exact names and PID-qualified targets, verifies create and quit against the current listing and retains retry state when cleanup fails. Serialize refresh, reject unsafe output files and only advance displayed state on acknowledgement. Only nonblank text returned by the screen lookup can prove session identity. Missing or non-text output cannot authorize a stop.",
     "test": "tests/issue-4461-monitor-commands.test.mjs"
   },
   "src/lib/telegram/config.mjs": {

@@ -51,3 +51,16 @@ test('unconfirmed screen exit retains a retryable stop target', async t => {
   assert.doesNotMatch((await stop()).join(), /successfully/);
   assert.equal(getActiveTopSessions().has(-19), true);
 });
+
+test('missing, blank and non-text screen listings cannot authorize a stop', async t => {
+  for (const stdout of [undefined, '', '  ', { matchAll: () => [['', '342.top-chat--19', 'top-chat--19']] }]) {
+    const calls = [];
+    const stop = harness(t, async args => {
+      calls.push(args);
+      return { stdout };
+    });
+    assert.doesNotMatch((await stop()).join(), /successfully/);
+    assert.deepEqual(calls, [['-ls']]);
+    assert.equal(getActiveTopSessions().has(-19), true);
+  }
+});

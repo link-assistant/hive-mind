@@ -5620,9 +5620,9 @@
     "test": "tests/issue-4461-attempt-log.test.mjs"
   },
   "src/lib/sessions/monitor/oom.mjs": {
-    "digest": "16607fb99e238e8a8151a2af",
-    "reason": "The monitor distinguishes an observed memory event from termination. Recheck footers, ordinary exit and backend liveness before requesting recovery. A status query clock cannot establish when an OOM victim exited. Retain unknown exit time when no footer or launcher timestamp exists.",
-    "test": "tests/issue-4461-monitor.test.mjs"
+    "digest": "4825fee03bcc85d9f4b43fdb",
+    "reason": "The monitor distinguishes an observed memory event from termination. Recheck footers, ordinary exit and backend liveness before requesting recovery. A status query clock cannot establish when an OOM victim exited. Retain unknown exit time when no footer or launcher timestamp exists. #4468 Warn on verified interruptions before waiting. Do not attribute an earlier child OOM to the exit. Require matching edit receipts.",
+    "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/lib/sessions/monitor/pull-request.mjs": {
     "digest": "5207d6405e47b84596fd1ed6",
@@ -5655,7 +5655,7 @@
     "test": "tests/issue-4466-stop.test.mjs"
   },
   "src/lib/sessions/monitor/terminal-progress.mjs": {
-    "digest": "f7214796e5727f07290a1562",
+    "digest": "6b2ccb07b65a866e0336c14f",
     "reason": " #4468 Warn on verified interruptions before waiting. Do not attribute an earlier child OOM to the exit. Require matching edit receipts.",
     "test": "tests/issue-4468-terminal.test.mjs"
   },

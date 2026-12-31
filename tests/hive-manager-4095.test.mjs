@@ -843,7 +843,7 @@ test('task evidence reports log outcomes and repetitions without emitting privat
   const result = run(['tasks', 'report', '--collect', id]);
   assert.equal(result.status, 0, result.stderr);
   assert.doesNotMatch(result.stdout, /private|run\.log/);
-  assert.deepEqual(JSON.parse(result.stdout).evidence, { available: true, bounded: false, turns: 2, noChanges: true, possibleFalseSuccess: true, retries: 2, reconnects: 1, repeatedCommands: [20], repeatedToolCalls: [], repeatedMessages: [10] });
+  assert.deepEqual(JSON.parse(result.stdout).evidence, { finish: { confidence: 'unknown', endedAt: null, interruption: null, lastActivity: null, outageEnd: null, outageStart: null, recordedAt: null, source: 'unknown', stopRequested: false }, available: true, bounded: false, turns: 2, noChanges: true, possibleFalseSuccess: true, retries: 2, reconnects: 1, repeatedCommands: [20], repeatedToolCalls: [], repeatedMessages: [10] });
 });
 
 test('task list limits recent executions and launch failures in every output format', t => {

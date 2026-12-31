@@ -33,7 +33,7 @@ export async function warnInterruption({ bot, sessionName, sessionInfo: info, st
   const status = { ...statusResult, exitCode: observed.exitCode };
   // Docker's sticky flag may describe a child killed earlier in the same
   // container. Leave that case to the final diagnosis and PR state check.
-  const newOom = status.oomKilled === true && !info.oomEventObservedAt;
+  const newOom = status.oomKilled === true && (!info.oomEventObservedAt || status.oomAtExit === true || observed.warning?.cause === 'out of memory');
   const cause = infrastructureCause(status) || (observed.exitCode === 137 && (hasMainOom(status) || newOom) ? 'out of memory' : null);
   if (!cause) return;
   const notice = (observed.warning ??= { cause, state: 'pending', requestedAt: now() });

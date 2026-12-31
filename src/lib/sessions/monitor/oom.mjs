@@ -98,6 +98,7 @@ async function probeBackendAlive(sessionName, sessionInfo, { verbose, runner, ba
  * @returns {Promise<Object>} Monitor state object
  */
 export async function resolveOomKilledState(sessionName, sessionInfo, statusResult, { verbose, runner, exitFromLog, backendAlive, persistSnapshot } = {}) {
+  const firstAtExit = statusResult?.oomKilled === true && !sessionInfo[OOM_EVENT_OBSERVED_FIELD];
   const logPath = statusResult?.logPath || sessionInfo?.logPath || null;
   let footer = null;
   if (logPath) {
@@ -120,7 +121,7 @@ export async function resolveOomKilledState(sessionName, sessionInfo, statusResu
       running: false,
       exitCode: footerExitCode,
       status: correctedStatus,
-      statusResult: { ...statusResult, status: correctedStatus, exitCode: footerExitCode, endTime: statusResult?.endTime || footer.endTime || null },
+      statusResult: { ...statusResult, ...(firstAtExit && footerExitCode === 137 && { oomAtExit: true }), status: correctedStatus, exitCode: footerExitCode, endTime: statusResult?.endTime || footer.endTime || null },
       oomEventObserved: true,
     };
   }
@@ -173,7 +174,7 @@ export async function resolveOomKilledState(sessionName, sessionInfo, statusResu
     exitCode = statusExitCode;
   }
   const endTime = statusResult?.endTime || footer?.endTime || null;
-  const corrected = { ...statusResult, status: 'oom-killed', exitCode, endTime };
+  const corrected = { ...statusResult, ...(firstAtExit && statusExitCode === 137 && { oomAtExit: true }), status: 'oom-killed', exitCode, endTime };
   markOomEventObserved(sessionInfo, persistSnapshot);
 
   if (verbose) {

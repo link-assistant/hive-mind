@@ -160,3 +160,27 @@ test('a stale rename cannot confirm adoption or discard the source in a shared s
   assert.deepEqual(await Promise.all([pending, newer, stale]), [true, true, false]);
   assert.deepEqual((await store.load()).map(row => row.sessionName).sort(), ['destination', 'live', 'other', 'source']);
 });
+
+test('immediate OOM warning distinguishes a fresh Docker observation from a synthesized status or earlier child event', async () => {
+  const { resolveOomKilledState } = await import('../src/lib/sessions/monitor/oom.mjs');
+  for (const [exitCode, prior, expected] of [
+    [137, false, 1],
+    [undefined, false, 0],
+    [137, true, 0],
+  ]) {
+    const sessionInfo = { sessionId: 'worker', isolationBackend: 'docker', messageId: 2, chatId: 3, ...(prior && { oomEventObservedAt: new Date(1).toISOString() }) };
+    const { statusResult } = await resolveOomKilledState('worker', sessionInfo, { oomKilled: true, exitCode }, { backendAlive: async () => false });
+    recordTerminalObservation(sessionInfo, statusResult, 10).exitCode = 137;
+    const edits = [];
+    const bot = {
+      telegram: {
+        editMessageText: async (chat, id, _, text) => {
+          edits.push(text);
+          return { chat: { id: chat }, message_id: id, text };
+        },
+      },
+    };
+    await warnInterruption({ bot, sessionName: 'worker', sessionInfo, statusResult, now: () => 35, persist: () => {}, logEvent: () => {} });
+    assert.equal(edits.length, expected);
+  }
+});

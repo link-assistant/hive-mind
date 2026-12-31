@@ -110,6 +110,7 @@ test('already absent and successfully deleted branches leave no cleanup errors',
 test('the production integration passes with policy retention and saves its cleanup evidence', { timeout: 5000 }, () => {
   const report = integrationProbe('policy');
   assert.equal(report.error, undefined);
+  assert.deepEqual(report.feedbackReport, { exit: 0, newComments: 2 });
   assert.deepEqual(report.cleanupReport.errors, []);
   assert.equal(report.cleanupReport.retainedBranches.length, 2);
   assert.equal(report.cleanupReport.resources.pullRequestNumber, 2);
@@ -119,7 +120,8 @@ test('the production integration passes with policy retention and saves its clea
 test('policy retention cannot hide a failed integration assertion', { timeout: 5000 }, () => {
   const report = integrationProbe('prompt-failure');
   assert.match(report.error, /Feedback integration failed/);
-  assert.match(report.cause, /New comments/);
+  assert.match(report.cause, /Unexpected feedback count/);
+  assert.deepEqual(report.feedbackReport, { exit: 0, newComments: 1 });
   assert.equal(report.cleanupReport.retainedBranches.length, 2);
   assert.ok(report.cleanupReport.testError);
 });

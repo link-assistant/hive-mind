@@ -1,7 +1,8 @@
+import { taskFiles, diskActivity } from './files.mjs';
 import { recoveryOrder } from './recovery.mjs';
 import { performance } from 'node:perf_hooks';
 import { dirname } from 'node:path';
-import { tmpdir } from 'node:os';
+import { tmpdir, homedir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { inContainer, memoryProbe, probes, snapshotPath } from '../lib/resources/resource-probes.mjs';
 import { snapshotMetric } from '../lib/resources/resource-scope.mjs';
@@ -14,10 +15,10 @@ import { change, workingSets } from './docker.mjs';
 
 export async function measure() {
   const local = inContainer ? 'vm' : 'native';
-  const paths = { root: '/', temporary: tmpdir(), state: dirname(snapshotPath) };
+  const paths = { root: '/', temporary: tmpdir(), home: homedir(), state: dirname(snapshotPath) };
   const { volumes, gaps } = await filesystems(paths);
   const rows = [];
-  const add = (id, kind, data, at = Date.now()) => rows.push({ id, kind, at, free: data.availableBytes, total: data.totalBytes, files: data.files, freeFiles: data.freeFiles });
+  const add = (id, kind, data, at = Date.now()) => rows.push({ id, kind, at, roles: data.roles, free: data.availableBytes, total: data.totalBytes, files: data.files, freeFiles: data.freeFiles });
   for (const row of volumes) add(local + '-' + row.id, 'disk', row);
   const io = probes(local, false);
   try {
@@ -83,6 +84,7 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
     const all = sessions();
     const tracked = all.filter(({ sessionInfo: i }) => i.isolationBackend === 'docker' && i.executionUuid && !i.retainedForResume && !i.stopDeliveredAt && !i.recoveryWait && !i.completionNotifiedAt);
     const usage = await stats(tracked.map(({ sessionInfo: i }) => i.observedContainerId).filter(id => /^[a-f0-9]{64}$/.test(id))).catch(() => new Map());
+    const allocated = await taskFiles(tracked);
     const time = clock(),
       at = now();
     if (host !== previousHost || time - previous > 15000) {
@@ -99,11 +101,12 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
       const automatic = info.paused && info.pausedBy === 'capacity' && prior?.action === 'pause' && prior.outcome === 'confirmed';
       const layerAt = Date.parse(info.containerFilesystemLastObservedAt);
       const disk = Number.isFinite(layerAt) && layerAt <= at && at - layerAt <= 360000 ? history.add(containerId + ':disk', time - (at - layerAt), info.containerFilesystemLastBytes) : {};
+      const files = (allocated.get(containerId) || []).map(file => ({ ...file, ...history.add(containerId + ':' + file.role + ':' + file.dev, time, file.bytes) }));
       const memory = history.add(containerId + ':ram', time, usage.get(containerId));
       const growth = {},
         peak = {};
       for (const row of rows) {
-        const resource = row.kind === 'memory' ? memory : disk;
+        const resource = row.kind === 'memory' ? memory : diskActivity(row, disk, files);
         growth[row.id] = automatic ? prior.growth[row.id] : resource.rate;
         peak[row.id] = automatic ? prior.peak[row.id] : resource.peak;
       }

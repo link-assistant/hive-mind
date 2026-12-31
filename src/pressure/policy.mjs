@@ -82,7 +82,7 @@ export function forecast(rows, tasks, { now = Date.now(), config = policy(), hol
       const cost = (growth(task) * config.horizon + (task.peak?.[id] || 0)) / Math.max(1, free - warning - startup - rate * config.horizon - peak);
       rank.set(task.id, Math.max(rank.get(task.id), cost));
     }
-    reports.push({ id, kind, free, at, rate, peak, minutes, threshold, freeFiles, confidence: row.confidence, emergency, predicted, remaining, selected: selected.map(task => task.id) });
+    reports.push({ id, roles: row.roles, kind, free, at, rate, short: row.short, long: row.long, peak, minutes, threshold, freeFiles, confidence: row.confidence, emergency, predicted, remaining, selected: selected.map(task => task.id) });
   }
   const resume = canResume && ready && !pauses.size ? candidates.filter(task => task.scopes.length && task.scopes.every(key => scopes.has(key)) && rank.get(task.id) < 1).sort((a, b) => rank.get(a.id) - rank.get(b.id) || a.since - b.since || a.id.localeCompare(b.id))[0]?.id : undefined;
   return { ready, hold, reports, alerts, pause: [...pauses], resume };

@@ -186,3 +186,25 @@ test('a capacity hold with verified cleanup does not exhaust or reset the retry 
   assert.equal(recordPreparation(item, { ...failure, cleanup: 'unconfirmed' }, true).retry, false);
   assert.equal(recordPreparation({}, failure).history.length, 1);
 });
+
+test('private log and WAL blocks are scoped by device, ignoring aliases and unrelated host paths', async t => {
+  const { mkdir, lstat, writeFile } = await import('node:fs/promises');
+  const { taskFiles, diskActivity } = await import('../src/pressure/files.mjs');
+  const home = await mkdtemp(join(tmpdir(), 'usage-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const logPath = join(home, 'task.log');
+  const dir = join(home, '.codex', '.hive-mind-sqlite-forks', 'example', 'work');
+  await mkdir(dir, { recursive: true });
+  const wal = join(dir, 'history.sqlite-wal');
+  await writeFile(logPath, 'a');
+  await writeFile(wal, 'b');
+  const a = { sessionName: 'example-resume-1', sessionInfo: { observedContainerId: 'a', logPath, tool: 'codex' } };
+  const b = { sessionName: 'other', sessionInfo: { observedContainerId: 'b', logPath } };
+  const files = (await taskFiles([a, b], home)).get('a');
+  const stat = await lstat(wal);
+  assert.deepEqual(files, [{ dev: String(stat.dev), role: 'database', bytes: stat.blocks * 512 }]);
+  const activity = [{ ...files[0], rate: 7 }];
+  assert.equal(diskActivity({ id: 'vm-' + stat.dev, roles: ['root'] }, { rate: 5 }, activity).rate, 12);
+  assert.equal(diskActivity({ id: 'host-2', roles: ['database'] }, { rate: 5 }, activity).rate, 7);
+  assert.equal(diskActivity({ id: 'host-3', roles: ['logs'] }, { rate: 5 }, activity).rate, undefined);
+});

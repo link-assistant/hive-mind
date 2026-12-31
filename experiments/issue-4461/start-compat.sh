@@ -3,7 +3,7 @@
 set -euo pipefail
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
-for version in 0.48.0 1.0.0 1.0.1 1.0.2 1.0.4 1.1.0 1.1.1 1.1.2 1.2.1 1.2.2; do
+for version in 0.48.0 1.0.0 1.0.1 1.0.2 1.0.4 1.1.0 1.1.1 1.1.2 1.2.1 1.2.2 1.2.3; do
   echo "Checking start-command $version"
   prefix="$scratch/$version"
   mkdir "$prefix"

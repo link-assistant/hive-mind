@@ -13,7 +13,7 @@ import { URL, fileURLToPath, pathToFileURL } from 'node:url';
 import { reconcileInstalled } from '../../src/lib/docker/isolation/resume-watchers.mjs';
 
 const pkg = JSON.parse(await readFile(resolve(process.argv[2], 'package.json'), 'utf8'));
-const native = ['1.2.2', '1.2.3'].includes(pkg.version);
+const native = ['1.2.2', '1.2.3', '1.2.4'].includes(pkg.version);
 const load = name => import(pathToFileURL(resolve(process.argv[2], 'src/lib', name + '.js')));
 const { resumeAllExecutions } = await load('execution-resume-all');
 const { buildResumePlan } = await load('execution-resume');

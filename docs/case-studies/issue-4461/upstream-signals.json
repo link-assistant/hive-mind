@@ -7,8 +7,7 @@
     ],
     "issues": [
       [7, "a2d0aeb268824c5fedd2"],
-      [125, "f48584796ba166a75ebe"],
-      [142, "9101c0947bf1af4de3fa"]
+      [125, "f48584796ba166a75ebe"]
     ]
   },
   "Bruce17/safe-compare": {
@@ -102,9 +101,9 @@
   },
   "QwenLM/qwen-code": {
     "releases": [
-      ["v0.35.0", "fa23a9cc7b595ccc6346"],
-      ["v0.34.0-nightly.20261230.e1193db4", "0eacf506613885c18c55"],
-      ["v0.34.1-preview.0", "c4f6629dd40afb88a2fe"]
+      ["v0.35.0-nightly.20261230.f36ce0fa", "54b1b9958a0cabb9fb09"],
+      ["bun-aot-preview-v0.35.0", "b7b1d8c65f1998931284"],
+      ["sdk-typescript-v0.1.65", "6221fb1e219089988669"]
     ],
     "issues": [
       [187, "56f224a33e782eec379e"],
@@ -345,9 +344,9 @@
   },
   "anomalyco/opencode": {
     "releases": [
+      ["cli-rs-v0.1.0-preview.11", "e121b39e5a36e7d50d57"],
       ["v2.7.0", "e4846a70ecd62cf42219"],
-      ["cli-rs-v0.1.0-preview.10", "ac0a38ce28ee52434009"],
-      ["cli-rs-v0.1.0-preview.9", "afb419c5d3a0ce9d20e5"]
+      ["cli-rs-v0.1.0-preview.10", "ac0a38ce28ee52434009"]
     ],
     "issues": [
       [11176, "8456da6ed11ea83a2d88"],
@@ -615,21 +614,21 @@
       [283, "b550ceca72ce40f64b00"],
       [290, "2960339445cbc4839a74"],
       [388, "c56c3389eea55845eaee"],
-      [561, "f4f7c0745bcbce58e2d3"]
+      [663, "9523b0b7d1ecbaeb78bc"]
     ]
   },
   "dotenvx/dotenvx": {
     "releases": [
-      ["nodejs-v3.0.0-rc15", "ed3c9c190cee982c59e1"],
-      ["v3.0.0-rc15", "a6a04150c92eec23738b"],
-      ["nodejs-v3.0.0-rc14", "ed3c9c190cee982c59e1"]
+      ["nodejs-v3.0.0-rc16", "ed3c9c190cee982c59e1"],
+      ["v3.0.0-rc16", "24d6752adeb4a02b87b9"],
+      ["nodejs-v3.0.0-rc15", "ed3c9c190cee982c59e1"]
     ],
     "issues": [
       [1065, "17fc46cefbd863a8ef7a"],
       [596, "d131b831fce7e14c0655"],
       [700, "29a34cbf964bc0d0b818"],
-      [1017, "0ed1a24114208c8b4654"],
-      [995, "b05e5a5dd27123394b26"]
+      [1016, "46b7673c3129989b8277"],
+      [1005, "3ece1e224989207a36fa"]
     ]
   },
   "dougwilson/nodejs-depd": {
@@ -838,7 +837,7 @@
       [176, "a5e71b2997e94c70d1d6"],
       [570, "22702575f46e9d7c6825"],
       [403, "ba033d1a25eb49cbbec9"],
-      [465, "c0aa295cac410e0a58db"]
+      [547, "615c546a23147b4e1386"]
     ]
   },
   "estools/esquery": {
@@ -963,8 +962,8 @@
     ],
     "issues": [
       [8687, "cf6497a89ed1b3bdee93"],
-      [3830, "8c1be25b11df6f9bb3f5"],
-      [8674, "01de1c4acae4e0bd39f3"]
+      [8674, "01de1c4acae4e0bd39f3"],
+      [3830, "d4069d434f05773ec99e"]
     ]
   },
   "garycourt/uri-js": {
@@ -984,11 +983,11 @@
       ["0.37.0", "9728dd4f2a2fa7d7e682"]
     ],
     "issues": [
-      [117, "95e1881245cb4b6bf738"],
       [210, "5c08fc431f4fba1e3833"],
-      [25, "1573cfdace9ded380916"],
-      [24, "54494c7c534a253dc533"],
-      [179, "d7599658c87dbd48911c"]
+      [117, "95e1881245cb4b6bf738"],
+      [318, "39b0f8895adcb9622ef2"],
+      [803, "3697ee6eb9b277bd79db"],
+      [659, "ad03448488baaa6b836c"]
     ]
   },
   "getsentry/sentry-javascript": {
@@ -1022,9 +1021,9 @@
     "issues": [
       [1247, "1840a1347368b1c4f8ab"],
       [1257, "b94cf87822b1852f143d"],
-      [1307, "c37cdd1aa901a5b6da26"],
       [868, "b99fb5e4333bb12a2b0e"],
-      [50, "9a516f775e69d3b7d847"]
+      [1307, "c37cdd1aa901a5b6da26"],
+      [411, "3befe13a97978048a370"]
     ]
   },
   "github/codeql-action": {
@@ -1043,9 +1042,9 @@
   },
   "github/copilot-cli": {
     "releases": [
-      ["v1.0.130-18", "e8bc97a2045b417f40d3"],
-      ["v1.0.130-17", "b10efc15d2697f0c6547"],
-      ["v1.0.130-16", "4dc90ba90ae06d3368ae"]
+      ["v1.0.130-20", "9dd822972d145005b442"],
+      ["v1.0.130-19", "c769fd41b10998b9a8b4"],
+      ["v1.0.130-18", "e8bc97a2045b417f40d3"]
     ],
     "issues": [
       [53, "3f59376c6ee522ee84fc"],
@@ -1095,9 +1094,9 @@
   },
   "google-gemini/gemini-cli": {
     "releases": [
+      ["v0.76.0-nightly.20261230.g4b0312ccb", "e76869a0d8a825dba805"],
       ["v0.76.0-nightly.20261218.gd2cc59adf", "4070a88820d78c2eda57"],
-      ["v0.75.0-preview.1", "e6f6e8a5dd8b7c2f478a"],
-      ["v0.74.1", "b0c4eb42656cc0d8da39"]
+      ["v0.75.0-preview.1", "e6f6e8a5dd8b7c2f478a"]
     ],
     "issues": [
       [3132, "b593f1b5bd8109d11979"],
@@ -1319,7 +1318,7 @@
   },
   "isaacs/minimatch": {
     "releases": [["v11.0.7", "7dd22099104acd263821"]],
-    "issues": []
+    "issues": [[371, "a642f614e8af2fbd7f16"]]
   },
   "isaacs/minipass": {
     "releases": [],
@@ -1392,7 +1391,7 @@
       ["2026-12-18", "207a6011250b17d507ce"],
       ["2026-11-07", "5bc96fc6b46461f3244d"]
     ],
-    "issues": []
+    "issues": [[1825, "c4b3ff2b347ed05b0770"]]
   },
   "jaredwray/hashery": {
     "releases": [
@@ -1496,8 +1495,8 @@
       [39, "89f6f55f79079be250d3"],
       [38, "c6a1057346222cdca5fd"],
       [55, "b571c98a14a9702adc9f"],
-      [53, "c3686991229d2d49dc70"],
-      [60, "80b38643338b7d2ca470"]
+      [67, "36cab0f0ed2851e56b59"],
+      [53, "c3686991229d2d49dc70"]
     ]
   },
   "jsdom/webidl-conversions": {
@@ -1808,15 +1807,14 @@
   },
   "link-assistant/agent-commander": {
     "releases": [
-      ["rust_0.20.0", "3d8d60e9c44ae1fa5a11"],
-      ["js_0.29.0", "7073d4a5a2d2f4d5fc39"],
-      ["rust_0.19.0", "1011fccebf77e604ffb4"]
+      ["js_0.30.0", "67fd887526ebe96d5477"],
+      ["rust_0.21.0", "54e5b118db33ee13b353"],
+      ["rust_0.20.0", "3d8d60e9c44ae1fa5a11"]
     ],
     "issues": [
       [159, "18cfe6913aa038c36d08"],
-      [158, "501a46adf2b22f96981d"],
-      [160, "e4483d8022add8a31c10"],
-      [161, "eb14f86ac13512da47d2"]
+      [161, "eb14f86ac13512da47d2"],
+      [160, "e4483d8022add8a31c10"]
     ]
   },
   "link-assistant/formal-ai": {
@@ -1826,11 +1824,11 @@
       ["v0.359.11", "51aadd875fe1f0e525e3"]
     ],
     "issues": [
-      [1556, "7b6ce284dc6e5975d177"],
-      [1554, "bfded6a566e6e60ccb6d"],
-      [1705, "0f6b8cbab4edacff09bd"],
-      [1194, "1eaea084e01e2019b687"],
-      [1209, "889a4ba7c247df04ffec"]
+      [1706, "7c8096035570b5f4728c"],
+      [453, "1eda07b87188ae094988"],
+      [1713, "8b339655a6572315aaa5"],
+      [557, "03444c63c31902a478e8"],
+      [483, "d457137366db78472d1c"]
     ]
   },
   "link-assistant/router": {
@@ -1840,11 +1838,11 @@
       ["v1.34.0", "2456cb08d1f669dfeda6"]
     ],
     "issues": [
-      [734, "00bd9c1604fb058c8a67"],
-      [731, "efdf2f9d58f1bde5840e"],
-      [733, "fb52cb687a18c132b6c8"],
+      [774, "daba7a3381d9993e3614"],
+      [764, "20932d4e0612b5bb8bc7"],
+      [732, "b4543b31eef8fe4c27f7"],
       [736, "c0492e53d67fdde16789"],
-      [720, "ba6b37d35ac4883ea898"]
+      [733, "fb52cb687a18c132b6c8"]
     ]
   },
   "link-foundation/anygram": {
@@ -1854,10 +1852,10 @@
     ],
     "issues": [
       [13, "748fb25c99569fc1ab37"],
-      [15, "dc8570924284217b89ee"],
       [14, "e3efc215d4a4eb1e10cb"],
+      [16, "801ebf1ea38d031aeacd"],
       [12, "db345c55e4484ef3717f"],
-      [16, "801ebf1ea38d031aeacd"]
+      [15, "4ce03c0a28c2b4fceb14"]
     ]
   },
   "link-foundation/box": {
@@ -1935,11 +1933,11 @@
   },
   "link-foundation/lino-objects-codec": {
     "releases": [
-      ["rust_v1.1.7", "0ce259edf6a00862953f"],
-      ["js_v1.3.5", "578c76be39a7eb839b5a"],
-      ["rust_v1.1.6", "c3a20c7d64257ecd81e4"]
+      ["js_v1.3.6", "988c04c92a7d08ca0b29"],
+      ["rust_v1.1.8", "84289d61d4267bfd45aa"],
+      ["rust_v1.1.7", "0ce259edf6a00862953f"]
     ],
-    "issues": []
+    "issues": [[124, "8d0d202479586ca01bc1"]]
   },
   "link-foundation/lino-rest-api": {
     "releases": [],
@@ -1947,9 +1945,9 @@
   },
   "link-foundation/meta-language": {
     "releases": [
+      ["v3.5.1", "9133a5b16d87393dc88b"],
       ["v3.5.0", "ee06d1ec6d9f2b9ce299"],
-      ["v3.4.0", "57f0c5a5e9877c51a902"],
-      ["v3.3.0", "bf2612825d259a493eb4"]
+      ["v3.4.0", "57f0c5a5e9877c51a902"]
     ],
     "issues": [
       [225, "9d06d9971b2154f8ec04"],
@@ -1969,11 +1967,11 @@
   },
   "link-foundation/start": {
     "releases": [
-      ["rust-v1.3.0", "230c3c5f340ba1fc6538"],
-      ["js-v1.2.1", "31e5281e00e07a4d6000"],
-      ["js-v1.2.0", "fefe56c922678b3500fa"]
+      ["rust-v1.3.4", "8381ea8d0732da8b6e51"],
+      ["js-v1.2.4", "760f7a3a7613d27ef6c9"],
+      ["js-v1.2.3", "962420ea510ac5cf175e"]
     ],
-    "issues": [[313, "691f2b1b7301e70f44e0"]]
+    "issues": []
   },
   "link-foundation/test-anywhere": {
     "releases": [
@@ -2222,9 +2220,9 @@
     "issues": [
       [157, "04870f8db2d6ca308311"],
       [158, "07b8069a0119d8402ca2"],
-      [161, "b75ec691529b1ae58c6d"],
       [166, "f4b4bc892dccfa359b9b"],
-      [167, "69bc462dc599b0cdf850"]
+      [167, "69bc462dc599b0cdf850"],
+      [169, "04349369fff459279665"]
     ]
   },
   "mafintosh/teex": {
@@ -2392,8 +2390,9 @@
     "issues": [
       [441, "53c75943cca966e8d661"],
       [647, "f55e594420a9750deb64"],
+      [796, "6091466a196136c61a6f"],
       [280, "acf9913272c98caca1fc"],
-      [796, "6091466a196136c61a6f"]
+      [824, "8453eb0b9ecd06ab0841"]
     ]
   },
   "nodejs/corepack": {
@@ -2422,9 +2421,9 @@
   },
   "nodejs/node": {
     "releases": [
+      ["v27.0.0-alpha.0.6.0", "f7ca4a8e71fff3066506"],
       ["v27.0.0-alpha.0.5.0", "0b96d068229afe91ab9c"],
-      ["v27.0.0-alpha.0.4.0", "05be748bd5f45093ab50"],
-      ["v26.15.1", "5a9261471bb00684ece6"]
+      ["v27.0.0-alpha.0.4.0", "05be748bd5f45093ab50"]
     ],
     "issues": [
       [37648, "a300a8512d7ca55e3376"],
@@ -2564,7 +2563,7 @@
       ["v4.0.1", "c6cf4c21dd96dbc2dd0d"],
       ["v4.0.0", "51475ca768f0cb4317dc"]
     ],
-    "issues": [[34, "ae6984b15c16ce8d018a"]]
+    "issues": []
   },
   "peggyjs/peggy": {
     "releases": [
@@ -2701,14 +2700,11 @@
   },
   "pnpm/pnpm": {
     "releases": [
-      ["pnpr@0.1.0-alpha.25", "e223897c98c7630b6a12"],
-      ["v12.31.0", "5f1a172ecc2313a1ead5"],
-      ["v12.30.1", "35593d943321367e52d7"]
+      ["v10.34.11", "52a47f03c17369ea9955"],
+      ["v13.0.0-alpha.1", "53c08eb133c8e9ed35e2"],
+      ["v11.29.2", "e8797bebca3f6c70aab5"]
     ],
-    "issues": [
-      [19403, "444bc56f7a98246fae11"],
-      [19452, "9527c5bee1edcf35dd09"]
-    ]
+    "issues": []
   },
   "prebuild/node-gyp-build": {
     "releases": [],
@@ -3100,8 +3096,8 @@
       [17, "65b53ef166759f014937"],
       [13, "26e73d5b6ebe823d1cf2"],
       [27, "afe705edd2769a4e8f03"],
-      [48, "d1caa615685c3cb3e253"],
-      [68, "f4bcdfa1bbd50516e809"]
+      [12, "1bcbd2d90e56a6f88eb5"],
+      [48, "d1caa615685c3cb3e253"]
     ]
   },
   "stefanpenner/get-caller-file": {
@@ -3254,10 +3250,10 @@
     ],
     "issues": [
       [2346, "13cf947d98f7419dbab8"],
-      [2549, "cb25e2e1c94df7509d9a"],
+      [2718, "0830815ad468ebc4bf4b"],
       [2583, "0d39c5fece78b12693b2"],
-      [2645, "b1d24f39286e4482ba7f"],
-      [2603, "0f53d77dc5168289cb4b"]
+      [2549, "cb25e2e1c94df7509d9a"],
+      [2645, "b1d24f39286e4482ba7f"]
     ]
   },
   "toyobayashi/emnapi": {
@@ -3340,7 +3336,7 @@
       [67, "8cdd2cda34d01e9af548"],
       [19, "7da6680cf30b391a0252"],
       [56, "f77c9c0f57de9c41cc45"],
-      [76, "6e88dd6cd6e0c4ec8124"]
+      [69, "34ac9bdff4775d42aaea"]
     ]
   },
   "visionmedia/node-cookie-signature": {
@@ -3406,7 +3402,7 @@
       [229, "21b24509fb58841eb6d1"],
       [165, "7ae3444499711205f632"],
       [170, "fdb5432d13dd87f3d9d4"],
-      [222, "692e7fed223f2cd67c10"]
+      [185, "c8cb170a6e1d448942de"]
     ]
   },
   "wooorm/import-meta-resolve": {
@@ -3447,7 +3443,7 @@
       [5686, "3f206ad6f18fb12f055b"],
       [2668, "fa4b1b2df2f396f31623"],
       [2693, "b358f006b6450b008d8f"],
-      [5823, "5e73382d56d9db3c582f"]
+      [5377, "4a53c037635788413883"]
     ]
   },
   "yargs/cliui": {

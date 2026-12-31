@@ -139,22 +139,22 @@
     "test": "tests/issue-4461-workspace.test.mjs"
   },
   "Dockerfile": {
-    "digest": "f29178a1edd37e401e458d68",
-    "reason": "Pin the stock Qwen release alongside the other image agents. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches.",
+    "digest": "03abcf1c4cde269468b73a10",
+    "reason": "Pin the stock Qwen release alongside the other image agents. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "Dockerfile.dind": {
-    "digest": "239690a183cff3237253f8cf",
+    "digest": "7652a67a93866967f991c35a",
     "upstream": "https://github.com/link-foundation/box/issues/133",
     "affected": "Older box-dind snapshots without PR 134 and standalone containerd PID files",
-    "reason": "Use the reviewed stock Qwen release. Only remove stale daemon PID records before boot, with the separate dind-stale-pid-cleanup-3214 regression. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Delegate the two managed PID files to the installed Box entrypoint when its upstream fix is present. Retain scoped compatibility cleanup for older bases and standalone containerd. Stock 1.2.3 passed the launch, identity and watcher controls without patches.",
+    "reason": "Use the reviewed stock Qwen release. Only remove stale daemon PID records before boot, with the separate dind-stale-pid-cleanup-3214 regression. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Delegate the two managed PID files to the installed Box entrypoint when its upstream fix is present. Retain scoped compatibility cleanup for older bases and standalone containerd. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs",
     "removeWhen": "Retire older custom bases and verify both restart and snapshot recovery for standalone as well as managed records without the wrapper.",
     "fixed": "https://github.com/link-foundation/box/blob/v2.10.7/ubuntu/24.04/dind/dind-entrypoint.sh#L372-L391"
   },
   "Dockerfile.e2e": {
-    "digest": "2d12829c8254c678882c0602",
-    "reason": "Install stock packages across image variants. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Stock 1.2.3 passed the launch, identity and watcher controls without patches.",
+    "digest": "6ad100f4313a8c82fdded7c2",
+    "reason": "Install stock packages across image variants. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry.",
     "test": "tests/upstream-agents.mjs"
   },
   "Dockerfile.formal-ai": {
@@ -168,8 +168,8 @@
     "test": "tests/upstream-agents.mjs"
   },
   "coolify/Dockerfile": {
-    "digest": "0b19696ee730e4d737ce1ea7",
-    "reason": "Check the same reviewed Qwen distribution as standard and DinD. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches.",
+    "digest": "49725cd4f5f7fcfa3268db55",
+    "reason": "Check the same reviewed Qwen distribution as standard and DinD. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "coolify/docker-compose.yml": {
@@ -328,13 +328,13 @@
     "test": "tests/issue-4461-workspace.test.mjs"
   },
   "package-lock.json": {
-    "digest": "bf430ef18fe6d1807c7b5a70",
-    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Reconcile the 8.20.0 loader integrity and registry version against the public release and the pin index. The 0.27.0 Agent Commander registry release removes the conversation tarball. The 0.7.0 codec alias must match the reviewed archive and alias name. Regenerate only the transitive bare-stream lock entry and integrity within the allowed range, checked by dependency freshness. Pin the reviewed Agent Commander 0.28.0 registry archive. Verify distribution integrity and four monitor fixtures on both versions. The 0.29.0 Agent Commander integrity, owner and CLI version match the installed distribution.",
+    "digest": "5613f4450b97e57314692d85",
+    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Reconcile the 8.20.0 loader integrity and registry version against the public release and the pin index. The 0.27.0 Agent Commander registry release removes the conversation tarball. The 0.7.0 codec alias must match the reviewed archive and alias name. Regenerate only the transitive bare-stream lock entry and integrity within the allowed range, checked by dependency freshness. Pin the reviewed Agent Commander 0.28.0 registry archive. Verify distribution integrity and four monitor fixtures on both versions. The 0.29.0 Agent Commander integrity, owner and CLI version match the installed distribution. Commander 0.30.0 separates reasoning events. Verify package integrity and keep process evidence independent of content.",
     "test": "tests/dependency-freshness-3282.test.mjs"
   },
   "package.json": {
-    "digest": "ca5d895ef9a965d9fb13c6e9",
-    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Use the exact 8.20.0 loader with the upstream response deadline fix. Keep both bootstrap URLs and the installed pin synchronized. Use the 0.27.0 Agent Commander release. Retain the supported tools, controller options and host memory instruction tests and reconcile all lock versions against the owner index. Agent Commander 0.28.0 adds CLI engine checks and signal options. Confirm installed CLI version, launcher option handling and process evidence before rollout. 0.29.0 separates session history from activity. Preserve independent checks of live identity before signaling.",
+    "digest": "09e346dec67b32db65e597cf",
+    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Use the exact 8.20.0 loader with the upstream response deadline fix. Keep both bootstrap URLs and the installed pin synchronized. Use the 0.27.0 Agent Commander release. Retain the supported tools, controller options and host memory instruction tests and reconcile all lock versions against the owner index. Agent Commander 0.28.0 adds CLI engine checks and signal options. Confirm installed CLI version, launcher option handling and process evidence before rollout. 0.29.0 separates session history from activity. Preserve independent checks of live identity before signaling. Commander 0.30.0 separates reasoning events. Verify package integrity and keep process evidence independent of content.",
     "test": "tests/issue-4461-dependencies.test.mjs"
   },
   "scripts/build-native-codex.py": {
@@ -1341,10 +1341,10 @@
     "test": "tests/hive-manager-storage-4109.test.mjs"
   },
   "src/hive-manager/task/apply-start-command-fixes.sh": {
-    "digest": "b5f976f0d13c0b6b1534b408",
+    "digest": "ed6a13fe98c4afa4b00d95fe",
     "upstream": "https://github.com/link-foundation/start/issues/313",
     "affected": "0.48.0, 1.0.0–1.0.2, 1.0.4, 1.1.0–1.1.2, 1.2.1",
-    "reason": "Only apply the listed backports on recognized launcher versions. Stock 1.2.2 passes the recovered timestamp probe without patching. Stock 1.2.3 passed the launch, identity and watcher controls without patches.",
+    "reason": "Only apply the listed backports on recognized launcher versions. Stock 1.2.2 passes the recovered timestamp probe without patching. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry.",
     "test": "experiments/issue-4461/start-compat.sh",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
   },
@@ -1429,8 +1429,8 @@
     "test": "tests/hive-manager-storage-4109.test.mjs"
   },
   "src/hive-manager/task/lib/record-repair.mjs": {
-    "digest": "5a3e089163d775e58c3907db",
-    "reason": "Keep launcher record repairs limited to known releases. A new package needs separate version review. Load the execution UUID validator from its dependency-free definition so the image preflight can inspect repair versions before package installation. The 1.2.2 store passed the same observed repair, identity and timestamp probes as the retained fallbacks. Read-only preview shares the bounded deployment store reader. Reject malformed or repeated IDs before inspection and require a running state, attributed command, newer start and matching snapshot before adoption. Stock 1.2.3 passed the launch, identity and watcher controls without patches.",
+    "digest": "8532cb65178292ed9ed45578",
+    "reason": "Keep launcher record repairs limited to known releases. A new package needs separate version review. Load the execution UUID validator from its dependency-free definition so the image preflight can inspect repair versions before package installation. The 1.2.2 store passed the same observed repair, identity and timestamp probes as the retained fallbacks. Read-only preview shares the bounded deployment store reader. Reject malformed or repeated IDs before inspection and require a running state, attributed command, newer start and matching snapshot before adoption. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry.",
     "test": "tests/hive-manager-library-4116.test.mjs"
   },
   "src/hive-manager/task/lib/recovery-command.mjs": {
@@ -2760,8 +2760,8 @@
     "test": "tests/snapshot-cleanup-2889.test.mjs"
   },
   "src/lib/docker/isolation/resume-watchers.mjs": {
-    "digest": "a39fa70b64c07251615815be",
-    "reason": "Probe every stored execution. On Linux check the Docker output and matching pipe reader, attempt timestamp, number and log before suppressing a duplicate watcher. Vanished or inaccessible unrelated descriptors supply no evidence. Reject duplicate input and unknown effects, preserve disabled tracking and older CLI paths. Remove the intervention when link-foundation/start#314 and the duplicate-follower control pass in the supported launcher. Delegate ownership to the pinned 1.2.2 marker and lock. Preserve the pre-1.2.2 interception until those installations retire. Stock 1.2.3 passed the launch, identity and watcher controls without patches.",
+    "digest": "b8d5133e8b2a4c7d95c09ae4",
+    "reason": "Probe every stored execution. On Linux check the Docker output and matching pipe reader, attempt timestamp, number and log before suppressing a duplicate watcher. Vanished or inaccessible unrelated descriptors supply no evidence. Reject duplicate input and unknown effects, preserve disabled tracking and older CLI paths. Remove the intervention when link-foundation/start#314 and the duplicate-follower control pass in the supported launcher. Delegate ownership to the pinned 1.2.2 marker and lock. Preserve the pre-1.2.2 interception until those installations retire. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry.",
     "test": "tests/recovery-4446.test.mjs"
   },
   "src/lib/docker/isolation/resume.mjs": {

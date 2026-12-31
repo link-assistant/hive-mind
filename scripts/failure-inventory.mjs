@@ -79,7 +79,9 @@ export function scan(file, source, report) {
   const counts = {};
   for (const [kind] of entries) counts[kind] = (counts[kind] || 0) + 1;
   return [
-    digest(entries),
+    // Include the operation protected by a catch, not just its handler.
+    // Package release numbers are intentionally excluded from the contract.
+    digest(file.endsWith('package.json') || file.endsWith('package-lock.json') ? entries : source.replaceAll('\r\n', '\n')),
     ...Object.keys(counts)
       .sort()
       .map(key => key + '=' + counts[key]),
@@ -91,13 +93,11 @@ const executable = /(?:\.(?:[cm]?js|[cm]?ts|py|sh|bash|ya?ml|patch|sudoers)|Dock
 // The first inventory can itself arrive in a PR deleting executable paths.
 // Examine the base blob for deletions, renames and edits dropping the last
 // signal. Later reviews already have their original or prior fingerprint.
-export function reviewBaseRemovals(base, actual, original, prior, run = git, touched = new Set()) {
+export function reviewBaseRemovals(base, actual, original, prior, run = git) {
   const expected = { ...original };
   const changed = run('diff', '--no-renames', '--diff-filter=MDT', '--name-only', '-z', base, '--', ...sources);
   for (const file of changed.split('\0')) {
     if (!executable.test(file)) continue;
-    // A changed operation can leave all the old fallback expressions intact.
-    if (actual[file]) touched.add(file);
     if (actual[file] || original[file] || prior[file]) continue;
     const summary = scan(file, run('show', base + ':' + file));
     if (summary) expected[file] = summary;
@@ -144,7 +144,7 @@ export function hasTest(file, source) {
 function testFile(file) {
   return lstatSync(file, { throwIfNoEntry: false })?.isFile() && hasTest(file, read(file));
 }
-export function check(actual, original, reviews, exists = testFile, prior = {}, required = new Set()) {
+export function check(actual, original, reviews, exists = testFile, prior = {}) {
   const problems = [];
   for (const file of new Set([...Object.keys(actual), ...Object.keys(original), ...Object.keys(prior), ...Object.keys(reviews)])) {
     const decision = reviews[file];
@@ -160,7 +160,6 @@ export function check(actual, original, reviews, exists = testFile, prior = {}, 
       problems.push(file + ' requires review of removal');
       continue;
     }
-    if (!required.has(file) && !decision && !prior[file] && entry === original[file] && !entry.includes('workaround=')) continue;
     if (decision?.digest !== entry.split(' ')[0]) {
       problems.push(file + ' requires review');
       continue;
@@ -179,15 +178,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const reviews = JSON.parse(read(decisions));
     let prior = {};
     const problems = [];
-    const required = new Set(process.argv.includes('--strict') ? Object.keys(actual) : []);
     const base = process.env.FAILURE_BASE;
     if (base && !/^0+$/.test(base)) {
       if (!/^[a-f0-9]{40}$/.test(base)) throw new Error('Invalid failure inventory base');
       if (git('ls-tree', base, '--', decisions)) prior = JSON.parse(git('show', base + ':' + decisions));
       if (git('ls-tree', base, '--', baseline) && git('show', base + ':' + baseline) !== read(baseline)) problems.push('Keep the original triage inventory unchanged. Record reviewed changes in decisions.json.');
-      original = reviewBaseRemovals(base, actual, original, prior, git, required);
+      original = reviewBaseRemovals(base, actual, original, prior);
     }
-    problems.push(...check(actual, original, reviews, testFile, prior, required));
+    problems.push(...check(actual, original, reviews, testFile, prior));
     if (problems.length) throw new Error(problems.join('\n'));
     const files = Object.keys(actual);
     const pending = files.filter(file => !reviews[file]).length;

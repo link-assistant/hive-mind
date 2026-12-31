@@ -90,9 +90,11 @@ When an agent version changes, compare the exact registry release and its `dist.
 
 [Qwen Code 0.35.0](https://github.com/QwenLM/qwen-code/releases/tag/v0.35.0) shipped during the December 30 CI run. The npm release retains the `qwen` command and requires Node 22 or later. The image pins Node 26.15.1. The release changes headless flushing and legacy OAuth refresh after sign-out. Keep the adapter's bounded output and cancellation handling and check the installed CLI in all image variants. The five sampled open issue fingerprints were unchanged. The 0.26.1 credential and 0.27.0 ownership probes reproduce historical behavior only.
 
-## Measuring outstanding review
+## Checking review coverage
 
-Run `node scripts/failure-inventory.mjs --strict` to require a decision for every file with a finding. The command currently fails and names each missing review. With `FAILURE_BASE` set to the base commit, the ordinary change check also requires review for edits to previously unreviewed operations even when their catch expressions survive unchanged. A passing change check leaves untouched baseline files outstanding. Neither check can establish that a named test exercises every operation. See tests/issue-4461-inventory.test.mjs for controls.
+Run `node scripts/failure-inventory.mjs` to require a decision for every file with a finding, including unchanged files. The previous `--strict` invocation has the same effect. Each executable file digest covers its full source with normalized line endings. Changing the operation inside a try block therefore invalidates a review even when the catch stays identical. Package manifests and lockfiles use their dependency and execution contracts so a release version bump alone can proceed. With `FAILURE_BASE` set, the gate also compares removed paths and earlier decisions against Git. Keep the original triage inventory unchanged.
+
+A file review records the rationale and links a regression suite. It cannot establish that each path ran or that a live deployment recovered. See `tests/issue-4461-inventory.test.mjs` for gate controls and the verification ledger for the scope of test and deployment evidence.
 
 ## Upstream checks on 2026-12-30
 

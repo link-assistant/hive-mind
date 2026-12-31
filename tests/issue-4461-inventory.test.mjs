@@ -9,7 +9,7 @@ test('changed silent failures need a decision, exact digest and test even when t
   const entry = body => ({ [key]: scan(key, 'try { await work(); } catch (err) {\n' + body + '\n}') });
   const original = entry('throw err;');
   const changed = entry('returnValue = null;');
-  assert.deepEqual(check(original, original, {}), []);
+  assert.deepEqual(check(original, original, {}), [key + ' requires review']);
   assert.match(check(changed, original, {})[0], /requires review/);
   const reviews = { [key]: { digest: changed[key].split(' ')[0], test: 'tests/check.mjs', reason: 'Synthetic control' } };
   assert.match(check(changed, original, reviews, () => false)[0], /missing rationale/);
@@ -158,15 +158,15 @@ test('the lifecycle gate rejects omitted, skipped, pending and duplicate cases d
   }
 });
 
-test('a changed operation requires review even when the catch fingerprint stays identical', async () => {
-  const { reviewBaseRemovals } = await import('../scripts/failure-inventory.mjs');
+test('an old decision cannot approve a different operation with the same catch', () => {
   const file = 'src/probe.mjs';
   const old = { [file]: scan(file, 'try { read(); } catch { returnValue = null; }') };
   const current = { [file]: scan(file, 'try { publish(); } catch { returnValue = null; }') };
-  assert.deepEqual(current, old);
-  const touched = new Set();
-  const expected = reviewBaseRemovals('a'.repeat(40), current, old, {}, () => file + '\0', touched);
-  assert.deepEqual(check(current, expected, {}, undefined, {}, touched), [file + ' requires review']);
+  const reviews = { [file]: { digest: old[file].split(' ')[0], reason: 'Read only probe', test: 'tests/read.mjs' } };
+  assert.deepEqual(
+    check(current, old, reviews, () => true),
+    [file + ' requires review']
+  );
 });
 
 for (const [name, line, message] of [

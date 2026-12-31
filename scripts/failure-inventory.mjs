@@ -75,7 +75,9 @@ export function scan(file, source, report) {
       }
     }
   }
-  if (!entries.length) return null;
+  // Forwarding a launch or writing a release output can fail even if this
+  // file delegates all diagnostics. Keep the entry point under review.
+  if (!entries.length) add(1, 'entry', source);
   const counts = {};
   for (const [kind] of entries) counts[kind] = (counts[kind] || 0) + 1;
   return [
@@ -87,8 +89,8 @@ export function scan(file, source, report) {
       .map(key => key + '=' + counts[key]),
   ].join(' ');
 }
-const sources = ['src', 'scripts', 'coolify', 'helm', '.github', 'eslint-rules', ':(top,glob)*', ':(glob)**/package-lock.json'];
-const executable = /(?:\.(?:[cm]?js|[cm]?ts|py|sh|bash|ya?ml|patch|sudoers)|Dockerfile[^/]*|\/docker|package(?:-lock)?\.json)$/;
+const sources = ['src', 'scripts', 'coolify', 'helm', '.github', '.husky', 'eslint-rules', ':(top,glob)*', ':(glob)**/package-lock.json'];
+const executable = /(?:\.(?:[cm]?js|[cm]?ts|py|sh|bash|ya?ml|patch|sudoers|tpl)|\.husky\/pre-commit|\/maintenance\/controller\.json|Dockerfile[^/]*|\/docker|package(?:-lock)?\.json)$/;
 
 // The first inventory can itself arrive in a PR deleting executable paths.
 // Examine the base blob for deletions, renames and edits dropping the last

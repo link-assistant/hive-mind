@@ -136,14 +136,16 @@ test('the first inventory checks paths already removed from the PR against the G
   assert.ok(calls[0].includes('--no-renames'));
   assert.deepEqual(original, {});
   assert.equal(snapshot[file], scan(file, source));
-  assert.deepEqual(check({}, snapshot, {}), [file + ' requires review of removal']);
+  assert.match(snapshot[noSignals], /entry=1/);
+  assert.deepEqual(check({}, snapshot, {}), [file + ' requires review of removal', noSignals + ' requires review of removal']);
+  const originalFile = { [file]: snapshot[file] };
   const removed = { removed: true, digest: snapshot[file].split(' ')[0], reason: 'Retired old command', test: 'tests/removal.mjs' };
   assert.deepEqual(
-    check({}, snapshot, { [file]: removed }, () => true),
+    check({}, originalFile, { [file]: removed }, () => true),
     []
   );
   assert.deepEqual(
-    check({}, snapshot, { [file]: { ...removed, digest: 'other' } }, () => true),
+    check({}, originalFile, { [file]: { ...removed, digest: 'other' } }, () => true),
     [file + ' requires review']
   );
 });
@@ -211,4 +213,35 @@ test('acceptance ledgers link to existing evidence relative to their own directo
       if (url.protocol === 'file:') assert.ok(existsSync(url), name + ' references missing ' + target);
     }
   }
+});
+
+test('a wrapper without error markers still needs review when its operation changes', () => {
+  const file = 'scripts/dispatch.mjs';
+  const snapshot = text => ({ [file]: scan(file, text) });
+  const original = snapshot("import './read.mjs';");
+  const actual = snapshot("import './publish.mjs';");
+  assert.match(original[file], /entry=1/);
+  const decision = { digest: original[file].split(' ')[0], reason: 'Read operation only', test: 'tests/dispatch.mjs' };
+  assert.deepEqual(
+    check(actual, original, { [file]: decision }, () => true),
+    [file + ' requires review']
+  );
+  assert.deepEqual(
+    check(actual, {}, {}, () => true),
+    [file + ' requires review']
+  );
+});
+
+test('entry helpers preserve literal argv, the default agent and independent placeholder checks', async () => {
+  const { DEFAULT_TOOL } = await import('../src/lib/agents/default-tool.mjs');
+  const { buildShellCommand } = await import('../src/lib/runtime/shell-command.mjs');
+  const { hasPRTitlePlaceholder, hasPRBodyPlaceholder } = await import('../src/lib/github/pulls/placeholder.mjs');
+  assert.equal(DEFAULT_TOOL, 'codex');
+  const args = ['a b', "team's", '$HOME', '', 'line\nbreak'];
+  const command = buildShellCommand('printf', ['%s\\0', ...args]);
+  assert.deepEqual(execFileSync('sh', ['-c', command], { encoding: 'utf8' }).split('\0'), [...args, '']);
+  assert.equal(hasPRTitlePlaceholder('[WIP] Recovery'), true);
+  assert.equal(hasPRTitlePlaceholder('Recovery'), false);
+  assert.equal(hasPRBodyPlaceholder('### 🚧 Status'), true);
+  assert.equal(hasPRBodyPlaceholder('Receipt checked'), false);
 });

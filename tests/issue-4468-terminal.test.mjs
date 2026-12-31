@@ -41,3 +41,43 @@ test('diagnostic counts distinguish top-level turns and warnings from nested too
   assert.equal(report.providerEvidence.dependencyHashWarnings, 2);
   assert.doesNotMatch(JSON.stringify(report), /private-model/);
 });
+
+import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createSessionStore } from '../src/lib/sessions/store.mjs';
+import { monitorSessions, trackSession, resetSessionMonitorForTests, setSessionLogger, setSessionStore } from '../src/lib/sessions/monitor/index.mjs';
+
+test('completed and removed attempts stay terminal through stale writes and startup', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'terminal-'));
+  const store = createSessionStore({ dir });
+  t.after(async () => {
+    resetSessionMonitorForTests();
+    await store.flush();
+    await rm(dir, { recursive: true, force: true });
+  });
+  setSessionStore(store);
+  const events = [];
+  setSessionLogger({ event: name => events.push(name) });
+  const sessionId = 'attempt';
+  const stale = { sessionId, executionUuid: 'exec', launchAttempt: 1, isolationBackend: 'docker', tool: 'claude', startTime: new Date() };
+  trackSession(sessionId, stale);
+  await store.flush();
+  const snapshot = await readFile(store.snapshotPath);
+  const completed = { ...stale, completionNotifiedAt: new Date().toISOString(), completionExitCode: 255, completionStatus: 'executed' };
+  trackSession(sessionId, completed);
+  await monitorSessions({}, false, { onlySession: sessionId });
+  await store.flush();
+  assert.equal(events.filter(e => e === 'session_completed').length, 1);
+  await store.persist(sessionId, stale, { confirm: true });
+  assert.deepEqual(await store.load(), []);
+  await writeFile(store.snapshotPath, snapshot);
+  const restart = createSessionStore({ dir });
+  assert.deepEqual(await restart.load(), []);
+  const replacement = { ...stale, launchAttempt: 2 };
+  await restart.persist(sessionId, replacement, { confirm: true });
+  await restart.persist(sessionId, stale, { confirm: true });
+  await restart.remove(sessionId, stale, { confirm: true });
+  assert.equal((await restart.load())[0].sessionInfo.launchAttempt, 2);
+  await restart.flush();
+});

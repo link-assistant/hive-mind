@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { open, rename, unlink } from 'node:fs/promises';
+import { link, open, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { prepareStorageDirectory } from '../lib/runtime/storage-directory.mjs';
 
-export async function writeEvidence(directory, name, data) {
+export async function writeEvidence(directory, name, data, { exclusive = false } = {}) {
   await prepareStorageDirectory(directory);
   const temporary = join(directory, '.' + randomUUID());
   const file = await open(temporary, 'wx', 0o600);
@@ -15,7 +15,10 @@ export async function writeEvidence(directory, name, data) {
     } finally {
       await file.close();
     }
-    await rename(temporary, join(directory, name));
+    if (exclusive) {
+      await link(temporary, join(directory, name));
+      await unlink(temporary);
+    } else await rename(temporary, join(directory, name));
     const dir = await open(directory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
     try {
       await dir.sync();

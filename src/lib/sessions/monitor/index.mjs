@@ -1,3 +1,4 @@
+import { attemptKey } from '../terminal-ledger.mjs';
 import { createDockerInventory } from './docker-work.mjs';
 export function monitorDockerWork(runner, verbose) {
   return createDockerInventory({ runner, activeSessions, trackSession, eventsPath: sessionStore?.eventsPath, verbose });
@@ -388,13 +389,7 @@ function notifySessionCompletionListeners(event) {
     }
   }
 }
-// A notification timestamp can change on a retry. A new launch of the same
-// named container must have its own delivery and completion identity.
-function attemptKey(sessionName, info) {
-  const started = info.startTime instanceof Date ? info.startTime.toISOString() : info.startTime;
-  return JSON.stringify([sessionName, info.executionUuid || started, info.launchAttempt]);
-}
-async function completeSession(sessionName, expected, exitCode = 0, verbose = false, status = null) {
+async function completeSession(sessionName, expected, exitCode = 0, verbose = false, status = null, cleanupOnly = false) {
   const sessionInfo = activeSessions.get(sessionName) || null;
   if (!sessionInfo || sessionInfo !== expected) return;
   if (!sessionInfo.retainedForResume && sessionStore?.deliveries && isPersistableSession(sessionInfo)) {
@@ -406,7 +401,7 @@ async function completeSession(sessionName, expected, exitCode = 0, verbose = fa
     }
   }
   if (sessionStore && isPersistableSession(sessionInfo) && !sessionInfo.retainedForResume) {
-    const removed = await sessionStore.remove(sessionName, { status, exitCode, executionUuid: sessionInfo.executionUuid, queueItemId: sessionInfo.queueItemId, launchAttempt: sessionInfo.launchAttempt }, { confirm: true });
+    const removed = await sessionStore.remove(sessionName, { status, exitCode, startTime: sessionInfo.startTime, stopResumeCount: sessionInfo.stopResumeCount, executionUuid: sessionInfo.executionUuid, queueItemId: sessionInfo.queueItemId, launchAttempt: sessionInfo.launchAttempt }, { confirm: true });
     if (activeSessions.get(sessionName) !== sessionInfo) return;
     if (removed === false) {
       logEvent('session_cleanup_pending', { sessionName, reason: 'snapshot removal failed' });
@@ -415,11 +410,14 @@ async function completeSession(sessionName, expected, exitCode = 0, verbose = fa
   }
   const key = attemptKey(sessionName, sessionInfo);
   const legacy = [sessionInfo.executionUuid, sessionInfo.launchAttempt, sessionInfo.completionNotifiedAt].join('/');
-  const duplicate = sessionInfo.completionRecordedFor === key || sessionInfo.completionRecordedFor === legacy;
+  const first = !isPersistableSession(sessionInfo) || (await sessionStore?.terminal?.record(sessionName, sessionInfo, exitCode, status));
+  const oldKey = JSON.stringify([sessionName, sessionInfo.executionUuid || sessionInfo.startTime, sessionInfo.launchAttempt]);
+  if (activeSessions.get(sessionName) !== sessionInfo) return;
+  const duplicate = cleanupOnly || first === false || [key, oldKey, legacy].includes(sessionInfo.completionRecordedFor);
   // A retained task already emitted its terminal event at the first
   // completion. Removing that container later is only a storage change.
   sessionInfo.completionRecordedFor = key;
-  if (sessionInfo.retainedForResume) persistSessionSnapshot(sessionName, sessionInfo);
+  if (sessionInfo.retainedForResume) await persistSessionSnapshot(sessionName, sessionInfo);
   if (!sessionInfo?.retainedForResume) activeSessions.delete(sessionName);
   if (verbose && !sessionInfo?.retainedForResume) {
     console.log(`[VERBOSE] Session ${sessionName} removed from tracking (exit: ${exitCode}${status ? `, status: ${status}` : ''})`);
@@ -601,6 +599,10 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   // pipeline (or a bot restart) left the session tracked. Finalize it here,
   // before any status probe, and do none of that work again.
   if (sessionInfo.launchOwned) return;
+  if (sessionStore?.terminal && isPersistableSession(sessionInfo) && !sessionInfo.retainedForResume && !sessionInfo.explicitResumePending && !(await sessionStore.terminal.reconcile(sessionName, sessionInfo))) {
+    if (activeSessions.get(sessionName) === sessionInfo) activeSessions.delete(sessionName);
+    return;
+  }
   if (sessionInfo.explicitResumePending) {
     const runner = options.isolationRunner || (await getIsolationRunner());
     await reconcileInterruptedResume({ sessionName, sessionInfo }, runner, verbose);
@@ -639,7 +641,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         await finishCodexTask({ verifyWriter: async () => (await runner.inspectDockerContainerState?.(containerName, verbose)) === 'removed' && !(await writerMayBeAlive(containerName, runner, true)), sessionId: containerName, homeDir: options.homeDir, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' });
       }
       delete sessionInfo.retainedForResume;
-      await completeSession(sessionName, sessionInfo, completionExitForAudit(sessionInfo.completionExitCode), verbose, sessionInfo.completionStatus ?? null);
+      await completeSession(sessionName, sessionInfo, completionExitForAudit(sessionInfo.completionExitCode), verbose, sessionInfo.completionStatus ?? null, true);
     }
     return;
   }

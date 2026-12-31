@@ -1,3 +1,4 @@
+import { terminalLedger, replacedAttempt } from './terminal-ledger.mjs';
 import { createInterface } from 'node:readline';
 import { startupEvidence } from '../cli/tasks/launch-failure.mjs';
 /**
@@ -254,6 +255,7 @@ export function deserializeSessionInfo(record = {}) {
 export function createSessionStore(options = {}) {
   const { dir = resolveBotStateDir(), fsImpl = fs, now = () => new Date(), verbose = false, logger = null } = options;
 
+  const terminal = terminalLedger(dir);
   let deliveryStore;
   const snapshotPath = path.join(dir, 'sessions.json');
   const eventsPath = path.join(dir, 'sessions-events.jsonl');
@@ -468,6 +470,7 @@ export function createSessionStore(options = {}) {
   }
 
   return {
+    terminal,
     get deliveries() {
       return (deliveryStore ??= createSessionStore({ ...options, dir: path.join(dir, 'deliveries') }));
     },
@@ -495,6 +498,8 @@ export function createSessionStore(options = {}) {
       serialized.persistedAt = toIso(now());
       const written = updateSnapshot(sessions => {
         if (replaceSessionName && replaceSessionName !== sessionName) delete sessions[replaceSessionName];
+        const current = sessions[sessionName];
+        if (current && ((current.executionUuid === serialized.executionUuid && (current.launchAttempt > serialized.launchAttempt || (current.stopResumeCount || 0) > (serialized.stopResumeCount || 0))) || Date.parse(current.startTime) > Date.parse(serialized.startTime))) return false;
         sessions[sessionName] = serialized;
         return true;
       }, confirm);
@@ -512,7 +517,11 @@ export function createSessionStore(options = {}) {
      */
     remove(sessionName, meta = {}, { confirm = false } = {}) {
       if (!sessionName) return;
-      const written = updateSnapshot(sessions => sessionName in sessions && delete sessions[sessionName], confirm);
+      let replaced = false;
+      const written = updateSnapshot(sessions => {
+        replaced = replacedAttempt(sessions[sessionName], meta);
+        return !replaced && sessionName in sessions && delete sessions[sessionName];
+      }, confirm);
       // Issue #2154: carry the reason (when the caller knows it) so the durable
       // event log says why a session ended, not just that it did.
       const record = () => {
@@ -521,8 +530,8 @@ export function createSessionStore(options = {}) {
       };
       if (confirm)
         return written.then(saved => {
-          if (saved) record();
-          return saved;
+          if (saved && !replaced) record();
+          return saved && !replaced;
         });
       record();
     },
@@ -552,7 +561,7 @@ export function createSessionStore(options = {}) {
       const sessions = await readSnapshotMap(strict);
       const out = [];
       for (const [sessionName, record] of Object.entries(sessions)) {
-        out.push({ sessionName, sessionInfo: deserializeSessionInfo(record) });
+        if (await terminal.reconcile(sessionName, record)) out.push({ sessionName, sessionInfo: deserializeSessionInfo(record) });
       }
       return out;
     },

@@ -840,7 +840,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       // Merge before any recovery can start another writer. Retained
       // containers keep their mount and an advanced merge baseline.
       const onFinalizing = text => editTaskStatus(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, text, buildSessionNotificationOptions(sessionInfo, verbose));
-      const historyReady = !dockerTaskContainerAction.applies || (await prepareCodexForkCompletionCleanup({ action: dockerTaskContainerAction, sessionInfo, logEvent, onFinalizing, persist: () => persistSessionSnapshot(sessionName, sessionInfo), launchUnobserved, homeDir: options.homeDir, verbose, runner: options.isolationRunner || (await getIsolationRunner()) }));
+      const historyReady = !dockerTaskContainerAction.applies || (await prepareCodexForkCompletionCleanup({ action: dockerTaskContainerAction, sessionInfo, statusResult, logEvent, onFinalizing, persist: () => persistSessionSnapshot(sessionName, sessionInfo), launchUnobserved, homeDir: options.homeDir, verbose, runner: options.isolationRunner || (await getIsolationRunner()) }));
       // Issue #1688/#1905: Resolve the created PR from GitHub or, when its
       // linked-issue API lags, from the completed solve log.
       let pullRequestUrl = null;

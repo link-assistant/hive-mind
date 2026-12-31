@@ -151,3 +151,23 @@ test('partial forks remain visible for operator review', async t => {
   assert.deepEqual(dry.missing, []);
   assert.equal(dry.before[0].status, 'unreadable');
 });
+
+test('retained merge allows only its exact stopped generation, never a live alias or a replacement', async () => {
+  const owner = { containerId: id, name: sessionId, execution: 'original', state: 'exited' };
+  const alias = 'b'.repeat(64);
+  const work = '/shared/.hive-mind-sqlite-forks/legacy/work';
+  const own = [id, [work, null], '/legacy', 'original', 'exited'];
+  const inspect =
+    (...rows) =>
+    async ([command]) =>
+      command === 'ps' ? rows.map(row => row[0]).join('\n') : rows.map(row => JSON.stringify(row)).join('\n');
+  assert.equal(await forkUnused(sessionId, inspect(own), owner), true);
+  for (const row of [
+    [alias, [work, null], '/legacy', 'original', 'exited'],
+    [id, [work, null], '/legacy', 'other', 'exited'],
+    [id, [work, null], '/legacy', 'original', 'running'],
+  ])
+    assert.equal(await forkUnused(sessionId, inspect(row), owner), false);
+  assert.equal(await forkUnused(sessionId, inspect(own, [alias, [work, null], '/other', 'other', 'running']), owner), false);
+  assert.equal(await forkUnused(sessionId, inspect(own), undefined), false);
+});

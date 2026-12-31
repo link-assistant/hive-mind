@@ -1,9 +1,10 @@
 /** Codex SQLite fork settlement for retained and launch-unobserved tasks. */
+import { basename } from 'node:path';
 import { readSettlement } from '../../../codex-state/settlement.mjs';
 import { finishCodexTask } from '../../../codex-state/forks.mjs';
 import { awaitForkRemoval, dockerForkRoot, writerMayBeAlive } from '../../docker/isolation/failed-launch-cleanup.mjs';
 
-export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, logEvent, onFinalizing, persist, launchUnobserved = false, homeDir, verbose = false, runner = {} }) {
+export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, statusResult, logEvent, onFinalizing, persist, launchUnobserved = false, homeDir, verbose = false, runner = {} }) {
   if (!action?.applies || (sessionInfo?.tool && sessionInfo.tool !== 'codex')) return;
   const identity = { sessionName: action.containerName, executionUuid: sessionInfo?.executionUuid, launchAttempt: sessionInfo?.launchAttempt, endedAt: sessionInfo?.terminalObservation?.endedAt };
   const onTiming = timing => {
@@ -25,7 +26,8 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, l
     return finishCodexTask({ ...options, verifyWriter: async () => (await inspect()) === 'removed' && !(await writerMayBeAlive(action.containerName, runner, true)) });
   };
   if (launchUnobserved || !['created', 'exited', 'dead', 'removed'].includes(state)) return false;
-  const blocked = () => writerMayBeAlive(action.containerName, runner, state === 'removed');
+  const owner = state === 'removed' ? undefined : { name: action.containerName, containerId: sessionInfo?.observedContainerId || statusResult?.processIds?.containerId, execution: sessionInfo?.executionUuid, state };
+  const blocked = async () => (runner.forkUnused && !(await runner.forkUnused(basename(root), undefined, owner))) || (await writerMayBeAlive(action.containerName, runner));
   if (await blocked()) return false;
   const previous = await readSettlement(root);
   if (previous && (['exhausted', 'quarantined'].includes(previous.status) || previous.retryAt > Date.now())) return false;

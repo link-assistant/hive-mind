@@ -32,7 +32,12 @@ export async function barrier({ recovery = false, extra = 0, execution, supervis
   if (!state.ready || (recovery && !state.stable && !supervised)) return 'Waiting for stable disk and RAM headroom.';
   for (const report of state.reports) {
     if (!(Date.now() - report.at <= 15000 && Date.now() >= report.at)) return 'Waiting for fresh capacity measurements.';
-    if (report.kind === 'disk' && !(report.free - Math.max(report.peak, report.rate * state.config.horizon) - Math.max(extra, state.config.startup) > state.config.warn && (!recovery || supervised || report.free > state.config.resume))) return 'Insufficient physical storage for this allocation.';
+    const { config } = state;
+    const automatic = recovery && !supervised;
+    const projected = report.free - Math.max(report.peak, report.rate * config.horizon);
+    if (report.kind === 'disk') {
+      if (!(projected - Math.max(extra, config.startup) > (automatic ? config.resume : config.warn))) return 'Insufficient physical storage for this allocation.';
+    } else if (report.kind !== 'memory' || !(projected - config.ramStartup > config.memory * (automatic ? 2 : 1.5))) return 'Insufficient verified RAM for this allocation.';
   }
   return null;
 }

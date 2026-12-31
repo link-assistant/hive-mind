@@ -82,7 +82,7 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
     demand ??= (await read('current'))?.demand || [];
     const { rows, gaps, host, incomplete, busy } = await collect();
     const all = sessions();
-    const tracked = all.filter(({ sessionInfo: i }) => i.isolationBackend === 'docker' && i.executionUuid && !i.retainedForResume && !i.stopDeliveredAt && !i.recoveryWait && !i.completionNotifiedAt);
+    const tracked = all.filter(({ sessionInfo: i }) => i.isolationBackend === 'docker' && i.executionUuid && !i.retainedForResume && !i.stopDeliveredAt && !i.recoveryWait && !i.terminalObservation && !i.completionNotifiedAt);
     const usage = await stats(tracked.map(({ sessionInfo: i }) => i.observedContainerId).filter(id => /^[a-f0-9]{64}$/.test(id))).catch(() => new Map());
     const allocated = await taskFiles(tracked);
     const time = clock(),
@@ -167,7 +167,7 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
         journal = journal.slice(-128);
         await save('actions', journal);
       };
-      const current = () => !signal.aborted && sessions().some(({ sessionName, sessionInfo: i }) => sessionName === id && i.executionUuid === task.execution && i.observedContainerId === task.containerId && !i.stopRequestedByUser && !i.stopPending && (freeze ? !i.paused : i.pausedBy === 'capacity'));
+      const current = () => !signal.aborted && sessions().some(({ sessionName, sessionInfo: i }) => sessionName === id && i.executionUuid === task.execution && i.observedContainerId === task.containerId && !i.terminalObservation && !i.stopRequestedByUser && !i.stopPending && (freeze ? !i.paused : i.pausedBy === 'capacity'));
       const control = () => (freeze ? pause : unpause)(id, { requestedBy: 'capacity', reason, transition: () => change(task, freeze, { current, persist }) });
       const result = await (freeze ? control() : withCapacity({ recovery: true }, control)).catch(() => null);
       stableSince = undefined;

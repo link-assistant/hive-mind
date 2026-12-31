@@ -75,11 +75,12 @@ export function forecast(rows, tasks, { now = Date.now(), config = policy(), hol
       }
     }
     for (const task of selected) pauses.add(task.id);
-    if (emergency || predicted || free - startup - Math.max(peak, rate * config.horizon) <= warning || ((recovering || candidates.length) && free <= exit)) ready = false;
-    if (emergency || predicted || free <= exit || free - startup - rate * config.horizon - peak <= warning) canResume = false;
+    const projected = free - startup - Math.max(peak, rate * config.horizon);
+    if (emergency || predicted || projected <= warning || ((recovering || candidates.length) && free <= exit)) ready = false;
+    if (emergency || predicted || projected <= exit) canResume = false;
     if (emergency || (predicted && (memory || !selected.length || free - remaining * config.horizon <= threshold))) alerts.push(id + (memory ? ' RAM reserve threatened. Frozen processes retain RAM.' : ' Verify external writes and capacity.'));
     for (const task of candidates.filter(task => task.scopes.includes(id))) {
-      const cost = (growth(task) * config.horizon + (task.peak?.[id] || 0)) / Math.max(1, free - warning - startup - rate * config.horizon - peak);
+      const cost = (growth(task) * config.horizon + (task.peak?.[id] || 0)) / Math.max(1, projected - exit);
       rank.set(task.id, Math.max(rank.get(task.id), cost));
     }
     reports.push({ id, roles: row.roles, kind, free, at, rate, short: row.short, long: row.long, peak, minutes, threshold, freeFiles, confidence: row.confidence, emergency, predicted, remaining, selected: selected.map(task => task.id) });

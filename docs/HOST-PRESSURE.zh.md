@@ -69,6 +69,8 @@ GET /v1/current 返回当前样本。GET /v1/history 按时间顺序返回内存
 
 变量前缀为 `HIVE_MIND_PRESSURE_`。1 GB 等于十亿字节。默认 MODE 为 predictive，emergency 仅执行紧急暂停，仍检查准入。EMERGENCY_GB 默认 5，接近耗尽 inode 或即将越界也会暂停。WARN_GB 为 10，RESUME_GB 为 20，自动恢复需超过 20 GB 且稳定 30 秒。MINUTES 默认 10，范围 1 至 60。START_GB 为 3，SQLite 另检查四代数据库加 16 MiB。RAM_GB 为 1，在 1.5 倍预警，2 倍以上才自动恢复。START_RAM_GB 为 0.5。
 
+自动恢复时，扣除启动开销和预计增长后，每个磁盘和内存范围都必须高于恢复阈值。默认设置且用量持平时，磁盘可用空间必须大于 23 GB，可用内存必须大于 2.5 GB。
+
 剩余分钟数等于阈值以上空间除以每分钟净消耗。16 GB 时每分钟消耗 0.83 GB，约 7.23 分钟到 10 GB。先暂停每分钟写 0.80 GB 的任务，重新测量后再决定是否暂停 0.03 GB 的任务。净变化已含其他写入。若风险仍在，检查其他消费者。不要清理、删除或强制重启。
 
 1. 用 `/limits --detailed` 和 `hive-manager pressure status` 查看预测。`pressure inspect`、`plan`、`dry-run` 和 `verify` 读取已保存的决定、日志与积压。核实时间并检查本地告警。`pressure hold` 阻止新分配和自动恢复，紧急保护继续。`tasks pause EXECUTION` 手动暂停，确认安全后用 `tasks unpause EXECUTION`。在根容器执行时在子命令前加 `deploy`。

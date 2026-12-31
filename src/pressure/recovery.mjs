@@ -16,7 +16,7 @@ export function recoveryOrder(sessions, plan, config, now, prior = [], journal =
     const footprint = Math.max(0, i.containerFilesystemLastBytes ?? i.containerFilesystemStartBytes ?? 0);
     const demand = plan.reports.map(row => {
       const ram = row.kind === 'memory';
-      const reserve = ram ? config.memory * 1.5 : config.warn;
+      const reserve = ram ? config.memory * 2 : config.resume;
       const cost = Math.max(ram ? config.ramStartup : config.startup, ram ? i.containerResourceLimits?.lastPeakBytes || 0 : footprint, previous?.peak?.[row.id] || 0) + (previous?.growth?.[row.id] || 0) * config.horizon;
       return cost / Math.max(1, row.free - reserve - Math.max(row.peak, row.rate * config.horizon));
     });

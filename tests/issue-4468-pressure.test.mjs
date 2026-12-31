@@ -54,7 +54,9 @@ test('one automatic unpause only after stable relief, with no assumed RAM releas
   const paused = [...tasks.map(t => ({ ...t, paused: true, automatic: true })), { ...task('manual', 0), paused: true }];
   for (const opts of [{ stable: false }, { stable: true, hold: true }, { stable: true, incomplete: true }]) assert.equal(decide(row(30), paused, opts).resume, undefined);
   assert.equal(decide(row(20), paused, { stable: true }).resume, undefined);
-  assert.equal(decide(row(21), paused, { stable: true }).resume, 'slow');
+  for (const free of [21, 23, 23.3]) assert.equal(decide(row(free), paused, { stable: true }).resume, undefined);
+  assert.equal(decide(row(23.31), paused, { stable: true }).resume, 'slow');
+  assert.equal(decide({ ...row(2.5), kind: 'memory' }, paused, { stable: true }).resume, undefined);
   assert.equal(decide(row(21, 1.5), paused, { stable: true }).resume, undefined);
   const plan = decide({ ...row(1.2, 0.1), kind: 'memory' });
   assert.equal(plan.ready, false);
@@ -132,6 +134,11 @@ test('hold, expired samples and allocated bytes apply to the same admission leas
   await saveState('current', state);
   assert.equal(await barrier(), null);
   assert.match(await barrier({ extra: 15 * GB }), /Insufficient/);
+  assert.match(await barrier({ recovery: true }), /Insufficient/);
+  assert.equal(await barrier({ recovery: true, supervised: true }), null);
+  await saveState('current', { ...state, reports: [{ ...state.reports[0], kind: 'memory', free: 2.5 * GB }] });
+  assert.match(await barrier({ recovery: true }), /RAM/);
+  await saveState('current', state);
   await withCapacity({}, () => withCapacity({}, async () => {}));
   await saveState('operator', { hold: true });
   await assert.rejects(
@@ -158,6 +165,8 @@ test('nine interruptions and two terminal attempts require stable relief and fre
   }));
   const order = (free, rate = 0) => recoveryOrder(sessions, decide(row(free, rate), [], { recovering: true, stable: true }), policy(), now);
   assert.equal(order(20).next, undefined);
+  assert.equal(order(23).next, undefined);
+  assert.equal(order(24, 0.2).next, undefined);
   assert.equal(order(25).next, 'task-6');
   assert.equal(order(25).candidates.length, 7);
   const started = sessions[6].sessionInfo;

@@ -6410,24 +6410,24 @@
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/monitor.mjs": {
-    "digest": "7db495e3e85f143f10c2f956",
-    "reason": " #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
+    "digest": "201098118cb4d2c37f3233e6",
+    "reason": " #4468 Check projected disk and RAM against the recovery reserve after startup, exclude terminal records and avoid spending stale samples.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/policy.mjs": {
-    "digest": "18f9ceddbb82744e97f766c5",
-    "reason": " #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
+    "digest": "90ea68144bd6f662511f97df",
+    "reason": " #4468 Check projected disk and RAM against the recovery reserve after startup, exclude terminal records and avoid spending stale samples.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/recovery.mjs": {
-    "digest": "baa7ebd32f80ed413cbccc40",
-    "reason": " #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
+    "digest": "3ebbd69337b24f935a5ab147",
+    "reason": " #4468 Check projected disk and RAM against the recovery reserve after startup, exclude terminal records and avoid spending stale samples.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/state.mjs": {
-    "digest": "a665b2909fb7e22e08297429",
-    "reason": " #4468 Gate recovery on a writer-verified settlement. Respect backoff and avoid invalidating fresh samples for an unchanged merge.",
-    "test": "tests/issue-4468-settlement.test.mjs"
+    "digest": "57305949f6fb829c58553258",
+    "reason": " #4468 Check projected disk and RAM against the recovery reserve after startup, exclude terminal records and avoid spending stale samples.",
+    "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/protect-branch.mjs": {
     "digest": "7f4a8e7417d67816450dcf60",

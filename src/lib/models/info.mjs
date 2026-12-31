@@ -77,8 +77,8 @@ const fetchOnce = (get, url, remainingMs, timeoutMs) =>
     }
     request.on('error', error => settle(reject, error));
     function onResponse(res) {
-      if (res.statusCode && res.statusCode >= 400) {
-        res.resume();
+      if (res.statusCode !== 200) {
+        res.destroy();
         settle(reject, new Error(`models.dev answered HTTP ${res.statusCode}`));
         return;
       }
@@ -96,7 +96,10 @@ const fetchOnce = (get, url, remainingMs, timeoutMs) =>
       });
       body.on('end', () => {
         try {
-          settle(resolve, JSON.parse(data));
+          if (res.complete === false) throw new Error('Incomplete models.dev catalogue');
+          const response = JSON.parse(data);
+          if (!response || typeof response !== 'object' || Array.isArray(response) || response.error) throw new Error('Invalid models.dev catalogue');
+          settle(resolve, response);
         } catch (error) {
           settle(reject, error);
         }

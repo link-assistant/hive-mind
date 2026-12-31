@@ -59,9 +59,12 @@ export const isBillableCatalogueUrl = url => {
   if (!raw) return false;
   let pathname;
   try {
-    pathname = new URL(raw).pathname.toLowerCase();
+    pathname = decodeURIComponent(new URL(raw, 'https://catalogue.invalid').pathname)
+      .toLowerCase()
+      .replace(/\/{2,}/gu, '/')
+      .replace(/\/$/u, '');
   } catch {
-    pathname = raw.toLowerCase();
+    return true; // Malformed paths cannot be verified as token-free.
   }
   // `/v1/models` ends in `/models`, and `…/models/gpt-5` is still a listing.
   // Only a *terminal* billable segment counts, so a provider that one day serves
@@ -77,7 +80,7 @@ export const isBillableCatalogueUrl = url => {
  */
 export const assertTokenFreeUrl = (url, sourceId = 'unknown') => {
   if (isBillableCatalogueUrl(url)) {
-    throw new Error(`Refusing to fetch a model catalogue from a billable endpoint (source "${sourceId}"): ${url}. Model extraction must never spend tokens (issue #2202, R7).`);
+    throw new Error(`Refusing to fetch a model catalogue from a billable endpoint (source "${sourceId}"). Model extraction must never spend tokens (issue #2202, R7).`);
   }
   return url;
 };

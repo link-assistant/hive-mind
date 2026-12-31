@@ -96,7 +96,7 @@ export const describeCatalogueSources = (catalogue = {}) =>
     const detail = source.status === 'ok' ? okDetail : source.error || source.status;
     const age = source.cached ? ` · cached ${formatAge(source.ageMs)}` : '';
     const stale = source.stale ? ' · stale' : '';
-    return { id: source.id, label: source.label ?? source.id, status: source.status, text: `${source.label ?? source.id}: ${source.status} — ${detail}${age}${stale}` };
+    return { id: source.id, label: source.label ?? source.id, status: source.status, stale: Boolean(source.stale), text: `${source.label ?? source.id}: ${source.status} — ${detail}${age}${stale}` };
   });
 
 const modelLine = (model, { details = false } = {}) => {
@@ -175,7 +175,7 @@ export const formatModelCatalogueTelegram = (merged = {}, { details = false, bud
 
   lines.push('');
   const sources = describeCatalogueSources(catalogue);
-  lines.push(`Sources: ${sources.map(source => `${source.label} (${source.status})`).join(' · ') || 'none'}`);
+  lines.push(`Sources: ${sources.map(source => `${source.label} (${source.status}${source.stale ? ' · stale' : ''})`).join(' · ') || 'none'}`);
   lines.push(`Cached for ${formatAge(catalogue.ttlMs ?? 0)}; \`/models --refresh\` re-reads them.`);
 
   const text = lines.join('\n');

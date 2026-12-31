@@ -4237,6 +4237,36 @@
     "reason": "Use the resolved upstream executable for catalogue probes, preserving unavailable status on failed lookup.",
     "test": "tests/model-catalogue-freshness-4162.test.mjs"
   },
+  "src/lib/models/catalogue-render.mjs": {
+    "digest": "77a8c1fcfa01cc6ee366e417",
+    "reason": "The catalogue formatter labels retained stale rows in summaries and details so callers can distinguish a live response from fallback data. It has no transport or retry authority.",
+    "test": "tests/issue-4461-models.test.mjs"
+  },
+  "src/lib/models/catalogue-sources.mjs": {
+    "digest": "1a9f1891673d3bed7a031bf2",
+    "reason": "Source validation rejects omitted billing declarations and terminal generation URLs even after decoding and slash normalization. Fail closed on malformed paths without putting the URL or credentials into diagnostics.",
+    "test": "tests/issue-4461-models.test.mjs"
+  },
+  "src/lib/models/catalogue.mjs": {
+    "digest": "960d827abf993a8debcedfc8",
+    "reason": "The catalogue owns the cache lock, checks version, shape, model IDs and timestamps before reuse, and atomically replaces only through an exclusive private sibling. Preserve last known models on invalid or rejected refresh, flag stale, scope router release to the issued lease and warn on failed cache writes or unconfirmed revocation. Refresh can be repeated without invoking generation.",
+    "test": "tests/issue-4461-models.test.mjs"
+  },
+  "src/lib/models/info.mjs": {
+    "digest": "9c5ed2c0353f31e6b0ba94a6",
+    "reason": "The metadata reader retries transient failures within the shared deadline, rejects incomplete bodies, non-200 status, gzip or parse failures and error envelopes. Optional enrichment becomes unknown on failure. The deadline suite checks stalled and corrupt streams.",
+    "test": "tests/issue-4461-models.test.mjs"
+  },
+  "src/lib/models/observed-models.mjs": {
+    "digest": "76f48b96c245b526326c669c",
+    "reason": "The observation registry ignores synthetic IDs and never promotes a subagent-only observation to main-thread evidence. Missing main events return null. Duplicate records refresh ordering in memory without repeating an external effect.",
+    "test": "tests/issue-4461-models.test.mjs"
+  },
+  "src/lib/models/pricing-tier.mjs": {
+    "digest": "b4ff1c421b6286b3786cc720",
+    "reason": "Pricing selection uses default thresholds on invalid sizing and clears previous applied compaction before settings work. Only the settings writer's applied result establishes compaction. Unsupported tools return no applied result and no retry.",
+    "test": "tests/issue-4461-models.test.mjs"
+  },
   "src/lib/models/public-model-inventories.mjs": {
     "digest": "52ed2deba23eb0235a4db5b8",
     "reason": "Both catalogue refresh and CI reject incomplete Qwen preset sets and ambiguous or empty Gemini inventories. Walk aliases iteratively with cycle detection and reuse resolved suffixes. Unsupported syntax requires parser review before updating bundled IDs.",

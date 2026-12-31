@@ -61,7 +61,7 @@ export const promptUserForIssueCreation = async errorMessage => {
  */
 const getCurrentGitHubUser = async () => {
   try {
-    const result = await $(QUIET_PROBE)`gh api user --jq .login`;
+    const result = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(60_000) })`gh api user --jq .login`;
     if (confirmedCommand(result)) {
       const user = result.stdout.toString().trim();
       if (/^[a-z0-9-]+(?:\[bot\])?$/i.test(user)) return user;
@@ -75,7 +75,7 @@ const getCurrentGitHubUser = async () => {
   // Issue #1462: Fallback to gh auth status when gh api user fails
   // This handles OAuth tokens (gho_****) that may lack the 'user' API scope
   try {
-    const authResult = await $(QUIET_PROBE)`gh auth status --hostname github.com 2>&1`;
+    const authResult = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(60_000) })`gh auth status --hostname github.com 2>&1`;
     const output = (authResult.stdout?.toString() || '') + (authResult.stderr?.toString() || '');
     const userMatch = output.match(/Logged in to github\.com account (\S+)/i) || output.match(/Logged in to github\.com as (\S+)/i);
     if (confirmedCommand(authResult) && userMatch) {
@@ -91,10 +91,10 @@ export async function submitReport(title, issueBody, command = $) {
   const issueTitle = await sanitizeForPublication(title);
   return await withReportFile('body.md', async tempBodyFile => {
     const published = await writeSanitizedPublicationFile(tempBodyFile, issueBody);
-    const result = await command(QUIET_PROBE)`gh issue create --repo link-assistant/hive-mind --title ${issueTitle} --body-file ${tempBodyFile} --label bug`;
+    const result = await command({ ...QUIET_PROBE, signal: AbortSignal.timeout(60_000) })`gh issue create --repo link-assistant/hive-mind --title ${issueTitle} --body-file ${tempBodyFile} --label bug`;
     const issueUrl = result.stdout?.toString().trim();
     if (!confirmedCommand(result) || !/^https:\/\/github\.com\/link-assistant\/hive-mind\/issues\/[1-9]\d*$/.test(issueUrl)) throw new Error('Issue submission unconfirmed. Inspect recent reports before retrying.');
-    const read = await command(QUIET_PROBE)`gh issue view ${issueUrl} --json url,body,title`;
+    const read = await command({ ...QUIET_PROBE, signal: AbortSignal.timeout(60_000) })`gh issue view ${issueUrl} --json url,body,title`;
     const row = confirmedCommand(read) && JSON.parse(read.stdout.toString());
     if (row.url !== issueUrl || row.body?.replaceAll('\r\n', '\n').trim() !== published.replaceAll('\r\n', '\n').trim() || row.title !== issueTitle) throw new Error('Unable to confirm report content. Inspect ' + issueUrl);
     await log('✅ Issue created: ' + issueUrl);
@@ -116,7 +116,7 @@ async function createSecretGist(write) {
   try {
     return await withReportFile('hive-mind-error.log', async tempFile => {
       await write(tempFile);
-      const result = await $(QUIET_PROBE)`gh gist create ${tempFile} --public=false --desc "Error log for hive-mind"`;
+      const result = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(60_000) })`gh gist create ${tempFile} --public=false --desc "Error log for hive-mind"`;
       const url = result.stdout?.toString().trim();
       if (!confirmedCommand(result) || !/^https:\/\/gist\.github\.com\/[\w-]+\/[a-f\d]+$/i.test(url)) throw new Error('Unconfirmed gist upload');
       return url;

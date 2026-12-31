@@ -601,7 +601,7 @@
   "src/lib/github/comments/tool-comments.mjs": "11ee24a1b6eb9c52 agent=2 attachment=2 checks=1 hosting=6 http=5 identity=5 package=1",
   "src/lib/github/cost-info.mjs": "b9b543dee9977b24 dependency=1 identity=14",
   "src/lib/github/entity-validation.mjs": "fb9600a594f8af3a agent=1 dependency=1 hosting=7 http=4 identity=1 package=1",
-  "src/lib/github/error-reporter.mjs": "aef7b591ed0a545e agent=1 attachment=13 dependency=3 hosting=5 identity=4 package=1 process=1 telemetry=1",
+  "src/lib/github/error-reporter.mjs": "71b4f834e3046688 agent=1 attachment=13 dependency=3 hosting=5 identity=4 package=1 process=1 telemetry=1",
   "src/lib/github/fix/ci-wait.mjs": "11c6d36813e56d4a automation=1 checks=1 dependency=3 hosting=1 process=4",
   "src/lib/github/fix/dependabot-ci.mjs": "62db29231a6339dc hosting=1 process=2",
   "src/lib/github/fix/dependabot-journal-worker.mjs": "4eb640bd44a6f35f automation=1 dependency=5 image=1 process=1",

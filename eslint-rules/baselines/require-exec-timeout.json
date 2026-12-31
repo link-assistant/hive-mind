@@ -7,10 +7,6 @@
     "count": 5,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
-  "src/lib/github/error-reporter.mjs": {
-    "count": 5,
-    "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure. Issue #4221: `$(QUIET_PROBE)` calls were invisible to the rule until then and are counted too."
-  },
   "src/lib/github/index.mjs": {
     "count": 7,
     "reason": "checkFileInBranch, checkGitHubPermissions, checkRepositoryWritePermission, checkMaintainerCanModifyPR, attachLogToGitHubOnce and fetchProjectIssues run only in solve/hive; the bot imports this module for parseGitHubUrl, validateGitHubEntityExistence (ghPrView, ghIssueView) and detectRepositoryVisibility, whose calls carry a signal (issue #4221)."
@@ -43,17 +39,9 @@
     "count": 6,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
-  "src/lib/github/cli/protect-branch.mjs": {
-    "count": 5,
-    "reason": "Standalone protect-branch CLI script, never loaded by the Telegram bot."
-  },
   "src/lib/github/pulls/pull-request-changes.mjs": {
     "count": 1,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
-  "src/lib/github/cli/reviewers-hive.mjs": {
-    "count": 1,
-    "reason": "Runs only in the review CLI process, never inside a Telegram bot handler."
   },
   "src/lib/github/solve/auto-continue.mjs": {
     "count": 5,
@@ -80,7 +68,7 @@
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
   "src/lib/github/pulls/auto-pr.mjs": {
-    "count": 22,
+    "count": 21,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
   "src/lib/github/solve/ensure-sub-issues.mjs": {

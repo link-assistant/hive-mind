@@ -3371,8 +3371,8 @@
     "test": "tests/issue-4461-entities.test.mjs"
   },
   "src/lib/github/error-reporter.mjs": {
-    "digest": "f40c987ea5e4956d2f8a6b01",
-    "reason": "Identity fallback is advisory until a successful authenticated response. Use private report files, bounded excerpts, sanitized gist links and exact report readback. An unknown outcome or cleanup error is surfaced without a second submission. Sanitize the title at the write boundary.",
+    "digest": "7009c1e2e5e2c9fc8fcc3f8e",
+    "reason": "Identity fallback is advisory until a successful authenticated response. Use private report files, bounded excerpts, sanitized gist links and exact report readback. An unknown outcome or cleanup error is surfaced without a second submission. Sanitize the title at the write boundary. Each identity, upload, submit and readback command has an independent one-minute cancellation signal. An interrupted write remains unconfirmed and is never automatically replayed.",
     "test": "tests/issue-4461-reporting.test.mjs"
   },
   "src/lib/github/fix/ci-wait.mjs": {

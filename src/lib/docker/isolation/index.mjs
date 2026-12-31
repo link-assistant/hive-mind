@@ -540,6 +540,7 @@ async function launchIsolated(command, args, options) {
       const cleaned = await cleanupFailedLaunch({ ...resources, prepared: preparedHostPaths });
       prepareMark('cleanup');
       // Authority errors name paths and the operator action, never credential contents.
+      if (error.capacity && (await reconciled(cleaned))) return { success: false, sessionId, capacity: true, error: error.message, preparation: preparationFailure(failedStage, error, true) };
       return failLaunch(error?.name === 'ClaudeAuthAuthorityError' ? error.message : historyDiagnosis(error) || 'Shared tool storage preparation failed. Verify persisted authentication/history backing and Docker support for selected native storage before retrying.', { preparation: preparationFailure(failedStage, error, await reconciled(cleaned)) });
     }
   }

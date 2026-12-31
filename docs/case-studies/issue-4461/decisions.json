@@ -3377,7 +3377,7 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/index.mjs": {
-    "digest": "03a327e68a569f60a56d685f",
+    "digest": "7f348d7effec09114ea02afa",
     "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics. If hook publication fails, omit the unavailable mount, retain transport settings and emit one actionable warning without exposing host details. Covered by issue-4461-git-guard.test.mjs. Report lost or signalled stop helpers separately from explicit refusals and reject missing exit status. Surface a changed worker image even without verbose launch tracing. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Verify execution identity and replay the same durable stop intent across Docker controllers. #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
@@ -5179,9 +5179,9 @@
     "test": "tests/issue-4461-queue-retry.test.mjs"
   },
   "src/lib/queue/launch-retry.mjs": {
-    "digest": "abba74083b55fd2d900771f2",
-    "reason": "Validate every prior attempt against startup stages and known transient codes, limit retries to five with confirmed cleanup and never retry an ambiguous launch. Recreate the status from bounded fields at restart. Reject malformed histories or invalid deadlines before enqueueing. Tests include unknown stages, malformed budgets, operator overrides and no automatic second dispatch. Preserve allowlisted history lock timing for task status through retry and restart without trusting free-form queue reasons.",
-    "test": "tests/issue-4461-history-queue.test.mjs"
+    "digest": "aa2d6f9d7d07a2ebc760f1e5",
+    "reason": "Validate every prior attempt against startup stages and known transient codes, limit retries to five with confirmed cleanup and never retry an ambiguous launch. Recreate the status from bounded fields at restart. Reject malformed histories or invalid deadlines before enqueueing. Tests include unknown stages, malformed budgets, operator overrides and no automatic second dispatch. Preserve allowlisted history lock timing for task status through retry and restart without trusting free-form queue reasons. #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
+    "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/lib/queue/start-reservation.mjs": {
     "digest": "ee86062872cb2fad3fe3e7e0",
@@ -6055,7 +6055,7 @@
     "test": "tests/recovery-4446.test.mjs"
   },
   "src/lib/telegram/solve/queue.mjs": {
-    "digest": "0459a12430c29ba3713c554e",
+    "digest": "40efc010405fea34b2dd66ac",
     "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too. Queue updates and failed launch notifications require the original task card ID. Do not resend on refusal. Require positive receipts across plain and isolated launch callbacks. Track only the generated exit marker. Keep conflicting responses out of started history and avoid duplicate dispatch while the launch is pending. Reconcile a matching observed completion and retain legacy lookup for prior launches. Check typed preparation evidence before scheduling or exposing retry history. Confirm cleanup, enforce the six-attempt cap, respect cancellation and require the intake backoff reservation before requeueing. An absent exit is unconfirmed and replaceable by verified evidence once. Counters distinguish that state from success. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },

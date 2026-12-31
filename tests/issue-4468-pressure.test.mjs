@@ -171,3 +171,18 @@ test('nine interruptions and two terminal attempts require stable relief and fre
   assert.equal(order(25, 2).next, undefined);
   assert.equal(order(25).next, 'task-5');
 });
+
+test('a capacity hold with verified cleanup does not exhaust or reset the retry budget', async () => {
+  const { recordPreparation, restoredRetryReason } = await import('../src/lib/queue/launch-retry.mjs');
+  const item = { launchHistory: ['mounts (EBUSY)'], nextAttemptAt: Date.now() + 30000 };
+  const failure = { stage: 'mounts', code: 'EAGAIN', cleanup: 'verified', retryable: true };
+  for (let i = 0; i < 9; i++) {
+    const result = recordPreparation(item, failure, true);
+    assert.equal(result.retry, true);
+    item.waitingReason = result.reason;
+    assert.match(restoredRetryReason(JSON.parse(JSON.stringify(item))), /headroom/);
+  }
+  assert.deepEqual(item.launchHistory, ['mounts (EBUSY)']);
+  assert.equal(recordPreparation(item, { ...failure, cleanup: 'unconfirmed' }, true).retry, false);
+  assert.equal(recordPreparation({}, failure).history.length, 1);
+});

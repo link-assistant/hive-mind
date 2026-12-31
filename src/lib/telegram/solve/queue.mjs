@@ -984,11 +984,11 @@ export class SolveQueue {
         if (launchFailed) {
           const failure = result.preparation;
           if (failure) {
-            const { retry, history } = recordPreparation(item, failure);
+            const { retry, history, reason } = recordPreparation(item, failure, result.capacity === true && !result.executionUuid);
             if (retry && !result.cancelled && item.status !== QueueItemStatus.CANCELLED) {
               item.sessionName = null;
-              item.nextAttemptAt = Date.now() + 15000 * 2 ** (history.length - 1);
-              item.setWaiting(escapeMarkdown(launchRetryReason(item)));
+              item.nextAttemptAt = Date.now() + (reason ? 30000 : 15000 * 2 ** (history.length - 1));
+              item.setWaiting(escapeMarkdown(reason || launchRetryReason(item)));
               if ((await item.ctx?.intake?.backoff?.(item, result)) === false) return;
               this.processing.delete(item.id);
               this.getToolQueue(item.tool).unshift(item);

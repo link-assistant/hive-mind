@@ -6000,9 +6000,9 @@
     "test": "tests/startup-4446.test.mjs"
   },
   "src/lib/telegram/solve/queue.item.mjs": {
-    "digest": "ae3774be03cb958096b9f9cd",
-    "reason": "The queue owns dispatch history. Missing launch evidence records a queue error while preserving the intake reservation. Reconcile once through the matching reserved session and a valid exit code. A journal failure leaves a reservation to reconcile after restart. Preserve legacy URL fallback for recorded launches only. Exercise duplicate and foreign completions. Decode a pending retry from its verified projection before adding the item. Reject invalid metadata without publishing raw waiting text to Telegram. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits.",
-    "test": "tests/issue-4466-telegram.test.mjs"
+    "digest": "82316ad6aec50b1fbaedc9e3",
+    "reason": "The queue owns dispatch history. Missing launch evidence records a queue error while preserving the intake reservation. Reconcile once through the matching reserved session and a valid exit code. A journal failure leaves a reservation to reconcile after restart. Preserve legacy URL fallback for recorded launches only. Exercise duplicate and foreign completions. Decode a pending retry from its verified projection before adding the item. Reject invalid metadata without publishing raw waiting text to Telegram. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits. Start the cancellation write on the caller's turn and await remote completion before replying.",
+    "test": "tests/recovery-4446.test.mjs"
   },
   "src/lib/telegram/solve/queue.mjs": {
     "digest": "2a42a1a09c4d2a3bb889a249",
